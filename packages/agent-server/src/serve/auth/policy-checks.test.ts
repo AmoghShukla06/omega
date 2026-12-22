@@ -23,15 +23,21 @@ function sampleRequest(
 }
 
 describe("serve custom auth policy checks", () => {
-  it("accepts valid resource, resource:action, wildcard, and getRunAnalytics keys", () => {
+  it("accepts valid resource, resource:action, wildcard, deployment, share, null, and getRunAnalytics keys", () => {
     expect(() =>
       validateServeAuthHandlerKeys({
         "*": () => ({ allow: true }),
         threads: () => ({ allow: true }),
         "runs:create": () => ({ allow: true }),
+        "runs:share": () => ({ allow: false }),
+        deployment: () => ({ allow: true }),
+        "deployment:read": () => ({ allow: true }),
+        "deployment:update": () => ({ allow: true }),
+        "deployment:delete": () => ({ allow: true }),
         "prices:write": () => ({ allow: true }),
         "annotationQueues:write": () => ({ allow: true }),
         getRunAnalytics: () => ({ allow: true }),
+        "projects:read": null as unknown as undefined,
       }),
     ).not.toThrow();
     expect(() => validateServeAuthHandlerKeys(undefined)).not.toThrow();
@@ -48,6 +54,11 @@ describe("serve custom auth policy checks", () => {
         unknownResource: () => ({ allow: true }),
       } as unknown as ServeAuthHandlers),
     ).toThrow(/Invalid serve auth handler key "unknownResource"/);
+    expect(() =>
+      validateServeAuthHandlerKeys({
+        "runs:bogus": null,
+      } as unknown as ServeAuthHandlers),
+    ).toThrow(/Invalid serve auth handler key "runs:bogus"/);
     expect(() =>
       validateServeAuthHandlerKeys({ threads: "not-a-function" } as unknown as ServeAuthHandlers),
     ).toThrow(/expected a function/);
@@ -78,6 +89,21 @@ describe("serve custom auth policy checks", () => {
 
     const unmatched = await decideServeRequest(strict, sampleRequest("runs", "create"));
     expect(unmatched).toEqual({
+      allow: false,
+      status: 403,
+      reason: SERVE_UNMATCHED_AUTH_DENY_REASON,
+    });
+  });
+
+  it("fails closed on every route when withDenyUnmatchedServeAuth wraps an empty table", async () => {
+    const strict = withDenyUnmatchedServeAuth({});
+    expect(serveHasWildcardHandler(strict)).toBe(true);
+    expect(await decideServeRequest(strict, sampleRequest("runs", "read"))).toEqual({
+      allow: false,
+      status: 403,
+      reason: SERVE_UNMATCHED_AUTH_DENY_REASON,
+    });
+    expect(await decideServeRequest(strict, sampleRequest("projects", "read"))).toEqual({
       allow: false,
       status: 403,
       reason: SERVE_UNMATCHED_AUTH_DENY_REASON,

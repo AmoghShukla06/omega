@@ -138,6 +138,7 @@ export interface AgentServerOptions {
     } | {
         readonly kind: "env";
     };
+    readonly unmatchedAuthPolicy?: "allow" | "deny";
     readonly whatsapp?: WhatsAppChannelConfig | readonly WhatsAppChannelConfig[];
     readonly workerExecArgv?: readonly string[];
 }

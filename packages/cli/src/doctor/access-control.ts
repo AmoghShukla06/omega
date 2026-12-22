@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { connectHomeDir } from "../connect/store.js";
+import { createFsIdentityStore, gatewayHomeDir, listPendingGatewayPairings } from "@omega/gateway";
 import type { DoctorCheckResult, DoctorJsonFile, DoctorStatus } from "./checks.js";
 
 export const DOCTOR_GATEWAY_ACCESS_ID = "gateway-access";
@@ -22,6 +22,10 @@ export interface GatewayAccessDoctorInput {
   readonly gatewayPairing: DoctorJsonFile;
   /** Parsed contents of `$OMEGA_HOME/gateway-identity.json`. */
   readonly gatewayIdentity: DoctorJsonFile;
+  /** Linked identity count read from `createFsIdentityStore(env).links()`. */
+  readonly pairedCount?: number;
+  /** Unexpired pending pairing count read from `listPendingGatewayPairings(env, nowMs)`. */
+  readonly pendingCount?: number;
   /** Clock for checking whether pending pairing codes have expired. */
   readonly nowMs?: number;
 }
@@ -40,6 +44,11 @@ function readOptionalJson(filePath: string): DoctorJsonFile {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function countRows(parsed: unknown): readonly Record<string, unknown>[] {
+  if (!isPlainObject(parsed) || !Array.isArray(parsed.rows)) return [];
+  return parsed.rows.filter((entry): entry is Record<string, unknown> => isPlainObject(entry));
 }
 
 /**
@@ -140,21 +149,14 @@ export function checkGatewayAccessControl(
       return `${name}(${hasWebhookSecret ? "webhook" : "long-poll"})`;
     });
 
-    const identitiesObj = isPlainObject(input.gatewayIdentity.parsed)
-      ? input.gatewayIdentity.parsed
-      : {};
-    const pairedCount = Object.values(identitiesObj).filter((entry) => isPlainObject(entry)).length;
+    const pairedCount = input.pairedCount ?? countRows(input.gatewayIdentity.parsed).length;
 
     const nowMs = input.nowMs ?? Date.now();
-    const pairingsObj = isPlainObject(input.gatewayPairing.parsed)
-      ? input.gatewayPairing.parsed
-      : {};
-    let activePending = 0;
-    for (const entry of Object.values(pairingsObj)) {
-      if (!isPlainObject(entry)) continue;
-      const expiresAt = typeof entry.expiresAt === "number" ? entry.expiresAt : undefined;
-      if (expiresAt === undefined || expiresAt > nowMs) activePending += 1;
-    }
+    const activePending =
+      input.pendingCount ??
+      countRows(input.gatewayPairing.parsed).filter(
+        (entry) => typeof entry.expiresAt === "number" && entry.expiresAt > nowMs,
+      ).length;
 
     const channelSummary =
       channels.length > 0 ? `channels: ${channels.join(", ")}` : "channels: none";
@@ -181,15 +183,24 @@ export function collectGatewayAccessDoctorCheck(
   env: NodeJS.ProcessEnv = process.env,
   nowMs?: number,
 ): DoctorCheckResult | undefined {
-  const home = connectHomeDir(env);
+  const home = gatewayHomeDir(env);
+  const gatewayConfig = readOptionalJson(path.join(home, "gateway.json"));
+  const gatewayPairing = readOptionalJson(path.join(home, "gateway-pairing.json"));
+  const gatewayIdentity = readOptionalJson(path.join(home, "gateway-identity.json"));
+  const identityValid = gatewayIdentity.exists && gatewayIdentity.parseError === undefined;
+  const pairingValid = gatewayPairing.exists && gatewayPairing.parseError === undefined;
   return checkGatewayAccessControl({
     telegramTokenSet: (env.TELEGRAM_BOT_TOKEN ?? "").trim().length > 0,
     ...(env.TELEGRAM_ALLOWED_USERS !== undefined
       ? { telegramAllowedUsersRaw: env.TELEGRAM_ALLOWED_USERS }
       : {}),
-    gatewayConfig: readOptionalJson(path.join(home, "gateway.json")),
-    gatewayPairing: readOptionalJson(path.join(home, "gateway-pairing.json")),
-    gatewayIdentity: readOptionalJson(path.join(home, "gateway-identity.json")),
+    gatewayConfig,
+    gatewayPairing,
+    gatewayIdentity,
+    ...(identityValid ? { pairedCount: createFsIdentityStore(env).links().length } : {}),
+    ...(pairingValid
+      ? { pendingCount: listPendingGatewayPairings(env, nowMs ?? Date.now()).length }
+      : {}),
     ...(nowMs !== undefined ? { nowMs } : {}),
   });
 }

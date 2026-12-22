@@ -8,7 +8,7 @@
       "packages/agent-server/src/serve/auth/actions.ts:305-315": [{ "text": "", "sha": "d21f167d96b9" }],
       "packages/agent-server/src/serve/auth/actions.ts:404-414": [{ "text": "const scope = boundedRecord(decision.filter);", "sha": "e2be51e9b351" }],
       "packages/agent-server/src/serve/auth/actions.ts:522-530": [{ "text": "const filter = boundedRecord(decision.filter);", "sha": "1adb6d4dd683" }],
-      "packages/agent-server/src/serve/auth/actions.ts:585-645": [{ "text": "if (row === undefined || !Object.hasOwn(row, \"operatorOnly\") || row.operatorOnly !== true) return undefined;", "sha": "ecc3092bd4ce" }],
+      "packages/agent-server/src/serve/auth/actions.ts:585-645": [{ "text": "if (row === undefined || !Object.hasOwn(row, \"operatorOnly\") || row.operatorOnly !== true) return undefined;", "sha": "20c75b360290" }],
       "packages/agent-server/src/serve/auth/actions.ts:594-599": [{ "text": "* Run analytics' second decision (getRunAnalytics as runs:read) asks the `getRunAnalytics` key first; its runs:search decision does not.", "sha": "66c8fc78a93d" }],
       "packages/agent-server/src/serve/auth/actions.ts:652-659": [{ "text": "}", "sha": "54fc38dcf5e9" }],
       "packages/agent-server/src/serve/front-server.ts:1403-1418": [{ "text": "// Run list items name projects within the caller's projects read decision.", "sha": "366f38b5c79b" }],

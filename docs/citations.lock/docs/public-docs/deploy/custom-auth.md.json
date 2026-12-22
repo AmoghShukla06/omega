@@ -7,7 +7,7 @@
       "packages/agent-server/src/serve/agent-server.ts:123-142": [{ "text": "/**", "sha": "2b3049b47a7d" }],
       "packages/agent-server/src/serve/agent-server.ts:175-205": [{ "text": "export interface AgentServerHandle {", "sha": "877dfda8f1c5" }],
       "packages/agent-server/src/serve/agent-server.ts:227-255": [{ "text": "export async function startAgentServer(options: AgentServerOptions): Promise<AgentServerHandle> {", "sha": "cb27b2b01d3e" }],
-      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "9bdb3e66a250" }],
+      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "fac980ae294c" }],
       "packages/agent-server/src/serve/agent-server.ts:516-519": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "dfe0963239ef" }],
       "packages/agent-server/src/serve/agent-server.ts:638-644": [{ "text": "const handle: AgentServerHandle = {", "sha": "4328d0f65459" }],
       "packages/agent-server/src/serve/agent-server.ts:76-96": [{ "text": "/** The project: a directory with omega.studio.json (or an `omega init` project), or the manifest itself. */", "sha": "985b847f25cf" }],

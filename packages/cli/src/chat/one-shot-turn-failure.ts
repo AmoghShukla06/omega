@@ -11,7 +11,7 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
-import { isAuthError, isNetworkError, isQuotaError, isRateLimitError, isStreamInterruptedError } from "./auth-error-hint.js";
+import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
@@ -92,11 +92,9 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
           ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
           : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
       case "unreachable":
-        return isStreamInterruptedError(input.message)
-          ? { fix: `The connection to ${name} dropped before the answer finished. Check your connection, ${again}.`, next: [] }
-          : entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
-            ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
-            : { fix: `Omega could not reach ${name}. Check the network connection, ${again}.`, next: [] };
+        return entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
+          ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
+          : { fix: `Omega could not reach ${name}. Check the network connection, ${again}.`, next: [] };
       case "rate-limit":
         return { fix: `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`, next: [] };
       case "quota":

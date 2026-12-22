@@ -16,7 +16,7 @@ import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedN
 import {
   decorateTurnError,
   formatTlsSetupCard,
-  isNetworkError, isStreamInterruptedError,
+  isNetworkError,
   isTlsCertificateVerificationError,
 } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
@@ -115,7 +115,7 @@ export function formatTuiTurnError(error: unknown): string {
   if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
   }
-  return `${decorateTurnError(isStreamInterruptedError(error) ? "MODEL_STREAM_INTERRUPTED" : cause)}\n[${TUI_TURN_CODE}]`;
+  return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";

@@ -1,61 +1,57 @@
 import { describe, expect, it, vi } from "vitest";
 import { createNotifyRouter, memoryNotifySettingsStore } from "./notify-sinks.js";
-import {
-  createTerminalFocusTracker,
-  notifyTerminal,
-  TERMINAL_FOCUS_IN,
-  TERMINAL_FOCUS_OUT,
-} from "./tui/notify.js";
+import { notifyTerminal } from "./tui/notify.js";
 import { requestChatConfirmationOutcome } from "./approval-gate.js";
 import type { ChatCommandIo } from "./types.js";
 
 const BEL = String.fromCharCode(7);
 const ESC = String.fromCharCode(27);
 
-describe("line/headless completion alerts (routing, BEL fallback, focus suppression)", () => {
-  it("routes approval, lane-settled, merge-pending, and schedule-fired events with BEL fallback on non-OSC-9 terminals", () => {
+describe("line/headless completion alerts (routing and approvals-only bell)", () => {
+  it("routes approval, lane-settled, merge-pending, and schedule-fired events while reserving BEL for approvals only", () => {
     const writes: string[] = [];
     const store = memoryNotifySettingsStore({ events: {} });
-    const env: NodeJS.ProcessEnv = { TERM_PROGRAM: "Apple_Terminal", TERM: "xterm-256color" };
     const router = createNotifyRouter({
       loadSettings: () => store.load(),
-      env,
-      writeTerminal: (decision) => notifyTerminal({ ...decision, env }, (seq) => writes.push(seq)),
+      env: {},
+      writeTerminal: (decision) => notifyTerminal(decision, (seq) => writes.push(seq)),
     });
 
-    router({ kind: "approval", command: "rm -rf ./tmp" });
-    router({ kind: "lane-settled", laneId: "bg-1", status: "done", task: "index repo" });
-    router({ kind: "merge-pending", taskId: "bg-1" });
-    router({ kind: "schedule-fired", taskId: "sch-1", prompt: "check build status" });
+    const approval = router({ kind: "approval", command: "rm -rf ./tmp" });
+    const settled = router({
+      kind: "lane-settled",
+      laneId: "bg-1",
+      status: "done",
+      task: "index repo",
+    });
+    const mergePending = router({ kind: "merge-pending", taskId: "bg-1" });
+    const scheduled = router({
+      kind: "schedule-fired",
+      taskId: "sch-1",
+      prompt: "check build status",
+    });
+    const finished = router({
+      kind: "turn-complete",
+      elapsedMs: 12_000,
+      toolCalls: 1,
+      replyPreview: "Done.",
+    });
 
-    expect(writes).toHaveLength(4);
-    for (const seq of writes) {
-      expect(seq).not.toContain(`${ESC}]9;`);
-      expect(seq.endsWith(BEL)).toBe(true);
+    expect(approval?.bell).toBe(true);
+    expect(settled?.bell).toBe(false);
+    expect(mergePending?.bell).toBe(false);
+    expect(scheduled?.bell).toBe(false);
+    expect(finished?.bell).toBe(false);
+
+    expect(writes).toHaveLength(5);
+    // Approvals include OSC-9 + OSC-0 title + trailing BEL.
+    expect(writes[0]).toContain(`${ESC}]9;`);
+    expect(writes[0]?.endsWith(`${BEL}${BEL}`)).toBe(true);
+    // Non-approval alerts emit OSC-9 (+ title) without an audible trailing BEL.
+    for (const seq of writes.slice(1)) {
+      expect(seq).toContain(`${ESC}]9;`);
+      expect(seq.endsWith(`${BEL}${BEL}`)).toBe(false);
     }
-  });
-
-  it("suppresses terminal alerts while the terminal focus tracker reports focused", () => {
-    const tracker = createTerminalFocusTracker();
-    const terminalWrites: string[] = [];
-    const hookCalls: string[] = [];
-    const store = memoryNotifySettingsStore({ events: {}, notifyCommand: ["fixture-hook"] });
-    const router = createNotifyRouter({
-      loadSettings: () => store.load(),
-      isFocused: () => tracker.isFocused(),
-      writeTerminal: (decision) => terminalWrites.push(decision.message),
-      runHook: (_argv, payload) => hookCalls.push(payload),
-    });
-
-    tracker.observe(TERMINAL_FOCUS_IN);
-    router({ kind: "lane-settled", laneId: "bg-2", status: "done", task: "run tests" });
-    expect(terminalWrites).toEqual([]);
-    // External hooks still receive the routed event even when the local terminal window is focused.
-    expect(hookCalls).toHaveLength(1);
-
-    tracker.observe(TERMINAL_FOCUS_OUT);
-    router({ kind: "schedule-fired", taskId: "sch-2", prompt: "summarize logs" });
-    expect(terminalWrites).toEqual(["Omega — schedule fired: summarize logs"]);
   });
 
   it("fires onApprovalPrompt when requestChatConfirmationOutcome presents an approval prompt", async () => {

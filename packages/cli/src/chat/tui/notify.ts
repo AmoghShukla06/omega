@@ -52,99 +52,24 @@ export interface NotifyOptions {
   readonly title?: string;
   /** Ring the bell too. Default true. */
   readonly bell?: boolean;
-  /** Environment used to check OSC-9 support (when `osc9` is omitted). */
-  readonly env?: NodeJS.ProcessEnv;
-  /** Override OSC-9 support detection. When false, falls back to BEL (`\x07`). */
-  readonly osc9?: boolean;
-  /** When true, the terminal is focused so the alert is suppressed. */
-  readonly focused?: boolean;
-}
-
-const OSC9_TERM_PROGRAMS = new Set([
-  "iterm.app",
-  "wezterm",
-  "ghostty",
-  "hyper",
-  "tabby",
-  "rio",
-  "vscode",
-  "warpterminal"
-]);
-
-/** True when the terminal environment is known to handle OSC-9 desktop notifications. */
-export function supportsOsc9(env: NodeJS.ProcessEnv = process.env): boolean {
-  const term = (env.TERM ?? "").trim().toLowerCase();
-  if (term === "dumb" || term === "linux") return false;
-  const program = (env.TERM_PROGRAM ?? "").trim().toLowerCase();
-  if (program === "apple_terminal") return false;
-  if (OSC9_TERM_PROGRAMS.has(program)) return true;
-  if ((env.WT_SESSION ?? "").trim().length > 0) return true;
-  if ((env.KITTY_WINDOW_ID ?? "").trim().length > 0) return true;
-  if ((env.ConEmuPID ?? "").trim().length > 0) return true;
-  return term.includes("kitty") || term.includes("ghostty") || term.includes("wezterm");
-}
-
-/** DECSET 1004 focus-event control sequences for suppressing alerts while focused. */
-export const TERMINAL_FOCUS_ENABLE = `${ESC}[?1004h`;
-export const TERMINAL_FOCUS_DISABLE = `${ESC}[?1004l`;
-export const TERMINAL_FOCUS_IN = `${ESC}[I`;
-export const TERMINAL_FOCUS_OUT = `${ESC}[O`;
-
-export interface TerminalFocusTracker {
-  readonly isFocused: () => boolean;
-  readonly setFocused: (focused: boolean) => void;
-  /** Update focus state from a raw stdin chunk and return the chunk without focus sequences. */
-  readonly observe: (chunk: string) => string;
-}
-
-/** Track terminal focus via DECSET 1004 (`\x1b[I` focus-in, `\x1b[O` focus-out). Default unfocused so terminals without focus reporting are never muted. */
-export function createTerminalFocusTracker(initialFocused = false): TerminalFocusTracker {
-  let focused = initialFocused;
-  return {
-    isFocused: () => focused,
-    setFocused: (next) => { focused = next; },
-    observe: (chunk) => {
-      let cleaned = "";
-      let idx = 0;
-      while (idx < chunk.length) {
-        if (chunk.startsWith(TERMINAL_FOCUS_IN, idx)) {
-          focused = true;
-          idx += TERMINAL_FOCUS_IN.length;
-          continue;
-        }
-        if (chunk.startsWith(TERMINAL_FOCUS_OUT, idx)) {
-          focused = false;
-          idx += TERMINAL_FOCUS_OUT.length;
-          continue;
-        }
-        cleaned += chunk[idx];
-        idx += 1;
-      }
-      return cleaned;
-    }
-  };
 }
 
 /**
  * Emit a terminal notification through `write` (defaults to stdout). Composes OSC-9 + optional title +
- * optional bell into a single write. Falls back to BEL when OSC-9 is unsupported, and suppresses output
- * while `focused` is true or `message` is empty.
+ * optional bell into a single write. No-ops when the message is empty.
  */
 export function notifyTerminal(opts: NotifyOptions, write: (s: string) => void = (s) => { process.stdout.write(s); }): void {
-  if (opts.message.length === 0 || opts.focused === true) {
+  if (opts.message.length === 0) {
     return;
   }
-  const useOsc9 = opts.osc9 ?? (opts.env !== undefined ? supportsOsc9(opts.env) : true);
-  let out = useOsc9 ? osc9(opts.message) : "";
+  let out = osc9(opts.message);
   // The notification keeps the title until resetTerminalTitle hands it back; the chat's title waits.
   if (opts.title !== undefined && notificationMayRetitle()) {
     out += setTitle(opts.title);
     holdTerminalTitle();
   }
-  if (opts.bell !== false || !useOsc9) {
+  if (opts.bell !== false) {
     out += bell();
   }
-  if (out.length > 0) {
-    write(out);
-  }
+  write(out);
 }

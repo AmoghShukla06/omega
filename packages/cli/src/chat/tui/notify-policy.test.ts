@@ -205,11 +205,6 @@ describe("turnFailureHeadline", () => {
     expect(turnFailureHeadline(decorated)).not.toContain("sk-XYZ");
     expect(turnFailureHeadline(decorated)).toBe("the AI provider rejected the current credential.");
   });
-
-  it("extracts the dropped-connection headline for mid-stream cuts", () => {
-    const decorated = decorateTurnError("Model provider openai stream ended before [DONE]: the answer is incomplete.");
-    expect(turnFailureHeadline(decorated)).toBe("the connection dropped before the answer finished.");
-  });
 });
 
 // FH645-1: these are the other turn-failure producers' existing first lines, not raw causes.

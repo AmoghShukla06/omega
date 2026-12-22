@@ -1802,7 +1802,7 @@ async function runChatCommand(
     loadSettings: () => lineNotifySettingsStore.load(),
     env: io.env ?? process.env,
     ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
-    writeTerminal: (decision) => notifyTerminal({ ...decision, env: io.env ?? process.env }, lineNotifyWrite)
+    writeTerminal: (decision) => notifyTerminal(decision, lineNotifyWrite)
   });
   let lineNotifyTitlePending = false;
   const notifyLine = (event: TuiNotifyEvent): void => {

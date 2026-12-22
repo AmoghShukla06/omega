@@ -1,14 +1,25 @@
 import {
+  SERVE_KEY_ACTIONS,
+  SERVE_KEY_RESOURCES,
+  SERVE_RUN_ANALYTICS_KEY,
   serveHasHandlers,
   type ServeAuthHandler,
   type ServeAuthHandlers,
   type ServeAuthRequest,
 } from "./actions.js";
-import { authKeyValid } from "./python-auth.js";
 
 /** Fixed refusal reason returned when `unmatchedAuthPolicy: "deny"` blocks a route without a matching handler. */
 export const SERVE_UNMATCHED_AUTH_DENY_REASON =
   "Authorization policy has no handler for this route.";
+
+function isValidServeAuthHandlerKey(key: string): boolean {
+  if (key === "*" || key === SERVE_RUN_ANALYTICS_KEY) return true;
+  const colon = key.indexOf(":");
+  if (colon === -1) return Object.hasOwn(SERVE_KEY_RESOURCES, key);
+  const resource = key.slice(0, colon);
+  const action = key.slice(colon + 1);
+  return Object.hasOwn(SERVE_KEY_RESOURCES, resource) && Object.hasOwn(SERVE_KEY_ACTIONS, action);
+}
 
 /**
  * Validate every own enumerable key in a programmatic `auth` handler table against the serve action grammar
@@ -24,11 +35,12 @@ export function validateServeAuthHandlerKeys(auth: ServeAuthHandlers | undefined
     const descriptor = Object.getOwnPropertyDescriptor(auth, key);
     if (descriptor === undefined || !descriptor.enumerable) continue;
     if (descriptor.value === undefined) continue;
-    if (!authKeyValid(key)) {
+    if (!isValidServeAuthHandlerKey(key)) {
       throw new Error(
         `Invalid serve auth handler key "${key}". Expected "*", "<resource>", "<resource>:<action>", or "getRunAnalytics".`,
       );
     }
+    if (descriptor.value === null) continue;
     if (typeof descriptor.value !== "function") {
       throw new Error(`Invalid serve auth handler for "${key}": expected a function.`);
     }

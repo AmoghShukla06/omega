@@ -40,7 +40,7 @@
       "packages/cli/src/chat/model-surface.ts:288-289": [{ "text": "const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());", "sha": "b9ff3519a98c" }],
       "packages/cli/src/chat/omega-runtime.ts:981-1000": [{ "text": "return input;", "sha": "b04be3b5987e" }],
       "packages/cli/src/chat/onboarding-steps.ts:24-32": [{ "text": "/** The ordered onboarding steps — the one sequence both surfaces render. */", "sha": "85fe830cc068" }],
-      "packages/cli/src/chat/one-shot-turn-failure.ts:75-118": [{ "text": "export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {", "sha": "9537015ea85d" }],
+      "packages/cli/src/chat/one-shot-turn-failure.ts:75-118": [{ "text": "export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {", "sha": "d5d8b8bf5759" }],
       "packages/cli/src/chat/pair-login.ts:6-24": [{ "text": "/**", "sha": "4c929a48aacc" }],
       "packages/cli/src/chat/pair-login.ts:609": [{ "text": "const base = env.OMEGA_PAIR_URL_BASE?.trim();", "sha": "2d0bdc154742" }],
       "packages/cli/src/chat/provider-catalog-data.ts:30-80": [{ "text": "const LOCAL_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [", "sha": "ea626aab4e9a" }],

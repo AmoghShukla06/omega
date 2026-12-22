@@ -615,10 +615,10 @@ export function serveHasRunAnalyticsHandler(handlers: ServeAuthHandlers | undefi
 }
 
 // Every resource and action a handler key can name (the ServeResource and ServeAction unions, kept whole by these record types).
-const SERVE_KEY_RESOURCES: Readonly<Record<ServeResource, true>> = { server: true, entries: true, assistants: true, threads: true, runs: true,
+export const SERVE_KEY_RESOURCES: Readonly<Record<ServeResource, true>> = { server: true, entries: true, assistants: true, threads: true, runs: true,
   receipts: true, datasets: true, evaluators: true, experiments: true, dev: true, docs: true, store: true, metrics: true, deployment: true, crons: true,
   prices: true, prompts: true, projects: true, annotationQueues: true };
-const SERVE_KEY_ACTIONS: Readonly<Record<ServeAction, true>> = { read: true, search: true, create: true, update: true, delete: true, create_run: true,
+export const SERVE_KEY_ACTIONS: Readonly<Record<ServeAction, true>> = { read: true, search: true, create: true, update: true, delete: true, create_run: true,
   cancel: true, stream: true, write: true, share: true };
 
 /**
