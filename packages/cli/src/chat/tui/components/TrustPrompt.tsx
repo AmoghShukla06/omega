@@ -152,6 +152,8 @@ export type TrustPromptAction =
   | { readonly kind: "disarm" }
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "refuse"; readonly reason: string }
+  /** An Alt chord (input guard rule 6 keeps a merged ESC + key whole here): types nothing, but Enter waits for a navigation key. */
+  | { readonly kind: "chord" }
   | { readonly kind: "noop" };
 
 /** Index the card opens on: `opensOn` (from {@link trustCardOpensOn}), `trusted` when absent. */
@@ -254,8 +256,9 @@ export function trustPromptAction(
     case "disarm":
       return { kind: "disarm" };
     case "text":
-      // An Alt chord is a chord, never text (Esc, which Ink also flags as meta, was handled above).
-      return key.meta === true ? { kind: "noop" } : { kind: "text", text: gesture.text };
+      // An Alt chord is a chord, never text (Esc, which Ink also flags as meta, was handled above). It may be a real
+      // Esc merged with the next key, so it still holds Enter back as typing does.
+      return key.meta === true ? { kind: "chord" } : { kind: "text", text: gesture.text };
     case "refuse":
       return { kind: "refuse", reason: gesture.reason };
     default:
@@ -333,14 +336,18 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     rememberRef.current = false;
     setRemember(false);
   };
-  /** The user is talking: Enter cannot decide until a navigation key, and the highlight goes to "run reduced". */
-  const markTyped = (): void => {
+  /** Enter cannot decide until a navigation key, and the highlight goes to "run reduced". */
+  const holdEnter = (): void => {
     typedRef.current = true;
     setTypedHint(true);
-    markStray();
     // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
     selRef.current = trustSafeIndex();
     setSel(trustSafeIndex());
+  };
+  /** The user is talking: Enter is held back and remember is off for the card's lifetime. */
+  const markTyped = (): void => {
+    holdEnter();
+    markStray();
   };
 
   useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
@@ -408,6 +415,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       setRefusal(undefined);
       markTyped();
       onStrayInput?.(spoken);
+    } else if (action.kind === "chord") {
+      setRefusal(undefined);
+      holdEnter();
     } else if (action.kind === "erase") {
       onStrayErase?.();
     } else if (action.kind === "refuse") {

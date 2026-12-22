@@ -211,12 +211,18 @@ export function applyKeymapCommand(
  * Would Alt+`ch` act right now? The input guard asks this for an ESC + key read as one event (its rule
  * 6): a chord that would act stays Alt+key; any other is Esc, then the key. Live chords are
  * the ⌥, / ⌥. effort keys, ⌥b / ⌥f word motion on a non-empty draft, and the keymap's meta chords, and
- * only while the composer surface owns input (an overlay ignores every Alt chord). Pure.
+ * only while the composer surface owns input (other overlays ignore every Alt chord). The trust card keeps
+ * every ESC + key whole: its Esc decides ("later"), so a split Alt+key would close the card and type the
+ * key. The card reads the whole chord as typing nothing and holding Enter back, since it may be a real Esc
+ * merged with a key (the guard's rule 6 note). Pure.
  */
 export function metaChordActs(
   ch: string,
-  context: { readonly composerFocused: boolean; readonly draft: string; readonly keymap: TuiKeymap }
+  context: { readonly composerFocused: boolean; readonly trustCardShown?: boolean; readonly draft: string; readonly keymap: TuiKeymap }
 ): boolean {
+  if (context.trustCardShown === true) {
+    return true;
+  }
   if (!context.composerFocused) {
     return false;
   }

@@ -8,6 +8,7 @@ import {
   describeTuiKeymap,
   fileTuiKeymapStore,
   formatBinding,
+  metaChordActs,
   parseBindingSpec,
   resolveTuiKeymap,
   tuiKeymapFilePath
@@ -133,5 +134,21 @@ describe("fileTuiKeymapStore (K1)", () => {
     expect(tuiKeymapFilePath({ OMEGA_HOME: dir, OMEGA_PROFILE: "work" })).toBe(
       path.join(dir, "profiles", "work", "tui-keymap.json")
     );
+  });
+});
+
+describe("metaChordActs (input guard rule 6)", () => {
+  const resolved = resolveTuiKeymap({});
+  if (!resolved.ok) throw new Error("default keymap must resolve");
+  const keymap = resolved.keymap;
+
+  it("an overlay ignores Alt chords, so a merged ESC + key splits into Esc then the key", () => {
+    expect(metaChordActs("x", { composerFocused: false, draft: "", keymap })).toBe(false);
+  });
+
+  it("the trust card keeps every merged ESC + key whole: its Esc decides, so a split would close the card and type the key", () => {
+    for (const ch of ["x", "a", " ", "1", ","]) {
+      expect(metaChordActs(ch, { composerFocused: false, trustCardShown: true, draft: "", keymap })).toBe(true);
+    }
   });
 });

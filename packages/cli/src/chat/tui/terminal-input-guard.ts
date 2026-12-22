@@ -450,6 +450,12 @@ export function legacyShiftEnterAsKitty(event: string): string | undefined {
 // otherwise the guard delivers Esc now and the key after ESC_SPLIT_CHAR_DELAY_MS. The App defers every
 // Esc action by COMPOSER_ALT_ENTER_MS, so the key lands after those timers, exactly like Esc, a pause,
 // then the key. The kitty keyboard protocol never merges (Esc is `ESC[27u`), so it is unaffected.
+//
+// The trust card is the exception: it keeps every merged ESC + key whole. Split, an Alt chord there closed the
+// card as "decide later" and typed its letter. The cost: a real Esc merged with the next key is not delivered
+// either, so the card stays open and the key is not typed. The card reads the chord as a gesture that holds
+// Enter back as typing does (TrustPrompt's `chord`), so a following Enter is refused instead of committing the
+// highlighted option; a lone Esc still decides later.
 
 /** What `filter` returns for a merged ESC + key that is no live chord: deliver Esc, then `char`. */
 export interface SplitEscape {
@@ -460,7 +466,8 @@ export interface SplitEscape {
 export interface TerminalInputGuardOptions {
   /**
    * Rule 6: would Alt+`ch` act right now? Asked only for a legacy ESC + printable ASCII event. False
-   * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
+   * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before). True for every
+   * `ch` while the trust card is up (see the rule 6 note).
    */
   readonly metaChordIsLive?: (ch: string) => boolean;
 }

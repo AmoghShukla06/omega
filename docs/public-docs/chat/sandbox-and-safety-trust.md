@@ -21,7 +21,7 @@ Typing at the card does not answer it: it moves the highlight to **run reduced**
 
 Once you have typed, Enter does not answer the card (it says why). Press an arrow key or Tab to hand the keys back without moving the highlight. Enter then answers with remember off.
 
-Your text shows under the card and waits in the composer. Backspace removes its last character (a collapsed paste goes as one piece). A paste counts as typing, so nothing in it (a line break, an arrow key, a Tab) answers the card or moves its highlight, and an Alt chord is not typed as text.
+Your text shows under the card and waits in the composer. Backspace removes its last character (a collapsed paste goes as one piece). A paste counts as typing, so nothing in it (a line break, an arrow key, a Tab) answers the card or moves its highlight, and an Alt chord is not typed as text. An Alt chord also moves the highlight to **run reduced** and holds Enter back as typing does, but leaves remember as it is. A terminal that sends Alt+key as Esc then the key cannot be told from Esc pressed just before a key, so on the card such a pair is read as the chord: press Esc again to decide later.
 
 Choosing **reduced** withholds nine things in that directory, and a directory with no decision withholds the same nine: only **trust** gives them back. Risky shell commands and deletes ask in every directory either way.
 
