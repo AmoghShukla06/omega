@@ -314,7 +314,8 @@ describe("session lifecycle slash commands", () => {
     human.history.push(...h.history);
     await human.run("/history");
     expect(human.output()).toContain("failure (turn 3)");
-    expect(human.output()).toContain("Turn failed: provider disconnected");
+    expect(human.output()).toContain("Message failed");
+    expect(human.output()).toContain("Partial answer: started");
   });
 
   it("renders recent transcript history for humans without mutating the session store", async () => {

@@ -4034,7 +4034,8 @@ export interface ChatDebugStatusInput {
 
 /** One redacted failure `/debug` replays: when it happened, which stage, and the cause. */
 export interface ChatDebugFailure {
-  readonly atMs: number;
+  /** Absent for a failure restored with a resumed session. */
+  readonly atMs?: number;
   readonly stage: string;
   readonly detail: string;
 }
@@ -4096,7 +4097,7 @@ function formatDebugRecentFailures(failures: readonly ChatDebugFailure[] | undef
   return [
     `    failures         : ${failures.length} this session (newest first, redacted)`,
     ...[...failures].reverse().map((failure) =>
-      `      ${new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
+      `      ${failure.atMs === undefined ? "before this resume" : new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
   ];
 }
 

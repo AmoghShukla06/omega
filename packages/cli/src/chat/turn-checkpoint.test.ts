@@ -69,7 +69,8 @@ describe("turn checkpoint", () => {
     });
 
     expect(history).toHaveLength(2);
-    expect(history[1]?.content).toContain("Turn failed: provider disconnected");
+    expect(history[1]?.content).toContain("this turn failed before it was answered");
+    expect(history[1]?.content).not.toContain("provider disconnected");
     expect(history[1]?.content).toContain("partial answer before the tool failed");
     const failure = chatFailedTurnOf(history[1]!);
     expect(failure).toMatchObject({

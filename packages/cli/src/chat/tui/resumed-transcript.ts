@@ -16,7 +16,7 @@
  */
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { chatFailedTurnOf } from "../session-controls.js";
+import { chatFailedTurnOf, failedTurnCard } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -84,7 +84,14 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
-    out.push({ id, role: message.role, text: message.content, ...(failedTurn !== undefined ? { failedTurn } : {}) });
+    if (failedTurn !== undefined) {
+      // As in the live chat: the reply so far is the assistant's, the failure is a card and not an answer.
+      const partial = message.content.includes(failedTurn.partialText) ? failedTurn.partialText : "";
+      if (partial.length > 0) out.push({ id: `${id}-partial`, role: message.role, text: partial });
+      out.push({ id, role: "system", text: failedTurnCard(failedTurn), failedTurn });
+      return;
+    }
+    out.push({ id, role: message.role, text: message.content });
   });
   return out;
 }

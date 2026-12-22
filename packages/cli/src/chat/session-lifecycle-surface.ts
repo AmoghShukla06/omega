@@ -15,6 +15,7 @@ import {
   persistTranscript,
   updateSessionMetadata,
   chatFailedTurnOf,
+  failedTurnCard,
   type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
@@ -1337,6 +1338,8 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
 function historyRowText(message: Message | undefined, labelled = true): string {
   if (message === undefined) return "";
   const text = historyText(message.content);
+  const failedTurn = chatFailedTurnOf(message);
+  if (failedTurn !== undefined) return failedTurn.partialText.length > 0 ? `${failedTurnCard(failedTurn)}\n\nPartial answer:\n${failedTurn.partialText}` : failedTurnCard(failedTurn);
   if (!isCompactionSummaryMessage(message)) return text;
   const readable = readableCompactSummary(text);
   if (readable === undefined) return text.trimStart().slice(COMPACT_SUMMARY_HEADER.length).trim();

@@ -663,6 +663,9 @@ import {
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
+  FAILED_TURN_NOTE,
+  chatFailedTurnOf,
+  failedTurnCard,
   persistTranscriptToRecord,
   persistWorkflowReceipt,
   resolveSessionStorePath,
@@ -2844,7 +2847,8 @@ export const TUI_RECENT_FAILURE_LIMIT = 20;
 
 /** One already-redacted controller failure, retained for this session only. */
 export interface TuiRecentFailure {
-  readonly atMs: number;
+  /** Absent for a failure restored with a resumed session: its time is not saved. */
+  readonly atMs?: number;
   /** The lifecycle stage that failed, e.g. `turn.error` or `startup.error`. */
   readonly stage: string;
   /** Redacted `name: message` cause. Never a raw provider body. */
@@ -7386,6 +7390,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? []
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
+        for (const failedTurn of session.history.flatMap((message) => chatFailedTurnOf(message) ?? []).slice(-TUI_RECENT_FAILURE_LIMIT)) {
+          recentFailures.push({ stage: "turn.error", detail: failedTurnCard(failedTurn).split("\n", 1)[0]! });
+        }
         sessionStore = session.sessionStore;
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
@@ -9310,6 +9317,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let failedTurnCardText: string | undefined;
       let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
       let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
       let failedTurnHistoryMessage: Message | undefined;
@@ -12249,7 +12257,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Reserve this turn's position before the async redaction finishes. The same object is
             // later upgraded to the bounded failure card, so a successor cannot checkpoint a
             // transcript that silently drops the failure while its evidence is still being built.
-            failedTurnHistoryMessage = { role: "assistant", content: failureCardText };
+            failedTurnHistoryMessage = { role: "assistant", content: FAILED_TURN_NOTE };
+            failedTurnCardText = failureCardText;
             appendHistory(failedTurnHistoryMessage);
           }
         } finally {
@@ -12343,6 +12352,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointUsage = currentUsageAccountingFn();
               const checkpointFailedTurnRecord = failedTurnRecordPromise;
               const checkpointFailedTurnMessage = failedTurnHistoryMessage;
+              const checkpointFailedTurnCard = failedTurnCardText;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
                 run: async () => {
@@ -12352,7 +12362,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       // A folded transport failure already has its partial reply and cut-off marker
                       // in history. Keep the partial text in the card metadata for evidence, but do
                       // not print it a second time in the assistant row.
-                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage(failedTurn, {
+                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage({ ...failedTurn, ...(checkpointFailedTurnCard !== undefined && checkpointFailedTurnCard.length <= 2_000 ? { card: checkpointFailedTurnCard } : {}) }, {
                         includePartialText: failedTurnDispositionResult?.salvagedReply.length === 0,
                       }));
                       historyCharCount.replace(history);

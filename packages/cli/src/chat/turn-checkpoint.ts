@@ -18,6 +18,7 @@ import {
   CHAT_FAILED_TURN_METADATA_KEY,
   CHAT_FAILED_TURN_PROTOCOL,
   CHAT_FAILED_TURN_VERSION,
+  failedTurnText,
   persistTranscript
 } from "./session-controls.js";
 
@@ -51,6 +52,8 @@ export interface ChatFailedTurnRecord {
   readonly partialText: string;
   readonly error: string;
   readonly cause?: string;
+  /** The failure card the full-screen chat showed, so a resumed chat shows the same one. */
+  readonly card?: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
   readonly outputs: readonly ChatFailedTurnOutput[];
@@ -134,17 +137,17 @@ export async function createFailedTurnRecord(
   return trimFailedTurnRecord(failedTurn);
 }
 
-/** Turn a failure record into the assistant message persisted in a chat transcript. */
+/**
+ * Turn a failure record into the assistant message persisted in a chat transcript. The error text stays in the record:
+ * the message goes back to a model on every later turn, possibly another provider's.
+ */
 export function failedTurnMessage(
   failedTurn: ChatFailedTurnRecord,
   options: { readonly includePartialText?: boolean } = {},
 ): Message {
-  const partial = options.includePartialText === false || failedTurn.partialText.length === 0
-    ? ""
-    : `\n\nPartial answer:\n${failedTurn.partialText}`;
   return {
     role: "assistant",
-    content: `Turn failed: ${failedTurn.error}${partial}`,
+    content: failedTurnText(failedTurn, options.includePartialText !== false),
     metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
   };
 }

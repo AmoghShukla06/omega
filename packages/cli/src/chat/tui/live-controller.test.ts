@@ -18062,7 +18062,7 @@ describe("live TUI controller — turn ownership (adversarial findings 1/3/9/11/
       .filter((m) => m.role === "assistant")
       .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
     expect(assistantRows).toContain(settledAssistant);
-    expect(assistantRows.at(-1)).toContain("Turn failed: upstream stream reset mid-reply");
+    expect(assistantRows.at(-1)).toContain("this turn failed before it was answered");
     expect(JSON.stringify(successor)).toContain("the turn failed before it finished");
   }, 30000);
 

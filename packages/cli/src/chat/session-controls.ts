@@ -33,6 +33,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { decorateTurnError } from "./auth-error-hint.js";
 import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
 import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
@@ -383,9 +384,13 @@ function restoreTranscriptRow(entry: unknown): Message | undefined {
   if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
     return undefined;
   }
-  const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
   const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
   const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
+  // An older release stored the provider's error text as the message itself.
+  const text = failedTurn !== undefined && content.startsWith("Turn failed: ")
+    ? failedTurnText(failedTurn, content.includes(FAILED_TURN_PARTIAL_LEAD))
+    : content;
+  const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(text) : text };
   return restoreTranscriptMessage(message, compactedTurns, ownField(entryObj, "author"), failedTurn);
 }
 
@@ -1967,6 +1972,21 @@ function persistedTranscriptMessage(
   };
 }
 
+/** What a failed turn's message says: a model reads it on later turns, so it holds no provider error text. */
+export const FAILED_TURN_NOTE = "[this turn failed before it was answered; the user saw the error, and its text is not repeated here]";
+const FAILED_TURN_PARTIAL_LEAD = "\n\nPartial answer:\n";
+
+export function failedTurnText(failedTurn: ChatFailedTurnRecord, includePartialText: boolean): string {
+  return includePartialText && failedTurn.partialText.length > 0
+    ? `${FAILED_TURN_NOTE}${FAILED_TURN_PARTIAL_LEAD}${failedTurn.partialText}`
+    : FAILED_TURN_NOTE;
+}
+
+/** What the user is shown for a failed turn: the card of the live chat, or the same classified text for its error. */
+export function failedTurnCard(failedTurn: ChatFailedTurnRecord): string {
+  return failedTurn.card ?? decorateTurnError(failedTurn.error);
+}
+
 export function chatFailedTurnOf(message: Message): ChatFailedTurnRecord | undefined {
   const metadata = message.metadata;
   if (metadata === undefined || metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
@@ -1980,6 +2000,7 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
     typeof record.partialText !== "string" || record.partialText.length > 4_000 ||
     typeof record.error !== "string" || record.error.length > 1_000 ||
     (record.cause !== undefined && (typeof record.cause !== "string" || record.cause.length > 1_000)) ||
+    (record.card !== undefined && (typeof record.card !== "string" || record.card.length > 2_000)) ||
     !Array.isArray(record.toolCalls) || record.toolCalls.length > 32 ||
     !Array.isArray(record.toolResults) || record.toolResults.length > 32 ||
     !Array.isArray(record.outputs) || record.outputs.length > 32) return undefined;
