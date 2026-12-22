@@ -1148,7 +1148,7 @@ export interface PromotionCandidateVerdictInput {
   readonly delta?: number;
   /** Whether the candidate won against the bar and baseline. */
   readonly won: boolean;
-  /** Plain-language explanation of why the candidate won or missed the bar. Synthesized when omitted. */
+  /** Plain-language explanation of the outcome. When omitted, it is written from the values above. */
   readonly summary?: string;
 }
 
@@ -1168,7 +1168,7 @@ export interface PromotionCandidateVerdict {
   readonly delta: number;
   /** Whether the candidate won against the bar and baseline. */
   readonly won: boolean;
-  /** Plain-language explanation of why the candidate won or missed the bar. */
+  /** Plain-language explanation of the outcome. */
   readonly summary: string;
 }
 
@@ -1184,6 +1184,11 @@ function roundVerdictDelta(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
+/** A number for the summary, without binary floating-point noise: 0.1 + 0.2 reads 0.3. */
+function verdictNumber(value: number): string {
+  return String(Number(value.toPrecision(12)));
+}
+
 function formatCandidateVerdictSummary(verdict: {
   readonly candidateId: string;
   readonly score: number;
@@ -1193,11 +1198,23 @@ function formatCandidateVerdictSummary(verdict: {
   readonly delta: number;
   readonly won: boolean;
 }): string {
-  const signedDelta = `${verdict.delta >= 0 ? "+" : ""}${verdict.delta}`;
-  const barText = verdict.barLabel !== undefined ? `${verdict.bar} (${verdict.barLabel})` : `${verdict.bar}`;
-  return verdict.won
-    ? `Candidate ${verdict.candidateId} won with score ${verdict.score} against bar ${barText} (baseline ${verdict.baseline.id}: ${verdict.baseline.score}, delta ${signedDelta}).`
-    : `Candidate ${verdict.candidateId} did not clear bar ${barText} with score ${verdict.score} (baseline ${verdict.baseline.id}: ${verdict.baseline.score}, delta ${signedDelta}).`;
+  const { candidateId, baseline } = verdict;
+  // A score that differs from the bar only past the 12th digit is written in full, so the text never shows two equal numbers.
+  const exact = verdict.score !== verdict.bar && verdictNumber(verdict.score) === verdictNumber(verdict.bar);
+  const score = exact ? String(verdict.score) : verdictNumber(verdict.score);
+  const barNumber = exact ? String(verdict.bar) : verdictNumber(verdict.bar);
+  const bar = verdict.barLabel !== undefined ? `${barNumber} (${verdict.barLabel})` : barNumber;
+  const compared = `(baseline ${baseline.id}: ${verdictNumber(baseline.score)}, delta ${verdict.delta >= 0 ? "+" : ""}${verdictNumber(verdict.delta)})`;
+  if (verdict.won) {
+    return `Candidate ${candidateId} won with score ${score} against bar ${bar} ${compared}.`;
+  }
+  if (candidateId === baseline.id) {
+    return `Baseline ${baseline.id} was kept with score ${score}; no other candidate was accepted in its place. The bar was ${bar}.`;
+  }
+  if (verdict.score >= verdict.bar) {
+    return `Candidate ${candidateId} was not accepted, although its score ${score} reached bar ${bar} ${compared}.`;
+  }
+  return `Candidate ${candidateId} did not clear bar ${bar} with score ${score} ${compared}.`;
 }
 
 /**

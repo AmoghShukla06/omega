@@ -879,7 +879,7 @@ export function main() {
 - **`customRules`** run after the fifteen built-in rules, in order. A rule returns `pass`, `fail` with a severity (`reject` or `needs_human`), or `not_applicable`. A rule that throws, or returns anything else, counts as a `reject` failure. A rule id that repeats a built-in or another custom rule throws `Custom rule id '<id>' collides with a built-in or another custom rule; custom rules may only add constraints.`
 - **`proofReceiptRefs`**, **`rollbackRef`** and **`obligations`** are recorded on the decision; the ledger keeps them. `obligations` defaults to the policy's `obligations`.
 - **`decidedBy`** defaults to `omega-promotion-policy`, and **`reason`** to a line naming the subject, the verdict and the failed codes.
-- **`candidateVerdict`** records why a candidate won or missed the bar (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Omitted by default; malformed ids, non-finite numbers, or a non-boolean `won` throw.
+- **`candidateVerdict`** records how the candidate compared with its bar and baseline (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Without `summary`, one is written from these values; it says so when the baseline was kept. Malformed ids, non-finite numbers, or a non-boolean `won` throw. The release promotion gate fills it from the release's optimizer result, unless that result does not hold `minScore` and `minImprovement`.
 - **`metadata`** is stored on the decision next to `promotionPolicy`, the full report of every rule's outcome.
 
 <details><summary>Source</summary>

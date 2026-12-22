@@ -1270,11 +1270,17 @@ Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backend
 
 Fields: `client`, `pinecone`, `namespacePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
+## PromotionCandidateVerdictInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contracts.ts`; reached from `DecidePromotionInput.candidateVerdict`.
+
+Fields: `candidateId`, `score`, `bar`, `barLabel`, `baseline`, `delta`, `won`, `summary`.
+
 ## PromotionDecisionInput
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contracts.ts`; reached from `createPromotionDecision(input) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `metadata`.
+Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `candidateVerdict`, `metadata`.
 
 ## PromotionSubjectInput
 

@@ -1922,7 +1922,7 @@ Fields: `apiKey`, `applicationKey`, `getCredentials`, `site`, `fetch`, `timeoutM
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/promotion/types.ts`; reached from `createHarnessOsPromotionApi().decide(input) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `proofReceiptRefs`, `rollbackRef`, `decidedBy`, `reason`, `obligations`, `metadata`, `subject (from PromotionPolicyInput)`, `producer (from PromotionPolicyInput)`, `receipts (from PromotionPolicyInput)`, `contract (from PromotionPolicyInput)`, `policy (from PromotionPolicyInput)`, `evidenceHygiene (from PromotionPolicyInput)`, `customRules (from PromotionPolicyInput)`, `now (from PromotionPolicyInput)`.
+Fields: `proofReceiptRefs`, `rollbackRef`, `decidedBy`, `reason`, `obligations`, `candidateVerdict`, `metadata`, `subject (from PromotionPolicyInput)`, `producer (from PromotionPolicyInput)`, `receipts (from PromotionPolicyInput)`, `contract (from PromotionPolicyInput)`, `policy (from PromotionPolicyInput)`, `evidenceHygiene (from PromotionPolicyInput)`, `customRules (from PromotionPolicyInput)`, `now (from PromotionPolicyInput)`.
 
 ## DeclinedWriteEnforcementOptions
 

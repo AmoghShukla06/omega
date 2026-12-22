@@ -554,7 +554,7 @@ quorum.minDistinctKinds must be a non-negative finite number.
 - **`id`**, **`decidedAt`** and **`decidedBy`** default to a new `promo_…` id, the current time and no one.
 - **`proofReceiptRefs`** are references to proof receipts (release evidence), trimmed and de-duplicated. **`rollbackRef`** is trimmed and recorded for your own rollback process, and a blank one is dropped.
 - **`obligations`** records what should follow a promotion: a `rollbackRef`, and a `monitor` with a `signal` to watch for `windowMs` milliseconds, which must be above 0. They are checked and recorded; nothing watches the signal for you.
-- **`candidateVerdict`** records why a candidate won or missed the bar (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Omitted by default; malformed ids, non-finite numbers, or a non-boolean `won` throw.
+- **`candidateVerdict`** records how the candidate compared with its bar and baseline (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Without `summary`, one is written from these values; it says so when the baseline was kept. Malformed ids, non-finite numbers, or a non-boolean `won` throw.
 - **`metadata`** is carried as given, and **`protocol`** is `omega-promotion-decision/v0`.
 
 <!-- include: examples/docs/memory/truth-and-promotion/options/promotion-decision-input/decision.ts#L3-L58 -->

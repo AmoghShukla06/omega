@@ -205,7 +205,7 @@ export interface RunRecordV1 {
   readonly cost?: RunRecordCost;
   readonly memory?: { readonly writes: number; readonly erases: number };
   readonly evidence?: { readonly state: "verified" | "unverified" | "abstained" | "not_checked"; readonly reason?: string };
-  /** Pointer to the promotion decision record (`PromotionDecision.id`) that judged this run's candidate, when one exists. */
+  /** The `PromotionDecision.id` the caller recorded for this run. Omega does not set or check it, so it does not prove a decision. */
   readonly promotionDecisionId?: string;
   /** On a refused run, and on a failed or stopped one whose cause was a refusal. */
   readonly refusal?: RefusalEnvelope;
@@ -275,7 +275,7 @@ export interface RunRecordFacts {
   readonly cost?: Omit<RunRecordCost, "scope" | "currency">;
   readonly memory?: RunRecordV1["memory"];
   readonly evidence?: RunRecordV1["evidence"];
-  /** Pointer to the promotion decision record (`PromotionDecision.id`) that judged this run's candidate. */
+  /** The `PromotionDecision.id` to show on the record; without it, the run's own metadata or events are read. */
   readonly promotionDecisionId?: string;
 }
 
