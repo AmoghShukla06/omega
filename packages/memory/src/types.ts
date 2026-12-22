@@ -1456,7 +1456,9 @@ export interface MemoryPolicy {
    * Record kinds that are admitted into every context pack without keyword overlap. This is useful
    * for standing procedures and other small, high-signal rules that should remain visible across
    * unrelated tasks. Tenant, expiry and admission gates still apply. At most 8 such records join a pack,
-   * the newest first, in addition to the ranked recall's entry limit (`topK`); the token budget still applies. A store that cannot list them adds none.
+   * the newest first, in addition to the ranked recall's entry limit (`topK`); the token budget still applies. A record that another visible
+   * record replaces is left out, and a record in the pack only because of this option is no evidence for the answer
+   * contract. A store that cannot list them adds none.
    */
   readonly alwaysKinds?: MemoryKind[];
 }
