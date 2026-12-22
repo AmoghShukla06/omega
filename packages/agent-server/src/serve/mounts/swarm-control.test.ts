@@ -7,6 +7,8 @@ import { createSwarmMount, type SwarmHub, type SwarmLease } from "./swarm.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 const NOTE = "check the failing assertion first";
+/** The hub names a member by its idempotency key: swarm, node, subtask. */
+const key = (subtaskId: string, nodeId = "squad-a"): string => `alpha/${nodeId}/${subtaskId}`;
 
 interface Caller {
   readonly bearer?: string;
@@ -120,7 +122,7 @@ describe("swarm hub member controls", () => {
     const paused = await call(mount, "POST", "/swarm/v1/swarms/alpha/members/member-a/pause");
     expect(paused).toMatchObject({
       status: 200,
-      body: { status: "delivered", members: ["member-a"] },
+      body: { status: "delivered", members: [key("member-a")] },
     });
     enqueue("member-b");
     expect((await lease(hub))?.item.subtaskId).toBe("member-b");
@@ -146,7 +148,7 @@ describe("swarm hub member controls", () => {
     const stopped = await call(mount, "POST", "/swarm/v1/swarms/alpha/members/member-a/stop", {
       reason: "over budget",
     });
-    expect(stopped.body).toMatchObject({ status: "delivered", members: ["member-a"] });
+    expect(stopped.body).toMatchObject({ status: "delivered", members: [key("member-a")] });
     await heartbeat();
     expect(worker.signal.aborted).toBe(true);
 
@@ -182,7 +184,7 @@ describe("swarm hub member controls", () => {
     const steered = await call(mount, "POST", "/swarm/v1/swarms/alpha/members/member-a/steer", {
       note: NOTE,
     });
-    expect(steered.body).toMatchObject({ status: "queued", members: ["member-a"] });
+    expect(steered.body).toMatchObject({ status: "queued", members: [key("member-a")] });
     expect(JSON.stringify(steered.body)).not.toContain(NOTE);
 
     // The worker folds what its heartbeat hands over into the member's next model input.
@@ -248,7 +250,7 @@ describe("swarm hub member controls", () => {
     enqueue("member-b", { labels: { squad: "red" } });
     enqueue("member-c", { labels: { squad: "blue" } });
     const paused = await call(mount, "POST", "/swarm/v1/swarms/alpha/squads/red/pause");
-    expect(paused.body).toMatchObject({ status: "delivered", members: ["member-a", "member-b"] });
+    expect(paused.body).toMatchObject({ status: "delivered", members: [key("member-a"), key("member-b")] });
     const held = await call(mount, "POST", "/swarm/v1/swarms/alpha/hold");
     expect(held.body).toMatchObject({ scope: "swarm", status: "delivered" });
     expect(await lease(hub)).toBeUndefined();
@@ -276,10 +278,24 @@ describe("swarm hub member controls", () => {
       ["hold"],
       ["release"],
     ];
+    // The board already holds the hub's task events: control events continue the swarm's one sequence.
+    const board = new SocietyBoardModel({ lineCap: 50 });
+    const delegated = ["member-a", "member-b"].map((memberId) =>
+      hub.createEvent({
+        swarmId: "alpha",
+        kind: "agent.task.delegated",
+        nodeId: "squad-a",
+        metadata: { memberId, taskId: key(memberId), objective: `do ${memberId}` },
+      }),
+    );
+    for (const event of delegated) board.apply(event as unknown as SocietyBoardEvent);
     for (const [path, body] of verbs)
       expect((await call(mount, "POST", `/swarm/v1/swarms/alpha/${path}`, body)).status).toBe(200);
 
     const events = hub.controlEvents("alpha");
+    expect([...delegated, ...events].map((event) => [event.runId, event.sequence])).toEqual(
+      [...delegated, ...events].map((_, index) => ["swarm:alpha", index]),
+    );
     expect(events.map((event) => event.metadata?.verb)).toEqual([
       "pause",
       "resume",
@@ -292,12 +308,12 @@ describe("swarm hub member controls", () => {
       "hold",
       "release",
     ]);
-    const board = new SocietyBoardModel({ lineCap: 50 });
     for (const event of events) board.apply(event as unknown as SocietyBoardEvent);
     const memberA = board.members.get("member-a")!;
     expect(memberA.lines.filter((line) => line.kind === "control")).toHaveLength(7);
     expect(memberA.steerId).toBe(events[2]!.metadata?.steerId);
     expect(board.members.get("member-b")?.status).toBe("paused");
+    expect(memberA.task).toBe("do member-a");
 
     const receipts = (await call(mount, "GET", "/swarm/v1/swarms/alpha/receipts")).body
       .receipts as ReturnType<SwarmHub["receipts"]>;
@@ -315,6 +331,27 @@ describe("swarm hub member controls", () => {
       noteSha256: expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
     });
     expect(JSON.stringify({ events, receipts })).not.toContain(NOTE);
+    close();
+  });
+
+  it("names one member when two nodes share its subtask id", async () => {
+    const { hub, mount, close, enqueue } = swarm();
+    enqueue("first", { nodeId: "n1" });
+    enqueue("first", { nodeId: "n2" });
+    const bare = await call(mount, "POST", "/swarm/v1/swarms/alpha/members/first/stop");
+    expect(bare).toMatchObject({ status: 409, body: { error: { code: "ambiguous_member" } } });
+    const stopped = await call(mount, "POST", "/swarm/v1/swarms/alpha/members/first/stop", {
+      nodeId: "n1",
+    });
+    expect(stopped.body).toMatchObject({ status: "delivered", members: [key("first", "n1")] });
+    await call(mount, "POST", "/swarm/v1/swarms/alpha/members/first/steer", {
+      nodeId: "n2",
+      note: NOTE,
+    });
+    const next = await lease(hub);
+    expect(next?.item).toMatchObject({ nodeId: "n2", steerNotes: [NOTE] });
+    expect(await lease(hub)).toBeUndefined();
+    expect(hub.results("alpha")).toMatchObject([{ taskId: key("first", "n1"), status: "failed" }]);
     close();
   });
 

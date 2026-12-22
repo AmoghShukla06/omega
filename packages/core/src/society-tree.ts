@@ -161,6 +161,8 @@ export interface SocietyRemoteControlRequest {
   readonly action: SocietyControlVerb;
   /** The hub's member id: the subtask id the remote executor enqueued. */
   readonly memberId?: string;
+  /** The member's node: subtask ids are only unique within their node. */
+  readonly nodeId?: string;
   readonly note?: string;
   readonly reason?: string;
 }
@@ -300,7 +302,7 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
   const remoteMember = (taskId: string, action: SocietyControlVerb, extra: { readonly note?: string; readonly reason?: string } = {}): Promise<SocietyRemoteControlStatus> => {
     const task = state.active ? state.tasks.get(taskId) : undefined;
     if (task === undefined || state.remote === undefined) return Promise.resolve("not_running");
-    return remote({ scope: "member", action, memberId: task.subtaskId, ...extra });
+    return remote({ scope: "member", action, memberId: task.subtaskId, nodeId: task.nodeId, ...extra });
   };
   const pause = (taskId: string, reason?: string): boolean => {
     const lane = laneFor(taskId);

@@ -6,7 +6,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   canonicalJson,
-  OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
   type JsonObject,
   type SocietyControlAction,
   type SocietyControlVerb,
@@ -58,7 +57,7 @@ export interface SwarmControlReceipt {
   readonly hash: string;
 }
 
-/** The member a control touched, as the hub's board names it. */
+/** The member a control touched. `taskId` (its idempotency key) is the hub's identity; `memberId` is its subtask id. */
 export interface SwarmControlMember {
   readonly memberId: string;
   readonly taskId: string;
@@ -94,6 +93,15 @@ export function swarmReceiptHash(receipt: Omit<SwarmControlReceipt, "hash">): st
   return `sha256:${createHash("sha256").update(canonicalJson(receipt), "utf8").digest("hex")}`;
 }
 
+/** Mints one board event. The hub numbers its events through one factory, so a board store can supply its own. */
+export type SwarmEventFactory = (input: {
+  readonly swarmId: string;
+  readonly kind: SocietyTreeStreamEvent["kind"];
+  readonly nodeId: string;
+  readonly metadata?: JsonObject;
+  readonly timestamp?: string;
+}) => SocietyTreeStreamEvent;
+
 const memberKey = (swarm: string, id: string): string => `${swarm}\u0000${id}`;
 
 export class SwarmControlLedger {
@@ -104,11 +112,13 @@ export class SwarmControlLedger {
   private readonly receiptsBySwarm = new Map<string, SwarmControlReceipt[]>();
   private readonly eventsBySwarm = new Map<string, SocietyTreeStreamEvent[]>();
 
+  constructor(private readonly createEvent: SwarmEventFactory) {}
+
   /** Whether a queued member must wait: its swarm is held, or it or its squad is paused. */
-  parked(swarm: string, member: Pick<SwarmControlMember, "memberId" | "squad">): boolean {
+  parked(swarm: string, member: Pick<SwarmControlMember, "taskId" | "squad">): boolean {
     return (
       this.held.has(swarm) ||
-      this.pausedMembers.has(memberKey(swarm, member.memberId)) ||
+      this.pausedMembers.has(memberKey(swarm, member.taskId)) ||
       this.pausedSquads.has(memberKey(swarm, member.squad))
     );
   }
@@ -124,14 +134,14 @@ export class SwarmControlLedger {
     else set.delete(memberKey(swarm, id));
   }
 
-  queueSteer(swarm: string, memberId: string, note: string): void {
-    const key = memberKey(swarm, memberId);
+  queueSteer(swarm: string, taskId: string, note: string): void {
+    const key = memberKey(swarm, taskId);
     this.inbox.set(key, [...(this.inbox.get(key) ?? []), note]);
   }
 
   /** Hand the member's pending notes to the worker that asks, once. */
-  takeSteer(swarm: string, memberId: string): readonly string[] {
-    const key = memberKey(swarm, memberId);
+  takeSteer(swarm: string, taskId: string): readonly string[] {
+    const key = memberKey(swarm, taskId);
     const notes = this.inbox.get(key) ?? [];
     this.inbox.delete(key);
     return notes;
@@ -161,7 +171,7 @@ export class SwarmControlLedger {
       scope: input.scope,
       ...(input.targetId === undefined ? {} : { targetId: input.targetId }),
       status: input.status,
-      members: input.members.map((member) => member.memberId),
+      members: input.members.map((member) => member.taskId),
       ...(input.reason === undefined ? {} : { reason: input.reason }),
       ...digest,
       at: input.at,
@@ -188,39 +198,28 @@ export class SwarmControlLedger {
     const targets: readonly (SwarmControlMember | undefined)[] =
       input.scope === "swarm" ? [undefined] : input.members;
     const events = targets.map((member) =>
-      this.append(input.swarmId, input.at, member?.nodeId ?? input.swarmId, {
-        ...base,
-        ...(member === undefined
-          ? {}
-          : {
-              memberId: member.memberId,
-              taskId: member.taskId,
-              subtaskId: member.memberId,
-              squad: member.squad,
-            }),
+      this.createEvent({
+        swarmId: input.swarmId,
+        kind: "agent.control",
+        nodeId: member?.nodeId ?? input.swarmId,
+        timestamp: input.at,
+        metadata: {
+          ...base,
+          ...(member === undefined
+            ? {}
+            : {
+                memberId: member.memberId,
+                taskId: member.taskId,
+                subtaskId: member.memberId,
+                squad: member.squad,
+              }),
+        },
       }),
     );
+    this.eventsBySwarm.set(input.swarmId, [
+      ...(this.eventsBySwarm.get(input.swarmId) ?? []),
+      ...events,
+    ]);
     return { receipt, events };
-  }
-
-  private append(
-    swarm: string,
-    at: string,
-    nodeId: string,
-    metadata: JsonObject,
-  ): SocietyTreeStreamEvent {
-    const list = this.eventsBySwarm.get(swarm) ?? [];
-    const event: SocietyTreeStreamEvent = {
-      protocol: OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
-      runId: swarm,
-      sequence: list.length,
-      timestamp: at,
-      kind: "agent.control",
-      nodeId,
-      metadata,
-    };
-    list.push(event);
-    this.eventsBySwarm.set(swarm, list);
-    return event;
   }
 }

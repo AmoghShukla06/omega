@@ -40,6 +40,7 @@ export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyR
           "content-type": "application/json",
         },
         body: JSON.stringify({
+          ...(request.nodeId === undefined ? {} : { nodeId: request.nodeId }),
           ...(request.note === undefined ? {} : { note: request.note }),
           ...(request.reason === undefined ? {} : { reason: request.reason }),
         }),

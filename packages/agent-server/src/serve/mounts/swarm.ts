@@ -5,6 +5,7 @@ import {
   createTenantLeaseSqliteStore,
   createWorkQueue,
   createWorkQueueSqliteEventStore,
+  OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
   shardForKey,
   type JsonObject,
   type SocietyTreeStreamEvent,
@@ -19,6 +20,7 @@ import {
   SWARM_SWARM_ACTIONS,
   SwarmControlLedger,
   type SwarmControlAction,
+  type SwarmEventFactory,
   type SwarmControlMember,
   type SwarmControlReceipt,
   type SwarmControlScope,
@@ -115,6 +117,8 @@ export interface SwarmControlInput {
   readonly targetId?: string;
   readonly note?: string;
   readonly reason?: string;
+  /** Narrows a member named by its subtask id to one node: subtask ids are only unique within their node. */
+  readonly nodeId?: string;
   /** For reassign: labels merged over the member's, so a different worker pool takes it. */
   readonly labels?: Readonly<Record<string, string>>;
 }
@@ -180,6 +184,8 @@ export interface SwarmHub {
   results(swarmId: string, after?: number): readonly SwarmResult[];
   /** Apply one operator verb to the swarm's leases; it emits `agent.control` and writes a chained receipt. */
   control(input: SwarmControlInput): SwarmControlResult;
+  /** Mint a board event in the swarm's one run and sequence. */
+  createEvent(input: Parameters<SwarmEventFactory>[0]): SocietyTreeStreamEvent;
   /** The swarm's `agent.control` events, for its board. */
   controlEvents(swarmId: string, after?: number): readonly SocietyTreeStreamEvent[];
   receipts(swarmId: string): readonly SwarmControlReceipt[];
@@ -446,7 +452,23 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const authDigests = new Map<string, string>();
   const resultWaiters = new Map<string, Set<() => void>>();
   const resultSequences = new Map<string, number>();
-  const ledger = new SwarmControlLedger();
+  const eventSequences = new Map<string, number>();
+  // The hub's one board-event factory: every event of a swarm is one run (`swarm:<id>`) with one sequence.
+  const createEvent: SwarmEventFactory = (input) => {
+    const runId = `swarm:${input.swarmId}`;
+    const sequence = eventSequences.get(runId) ?? 0;
+    eventSequences.set(runId, sequence + 1);
+    return {
+      protocol: OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
+      runId,
+      sequence,
+      timestamp: input.timestamp ?? new Date(now()).toISOString(),
+      kind: input.kind,
+      nodeId: input.nodeId,
+      ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+    };
+  };
+  const ledger = new SwarmControlLedger(createEvent);
   let nextResultSequence = 0;
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
@@ -559,7 +581,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         if (
           meta.swarmId !== request.swarmId ||
           !labelsMatch(meta.labels, request.labels ?? {}) ||
-          ledger.parked(request.swarmId, { memberId: meta.subtaskId, squad: squadOf(meta) })
+          ledger.parked(request.swarmId, { taskId: item.idempotencyKey, squad: squadOf(meta) })
         )
           continue;
         return { item, shard, fence };
@@ -574,7 +596,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     readonly meta: SwarmMeta;
   }
   // The newest item of each member the target names; a retried member keeps its old, settled items too.
-  const locate = (swarm: string, scope: "member" | "squad", target: string): readonly Located[] => {
+  // A member is named by its idempotency key, item id, or subtask id (with its node when two nodes share one).
+  const locate = (
+    swarm: string,
+    scope: "member" | "squad",
+    target: string,
+    nodeId?: string,
+  ): readonly Located[] => {
     const latest = new Map<string, Located>();
     for (let shard = 0; shard < shardCount; shard += 1) {
       for (const item of queue.list({ tenantId: shardKey(swarm, shard) })) {
@@ -582,12 +610,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         const matches =
           scope === "squad"
             ? squadOf(meta) === target
-            : meta.subtaskId === target || item.idempotencyKey === target || item.id === target;
+            : item.idempotencyKey === target ||
+              item.id === target ||
+              (meta.subtaskId === target && (nodeId === undefined || meta.nodeId === nodeId));
         if (meta.swarmId === swarm && matches)
           latest.set(item.idempotencyKey, { item, shard, meta });
       }
     }
-    return [...latest.values()];
+    const found = [...latest.values()];
+    if (scope === "member" && found.length > 1)
+      throw new SwarmHubError("ambiguous_member", 409, "Several nodes have this member; name its node.");
+    return found;
   };
   // Settle a live item as failed, never retryable: a leased one loses its lease (its worker sees that on its next
   // heartbeat), and a queued one is claimed by the hub first. Under the shard fence, like every queue write.
@@ -623,32 +656,34 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     );
     assertOwned(swarm, entry.shard, fence);
   };
+  // Apply one verb; answers its status and the members it reached.
   const applyControl = (
     swarm: string,
     input: SwarmControlInput,
     entries: readonly Located[],
-  ): SwarmControlStatus => {
+  ): { readonly status: SwarmControlStatus; readonly reached: readonly Located[] } => {
     const live = entries.filter(({ item }) => item.state === "queued" || item.state === "leased");
+    const reached = (status: SwarmControlStatus, members: readonly Located[]) =>
+      members.length === 0 ? { status: "not_running" as const, reached: [] } : { status, reached: members };
     switch (input.action) {
       case "hold":
       case "release":
         ledger.hold(swarm, input.action === "hold");
-        return "delivered";
+        return { status: "delivered", reached: [] };
       case "pause":
       case "resume": {
-        if (live.length === 0) return "not_running";
         const on = input.action === "pause";
-        if (input.scope === "squad") ledger.pause(swarm, "squad", input.targetId!, on);
-        else for (const { meta } of live) ledger.pause(swarm, "member", meta.subtaskId, on);
-        return "delivered";
+        if (live.length > 0 && input.scope === "squad")
+          ledger.pause(swarm, "squad", input.targetId!, on);
+        else for (const { item } of live) ledger.pause(swarm, "member", item.idempotencyKey, on);
+        return reached("delivered", live);
       }
       case "stop":
         for (const entry of live) revoke(swarm, entry, "stopped_by_operator");
-        return live.length === 0 ? "not_running" : "delivered";
+        return reached("delivered", live);
       case "steer":
-        for (const memberId of new Set(live.map(({ meta }) => meta.subtaskId)))
-          ledger.queueSteer(swarm, memberId, input.note!);
-        return live.length === 0 ? "not_running" : "queued";
+        for (const { item } of live) ledger.queueSteer(swarm, item.idempotencyKey, input.note!);
+        return reached("queued", live);
       case "retry":
       case "reassign": {
         const settled = entries.filter(({ item }) => item.state !== "done");
@@ -668,7 +703,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
               : { ...entry.meta.labels, ...input.labels },
           );
         }
-        return settled.length === 0 ? "not_running" : "delivered";
+        return reached("delivered", settled);
       }
     }
   };
@@ -761,9 +796,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             fenceFor: () => ({ epoch: candidate.fence, shard: candidate.shard }),
           });
           if (lease !== undefined) {
-            const { meta } = decodeItem(lease.item);
             return {
-              item: publicItem(lease.item, ledger.takeSteer(id, meta.subtaskId)),
+              item: publicItem(lease.item, ledger.takeSteer(id, lease.item.idempotencyKey)),
               leaseId: lease.leaseId,
               leaseExpiresAt: lease.item.leaseExpiresAt!,
               fence: candidate.fence,
@@ -850,17 +884,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           const item = queue
             .list({ state: "leased" })
             .find((candidate) => candidate.leaseId === lease.leaseId);
-          const meta = item === undefined ? undefined : decodeItem(item).meta;
-          if (meta === undefined || meta.swarmId !== id) {
+          if (item === undefined || decodeItem(item).meta.swarmId !== id) {
             lostLeases.push(lease.leaseId);
             continue;
           }
+          const { meta } = decodeItem(item);
           const shard = shardForKey(meta.nodeId, shardCount);
           assertOwned(id, shard, lease.fence);
           // Heartbeats stay in memory; a takeover gives live leases a fresh grace window instead.
           queue.heartbeat(lease.leaseId, { now: now() });
           renewed += 1;
-          const notes = ledger.takeSteer(id, meta.subtaskId);
+          const notes = ledger.takeSteer(id, item.idempotencyKey);
           if (notes.length > 0) steer[lease.leaseId] = notes;
         } catch {
           lostLeases.push(lease.leaseId);
@@ -910,9 +944,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       if (action === "reassign" && (labels === undefined || Object.keys(labels).length === 0))
         throw new SwarmHubError("invalid_request", 400, "reassign needs the labels to move to.");
       const actor = text(input.actor, "actor", 256);
+      const nodeId =
+        scope === "member" && input.nodeId !== undefined ? text(input.nodeId, "nodeId") : undefined;
       const entries =
-        targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId);
-      const status = applyControl(
+        targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId, nodeId);
+      const { status, reached } = applyControl(
         id,
         {
           ...input,
@@ -923,15 +959,12 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         entries,
       );
       wake(id);
-      const members = new Map<string, SwarmControlMember>();
-      if (status !== "not_running")
-        for (const { item, meta } of entries)
-          members.set(meta.subtaskId, {
-            memberId: meta.subtaskId,
-            taskId: item.idempotencyKey,
-            nodeId: meta.nodeId,
-            squad: squadOf(meta),
-          });
+      const members: SwarmControlMember[] = reached.map(({ item, meta }) => ({
+        memberId: meta.subtaskId,
+        taskId: item.idempotencyKey,
+        nodeId: meta.nodeId,
+        squad: squadOf(meta),
+      }));
       const recorded = ledger.record({
         swarmId: id,
         scope,
@@ -939,7 +972,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         actor,
         status,
         ...(targetId === undefined ? {} : { targetId }),
-        members: [...members.values()],
+        members,
         ...(reason === undefined ? {} : { reason }),
         ...(note === undefined ? {} : { note }),
         at: new Date(now()).toISOString(),
@@ -950,10 +983,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         action,
         status,
         ...(targetId === undefined ? {} : { targetId }),
-        members: [...members.keys()],
+        members: members.map((member) => member.taskId),
         receipt: recorded.receipt,
         events: recorded.events,
       };
+    },
+
+    createEvent(input): SocietyTreeStreamEvent {
+      return createEvent({ ...input, swarmId: swarmId(input.swarmId) });
     },
 
     controlEvents(inputSwarmId, after = -1): readonly SocietyTreeStreamEvent[] {
@@ -1064,6 +1101,7 @@ async function handleSwarm(
         ...(member === undefined ? {} : { targetId: member }),
         ...(typeof body.note === "string" ? { note: body.note } : {}),
         ...(typeof body.reason === "string" ? { reason: body.reason } : {}),
+        ...(typeof body.nodeId === "string" ? { nodeId: body.nodeId } : {}),
         ...(body.labels === undefined ? {} : { labels: labelsOf(body.labels) }),
       });
       jsonResponse(context, 200, result);

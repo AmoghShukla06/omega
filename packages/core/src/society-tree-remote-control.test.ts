@@ -80,10 +80,10 @@ describe("society tree control with a remote hub", () => {
     const result = await pending;
 
     expect(sent).toEqual([
-      { scope: "member", action: "pause", memberId: "first", reason: "look first" },
-      { scope: "member", action: "resume", memberId: "first" },
-      { scope: "member", action: "steer", memberId: "first", note: "check the tests" },
-      { scope: "member", action: "retry", memberId: "first" },
+      { scope: "member", action: "pause", memberId: "first", nodeId: expect.any(String), reason: "look first" },
+      { scope: "member", action: "resume", memberId: "first", nodeId: expect.any(String) },
+      { scope: "member", action: "steer", memberId: "first", nodeId: expect.any(String), note: "check the tests" },
+      { scope: "member", action: "retry", memberId: "first", nodeId: expect.any(String) },
       { scope: "swarm", action: "hold", reason: "review" },
       { scope: "swarm", action: "release" },
     ]);
