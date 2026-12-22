@@ -23,7 +23,7 @@
       "packages/core/src/curiosity.ts:194-210": [{ "text": "export interface DetectKnowledgeGapsOptions {", "sha": "cd30e100ec6f" }],
       "packages/core/src/curiosity.ts:326-348": [{ "text": "export interface GenerateCuriosityGoalsOptions {", "sha": "dc6e0561c2d1" }],
       "packages/core/src/efficacy.ts:248-270": [{ "text": "export interface EfficacyPersistencePolicy {", "sha": "d12b6231aed9" }],
-      "packages/core/src/embodied-failure-memory.ts:266-273": [{ "text": "export function failureMemoryFromToolResult(", "sha": "e8ff02f41212" }],
+      "packages/core/src/embodied-failure-memory.ts:266-273": [{ "text": "export function failureMemoryFromToolResult(", "sha": "10ff0f0fe927" }],
       "packages/core/src/embodied-failure-memory.ts:356-369": [{ "text": "export function lessonsFromToolResults(", "sha": "61cfe5927c77" }],
       "packages/core/src/embodied-failure-memory.ts:62-69": [{ "text": "export const FAILURE_LESSON_IMPORTANCE = 0.9 as const;", "sha": "d4d928d3801c" }],
       "packages/core/src/embodied-learning-loop.ts:63-90": [{ "text": "export interface EmbodiedLearningLoopOptions {", "sha": "b79f530e7241" }],
