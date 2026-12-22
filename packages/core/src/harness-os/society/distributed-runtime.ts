@@ -133,7 +133,7 @@ export function createSqliteSideEffectLedger(options: {
   const sqlite = loadNodeSqlite();
   const db = new sqlite.DatabaseSync(databasePath, { timeout: options.timeoutMs ?? 15_000, defensive: true });
   if (databasePath !== ":memory:") {
-    db.exec("PRAGMA journal_mode = WAL;");
+    switchToWal(db, "side-effect", options.timeoutMs ?? 15_000);
     db.exec("PRAGMA busy_timeout = 15000;");
   }
   db.exec(`
@@ -425,3 +425,6 @@ export function createDistributedSocietyRuntime(options: DistributedSocietyRunti
     }
   };
 }
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../../sqlite-wal.js";

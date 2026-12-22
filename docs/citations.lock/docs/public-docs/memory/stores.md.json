@@ -22,7 +22,7 @@
       "packages/core/src/sqlite.ts:459-462": [{ "text": "* Returns how many entries it scrubbed; a second call finds none.", "sha": "0a0f4bbb56a5" }],
       "packages/core/src/sqlite.ts:488-506": [{ "text": "describe(): MemoryConnectorDescriptor {", "sha": "eeb24a80931e" }],
       "packages/core/src/sqlite.ts:515-523": [{ "text": "}", "sha": "9cb6e1926fda" }],
-      "packages/memory/src/backends/memory-sqlite-vector.ts:126-148": [{ "text": "/** Open a `node:sqlite` handle with this program's settings (WAL, defensive, busy timeout). The", "sha": "b7ff20799373" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:126-148": [{ "text": "/** Open a `node:sqlite` handle with this program's settings (WAL, defensive, busy timeout). The", "sha": "eead29e38a1d" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-138": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "84f82cfc54d0" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:174-208": [{ "text": "private constructor(db: SqliteVectorDatabase, private readonly options: SqliteVectorStoreOptions, ownsDatabase: boolean, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "3e44ee472ed3" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:218-235": [{ "text": "describe(): Pick<MemoryConnectorDescriptor, \"capabilities\"> & { readonly retrievalMode: \"exact\" } {", "sha": "b4d1be218ac9" }],

@@ -338,7 +338,7 @@ export async function main() {
 
 `databasePath` is the database file. The store creates its directory, turns on write-ahead logging and creates the `omega_memory_events` table, with a column for each scope field, so you can query the log with SQL. It also creates `omega_memory_event_anchor` (the chain-head [anchor](event-log-integrity.md#the-anchor)) and `omega_memory_events_quarantine` and `omega_memory_events_repairs` (what [a repair](event-log-integrity.md#repairing-a-failed-log) leaves behind). `":memory:"` opens a private in-memory database. An empty path throws `MEV_INVALID_PERSISTENCE`, and so does a Node build whose `node:sqlite` module does not load.
 
-`timeoutMs` is how long a write waits for another connection's lock, 5000 ms by default. After that the append throws the driver's `database is locked` error. Lower it when a caller would rather fail fast than wait; raise it when several processes write to one file.
+`timeoutMs` is how long a write waits for another connection's lock, 5000 ms by default. After that the append throws the driver's `database is locked` error. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long. Lower it when a caller would rather fail fast than wait; raise it when several processes write to one file.
 
 <!-- include: examples/docs/memory/event-log/options/memory-sqlite-event-store-options/sqlite.ts#L16-L40 -->
 ```ts

@@ -70,7 +70,7 @@ class MemorySqliteEventStore implements MemoryEventStore {
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "memory-event", options.timeoutMs ?? 5_000);
     }
     setupMemoryEventSchema(db);
     return new MemorySqliteEventStore(db, databasePath);
@@ -350,3 +350,4 @@ function errorSummary(error: unknown): string {
 
 // The own-property read (P-POLL B2): a tenancy field only a prototype holds is absent.
 import { ownField } from "../internal/own-fields.js";
+import { switchToWal } from "../internal/sqlite-wal.js";
