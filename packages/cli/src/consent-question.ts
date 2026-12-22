@@ -3,7 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { CONSENT_ANSWERS, type ConsentCommandList, consentQuestion } from "./consent-text.js";
 
 /** How long the window must keep its size before the list is printed again: dragging an edge sends many changes. */
-const RESIZE_SETTLES_MS = 150;
+const RESIZE_SETTLES_MS = 300;
 
 /**
  * Prints the list and asks. A window that changes size while the question is open may have dropped, cut or redrawn rows in a
@@ -16,7 +16,7 @@ export async function askAboutCommands(
   input: NodeJS.ReadableStream,
   output: NodeJS.WriteStream,
 ): Promise<boolean> {
-  const rl = createInterface({ input, output });
+  const rl = createInterface({ input, output, prompt: "" });
   let closed = false;
   rl.once("close", () => {
     closed = true;
@@ -42,6 +42,10 @@ export async function askAboutCommands(
         output.off("resize", onResize);
       }
       await sizeSettled(output);
+      // What was typed while the size settled was typed at the old list. Read what is waiting, then empty the line.
+      await new Promise((resolve) => setImmediate(resolve));
+      rl.write(null, { ctrl: true, name: "e" });
+      rl.write(null, { ctrl: true, name: "u" });
     }
     return false;
   } finally {

@@ -34,6 +34,8 @@ interface Case {
   readonly description?: string;
   /** Makes the question itself take several rows. */
   readonly id?: string;
+  /** How many prompt commands the plugin adds. */
+  readonly prompts?: number;
 }
 
 const servers = (count: number, args: (i: number) => readonly string[]): Server[] =>
@@ -56,12 +58,21 @@ const CASES: readonly Case[] = [
     servers: servers(6, () => ["a.mjs"]),
     description: "word ".repeat(400),
   },
+  { name: "prompt commands above the list", servers: servers(1, () => ["a.mjs"]), prompts: 14 },
+  { name: "prompt commands and no program", servers: [], prompts: 17 },
 ];
 
-const compact = (text: string): string => text.replace(/\s+/gu, "");
+/** Without white space and without the marks of continued rows: wrapping adds both. */
+const compact = (text: string): string => text.replace(/[\s\u21b3]+/gu, "");
+const promptLine = (id: string, i: number): string => `/plugin:${id}:p${i}:  does ${i}`;
 const SCROLL_UP = compact(CONSENT_SCROLL_UP).slice(-30);
-const firstCommand = ({ id = "acme.fmt", servers: [server] }: Case): string =>
-  compact(`${id}.${server!.name}:  ${consentCommandLine("node", server!.args)}`);
+/** What the list opens with: the first prompt command, or else the first program. */
+const firstCommand = ({ id = "acme.fmt", prompts = 0, servers: [server] }: Case): string =>
+  compact(
+    prompts > 0
+      ? promptLine(id, 0)
+      : `${id}.${server!.name}:  ${consentCommandLine("node", server!.args)}`,
+  );
 
 /** The rows of the visible screen, without white space: wrapping leaves gaps that are not in the text. */
 function visible(terminal: Terminal): string {
@@ -92,7 +103,8 @@ function expectReadable(
 }
 
 describe("the question under a list of commands", () => {
-  const list = ({ id = "acme.fmt", servers: all }: Case): ConsentCommandList => ({
+  const list = ({ id = "acme.fmt", prompts = 0, servers: all }: Case): ConsentCommandList => ({
+    prompts: Array.from({ length: prompts }, (_, i) => promptLine(id, i)),
     heading: "Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:",
     commands: all.map(({ name, args }) => ({
       line: `${id}.${name}:  ${consentCommandLine("node", args)}`,
@@ -185,6 +197,11 @@ async function drive(
       description: item.description ?? "Formats code.",
       contributes: {
         mcpServers: item.servers.map(({ name, args }) => ({ name, command: "node", args })),
+        commands: Array.from({ length: item.prompts ?? 0 }, (_, i) => ({
+          name: `p${i}`,
+          summary: `does ${i}`,
+          prompt: "Do it.",
+        })),
       },
     }),
   );
@@ -331,4 +348,26 @@ describe("omega plugins add in a pseudo-terminal", () => {
     );
     expect(after.installed).toBe(true);
   }, 200_000);
+
+  it.each([20, 50, 100, 140])(
+    "a key typed %d ms after the window changed does not answer the question asked after it",
+    async (ms) => {
+      const typed = await drive(
+        CASES[1]!,
+        [80, 40],
+        [
+          ["resize", 80, 12],
+          ["sleep", ms / 1000],
+          ["send", "y"],
+          ["quiet", 0.8, 10],
+          ["send", "\\r"],
+          ["quiet", 0.8, 10],
+          ["mark"],
+        ],
+      );
+      expect(typed.raw).toContain("Nothing was installed.");
+      expect(typed.installed).toBe(false);
+    },
+    100_000,
+  );
 });
