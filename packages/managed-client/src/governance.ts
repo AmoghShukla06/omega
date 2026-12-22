@@ -325,6 +325,8 @@ export interface OmegaProvisionOrganizationMembersRequest {
 export interface OmegaCreateOrganizationInviteRequest {
   readonly email: string;
   readonly role: OmegaOrganizationRole;
+  /** Return the one-time token in the response instead of attempting email delivery. */
+  readonly manualDelivery?: boolean;
 }
 
 /**
@@ -1013,6 +1015,10 @@ function workspacePath(workspaceId: string, suffix?: string): string {
 }
 
 function seg(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed === "." || trimmed === "..") {
+    throw new Error(`Invalid path segment: ${JSON.stringify(value)}.`);
+  }
   return encodeURIComponent(value);
 }
 

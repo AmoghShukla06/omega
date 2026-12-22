@@ -96,6 +96,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "run", summary: "run a turn on the server under this attachment" },
       { name: "watch", summary: "pick a running turn back up by conversation id" },
       { name: "usage", summary: "this period's spend on the attached ledger" },
+      { name: "org", summary: "manage organization members (list, invite, role, remove)" },
       { name: "logout", summary: "forget the session on this machine" }
     ] },
     { name: "login", summary: "store a model API key", flags: [
@@ -207,11 +208,11 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "watch", summary: "watch and approve interactively" },
       { name: "approve", summary: "approve one request" }
     ] },
-    // `personal start|supervise|service` are not included in the public CLI (they print a refusal).
     { name: "personal", summary: "personal service health and recovery", subcommands: [
       { name: "health", summary: "report health" },
       { name: "recover", summary: "recover interrupted runs" },
-      { name: "status", summary: "show status" }
+      { name: "status", summary: "show status" },
+      { name: "service", summary: "manage the generated service artifact" }
     ] },
     { name: "society", summary: "run a society of agents" },
     { name: "subagent", summary: "run and replay subagent sessions" },
@@ -390,6 +391,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "stop", summary: "stop an Omega-owned sandbox" }
     ] },
     { name: "export", summary: "export a workspace agent as a runnable project" },
+    { name: "project", summary: "move local chat state between workspaces", subcommands: [
+      { name: "export", summary: "write chat sessions and safe chat settings to an archive" },
+      { name: "import", summary: "bring an archive into the current workspace" }
+    ] },
     { name: "credits", summary: "view account credit balance and usage" },
     { name: "evolve", summary: "inspect and apply harness evolution proposals" },
     { name: "experiments", summary: "run and inspect Studio experiments" },

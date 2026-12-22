@@ -945,11 +945,15 @@ describe("code-worker provider setup", () => {
     });
 
     await expect(provider.generate(modelRequest("recover the Responses stream"))).rejects.toMatchObject({
-      code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
-      phase: "stream",
-      replaySafe: false,
-      retryable: false,
-      causeCode: "ERR_HTTP2_INVALID_SESSION"
+      code: "MODEL_STREAM_INTERRUPTED",
+      transportCut: true,
+      cause: {
+        code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
+        phase: "stream",
+        replaySafe: false,
+        retryable: false,
+        causeCode: "ERR_HTTP2_INVALID_SESSION"
+      }
     });
     expect(requests.map(({ transport }) => transport)).toEqual(["pooled"]);
     expect(outerRetryAttempts).toEqual([]);

@@ -16,7 +16,7 @@
       "packages/core/src/distributed-rsi.ts:135-211": [{ "text": "for (let epoch = 0; epoch < opts.epochs; epoch += 1) {", "sha": "03fc014b2363" }],
       "packages/core/src/distributed-rsi.ts:42-93": [{ "text": "export interface IslandSpec {", "sha": "867a37582d12" }],
       "packages/core/src/entropy-depth.ts:41-62": [{ "text": "export interface EntropyDepthPolicyOptions {", "sha": "06dff8637651" }],
-      "packages/core/src/git-branch-store.ts:102-163": [{ "text": "export function createGitBranchStore(options: GitBranchStoreOptions): GitBranchStore {", "sha": "11eb4c8e34e8" }],
+      "packages/core/src/git-branch-store.ts:102-165": [{ "text": "export function createGitBranchStore(options: GitBranchStoreOptions): GitBranchStore {", "sha": "a95b850ada9c" }],
       "packages/core/src/git-branch-store.ts:46-81": [{ "text": "export interface CapabilityArtifact {", "sha": "767bd9787ed7" }],
       "packages/core/src/goal-slot-cap.ts:1-29": [{ "text": "/** An epoch's allocation exceeds its island-slot budget; no goals from that epoch are dispatched. */", "sha": "959c1305cc4f" }],
       "packages/core/src/held-out-answer-verifier.ts:26-35": [{ "text": "export type HeldOutReference =", "sha": "179acc6f08bf" }],

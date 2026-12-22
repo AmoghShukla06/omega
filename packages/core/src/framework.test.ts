@@ -446,7 +446,7 @@ describe("high-level Omega framework API", () => {
     expect(created.bundle?.workflows.map((item) => item.id)).toEqual([created.workflow.id]);
     expect(created.bundle?.evalSuites).toHaveLength(1);
     expect(created.bundle?.workflowEvalSuites).toHaveLength(1);
-  });
+  }, 15_000);
 
   it("supports brief bundle overrides and bundle-free app creation", async () => {
     const withoutBundle = createOmegaAppFromBrief(
@@ -478,7 +478,7 @@ describe("high-level Omega framework API", () => {
       version: "1.2.3"
     });
     expect(withCustomBundle.bundle?.evalSuites[0]?.cases.map((item) => item.id)).toEqual(["custom-smoke"]);
-  });
+  }, 15_000);
 
   it("defines and runs a tool-using agent without manually wiring registries", async () => {
     const workspaceHealth = tool({

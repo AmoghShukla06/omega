@@ -12,7 +12,7 @@
       "packages/core/src/framework.ts:5438-5475": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
       "packages/core/src/framework.ts:7836-7867": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
       "packages/core/src/framework.ts:7925-7938": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
-      "packages/core/src/runtime.ts:907-942": [{ "text": "return undefined;", "sha": "85d9dba17875" }]
+      "packages/core/src/runtime.ts:908-943": [{ "text": "return undefined;", "sha": "85d9dba17875" }]
     }
   }
 }

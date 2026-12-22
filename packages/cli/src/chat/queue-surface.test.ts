@@ -211,7 +211,7 @@ describe("queue surface", () => {
       }),
       commands: {
         inspect: ["/queue --json", "/now --json", "/actions --json", "/status --json", "/activity --json"],
-        manage: ["/queue remove <id>", "/queue edit <id> <text>", "/queue clear"],
+        manage: ["/queue remove <id>", "/queue edit <id> <text>", "/queue move <id> <position>", "/queue clear"],
         stopCancel: ["/stop", "/cancel"],
         recovery: ["/retry --json", "/retry", "/now --json", "/actions --json", "/status --json", "/activity --json", "/queue --json", "/queue clear"]
       },
@@ -332,7 +332,7 @@ describe("queue surface", () => {
   it("renders queued items in human output", () => {
     expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("#1 command after turn  after current turn    /status --json");
     expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("#2 prompt next turn    next model turn       write tests next");
-    expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("manage  /queue remove <id> | /queue edit <id> <text> | /queue clear");
+    expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("manage  /queue remove <id> | /queue edit <id> <text> | /queue move <id> <position> | /queue clear");
     expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("inspect /queue --json | /now --json | /actions --json | /status --json | /activity --json");
     expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("recover /retry --json preview replay | /queue --json inspect local follow-ups | /queue clear remove local follow-ups | /retry replay when chosen");
     expect(formatQueueSnapshot(activeSnapshot(), false)).toContain("drain   command-only slash entries drain only after the active turn settles; prompt text, model-turn slash, workflow slash, and unknown slash stay queued for the next model turn");
@@ -472,7 +472,7 @@ describe("queue surface", () => {
         token: "/queue",
         reason: "unexpected-arguments",
         args: "remove nope --json",
-        valid: ["--json", "remove <id>", "edit <id> <text>", "clear"]
+        valid: ["--json", "remove <id>", "edit <id> <text>", "move <id> <position>", "clear"]
       })
     });
   });
