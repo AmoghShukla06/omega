@@ -307,7 +307,7 @@ With `OMEGA_LIVE_MODEL` set, `liveRunEnv` adds nothing: the vendor's own key var
 
 <details><summary>Source</summary>
 
-`resolveVertexChatBackend` reads the key, project and location in that order (`packages/cli/src/chat/vertex-backend.ts:63-93`), with the key variables and their order at `packages/core/src/vertex-credentials.ts:3-18`.
+`resolveVertexChatBackend` reads the key, project and location in that order (`packages/cli/src/chat/vertex-backend.ts:67-116`), with the key variables and their order at `packages/core/src/vertex-credentials.ts:3-18`.
 
 </details>
 
@@ -334,7 +334,7 @@ With `OMEGA_LIVE_MODEL` set, `liveRunEnv` adds nothing: the vendor's own key var
 
 <details><summary>Source</summary>
 
-The CLI's Vertex backend builds the streaming provider without a `reasoningEffort` (`packages/cli/src/chat/vertex-backend.ts:94-100`), and that provider then defaults to `high` (`packages/core/src/vertex-gemini-stream.ts:249`).
+The CLI's Vertex backend builds the streaming provider without a `reasoningEffort` (`packages/cli/src/chat/vertex-backend.ts:117-125`), and that provider then defaults to `high` (`packages/core/src/vertex-gemini-stream.ts:249`).
 
 </details>
 

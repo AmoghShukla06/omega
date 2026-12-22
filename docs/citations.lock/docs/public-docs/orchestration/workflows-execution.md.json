@@ -19,7 +19,7 @@
       "packages/cli/src/workflow-run-store-command.ts:24-104": [{ "text": "export function isWorkflowRunStoreSubcommand(command: string | undefined): command is \"list\" | \"approvals\" | \"get\" | \"evidence\" {", "sha": "fac84337457b" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
       "packages/core/src/project-capabilities.ts:7-23": [{ "text": "* PROJECT-LOCAL CAPABILITIES: the declarative bridge between a spec and the registries it runs with.", "sha": "7bec5fadd4d8" }],
-      "packages/core/src/sqlite.ts:1863-1967": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "fa8ce062939f" }],
+      "packages/core/src/sqlite.ts:1852-1956": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "fa8ce062939f" }],
       "packages/core/src/store-encryption.ts:25-27": [{ "text": "* The key: `OMEGA_STORE_KEY` (32 random bytes as base64 or 64 hex characters) when it is set; otherwise", "sha": "aa7ff9839731" }],
       "packages/core/src/streaming.ts:394-445": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "d2b5ca59dd69" }],
       "packages/core/src/streaming.ts:475-510": [{ "text": "function summarizeResponse(response: ModelResponse): JsonObject {", "sha": "80a3acc30e26" }],
