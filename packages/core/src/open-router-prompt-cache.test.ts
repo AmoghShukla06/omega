@@ -101,7 +101,7 @@ it("gates routed cache markers on the final POST origin and path without broaden
   const equivalent = "https://OPENROUTER.AI:443/api/v1";
   const attribution = { openRouterAttribution: { user: "fixture-only" } };
   const marked = { ...input(["system"]), ...attribution };
-  const unmarked = { ...input(), ...attribution };
+  const unmarked = { ...input([]), ...attribution };
   for (const stream of [false, true]) {
     const suffix = stream ? { stream: true, stream_options: { include_usage: true } } : {};
     const bytes = (at?: Breakpoint, direct = true) => JSON.stringify({ ...JSON.parse(expected(model, at, direct)), ...suffix });
@@ -122,7 +122,7 @@ it("keeps the system breakpoint off the wire when an OpenRouter fallback is inel
       const unmarked = await send(input());
       const defaultBreakpoints = fallback.startsWith("anthropic/")
         ? ["system", "tools", "lastMessage"] as const
-        : fallback.startsWith("google/") ? ["lastMessage"] as const : [] as const;
+        : [] as const; // a Gemini fallback turns the default off, as any other vendor's does
       const unmarkedBody = JSON.parse(unmarked) as Record<string, unknown>;
       delete unmarkedBody.stream;
       delete unmarkedBody.stream_options;
@@ -148,10 +148,11 @@ it("restricts routed Gemini to the last-message breakpoint in generate and strea
   for (const stream of [false, true]) {
     const send = (request: ModelRequest) => wire(request, selected, router, stream);
     const unmarked = await send(input());
-    expect(JSON.parse(unmarked).messages).toEqual(JSON.parse(expected(selected, undefined, true, ["lastMessage"])).messages);
+    expect(unmarked).not.toContain('"cache_control"'); // Gemini alone gets no default: it caches by itself, and a marker is a paid write
     const all = await send(input(["system", "lastMessage", "tools"]));
     expect(JSON.parse(all)).toEqual({ ...JSON.parse(unmarked), ...JSON.parse(expected(selected, "lastMessage")) });
     const noCache = await send(input([]));
+    expect(unmarked).toBe(noCache);
     expect(await send(input(["system", "tools"]))).toBe(noCache);
     const off = input(["lastMessage"]);
     expect(await send({ ...off, agent: { ...off.agent, promptCaching: false } })).toBe(noCache);
