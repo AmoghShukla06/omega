@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 96,
+  "maxEntries": 94,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -910,19 +910,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/memory-echo-newest-value.test.ts",
-      "tests": [
-        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (in-memory)",
-        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (file)",
-        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (sqlite)"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (3 of 3 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: expected [ true, true, … ] to deeply equal [ true, false, … ] (the miss conversation recalls the newest value).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/memory-product-parity.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from '<repo>/packages/core/src/memory-produ...",
       "owner": "@nik13",
@@ -933,23 +920,6 @@
       "package": "packages/core",
       "file": "src/memory-suite-health.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '<repo>/docs/programs/memory-eval/parity/suite-run.mjs' imported from '<repo>/packages/core/src/memory...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-default-idle-limit.test.ts",
-      "tests": [
-        "with default options, each built-in provider's own idle limit chat completions: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit watsonx: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit sap ai core: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit azure openai: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit createVertexGeminiProvider: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit the groq: prefix: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit vertex-maas: (the provider the harness builds) sets no idle limit of its own: a call silent for 900,001 ms is still waiting (its 15 minutes are the transport's headersTimeout and bodyTimeout; model-http-fetch.test.ts)"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (7 of 17 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: expected true to be false at model-default-idle-limit.test.ts:97.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
