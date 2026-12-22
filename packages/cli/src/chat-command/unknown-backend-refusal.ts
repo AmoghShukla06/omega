@@ -17,7 +17,7 @@ import { valueAfter, writeOut } from "../chat/utils.js";
 const LEAD = "omega chat did not start: it has no backend";
 const savedSource = (file: string) => `(the backend saved in ${file})`;
 const savedHint = (file: string) => `Pass --backend <name> for this launch, or change "backend" in ${file}. `;
-const HINT = "Declare any other name in OMEGA_PROVIDERS_FILE.";
+const HINT = "Add your own with `omega providers add --openai-compatible <url> --id <name>`.";
 
 /**
  * The refusal text when the backend this start would use is a name the chat does not know, else `undefined`.

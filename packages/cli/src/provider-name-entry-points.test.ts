@@ -252,7 +252,7 @@ describe("lead ruling 309 (1): omega models --provider <unknown> exits 2 with th
 describe("lead ruling 309 (1): an interactive or piped omega chat with an unknown backend exits 2 before any session starts", () => {
   const refusal = (source: string, fix = ""): string =>
     `omega chat did not start: it has no backend "opneai" ${source}, so nothing was run. Closest: openai. ${BACKENDS()} ` +
-    `${fix}Declare any other name in OMEGA_PROVIDERS_FILE.\n`;
+    `${fix}Add your own with \`omega providers add --openai-compatible <url> --id <name>\`.\n`;
 
   it("interactive (a terminal) and piped: exit 2, the closest backend, no setup card, nothing sent (at 92d9de5ac: the setup card, then exit 1)", async () => {
     const interactive = await chat(["--backend", "opneai"], { isTty: true });
