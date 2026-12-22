@@ -120,6 +120,11 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/talk researcher what is a bloom filter")).toEqual({ kind: "talk", target: "researcher", message: "what is a bloom filter" });
     expect(resolveTuiSlash("/talk --json researcher")).toEqual({ kind: "talk", target: "researcher" });
     expect(resolveTuiSlash("/talk Critic   review  this")).toEqual({ kind: "talk", target: "Critic", message: "review  this" });
+    // A receipt flag after the role is not a message: it must never be sent to the member as a turn.
+    expect(resolveTuiSlash("/talk researcher --json")).toEqual({ kind: "talk", target: "researcher" });
+    expect(resolveTuiSlash("/talk researcher --JSON  --json")).toEqual({ kind: "talk", target: "researcher" });
+    expect(resolveTuiSlash("/talk researcher why  so --json")).toEqual({ kind: "talk", target: "researcher", message: "why  so" });
+    expect(resolveTuiSlash("/talk researcher what does --json do")).toEqual({ kind: "talk", target: "researcher", message: "what does --json do" });
   });
 
   it("does NOT intercept the bare /society backend command (must reach the slash registry)", () => {
