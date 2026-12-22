@@ -94,6 +94,7 @@ describe("Python bridge resolution from packaged CLI bundle (C1276 / C1196)", ()
     expect(Array.isArray(manifest.files) && manifest.files.includes("python-bridge")).toBe(true);
     expect(existsSync(path.join(BUNDLE, "python-bridge", "runtimes.js"))).toBe(true);
     expect(existsSync(path.join(BUNDLE, "python-bridge", "omega_bridge", "bootstrap.py"))).toBe(true);
+    expect(existsSync(path.join(BUNDLE, "python-bridge", "omega_bridge", "_asgi_launch.py"))).toBe(true);
     expect(existsSync(path.join(BUNDLE, "python-bridge", "omega_bridge", "langgraph_auth.py"))).toBe(true);
     expect(existsSync(path.join(BUNDLE, "python-bridge", "omega_bridge", "adapters", "langgraph.py"))).toBe(true);
 
