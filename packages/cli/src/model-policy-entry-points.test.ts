@@ -78,7 +78,7 @@ const PLACES: Readonly<Record<string, Place>> = {
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
-  "chat/backend-resolution.ts > resolveChatBackend": [11, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackend": [12, "passes"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
   "chat/backend-resolution.ts > tryCreateOneKeyGatewayProvider": [1, "passes"],
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
