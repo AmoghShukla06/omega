@@ -1,6 +1,7 @@
 {
   "flags": {
     "--definition": "Read the agent definition from a local omega-workforce-agent/v1 JSON manifest instead of an archive or server; the file must be a regular file of at most 256 KiB, and any credential-looking key or text makes export refuse it rather than redact it.",
-    "--out": "Write the Studio project to a new or empty real directory whose parents already exist. The path is resolved lexically first, so `..` segments are collapsed before the no-symlink check and a symlink they remove (as in `alias/../project`) is never inspected."
+    "--out": "Write the Studio project to a new or empty real directory whose parents already exist. The path is resolved lexically first, so `..` segments are collapsed before the no-symlink check and a symlink they remove (as in `alias/../project`) is never inspected.",
+    "--with-skills": "Also copy the workspace's `SKILL.md` folders and reviewed learned skills into `.omega/skills` of the project."
   }
 }

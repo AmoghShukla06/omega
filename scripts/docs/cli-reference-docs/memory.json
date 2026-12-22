@@ -213,6 +213,12 @@
     },
     "block delete": {
       "--label": "Select the one block with this label to erase in place of `<blockId>`, narrowed by `--workspace-id` or `--scope` when given, and print its erasure receipt. Zero matches (`MEMORY_BLOCK_NOT_FOUND`) or multiple matches (`MEMORY_BLOCK_LABEL_AMBIGUOUS`) erase nothing and exit 1 with a refusal."
+    },
+    "ingest": {
+      "--workspace": {
+        "summary": "The workspace id the memories belong to.",
+        "default": "the name of the current directory"
+      }
     }
   },
   "flags": {

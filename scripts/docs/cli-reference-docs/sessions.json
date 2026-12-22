@@ -1,0 +1,19 @@
+{
+  "subcommands": {
+    "rm": "Erase one saved chat session and its prompts from the input history, and verify that it is gone."
+  },
+  "subcommandFlags": {
+    "rm": {
+      "--confirm": "Confirm the erase. Without it the command refuses and erases nothing.",
+      "--workspace": {
+        "summary": "The project directory whose saved session to erase.",
+        "default": "the current directory"
+      }
+    }
+  },
+  "subcommandArguments": {
+    "rm": {
+      "session-id": "The id of the saved session."
+    }
+  }
+}
