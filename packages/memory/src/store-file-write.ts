@@ -481,7 +481,7 @@ export function openPinnedStoreFileSync(target: string, flags: number, mode?: nu
   const pin = known ?? new StoreDirectoryPin(directory);
   let fd: number;
   try { fd = pin.openSync(path.basename(target), flags, mode); } catch (error) {
-    if (known === undefined) pin.release(); // a pin that opened nothing is not kept
+    if (!HELD_PINS.has(directory)) pin.release(); // the directory a failed open opened is closed again, unless the bounded set holds it
     throw error;
   }
   if (known === undefined) FIRST_USE_PINS.set(directory, pin);
