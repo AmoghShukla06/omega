@@ -5,7 +5,8 @@ import {
   type SandboxBoundedDirectoryListing,
   type SandboxBoundedListEntriesOptions,
   type SandboxDirectoryEntry,
-  type SandboxListEntriesOptions
+  type SandboxListEntriesOptions,
+  type SandboxSearchProtection
 } from "@omega/core";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
@@ -109,6 +110,61 @@ export class ReadRootSandbox extends LocalSandbox {
       primaryError,
       (sandbox, routedPath) => sandbox.listEntriesBounded(routedPath, options)
     );
+  }
+
+  /**
+   * The primary root's rule, with the reads the operator allowed inside the workspace: a protected folder added as a read
+   * dir is searched as `file_read` reads it, under that dir's own rules. A search never leaves the primary root.
+   */
+  override async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> {
+    const allowed = await this.allowedInsideWorkspace();
+    if (allowed.length === 0) return super.searchProtection(searchPath);
+    const allowedPath = async (filePath: string): Promise<boolean> => {
+      const resolved = path.resolve(this.primaryRoot, filePath);
+      for (const { root, protection } of allowed) {
+        if (isPathInsideRoot(root, resolved) && await protection?.protectedPathOf(resolved) === undefined) return true;
+      }
+      return false;
+    };
+    const resolvedSearch = path.resolve(this.primaryRoot, searchPath);
+    let primary: SandboxSearchProtection | undefined;
+    try {
+      primary = await super.searchProtection(searchPath);
+    } catch (error) {
+      const within = allowed.find(({ root }) => isPathInsideRoot(root, resolvedSearch));
+      if (within === undefined) throw error;
+      // Refused by the primary rules only: the added dir answers for everything below the search path.
+      const own = await within.sandbox.searchProtection(resolvedSearch).catch(() => { throw error; });
+      return {
+        excluded: (own?.excluded ?? []).map((entry) => ({ ...entry, fromRoot: `${path.relative(this.primaryRoot, resolvedSearch)}/${entry.fromSearch}` })),
+        protectedPathOf: async (filePath) => own?.protectedPathOf(path.resolve(this.primaryRoot, filePath)),
+        readAllowed: true
+      };
+    }
+    if (primary === undefined) return undefined;
+    const rule = primary.protectedPathOf;
+    return {
+      // An entry that holds an allowed dir is walked; the check of each result decides what is shown from it.
+      excluded: primary.excluded.filter((entry) => !allowed.some(({ root }) => isPathInsideRoot(path.join(this.primaryRoot, entry.fromRoot), root))),
+      protectedPathOf: async (filePath) => {
+        const refused = await rule(filePath);
+        return refused === undefined || await allowedPath(filePath) ? undefined : refused;
+      }
+    };
+  }
+
+  /** The operator's read dirs inside the primary root, each with the rules `file_read` applies in it. */
+  private async allowedInsideWorkspace(): Promise<readonly { readonly root: string; readonly sandbox: LocalSandbox; readonly protection: SandboxSearchProtection | undefined }[]> {
+    const roots = this.extraReadRoots().filter((root) => isPathInsideRoot(this.primaryRoot, root));
+    const allowed = await Promise.all(roots.map(async (root) => {
+      const sandbox = new LocalSandbox(chatSandboxPolicy(root, this.containerFullAccess ? { containerFullAccess: true } : {}));
+      try {
+        return [{ root, sandbox, protection: await sandbox.searchProtection(root) }];
+      } catch {
+        return []; // Gone, or a home credential store: file_read refuses it too.
+      }
+    }));
+    return allowed.flat();
   }
 
   private async withExtraReadRoot<T>(

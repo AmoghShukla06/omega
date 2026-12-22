@@ -194,6 +194,23 @@ describe("CLTH v3.5 Upgrade B: Cross-Family Skeptic Verification & Fusion Escala
     })!;
     const gptProvider = createClthFusionProvider({ config: gptCfg, sessionId: "s-2" });
     expect((gptProvider as OpenAIResponsesAdaptiveProvider).activeTransport).toBe("responses");
+
+    // Never reuse primary vendor's API key for a different fusion endpoint
+    const distinctEndpointCfg = resolveClthFusionConfigFromEnv({
+      OMEGA_FUSION_MODEL: "claude-fable-5-2",
+      OMEGA_MODEL_BASE_URL: "https://api.openai.com/v1",
+      OMEGA_MODEL_API_KEY: "primary-openai-secret",
+      OMEGA_FUSION_BASE_URL: "https://fusion.internal/v1"
+    })!;
+    expect(distinctEndpointCfg.apiKey).toBeUndefined();
+
+    // Missing baseUrl must throw instead of silently falling back to models.example
+    const noBaseUrlCfg = resolveClthFusionConfigFromEnv({
+      OMEGA_FUSION_MODEL: "claude-fable-5-2"
+    })!;
+    expect(() => createClthFusionProvider({ config: noBaseUrlCfg, sessionId: "s-3" })).toThrow(
+      /baseUrl/i
+    );
   });
 
   it("detects created, modified, and deleted workspace files via bounded fingerprints while ignoring .git/node_modules", () => {

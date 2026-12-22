@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/scale-out-workers.md": {
-      "packages/cli/src/cli-main.ts:5957-5961": [{ "text": "plan: PersonalServicePlan,", "sha": "227283889ede" }],
-      "packages/cli/src/cli-main.ts:5962-5964": [{ "text": "action: options.action,", "sha": "e0e1d1919ad6" }],
-      "packages/cli/src/cli-main.ts:6014-6020": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
+      "packages/cli/src/cli-main.ts:5972-5976": [{ "text": "plan: PersonalServicePlan,", "sha": "227283889ede" }],
+      "packages/cli/src/cli-main.ts:5977-5979": [{ "text": "action: options.action,", "sha": "e0e1d1919ad6" }],
+      "packages/cli/src/cli-main.ts:6029-6035": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
       "packages/core/src/runs-lease-fencing.ts:10-88": [{ "text": "export interface DurableRunLease {", "sha": "59c9413d5dda" }],
       "packages/core/src/runs-lease-fencing.ts:109-199": [{ "text": "/**", "sha": "5c4369e6711f" }],
       "packages/core/src/runs-supervision.ts:134-150": [{ "text": "private async renewLease(): Promise<void> {", "sha": "1d264bcc91c1" }],
@@ -20,8 +20,8 @@
       "packages/core/src/runs.ts:321-334": [{ "text": "/**", "sha": "86cd3b5aaac1" }],
       "packages/core/src/runs.ts:770-778": [{ "text": "this.leaseStore = options.leaseStore;", "sha": "18787d1adf87" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
-      "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "afb3aea82b18" }],
-      "packages/core/src/sqlite.ts:1626-1637": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
+      "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "33cd668acd2c" }],
+      "packages/core/src/sqlite.ts:1632-1643": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
     }
   }
 }

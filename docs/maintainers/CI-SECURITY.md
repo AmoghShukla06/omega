@@ -346,6 +346,16 @@ These are settings and registrations only the owner can make. Until each is done
    provisioned in the `github-release` environment and its SPKI public key (`scripts/release/release-signing-public.pem`,
    SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. Repository variable
    `REQUIRE_RELEASE_SIGNING=true` will be flipped only after the next release dry run signs and verifies cleanly.
+10. Publish the VS Code extension (optional). `publish.yml`'s `publish-vscode` job runs only when dispatched by hand
+    with `publish_vscode`. Create the environment `vscode-publish`, set up as in step 3, with the secret `VSCE_PAT`: a
+    VS Code Marketplace token for the publisher `future-agi`. Without it the job refuses. The job also publishes the
+    same `.vsix` to Open VSX, and skips that step until both of these exist:
+    - The secret `OVSX_PAT` in the same environment: an open-vsx.org access token whose account owns the
+      `future-agi` namespace (create it once with `npx ovsx@0.10.2 create-namespace future-agi`). Without it the
+      step prints a notice and passes.
+    - The repository variable `OVSX_PUBLISH_ENABLED` set to `true`.
+    After the first publish succeeds, update `docs/public-docs/get-started/editor-extension.md`, which says that the
+    extension is not on either marketplace yet.
 
 The npm trusted publisher is bound to the file name `publish.yml` and the `npm-publish` environment:
 renaming any of them breaks publishing until the registrations are updated.
