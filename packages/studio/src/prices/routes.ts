@@ -2,6 +2,7 @@
 // it, `DELETE` to remove it; price-book.ts keeps it in .omega/studio/prices.json).
 
 import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
+import { changeStudioPrices } from "./price-book.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 
 const modelOf = (context: StudioRouteContext) => decodePathSegment(context.params.model ?? "", "model id");
@@ -13,11 +14,16 @@ export const priceRoutes: readonly StudioRoute[] = [
     handle: async (context) => {
       const model = modelOf(context);
       const body = parseJsonBody(await readBody(context.req, context.state.maxBodyBytes));
-      context.reply.json(200, context.state.calls.prices.set(model, body));
+      const { prices } = context.state.calls;
+      context.reply.json(200, await changeStudioPrices(prices, () => prices.set(model, body)));
     }
   },
   {
     method: "DELETE", path: "/studio/v1/prices/{model}", group: "api", operationId: "removePrice",
-    handle: (context) => context.reply.json(200, context.state.calls.prices.remove(modelOf(context)))
+    handle: async (context) => {
+      const model = modelOf(context);
+      const { prices } = context.state.calls;
+      context.reply.json(200, await changeStudioPrices(prices, () => prices.remove(model)));
+    }
   }
 ];
