@@ -213,7 +213,8 @@ export function applyKeymapCommand(
  * the ⌥, / ⌥. effort keys, ⌥b / ⌥f word motion on a non-empty draft, and the keymap's meta chords, and
  * only while the composer surface owns input (other overlays ignore every Alt chord). The trust card keeps
  * every ESC + key whole: its Esc decides ("later"), so a split Alt+key would close the card and type the
- * key, while the card reads the whole chord as a no-op. Pure.
+ * key. The card reads the whole chord as typing nothing and holding Enter back, since it may be a real Esc
+ * merged with a key (the guard's rule 6 note). Pure.
  */
 export function metaChordActs(
   ch: string,

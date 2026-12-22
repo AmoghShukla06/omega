@@ -235,6 +235,30 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     await sleep(100);
     expect(flat(lastFrame())).toContain("type a task, or /help");
   });
+
+  // The same bytes can be a real Esc and a key merged in one read. Kept whole, that Esc is lost, so the chord must
+  // still hold Enter back: ↑ to "trust", Esc + `x` in one read, then Enter must not grant.
+  it("↑ to trust, then ESC + key in one read, then Enter: nothing is granted and the card stays open", async () => {
+    const { ws, env } = setup();
+    const { controller, applied } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await sleep(50);
+    stdin.write("\x1b[A");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"));
+    stdin.write("\x1bx");
+    await sleep(300);
+    stdin.write("\r");
+    await sleep(300);
+    expect(lastFrame() ?? "").toMatch(/trust check/i);
+    expect(applied).not.toHaveBeenCalled();
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
+    expect(existsSync(directoryTrustStorePath(env))).toBe(false);
+    expect(flat(lastFrame())).not.toContain("kept for your message");
+  });
 });
 
 describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust reset)", () => {

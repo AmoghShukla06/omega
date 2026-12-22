@@ -792,7 +792,7 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
     expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
   });
 
-  it("an Alt chord is not text: nothing is kept and remember stays available", async () => {
+  it("an Alt chord is not text: nothing is kept, Enter waits for a navigation key, and remember stays available", async () => {
     const clock = testClock();
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
@@ -806,6 +806,12 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
       await sleep(SETTLE);
     }
     expect(onStrayInput).not.toHaveBeenCalled();
+    // The chord may be a real Esc merged with a key, so Enter is refused until a navigation key hands the keys back.
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+    stdin.write("\t");
+    await sleep(SETTLE);
     stdin.write(" ");
     await sleep(SETTLE);
     stdin.write("\r");
@@ -833,11 +839,12 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
     expect(trustPromptAction("", { tab: true }, trustSafeIndex())).toEqual({ kind: "move", delta: 1 });
   });
 
-  it("pure key map: Backspace and Delete erase, Alt letters do nothing", () => {
+  it("pure key map: Backspace and Delete erase, Alt letters are a chord that types nothing", () => {
     expect(trustPromptAction("", { backspace: true }, trustSafeIndex())).toEqual({ kind: "erase" });
     expect(trustPromptAction("", { delete: true }, trustSafeIndex(), true)).toEqual({ kind: "erase" });
-    expect(trustPromptAction("x", { meta: true }, trustSafeIndex())).toEqual({ kind: "noop" });
-    expect(trustPromptAction(" ", { meta: true }, trustSafeIndex(), false, true)).toEqual({ kind: "noop" });
+    expect(trustPromptAction("x", { meta: true }, trustSafeIndex())).toEqual({ kind: "chord" });
+    expect(trustPromptAction(" ", { meta: true }, trustSafeIndex(), false, true)).toEqual({ kind: "chord" });
+    expect(trustPromptAction("1", { meta: true }, 0, false, true)).toEqual({ kind: "chord" });
   });
 
   it("the kept draft: whitespace alone never starts it, Backspace removes one character", () => {
