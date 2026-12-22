@@ -168,7 +168,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10628-10634`, `packages/memory/src/stores/memory.ts:5799-5825`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9596-9644`). `openSupabasePgVectorStore` returns a `PgVectorMemoryStore` (`packages/memory/src/backends/memory-supabase-pgvector.ts:234-244`), whose search selects candidates or loads admissible rows, then admits and ranks them (`packages/memory/src/backends/memory-pgvector.ts:450-474`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11093`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:10063-10126`). `openSupabasePgVectorStore` returns a `PgVectorMemoryStore` (`packages/memory/src/backends/memory-supabase-pgvector.ts:234-244`), whose search selects candidates or loads admissible rows, then admits and ranks them (`packages/memory/src/backends/memory-pgvector.ts:458-482`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -220,7 +220,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and writes it with the same upsert on `id` as `putExact`: `packages/memory/src/backends/memory-pgvector.ts:307-320` and `packages/memory/src/backends/memory-pgvector.ts:339-348`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10504-10512`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and writes it with the same upsert on `id` as `putExact`: `packages/memory/src/backends/memory-pgvector.ts:312-325` and `packages/memory/src/backends/memory-pgvector.ts:344-353`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10511-10519`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
 
 </details>
 
@@ -265,7 +265,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-supabase-pgvector.ts:230-243`, `packages/memory/src/backends/memory-pgvector.ts:307-315`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-supabase-pgvector.ts:230-243`, `packages/memory/src/backends/memory-pgvector.ts:312-320`.
 
 </details>
 

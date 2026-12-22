@@ -249,6 +249,7 @@ test("stageCli copies thin.optionalDependencies (playwright) into the staged pac
       "node_runtime/adapters/vercel-ai.js",
       "node_runtime/adapters/mastra.js",
       "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/_orjson_compat.py",
       "python-bridge/omega_bridge/adapters/langgraph.py"
     ]) {
       await write(path.join(bundle, rel), "// bridge fixture\n");

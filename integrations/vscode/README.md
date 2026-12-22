@@ -29,6 +29,6 @@ pnpm exec vitest run integrations/vscode/src/extension.test.ts
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `omega.acp.command` | `"node"` | Executable used to spawn the Omega ACP stdio server |
-| `omega.acp.args` | `["integrations/acp/omega-acp.mjs"]` | Arguments passed to the ACP executable |
+| `omega.acp.command` | empty | Executable override used to spawn the Omega ACP stdio server; empty uses the bundled server |
+| `omega.acp.args` | `[]` | Arguments for `omega.acp.command`; empty uses the bundled server |
 | `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`) |

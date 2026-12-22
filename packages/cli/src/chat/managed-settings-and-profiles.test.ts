@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LocalSandbox, type ModelProvider, type ToolApprovalRequest, withBuiltInToolIdentity } from "@omega/core";
+import { LocalSandbox, type ModelProvider, type ToolApprovalRequest } from "@omega/core";
 import { multiProviderLoginCommand } from "../auth/cli-commands.js";
 import { chatCommand } from "../chat-command.js";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
@@ -230,90 +230,6 @@ describe("Managed settings layer and named permission profiles", () => {
     expect(confirmCalls).toEqual(["file_read"]);
   });
 
-  it("uses managed tools.allow for safe chat calls without outranking ask, deny, plan, or confinement", async () => {
-    const dir = await makeTempDir("omega-managed-allow-gate-");
-    const readRequest: ToolApprovalRequest = {
-      id: "req-managed-read",
-      callId: "call-managed-read",
-      toolName: "lookup_repo",
-      arguments: { path: "README.md" },
-      reason: "test",
-      risk: "high",
-      annotations: {
-        readOnly: true,
-        destructive: false,
-        openWorld: false,
-        risk: "high",
-        provenance: { kind: "local", source: "managed-settings-and-profiles.test" },
-      },
-    };
-    const writeRequest: ToolApprovalRequest = {
-      id: "req-managed-write",
-      callId: "call-managed-write",
-      toolName: "file_write",
-      arguments: { path: "README.md", content: "changed" },
-      reason: "test",
-      risk: "high",
-      annotations: withBuiltInToolIdentity("file_write", {
-        readOnly: false,
-        destructive: true,
-        risk: "high",
-      }),
-    };
-    let confirmCalls = 0;
-    const buildGate = (
-      env: NodeJS.ProcessEnv,
-      trust: boolean,
-      mode?: "default" | "plan",
-    ) => makeChatApproveTool(
-      {
-        env,
-        stdout: { write: () => true },
-        confirm: async () => {
-          confirmCalls += 1;
-          return false;
-        },
-      },
-      true,
-      new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env })),
-      false,
-      () => [],
-      undefined,
-      undefined,
-      mode === undefined ? undefined : () => mode,
-      undefined,
-      () => trust,
-    );
-
-    const allowEnv = await writeManaged(dir, { tools: { allow: ["lookup_repo"] } });
-    const allowed = await buildGate(allowEnv, true)(readRequest);
-    expect(allowed.approved).toBe(true);
-    expect(allowed.reason).toContain("Managed settings allow matched");
-    expect(confirmCalls).toBe(0);
-
-    const askEnv = await writeManaged(dir, { tools: { allow: ["lookup_repo"], ask: ["lookup_repo"] } });
-    const asked = await buildGate(askEnv, true)(readRequest);
-    expect(asked.approved).toBe(false);
-    expect(confirmCalls).toBe(1);
-
-    const denyEnv = await writeManaged(dir, { tools: { allow: ["lookup_repo"], deny: ["lookup_repo"] } });
-    const denied = await buildGate(denyEnv, true)(readRequest);
-    expect(denied.approved).toBe(false);
-    expect(denied.reason).toContain("Blocked by managed settings");
-    expect(confirmCalls).toBe(1);
-
-    const planEnv = await writeManaged(dir, { tools: { allow: ["file_write"] } });
-    const planned = await buildGate(planEnv, true, "plan")(writeRequest);
-    expect(planned.approved).toBe(false);
-    expect(planned.metadata).toEqual({ posture: "plan" });
-    expect(confirmCalls).toBe(1);
-
-    const reducedEnv = await writeManaged(dir, { tools: { allow: ["lookup_repo"] } });
-    const reduced = await buildGate(reducedEnv, false)(readRequest);
-    expect(reduced.approved).toBe(false);
-    expect(confirmCalls).toBe(2);
-  });
-
   it("enforces managed login method/org/provider and model allowlist/denylist in /login, omega login, /model, and chat startup", async () => {
     const dir = await makeTempDir("omega-managed-auth-model-");
     const env = await writeManaged(dir, {
@@ -324,7 +240,7 @@ describe("Managed settings layer and named permission profiles", () => {
       },
       models: {
         allowlist: ["claude-*", "echo-allowed"],
-        denylist: ["claude-opus-legacy"],
+        denylist: ["claude-opus-legacy", "claude-fable-5-1"],
       },
     });
     const settings = loadManagedSettings(env).settings;
@@ -426,6 +342,11 @@ describe("Managed settings layer and named permission profiles", () => {
     await modelCmds.model.run("/model gpt-5", undefined);
     expect(switchModel).not.toHaveBeenCalled();
     expect(JSON.parse(modelOut).model.status).toBe("failed");
+
+    // The line-mode shorthand must be checked after canonicalization, not as the raw alias.
+    await modelCmds.model.run("/model fable", undefined);
+    expect(switchModel).not.toHaveBeenCalled();
+    expect(modelOut).toMatch(/claude-fable-5-1.*blocked by managed policy/s);
 
     // 4. chat startup blocks disallowed model and locked full-access mode
     let startupOut = "";

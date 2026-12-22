@@ -139,15 +139,26 @@ describe("hierarchical swarm", () => {
     expect(result.loops[0]!.results).toEqual(["a", "b"].map((workerId, orderIndex) => ({
       workerId, orderIndex, ok: false, runId: expect.any(String), code,
     })));
-    expect(f.requests).toHaveLength(4);
+    // A truncated worker turn is retried twice by the runtime's output-limit recovery.
+    expect(f.requests).toHaveLength(code === "OUTPUT_TRUNCATED" ? 8 : 4);
+    const earlierTurns = new Map<string, number>();
     for (const { id, request } of f.requests) {
-      // Check every message, including system text, not merely the last user turn.
-      expect(request.messages).toEqual([
+      const continuations = id === "director" ? 0 : earlierTurns.get(id) ?? 0;
+      if (id !== "director") earlierTurns.set(id, continuations + 1);
+      // Check every message, including system text, not merely the last user turn. A continuation
+      // adds only the worker's own truncated answer and the runtime's recovery prompt.
+      const [system, user, ...continued] = request.messages;
+      expect([system, user]).toEqual([
         { role: "system", content: expect.any(String) },
         { role: "user", content: expect.any(String) },
       ]);
-      expect(JSON.stringify(request.messages)).not.toContain("private");
-      if (id !== "director") expect(prompt(request)).toMatchObject({ workerId: id, instruction: `assigned-${id}` });
+      expect(JSON.stringify([system, user])).not.toContain("private");
+      expect(continued).toEqual(Array.from({ length: continuations }, () => [
+        { role: "assistant", content: response.content },
+        { role: "user", content: expect.any(String), metadata: { runtimeContinuation: "output_truncation_recovery" } },
+      ]).flat());
+      expect(JSON.stringify(request.messages)).not.toContain("private prior session history");
+      if (id !== "director") expect(JSON.parse(user!.content as string)).toMatchObject({ workerId: id, instruction: `assigned-${id}` });
     }
     expect(prompt(f.requests.at(-1)!.request).loops[0].results).toEqual(result.loops[0]!.results);
     expect(load).not.toHaveBeenCalled();

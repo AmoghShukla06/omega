@@ -26,6 +26,8 @@ export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
 
 export interface ChatCommandIo {
   readonly stdout?: ChatOutputStream;
+  /** Diagnostics and headless-launch guidance stay off stdout, especially when --json is in use. */
+  readonly stderr?: ChatOutputStream;
   readonly stdin?: AsyncIterable<string>;
   /**
    * The launch is one turn given as an argument (`omega chat "hello"`): stdin is that one line, and chat exits

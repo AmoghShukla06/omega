@@ -5,7 +5,7 @@
     "docs/public-docs/help/versioning.md": {
       "packages/cli/src/init-command.ts:170-181": [{ "text": "const smokeEval = stampGeneratedArtifact(createAgentBuilderFirstRunEvalSuite(scaffoldBriefPlan, {", "sha": "c357f1ddc21c" }],
       "packages/cli/src/init-command.ts:367-385": [{ "text": "return stampGeneratedArtifact({", "sha": "8a9bf6c8faa4" }],
-      "packages/cli/src/init-command.ts:388-413": [{ "text": "function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec, name: string, id: string): AgentWorkflow {", "sha": "fd7bc852ddbc" }],
+      "packages/cli/src/init-command.ts:400-435": [{ "text": "function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec, name: string, id: string): AgentWorkflow {", "sha": "3be1ede06b3e" }],
       "packages/core/src/schema-versioning.ts:14-18": [{ "text": "/**", "sha": "619eb085c83c" }],
       "packages/core/src/schema-versioning.ts:265-275": [{ "text": "export const OMEGA_SCHEMA_ARTIFACTS: readonly OmegaSchemaArtifactDefinition[] = [", "sha": "8e031e82a4f5" }],
       "packages/core/src/schema-versioning.ts:52-56": [{ "text": "/**", "sha": "5ee5f4f9400a" }],
@@ -14,7 +14,7 @@
       "packages/sdk/src/surface.ts:98-128": [{ "text": "* the supported runtime surface per 8G; `surface.test.ts` asserts the facade exports exactly these.", "sha": "09304267e2ea" }],
       "release/export-stability.json:1-27": [{ "text": "{", "sha": "a45793bd46e8" }],
       "release/export-stability.json:9-12": [{ "text": "\"cli\": {", "sha": "251b7a22d3d6" }],
-      "release/version-policy.json:1-124": [{ "text": "{", "sha": "b27298523e92" }],
+      "release/version-policy.json:1-144": [{ "text": "{", "sha": "17945a3f66d4" }],
       "release/version-policy.json:46-50": [{ "text": "\"deprecation\": {", "sha": "6f958cb52fc5" }],
       "release/version-policy.json:51-54": [{ "text": "\"securityFixes\": {", "sha": "6281a0eaf60a" }],
       "scripts/check-contract-drift.mjs:1-27": [{ "text": "/**", "sha": "1df7560e9aab" }],

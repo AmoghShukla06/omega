@@ -1,6 +1,6 @@
 {
   "name": "@omega/bench",
-  "version": "1.6.0",
+  "version": "1.8.2",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -20,7 +20,8 @@
     "omega-terminal-bench-official-campaign": "./bin/official-campaign.mjs",
     "omega-tui-corpus": "./bin/tui-corpus.mjs",
     "omega-memory-eval": "./bin/memory-eval.mjs",
-    "omega-orchestration-overhead": "./bin/orchestration-overhead.mjs"
+    "omega-orchestration-overhead": "./bin/orchestration-overhead.mjs",
+    "omega-lightspeed-stub-provider": "./bin/lightspeed-stub-provider.mjs"
   },
   "scripts": {
     "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",

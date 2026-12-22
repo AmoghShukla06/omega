@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./user-message-sanitizer.js";
 export * from "./agent-team-builder.js";
 export * from "./crew-tasks.js";
 export * from "./swarm-session.js";
@@ -66,6 +67,8 @@ export {
 } from "./model-http-fetch.js";
 export { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError, isModelStreamInterruptedError, isStreamTransportCutError, type ModelStreamInterruptedDetails } from "./model-stream-integrity.js";
 export {
+  DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS,
+  DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS,
   DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS,
   DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
   MODEL_FIRST_BYTE_TIMEOUT_ENV,
@@ -76,8 +79,11 @@ export {
   isModelStreamStalledError,
   modelStreamStalledEnvelopeOf,
   modelStreamStallStatusOf,
+  isHostedOllamaBaseUrl,
+  isLocalModelBaseUrl,
   onModelStreamStallRetry,
   resolveModelStreamStallLimits,
+  type ModelStreamStallRouteOptions,
   type ModelStreamStalledEnvelope,
   type ModelStreamStallLimits,
   type ModelStreamStallOptions,
@@ -435,6 +441,8 @@ export * from "./sandbox-command-risk.js";
 // GATE-CT-018 — what a command line would WRITE, and the decline that outlives one tool call.
 export * from "./shell-file-writes.js";
 export * from "./terminal-exec-command.js";
+export * from "./shell-resolution.js";
+export { zshCommandLineDivergence } from "./shell-line-zsh.js";
 export { guardShellCommand, type ShellLineGuardPolicy, type ShellLineUnresolved, type ShellLineUnresolvedFactor, type ShellLineVerdict } from "./shell-line-guard.js";
 export * from "./declined-write-ledger.js";
 export * from "./main-worker-negotiation.js";
@@ -472,7 +480,9 @@ export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
 export * from "./sandbox.js";
+export * from "./path-containment.js";
 export * from "./sandbox-remote.js";
+export * from "./wsl.js";
 export * from "./sandbox-shell-confinement.js";
 export * from "./sandbox-kernel-rules.js";
 export * from "./sandbox-kernel-receipt.js";
@@ -1150,7 +1160,7 @@ export { GOOGLE_CALENDAR_TOOL_NAMES, GoogleCalendarError, createGoogleCalendarTo
 export { createVoyageReranker, createJinaReranker, createPineconeReranker, HostedRerankError, type VoyageRerankerOptions, type JinaRerankerOptions, type PineconeRerankerOptions, type HostedRerankErrorCode, type HostedRerankProvider } from "./hosted-rerankers.js";
 export { createRetrievalChatEngine, RetrievalChatEngineError, type RetrievalChatMode, type RetrievalChatEngineErrorCode, type RetrievalChatEngineOptions, type RetrievalChatCallOptions, type RetrievalChatSource, type RetrievalChatTurn, type RetrievalChatStreamEvent, type RetrievalChatEngine } from "./retrieval-chat-engine.js";
 export { DynamoDbThreadStore, DynamoDbWorkflowRunStore, DynamoDbStoreError, type DynamoDbCommand, type DynamoDbDocumentClient, type DynamoDbStoreErrorCode } from "./dynamodb-stores.js";
-export { createConfluenceTools, loadConfluencePages, ConfluenceToolError, CONFLUENCE_DEFAULT_TIMEOUT_MS, CONFLUENCE_MAX_RESULTS, type ConfluenceToolErrorCode, type ConfluenceToolName, type ConfluenceFetch, type ConfluenceFetchResponse, type ConfluenceToolsOptions, type ConfluenceLoaderOptions } from "./connectors/confluence.js";
+export { createConfluenceTools, loadConfluencePages, syncConfluencePages, ConfluenceToolError, CONFLUENCE_DEFAULT_TIMEOUT_MS, CONFLUENCE_MAX_RESULTS, type ConfluenceToolErrorCode, type ConfluenceToolName, type ConfluenceFetch, type ConfluenceFetchResponse, type ConfluenceToolsOptions, type ConfluenceLoaderOptions, type ConfluenceDocument, type ConfluenceSyncState, type ConfluenceSyncTarget, type ConfluenceSyncOptions, type ConfluenceSyncResult } from "./connectors/confluence.js";
 export { createHubSpotTools, HubSpotToolError, HUBSPOT_DEFAULT_TIMEOUT_MS, HUBSPOT_MAX_RESULTS, type HubSpotToolName, type HubSpotToolsOptions, type HubSpotFetch, type HubSpotToolErrorCode } from "./connectors/hubspot.js";
 export { createAirtableTools, loadAirtableRecords, AirtableToolError, AIRTABLE_API_BASE_URL, AIRTABLE_DEFAULT_TIMEOUT_MS, AIRTABLE_DEFAULT_MAX_RESULTS, AIRTABLE_MAX_RECORDS, type AirtableFetch, type AirtableLoaderOptions, type AirtableToolErrorCode, type AirtableToolName, type AirtableToolsOptions } from "./connectors/airtable.js";
 export { createAsanaTools, AsanaToolError, ASANA_DEFAULT_TIMEOUT_MS, ASANA_MAX_RESULTS, type AsanaToolName, type AsanaFetch, type AsanaToolsOptions, type AsanaToolErrorCode } from "./connectors/asana.js";
@@ -1503,3 +1513,4 @@ export {
   withSpendBudgetLedger,
   type ScopedSpendBudgetProviderOptions
 } from "./spend-budget.js";
+export { createSocietyRunLimiter, currentSocietyRunLimiter, withoutSocietyRunTurn, type SocietyRunLimiter } from "./society-run-limiter.js";

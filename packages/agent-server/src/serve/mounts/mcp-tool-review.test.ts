@@ -127,8 +127,8 @@ describe("deployment MCP tool-call review", () => {
     const f = await fixture(), round = await issued(f, path);
     expect(round.interrupt).toMatchObject({ kind: "tool", status: "pending", nodeId: "assist", decisions: ["approve", "edit", "reject", "respond"],
       input: ORIGINAL, tool: { toolName: "write_file", callId: "review-write-1", risk: "high", inputSchema: f.inputSchema } });
-    // The real producer waits inside a running attempt, not a workflow wait node.
-    expect((await f.client.getRun(round.interrupt.runId)).status).toBe("running");
+    // The real producer waits inside a running attempt (the agent node), not a workflow wait node; Studio shows the run as waiting.
+    expect((await f.client.getRun(round.interrupt.runId)).status).toBe("waiting");
     expect(round.question.mode).toBe("form");
     expect(round.question.message).toContain(round.interrupt.reason);
     expect(round.question.message).toContain("write_file");

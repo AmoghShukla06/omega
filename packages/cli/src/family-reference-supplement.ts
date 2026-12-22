@@ -21,9 +21,9 @@
  * omission — which is precisely what could not happen before.
  *
  * Not here on purpose: commands the public CLI withholds from both surfaces. `omega personal start`,
- * `supervise` and `service` are hosted-product commands, absent from `printPersonalHelp` and stripped from the
- * reference by `fullHelpText()`; adding them here would advertise a capability this build does not
- * ship.
+ * `supervise`, and service planning/installation are hosted-product commands, absent from `printPersonalHelp`
+ * and stripped from the reference by `fullHelpText()`; adding them here would advertise a capability this build
+ * does not ship. Service uninstall is public and appears in the personal inventory.
  */
 
 import { renderUsageLine } from "./cli-option-table.js";
@@ -252,12 +252,13 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "gateway",
     lines: [
       "omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
-      "omega gateway <connect|approve|status|disconnect>   owner setup and pairing management",
+      "omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management",
       "omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]",
       "omega gateway disconnect <platform>",
       "omega gateway approve <CODE> [--account <id>]",
       "omega gateway status",
-      "omega gateway list"
+      "omega gateway list",
+      "omega gateway unpair <platform> <user-id>"
     ]
   },
   {
@@ -298,6 +299,10 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       'omega account run "..."',
       "omega account watch <conversationId>",
       "omega account usage",
+      "omega account org members [list]",
+      "omega account org members invite EMAIL [--role owner|admin|member]",
+      "omega account org members role ACCOUNT_ID ROLE --yes",
+      "omega account org members remove ACCOUNT_ID --yes",
       "omega account logout"
     ]
   }

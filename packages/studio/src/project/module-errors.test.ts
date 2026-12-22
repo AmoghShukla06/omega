@@ -99,3 +99,34 @@ describe("importLoadError for a .js import of a TypeScript source (omega dev, No
     expect(error.code).toBe("missing_dependency");
   });
 });
+
+describe("importLoadError for invalid JSON", () => {
+  // Node's message for invalid JSON: the absolute file path, then V8's reason, which quotes the start of the content.
+  function invalidJson(file: string): SyntaxError {
+    return new SyntaxError(`${file}: Unexpected token 'S', "SECRET-CON"... is not valid JSON`);
+  }
+  const root = path.join(tmpdir(), "omega-module-errors-json", "project");
+
+  it("names the file relative to the project and leaves out its content and the absolute path", () => {
+    const error = importLoadError(invalidJson(path.join(root, "data", "broken.json")), { id: "workflow", module: "./flow.ts", root });
+    expect(error).toEqual({
+      code: "module_failed",
+      message: 'Entry "workflow": ./flow.ts loads ./data/broken.json, which is not valid JSON.',
+      hint: "Fix the JSON in ./data/broken.json, then save or restart omega dev."
+    });
+    expect(JSON.stringify(error)).not.toContain("SECRET");
+    expect(JSON.stringify(error)).not.toContain(root);
+  });
+
+  it("names only the file name for a JSON file outside the project", () => {
+    const error = importLoadError(invalidJson(path.join(path.dirname(root), "elsewhere", "settings.json")), { id: "workflow", module: "./flow.ts", root });
+    expect(error.message).toBe('Entry "workflow": ./flow.ts loads settings.json, which is not valid JSON.');
+    expect(JSON.stringify(error)).not.toContain("SECRET");
+    expect(JSON.stringify(error)).not.toContain(path.dirname(root));
+  });
+
+  it("keeps the general message for a SyntaxError that is not about a JSON file", () => {
+    const error = importLoadError(new SyntaxError("Unexpected identifier 'x'"), { id: "workflow", module: "./flow.ts", root });
+    expect(error.message).toBe('Entry "workflow": importing ./flow.ts failed: SyntaxError: Unexpected identifier \'x\'');
+  });
+});

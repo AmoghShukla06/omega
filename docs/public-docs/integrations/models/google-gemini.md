@@ -150,7 +150,7 @@ A tool name may hold only letters, digits, `_` and `-` on this API. The provider
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6873-6874`, `packages/core/src/models.ts:7121-7122`. The request body and `stream_options`: `packages/core/src/models.ts:1566-1622`. Captured signatures, and sent back: `packages/core/src/models.ts:1272-1274`, `packages/core/src/models.ts:8985-8987`, `packages/core/src/models.ts:8050-8059`. Tool names: `packages/core/src/models.ts:8111-8131`.
+The route and its key variable: `packages/core/src/models.ts:6954-6955`, `packages/core/src/models.ts:7206-7207`. The request body and `stream_options`: `packages/core/src/models.ts:1629-1691`. Captured signatures, and sent back: `packages/core/src/models.ts:1325-1327`, `packages/core/src/models.ts:9104-9106`, `packages/core/src/models.ts:8135-8144`. Tool names: `packages/core/src/models.ts:8196-8216`.
 
 </details>
 
@@ -162,7 +162,7 @@ When a request fails for a missing signature, build the provider with `chatCompl
 
 <details><summary>Source</summary>
 
-Which calls carry a signature, and the fallback: `packages/core/src/models.ts:868-878`. The prefix route sets no fallback: `packages/core/src/models.ts:7143-7159`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
+Which calls carry a signature, and the fallback: `packages/core/src/models.ts:873-883`. The prefix route sets no fallback: `packages/core/src/models.ts:7228-7244`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
 
 </details>
 
@@ -205,6 +205,8 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 | `fetch` | `typeof fetch` | No | — | `fetch` implementation the provider uses for every request, captured when the provider is built. When absent, `globalModelFetch()`: the global `fetch` as it is then, through the undici global dispatcher with no 300 s limit on a silent response; for `vertex:` model calls, `defaultModelFetch()` (Omega's transport, or a test-marked global `fetch`). Tests pass one to replay recorded responses. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of each model call, in milliseconds, passed to the provider this builds: the call fails when the vendor has sent nothing (no response headers, no new part of the answer) for this long, and an answer that keeps arriving is never cut. A value of 0 or less turns it off. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of each model call, in milliseconds, its answer included, passed to the provider this builds. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local routes default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local routes default to 300 seconds. |
 | `nativeStructuredOutput` | `boolean` | No | — | Whether to send the agent's output schema as the vendor's own structured-output field, passed to the provider this builds (see `OmegaNativeStructuredOutputOptions`). When absent, it is on for every route built on the Responses, Chat Completions or Anthropic Messages protocol (`openai:`, `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev catalog and `vertex-anthropic:`), except a JSON-mode-only OpenAI model, a Claude model before 4.5 and a model the one-key gateway routes; when the vendor answers a 400 or 422 that names the format, the request is sent once more without it. `false` turns it off everywhere (the schema then reaches the model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned as it came: the provider keeps a format you set. `azure:` (`response_format`), `ollama:` (`format`) and `cohere:` (`response_format` with a `json_schema`) send nothing for the schema when this is absent or `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and keeps the prompt contract, and `cohere:` sends no `response_format` on a turn that carries tools. `vertex:` sends the agent's schema as `responseJsonSchema` whatever this option says, so there is nothing to switch and `true` throws `TypeError`; `bedrock:`, `sap-ai-core:` and `watsonx:` send no native format, and `true` there throws `TypeError` too. |
 | `retry` | `boolean` \| [`ModelRetryOptions`](../../components/models-and-providers.md#createretryingmodelprovider) | No | — | Retry policy for requests the vendor refused: a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529. `ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH` and `ENETDOWN` qualify only when Omega's private transport in `createModelHttpFetch()` proves that this attempt's single Chat Completions or native Vertex Gemini POST never left the client. An injected fetch, reset, timeout or cut stream cannot supply this proof; the exception is a socket closed or reset (`UND_ERR_SOCKET` "other side closed", `ECONNRESET`, `EPIPE`) before any response to the call's only request, as on a kept-alive connection the server closed while idle, which is sent again within the same budget (the vendor may have received it). Default: on, with `DEFAULT_MODEL_TRANSPORT_RETRY_POLICY` (3 retries; 0.5 s doubling to 8 s; a vendor's `Retry-After` is honoured up to a minute). `false` turns it off, `true` keeps it on whatever `OMEGA_MODEL_RETRY` says, and options change it. A stream is retried only before its first chunk. |
 | `mcpServers` | `StructuredResponsesOptions["mcpServers"]` | No | — | Remote MCP servers the OpenAI Responses API calls on its own, passed to the `StructuredResponsesProvider` this builds (see `StructuredResponsesOptions.mcpServers`). Needs the OpenAI Responses route (an `openai:` model with its own key); every other route throws `TypeError`. Server tokens and headers travel only in the request body, and the API lists and calls the servers' tools without Omega, so a hard spend budget refuses the provider. |
@@ -224,7 +226,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7168-7191`, `packages/core/src/models.ts:7197-7202`, `packages/core/src/models.ts:7147-7153`.
+`packages/core/src/models.ts:7253-7276`, `packages/core/src/models.ts:7282-7287`, `packages/core/src/models.ts:7232-7238`.
 
 </details>
 
@@ -283,7 +285,7 @@ The prefix sets none of these. Build the provider with `chatCompletionsModel({ b
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7105-7122`. The Chat Completions options: `packages/core/src/models.ts:695-944`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10070-10116`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7190-7207`. The Chat Completions options: `packages/core/src/models.ts:696-949`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10189-10235`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -298,7 +300,7 @@ The prefix route and where the key is read: `packages/core/src/models.ts:7105-71
 
 <details><summary>Source</summary>
 
-What the provider accepts: `packages/core/src/models.ts:912-917`. The tool-result bridge: `packages/core/src/models.ts:918-925`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
+What the provider accepts: `packages/core/src/models.ts:917-922`. The tool-result bridge: `packages/core/src/models.ts:923-930`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
 
 </details>
 

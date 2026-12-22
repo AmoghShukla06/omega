@@ -4486,33 +4486,6 @@
     },
     {
       "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-bridge.ts",
       "fn": "createChatMcpClient",
       "category": "proto-read",
       "field": "url",
@@ -5959,15 +5932,6 @@
       "site": "options.userId",
       "inventory": null,
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/session-controls.ts",
-      "fn": "sanitizeChatSessionId",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "trimmed.replace(/[^a-zA-Z0-9._:-]+/g, \"-\").replace(/^-+|-+$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/cli/src/chat/session-controls.ts",
@@ -13323,24 +13287,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
-      "file": "packages/cli/src/society/fold-tree.ts",
-      "fn": "makeNode",
-      "category": "proto-read",
-      "field": "status",
-      "site": "opts.status",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/fold-tree.ts",
-      "fn": "makeAgent",
-      "category": "proto-read",
-      "field": "status",
-      "site": "opts.status",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
       "file": "packages/cli/src/society/member-copies-runtime.ts",
       "fn": "createSocietyRunMemberCopies",
       "category": "proto-read",
@@ -13576,7 +13522,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
@@ -13585,7 +13531,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "host",
       "site": "req.headers.host",

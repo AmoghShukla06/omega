@@ -114,12 +114,97 @@ const URL_RE = /https?:\/\/[^\s]+/g;
 const QUOTED_MENTION_RE = /(?<![^\s])@(\"(?:\\.|[^\"\\])*\")/g;
 // `@mention` token: `@` followed by a non-whitespace run (a leading `@path/to/img.png`).
 const MENTION_RE = /(?<![^\s])@([^\s@]+)/g;
-// Bare path token: a non-whitespace run. We only KEEP ones that look like an image path.
-const BARE_TOKEN_RE = /[^\s]+/g;
-
 /** Trim trailing prose punctuation that a greedy match may have swallowed (e.g. `img.png.` → `img.png`). */
 function trimTrailingPunct(token: string): string {
   return token.replace(/[.,;:!?)\]}'"]+$/, "");
+}
+
+interface ShellToken {
+  readonly start: number;
+  /** End of the token, including a closing quote but excluding following whitespace. */
+  readonly end: number;
+  /** End of the quoted portion, when the token starts with a quote. */
+  readonly quotedEnd?: number;
+  readonly value: string;
+}
+
+/**
+ * Read terminal-pasted tokens while undoing the quoting used by common drag-and-drop producers.
+ * This is intentionally a small path parser rather than a shell parser: it only needs single and
+ * double quotes plus escaped whitespace, and it never executes or expands anything. A quote opens
+ * only at the start of a token and only when it closes later; anywhere else (`here's`) it is text.
+ */
+function shellPathTokens(text: string): ShellToken[] {
+  const tokens: ShellToken[] = [];
+  let index = 0;
+
+  while (index < text.length) {
+    while (index < text.length && /\s/.test(text[index] ?? "")) index += 1;
+    if (index >= text.length) break;
+
+    const start = index;
+    const pathStart = text[start] === '"' || text[start] === "'" ? start + 1 : start;
+    const windowsPath = /^[A-Za-z]:\\|^\\\\/.test(text.slice(pathStart));
+    const value: string[] = [];
+    let quote: '"' | "'" | undefined;
+    let quotedEnd: number | undefined;
+
+    const append = (character: string) => value.push(character);
+    const isWindowsSeparator = (next: string): boolean =>
+      windowsPath && next !== " " && next !== "\t" && next !== '"' && next !== "'";
+
+    while (index < text.length) {
+      const character = text[index] ?? "";
+
+      if (quote === undefined) {
+        if (/\s/.test(character)) break;
+        if (index === start && (character === '"' || character === "'") && text.includes(character, index + 1)) {
+          quote = character;
+          index += 1;
+          continue;
+        }
+        if (character === "\\" && index + 1 < text.length) {
+          const next = text[index + 1] ?? "";
+          if (isWindowsSeparator(next)) {
+            append(character);
+            index += 1;
+          } else {
+            append(next);
+            index += 2;
+          }
+          continue;
+        }
+        append(character);
+        index += 1;
+        continue;
+      }
+
+      if (character === quote) {
+        quote = undefined;
+        quotedEnd = index + 1;
+        index += 1;
+        continue;
+      }
+      if (quote === '"' && character === "\\" && index + 1 < text.length) {
+        const next = text[index + 1] ?? "";
+        if (isWindowsSeparator(next)) {
+          append(character);
+          index += 1;
+        } else {
+          append(next);
+          index += 2;
+        }
+        continue;
+      }
+      append(character);
+      index += 1;
+    }
+
+    const shellToken = { start, end: index, value: value.join("") };
+    tokens.push(quotedEnd === undefined ? shellToken : { ...shellToken, quotedEnd });
+  }
+
+  return tokens;
 }
 
 function isUnambiguousBareLocalPath(value: string): boolean {
@@ -192,21 +277,44 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
     }
   }
 
-  // 4) Rooted bare paths ending in an image ext (not already consumed by a URL or @mention). An
-  // unrooted name (`logo.png`, `public/hero.jpg`) is prose, never an attachment.
-  for (const m of text.matchAll(BARE_TOKEN_RE)) {
-    const start = m.index;
-    const rawEnd = start + m[0].length;
-    if (isConsumed(start, rawEnd)) {
+  // 4) Rooted paths pasted by terminals. Unlike ordinary words, these can be quoted or have spaces
+  // escaped with backslashes, so parse the whole token before checking its image extension. An
+  // unrooted name (`logo.png`, `public/hero.jpg`) is prose, never an attachment — quoted or not, so
+  // a quoted sentence (`"look at /tmp/a.png"`) is re-read word by word instead of taken as a path.
+  const pending = shellPathTokens(text);
+  while (pending.length > 0) {
+    const token = pending.shift() as ShellToken;
+    if (isConsumed(token.start, token.end)) {
       continue;
     }
-    const token = trimTrailingPunct(m[0]);
-    if (token.length === 0 || token.startsWith("@") || /^https?:\/\//.test(token)) {
+    let value = token.value;
+    let consumedEnd = token.end;
+    // Keep punctuation outside an unquoted path in the prompt (`see ./shot.png.`), while a quoted
+    // filename may legitimately contain punctuation at its end.
+    if (token.quotedEnd === undefined) {
+      while (consumedEnd > token.start) {
+        const lastSourceCharacter = text[consumedEnd - 1] ?? "";
+        if (!/[.,;:!?)\]}'"]/.test(lastSourceCharacter) || !value.endsWith(lastSourceCharacter)) break;
+        value = value.slice(0, -1);
+        consumedEnd -= 1;
+      }
+    }
+    if (value.length === 0 || value.startsWith("@") || /^https?:\/\//.test(value)) {
       continue;
     }
-    if (looksLikeImagePath(token) && isUnambiguousBareLocalPath(token)) {
-      refs.push({ kind: "file", value: token });
-      consumed.push({ start, end: start + token.length });
+    if (looksLikeImagePath(value) && isUnambiguousBareLocalPath(value)) {
+      refs.push({ kind: "file", value });
+      consumed.push({ start: token.start, end: consumedEnd });
+    } else if (token.quotedEnd !== undefined) {
+      const innerStart = token.start + 1;
+      pending.unshift(
+        ...shellPathTokens(text.slice(innerStart, token.quotedEnd - 1)).map((inner) => ({
+          start: inner.start + innerStart,
+          end: inner.end + innerStart,
+          ...(inner.quotedEnd === undefined ? {} : { quotedEnd: inner.quotedEnd + innerStart }),
+          value: inner.value
+        }))
+      );
     }
   }
 

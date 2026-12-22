@@ -119,7 +119,8 @@ describe("Studio receipt actors", () => {
     expectNoCredentials(list);
   });
 
-  it.each(["serve", "dev"] as const)("%s decision route passes its actor into the decision receipt append", async (mode) => {
+  /** The resolve route over a pending approval row, with real claim and receipt append; `workflow` is what the run index holds. */
+  async function decide(mode: "serve" | "dev", workflow: object | undefined) {
     const f = await fixture(mode, "user:alice", { decision: "approve" });
     const row = {
       id: "interrupt", runId: "run", kind: "approval", status: "pending", nodeId: "approve",
@@ -135,10 +136,18 @@ describe("Studio receipt actors", () => {
       completed: Promise.resolve({ id: "run" })
     } as unknown as StudioExecution);
     Object.assign(f.context.state.controls, { interrupts, decisions });
+    vi.mocked(f.context.state.devStore.runStore.index.get).mockResolvedValue(workflow === undefined ? undefined : { workflow } as never);
     f.context.req.headers.prefer = "respond-async";
     const append = vi.spyOn(f.receipts, "append");
     const route = interruptRoutes.find(candidate => candidate.operationId === "resolveInterrupt")!;
-    await route.handle({ ...f.context, params: { interruptId: row.id }, url: new URL("http://localhost/studio/v1/interrupts/interrupt/resolve") });
+    const handle = () => route.handle({ ...f.context, params: { interruptId: row.id }, url: new URL("http://localhost/studio/v1/interrupts/interrupt/resolve") });
+    return { f, row, interrupts, append, handle };
+  }
+
+  it.each(["serve", "dev"] as const)("%s decision route passes its actor into the decision receipt append", async (mode) => {
+    // The run's workflow: its approval step names no approvers, so the roles check alone applies.
+    const { f, row, interrupts, append, handle } = await decide(mode, { nodes: [{ id: "approve", kind: "approval", config: {} }], edges: [] });
+    await handle();
     const actor = mode === "serve" ? "user:alice" : "local";
     expect(append.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ actor, action: "interrupt.resolve", interruptId: row.id }));
     const list = await f.receipts.list();
@@ -148,5 +157,16 @@ describe("Studio receipt actors", () => {
     expect(f.json).toHaveBeenCalledWith(202, expect.objectContaining({ receipt: expect.objectContaining({ actor }) }), expect.anything());
     expectNoCredentials(list);
     expect((await f.receipts.verify()).ok).toBe(true);
+  });
+
+  it("refuses a decision on a run whose workflow cannot be read, says why, and claims nothing", async () => {
+    const { f, interrupts, append, handle } = await decide("serve", undefined);
+    await expect(handle()).rejects.toMatchObject({
+      status: 403, code: "approval_not_allowed", message: expect.stringContaining("workflow cannot be read"),
+      details: { refusal: { code: "APPROVAL_NOT_ALLOWED", cause: expect.stringContaining("workflow cannot be read") } }
+    });
+    expect(interrupts.store.claim).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+    expect((await f.receipts.list()).receipts).toHaveLength(0);
   });
 });

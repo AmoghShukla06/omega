@@ -30,6 +30,7 @@ import type { RunControlRecord as StudioDeploymentControlRecord } from "../run-c
 import type { StudioContinueRequest, StudioResumeRequest } from "../run.js";
 import type { StudioRunDrift } from "../drift.js";
 import type { StudioRunSteerResult } from "../run-steer.js";
+import type { StudioSocietyControlRequest, StudioSocietyControlResult } from "../society-control.js";
 import type { StudioTeamAddResult } from "../team.js";
 import { parseStudioBulkCancelRequest, type StudioBulkCancelControlResult, type StudioBulkCancelResult, type StudioCancelAction, type StudioRunControlAnswer, type StudioRunPolicy, type StudioStreamMode } from "../stream-modes.js";
 import type { StudioChatEditRequest, StudioChatRetryRequest, StudioChatSendRequest, StudioChatView } from "../chat.js";
@@ -282,6 +283,16 @@ export class StudioClient {
       ...(options.idempotencyKey === undefined ? {} : { "idempotency-key": options.idempotencyKey }),
       ...(this.options.startedIn === undefined ? {} : { [STUDIO_STARTED_IN_HEADER]: this.options.startedIn })
     });
+  }
+
+  /** Control one society member. The route stores only a digest of a steer note in its receipt. */
+  societyMemberControl(runId: string, taskId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult> {
+    return this.send("POST", `/studio/v1/runs/${enc(runId)}/society/members/${enc(taskId)}/control`, request);
+  }
+
+  /** Hold or release a society's admissions. */
+  societyControl(runId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult> {
+    return this.send("POST", `/studio/v1/runs/${enc(runId)}/society/control`, request);
   }
 
   /** A run start's options with this client's own `startedIn` (a Studio page's client) when the call names none. */

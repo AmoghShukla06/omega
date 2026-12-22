@@ -117,6 +117,7 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     ...(tool.raw !== undefined ? { raw: capSettledToolText(tool.raw) } : {}),
     ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
     ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: tool.executionTarget } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
     ...(diffTruncated ? { diffTruncated: true } : {}),
     ...(diffTotalLines !== undefined ? { diffTotalLines } : {})

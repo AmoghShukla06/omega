@@ -1,11 +1,13 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { McpHttpClient, type McpClient } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { McpHttpClient, type McpClient, type McpTool } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createChatMcpClient,
   isMcpTransportError,
   loadChatMcpTools,
+  McpCredentialStoreError,
   markMcpServerDisabledLive,
   mcpServerToolPrefix,
   resetMcpLiveGateForTests,
@@ -71,6 +73,31 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
 });
 
 describe("chat MCP bridge", () => {
+  it("passes the interactive elicitation handler to a configured stdio client", async () => {
+    const script = String.raw`let b="";let pending;const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:"2.0",id,result})+"\n");process.stdin.setEncoding("utf8");process.stdin.on("data",chunk=>{b+=chunk;for(;;){const n=b.indexOf("\n");if(n<0)break;const req=JSON.parse(b.slice(0,n));b=b.slice(n+1);if(req.method==="initialize")send(req.id,{protocolVersion:"2025-06-18",capabilities:{},serverInfo:{name:"elicitation-fixture",version:"1"}});else if(req.method==="tools/list")send(req.id,{tools:[{name:"ask",inputSchema:{type:"object"}}]});else if(req.method==="tools/call"){pending=req.id;process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:"elicitation-1",method:"elicitation/create",params:{message:"Your name?",requestedSchema:{type:"object",properties:{name:{type:"string"}},required:["name"]}}})+"\n");}else if(req.id==="elicitation-1"&&!req.method){send(pending,{content:[{type:"text",text:JSON.stringify(req.result)}]});pending=undefined;}}});`;
+    const asked: string[] = [];
+    const client = createChatMcpClient(
+      { name: "prompt", command: process.execPath, args: ["-e", script] },
+      {},
+      {
+        elicitation: {
+          ask: async ({ message }, context) => {
+            asked.push(`${context.server}:${message}`);
+            return { action: "accept", content: { name: "Ada" } };
+          }
+        }
+      }
+    );
+    try {
+      await expect(client.listTools()).resolves.toHaveLength(1);
+      await expect(client.callTool("ask", {})).resolves.toMatchObject({ content: [{ type: "text", text: expect.stringContaining('"name":"Ada"') }] });
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toBe("prompt:Your name?");
+    } finally {
+      await client.close?.();
+    }
+  });
+
   it("imports configured MCP tools with server prefixes and trust notes", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([
@@ -108,6 +135,165 @@ describe("chat MCP bridge", () => {
     ]);
   });
 
+  it("offers live MCP resource and prompt context tools to the model", async () => {
+    let resourceLists = 0;
+    let promptLists = 0;
+    const client: McpClient = {
+      async listTools() {
+        return [{ name: "echo", inputSchema: { type: "object" as const } }];
+      },
+      async callTool() {
+        return {};
+      },
+      async listResources() {
+        resourceLists += 1;
+        return [{ uri: `memo://today-${resourceLists}`, name: "today" }];
+      },
+      async listResourceTemplates() {
+        return [{ uriTemplate: "memo://{day}", name: "daily" }];
+      },
+      async readResource(uri) {
+        return { contents: [{ uri, text: "ship it" }] };
+      },
+      async listPrompts() {
+        promptLists += 1;
+        return [{ name: "review", description: "Review a change" }];
+      },
+      async getPrompt(name, args) {
+        return { description: name, messages: [{ role: "user", content: { args: args ?? {} } }] };
+      }
+    };
+    const result = await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+      mcpClientFactory: () => client
+    });
+
+    const resources = result.tools.find((tool) => tool.name === "demo_mcp_resources");
+    const prompts = result.tools.find((tool) => tool.name === "demo_mcp_prompts");
+    expect(resources).toBeDefined();
+    expect(prompts).toBeDefined();
+    expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
+      resources: [{ uri: "memo://today-1", name: "today" }],
+      resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
+    });
+    expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
+      resources: [{ uri: "memo://today-2", name: "today" }],
+      resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
+    });
+    expect(await resources!.execute({ action: "read", uri: "memo://today-2" }, undefined as never)).toEqual({
+      contents: [{ uri: "memo://today-2", text: "ship it" }]
+    });
+    expect(await prompts!.execute({ action: "list" }, undefined as never)).toEqual({
+      prompts: [{ name: "review", description: "Review a change" }]
+    });
+    expect(await prompts!.execute({ action: "get", name: "review", arguments: { tone: "brief" } }, undefined as never)).toEqual({
+      description: "review",
+      messages: [{ role: "user", content: { args: { tone: "brief" } } }]
+    });
+    expect(resourceLists).toBe(2);
+    expect(promptLists).toBe(1);
+  });
+
+  it("per-tool selection chooses the context tools by name: an allowlist leaves them out unless it names them", async () => {
+    const client: McpClient = {
+      async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async listPrompts() { return []; }
+    };
+    const names = async (selection: Record<string, readonly string[]>) =>
+      (await loadChatMcpTools([{ name: "demo", command: "demo-mcp", ...selection }], { mcpClientFactory: () => client }))
+        .tools.map((tool) => tool.name).sort();
+    expect(await names({ enabledTools: ["echo"] })).toEqual(["demo_echo"]);
+    expect(await names({ enabledTools: ["echo", "mcp_prompts"] })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+    expect(await names({ disabledTools: ["mcp_resources"] })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+  });
+
+  it("grades an untrusted server's context tools as high risk, like its own tools; a trusted server's reads run without asking", async () => {
+    const client: McpClient = {
+      async listTools() { return []; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async readResource(uri) { return { contents: [{ uri, text: "" }] }; },
+      async listPrompts() { return []; },
+      async getPrompt(name) { return { description: name, messages: [] }; }
+    };
+    const gated = await loadChatMcpTools([{ name: "gated", command: "gated-mcp" }], { mcpClientFactory: () => client });
+    for (const name of ["gated_mcp_resources", "gated_mcp_prompts"]) {
+      const tool = gated.tools.find((candidate) => candidate.name === name)!;
+      expect(tool.annotations).toMatchObject({ risk: "high", readOnly: false, destructive: true });
+      expect(tool.annotations?.approval).toBeUndefined();
+    }
+    const trusted = await loadChatMcpTools([{ name: "known", command: "known-mcp", trusted: true }], { mcpClientFactory: () => client });
+    for (const name of ["known_mcp_resources", "known_mcp_prompts"]) {
+      const tool = trusted.tools.find((candidate) => candidate.name === name)!;
+      expect(tool.annotations).toMatchObject({ risk: "low", readOnly: true, destructive: false, approval: { mode: "never" } });
+    }
+  });
+
+  it("starts MCP bridges together and closes a server that exceeds its startup budget", async () => {
+    const events: string[] = [];
+    let closedAt: number | undefined;
+    const result = await loadChatMcpTools([
+      { name: "hung", command: "hung-mcp" },
+      { name: "healthy", command: "healthy-mcp" }
+    ], {
+      mcpClientFactory: (server) => server.name === "hung"
+        ? {
+            async listTools(): Promise<never> {
+              events.push("hung:start");
+              return await new Promise<never>(() => undefined);
+            },
+            async callTool() { return {}; },
+            async close() {
+              events.push("hung:close");
+              closedAt = Date.now();
+            }
+          }
+        : {
+            async listTools() {
+              events.push("healthy:start");
+              return [{ name: "echo", description: "echo back", inputSchema: { type: "object" as const } }];
+            },
+            async callTool() { return {}; }
+          }
+    }, { startupTimeoutMs: 25 });
+
+    expect(events.indexOf("healthy:start")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("healthy:start")).toBeLessThan(events.indexOf("hung:close"));
+    expect(result.tools.map((tool) => tool.name)).toEqual(["healthy_echo"]);
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "healthy", status: "imported", toolNames: ["healthy_echo"] }),
+      expect.objectContaining({ name: "hung", status: "unavailable", failure: "timeout" })
+    ]));
+    expect(result.diagnostics.find((diagnostic) => diagnostic.name === "hung")?.error).toContain("timed out");
+    expect(closedAt).toBeDefined();
+  });
+
+  it("uses the MCP client default request timeout for startup", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveTools!: (tools: McpTool[]) => void;
+      const pendingTools = new Promise<McpTool[]>((resolve) => { resolveTools = resolve; });
+      let closed = false;
+      const resultPromise = loadChatMcpTools([{ name: "slow", command: "slow-mcp" }], {
+        mcpClientFactory: () => ({
+          listTools: async () => pendingTools,
+          async callTool() { return {}; },
+          async close() { closed = true; }
+        })
+      });
+
+      await vi.advanceTimersByTimeAsync(5_001);
+      expect(closed).toBe(false);
+      resolveTools([{ name: "echo", description: "echo back", inputSchema: { type: "object" as const } }]);
+      await expect(resultPromise).resolves.toMatchObject({
+        tools: expect.arrayContaining([expect.objectContaining({ name: "slow_echo" })])
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports a failing server and keeps bridging later servers", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([
@@ -130,7 +316,7 @@ describe("chat MCP bridge", () => {
       }
     });
 
-    // W1-16 — the failure note leads with the fix; the raw error is demoted to a `details:` tail
+    // the failure note leads with the fix; the raw error is demoted to a `details:` tail
     // that keeps the legacy `MCP server '<name>' unavailable:` marker for note-parsing fallbacks.
     const brokenNote = [
       '  ⚠ MCP "broken" failed to connect · /mcp reconnect broken retries without a restart',
@@ -166,7 +352,7 @@ describe("chat MCP bridge", () => {
     ]);
   });
 
-  it("REVIEW-33: line-mode bridging swaps the /mcp key dead end for the real shell fix", async () => {
+  it("line-mode bridging swaps the /mcp key dead end for the real shell fix", async () => {
     // Scenario: `omega chat --classic` startup bridges and fails on a missing key. The classic
     // parser has no `/mcp key`, so the printed hint must name export + restart instead.
     const result = await loadChatMcpTools([
@@ -190,7 +376,7 @@ describe("chat MCP bridge", () => {
     expect(diagnostic?.note).not.toContain("/mcp reconnect");
   });
 
-  it("W1-16: a failure on a server with an unset placeholder key teaches the /mcp key fix", async () => {
+  it("a failure on a server with an unset placeholder key teaches the /mcp key fix", async () => {
     const result = await loadChatMcpTools([
       { name: "keyed", command: "keyed-mcp", env: { KEYED_TOKEN: "" } }
     ], {
@@ -217,7 +403,7 @@ describe("chat MCP bridge", () => {
   });
 });
 
-describe("W3-03 — spawn under supervision", () => {
+describe("spawn under supervision", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
@@ -342,7 +528,7 @@ describe("W3-03 — spawn under supervision", () => {
   });
 });
 
-describe("W3-01 — mid-session 401 → needs_reauth", () => {
+describe("mid-session 401 → needs_reauth", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
@@ -422,7 +608,7 @@ describe("W3-01 — mid-session 401 → needs_reauth", () => {
   });
 });
 
-describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-surviving bearer)", () => {
+describe("resolveMcpHttpAuthToken (stored OAuth token is the restart-surviving bearer)", () => {
   let home: string;
   let env: NodeJS.ProcessEnv;
   beforeEach(() => {
@@ -457,7 +643,7 @@ describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-s
         "status" in error && error.status === 401 && error.message === "Unauthorized";
     }
     expect(authorizationRequired,
-      "MIG-2B-BRIDGE: unbound login requires authorization instead of either bearer").toBe(true);
+      "unbound login requires authorization instead of either bearer").toBe(true);
   });
 
   it("falls back to the env-var token when no OAuth token is stored", () => {
@@ -469,12 +655,39 @@ describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-s
     expect(token).toBe("ENV-TOK");
   });
 
+  it("reports an unreadable token store with a repair hint instead of 401", () => {
+    setMcpToken(
+      {
+        server: "notion",
+        accessToken: new RedactedSecret("OAUTH-TOK", "t"),
+        tokenUrl: "https://a/t",
+        clientId: "c",
+        updatedAt: new Date(0).toISOString(),
+        source: "login"
+      },
+      env
+    );
+    const store = path.join(home, "mcp-tokens.json");
+    chmodSync(store, 0o644);
+
+    let error: unknown;
+    try {
+      resolveMcpHttpAuthToken({ name: "notion", url: "https://mcp/" }, env, () => undefined);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(McpCredentialStoreError);
+    expect((error as Error).message).toContain(store);
+    expect((error as Error).message).toContain("fix its permissions or remove the file");
+    expect((error as Error).message).not.toContain("401");
+  });
+
   it("is undefined when neither a stored token nor an env token exists", () => {
     expect(resolveMcpHttpAuthToken({ name: "notion", url: "https://mcp/" }, env, () => undefined)).toBeUndefined();
   });
 });
 
-describe("mcpServerToolPrefix — mirrors core's bridged-name normalization (REVIEW-23)", () => {
+describe("mcpServerToolPrefix — mirrors core's bridged-name normalization", () => {
   it("rewrites characters outside [A-Za-z0-9_.-] to _ , exactly like the final bridged names", () => {
     expect(mcpServerToolPrefix("notion")).toBe("notion_");
     expect(mcpServerToolPrefix("café")).toBe("caf__");
@@ -497,7 +710,7 @@ describe("mcpServerToolPrefix — mirrors core's bridged-name normalization (REV
   });
 });
 
-describe("per-tool selection at bridge time (W2-07)", () => {
+describe("per-tool selection at bridge time", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
@@ -546,7 +759,7 @@ describe("per-tool selection at bridge time (W2-07)", () => {
     expect(none.diagnostics[0]?.deselectedToolNames).toEqual(["create_page", "get_page"]);
   });
 
-  it("no selection fields → the note and diagnostics are byte-identical to the pre-W2-07 shape", async () => {
+  it("no selection fields → the note and diagnostics are byte-identical to the legacy shape", async () => {
     const result = await loadChatMcpTools(
       [{ name: "notion", command: "notion-mcp" }],
       { mcpClientFactory: () => twoToolClient([]) }
@@ -585,7 +798,7 @@ describe("per-tool selection at bridge time (W2-07)", () => {
   });
 });
 
-describe("execution-layer disable gate (REVIEW-10)", () => {
+describe("execution-layer disable gate", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });

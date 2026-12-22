@@ -49,8 +49,8 @@ The header of `packages/core/src/mcp-registry-catalog.generated.ts` lists every 
 
 ## Add a connector
 
-- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:4393-4396`).
-- **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:625-627`; `omega mcp add`, `packages/cli/src/mcp-command.ts:144-213`). For Web Fetch:
+- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:4610-4613`).
+- **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:762-764`; `omega mcp add`, `packages/cli/src/mcp-command.ts:162-237`). For Web Fetch:
 
 <!-- verified-by: packages/cli/src/chat/connectors.test.ts -->
 ```bash
@@ -230,7 +230,7 @@ Any MCP server can be your own entry: `omega mcp add <name> <command> [args…]`
 
 <details><summary>Source</summary>
 
-The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. The spec's tool allowlist: `packages/cli/src/run-mcp.ts:86-136`.
+The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. The spec's tool allowlist: `packages/cli/src/run-mcp.ts:88-138`.
 
 </details>
 > - The CLI signs in to an OAuth server only as a public client you register with the vendor (PKCE, no client secret); it does not discover authorization endpoints or register a client itself. So a server that the shared catalog records no other way into (one bearer key, say) is not listed. The withdrawn table lists the earlier recipes this removed, and [Servers the catalog leaves out](#servers-the-catalog-leaves-out) says where every other one is listed with its reason.

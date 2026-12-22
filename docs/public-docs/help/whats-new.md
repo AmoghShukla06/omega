@@ -64,11 +64,11 @@ When `omega gateway --platform telegram` admits more than one user, each user ge
 
 Source:
 
-- `packages/cli/src/gateway/gateway-turn-policy.ts:62-77`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:81-97`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:116-138`
-- `packages/cli/src/gateway/gateway-command.ts:60-82`
-- `packages/cli/src/gateway/gateway-command.ts:114-137`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
+- `packages/cli/src/gateway/gateway-command.ts:61-83`
+- `packages/cli/src/gateway/gateway-command.ts:115-141`
 
 </details>
 
@@ -80,8 +80,8 @@ The local Telegram bot keeps a separate conversation for each sender, so two mem
 
 Source:
 
-- `packages/cli/src/gateway/gateway-sessions.ts:1-15`
-- `packages/cli/src/gateway/gateway-sessions.ts:28-38`
+- `packages/cli/src/gateway/gateway-sessions.ts:1-16`
+- `packages/cli/src/gateway/gateway-sessions.ts:29-39`
 
 </details>
 
@@ -112,7 +112,7 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9787-9827`
+- `packages/browser-tools-provider/src/index.ts:9802-9842`
 - `packages/cli/src/agent-platform-tools.ts:167-167`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
@@ -127,8 +127,8 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 Source:
 
 - `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7571-7595`
-- `packages/browser-tools-provider/src/index.ts:7898-7914`
+- `packages/browser-tools-provider/src/index.ts:7586-7610`
+- `packages/browser-tools-provider/src/index.ts:7913-7929`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5210-5219`
-- `packages/core/src/models.ts:10223-10228`
+- `packages/core/src/models.ts:5290-5299`
+- `packages/core/src/models.ts:10342-10347`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4524-4524`
+- `packages/core/src/models.ts:4604-4604`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3365-3366`
-- `packages/memory/src/stores/memory.ts:3438-3448`
+- `packages/memory/src/stores/memory.ts:3354-3355`
+- `packages/memory/src/stores/memory.ts:3427-3437`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:45-54`
-- `packages/cli/src/society-run-command.ts:238-346`
+- `packages/cli/src/society-run-command.ts:46-55`
+- `packages/cli/src/society-run-command.ts:239-368`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1320`
+- `packages/cli/src/cli-main.ts:1355`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:466-483`
-- `packages/core/src/sandbox.ts:628-638`
+- `packages/core/src/sandbox.ts:468-485`
+- `packages/core/src/sandbox.ts:630-640`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6765-6836`
+- `packages/core/src/sandbox.ts:6743-6814`
 
 </details>
 
@@ -355,9 +355,9 @@ Source:
 
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2371`
-- `packages/core/src/mcp.ts:2420-2426`
+- `packages/core/src/mcp.ts:1405-1417`
+- `packages/core/src/mcp.ts:2423`
+- `packages/core/src/mcp.ts:2472-2478`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,10 +370,10 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3474-3478`
-- `packages/core/src/mcp.ts:4238-4254`
-- `packages/core/src/mcp-config.ts:135-139`
-- `packages/core/src/mcp-config.ts:184-193`
+- `packages/core/src/mcp.ts:3526-3530`
+- `packages/core/src/mcp.ts:4290-4306`
+- `packages/core/src/mcp-config.ts:139-143`
+- `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`
 
 </details>

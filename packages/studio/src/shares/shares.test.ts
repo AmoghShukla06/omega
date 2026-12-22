@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { REDACTED_PLACEHOLDER as R } from "@omega/core";
 import { parseStudioRunShareCreated, parseStudioRunShareList, parseStudioRunShareRevoked, parseStudioRunShareStatus, STUDIO_RECEIPT_HEADER, StudioClient, withStudioToken } from "@omega/studio-protocol";
 import { loadStudioProject } from "../project/entry-loader.js";
 import { discoverStudioProject } from "../project/manifest.js";
@@ -307,6 +308,22 @@ describe("run share: the public read", () => {
     const unknown = await f.pub("Z".repeat(43));
     expect(bad.status).toBe(404);
     expect(await bad.text()).toBe(await unknown.text());
+  }, 30_000);
+});
+
+describe("run share: a secret name masks every string below it on the public read", () => {
+  it("serves a stored snapshot with nested secrets masked and its shape kept", async () => {
+    const f = await start();
+    const issued = await share(f);
+    const key = "fake-unprefixed-value";
+    f.store.sqlite.prepare("UPDATE studio_run_shares SET snapshot = ? WHERE id = ?")
+      .run(JSON.stringify({ apiKeys: [key], token: { value: key, inner: [{ deep: key }] }, privateKey: key, note: "kept" }), issued.id);
+    const response = await f.pub(issued.token);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).not.toContain(key);
+    expect((JSON.parse(text) as { run: unknown }).run)
+      .toEqual({ apiKeys: [R], token: { value: R, inner: [{ deep: R }] }, privateKey: R, note: "kept" });
   }, 30_000);
 });
 

@@ -31,9 +31,9 @@ For bubblewrap, the launcher also checks that the Node binary and shared librari
 
 <details><summary>Source</summary>
 
-Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:722-732` and `packages/cli/src/chat/orchestration-script-launcher.ts:742-766`.
+Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:769-779` and `packages/cli/src/chat/orchestration-script-launcher.ts:789-813`.
 
-Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:451-465`, `packages/cli/src/chat/orchestration-script-launcher.ts:569-619` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:232-244`.
+Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`, `packages/cli/src/chat/orchestration-script-launcher.ts:616-666` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:232-244`.
 
 </details>
 
@@ -47,7 +47,7 @@ Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:451-465`
 
 <details><summary>Source</summary>
 
-Startup checks: `packages/cli/src/chat/orchestration-script-host.ts:1-19` and `packages/cli/src/chat/orchestration-script-host.ts:559-602`. Run status of host failures: `packages/cli/src/chat/orchestration-script-run.ts:964-969`. Card outcome: `packages/cli/src/chat/orchestration-script-outcome.ts:24` and `packages/cli/src/chat/orchestration-script-outcome.ts:42-69`. Line-mode wrapping: `packages/cli/src/chat/stream-records.ts:196-206`. Node releases: `packages/cli/src/chat/forged-tools.ts:99-103`. Tool result: `packages/cli/src/chat/orchestration-script-tool.ts:387-403`. Directory selection: `packages/cli/src/chat/orchestration-script-launcher.ts:697-705`.
+Startup checks: `packages/cli/src/chat/orchestration-script-host.ts:1-19` and `packages/cli/src/chat/orchestration-script-host.ts:559-602`. Run status of host failures: `packages/cli/src/chat/orchestration-script-run.ts:964-969`. Card outcome: `packages/cli/src/chat/orchestration-script-outcome.ts:24` and `packages/cli/src/chat/orchestration-script-outcome.ts:42-69`. Line-mode wrapping: `packages/cli/src/chat/stream-records.ts:196-206`. Node releases: `packages/cli/src/chat/forged-tools.ts:99-103`. Tool result: `packages/cli/src/chat/orchestration-script-tool.ts:387-403`. Directory selection: `packages/cli/src/chat/orchestration-script-launcher.ts:744-752`.
 
 </details>
 
@@ -84,7 +84,7 @@ Before any retry with the same `runId`, follow [Resume a failed or paused orches
 
 <details><summary>Source</summary>
 
-Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:708-719` and `packages/cli/src/chat/orchestration-script-launcher.ts:742-766`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:464-468` and `packages/cli/src/chat/orchestration-script-host.ts:545-549`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:45`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:59-62` and `packages/cli/src/chat/tui/components/MessageLine.tsx:484-497`.
+Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:755-766` and `packages/cli/src/chat/orchestration-script-launcher.ts:789-813`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:464-468` and `packages/cli/src/chat/orchestration-script-host.ts:545-549`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:45`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:59-62` and `packages/cli/src/chat/tui/components/MessageLine.tsx:495-508`.
 
 Full-screen headline and wire status: `packages/cli/src/chat/orchestration-script-outcome.ts:42-48` and `packages/cli/src/chat/orchestration-script-run.ts:964-970`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-118`. Shortened digest: `packages/cli/src/chat/orchestration-script-slash.ts:390-397`. Network refusal text: `packages/cli/src/chat/orchestration-script-network.ts:35-76` and `packages/cli/src/chat/orchestration-script-scan.ts:717-723`.
 
@@ -107,7 +107,7 @@ Both Linux backends start Node with a 96 MiB V8 old-generation heap cap, separat
 
 If Docker launch setup fails while writing the seccomp profile or building the command, the launcher reports the original setup error even if cleanup of the temporary profile directory also fails.
 
-The bubblewrap seccomp filter denies the System V message-queue, semaphore and shared-memory calls, as well as POSIX message-queue calls. The address-space limit does not account for the memory these queues hold. The filter also covers Docker’s named denials, with a stdio-only socket metadata exception so Node can identify its inherited streams. Scheduler changes return `EPERM`.
+The bubblewrap seccomp filter denies by default and allows the same calls as the Docker profile, so any call neither lists fails with `EPERM`. That covers the System V message-queue, semaphore and shared-memory calls and the POSIX message-queue calls, whose memory the address-space limit does not account for, and Docker’s named denials. A stdio-only socket metadata exception lets Node identify its inherited streams. Scheduler changes return `EPERM`.
 
 If the chat process is killed abruptly, a Docker container can outlive it. Before testing the Docker sandbox, the launcher attempts to remove containers with the `omega-orchestration-` name prefix and the orchestration label whose deadline has passed or is malformed.
 
@@ -115,7 +115,7 @@ It checks deadlines on the same monotonic clock, identified by Linux boot and ti
 
 <details><summary>Source</summary>
 
-Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-25`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:334-352`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:73-89` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:463-485`.
+Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-26`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:334-352`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:73-89` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:463-485`.
 
 </details>
 

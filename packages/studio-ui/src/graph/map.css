@@ -219,3 +219,29 @@
 /* Clicking the map gives it focus, so its keys (+ - 0 f) work there; the ring shows for the keyboard only. */
 .map-canvas:focus { outline: none; }
 .map-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* An agent card's tool calls (MapToolCalls.tsx): a lane under its words, joined to the agent by a dashed line in the observed look
+   (seen in the run, not declared), one small tool card per tool. Each is a 30 px button (calm rule 10 at the 0.85 floor), its state
+   icon + word + colour like every status on the map; its name and time stay on one line, cut with an ellipsis. Light and dark come
+   from the theme's tokens. */
+.map-tools { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; margin-bottom: 10px; padding-top: 6px; border-top: 1px dashed var(--edge); min-width: 0; }
+.map-tools-head { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.map-tools-head .icon { transform: rotate(90deg); }
+.map-tools-list { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 4px; border-left: 1.5px dashed var(--edge); }
+.map-tool-item { position: relative; min-width: 0; }
+/* The short dashed line from the lane to each tool card. */
+.map-tool-item::before { content: ""; position: absolute; left: -10px; top: 50%; width: 8px; border-top: 1.5px dashed var(--edge); }
+.map-tool {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; line-height: 16px; text-align: left; min-width: 0;
+}
+button.map-tool { cursor: pointer; transition: border-color 150ms, background 150ms; }
+button.map-tool:hover { border-color: var(--primary-line, var(--primary)); background: var(--surface); }
+button.map-tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.map-tool .icon { flex: none; color: var(--text-2); }
+.map-tool-name { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.map-tool-count { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.map-tool .status-mark { margin-left: auto; flex: none; }
+.map-tool-time { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.map-tool[data-status="failed"] { border-color: var(--error); }
+.map-tool[data-status="waiting"] { border-color: var(--ds-status-warning-border, var(--warning)); }

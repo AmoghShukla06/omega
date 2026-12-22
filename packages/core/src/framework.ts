@@ -545,6 +545,14 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
    */
   readonly threadStore?: ThreadStore;
   /**
+   * Controls what each completed run appends to `threadStore`.
+   * - `"summary"` (default): appends only the user request and final assistant reply.
+   * - `"full"`: appends the complete turn transcript (user request, assistant tool calls,
+   *   tool results, and final assistant reply) so multi-turn event-driven sessions retain
+   *   grounded tool observations and preserve prompt-cache prefixes across turns.
+   */
+  readonly threadHistoryMode?: "summary" | "full";
+  /**
    * Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and
    * session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the
    * session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an
@@ -1722,6 +1730,7 @@ export class OmegaApp {
   private readonly agents = new Map<AgentId, AgentSpec>();
   private readonly agentOutputs = new Map<AgentId, OmegaStructuredOutputSpec<unknown>>();
   private readonly threadStore: ThreadStore | undefined;
+  private readonly threadHistoryMode: "summary" | "full";
   private defaultAgentId: AgentId | undefined;
   // The names in `options.tools` when the app was built: an agent tool may not replace one of these.
   private readonly appToolNames: ReadonlySet<ToolName>;
@@ -1742,7 +1751,9 @@ export class OmegaApp {
     const gate = Object.getOwnPropertyDescriptor(options, "threadMutations");
     this.threadMutations = !(gate && Object.hasOwn(gate, "value") && gate.value === false);
     carryRuntimeGateOptions(options, runtimeOptions); const validateToolInput = takeOwnAppOption(options, runtimeOptions, "validateToolInput"), controller = takeOwnAppOption(options, runtimeOptions, "controller"); // the gate options as new OmegaRuntime reads them; validateToolInput and controller as the caller's options hold them (PPOLL-RUNTIME-OPTS, -b)
-    this.threadStore = takeOwnAppOption(options, runtimeOptions, "threadStore"); registerAskAgentApp(this, takeOwnAppOption(options, runtimeOptions, "askAgents"), { agents: () => [...this.agents.values()], registeredTool: (name) => outsideToolScopes(() => this.tools.get(name)), run: (agentId, input, runOptions) => this.run(agentId, input, runOptions as OmegaAppRunOptions), trace: () => this.runtime.trace }); // agents asking agents (ask-agent-app.ts): on unless askAgents is false
+    this.threadStore = takeOwnAppOption(options, runtimeOptions, "threadStore");
+    const rawThreadHistoryMode = takeOwnAppOption(options, runtimeOptions, "threadHistoryMode");
+    this.threadHistoryMode = rawThreadHistoryMode === "full" ? "full" : "summary"; registerAskAgentApp(this, takeOwnAppOption(options, runtimeOptions, "askAgents"), { agents: () => [...this.agents.values()], registeredTool: (name) => outsideToolScopes(() => this.tools.get(name)), run: (agentId, input, runOptions) => this.run(agentId, input, runOptions as OmegaAppRunOptions), trace: () => this.runtime.trace }); // agents asking agents (ask-agent-app.ts): on unless askAgents is false
     const appNodeCache: unknown = takeOwnAppOption(options, runtimeOptions, "workflowNodeCache");
     if (appNodeCache !== undefined && appNodeCache !== false && !isWorkflowNodeCache(appNodeCache)) {
       throw new TypeError("OmegaApp workflowNodeCache must be false or a cache with get and set.");
@@ -2173,6 +2184,23 @@ export class OmegaApp {
     const sessionId = ownField(input, "sessionId");
     if (sessionId === undefined || request === undefined || input.signal?.aborted || ownField(output, "handoff") !== undefined
       || output.guardrails?.some((outcome) => outcome.action === "blocked")) return;
+    if (this.threadHistoryMode === "full" && Array.isArray(output.messages) && output.messages.length > 0) {
+      const priorNonSystemCount = Array.isArray(input.history)
+        ? input.history.filter((m) => m.role !== "system").length
+        : 0;
+      const turnMessages = output.messages
+        .filter((m) => m.role !== "system")
+        .slice(priorNonSystemCount);
+      if (turnMessages.length > 0) {
+        const last = turnMessages[turnMessages.length - 1];
+        const toAppend: Message[] = [...turnMessages];
+        if (last === undefined || last.role !== "assistant" || (last.toolCalls !== undefined && last.toolCalls.length > 0)) {
+          toAppend.push({ role: "assistant", content: output.content });
+        }
+        await this.threadStore!.append(sessionId, toAppend);
+        return;
+      }
+    }
     await this.threadStore!.append(sessionId, [
       { role: "user", content: request },
       { role: "assistant", content: output.content }
@@ -4419,7 +4447,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
   const provider = new ChatCompletionsCompatibleProvider({
-    ...providerOptions,
+    ...resolveGatewayToolResultImageBridgeOptions(providerOptions, configuredEnv, resolvedModel),
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
@@ -5188,7 +5216,7 @@ function handoffHopHistory(
     if (content !== undefined && content.length > 0) history.push({ role: "assistant", content });
     return filter === undefined ? history : filter(history);
   }
-  const history = messages.filter((message) => message.role !== "system");
+  const history = withoutTurnRecallBlocks(messages.filter((message) => message.role !== "system"));
   if (previousHop === undefined) return filter === undefined ? history : filter(history);
   let index = history.length - 1;
   while (index >= 0 && !(history[index]?.role === "user" && history[index]?.content === previousHop.input)) index -= 1;
@@ -9341,4 +9369,56 @@ function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvi
   modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
   carryAppliedDefaultsReader(provider, wrapped);
   return wrapped;
+}
+
+import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
+function resolveGatewayToolResultImageBridgeOptions(providerOptions: Record<string, unknown>, configuredEnv: Record<string, string | undefined>, resolvedModel: string): Record<string, unknown> {
+  if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !gatewayRouteReadsImages(resolvedModel)) return providerOptions;
+  return { ...providerOptions, toolResultImageBridge: "user-message" as const };
+}
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * A full hop's carried turns as `MemoryPolicy.recallPlacement: "system"` leaves them. The `"turn"`
+ * placement puts the run's `<recalled-memory>` block at the start of its input user turn
+ * (`placeRecalledMemoryInTurn` in runtime.ts), so a user turn that opens with that block loses it,
+ * and a user turn that is only the block (a fresh start's reseed of a single-shot run) is dropped.
+ * The next agent then gets the source agent's recall neither in its system message nor in its
+ * history, and a previous hop's task matches `previousHop.input` again. Every other message is
+ * kept as the same object, so a transcript with no such block crosses as before. A local copy of
+ * the runtime's reader: framework.ts imports runtime.js for types only, and an export from
+ * runtime.ts would become a package root export.
+ */
+function withoutTurnRecallBlocks(messages: readonly Message[]): Message[] {
+  return messages.flatMap((message): Message[] => {
+    if (message.role !== "user") return [message];
+    const { content } = message;
+    if (typeof content === "string") {
+      const rest = textAfterTurnRecallBlock(content);
+      if (rest === undefined) return [message];
+      const blockOnly = rest === "" && content.endsWith(TURN_RECALL_BLOCK_CLOSE);
+      return blockOnly ? [] : [{ ...message, content: rest }];
+    }
+    const head = content[0];
+    if (head === undefined || head.type !== "text" || textAfterTurnRecallBlock(head.text) !== "") {
+      return [message];
+    }
+    return content.length === 1 ? [] : [{ ...message, content: content.slice(1) }];
+  });
+}
+
+const TURN_RECALL_BLOCK_OPEN = "<recalled-memory>\n";
+const TURN_RECALL_BLOCK_CLOSE = "\n</recalled-memory>";
+
+/**
+ * The text after a leading `<recalled-memory>` block, read as `textAfterRecalledMemoryBlock` in
+ * runtime.ts reads it: `""` for the block alone, the rest for `<block>\n\n<text>`, and `undefined`
+ * for any other text. The first closing tag ends the block, since the block escapes any closing
+ * tag inside it.
+ */
+function textAfterTurnRecallBlock(text: string): string | undefined {
+  if (!text.startsWith(TURN_RECALL_BLOCK_OPEN)) return undefined;
+  const end = text.indexOf(TURN_RECALL_BLOCK_CLOSE);
+  if (end < 0) return undefined;
+  const after = text.slice(end + TURN_RECALL_BLOCK_CLOSE.length);
+  return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
 }

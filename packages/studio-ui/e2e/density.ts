@@ -51,6 +51,9 @@ export function density(page: Page): Promise<Density> {
       // The header carries Projects, Runs and Review on every screen (owner requirement): navigation, not workspace controls;
       // on a phone they are one menu button, the same navigation.
       '[data-testid="projects-link"], [data-testid="runs-open"], [data-testid="review-open"], [data-testid="header-menu"], ' +
+        // Inside an agent the header's Deploy menu is the way to Home's Deploy and Schedules, which leave the row there (owner
+        // decision 2026-12-19: a Deploy menu inside an agent on a wide screen): the same chrome as the places beside it.
+        '[data-testid="header-deploy-menu"], ' +
         // The theme choice stays directly in the header inside an agent (a workspace test forbids resting it): a global
         // preference of the page's chrome, not a control of the work, so it is named here instead of hidden.
         '[data-testid="theme-toggle"], ' +

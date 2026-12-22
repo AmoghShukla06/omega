@@ -12,11 +12,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BOOTSTRAP_ARGUMENT_PREFIX, StudioBoundaryRefusal, WORKER_LIMITS } from "./contracts.js";
 import type {
-  AdmittedLocation, AdmittedRoots, BootstrapPacket, BoundaryCode, CanonicalPath, Limits, Phase, SourceFormat, VerifiedSource
+  AdmittedLocation, AdmittedRoots, BootstrapPacket, BoundaryCode, CanonicalPath, Limits, LoadFormat, Phase, SourceFormat, VerifiedSource
 } from "./contracts.js";
 
-function fail(code: BoundaryCode, message: string): never {
-  throw new StudioBoundaryRefusal(code, "unbound", "bootstrap", message);
+function fail(code: BoundaryCode, message: string, details?: Readonly<Record<string, string>>): never {
+  throw new StudioBoundaryRefusal(code, "unbound", "bootstrap", message, details);
 }
 
 // twin:begin bootstrap-packet
@@ -154,6 +154,15 @@ function canonicalDirectory(directory: string): string {
   return real;
 }
 
+/**
+ * The refused file and the admitted directories, so the refusal can be acted on. They travel as the refusal's details,
+ * never in its message: the message reaches crash telemetry, which carries no local paths.
+ */
+function outsideRootsDetails(finalPath: string, runtimeRoot: string, projectRoot: string | undefined): Readonly<Record<string, string>> {
+  return projectRoot === undefined ? { refusedFile: finalPath, installedRuntimeDir: runtimeRoot } :
+    { refusedFile: finalPath, projectRoot, installedRuntimeDir: runtimeRoot };
+}
+
 function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
   if (url.startsWith("node:")) {
     if (!isBuiltin(url)) fail("POLICY_DENIED", "Only Node.js builtins are admitted under the node: scheme.");
@@ -178,7 +187,8 @@ function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefi
   const rootKind: "project" | "installed-runtime" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
     insideRoot(runtimeRoot, finalPath) ? "installed-runtime" : undefined;
   if (rootKind === undefined) {
-    fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.");
+    fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.",
+      outsideRootsDetails(finalPath, runtimeRoot, projectRoot));
   }
   const file: AdmittedLocation = { kind: "file", canonicalFinalPath: finalPath, canonicalFileUrl: pathToFileURL(finalPath).href, rootKind };
   return Object.freeze(file);
@@ -211,10 +221,13 @@ function packageTypeOf(directory: string): "module" | "commonjs" {
   fail("SOURCE_FORMAT_UNSUPPORTED", "The package scope lookup exceeded its budget.");
 }
 
-function sourceFormatFor(finalPath: string, contextFormat: unknown): SourceFormat {
+function sourceFormatFor(finalPath: string, contextFormat: unknown): LoadFormat {
   if (contextFormat === "module" || contextFormat === "commonjs" || contextFormat === "module-typescript" || contextFormat === "commonjs-typescript") {
     return contextFormat;
   }
+  // JSON is data: Node parses it and runs none of it. Admitted only when Node resolved the json format itself (an import
+  // with type "json", or a require of a .json file) for a file ending .json; the location rule above has already run.
+  if (contextFormat === "json" && path.extname(finalPath) === ".json") return "json";
   if (contextFormat !== undefined && contextFormat !== null) {
     fail("SOURCE_FORMAT_UNSUPPORTED", `The ${String(contextFormat)} module format is not supported in the protected worker.`);
   }
@@ -230,7 +243,7 @@ function sourceFormatFor(finalPath: string, contextFormat: unknown): SourceForma
 // twin:end location
 
 // twin:begin exact-source
-function readVerifiedSource(finalPath: string, fileUrl: string, format: SourceFormat, maxBytes: number): VerifiedSource {
+function readVerifiedSource(finalPath: string, fileUrl: string, format: LoadFormat, maxBytes: number): VerifiedSource {
   let descriptor: number;
   try {
     descriptor = openSync(finalPath, fsConstants.O_RDONLY | ((fsConstants as { readonly O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0));
@@ -324,7 +337,7 @@ export function admitLocation(url: string, roots: AdmittedRoots, phase: Phase): 
   return locateIn(url, roots.installedRuntimeRoot, phase === "project" ? roots.projectRoot : undefined);
 }
 
-export function resolveSourceFormat(finalPath: CanonicalPath, contextFormat: unknown): SourceFormat {
+export function resolveSourceFormat(finalPath: CanonicalPath, contextFormat: unknown): LoadFormat {
   return sourceFormatFor(finalPath, contextFormat);
 }
 

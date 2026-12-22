@@ -114,10 +114,34 @@ async function writeHostedHelpBanner(command: string, rest: readonly string[]): 
 }
 
 /**
+ * The same closed-pipe rules as the entry point's (`index.ts`), which registers them only after this fast path has
+ * run: a write error is reported on a later tick, so without these a fast command whose reader went away crashed with
+ * an uncaught `write EPIPE` and exit code 1. stdout carries the command's result, so a gone reader ends the command
+ * quietly; stderr carries diagnostics, so the command finishes with its own exit code. Any other error still throws.
+ */
+let closedStdioHandled = false;
+function handleClosedStdio(): void {
+  if (closedStdioHandled) return;
+  closedStdioHandled = true;
+  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") {
+      throw error;
+    }
+    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
+  });
+  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") {
+      throw error;
+    }
+  });
+}
+
+/**
  * Attempt to execute `args` on the zero-`@omega/core` fast path.
  * Returns `true` if handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
  */
 export async function tryRunFastCommand(args: readonly string[]): Promise<boolean> {
+  handleClosedStdio();
   const command = args[0];
   if (command === undefined) return false;
   const rest = args.slice(1);
@@ -312,7 +336,8 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
         return false;
       }
-      const { tryRunFastChatTui } = await import("./chat/tui/fast-boot.js");
+      const { loadWithProductionReact } = await import("./chat/tui/react-production-load.js");
+      const { tryRunFastChatTui } = await loadWithProductionReact(() => import("./chat/tui/fast-boot.js"));
       return await tryRunFastChatTui(rest);
     }
     return false;

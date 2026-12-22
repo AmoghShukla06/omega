@@ -602,7 +602,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3387-3397`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:443-491`). The side index is a private map (`packages/memory/src/stores/memory.ts:3150`).
+`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3376-3386`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:444-492`). The side index is a private map (`packages/memory/src/stores/memory.ts:3169`).
 
 </details>
 
@@ -696,11 +696,11 @@ export async function main() {
 | Returns a batch of the wrong length | The batch is discarded and each text is embedded with `embed` |
 | Returns a batch in the wrong order | Nothing can detect it: vectors are attached to the wrong records |
 | Has no `id` | Results carry no `embedderId`, and durable vector caches do not store its vectors |
-| Throws | The search rejects with that error; the store does not catch it |
+| Throws | That search runs without the embedding leg, with no error; a thrown error whose `code` is `MEMORY_EMBEDDING_FAILED` still rejects it |
 
 <details><summary>Source</summary>
 
-An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store awaits the embedder without catching (`packages/memory/src/stores/memory.ts:484-489`).
+An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:500-515`).
 
 </details>
 
@@ -758,7 +758,7 @@ The `omega` CLI installs a default when it starts, and the default is off unless
 
 <details><summary>Source</summary>
 
-The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:844`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
+The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:854`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
 
 </details>
 
@@ -937,13 +937,13 @@ The full signatures are on [Memory API](../reference/memory-api.md).
 | Case | What happens |
 | --- | --- |
 | An Omega model embedder's request fails | Fallback vectors marked `degraded`; `onFallback` hears why. The embedder does not throw |
-| An embedder throws | The search rejects; the store does not catch it |
+| An embedder throws | That search runs without the embedding leg, with no error; a thrown error whose `code` is `MEMORY_EMBEDDING_FAILED` still rejects it |
 | A vector of the wrong length, or an empty one | A cosine of 0 |
 | The leg has no embedder, or `null` | Lexical ranking, with no error |
 
 <details><summary>Source</summary>
 
-`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search awaits the embedder without catching (`packages/memory/src/stores/memory.ts:484-489`).
+`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:500-515`).
 
 </details>
 

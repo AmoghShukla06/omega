@@ -341,7 +341,7 @@ A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the br
 
 <details><summary>Source</summary>
 
-The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:323-341`, `packages/core/src/model-retry.ts:692-694`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
+The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
 
 </details>
 
@@ -747,7 +747,7 @@ No network, a read-only root with a small `/tmp`, every Linux capability dropped
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:128-180`, `packages/core/src/harness-os/sandbox-docker/provider.ts:322-347`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2499-2516`.
+`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:128-180`, `packages/core/src/harness-os/sandbox-docker/provider.ts:322-347`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2501-2518`.
 
 </details>
 

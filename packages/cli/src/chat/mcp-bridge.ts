@@ -1,4 +1,5 @@
 import {
+  defineTool,
   describeMcpError,
   importMcpTools,
   isSensitiveSecretFieldName,
@@ -7,8 +8,10 @@ import {
   McpHttpClient,
   createMcpRemoteClient,
   McpStdioClient,
+  type JsonObject,
   type JsonValue,
   type McpClient,
+  type McpElicitationOptions,
   type ToolDefinition
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -31,14 +34,14 @@ import {
   isMcpToolSelected,
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
-import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
+import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
  * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
- * `[A-Za-z0-9_.-]` to `_` on the FINAL name (REVIEW-23: server "café" bridges tools as
+ * `[A-Za-z0-9_.-]` to `_` on the FINAL name (server "café" bridges tools as
  * `caf__<tool>`, not `café_<tool>`), so every prefix match against live tool names must use this
  * normalized form — raw-name matching silently misses exotic server names.
  */
@@ -46,7 +49,7 @@ export function mcpServerToolPrefix(serverName: string): string {
   return `${serverName.replace(/[^A-Za-z0-9_.-]/g, "_")}_`;
 }
 
-// REVIEW-10 — the execution-layer truth behind `/mcp disable`. The core app registry only ever
+// the execution-layer truth behind `/mcp disable`. The core app registry only ever
 // ADDS tool definitions (`registerToolIfMissing`), so splicing a disabled server's tools out of
 // the live array hides the SCHEMA but leaves the ORIGINAL executors reachable when the model
 // replays a tool name it remembers from earlier turns. This module-level gate closes that hole
@@ -58,7 +61,7 @@ const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
 const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
-// W2-07 — the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
+// the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
 // ORIGINAL executor is still reachable through a stale registry closure — this set makes that
 // closure refuse at call time. A bridge that selects the tool again clears the mark.
@@ -67,7 +70,7 @@ const deselectedMcpToolsLive = new Set<string>();
 const mcpServerLiveKey = (serverName: string): string => serverName.trim().toLowerCase();
 const mcpToolLiveKey = (bridgedToolName: string): string => bridgedToolName.trim().toLowerCase();
 
-// W3-03 — the supervision back-channel. A bridged tool executor runs inside core's `McpStdioClient`,
+// the supervision back-channel. A bridged tool executor runs inside core's `McpStdioClient`,
 // which throws a distinctive transport error when the live child died / stopped answering. When the
 // live controller registers a sink, the guard reports those specific throws so the supervisor counts
 // a mid-session death as a real strike (→ degraded → breaker). Default undefined ⇒ byte-identical old
@@ -158,7 +161,7 @@ export function isMcpServerDisabledLive(serverName: string): boolean {
   return disabledMcpServersLive.has(mcpServerLiveKey(serverName));
 }
 
-// W3-01 — mid-session re-auth signalling. When a bridged tool hits a 401, the reauth wrapper (below)
+// mid-session re-auth signalling. When a bridged tool hits a 401, the reauth wrapper (below)
 // converts it to a `needs_reauth` result AND pings the live controller so the HUD prints the note.
 // Fired ONCE per server per session (deduped here) to avoid spamming a re-auth line on a retry loop;
 // a successful (re-)bridge of that server clears the mark so a fresh login re-arms the note.
@@ -221,7 +224,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       if (isMcpServerDisabledLive(serverName)) {
         throw new Error(`MCP server "${serverName}" is disabled — /mcp enable ${serverName} re-loads it.`);
       }
-      // W2-07 — a tool deselected by a later re-bridge refuses here even though this closure was
+      // a tool deselected by a later re-bridge refuses here even though this closure was
       // registered while it was still selected (same stale-closure hole as the server gate).
       if (deselectedMcpToolsLive.has(mcpToolLiveKey(tool.name))) {
         throw new Error(
@@ -233,7 +236,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       if (mcpRuntimeFailureSink === undefined) {
         return run(input, context);
       }
-      // W3-03 — supervised dispatch: a live-transport throw (child died) is reported as a strike, then
+      // supervised dispatch: a live-transport throw (child died) is reported as a strike, then
       // rethrown unchanged so the model still sees the original tool error.
       let result: ReturnType<ToolDefinition["execute"]>;
       try {
@@ -251,7 +254,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
 }
 
 /**
- * W3-01 — wrap one bridged tool so a mid-session 401 (or an explicit OAuth token-invalid signal)
+ * wrap one bridged tool so a mid-session 401 (or an explicit OAuth token-invalid signal)
  * becomes a STRUCTURED `needs_reauth` tool result instead of an error the model retries. A 401 also
  * pings the live controller (once per server) to surface the HUD re-auth note. Any non-auth error is
  * rethrown UNCHANGED — so the supervisor's transport-strike detection and the model's normal
@@ -281,11 +284,153 @@ function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition
   };
 }
 
-/** Bridge-time options beyond the io seam (REVIEW-33: which surface prints the failure hints). */
+const MCP_CONTEXT_RESOURCE_TOOL_SUFFIX = "mcp_resources";
+const MCP_CONTEXT_PROMPT_TOOL_SUFFIX = "mcp_prompts";
+
+function uniqueMcpContextToolName(base: string, usedNames: ReadonlySet<string>): string {
+  if (!usedNames.has(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base}_${suffix}`;
+    if (!usedNames.has(candidate)) return candidate;
+  }
+}
+
+function mcpContextObjectArg(input: JsonObject, key: string): JsonObject | undefined {
+  const value = input[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(`MCP ${key} must be an object when provided.`);
+  }
+  return value as JsonObject;
+}
+
+function mcpContextStringArg(input: JsonObject, key: string): string {
+  const value = input[key];
+  if (typeof value !== "string" || value.length === 0) throw new TypeError(`MCP ${key} must be a non-empty string.`);
+  return value;
+}
+
+/**
+ * Give chat's model a live, read-only MCP context surface. Lists are deliberately fetched on every call:
+ * servers may change resources or prompts after initialization, and the model should never need a slash
+ * command just to discover the current list. The returned content is still screened by the normal tool
+ * result path, like every other MCP response.
+ */
+function createMcpContextTools(
+  serverName: string,
+  client: McpClient,
+  usedNames: ReadonlySet<string>,
+  trusted: boolean,
+  selected: (rawToolName: string) => boolean
+): ToolDefinition[] {
+  const prefix = mcpServerToolPrefix(serverName);
+  const tools: ToolDefinition[] = [];
+  const subscribedResourceUris = new Set<string>();
+  // Graded like the server's own tools: a URI or prompt argument goes to the server, so only a trusted
+  // server's reads run without asking; an untrusted server's are high risk and ask first.
+  const annotations = (operationId: string) => ({
+    title: `MCP ${operationId}`,
+    ...(trusted
+      ? { readOnly: true, destructive: false, idempotent: true, openWorld: true, risk: "low" as const,
+        approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." } }
+      : { readOnly: false, destructive: true, idempotent: false, openWorld: true, risk: "high" as const }),
+    provenance: { kind: "mcp" as const, source: serverName, operationId }
+  });
+
+  if (selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
+    const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_RESOURCE_TOOL_SUFFIX}`, usedNames);
+    tools.push(defineTool({
+      name,
+      description: `List or read live resources exposed by the MCP server '${serverName}'. Use list first when you need a resource URI.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "read"], description: "List resources or read one resource." },
+          uri: { type: "string", description: "Resource URI, required for read." }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      annotations: annotations("resources"),
+      async execute(input) {
+        const action = input.action;
+        if (action === "list") {
+          if (typeof client.listResources !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/list.`);
+          const resources = await client.listResources();
+          const resourceTemplates = typeof client.listResourceTemplates === "function"
+            ? await client.listResourceTemplates()
+            : [];
+          return { resources, resourceTemplates } as unknown as JsonValue;
+        }
+        if (action === "read") {
+          if (typeof client.readResource !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/read.`);
+          const uri = mcpContextStringArg(input, "uri");
+          const result = await client.readResource(uri);
+          // A read is the model's explicit interest in this URI. Subscribe when the server supports it so
+          // later resources/updated notifications can reach the chat bridge without a second slash command.
+          if (client.subscribeResource !== undefined && !subscribedResourceUris.has(uri)) {
+            try {
+              await client.subscribeResource(uri);
+              subscribedResourceUris.add(uri);
+            } catch {
+              // Subscription is optional in MCP; the read remains useful when the server declines it.
+            }
+          }
+          return result as unknown as JsonValue;
+        }
+        throw new TypeError("MCP resources action must be 'list' or 'read'.");
+      }
+    }));
+  }
+
+  if (selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
+    const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_PROMPT_TOOL_SUFFIX}`, new Set([...usedNames, ...tools.map((tool) => tool.name)]));
+    tools.push(defineTool({
+      name,
+      description: `List or render live prompts exposed by the MCP server '${serverName}'. Use list first when you need a prompt name.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "get"], description: "List prompts or render one prompt." },
+          name: { type: "string", description: "Prompt name, required for get." },
+          arguments: { type: "object", description: "Optional prompt arguments." }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      annotations: annotations("prompts"),
+      async execute(input) {
+        const action = input.action;
+        if (action === "list") {
+          if (typeof client.listPrompts !== "function") throw new Error(`MCP server '${serverName}' does not expose prompts/list.`);
+          return { prompts: await client.listPrompts() } as unknown as JsonValue;
+        }
+        if (action === "get") {
+          if (typeof client.getPrompt !== "function") throw new Error(`MCP server '${serverName}' does not expose prompts/get.`);
+          const args = mcpContextObjectArg(input, "arguments");
+          return await client.getPrompt(mcpContextStringArg(input, "name"), args) as unknown as JsonValue;
+        }
+        throw new TypeError("MCP prompts action must be 'list' or 'get'.");
+      }
+    }));
+  }
+
+  return tools;
+}
+
+/** Notification hooks wired through to the core MCP transport. */
+export interface ChatMcpClientCallbacks {
+  readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
+  readonly onResourceUpdated?: (uri: string) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
+}
+
+/** Bridge-time options beyond the io seam (which surface prints the failure hints). */
 export interface ChatMcpBridgeOptions {
   readonly hintSurface?: McpFailureHintSurface;
   /**
-   * W3-03 — the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
+   * the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
    * so the bridge reports its outcome (attempt → ready/failure) to the supervisor and REFUSES to spawn
    * a server whose circuit breaker is still open (`canRetry` false). Absent ⇒ unsupervised (startup
    * bridge inside the tool runtime), which the live controller seeds from the returned diagnostics.
@@ -297,6 +442,13 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
+  readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
+  readonly onResourceUpdated?: (serverName: string, uri: string) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
+  /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
+  readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -318,14 +470,14 @@ export interface ChatMcpBridgeDiagnostic {
   readonly toolNames: readonly string[];
   readonly note: string;
   readonly error?: string;
-  /** W1-16 — why the bridge failed, in the auth-state taxonomy (only set when status is "unavailable"). */
+  /** why the bridge failed, in the auth-state taxonomy (only set when status is "unavailable"). */
   readonly failure?: McpFailureKind;
-  /** W2-07 — raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
+  /** raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
   readonly deselectedToolNames?: readonly string[];
 }
 
 /**
- * W2-07 — the raw server-reported tool name a bridged definition was imported from. Core keeps it
+ * the raw server-reported tool name a bridged definition was imported from. Core keeps it
  * in `annotations.metadata.mcpName`; the normalized-prefix strip is the fallback so selection
  * still matches if that metadata shape ever changes. Selection config stores RAW names (exactly
  * what the probe printed), never the normalized bridged names.
@@ -337,6 +489,197 @@ function rawMcpToolName(tool: ToolDefinition, serverName: string): string {
   }
   const prefix = mcpServerToolPrefix(serverName);
   return tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : tool.name;
+}
+
+// Keep startup aligned with the MCP clients' default request timeout.
+const MCP_BRIDGE_STARTUP_BUDGET_MS = 30_000;
+
+interface ChatMcpServerBridgeImported {
+  readonly kind: "imported";
+  readonly serverName: string;
+  readonly client: McpClient;
+  readonly tools: readonly ToolDefinition[];
+  readonly note: string;
+  readonly diagnostic: ChatMcpBridgeDiagnostic;
+}
+
+interface ChatMcpServerBridgeUnavailable {
+  readonly kind: "unavailable";
+  readonly note: string;
+  readonly diagnostic: ChatMcpBridgeDiagnostic;
+}
+
+interface ChatMcpServerBridgeDisabled {
+  readonly kind: "disabled";
+  readonly note: string;
+}
+
+type ChatMcpServerBridgeOutcome = ChatMcpServerBridgeImported | ChatMcpServerBridgeUnavailable | ChatMcpServerBridgeDisabled;
+
+async function importMcpToolsWithStartupBudget(
+  client: McpClient,
+  serverName: string,
+  trusted: boolean,
+  timeoutMs: number
+): Promise<ToolDefinition[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Built-in clients abort pending requests in close(); injected clients get the same cleanup hook.
+      void Promise.resolve().then(() => client.close?.()).catch(() => undefined);
+      reject(new Error(`MCP server "${serverName}" startup timed out after ${timeoutMs}ms.`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      importMcpTools(client, {
+        namePrefix: `${serverName}_`,
+        source: serverName,
+        trustedServer: trusted
+      }),
+      budget
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function bridgeChatMcpServer(
+  server: ChatMcpServerConfig,
+  io: Pick<ChatCommandIo, "env" | "mcpClientFactory">,
+  options: ChatMcpBridgeOptions,
+  env: NodeJS.ProcessEnv,
+  openedClients: McpClient[],
+  storedSecretNamesCache: { value?: ReadonlySet<string> }
+): Promise<ChatMcpServerBridgeOutcome> {
+  const serverUrl = ownField(server, "url");
+  const transport = serverUrl ? "http" as const : "stdio" as const;
+  const trusted = server.trusted === true;
+  // disabled means no spawn, probe, or failure diagnostic. The config remains available to re-enable.
+  if (server.enabled === false) {
+    return { kind: "disabled", note: `  · ${server.name} disabled (config kept) — /mcp enable ${server.name}` };
+  }
+  // the circuit breaker bites before client creation, so a refused retry does not spawn anything.
+  if (options.supervisor !== undefined && !options.supervisor.canRetry(server.name)) {
+    const note = `  · ${server.name} circuit breaker open — spawn refused this attempt; see tooling_status / /processes for the cooldown`;
+    return {
+      kind: "unavailable",
+      note,
+      diagnostic: {
+        name: server.name,
+        transport,
+        trusted,
+        status: "unavailable",
+        toolCount: 0,
+        toolNames: [],
+        note,
+        error: "circuit breaker open",
+        failure: "unavailable"
+      }
+    };
+  }
+  try {
+    options.supervisor?.observeAttempt(server.name);
+    const clientCallbacks: ChatMcpClientCallbacks = {
+      ...(options.onListChanged !== undefined
+        ? { onListChanged: (kind) => options.onListChanged!(server.name, kind) }
+        : {}),
+      ...(options.onResourceUpdated !== undefined
+        ? { onResourceUpdated: (uri) => options.onResourceUpdated!(server.name, uri) }
+        : {}),
+      ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
+    };
+    const client: McpClient = io.mcpClientFactory?.(server)
+      ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
+    openedClients.push(client);
+    options.onClient?.(client);
+    const imported = await importMcpToolsWithStartupBudget(
+      client,
+      server.name,
+      trusted,
+      options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
+    );
+    // selection keeps deselected schemas and executors out of this bridge. Stale closures
+    // from an earlier bridge are handled by the live gate synchronized below.
+    const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
+    const deselected = imported.filter((tool) => !selected.includes(tool));
+    const key = mcpServerLiveKey(server.name);
+    if (client instanceof McpStdioClient) {
+      liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
+    } else {
+      liveMcpStdioTools.delete(key);
+    }
+    // a successful re-bridge lifts the live-disable and installs fresh executors.
+    disabledMcpServersLive.delete(key);
+    clearMcpReauthNoticeFor(server.name);
+    for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
+    for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
+    const bridgedTools = selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+    const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
+    const note = deselected.length === 0
+      ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
+      : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"} · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)`;
+    options.supervisor?.observeReady(server.name, selected.length);
+    return {
+      kind: "imported",
+      serverName: server.name,
+      client,
+      tools: bridgedTools,
+      note,
+      diagnostic: {
+        name: server.name,
+        transport,
+        trusted,
+        status: "imported",
+        toolCount: selected.length,
+        toolNames: selected.map((tool) => tool.name).sort(),
+        note,
+        ...(deselected.length > 0
+          ? { deselectedToolNames: deselected.map((tool) => rawMcpToolName(tool, server.name)).sort() }
+          : {})
+      }
+    };
+  } catch (error) {
+    if (isMcpCredentialAdmissionError(error)) {
+      latchMcpCredentialAdmissionRefusal(error);
+      throw error;
+    }
+    const raw = error instanceof Error ? error.message : String(error);
+    const shown = describeMcpError(error);
+    const detail = shown.slice(0, 120);
+    options.supervisor?.observeFailure(server.name, detail);
+    storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
+    const hint = classifyMcpFailure(
+      {
+        name: server.name,
+        ...(server.command !== undefined ? { command: server.command } : {}),
+        ...(serverUrl !== undefined ? { url: serverUrl } : {}),
+        placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
+        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
+      },
+      raw,
+      env,
+      mcpFailureCatalogHintFor(server.name),
+      storedSecretNamesCache.value,
+      options.hintSurface ?? "interactive",
+      shown
+    );
+    return {
+      kind: "unavailable",
+      note: hint.note,
+      diagnostic: {
+        name: server.name,
+        transport,
+        trusted,
+        status: "unavailable",
+        toolCount: 0,
+        toolNames: [],
+        note: hint.note,
+        error: detail,
+        failure: hint.kind
+      }
+    };
+  }
 }
 
 /**
@@ -377,145 +720,45 @@ export async function loadChatMcpTools(
     });
   }
   const activeServers = managedFiltered.allowed;
-  // Config reloads, injected factories and disabled servers can bypass client
-  // creation. All inline values are already held; admit before any client or
-  // callback can persist, without resolving a disabled server's placeholders.
+  // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
+  // inline values before any concurrent client or callback can persist them.
   for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
-  // Stored-secret NAMES (never values), read lazily on the first failure — classification only.
-  let storedSecretNamesCache: ReadonlySet<string> | undefined;
-  for (const server of activeServers) {
-    // W1-08 — a disabled server (`omega mcp disable` / `/mcp disable`) is skipped entirely at startup:
-    // no spawn, no probe, no diagnostic-as-failure ("disabled ≠ failed"). Config kept; the note names
-    // the exact re-enable command.
-    if (server.enabled === false) {
-      notes.push(`  · ${server.name} disabled (config kept) — /mcp enable ${server.name}`);
-      continue;
+  const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
+  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
+    server,
+    io,
+    options,
+    env,
+    openedClients,
+    storedSecretNamesCache
+  )));
+  for (const result of settled) {
+    if (result.status === "rejected") {
+      for (const opened of openedClients) {
+        try { await opened.close?.(); } catch { /* Preserve the admission refusal. */ }
+      }
+      throw result.reason;
     }
-    const transport = server.url ? "http" as const : "stdio" as const;
-    const trusted = server.trusted === true;
-    // W3-03 — the circuit breaker BITES here: while a server's breaker is open, no spawn is attempted.
-    // The refusal is a note + an `unavailable` diagnostic (so the reconnect caller can surface it), and
-    // it is deliberately NOT recorded as a new failure — nothing was tried.
-    if (options.supervisor !== undefined && !options.supervisor.canRetry(server.name)) {
-      const note = `  · ${server.name} circuit breaker open — spawn refused this attempt; see tooling_status / /processes for the cooldown`;
-      notes.push(note);
-      diagnostics.push({
-        name: server.name,
-        transport,
-        trusted,
-        status: "unavailable",
-        toolCount: 0,
-        toolNames: [],
-        note,
-        error: "circuit breaker open",
-        failure: "unavailable"
-      });
-      continue;
+  }
+  // allSettled preserved the configured server order while allowing every import to start together.
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    const outcome = result.value;
+    notes.push(outcome.note);
+    if (outcome.kind === "imported") {
+      tools.push(...outcome.tools);
+      // Context tools are named after the bridge finishes so their names avoid every tool bridged so far.
+      const contextTools = createMcpContextTools(
+        outcome.serverName,
+        outcome.client,
+        new Set(tools.map((tool) => tool.name)),
+        outcome.diagnostic.trusted,
+        // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
+        (rawToolName) => isMcpToolSelected(serverByName.get(outcome.serverName) ?? {}, rawToolName)
+      ).map((tool) => guardBridgedMcpTool(outcome.serverName, wrapMcpReauth(outcome.serverName, tool)));
+      tools.push(...contextTools);
     }
-    try {
-      options.supervisor?.observeAttempt(server.name);
-      const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
-      openedClients.push(client);
-      options.onClient?.(client);
-      const imported = await importMcpTools(client, {
-        namePrefix: `${server.name}_`,
-        source: server.name,
-        trustedServer: trusted
-      });
-      // W2-07 — per-tool selection bites at bridge time: a deselected tool's schema never reaches
-      // the model (its prompt tokens included) and THIS bridge registers no executor for it. A
-      // closure an EARLIER bridge registered is handled by the live gate synced just below.
-      // Selection matches the RAW server-reported name — exactly the strings
-      // `enabledTools`/`disabledTools` store.
-      const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
-      const deselected = imported.filter((tool) => !selected.includes(tool));
-      const key = mcpServerLiveKey(server.name);
-      if (client instanceof McpStdioClient) {
-        liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
-      } else {
-        liveMcpStdioTools.delete(key);
-      }
-      // REVIEW-10 — a successful (re-)bridge lifts any live-disable and installs the FRESH
-      // executors, so registry closures kept from an earlier bridge dispatch to this client.
-      disabledMcpServersLive.delete(mcpServerLiveKey(server.name));
-      // W3-01 — a fresh (re-)bridge re-arms the one-shot re-auth note (e.g. after `omega mcp login`
-      // + `/mcp reconnect`): the next 401 on this server surfaces the HUD note again.
-      clearMcpReauthNoticeFor(server.name);
-      // W2-07 — sync the per-tool live gate to THIS bridge's selection: newly deselected tools
-      // refuse via any stale registry closure; re-selected tools stop refusing.
-      for (const tool of deselected) {
-        deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
-      }
-      for (const tool of selected) {
-        deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
-      }
-      tools.push(...selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool))));
-      // Receipt truth: with a selection active the note carries the count delta AND the estimated
-      // (~, chars/4) prompt tokens the deselected schemas would have cost every turn.
-      const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
-      const note = deselected.length === 0
-        ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
-        : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"} · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)`;
-      notes.push(note);
-      // W3-03 — this attempt bridged tools: the supervisor marks the server ready and resets its strikes.
-      options.supervisor?.observeReady(server.name, selected.length);
-      diagnostics.push({
-        name: server.name,
-        transport,
-        trusted,
-        status: "imported",
-        toolCount: selected.length,
-        toolNames: selected.map((tool) => tool.name).sort(),
-        note,
-        ...(deselected.length > 0
-          ? { deselectedToolNames: deselected.map((tool) => rawMcpToolName(tool, server.name)).sort() }
-          : {})
-      });
-    } catch (error) {
-      if (isMcpCredentialAdmissionError(error)) {
-        latchMcpCredentialAdmissionRefusal(error);
-        for (const opened of openedClients) {
-          try { await opened.close?.(); } catch { /* Preserve the admission refusal. */ }
-        }
-        throw error;
-      }
-      const raw = error instanceof Error ? error.message : String(error);
-      // Classify on the message; show the server origin and socket cause an HTTP transport error carries.
-      const shown = describeMcpError(error);
-      const detail = shown.slice(0, 120);
-      // W3-03 — a failed spawn/probe is a supervisor strike (backoff on the way to the 3-strike breaker).
-      options.supervisor?.observeFailure(server.name, detail);
-      // W1-16 — classify the failure into the auth-state taxonomy so the note IS the fix; the raw
-      // error is demoted to the hint's indented `details:` tail (still capped).
-      storedSecretNamesCache ??= new Set(mcpSecretNames(env));
-      const hint = classifyMcpFailure(
-        {
-          name: server.name,
-          ...(server.command !== undefined ? { command: server.command } : {}),
-          ...(server.url !== undefined ? { url: server.url } : {}),
-          placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
-          ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
-        },
-        raw,
-        env,
-        mcpFailureCatalogHintFor(server.name),
-        storedSecretNamesCache,
-        options.hintSurface ?? "interactive",
-        shown
-      );
-      notes.push(hint.note);
-      diagnostics.push({
-        name: server.name,
-        transport,
-        trusted,
-        status: "unavailable",
-        toolCount: 0,
-        toolNames: [],
-        note: hint.note,
-        error: detail,
-        failure: hint.kind
-      });
-    }
+    if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
   }
   const smartRouting = computeMcpSmartRoutingPlan({
     mcpTools: tools,
@@ -543,7 +786,17 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   }
 }
 
-export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): McpClient {
+export function createChatMcpClient(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  callbacks: ChatMcpClientCallbacks = {}
+): McpClient {
+  // Core names a stdio server by its command (`npx`); a form must carry the configured name, the
+  // only label that tells two servers launched the same way apart.
+  const elicitation = callbacks.elicitation;
+  if (elicitation !== undefined) {
+    callbacks = { ...callbacks, elicitation: { ask: (request, context) => elicitation.ask(request, { ...context, server: server.name }) } };
+  }
   if (!isValidMcpQueryAuth(server)) throw new TypeError("MCP HTTP query authentication is invalid.");
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
@@ -565,7 +818,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
       return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
-        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}) });
+        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}), ...callbacks });
     }
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
     if (server.authHeader !== undefined) {
@@ -581,7 +834,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
-    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}) });
+    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
   }
   // Phase MCP slice 3a — make the "set the env var" auth path work for stdio servers. The spawn gives the server only
   // a minimal host env (PATH, HOME, TMPDIR, LANG, …) plus `server.env` (core mcp.ts `buildMcpStdioEnvironment`), so a
@@ -591,7 +844,9 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    ...callbacks
   });
 }
 
@@ -615,6 +870,17 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
   return { ...direct, ...(match.oauth !== undefined ? { oauth: match.oauth } : {}) };
 }
 
+/** A credential-store read failed before the server could be authenticated. */
+export class McpCredentialStoreError extends Error {
+  readonly path: string;
+
+  constructor(file: string) {
+    super(`MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
+    this.name = "McpCredentialStoreError";
+    this.path = file;
+  }
+}
+
 /** OAuth disclosure is always bound; an explicitly configured environment bearer is a separate path. */
 export function resolveMcpHttpAuthToken(
   server: ChatMcpServerConfig,
@@ -625,17 +891,20 @@ export function resolveMcpHttpAuthToken(
   const binding = resolveMcpServerBinding(entry);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
   if (oauthToken !== undefined && oauthToken.length > 0) return oauthToken;
-  let requiresReauth = entry.oauth !== undefined;
+  let storedTokenPresent = false;
   try {
     // A decoded record without a usable bound bearer requires re-login, not fallback.
     // This includes legacy records; their presence is not evidence of a valid login.
-    requiresReauth ||= getMcpToken(server.name, env) !== undefined;
+    storedTokenPresent = getMcpToken(server.name, env) !== undefined;
   } catch (error) {
-    // The Windows reader refuses before checking for a store. That typed refusal
-    // proves no stored login; preserve explicit non-OAuth env/public transports.
-    // Other unreadable stores still fail closed, as do all configured OAuth entries.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) requiresReauth = true;
+    // Windows has no supported private credential store yet; preserve the explicit
+    // env/public transport fallback there. Every other read failure needs a useful
+    // repair instruction instead of being misreported as a remote 401.
+    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) {
+      throw new McpCredentialStoreError(mcpTokenStorePath(env));
+    }
   }
+  const requiresReauth = entry.oauth !== undefined || storedTokenPresent;
   if (requiresReauth) {
     // Reuse the existing transport authorization-required signal, without a new copy surface.
     throw new McpOAuthError("Unauthorized", 401);

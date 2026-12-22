@@ -136,7 +136,7 @@ Every chunk is an `org`-scoped record of `acme`, with its source in `metadata.in
 
 <details><summary>Source</summary>
 
-The binding check (`packages/memory/src/ingest/pipeline.ts:141-167`) and the replacement of a document's earlier chunks (`packages/memory/src/ingest/pipeline.ts:960-967`). The default connectors (`packages/memory/src/ingest/connector-registry.ts:40-42`) and the HTML elements the sanitizer removes (`packages/memory/src/ingest/html-sanitize.ts:36-40`). The BM25 leg is off by default (`packages/memory/src/memory-lexical-default.ts:136`).
+The binding check (`packages/memory/src/ingest/pipeline.ts:142-168`) and the replacement of a document's earlier chunks (`packages/memory/src/ingest/pipeline.ts:964-971`). The default connectors (`packages/memory/src/ingest/connector-registry.ts:40-42`) and the HTML elements the sanitizer removes (`packages/memory/src/ingest/html-sanitize.ts:36-40`). The BM25 leg is off by default (`packages/memory/src/memory-lexical-default.ts:136`).
 
 </details>
 
@@ -223,7 +223,7 @@ The test checks the run's two model calls: the extra one its recall makes, then 
 
 <details><summary>Source</summary>
 
-The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:215-255`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:10565-10567`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6211-6229`, `packages/memory/src/stores/memory.ts:5901-5908`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:9740-9742`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:9629-9631`, `packages/core/src/runtime.ts:9665`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:13186-13191`, `packages/memory/src/stores/memory.ts:16033-16036`).
+The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:215-254`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:11093`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6243-6264`, `packages/memory/src/stores/memory.ts:5998-6004`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:10232-10234`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:10111-10113`, `packages/core/src/runtime.ts:10147`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:13224-13229`, `packages/memory/src/stores/memory.ts:16071-16074`).
 
 </details>
 
@@ -453,7 +453,7 @@ after: The documents I was given do not answer that.
 
 <details><summary>Source</summary>
 
-`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1077-1085`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4477-4487`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:4525-4559`).
+`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1078-1086`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4484-4494`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:4532-4566`).
 
 </details>
 
@@ -533,7 +533,7 @@ The test checks what `createOpenAIEmbedder` sent: every request to `/v1/embeddin
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds the records with no vector for the store's embedder and does not store a fallback vector (`packages/memory/src/backends/memory-sqlite-vector.ts:345-382`); `delete` removes a record's vectors too (`packages/memory/src/backends/memory-sqlite-vector.ts:260-280`). The embedding term adds cosine times the weight, plus the importance and recency of a record no word matched (`packages/memory/src/stores/memory.ts:12680-12706`), at `importanceWeight` 1 and `recencyWeight` 0.5 unless the search or its strategy sets them (`packages/memory/src/stores/memory.ts:12779-12785`). The default weight is `DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`). The explanation's `embedding` and `readmissionDecay` terms (`packages/memory/src/memory-explain-arithmetic.ts:83-85`, `packages/memory/src/memory-explain-arithmetic.ts:106`).
+`indexVectors` embeds the records with no vector for the store's embedder and does not store a fallback vector (`packages/memory/src/backends/memory-sqlite-vector.ts:345-382`); `delete` removes a record's vectors too (`packages/memory/src/backends/memory-sqlite-vector.ts:260-280`). The embedding term adds cosine times the weight, plus the importance and recency of a record no word matched (`packages/memory/src/stores/memory.ts:12687-12713`), at `importanceWeight` 1 and `recencyWeight` 0.5 unless the search or its strategy sets them (`packages/memory/src/stores/memory.ts:12786-12792`). The default weight is `DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`). The explanation's `embedding` and `readmissionDecay` terms (`packages/memory/src/memory-explain-arithmetic.ts:83-85`, `packages/memory/src/memory-explain-arithmetic.ts:106`).
 
 </details>
 

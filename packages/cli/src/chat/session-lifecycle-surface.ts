@@ -13,6 +13,8 @@ import {
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
+  chatFailedTurnOf,
+  type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
 import {
@@ -68,6 +70,8 @@ export interface SessionLifecycleSlashCommandInput {
    * new), so parked organism work stays continuable via `/task-tree drive` after `/resume`.
    */
   readonly restoreTaskTreeReceipts?: (receipts: readonly ChatTaskTreeReceiptRecord[]) => Promise<number> | number;
+  /** Restore held TUI follow-ups after switching to a saved session. */
+  readonly restoreActiveTurnQueue?: (value: unknown) => number;
   /**
    * Apply the resumed session's persisted `/title` to the live operator state (QA #9) — wire this to
    * `operatorState.title = title`. Called with `undefined` when the loaded session has no title.
@@ -301,7 +305,11 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       input.history.push(...loaded.history);
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
+      const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
       await input.afterResume(turnCount.live + turnCount.summarized);
+      if (restoredQueueItems > 0) {
+        writeOut(input.io, `\n  ↺ restored ${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} for this session, held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one.\n`);
+      }
       await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
       // QA #9: adopt the resumed session's persisted /title (or clear it, when it has none) so the
       // live operator state matches the session new turns now save to.
@@ -1217,6 +1225,7 @@ interface HistoryEntry {
   readonly role: Message["role"];
   readonly chars: number;
   readonly excerpt: string;
+  readonly failedTurn?: ChatFailedTurnRecord;
 }
 
 function formatHistoryReceipt(input: {
@@ -1309,6 +1318,7 @@ function formatHistoryReceipt(input: {
 
 function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTurn, query: string | undefined): HistoryEntry {
   const text = historyRowText(message);
+  const failedTurn = chatFailedTurnOf(message);
   return {
     index: index + 1,
     kind: rowTurn.kind,
@@ -1316,7 +1326,8 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
     ...(rowTurn.fromTurn !== undefined && rowTurn.toTurn !== undefined ? { summarizes: { fromTurn: rowTurn.fromTurn, toTurn: rowTurn.toTurn } } : {}),
     role: message.role,
     chars: text.length,
-    excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query)
+    excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query),
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
 }
 
@@ -1359,6 +1370,7 @@ function plainMarkdownText(text: string): string {
 }
 
 function historyRowLabel(entry: HistoryEntry): string {
+  if (entry.failedTurn !== undefined) return `failure (turn ${entry.turn ?? 1})`;
   if (entry.kind === "summary") {
     return entry.summarizes === undefined
       ? "summary"

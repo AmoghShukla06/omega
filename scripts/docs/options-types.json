@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1723,
-    "fields": 13795
+    "types": 1724,
+    "fields": 13853
   },
   "types": [
     {
@@ -1306,7 +1306,10 @@
       "declaredIn": "packages/core/src/agent-mailbox-guards.ts",
       "reachedFrom": "new FileAgentMailboxStore().acknowledgeDelivery(options) (@omega/core API imported by a docs example)",
       "fields": [
-        "takeover"
+        "takeover",
+        "caller",
+        "requireCaller",
+        "requireRecipientMatch"
       ]
     },
     {
@@ -1318,7 +1321,8 @@
       "fields": [
         "leaseMs",
         "now",
-        "metadata"
+        "metadata",
+        "caller"
       ]
     },
     {
@@ -1359,6 +1363,16 @@
       ]
     },
     {
+      "id": "AgentMailboxDeliveryOptions",
+      "name": "AgentMailboxDeliveryOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/agent-mailbox.ts",
+      "reachedFrom": "new FileAgentMailboxStore().appendDelivery(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "caller"
+      ]
+    },
+    {
       "id": "AgentMailboxSessionFilter",
       "name": "AgentMailboxSessionFilter",
       "module": "@omega/core",
@@ -1386,6 +1400,7 @@
         "defaultClaimLeaseMs",
         "maxDeliveryAttempts",
         "allowedIntentKinds",
+        "allowedPeerEdges",
         "metadata"
       ]
     },
@@ -2357,6 +2372,8 @@
         "strictTools",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "authMode",
@@ -3244,6 +3261,7 @@
         "maxBackgroundJobs",
         "cwd",
         "loginShell",
+        "shell",
         "shellApproval",
         "editApproval",
         "multiFilePatch",
@@ -5854,6 +5872,7 @@
         "maxContentChars",
         "maxListEntries",
         "defaultTimeoutMs",
+        "shell",
         "terminalApproval",
         "fileWriteApproval",
         "fileDeleteApproval",
@@ -8008,6 +8027,8 @@
         "fetch",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "nativeStructuredOutput",
         "retry",
         "mcpServers",
@@ -9066,7 +9087,32 @@
         "signal",
         "clock",
         "runId",
-        "idGen"
+        "idGen",
+        {
+          "name": "maxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxChildren",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxAgents",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxRoles",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        }
       ]
     },
     {
@@ -10221,7 +10267,17 @@
         "circuitBreakerRounds",
         "circuitBreakerFailureRatio",
         "now",
-        "onProgress"
+        "onProgress",
+        {
+          "name": "runLimiter",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        },
+        {
+          "name": "blockReason",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        }
       ]
     },
     {
@@ -12295,6 +12351,11 @@
           "in": "packages/core/src/personal-tools.ts"
         },
         {
+          "name": "shell",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
           "name": "terminalApproval",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
@@ -13640,6 +13701,11 @@
         },
         {
           "name": "threadStore",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "threadHistoryMode",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
         },
@@ -16690,6 +16756,11 @@
           "in": "packages/core/src/mcp.ts"
         },
         {
+          "name": "webSocket",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
           "name": "elicitation",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
@@ -16782,6 +16853,7 @@
         "requestTimeoutMs",
         "maxResponseBytes",
         "fetch",
+        "webSocket",
         "elicitation",
         "onListChanged",
         "onResourceUpdated",
@@ -16881,6 +16953,11 @@
         },
         {
           "name": "maxResponseBytes",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
+          "name": "webSocket",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
         },
@@ -18533,6 +18610,16 @@
         "tags",
         {
           "name": "extractionModel",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "recallPlacement",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "alwaysKinds",
           "from": "MemoryPolicy",
           "in": "packages/memory/src/types.ts"
         }
@@ -20948,6 +21035,7 @@
         "loadTeam",
         "executeMember",
         "integrator",
+        "maxConcurrentSubtasks",
         "workerExecutorSpendLedgerId",
         "planner",
         "signal",
@@ -21428,6 +21516,8 @@
         "defaultHeaders",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "fetch",
         "toolResultImages"
       ]
@@ -22290,6 +22380,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -22319,6 +22414,7 @@
         "agents",
         "defaultAgent",
         "threadStore",
+        "threadHistoryMode",
         "threadMutations",
         "controller",
         "askAgents",
@@ -23905,6 +24001,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24062,6 +24168,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24317,6 +24433,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24492,6 +24618,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -25034,6 +25170,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -26261,6 +26407,7 @@
         "name",
         "command",
         "args",
+        "cwd",
         "env",
         "url",
         "transport",
@@ -27193,6 +27340,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27504,6 +27661,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27744,6 +27911,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -29702,6 +29879,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -35275,6 +35462,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -35662,6 +35854,7 @@
         "maxDepth",
         "maxWallClockMs",
         "getWorkBlockReason",
+        "control",
         "clock",
         "signal",
         "nowIso",
@@ -36460,6 +36653,11 @@
           "name": "probeNamespace",
           "from": "SandboxNetworkConfinementInput",
           "in": "packages/core/src/sandbox-network-confinement.ts"
+        },
+        {
+          "name": "probeEgressNamespace",
+          "from": "SandboxNetworkConfinementInput",
+          "in": "packages/core/src/sandbox-network-confinement.ts"
         }
       ]
     },
@@ -37224,6 +37422,11 @@
         "maxEnvValueChars",
         "maxSessions",
         {
+          "name": "shell",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
+        {
           "name": "permissionController",
           "from": "BaselineBashToolOptions",
           "in": "packages/core/src/baseline-bash-tools.ts"
@@ -37767,6 +37970,7 @@
         "workerExecutorSpendLedgerId",
         "memberApproval",
         "memberTaskLifecycle",
+        "memberTaskControl",
         "onMemberEvent",
         "durableDispatch",
         "recordTo",
@@ -37797,6 +38001,11 @@
         },
         {
           "name": "debateStopOnConsensus",
+          "from": "SocietyRuntimeOptions",
+          "in": "packages/core/src/society-runtime.ts"
+        },
+        {
+          "name": "runLimiter",
           "from": "SocietyRuntimeOptions",
           "in": "packages/core/src/society-runtime.ts"
         }
@@ -38314,6 +38523,8 @@
         "id",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "apiKey",

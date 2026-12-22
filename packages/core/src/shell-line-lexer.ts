@@ -83,8 +83,16 @@ class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
 
-  /** `anomalies` is shared with every nested lexer, so one list reports the whole line. */
-  constructor(private readonly src: string, private readonly depth: number, readonly anomalies: string[]) {}
+  /**
+   * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
+   * ({@link arithmeticCloses}, filled on first use) with those that read the same text.
+   */
+  constructor(
+    private readonly src: string,
+    private readonly depth: number,
+    readonly anomalies: string[],
+    private readonly closes: { of?: Int32Array } = {}
+  ) {}
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
   list(closeParen: boolean): ShellToken[] {
@@ -313,7 +321,7 @@ class Lexer {
 
   private nestedList(): ShellToken[] {
     if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
-    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies);
+    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes);
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
@@ -340,41 +348,26 @@ class Lexer {
     return text;
   }
 
+  /**
+   * A `$'…'` string, read as Bash reads it: it ends at the first `'` that no backslash pair takes, and a
+   * decoded NUL ends its text (`$'-S\0s'` is `-S`), because Bash's strings are C strings.
+   */
   private ansiC(): string {
     const src = this.src;
-    let out = "";
-    while (this.i < src.length && src[this.i] !== "'") {
-      const ch = src[this.i]!;
-      if (ch !== "\\") { out += ch; this.i += 1; continue; }
-      const next = src[this.i + 1] ?? "";
-      const simple: Record<string, string> = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", "\"": "\"", "?": "?" };
-      if (simple[next] !== undefined) { out += simple[next]; this.i += 2; continue; }
-      const code = /^(?:[0-7]{1,3}|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.)/.exec(src.slice(this.i + 1, this.i + 10))?.[0];
-      if (code === undefined) { out += `\\${next}`; this.i += 2; continue; }
-      this.i += 1 + code.length;
-      if (code[0] === "c") { out += String.fromCharCode(code.charCodeAt(1) & 0x1f); continue; }
-      const value = /^[0-7]/.test(code) ? Number.parseInt(code, 8) : Number.parseInt(code.slice(1), 16);
-      out += String.fromCodePoint(Math.min(value, 0x10ffff));
-    }
+    const start = this.i;
+    while (this.i < src.length && src[this.i] !== "'") this.i += src[this.i] === "\\" ? 2 : 1;
     if (this.i >= src.length) this.anomalies.push("unterminated $'");
+    const out = decodeAnsiC(src.slice(start, Math.min(this.i, src.length)));
     this.i += 1;
-    return out;
+    const nul = out.indexOf("\0");
+    return nul < 0 ? out : out.slice(0, nul);
   }
 
   /** Index of the `))` that closes an arithmetic body starting at `from`, or -1. */
   private findArithmeticEnd(from: number): number {
-    let depth = 0;
-    for (let j = from; j < this.src.length; j += 1) {
-      const ch = this.src[j]!;
-      if (ch === "(") depth += 1;
-      else if (ch === ")") {
-        if (depth === 0) return this.src[j + 1] === ")" ? j : -1;
-        depth -= 1;
-      } else if (ch === "\n" && depth === 0 && this.src[j - 1] !== "\\") {
-        return -1;
-      }
-    }
-    return -1;
+    this.closes.of ??= arithmeticCloses(this.src);
+    const close = this.closes.of[from - 1]!; // the body starts after its `((`
+    return close >= 0 && this.src[close + 1] === ")" ? close : -1;
   }
 
   /** Index of the `}` closing a `${` whose contents start at `from`, or -1. */
@@ -396,6 +389,24 @@ class Lexer {
   }
 }
 
+/**
+ * For each `(` of `src`, the index of the `)` that balances it, or -1 when none does or a bare newline stands
+ * directly inside the pair (arithmetic does not span lines). One pass, so a long run of `(` is not rescanned.
+ */
+function arithmeticCloses(src: string): Int32Array {
+  const closes = new Int32Array(src.length).fill(-1);
+  const open: { readonly at: number; broken: boolean }[] = [];
+  for (let j = 0; j < src.length; j += 1) {
+    const ch = src[j];
+    if (ch === "(") open.push({ at: j, broken: false });
+    else if (ch === ")") {
+      const pair = open.pop();
+      if (pair?.broken === false) closes[pair.at] = j;
+    } else if (ch === "\n" && src[j - 1] !== "\\" && open.length > 0) open[open.length - 1]!.broken = true;
+  }
+  return closes;
+}
+
 function nestedBodies(parts: readonly ShellPart[]): ShellToken[][] {
   const bodies: ShellToken[][] = [];
   for (const part of parts) {
@@ -409,4 +420,47 @@ function nestedBodies(parts: readonly ShellPart[]): ShellToken[][] {
 export function plainText(word: ShellWord): string | undefined {
   const only = word.parts.length === 1 ? word.parts[0] : undefined;
   return only?.kind === "text" && !only.quoted ? only.text : undefined;
+}
+
+const ANSI_C_SIMPLE: Readonly<Record<string, string>> = {
+  a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", "\"": "\"", "?": "?"
+};
+const ANSI_C_CODE = /[0-7]{1,3}|x\{[0-9A-Fa-f]*\}?|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}/y;
+const UTF8 = new TextEncoder();
+
+/**
+ * Decode the body of a `$'…'` string as Bash 5 does. Octal and hex escapes are bytes (`\400` and
+ * `\x{100}` are NUL), and `\x{…}` takes any number of digits. `\c` masks the next byte: it takes a
+ * following `\\` whole, and of a non-ASCII character its first UTF-8 byte, so `\c` before U+0905 is NUL.
+ */
+function decodeAnsiC(body: string): string {
+  let out = "";
+  for (let i = 0; i < body.length;) {
+    const next = body[i + 1];
+    if (body[i] !== "\\" || next === undefined) { out += body[i]; i += 1; continue; }
+    const simple = ANSI_C_SIMPLE[next];
+    if (simple !== undefined) { out += simple; i += 2; continue; }
+    if (next === "c" && i + 2 < body.length) {
+      const pair = body.startsWith("\\\\", i + 2);
+      const char = pair ? "\\" : String.fromCodePoint(body.codePointAt(i + 2)!);
+      const [lead = 0, ...rest] = UTF8.encode(char);
+      out += String.fromCharCode(lead === 0x3f ? 0x7f : lead & 0x1f, ...rest);
+      i += 2 + (pair ? 2 : char.length);
+      continue;
+    }
+    ANSI_C_CODE.lastIndex = i + 1;
+    const code = ANSI_C_CODE.exec(body)?.[0];
+    if (code === undefined) { out += `\\${next}`; i += 2; continue; }
+    i += 1 + code.length;
+    out += String.fromCodePoint(ansiCValue(code));
+  }
+  return out;
+}
+
+function ansiCValue(code: string): number {
+  if (/^[0-7]/.test(code)) return Number.parseInt(code, 8) & 0xff;
+  const digits = code.slice(1).replace(/[{}]/g, "");
+  // Bash keeps the low byte of a hex value, which is its last two digits.
+  if (code[0] === "x") return Number.parseInt(digits.slice(-2) || "0", 16);
+  return Math.min(Number.parseInt(digits, 16), 0x10ffff);
 }

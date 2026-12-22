@@ -440,8 +440,7 @@ describe("ENV-14: Omega Hosted Backend 1:1 Contract Parity with Omega EE Server"
       hardTtlSeconds: 3600,
       threadId: "thr_1",
       agentId: "agt_1",
-      network: "egress",
-      allowHosts: ["api.github.com"],
+      network: "open",
       authProxy: [{ hostPattern: "api.github.com", authScheme: "bearer", secretRef: "GH_PAT" }],
       volumes: [{ volumeId: "vol_12345", mountPath: "/volumes/1", readOnly: false }],
       secrets: ["GH_PAT"]

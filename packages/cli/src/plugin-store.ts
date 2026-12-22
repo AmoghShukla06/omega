@@ -19,6 +19,7 @@ import {
   EMPTY_OMEGA_PLUGIN_REGISTRY,
   OMEGA_PLUGIN_MANIFEST_FILE,
   OMEGA_PLUGIN_REGISTRY_FILE,
+  OMEGA_PLUGIN_REGISTRY_PROTOCOL,
   omegaPluginIntegrity,
   parseOmegaPluginManifest,
   parseOmegaPluginRegistry,
@@ -462,18 +463,44 @@ export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginI
 }
 
 /** Read the installed-plugin registry. A missing/corrupt file reads as EMPTY, never as a throw. */
-export function readPluginRegistry(env: NodeJS.ProcessEnv = process.env): OmegaPluginRegistry {
+export function readPluginRegistry(
+  env: NodeJS.ProcessEnv = process.env,
+  onFailure?: (reason: string) => void
+): OmegaPluginRegistry {
   const file = pluginRegistryPath(env);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
+  } catch (error) {
+    // A missing registry is the normal no-plugins state. Other read or parse failures must remain
+    // fail-soft for startup, but callers that show an extension report need to know that the file
+    // was present and unusable rather than treating it as an empty install.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      onFailure?.(error instanceof SyntaxError ? "it is not valid JSON" : `it could not be read (${(error as NodeJS.ErrnoException).code ?? "unexpected error"})`);
+    }
     return EMPTY_OMEGA_PLUGIN_REGISTRY;
   }
-  return parseOmegaPluginRegistry(raw, (value) => {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    onFailure?.("it is not a registry object");
+    return EMPTY_OMEGA_PLUGIN_REGISTRY;
+  }
+  const record = raw as Record<string, unknown>;
+  if (record["protocol"] !== OMEGA_PLUGIN_REGISTRY_PROTOCOL) {
+    onFailure?.("it uses an unsupported registry protocol");
+    return EMPTY_OMEGA_PLUGIN_REGISTRY;
+  }
+  if (!Array.isArray(record["plugins"])) {
+    onFailure?.("its plugins field is not an array");
+    return EMPTY_OMEGA_PLUGIN_REGISTRY;
+  }
+  const registry = parseOmegaPluginRegistry(raw, (value) => {
     const parsed = parseOmegaPluginManifest(value);
     return parsed.ok ? parsed.manifest : undefined;
   });
+  if (registry.plugins.length < record["plugins"].length) {
+    onFailure?.(`${record["plugins"].length - registry.plugins.length} of ${record["plugins"].length} entries are invalid`);
+  }
+  return registry;
 }
 
 /**

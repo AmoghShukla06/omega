@@ -85,11 +85,11 @@ jobs:
 
       - name: Verify OSS workspace
         env:
-          # `pnpm verify` runs `pnpm build`: tsc of packages/cli exceeds Node's default heap (~2 GB).
+          # `pnpm verify` runs `pnpm build` (tsc of packages/cli exceeds Node's ~2 GB default heap); its `pnpm test` is skipped here, as workspace-tests runs it.
           NODE_OPTIONS: --max-old-space-size=6144
           ASGI_TEST_VENV: ${{ runner.temp }}/python-fixtures/asgi
           ASGI_NOUVICORN_VENV: ${{ runner.temp }}/python-fixtures/asgi-nouvicorn
-        run: OMEGA_MACHINE_EXEC_DOCKER_TEST=1 pnpm verify
+        run: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1 pnpm verify
 
       # Blocking: the Node floor, then the self-edit firewall: it must agree with both selftests, keep
       # rsi/runtime/omega-org/ default-deny, list no grading, gating, oracle, verifier, promotion, ledger or firewall module
@@ -424,14 +424,137 @@ jobs:
       - name: Check the expected output shown in the docs
         run: pnpm docs:outputs
 
-  # Subagents on Windows: the core subagent runner and the `omega subagent` command, on a Windows runner.
-  # It runs on every pull request and keeps each suite's JSON result as the subagents-windows-results artifact.
-  # It reports without gating merges (continue-on-error) until it has passed there; then drop that line.
+  # Native platform smoke. Keep the command list identical on Windows and macOS so a platform can only become
+  # tested after the same user-facing paths pass there. subagents-windows is required: its gating steps are the
+  # build of the CLI's workspace dependencies, the setup-and-one-shell smoke and the two subagent suites, which run
+  # first, and it keeps each suite's JSON result as the subagents-windows-results artifact. Its full build and smoke
+  # steps report without gating (continue-on-error, each with its own timeout so a hang cannot reach the job
+  # timeout) until they have passed once on windows-latest; then drop those lines. platform-macos has never run, so
+  # the whole job reports without gating (job-level continue-on-error) and stays out of requiredChecks until it has
+  # passed once on macos-latest; then drop that line and require it.
   subagents-windows:
     runs-on: windows-latest
     permissions:
       contents: read
-    timeout-minutes: 60
+    timeout-minutes: 150
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI and its workspace dependencies
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter "@omega/cli..." build
+
+      - name: Run the Windows setup and one-shell smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $omegaHome = Join-Path $env:RUNNER_TEMP "omega-windows-home"
+          $workspace = Join-Path $env:RUNNER_TEMP "omega-windows-workspace"
+          New-Item -ItemType Directory -Force -Path $omegaHome, $workspace | Out-Null
+          $env:OMEGA_HOME = $omegaHome
+          $omega = Join-Path $env:GITHUB_WORKSPACE "packages/cli/bin/omega.mjs"
+          Push-Location $workspace
+          try {
+            node $omega setup --answers '{"backend":"echo","model":"echo"}' --apply --check --yes
+            if ($LASTEXITCODE -ne 0) { throw "omega setup exited with $LASTEXITCODE" }
+            $chat = @("!echo OMEGA_WINDOWS_SETUP_SHELL_OK", "/exit") | node $omega chat --no-tui --trust-directory trusted --backend echo --model echo
+            if ($LASTEXITCODE -ne 0) { throw "omega chat exited with $LASTEXITCODE" }
+            $chat | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "omega-windows-shell-smoke.txt")
+            if (-not (($chat -join "`n") -match "OMEGA_WINDOWS_SETUP_SHELL_OK")) { throw "the shell smoke did not print its marker" }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Run the core subagent tests
+        run: pnpm --filter @omega/core exec vitest run src/subagents.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-core.json"
+
+      - name: Run the CLI subagent command tests
+        # Runs even when the core step failed, so one run reports both suites.
+        if: ${{ always() }}
+        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+
+      - name: Build the workspace
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Build the standalone CLI bundle
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node packages/cli/scripts/bundle.mjs
+
+      - name: Run the TUI start, type and exit smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/golive-g3-input.test.tsx src/chat/tui/golive-g3-exit.test.tsx
+
+      - name: Run the shell tool smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/core exec vitest run src/agent-toolkit.test.ts -t "FULL SHELL"
+
+      - name: Run the path containment smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/core exec vitest run src/sandbox-local-behaviour.test.ts -t "refuses ../"
+
+      - name: Run the output encoding smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/source-encoding.test.ts
+
+      - name: Run the MCP stdio smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/core exec vitest run src/mcp-stdio-deep.test.ts
+
+      - name: Run the update message smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t "start-notice helpers|cachedUpdateNotice"
+
+      - name: Run the installed CLI smoke
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node scripts/platform-smoke.mjs
+
+      - name: Keep the Windows subagent results of this run
+        if: ${{ always() }}
+        # Keeping the result is best effort: a full artifact store must not fail a run whose tests passed.
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: subagents-windows-results
+          path: |
+            ${{ runner.temp }}/subagents-windows-core.json
+            ${{ runner.temp }}/subagents-windows-cli.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  platform-macos:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 90
     continue-on-error: true
     steps:
       - name: Check out repository
@@ -451,32 +574,34 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Build the CLI's workspace dependencies
+      - name: Build the workspace
         env:
-          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
           NODE_OPTIONS: --max-old-space-size=6144
-        run: pnpm --filter "@omega/cli^..." build
+        run: pnpm build
 
-      - name: Run the core subagent tests
-        run: pnpm --filter @omega/core exec vitest run src/subagents.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-core.json"
+      - name: Build the standalone CLI bundle
+        run: node packages/cli/scripts/bundle.mjs
 
-      - name: Run the CLI subagent command tests
-        # Runs even when the core step failed, so one run reports both suites.
-        if: ${{ always() }}
-        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+      - name: Run the TUI start, type and exit smoke
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/golive-g3-input.test.tsx src/chat/tui/golive-g3-exit.test.tsx
 
-      - name: Keep the Windows subagent results of this run
-        if: ${{ always() }}
-        # Keeping the result is best effort: a full artifact store must not fail a run whose tests passed.
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: subagents-windows-results
-          path: |
-            ${{ runner.temp }}/subagents-windows-core.json
-            ${{ runner.temp }}/subagents-windows-cli.json
-          if-no-files-found: warn
-          retention-days: 30
+      - name: Run the shell tool smoke
+        run: pnpm --filter @omega/core exec vitest run src/agent-toolkit.test.ts -t "FULL SHELL"
+
+      - name: Run the path containment smoke
+        run: pnpm --filter @omega/core exec vitest run src/sandbox-local-behaviour.test.ts -t "refuses ../"
+
+      - name: Run the output encoding smoke
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/source-encoding.test.ts
+
+      - name: Run the MCP stdio smoke
+        run: pnpm --filter @omega/core exec vitest run src/mcp-stdio-deep.test.ts
+
+      - name: Run the update message smoke
+        run: pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t "start-notice helpers|cachedUpdateNotice"
+
+      - name: Run the installed CLI smoke
+        run: node scripts/platform-smoke.mjs
 
   # The PostgreSQL work-queue event store against a real server. The unit tests stand in for the client;
   # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts, which is
@@ -894,7 +1019,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The workspace package tests, beside verify and waiting for none of its checks, so a red check earlier in verify cannot
+  # The workspace package tests (the root `pnpm test`, which verify skips), beside verify and waiting for none of its checks, so a red check in verify cannot
   # hide a failing test. scripts/workspace-tests.mjs names each shard's packages and runs them the way the root `pnpm test`
   # does; the files test/quarantine.json lists are skipped until they are fixed (`pnpm test:quarantined` runs them).
   # The machine setup is CONTRIBUTING's: Chromium with its libraries and the ASGI test venvs.
@@ -912,7 +1037,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # the same full history as verify, whose `pnpm test` these shards split
+          fetch-depth: 0 # the same full history as verify; these shards are the root `pnpm test`, which verify skips
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -946,6 +1071,8 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
           ASGI_TEST_VENV: ${{ runner.temp }}/python-fixtures/asgi
           ASGI_NOUVICORN_VENV: ${{ runner.temp }}/python-fixtures/asgi-nouvicorn
+          # The core shard's machine-exec live proof must run here (a missing Docker fails it instead of skipping it).
+          OMEGA_MACHINE_EXEC_DOCKER_TEST: "1"
           SHARD: ${{ matrix.shard }}
         run: node scripts/workspace-tests.mjs --shard "$SHARD"
 

@@ -121,7 +121,7 @@ In exact mode, `search` reads only the query's scope and tenant records in one s
 
 <details><summary>Source</summary>
 
-The schema is `packages/memory/src/backends/memory-pgvector.ts:247-285`. `delete` is `packages/memory/src/backends/memory-pgvector.ts:429-437`, `search` is `packages/memory/src/backends/memory-pgvector.ts:450-474`, and the vector read is `packages/memory/src/backends/memory-pgvector.ts:581-637`. In ANN mode the read is `packages/memory/src/backends/memory-pgvector-candidates.ts:104-180`; the terms are written by `packages/memory/src/backends/memory-pgvector-candidates.ts:191-215`.
+The schema is `packages/memory/src/backends/memory-pgvector.ts:252-290`. `delete` is `packages/memory/src/backends/memory-pgvector.ts:437-445`, `search` is `packages/memory/src/backends/memory-pgvector.ts:458-482`, and the vector read is `packages/memory/src/backends/memory-pgvector.ts:589-645`. In ANN mode the read is `packages/memory/src/backends/memory-pgvector-candidates.ts:104-180`; the terms are written by `packages/memory/src/backends/memory-pgvector-candidates.ts:191-215`.
 
 </details>
 
@@ -141,7 +141,7 @@ On a shared table, the graph leg learns entity names from the records its search
 
 <details><summary>Source</summary>
 
-The two choices and why are stated at `packages/memory/src/backends/memory-pgvector.ts:49-71` and `packages/memory/src/backends/memory-pgvector.ts:251-255`. The stored-vector arm is `packages/memory/src/memory-store-conformance.ts:517-532`, and this store's SQL for it `packages/memory/src/backends/memory-pgvector.docker.test.ts:80-88`.
+The two choices and why are stated at `packages/memory/src/backends/memory-pgvector.ts:54-76` and `packages/memory/src/backends/memory-pgvector.ts:256-260`. The stored-vector arm is `packages/memory/src/memory-store-conformance.ts:517-532`, and this store's SQL for it `packages/memory/src/backends/memory-pgvector.docker.test.ts:80-88`.
 
 </details>
 
@@ -151,7 +151,7 @@ The two choices and why are stated at `packages/memory/src/backends/memory-pgvec
 
 <details><summary>Source</summary>
 
-The embedder id filter on both reads is `packages/memory/src/backends/memory-pgvector.ts:73-97`, `packages/memory/src/backends/memory-pgvector.ts:562-568` and `packages/memory/src/backends/memory-pgvector.ts:595-598`; the replacing upsert is `packages/memory/src/backends/memory-pgvector.ts:532-551`.
+The embedder id filter on both reads is `packages/memory/src/backends/memory-pgvector.ts:78-102`, `packages/memory/src/backends/memory-pgvector.ts:570-576` and `packages/memory/src/backends/memory-pgvector.ts:603-606`; the replacing upsert is `packages/memory/src/backends/memory-pgvector.ts:540-559`.
 
 </details>
 
@@ -161,7 +161,7 @@ The vector read selects only the ids the query admits, and the embedding helper 
 
 <details><summary>Source</summary>
 
-The pushed-down id filter is `packages/memory/src/backends/memory-pgvector.ts:589-615`, the clamp `packages/memory/src/memory-vector-capability.ts:267-277`, and the kit's worlds `packages/memory/src/memory-store-conformance.ts:535-592`.
+The pushed-down id filter is `packages/memory/src/backends/memory-pgvector.ts:597-623`, the clamp `packages/memory/src/memory-vector-capability.ts:267-277`, and the kit's worlds `packages/memory/src/memory-store-conformance.ts:535-592`.
 
 </details>
 
@@ -175,7 +175,7 @@ You bring the server and its tenancy; the store creates and owns its two tables,
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:492-553`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:139-231`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:96-130`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:277-279`.
+`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:186` and `packages/memory/src/backends/memory-pgvector.ts:500-561`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:139-231`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:96-130`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:277-279`.
 
 </details>
 
@@ -220,7 +220,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10628-10634`, `packages/memory/src/stores/memory.ts:6273-6279`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9596-9644`). This store's `search` selects candidates or loads admissible rows, then admits and ranks them (`packages/memory/src/backends/memory-pgvector.ts:450-474`); the admissible-row SQL read is at `packages/memory/src/backends/memory-pgvector.ts:646-656`. A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11093`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:10063-10126`). This store's `search` selects candidates or loads admissible rows, then admits and ranks them (`packages/memory/src/backends/memory-pgvector.ts:458-482`); the admissible-row SQL read is at `packages/memory/src/backends/memory-pgvector.ts:654-664`. A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -272,7 +272,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and writes it with the same upsert on `id` as `putExact`: `packages/memory/src/backends/memory-pgvector.ts:307-320` and `packages/memory/src/backends/memory-pgvector.ts:339-348`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:11121-11129`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and writes it with the same upsert on `id` as `putExact`: `packages/memory/src/backends/memory-pgvector.ts:312-325` and `packages/memory/src/backends/memory-pgvector.ts:344-353`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:11128-11136`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
 
 </details>
 
@@ -318,7 +318,7 @@ Leave `recallCandidateLimit` unset: it does not cap the records this store score
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-pgvector.ts:307-315`, `packages/memory/src/backends/memory-pgvector.ts:450-474`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-pgvector.ts:312-320`, `packages/memory/src/backends/memory-pgvector.ts:458-482`.
 
 </details>
 
@@ -613,7 +613,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:55-94` and `packages/memory/src/backends/memory-pgvector-client.ts:155-200`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:32-49`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:124-130`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:419-426`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:492-553`.
+The options are `packages/memory/src/backends/memory-pgvector.ts:128-183`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:207-242`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:55-94` and `packages/memory/src/backends/memory-pgvector-client.ts:155-200`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:32-49`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:124-130`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:261-276`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:427-434`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:500-561`.
 
 </details>
 

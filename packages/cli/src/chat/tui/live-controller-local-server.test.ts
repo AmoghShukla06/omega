@@ -163,8 +163,11 @@ describe("a keyless local model server in the TUI (FR-02)", () => {
     expect(before).toMatchObject({ configured: false, via: "local", defaultModel: "llama3.3" });
     const pushes = c.options.length;
     controller.refreshModelOptions?.();
-    await vi.waitFor(() => expect(c.options.length).toBeGreaterThan(pushes));
-    expect(c.options.at(-1)?.find((o) => o.vendor === "ollama")).toMatchObject({ configured: true, via: "local", defaultModel: "stub-model:latest" });
+    // The current list is pushed at once (`/model refresh` shows it without waiting); the probe's answer is the push after it.
+    await vi.waitFor(() => {
+      expect(c.options.length).toBeGreaterThan(pushes);
+      expect(c.options.at(-1)?.find((o) => o.vendor === "ollama")).toMatchObject({ configured: true, via: "local", defaultModel: "stub-model:latest" });
+    }, { timeout: 15_000 });
     expect(seen).toContain("GET /api/tags");
     controller.stop();
   }, 30_000);

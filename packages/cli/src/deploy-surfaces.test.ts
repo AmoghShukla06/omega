@@ -187,10 +187,10 @@ describe("omega web", () => {
 });
 
 describe("auth refusals go to standard error, never standard output", () => {
-  async function refusal(args: string[], extra: Partial<Parameters<typeof authCommand>[1]> = {}) {
+  async function refusal(args: string[], extra: Partial<Parameters<typeof authCommand>[1]> = {}, command = authCommand) {
     const stdout: string[] = [];
     const stderr: string[] = [];
-    const code = await authCommand(args, {
+    const code = await command(args, {
       stdout: { write: (v: string) => (stdout.push(v), true) },
       stderr: { write: (v: string) => (stderr.push(v), true) },
       env: env(),
@@ -206,12 +206,19 @@ describe("auth refusals go to standard error, never standard output", () => {
     expect(run.stdout).not.toMatch(message);
   };
 
-  it("the subscription-terms refusal without an acknowledgment", async () => {
-    expectErrOnly(await refusal(["login", "--openai", "--oauth"]), /Refusing without acknowledgment/);
+  /** Seams that let a sign-in start without a browser or the network; every request is answered 403. */
+  const deniedSignIn = {
+    fetch: (async () => new Response("denied", { status: 403 })) as unknown as typeof fetch,
+    openBrowser: () => undefined,
+    autoCallback: (url: string) => ({ code: "c", state: new URL(url).searchParams.get("state") ?? "" })
+  };
+
+  it.each(["--openai", "--anthropic"])("the subscription-terms refusal without an acknowledgment (%s)", async (vendor) => {
+    expectErrOnly(await refusal(["login", vendor, "--oauth"], deniedSignIn), /Refusing without acknowledgment/);
   });
 
   it("the Anthropic Console sign-in without a terminal", async () => {
-    expectErrOnly(await refusal(["login", "--anthropic", "--oauth"]), /Signing in to the Anthropic Console needs a terminal/);
+    expectErrOnly(await refusal(["claude"], {}, loginCommand), /Signing in to the Anthropic Console needs a terminal/);
   });
 
   it("a reuse that finds no credential", async () => {
@@ -221,18 +228,14 @@ describe("auth refusals go to standard error, never standard output", () => {
 
   it("the Claude subscription route without Claude Code installed", async () => {
     expectErrOnly(
-      await refusal(["login", "--anthropic", "--reuse"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found (fixture)." }) }),
+      await refusal(["login", "--reuse"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found (fixture)." }) }),
       /Claude Code \(`claude`\) was not found/
     );
   });
 
   it("a failed OAuth login", async () => {
     await new OmegaConnectStore({ dir: path.join(home, "store") }).acknowledgeTos("2026-06-10T00:00:00Z");
-    const failing = (async () => new Response("denied", { status: 403 })) as unknown as typeof fetch;
-    expectErrOnly(
-      await refusal(["login", "--openai", "--oauth"], { fetch: failing, openBrowser: () => undefined, autoCallback: (url: string) => ({ code: "c", state: new URL(url).searchParams.get("state") ?? "" }) }),
-      /OAuth login failed/
-    );
+    expectErrOnly(await refusal(["login", "--openai", "--oauth"], deniedSignIn), /OAuth login failed/);
   });
 
   it("logout of a vendor nobody knows (exit 2, a usage error: lead ruling 309)", async () => {

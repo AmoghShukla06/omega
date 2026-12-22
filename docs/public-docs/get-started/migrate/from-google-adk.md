@@ -59,7 +59,7 @@ Each row links the Omega page, or the section of this page, that documents the f
 
 <details><summary>Source</summary>
 
-`defineTeam` names its steps `agent_<n>_<id>` and gives each later agent the original request and the previous agent's answer (`packages/core/src/framework.ts:3752-3810`, `packages/core/src/framework.ts:3814-3827`). A node's `reduce` combines the outputs of its matched predecessors in edge order (`packages/core/src/workflow.ts:250-258`, `packages/core/src/workflow.ts:3685-3694`). A loop edge's `until` and `maxPasses`, at most 1000 (`packages/core/src/workflow-loop-graph.ts:12-23`), and `workflowLoopEdge` (`packages/core/src/workflow-loop-graph.ts:72-80`). An agent node's `handoffs: "route"` (`packages/core/src/workflow.ts:236-241`). Shared state channels on the graph (`packages/core/src/workflow.ts:309-320`). `createAgentTool` and its `memoryMode` (`packages/core/src/agent-as-tool.ts:121-146`, `packages/core/src/agent-as-tool.ts:178`). The middleware hooks (`packages/core/src/runtime-middleware.ts:125-250`) and the workflow step hooks (`packages/core/src/workflow-step-hooks.ts:134-150`). `remoteA2aAgent` (`packages/core/src/remote-a2a-agent.ts:115-121`).
+`defineTeam` names its steps `agent_<n>_<id>` and gives each later agent the original request and the previous agent's answer (`packages/core/src/framework.ts:3780-3838`, `packages/core/src/framework.ts:3842-3855`). A node's `reduce` combines the outputs of its matched predecessors in edge order (`packages/core/src/workflow.ts:250-258`, `packages/core/src/workflow.ts:3685-3694`). A loop edge's `until` and `maxPasses`, at most 1000 (`packages/core/src/workflow-loop-graph.ts:12-23`), and `workflowLoopEdge` (`packages/core/src/workflow-loop-graph.ts:72-80`). An agent node's `handoffs: "route"` (`packages/core/src/workflow.ts:236-241`). Shared state channels on the graph (`packages/core/src/workflow.ts:309-320`). `createAgentTool` and its `memoryMode` (`packages/core/src/agent-as-tool.ts:121-146`, `packages/core/src/agent-as-tool.ts:178`). The middleware hooks (`packages/core/src/runtime-middleware.ts:125-250`) and the workflow step hooks (`packages/core/src/workflow-step-hooks.ts:134-150`). `remoteA2aAgent` (`packages/core/src/remote-a2a-agent.ts:115-121`).
 
 </details>
 
@@ -288,7 +288,7 @@ ADK's callbacks run around an agent, a model call or a tool call. Omega's `Runti
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.6.0<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
 >
 > - An `escalate` from any sub-agent: only the step the loop edge leaves decides whether the loop goes round again.
 >
@@ -308,7 +308,7 @@ ADK's callbacks run around an agent, a model call or a tool call. Omega's `Runti
 
 <details><summary>Source</summary>
 
-Edge and loop conditions test one path (`packages/core/src/workflow.ts:128-135`). A loop is decided only on its loop edge's source output (`packages/core/src/workflow-loop-graph.ts:12-20`). `agentStep` copies `outputKey` to the agent node (`packages/core/src/framework.ts:4231-4245`), `DefineWorkflowOptions` declares `state` (`packages/core/src/framework.ts:1022-1023`), and a succeeded agent step's answer reduces into its `outputKey` channel (`packages/core/src/workflow.ts:242-249`).
+Edge and loop conditions test one path (`packages/core/src/workflow.ts:128-135`). A loop is decided only on its loop edge's source output (`packages/core/src/workflow-loop-graph.ts:12-20`). `agentStep` copies `outputKey` to the agent node (`packages/core/src/framework.ts:4259-4273`), `DefineWorkflowOptions` declares `state` (`packages/core/src/framework.ts:1030-1031`), and a succeeded agent step's answer reduces into its `outputKey` channel (`packages/core/src/workflow.ts:242-249`).
 
 </details>
 

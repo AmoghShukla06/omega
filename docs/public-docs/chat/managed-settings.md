@@ -40,7 +40,7 @@ Every supported top-level key in `managed-settings.json`:
 | `hooks` | `object` | Declarative lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
 | `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
-| `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries; matching ordinary, non-destructive chat calls may auto-approve when the directory is trusted. It never bypasses plan mode, confinement, sandbox denylists, safety floors, or `tools.deny`. |
+| `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries (never bypasses sandbox denylists or `tools.deny`). |
 | `mcp.allowlist` | `string[]` | Glob patterns of permitted MCP server names. When set, any non-matching server is blocked before spawning or connecting. |
 | `mcp.denylist` | `string[]` | Glob patterns of forbidden MCP server names (takes precedence over `mcp.allowlist`). |
 | `mcp.allowedTransports` | `("stdio" \| "http" \| "sse")[]` | Restricts permitted MCP transport types (for example, `["http"]` blocks local `stdio` MCP servers). |
@@ -51,8 +51,8 @@ Every supported top-level key in `managed-settings.json`:
 | `auth.forceOrgId` | `string` | Requires a specific organization ID (`--org` or `OMEGA_ORG_ID`). |
 | `auth.allowedOrgIds` (alias `auth.allowedOrgs`) | `string[]` | Allowlist of permitted organization IDs. |
 | `auth.allowedProviders` | `string[]` | Allowlist of permitted provider/backend IDs (for example `["future-agi", "anthropic"]`). |
-| `models.allowlist` | `string[]` | Glob patterns of allowed model IDs enforced by `/model` and chat startup. |
-| `models.denylist` | `string[]` | Glob patterns of blocked model IDs (takes precedence over `models.allowlist`). |
+| `models.allowlist` | `string[]` | Glob patterns of allowed model IDs enforced by `/model`, `/getstarted use`, the local-server choice in `omega setup`, and chat startup. A pattern matches the ID alone (`claude-*`) or with its provider: `together/*` and `together:*` cover every Together model. |
+| `models.denylist` | `string[]` | Glob patterns of blocked model IDs, written the same way (takes precedence over `models.allowlist`). |
 | `models.defaultModel` | `string` | Default model policy hint for managed sessions. |
 | `modes.disableBypassMode` (alias `modes.disableFullAccessMode`) | `boolean` | Blocks `full-access` mode at launch (`--full-access`, `--yolo`, `--dangerously-allow-all-tools`), via `/permission-profile`, and in the approval gate. |
 | `modes.disableAutoMode` (alias `modes.disableAutoEditMode`) | `boolean` | Blocks `auto-edit` mode at launch, via `/permission-profile`, and in the approval gate. |

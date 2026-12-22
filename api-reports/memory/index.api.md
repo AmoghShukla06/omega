@@ -4381,13 +4381,13 @@ export const DEFAULT_MEMORY_REPLY_SPEAKER_CHANGE = false;
 export const DEFAULT_MEMORY_RETRIEVAL_STRATEGY: MemoryRetrievalLawRequest;
 
 // @public
-export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 2048;
+export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 4096;
 
 // @public
 export const DEFAULT_MEMORY_SELECTION_POOL = 100;
 
 // @public
-export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 5000;
+export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 20000;
 
 // @public
 export const DEFAULT_MEMORY_TERM_SPECIFICITY = false;
@@ -13304,7 +13304,9 @@ export interface MemoryPolicy {
 
 // @public (undocumented)
 export interface MemoryPolicy {
+    readonly alwaysKinds?: MemoryKind[];
     readonly extractionModel?: string;
+    readonly recallPlacement?: "system" | "turn";
 }
 
 // @public

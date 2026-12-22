@@ -16,6 +16,7 @@ import {
   resolveManagedTuiDaemon,
   shouldOnboard,
   resolveTuiWorkspaceRoot,
+  resolveTuiGitContext,
   TUI_INPUT_MODES_RESTORE,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_KIND,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_SUFFIX,
@@ -38,6 +39,26 @@ import {
 } from "./terminal-input.js";
 
 describe("local TUI production composition entry", () => {
+  it("resolves git root and branch concurrently for launch context", async () => {
+    const order: string[] = [];
+    const context = await resolveTuiGitContext("/repo", false, {
+      resolveGitRoot: async () => {
+        order.push("root-start");
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push("root-end");
+        return "/repo";
+      },
+      currentGitBranch: async () => {
+        order.push("branch-start");
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        order.push("branch-end");
+        return "main";
+      },
+    });
+    expect(context).toEqual({ gitRoot: "/repo", branch: "main" });
+    expect(order.slice(0, 2)).toEqual(["root-start", "branch-start"]);
+  });
+
   it("routes effective CLI/config args through the live controller instead of a direct runtime", () => {
     const source = readFileSync(new URL("./entry.tsx", import.meta.url), "utf8");
 
@@ -45,6 +66,18 @@ describe("local TUI production composition entry", () => {
     expect(source).toContain("args: cfgArgs");
     expect(source).not.toContain("createOmega(");
     expect(source).not.toContain(".runtime.run(");
+  });
+
+  it("gives both TUI entry paths the presentation recovery handler without making the outer boundary recover", () => {
+    const entry = readFileSync(new URL("./entry.tsx", import.meta.url), "utf8");
+    const fastBoot = readFileSync(new URL("./fast-boot.tsx", import.meta.url), "utf8");
+    const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+
+    expect(app).toContain("<TuiCrashBoundary\n      recoverOnce\n      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}");
+    expect(entry).toContain("onRenderCrash: exitOnCrash");
+    expect(entry).toContain("if (recoverable)");
+    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash}>");
+    expect(fastBoot).toContain("{...prepared.appProps}");
   });
 });
 

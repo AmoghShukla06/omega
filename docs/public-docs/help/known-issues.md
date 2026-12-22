@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3286-3299`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7678-7707` (call), `packages/core/src/runtime.ts:8495-8500` (result), `packages/core/src/runtime.ts:7431-7437` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3056-3066`. Middleware precedes output checks (`packages/core/src/runtime.ts:5942-5949`, `packages/core/src/runtime.ts:9524-9533`). Hold selection and release: `packages/core/src/runtime.ts:5588-5593`, `packages/core/src/runtime.ts:9662-9666`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7753-7782` (call), `packages/core/src/runtime.ts:8570-8575` (result), `packages/core/src/runtime.ts:7505-7511` (journal replay); the stage union is `packages/core/src/types.ts:2705`. Input checks: `packages/core/src/runtime.ts:3060-3070`. Middleware precedes output checks (`packages/core/src/runtime.ts:6145-6159`, `packages/core/src/runtime.ts:9989-9993`). Hold selection and release: `packages/core/src/runtime.ts:5785-5788`, `packages/core/src/runtime.ts:10143-10144`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
 
 </details>
 
@@ -43,7 +43,7 @@ Agent guardrail checks are attached separately from the spec (`packages/core/src
 
 <details><summary>Source</summary>
 
-`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1521`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2476-2508`).
+`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1556`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2532-2564`).
 
 </details>
 
@@ -73,7 +73,7 @@ The key and network error lines of the CLI and the library end with a link to a 
 
 <details><summary>Source</summary>
 
-An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3254-3266`, `packages/core/src/framework.ts:5440-5447`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5275`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2188-2202`, `packages/core/src/framework.ts:5244-5278`).
+An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3282-3294`, `packages/core/src/framework.ts:5468-5475`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5429`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:5272-5306`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8489-8493`, `packages/core/src/runtime.ts:7748-7754`).
+With `redactToolResultSecrets: false`, a successful result goes into the tool message after the tool's projection (`packages/core/src/runtime.ts:8986-8989`, `packages/core/src/runtime.ts:7853-7855`, `packages/core/src/runtime.ts:10832-10834`).
 
 </details>
 
@@ -137,7 +137,7 @@ A successful result goes into the tool message as it is, after the tool's projec
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:662-680`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1529` and `packages/cli/src/cli-main.ts:5914`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:713-731`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-197`), called from `packages/cli/src/cli-main.ts:1554` and `packages/cli/src/cli-main.ts:5964`.
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7621-7658`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10437-10438`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:8168-8198`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10984-10992`).
 
 </details>
 
@@ -208,13 +208,13 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 `commandAllowlist` reads the command line before it runs and refuses what it cannot check program by program. It is a security boundary only together with operating-system confinement: seatbelt on macOS, the container for `docker`, and the Linux mount-namespace work. Hold untrusted input to that confinement, not to the allowlist alone. On Linux 5.13+ with Landlock enabled, `local` shell writes are confined to the workspace and temp directory, while arbitrary reads remain open unless an unprivileged mount namespace hides credential stores and Unix sockets; on hosts without Landlock or Seatbelt, the allowlist is the only guard, so do not give untrusted input to a host without container isolation. A listed interpreter or exec-capable tool can still start any program. See [Sandbox options](../components/sandbox-options.md#commandallowlist-and-commanddenylist).
 
-### LocalSandbox confines shell reads only of secrets, and only on macOS
+### LocalSandbox confines shell writes on macOS and Linux, and secret reads only on macOS
 
-`LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), to the root and the sandbox's own temp directory (and the host's shared temp directories with `tempDirectory: "shared"`). On macOS, Seatbelt also denies reads of the secret protected paths and of the home directory's credential stores, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`, whatever the policy names (`kernelReadableProtectedPaths`, which the operator sets in code or, in the CLI, through `OMEGA_SHELL_KERNEL_READABLE`, not in a spec file, restores reads of one; `npm` reading `~/.npmrc` needs that). The deny covers a store at its own path and denies contents only: a hardlink or copy of a store made before the run, outside that path, is not covered, and file names and sizes stay visible. Every other read is unconfined. A symlink inside a directory store is read through by the kernel's resolved-path match, so its target is denied too; a link whose target cannot be resolved, holds the workspace, or sits in a store too big to scan is reported. A store that holds the workspace is not denied whole: its other children are denied and the sandbox plans again before every command, so a key made mid-session is denied for the next command; where the children cannot all be listed (over 512, an unreadable directory, a name the profile cannot express), `confineShell: "required"` refuses and `auto` warns that reads inside the store are not confined. A home store the kernel cannot deny whole (it holds the workspace, holds an unresolvable symlink, or is a symlink or at a path the profile cannot express) is listed by name in `report.shell.unconfinedHomeStores` and in a warning. On Linux and Windows the kernel confines no read: a command can read every file your user can, those credentials included. The text guard checks only the protected paths the policy names (chat names the home stores; a plain `LocalSandbox` does not), and a program that starts another program can reach any of them; the confinement report's warnings and the first-run checklist say so. One Linux exception exists and is unproven: with `confineShell` set to `"auto"` (its default is `"off"`; `"required"` does not enable it on Linux, where it refuses every command) and unprivileged user namespaces allowed, a command runs in a mount namespace that hides the home credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`), the host's Docker, systemd-resolved, nscd and D-Bus system-bus sockets, the sockets under `$XDG_RUNTIME_DIR` (`systemd/private`, `bus`, `docker.sock`, `podman/podman.sock`, `gnupg/S.*`), the one `$SSH_AUTH_SOCK` names, and every other Unix socket under `/run`, `/var/run` and `/tmp`; every other read stays open. Mount confinement hides filesystem sockets only. With network "full" the command shares the host network namespace and can reach abstract unix sockets; network "none" and "egress" add a network namespace. That is covered by unit and stand-in tests only, the live tests are skipped where the host forbids unprivileged user namespaces (Ubuntu 24.04 by default), and `describeConfinement().shell.mountNamespace` reports `enforced: false` with the reason where the namespace cannot be made. See [Sandbox](../components/sandbox.md).
+`LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), to the root and the sandbox's own temp directory (and the host's shared temp directories with `tempDirectory: "shared"`). On macOS, Seatbelt also denies reads of the secret protected paths and of the home directory's credential stores, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`, whatever the policy names (`kernelReadableProtectedPaths`, which the operator sets in code or, in the CLI, through `OMEGA_SHELL_KERNEL_READABLE`, not in a spec file, restores reads of one; `npm` reading `~/.npmrc` needs that). The deny covers a store at its own path and denies contents only: a hardlink or copy of a store made before the run, outside that path, is not covered, and file names and sizes stay visible. Every other read is unconfined. A symlink inside a directory store is read through by the kernel's resolved-path match, so its target is denied too; a link whose target cannot be resolved, holds the workspace, or sits in a store too big to scan is reported. A store that holds the workspace is not denied whole: its other children are denied and the sandbox plans again before every command, so a key made mid-session is denied for the next command; where the children cannot all be listed (over 512, an unreadable directory, a name the profile cannot express), `confineShell: "required"` refuses and `auto` warns that reads inside the store are not confined. A home store the kernel cannot deny whole (it holds the workspace, holds an unresolvable symlink, or is a symlink or at a path the profile cannot express) is listed by name in `report.shell.unconfinedHomeStores` and in a warning. On Linux and Windows the kernel confines no read: a command can read every file your user can, those credentials included. The text guard checks only the protected paths the policy names (chat names the home stores; a plain `LocalSandbox` does not), and a program that starts another program can reach any of them; the confinement report's warnings and the first-run checklist say so. One Linux exception exists and is unproven: with `confineShell` set to `"auto"` (its default is `"off"`) and unprivileged user namespaces allowed, a command runs in a mount namespace that hides the home credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`), the host's Docker, systemd-resolved, nscd and D-Bus system-bus sockets, the sockets under `$XDG_RUNTIME_DIR` (`systemd/private`, `bus`, `docker.sock`, `podman/podman.sock`, `gnupg/S.*`), the one `$SSH_AUTH_SOCK` names, and every other Unix socket under `/run`, `/var/run` and `/tmp`; every other read stays open. Mount confinement hides filesystem sockets only. With network "full" the command shares the host network namespace and can reach abstract unix sockets; network "none" and "egress" add a network namespace. Where that mount namespace cannot be made, a command Landlock confines gets no Unix socket at all: `socket(AF_UNIX)` fails with EACCES, so it reaches no host socket, with a path or abstract, and whatever opens a Unix socket fails inside it: the clients of ssh-agent, docker, tmux, git's credential cache and syslog (`logger`), the tsx CLI (`node --import tsx` works), Python's `multiprocessing.Manager` and any local IPC server the command starts; a stream socket pair between its own processes still works, and `confineShell: "required"` refuses every command. That is covered by unit and stand-in tests only, the live tests are skipped where the host forbids unprivileged user namespaces (Ubuntu 24.04 by default), and `describeConfinement().shell.mountNamespace` reports `enforced: false` with the reason where the namespace cannot be made. See [Sandbox](../components/sandbox.md).
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:635-639`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:311-491`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1085-1184`).
+`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:637-641`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:311-491`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1318-1417`).
 
 </details>
 
@@ -239,7 +239,7 @@ See [Sandbox options](../components/sandbox-options.md#image-and-network).
 
 <details><summary>Source</summary>
 
-The local plan per host (`packages/core/src/sandbox-network-confinement.ts:209-282`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:928-931`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2569-2615`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2132-2133`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
+The local plan per host (`packages/core/src/sandbox-network-confinement.ts:210-283`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:930-933`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2569-2615`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2105-2106`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
 
 </details>
 
@@ -249,7 +249,7 @@ The local plan per host (`packages/core/src/sandbox-network-confinement.ts:209-2
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:1735-1770`.
+`packages/core/src/sandbox.ts:1708-1743`.
 
 </details>
 
@@ -260,7 +260,7 @@ With `antiLeak` `forbiddenPaths` that include `.git`, as the chat sandbox policy
 
 <details><summary>Source</summary>
 
-The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1897-1903`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1085-1137`).
+The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1870-1876`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1318-1370`).
 
 </details>
 
@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3654-3700`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4124-4130`, `packages/core/src/runtime.ts:11592`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:162`, `packages/cli/src/chat/turn-checkpoint.ts:188`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11593-11597`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:429-440`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3398-3434` and `packages/memory/src/stores/memory.ts:4156-4176`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13484-13507`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:277-286`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3661-3707`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4120-4148`, `packages/core/src/runtime.ts:11722`, `packages/cli/src/chat/memory-transparency-surface.ts:815`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:358`, `packages/cli/src/chat/turn-checkpoint.ts:384`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11723-11727`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3387-3423` and `packages/memory/src/stores/memory.ts:4163-4183`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13491-13514`).
 
 </details>
 
@@ -318,7 +318,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:11121-11129`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3849`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16411-16412`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:301-310`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
+`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:11128-11136`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3856`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16418-16419`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:301-310`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
 
 </details>
 
@@ -329,7 +329,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4119`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4547`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
+The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4126`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4554`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
 
 </details>
 
@@ -378,6 +378,12 @@ These cases are carried and are not covered by the erase receipt's residual chec
 
 Node has no `renameat2(RENAME_NOREPLACE)`, so the read-log scrub of an erase renames its scrubbed temp file over whatever sits at `<document>.reads.jsonl` when the rename runs. A process that can write the store directory can swap another file in at that name between the scrub's check and its rename (another store's read log, for example) and swap it back afterwards; the rename then replaces that file, and its entries are lost from its own name. The store detects this after the rename and does not prevent it: it opens the published name without following links and requires the temp file it wrote (same device and inode, a regular file with one name, in the same directory). Otherwise it does not adopt the publish, keeps the erased ids pending (withheld from `readAccessLog`), and the receipt of `verifiablyDeleteMemory` is `verified: false` with `read_log_outside_store`. The receipt also reads the read log without following links and is not verified while the log still names the erased id. Keep the store directory writable only by the store's own user.
 
+### A process with many stores open may not notice a replaced directory
+
+When the directory of a record store or an event log is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). It holds at most 64 record store directories and 64 event log directories open for that check. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files.
+
+Past the limit, a store or log still notices on ext4, XFS and Btrfs under Linux with `/proc/self/fd`, if one of these was true by the time the process stopped holding its directory open: the directory had changed since it was created (creating or replacing a file in it changes it), or the process had read a creation time that differs from a directory's last change. Stop the process before you replace a store's directory, or open the store or log again right after.
+
 ### An erase or a tombstone changes the v2 chain digests of the snapshot entries that held the record
 
 An erase, and a tombstone's redaction of the operation log, rewrite every copy of the record's id inside the log's `snapshot.create` and `snapshot.restore` entries to the id and a `redacted` mark, version refs included, so that no tag or fingerprint of the record stays. Those entries keep the rest of their payload, so their `sha256-v2` chain digests change: a chain head recorded before the erase or the tombstone fails verification at the first such entry. An erase swaps the plain digests that a record's `record.*` entries keep for HMAC-SHA256 digests under the store's data key (a store with no data key keeps none), so those entries change the chain too. When a rewrite changes a chain digest, the store appends, in the same publish as the rewrite, one value-free `chain_reanchor` entry (the reason, the count of entries whose digest changed, the log index of the last of them, the head after the rewrite, a keyed form of the head before it, one keyed pair per rewritten entry, and a MAC under a key derived from the store's data key that also covers the entry's own id and time and its key label; no id, tag or content, and no pre-erase link or head in clear). A pair holds the index of a rewritten entry, the HMAC of its old link, its new link and the old entry sealed under the data key. A holder of the store's data key can recover an erased record's plain digest from the re-anchor's sealed pairs, and so confirm a guess of the erased value; a holder of the log, an export or the store object without the data key cannot. The verifier exposes one method, `verify(operations, chain)`, which returns a verdict (`ok`, `checked`, `index`, `reason`, `reanchor`) and no link, head or digest; a keyed `verify` opens every sealed pair of every anchor it walks, in memory only, and checks each pair's `old` (the keyed old link) and `new` link against the log. A purge of several tombstones writes one anchor for the whole purge. A sealed `FileMemoryStore` therefore keeps a head recorded before the erase verifiable, also when the erase rewrote an entry written after the head: pass the store's `memoryChainReanchorVerifier(store)` as the `reanchor` option of `verifyMemoryOperationChain`, with `prefix: true`, and the verdict says `reanchor: "keyed"`. An editor without the key cannot mint an anchor that vouches for an edited entry, so an edited entry with no valid anchor still fails. A store with no data key (`encryption: false`, or `InMemoryMemoryStore`) has no key to hide a pre-erase link under, so its anchor holds no prior head and no pair and keys the MAC with a fixed label, which any editor can compute: its verdict is `ok: false` with `reanchor: "unkeyed"`, and a head across an erase does not verify there. An anchor written by an earlier release (a clear `priorHead`, no pairs) still verifies for a sealed store, and a head recorded before an entry it rewrote after the head fails with the reason `the head precedes a rewritten entry; record a new head after the erase`. A failed walk reports its own reason, such as a MAC that is not valid under the store's key, and a log with no anchor after the head keeps the generic `the hash differs`. A log entry that is `null` or not an object, or a `null` store passed to `memoryChainReanchorVerifier`, gives a failing verdict or a `MemoryChainReanchorStoreError` (`code` `MEMORY_CHAIN_REANCHOR_STORE_INVALID`), not a raw `TypeError`. `SqliteMemoryStore` writes no anchor. See [Erasure and retention](../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach). A keyed verifier answers yes for a recorded head that matches the log as it was before the erase, so code that can call `memoryChainReanchorVerifier(store)` on a sealed store can test a guessed pre-erase head; hand the store object only to code that may hold the data key. A tenant view and a store with no data key give an unkeyed verifier, which does not answer that way.
@@ -394,7 +400,7 @@ Erasing an id that has no live record, because an ordinary delete or a retention
 
 <details><summary>Source</summary>
 
-`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4770`, `packages/memory/src/stores/memory.ts:4890`).
+`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4777`, `packages/memory/src/stores/memory.ts:4897`).
 
 </details>
 
@@ -420,7 +426,7 @@ The apply does not test the declaration. A connector of your own that sets `rest
 
 <details><summary>Source</summary>
 
-The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15583-15602`, called from `packages/memory/src/stores/memory.ts:7434` and `packages/memory/src/stores/memory.ts:7764`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3315`, `packages/memory/src/stores/memory.ts:4063`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3908`, `packages/memory/src/stores/memory.ts:4889`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:271-272`, `packages/core/src/sqlite.ts:670-671`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15505-15514`).
+The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15590-15609`, called from `packages/memory/src/stores/memory.ts:7441` and `packages/memory/src/stores/memory.ts:7771`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3304`, `packages/memory/src/stores/memory.ts:4070`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3915`, `packages/memory/src/stores/memory.ts:4896`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:244-245`, `packages/core/src/sqlite.ts:664-665`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15512-15521`).
 
 </details>
 
@@ -442,7 +448,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15874-15923`, called at `packages/memory/src/stores/memory.ts:7467`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15404`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15645`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15786-15856`, with `packages/memory/src/stores/memory.ts:15724-15757`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15936-15969`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15912-15961`, called at `packages/memory/src/stores/memory.ts:7503`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15442`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15690`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15824-15858`, with `packages/memory/src/stores/memory.ts:15762-15795`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15974-16007`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
 
 </details>
 
@@ -462,7 +468,7 @@ The keyword leg stems both the query and the record, so `seat` matches `seats` a
 
 <details><summary>Source</summary>
 
-The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:14781-14804`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
+The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:14788-14811`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
 
 </details>
 
@@ -484,7 +490,7 @@ The command is the `memory:live-conformance` script in `package.json:36`, which 
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:298-310`, `packages/core/src/sqlite.ts:3276-3295`) over the filters built by `packages/core/src/sqlite.ts:3302-3376`, and the text index is `packages/core/src/sqlite.ts:2686-2707`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
+`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:290-303`, `packages/core/src/sqlite.ts:3395-3414`) over the filters built by `packages/core/src/sqlite.ts:3421-3495`, and the text index is `packages/core/src/sqlite.ts:2800-2821`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
 
 </details>
 
@@ -494,7 +500,7 @@ The command is the `memory:live-conformance` script in `package.json:36`, which 
 
 <details><summary>Source</summary>
 
-The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3528-3532`), the file store likewise (`packages/memory/src/stores/memory.ts:4360-4364`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
+The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3517-3521`), the file store likewise (`packages/memory/src/stores/memory.ts:4367-4371`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
 
 </details>
 
@@ -504,7 +510,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3900-3901` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11831-11836`, `packages/memory/src/stores/memory.ts:15131-15133`).
+The run's clock is read at `packages/core/src/runtime.ts:3904-3905` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11867-11872`, `packages/memory/src/stores/memory.ts:15169-15170`).
 
 </details>
 
@@ -536,7 +542,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9630-9644`, `packages/core/src/runtime.ts:9665-9680`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13154-13167`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9719-9733`, `packages/core/src/runtime.ts:9754-9769`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13192-13205`).
 
 </details>
 
@@ -548,7 +554,7 @@ A wait or approval step with `expiresAfterMs` records its deadline as `expiresAt
 
 <details><summary>Source</summary>
 
-The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2361-2372`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:22-34`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
+The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2389-2400`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:22-34`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
 
 </details>
 
@@ -558,7 +564,7 @@ The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry
 
 <details><summary>Source</summary>
 
-The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5102-5129`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
+The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5137-5164`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -578,7 +584,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:589`, `packages/core/src/permissions.ts:611`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1572`, `packages/core/src/sqlite.ts:1863`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:376`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:589`, `packages/core/src/permissions.ts:611`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1561`, `packages/core/src/sqlite.ts:1858`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:391`.
 
 </details>
 
@@ -669,7 +675,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1698-1701`); the read after it (`packages/core/src/durable-task.ts:2004`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
+`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1698-1701`); the read after it (`packages/core/src/durable-task.ts:2004`) happens only on the consolidation path and reads the written record by id, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
 
 </details>
 
@@ -679,7 +685,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-Serve's refusal is in `packages/agent-server/src/serve/agent-server.ts:268-276`. The runtime's default store is built in `packages/core/src/runtime.ts:2362`.
+Serve's refusal is in `packages/agent-server/src/serve/agent-server.ts:268-276`. The runtime's default store is built in `packages/core/src/runtime.ts:2418`.
 
 </details>
 
@@ -756,9 +762,9 @@ The live test is `packages/cli/src/code-worker-real-agent.live.test.ts`, and the
 
 </details>
 
-### Subagents are untested on Windows
+### Subagents have partial Windows coverage
 
-The `subagents-windows` CI job runs on every pull request, on `windows-latest`. It runs two test files, `packages/core/src/subagents.test.ts` and `packages/cli/src/subagent-command.test.ts`, and keeps each file's JSON result as the `subagents-windows-results` artifact for 30 days. The job is not merge-gating (`continue-on-error: true`), so a Windows failure does not block a merge, and no result has been recorded so far. The rest of the subagent tests, `omega subagent` against a real agent, and recipes that call `/bin/sh` or `git` are not run on Windows, and those recipes need the tools on the path. See [Subagents](../orchestration/subagents.md).
+The `subagents-windows` CI job runs on every pull request, on `windows-latest`, and gates merges. It runs a setup-and-one-shell smoke plus two test files, `packages/core/src/subagents.test.ts` and `packages/cli/src/subagent-command.test.ts`, and keeps each file's JSON result as the `subagents-windows-results` artifact for 30 days. The rest of the subagent tests, `omega subagent` against a real agent, and recipes that call `/bin/sh` or `git` are not run on Windows, and those recipes need the tools on the path. See [Subagents](../orchestration/subagents.md).
 
 ### Governed-deliberation records need the protocol on the workflow and every agent to run
 
@@ -939,7 +945,7 @@ With two or more allowed ids, `omega gateway` gives each user their own project,
 
 <details><summary>Source</summary>
 
-`gatewaySenderDir` (`packages/cli/src/gateway/gateway-turn-policy.ts:86-97`).
+`gatewaySenderDir` (`packages/cli/src/gateway/gateway-turn-policy.ts:96-107`).
 
 </details>
 
@@ -1040,7 +1046,7 @@ The servers the open-source kit starts either authenticate callers or refuse to 
 
 <details><summary>Source</summary>
 
-`omega web` checks the Host and Origin headers first (`packages/cli/src/web-command.ts:274-278`, `packages/cli/src/web-command.ts:322-328`), then the session of every `/api/` request; a non-loopback `--host` needs `--allow-remote`, prints one boot warning that there is no TLS, and is served over plain HTTP (`packages/cli/src/web-command.ts:581`, `packages/cli/src/web-command.ts:1626-1630`). The one-time address works once and for 10 minutes, then answers a fixed 403 (`packages/cli/src/web-command.ts:1729`, `packages/cli/src/web-command.ts:1727-1754`); the browser session is delivered via `303` to `/#s=<session>` with no `Set-Cookie` header and sent per origin in `x-omega-web-session` (`credentials: "omit"`). `serveMcpHttp` refuses an empty `authToken` (`packages/core/src/mcp-server-transports.ts:228-230`) and a host other than loopback without one (`packages/core/src/mcp-server-transports.ts:231-233`), and with one it answers 401 to a request without the bearer token (`packages/core/src/mcp-server-transports.ts:254-257`); `omega mcp serve` refuses the same host without `--auth-token-env` (`packages/cli/src/mcp-serve-command.ts:174-177`). The multinode reference node exits 2 on a non-loopback `OMEGA_BIND_HOST` without `OMEGA_NODE_TOKEN` (`examples/multinode/node.mjs:108-113`) and compares the token's SHA-256 digest in constant time (`examples/multinode/node.mjs:563-575`). The Telegram bot needs `--allow` or `TELEGRAM_ALLOWED_USERS` and answers only those user ids; `--allow-all` skips the allowlist and answers any user (`packages/cli/src/gateway/gateway-config.ts:34-60`, tested in `packages/cli/src/gateway/gateway-config.test.ts`). `examples/docs/help/known-issues/deploy.test.ts` serves the MCP server with and without a token, starts the multinode node with and without one, and pins this entry.
+`omega web` checks the Host and Origin headers first (`packages/cli/src/web-command.ts:277-281`, `packages/cli/src/web-command.ts:331-337`), then the session of every `/api/` request; a non-loopback `--host` needs `--allow-remote` and, without `--tls-cert` and `--tls-key`, prints one boot warning that there is no TLS and is served over plain HTTP (`packages/cli/src/web-command.ts:620-622`, `packages/cli/src/web-command.ts:1843-1848`). The one-time address works once and for 10 minutes, then answers a fixed 403 (`packages/cli/src/web-command.ts:1957`, `packages/cli/src/web-command.ts:1958-1986`); the browser session is delivered via `303` to `/#s=<session>` with no `Set-Cookie` header and sent per origin in `x-omega-web-session` (`credentials: "omit"`). `serveMcpHttp` refuses an empty `authToken` (`packages/core/src/mcp-server-transports.ts:228-230`) and a host other than loopback without one (`packages/core/src/mcp-server-transports.ts:231-233`), and with one it answers 401 to a request without the bearer token (`packages/core/src/mcp-server-transports.ts:254-257`); `omega mcp serve` refuses the same host without `--auth-token-env` (`packages/cli/src/mcp-serve-command.ts:189-192`). The multinode reference node exits 2 on a non-loopback `OMEGA_BIND_HOST` without `OMEGA_NODE_TOKEN` (`examples/multinode/node.mjs:108-113`) and compares the token's SHA-256 digest in constant time (`examples/multinode/node.mjs:563-575`). The Telegram bot needs `--allow` or `TELEGRAM_ALLOWED_USERS` and answers only those user ids; `--allow-all` skips the allowlist and answers any user (`packages/cli/src/gateway/gateway-config.ts:34-60`, tested in `packages/cli/src/gateway/gateway-config.test.ts`). `examples/docs/help/known-issues/deploy.test.ts` serves the MCP server with and without a token, starts the multinode node with and without one, and pins this entry.
 
 </details>
 
@@ -1064,7 +1070,7 @@ Queued and delayed runs use SQLite. With a run store URL, a server that starts c
 
 <details><summary>Source</summary>
 
-The URL opens the Studio run store and core's run records, plus the shared mask set when `options.masks` is given (`packages/studio/src/runs/run-store-url.ts:48-94`); the dev store swaps in `runStore`, `records`, `runProjects`, the graph, lineage and fork records and the `revisionLedger` (`packages/studio/src/store/dev-store.ts:187-200`); the serve wiring (`packages/agent-server/src/serve/agent-server.ts:388-414`); the restart sweep (`packages/studio/src/http/server.ts:365-375`). The managed exception: the digest a local deploy computes and sets (`packages/agent-server/src/deploy/revision-digest.ts`, `packages/agent-server/src/deploy/local-docker.ts`), the adoption (`packages/studio/src/runs/postgres-revision-work.ts`) and the cancel that leaves such work alone (`packages/studio/src/runs/postgres-run-revision.ts`).
+The URL opens the Studio run store and core's run records, plus the shared mask set when `options.masks` is given (`packages/studio/src/runs/run-store-url.ts:48-94`); the dev store swaps in `runStore`, `records`, `runProjects`, the graph, lineage and fork records and the `revisionLedger` (`packages/studio/src/store/dev-store.ts:187-200`); the serve wiring (`packages/agent-server/src/serve/agent-server.ts:388-414`); the restart sweep (`packages/studio/src/http/server.ts:367-377`). The managed exception: the digest a local deploy computes and sets (`packages/agent-server/src/deploy/revision-digest.ts`, `packages/agent-server/src/deploy/local-docker.ts`), the adoption (`packages/studio/src/runs/postgres-revision-work.ts`) and the cancel that leaves such work alone (`packages/studio/src/runs/postgres-run-revision.ts`).
 
 </details>
 
@@ -1130,7 +1136,7 @@ For a pnpm project whose core links a local checkout by path, `omega init` write
 
 <details><summary>Source</summary>
 
-The `.npmrc` is written by `initProjectNpmrc`, and only where `initWritesPnpmWorkspace` holds (`packages/cli/src/init-command.ts:1266-1269,1248-1257`). The test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+The `.npmrc` is written by `initProjectNpmrc`, and only where `initWritesPnpmWorkspace` holds (`packages/cli/src/init-command.ts:1288-1291,1248-1257`). The test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
 
 </details>
 

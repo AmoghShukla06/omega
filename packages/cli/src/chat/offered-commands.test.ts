@@ -25,7 +25,6 @@ const AUDIT_DEAD_ENDS = [
   "/scroll-speed",
   "/claude-api",
   "/desktop",
-  "/voice",
   "/fewer-permission-prompts",
   "/setup-bedrock",
   "/upgrade",

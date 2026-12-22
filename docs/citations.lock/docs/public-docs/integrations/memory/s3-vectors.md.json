@@ -28,8 +28,8 @@
       "packages/memory/src/backends/memory-s3-vectors.ts:68-71": [{ "text": "*    store's clothes (`memory-pinecone.ts`'s stance, for the same billing reason).", "sha": "9451787dcca7" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:75": [{ "text": "*  - **Distance is `euclidean` or `cosine` only** and is a property of the index, never of a query.", "sha": "c2cde1044a0d" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:87-88": [{ "text": "*  - A record whose metadata exceeds 40 KB is REJECTED by the service (documented `400`) and the", "sha": "e75476f8a748" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }
