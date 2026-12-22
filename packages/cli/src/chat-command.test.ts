@@ -11660,8 +11660,10 @@ describe("chatCommand (X7 /init + command palette)", () => {
     { args: ["--continue", "-5 fix"], tty: true, exit: 1 },
     // new: 1.9.0 exits 1 here,
     { args: ["--continue", "repair the bug"], tty: true, exit: 0, session: "s-last", sent: "repair the bug" },
-    // opens the last session here,
+    { args: ["--continue", "-p", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" },
+    // drops the word after the second --continue here,
     { args: ["--continue", "--continue", "parser fix"], exit: 0, session: "s-parser" },
+    { args: ["--continue", "parser fix", "--continue", "do it"], exit: 0, session: "s-parser", sent: "do it" },
     // and answers in a new session here.
     { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
     { args: ["--continue=zzz", "do it"], exit: 1, says: 'no saved session titled "zzz" in this project.' }

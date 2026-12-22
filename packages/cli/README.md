@@ -473,7 +473,7 @@ turn and says so; several matches are listed and nothing runs. A word that match
 the command is typed at a terminal: it runs as one turn in the most recently active session. Without a
 terminal (a script, a pipe, a CI job) it exits 1. `omega chat --continue "<title>" "<prompt>"` sends the prompt
 to the session with that title, and exits 1 with nothing sent when no title or several titles match.
-`omega chat --continue -- "<prompt>"` always sends a prompt to the most recently active session, also from a script.
+`omega chat --continue -- "<prompt>"` and `omega chat --continue -p "<prompt>"` always send the prompt to the most recently active session, also from a script.
 
 From inside chat:
 
