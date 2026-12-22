@@ -841,7 +841,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "deploy-control-plane.ts",
-"if (!parsed.json) io.print(output.text(`Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`));",
+"`Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`,",
 "internal-ncr",
 1,
 [
@@ -1096,15 +1096,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 1,
 [
 "BC-126"
-]
-],
-[
-"hub/hub-source.ts",
-"write(wanted([hubDirName]), (rel) => rel.split(\"/\").slice(0, 2).join(\"/\"));",
-"not-display",
-1,
-[
-"BC-127"
 ]
 ],
 [
@@ -2089,11 +2080,11 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // connect/token-error-body.ts:151: a start of a request secret's spelling, only compared with endsWith in the screen's withhold check (connect/token-error-body.ts:152); never shown.
 ["connect/token-error-body.ts", "const start = folded.slice(0, length);", "not-display", 1, ["BC-269"]],
 // deploy-command.ts:658: an array slice: the first five container names from the teardown report, each whole; no text is cut (lines masked by output.text at deploy-command.ts:559).
-["deploy-command.ts", "const named = (items: readonly string[]) => `${items.length} removed (${items.slice(0, 5).join(\", \")}${items.length > 5 ? ` and ${items.length - 5} more` : \"\"})`;", "not-display", 1, ["BC-270"]],
+["deploy-command.ts", "`${items.length} removed (${items.slice(0, 5).join(\", \")}${items.length > 5 ? ` and ${items.length - 5} more` : \"\"})`;", "not-display", 1, ["BC-270"]],
 // deploy-command.ts:659: a short id of a removed untagged docker image: a sha256 hex digest validated by the local docker teardown (packages/agent-server/src/deploy/local-docker-ops.ts:189, returned as untaggedImages at :984), never free text.
 ["deploy-command.ts", "const untagged = report.untaggedImages.map((id) => id.replace(/^sha256:/, \"\").slice(0, 12));", "internal-ncr", 1, ["BC-271"]],
 // deploy-command.ts:695: a short id of an untagged docker image in the teardown preview: a sha256 hex digest the local docker inventory validates before it keeps the image (packages/agent-server/src/deploy/local-docker-ops.ts:191, kept at :202, returned as untaggedImageIds at :990), not free text; the preview lines are masked by output.text and printed (deploy-command.ts:569) or thrown as the refusal printed at :679 (deploy-command.ts:567).
-["deploy-command.ts", ".map((id) => String(id).replace(/^sha256:/u, \"\").slice(0, 12));", "internal-ncr", 1, ["BC-294"]],
+["deploy-command.ts", ".slice(0, 12),", "internal-ncr", 1, ["BC-294"]],
 // deploy-env.ts:360: an array slice: every name of notSet but the last, joined whole for a name list; no text is cut.
 ["deploy-env.ts", "const names = notSet.length === 1 ? `${notSet[0]} is` : `${notSet.slice(0, -1).join(\", \")} and ${notSet.at(-1)} are`;", "not-display", 1, ["BC-272"]],
 // deploy-release.ts:169: an array slice: every printable secret name to export but the last (mayBePrinted, deploy-release.ts:167), joined whole for a name list; no text is cut.
@@ -2242,534 +2233,106 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["sandbox-command.ts", "const key = eq > 0 ? raw.slice(0, eq) : \"\", value = eq > 0 ? raw.slice(eq + 1) : \"\";", "not-display", 1, ["BC-350"]],
 // census sync: society/member-copies.ts non-display/bounded cut.
 ["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]],
-// census sync: a2a-command.ts non-display/bounded cut.
-["a2a-command.ts", "const kind = (separator >= 0 ? parsed.value.slice(0, separator) : parsed.value) as A2AAgentCardTrustProviderRotationAlertSink[\"kind\"];", "not-display", 1, ["BC-353"]],
-// census sync: a2a-command.ts non-display/bounded cut.
-["a2a-command.ts", "headers[entry.slice(0, separator).trim()] = entry.slice(separator + 1).trim();", "not-display", 1, ["BC-354"]],
-// census sync: a2a-command.ts non-display/bounded cut.
-["a2a-command.ts", "id: spec.slice(0, separator),", "not-display", 1, ["BC-355"]],
-// census sync: a2a-command.ts non-display/bounded cut.
-["a2a-command.ts", "kid: spec.slice(0, separator),", "not-display", 1, ["BC-356"]],
-// census sync: adapter-manifest-secret-scan.ts non-display/bounded cut.
-["adapter-manifest-secret-scan.ts", "const candidate = !isPadding(value) && isAssignmentName(arg.slice(0, equals)) ? value : arg;", "not-display", 1, ["BC-357"]],
-// census sync: adapter-manifest-secret-scan.ts non-display/bounded cut.
-["adapter-manifest-secret-scan.ts", "return reason === -1 ? finding : finding.slice(0, reason);", "not-display", 1, ["BC-358"]],
-// census sync: agent-mailbox-command.ts non-display/bounded cut.
-["agent-mailbox-command.ts", "const role = agentMailboxRoleFromCli(value.slice(0, separator));", "not-display", 1, ["BC-359"]],
-// census sync: agent-platform-tools.ts non-display/bounded cut.
-["agent-platform-tools.ts", "return { note: `web_search: set ${variables.slice(0, -1).join(\", \")} or ${variables[variables.length - 1]} to enable` };", "not-display", 1, ["BC-360"]],
-// census sync: auth-command.ts non-display/bounded cut.
-["auth-command.ts", "const safeBackend = maskEchoedSpan(projectBackend.replace(/[\\p{Cc}\\p{Cf}]/gu, \"\")).slice(0, 64);", "not-display", 1, ["BC-361"]],
-// census sync: bench-official-command.ts non-display/bounded cut.
-["bench-official-command.ts", "counts[entry.slice(0, separator)] = count;", "not-display", 1, ["BC-362"]],
-// census sync: bench-official-command.ts non-display/bounded cut.
-["bench-official-command.ts", "env[entry.slice(0, separator)] = entry.slice(separator + 1);", "not-display", 1, ["BC-363"]],
-// census sync: bench-official-command.ts non-display/bounded cut.
-["bench-official-command.ts", "return separator <= 0 ? entry : entry.slice(0, separator);", "not-display", 2, ["BC-364"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "? `${scoreLoopOut.slice(0, -extension.length)}.top5-priority-plan${extension}`", "not-display", 1, ["BC-365"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "? parsed.name.slice(0, -\".official-evidence\".length)", "not-display", 1, ["BC-366"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "? parsed.name.slice(0, -\".score-ladder\".length)", "not-display", 1, ["BC-367"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "? parsed.name.slice(0, -\".score-loop\".length)", "not-display", 2, ["BC-368"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", ".slice(0, maxSteps !== undefined && maxSteps > 0 ? maxSteps : undefined);", "not-display", 1, ["BC-369"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "}).slice(0, maxSteps !== undefined && maxSteps > 0 ? maxSteps : undefined);", "not-display", 1, ["BC-370"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "const definitions = scoreLoopRunChainDefinitions(plan).slice(0, maxSteps !== undefined && maxSteps > 0 ? maxSteps : undefined);", "not-display", 1, ["BC-371"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "const endedAtMs = Date.now(); if (stdout.length < maxCapturedBytes) stdout += stdoutDecoder.end().slice(0, maxCapturedBytes - stdout.length); if (stderr.length < maxCapturedBytes) stderr += stderrDecoder.end().slice(0, maxCapturedBytes - stderr.length); // decoders ended once (review R32S10-OPS-CAPTURE-DECODERS-ARE-NOT-ENDED)", "not-display", 1, ["BC-372"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "const selectedDefinitions = definitions.slice(0, maxSteps !== undefined && maxSteps > 0 ? maxSteps : undefined);", "not-display", 3, ["BC-373"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "cycleId: `tb-score-loop-cycle-${fingerprint.slice(0, 16)}`,", "not-display", 2, ["BC-374"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "id: `tb-score-ladder-cycle-run-${fingerprint.slice(0, 16)}`,", "not-display", 1, ["BC-375"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "id: `tb-score-loop-cycle-run-${fingerprint.slice(0, 16)}`,", "not-display", 1, ["BC-376"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "id: `tb-score-loop-repair-cycle-compare-${fingerprint.slice(0, 16)}`,", "not-display", 1, ["BC-377"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "id: `tb-score-loop-repair-cycle-run-${fingerprint.slice(0, 16)}`,", "not-display", 1, ["BC-378"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "return path.join(parsed.dir, `${base.slice(0, -\".repair-chain.receipt\".length)}.repair-cycle-run.receipt.json`);", "not-display", 1, ["BC-379"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "return path.join(parsed.dir, `${base.slice(0, -\".repair-cycle-run.receipt\".length)}.repair-cycle-compare.receipt.json`);", "not-display", 1, ["BC-380"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "return path.join(parsed.dir, `${base.slice(0, -\".score-loop-repair-chain.receipt\".length)}.score-loop-repair-cycle-run.receipt.json`);", "not-display", 1, ["BC-381"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "return path.join(parsed.dir, `${base.slice(0, -\".score-loop-repair-cycle-run.receipt\".length)}.score-loop-repair-cycle-compare.receipt.json`);", "not-display", 1, ["BC-382"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "stderr += stderrDecoder.write(chunk).slice(0, maxCapturedBytes - stderr.length);", "not-display", 1, ["BC-383"]],
-// census sync: bench-readiness-command.ts non-display/bounded cut.
-["bench-readiness-command.ts", "stdout += stdoutDecoder.write(chunk).slice(0, maxCapturedBytes - stdout.length);", "not-display", 1, ["BC-384"]],
-// census sync: bench-tau-command.ts non-display/bounded cut.
-["bench-tau-command.ts", "metadata[entry.slice(0, equals)] = parseMetadataValue(entry.slice(equals + 1));", "not-display", 1, ["BC-385"]],
-// census sync: capability-packs-command.ts non-display/bounded cut.
-["capability-packs-command.ts", "return { value: next.slice(0, limit), truncated: true }; // the raw capture, capped at its original extent; masked once at finish (maskCapturedCut), never re-opened by a shorter masked rendering (review R32S10-SEC-CAPTURE-REOPENS-AFTER-REDACTION-SHRINKS-ITS-BUFFER)", "not-display", 1, ["BC-386"]],
-// census sync: chat-command.ts non-display/bounded cut.
-["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)", "not-display", 1, ["BC-387"]],
-// census sync: chat-command.ts non-display/bounded cut.
-["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)", "not-display", 1, ["BC-388"]],
-// census sync: chat-command.ts non-display/bounded cut.
-["chat-command.ts", "lessons: [message.slice(0, 200)],", "not-display", 1, ["BC-389"]],
-// census sync: chat-command/tui-routing.ts non-display/bounded cut.
-["chat-command/tui-routing.ts", "const flag = separator < 0 ? token : token.slice(0, separator);", "not-display", 1, ["BC-390"]],
-// census sync: chat-command/tui-routing.ts non-display/bounded cut.
-["chat-command/tui-routing.ts", "const flag = token.includes(\"=\") ? token.slice(0, token.indexOf(\"=\")) : token;", "not-display", 1, ["BC-391"]],
-// census sync: chat-recall-strip.ts non-display/bounded cut.
-["chat-recall-strip.ts", "const tags = record.tags.slice(0, MAX_TAGS).map((t) => `#${t}`);", "not-display", 1, ["BC-392"]],
-// census sync: chat-render.ts non-display/bounded cut.
-["chat-render.ts", "rest = rest.slice(0, cm.index);", "not-display", 1, ["BC-393"]],
-// census sync: chat-why-command.ts non-display/bounded cut.
-["chat-why-command.ts", "`  fp        : ${proposal.fingerprint.slice(0, 16)}`,", "not-display", 1, ["BC-394"]],
-// census sync: chat-why-command.ts non-display/bounded cut.
-["chat-why-command.ts", "ctx.write(`  fp      : ${attribution.fingerprint.slice(0, 16)}\\n`);", "not-display", 1, ["BC-395"]],
-// census sync: cli-command-help.ts non-display/bounded cut.
-["cli-command-help.ts", "const head = words.slice(0, -1).map((word) => `${escapeRegExp(word)} `).join(\"\");", "not-display", 1, ["BC-396"]],
-// census sync: cli-env.ts non-display/bounded cut.
-["cli-env.ts", "const name = assignment.slice(0, separator).trim();", "not-display", 1, ["BC-397"]],
-// census sync: cli-env.ts non-display/bounded cut.
-["cli-env.ts", "return (commentIndex >= 0 ? value.slice(0, commentIndex) : value).trim();", "not-display", 1, ["BC-398"]],
-// census sync: cli-env.ts non-display/bounded cut.
-["cli-env.ts", "return value.slice(0, index).trimEnd();", "not-display", 1, ["BC-399"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const before = args.indexOf(\"--\") === -1 ? args : args.slice(0, args.indexOf(\"--\"));", "not-display", 1, ["BC-400"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const head = end === -1 ? args : args.slice(0, end);", "not-display", 1, ["BC-401"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const metric = separator > 0 ? entry.slice(0, separator).trim() : \"\";", "not-display", 1, ["BC-402"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const name = raw.includes(\"=\") ? raw.slice(0, raw.indexOf(\"=\")) : raw;", "not-display", 1, ["BC-403"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const own = args.includes(\"--\") ? args.slice(0, args.indexOf(\"--\")) : args;", "not-display", 1, ["BC-404"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const tokens = args.flatMap((arg) => arg.startsWith(\"--\") && arg.includes(\"=\") ? [arg.slice(0, arg.indexOf(\"=\")), arg.slice(arg.indexOf(\"=\") + 1)] : [arg]);", "not-display", 1, ["BC-405"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const vendor = model.slice(0, model.indexOf(\":\")).trim().toLowerCase();", "not-display", 1, ["BC-406"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "const workerId = value.slice(0, index).trim();", "not-display", 1, ["BC-407"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "for (const change of diff.changes.slice(0, 20)) {", "not-display", 1, ["BC-408"]],
-// census sync: cli-main.ts non-display/bounded cut.
-["cli-main.ts", "headers[entry.slice(0, separator).trim()] = entry.slice(separator + 1).trim();", "not-display", 1, ["BC-409"]],
-// census sync: cli-subcommand-help.ts non-display/bounded cut.
-["cli-subcommand-help.ts", "const documented = lookup.slice(0, depth);", "not-display", 1, ["BC-410"]],
-// census sync: cli-subcommand-help.ts non-display/bounded cut.
-["cli-subcommand-help.ts", "if (paths.has(lookup.slice(0, k).join(\" \"))) {", "not-display", 1, ["BC-411"]],
-// census sync: cli-subcommand-help.ts non-display/bounded cut.
-["cli-subcommand-help.ts", "return index === -1 ? args : args.slice(0, index);", "not-display", 1, ["BC-412"]],
-// census sync: code-worker-claude-code-route.ts non-display/bounded cut.
-["code-worker-claude-code-route.ts", "const name = equals === -1 ? token : token.slice(0, equals);", "not-display", 1, ["BC-413"]],
-// census sync: code-worker-command.ts non-display/bounded cut.
-["code-worker-command.ts", "return `${value.slice(0, maxChars)}\\n[omega truncated ${value.length - maxChars} chars]`;", "not-display", 1, ["BC-414"]],
-// census sync: code-worker-command.ts non-display/bounded cut.
-["code-worker-command.ts", "traceEventKinds: uniqueStrings(input.traceEvents.map((event) => event.kind)).slice(0, 20)", "not-display", 1, ["BC-415"]],
-// census sync: code-worker-embodiment.ts non-display/bounded cut.
-["code-worker-embodiment.ts", "const hits = scored.slice(0, k);", "not-display", 1, ["BC-416"]],
-// census sync: code-worker-equals-form.ts non-display/bounded cut.
-["code-worker-equals-form.ts", "const index = args.findIndex((arg) => arg.startsWith(\"--\") && arg.indexOf(\"=\") > 2 && !(options.spendReader === true && isSpendValueMember(arg.slice(0, arg.indexOf(\"=\")))));", "not-display", 1, ["BC-417"]],
-// census sync: code-worker-patch-capture-persistence.ts non-display/bounded cut.
-["code-worker-patch-capture-persistence.ts", "for (const file of untracked.slice(0, Math.max(0, maxUntracked))) {", "not-display", 1, ["BC-418"]],
-// census sync: code-worker-provider-names.ts non-display/bounded cut.
-["code-worker-provider-names.ts", "`session and runs no model. Give --provider to a subcommand that runs one (${names.slice(0, -1).join(\", \")} or ${names.at(-1)!}), ` +", "not-display", 1, ["BC-419"]],
-// census sync: code-worker-provider-names.ts non-display/bounded cut.
-["code-worker-provider-names.ts", "return `omega code-worker takes --provider after a subcommand, so nothing was run. Give one of ${names.slice(0, -1).join(\", \")} or ` +", "not-display", 1, ["BC-420"]],
-// census sync: code-worker-refusal-names.ts non-display/bounded cut.
-["code-worker-refusal-names.ts", "if (token.charAt(end) !== \"-\" && names.has(token.slice(0, end))) return token.slice(0, end);", "not-display", 1, ["BC-421"]],
-// census sync: code-worker-repl-command.ts non-display/bounded cut.
-["code-worker-repl-command.ts", "const line = buffer.slice(0, newlineIndex).replace(/\\r$/, \"\");", "not-display", 1, ["BC-422"]],
-// census sync: code-worker-repl-command.ts non-display/bounded cut.
-["code-worker-repl-command.ts", "shown.push(cut === undefined || cut === current.length ? current : `${current.slice(0, cut)}\"`);", "not-display", 1, ["BC-423"]],
-// census sync: code-worker-spend-argv.ts non-display/bounded cut.
-["code-worker-spend-argv.ts", "const flag = separator === -1 ? token : token.slice(0, separator);", "not-display", 1, ["BC-424"]],
-// census sync: connect/model-list-refresh.ts non-display/bounded cut.
-["connect/model-list-refresh.ts", "const shown = names.slice(0, NAMED_ADDED).join(\", \");", "not-display", 1, ["BC-425"]],
-// census sync: connect/model-registry-import.ts non-display/bounded cut.
-["connect/model-registry-import.ts", ": `models.dev has no provider \"${wanted.slice(0, 60)}\"; pick one with --source-provider (for example ${ids.slice(0, 6).join(\", \")})`,", "not-display", 1, ["BC-426"]],
-// census sync: connect/model-registry-import.ts non-display/bounded cut.
-["connect/model-registry-import.ts", "? `models.dev lists ${ids.length} providers; pick one with --source-provider <id> (for example ${ids.slice(0, 6).join(\", \")})`", "not-display", 1, ["BC-427"]],
-// census sync: connect/model-registry-import.ts non-display/bounded cut.
-["connect/model-registry-import.ts", ".slice(0, 50)", "not-display", 1, ["BC-428"]],
-// census sync: connect/model-registry-import.ts non-display/bounded cut.
-["connect/model-registry-import.ts", "error: `LiteLLM lists ${providers.length} providers; pick one with --source-provider <litellm_provider> (for example ${providers.slice(0, 6).join(\", \")})`,", "not-display", 1, ["BC-429"]],
-// census sync: connect/model-registry-import.ts non-display/bounded cut.
-["connect/model-registry-import.ts", "return { ok: false, error: `LiteLLM has no models for provider \"${source.slice(0, 60)}\"` };", "not-display", 1, ["BC-430"]],
-// census sync: connect/model-registry-import.ts non-display/bounded cut.
-["connect/model-registry-import.ts", "skipped.push({ id: model.id.slice(0, 60), reason: \"not a usable model id\" });", "not-display", 1, ["BC-431"]],
-// census sync: connect/model-registry-overlay.ts non-display/bounded cut.
-["connect/model-registry-overlay.ts", "const prefixed = byVendor(text.slice(0, colon), text.slice(colon + 1));", "not-display", 1, ["BC-432"]],
-// census sync: connect/model-registry-overlay.ts non-display/bounded cut.
-["connect/model-registry-overlay.ts", "const qualified = byVendor(text.slice(0, slash), text.slice(slash + 1));", "not-display", 1, ["BC-433"]],
-// census sync: connect/model-registry-overlay.ts non-display/bounded cut.
-["connect/model-registry-overlay.ts", "if (at > 0 && text.slice(0, at).toLowerCase() === wanted.toLowerCase()) {", "not-display", 1, ["BC-434"]],
-// census sync: connect/model-registry-overlay.ts non-display/bounded cut.
-["connect/model-registry-overlay.ts", "if (colon > 0 && regExpTest(PROVIDER_ID_SHAPE, text.slice(0, colon))) {", "not-display", 1, ["BC-435"]],
-// census sync: connect/models-dev.ts non-display/bounded cut.
-["connect/models-dev.ts", "const ids = Object.keys(models).sort().slice(0, VENDOR_MODEL_CAP);", "not-display", 1, ["BC-436"]],
-// census sync: connect/models-dev.ts non-display/bounded cut.
-["connect/models-dev.ts", "out[vendor] = clean.slice(0, VENDOR_MODEL_CAP);", "not-display", 1, ["BC-437"]],
-// census sync: connect/oauth-flow.ts non-display/bounded cut.
-["connect/oauth-flow.ts", "const code = trimmed.slice(0, hashIdx).trim();", "not-display", 1, ["BC-438"]],
-// census sync: connect/vendor-argument.ts non-display/bounded cut.
-["connect/vendor-argument.ts", "return names.length <= 1 ? names.join(\"\") : `${names.slice(0, -1).join(\", \")} and ${names.at(-1)!}`;", "not-display", 1, ["BC-439"]],
-// census sync: delegated-work-adapter-command.ts non-display/bounded cut.
-["delegated-work-adapter-command.ts", "env[entry.slice(0, separator)] = entry.slice(separator + 1);", "not-display", 1, ["BC-440"]],
-// census sync: delegated-work-admission-routing.ts non-display/bounded cut.
-["delegated-work-admission-routing.ts", "const workerId = value.slice(0, index).trim();", "not-display", 1, ["BC-441"]],
-// census sync: delegated-work-mailbox-events.ts non-display/bounded cut.
-["delegated-work-mailbox-events.ts", "const line = buffers[source].slice(0, newlineIndex).replace(/\\r$/, \"\");", "not-display", 1, ["BC-442"]],
-// census sync: delegated-work-receipt-command.ts non-display/bounded cut.
-["delegated-work-receipt-command.ts", "const rawKind = value.slice(0, separator).trim().replace(/-/g, \"_\") as T;", "not-display", 1, ["BC-443"]],
-// census sync: delegated-work-run-command.ts non-display/bounded cut.
-["delegated-work-run-command.ts", "env[entry.slice(0, separator)] = entry.slice(separator + 1);", "not-display", 1, ["BC-444"]],
-// census sync: delegated-work-runtime-mesh-command.ts non-display/bounded cut.
-["delegated-work-runtime-mesh-command.ts", "const workerId = value.slice(0, index).trim();", "not-display", 1, ["BC-445"]],
-// census sync: deploy-command.ts non-display/bounded cut.
-["deploy-command.ts", "const name = equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-446"]],
-// census sync: deploy-command.ts non-display/bounded cut.
-["deploy-command.ts", "env[envName(value.slice(0, at))] = value.slice(at + 1);", "not-display", 1, ["BC-447"]],
-// census sync: deploy-control-plane-token.ts non-display/bounded cut.
-["deploy-control-plane-token.ts", "const host = base.pathname === \"/\" || base.pathname === \"\" ? base.host : `${base.host}_${createHash(\"sha256\").update(base.pathname).digest(\"hex\").slice(0, 16)}`;", "not-display", 1, ["BC-448"]],
-// census sync: deploy-control-plane.ts non-display/bounded cut.
-["deploy-control-plane.ts", "if (!parsed.json) io.print(output.text(`Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`));", "not-display", 1, ["BC-449"]],
-// census sync: deploy-cron.ts non-display/bounded cut.
-["deploy-cron.ts", "const name = arg.startsWith(\"--\") && equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-450"]],
-// census sync: deploy-data.ts non-display/bounded cut.
-["deploy-data.ts", "const flag = equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-451"]],
-// census sync: deploy-github.ts non-display/bounded cut.
-["deploy-github.ts", "const arg = args[index]!, equals = arg.indexOf(\"=\"), key = equals < 0 ? arg : arg.substring(0, equals), boolean = [\"--json\", \"--yes\", \"--no-previews\"].includes(key);", "not-display", 1, ["BC-452"]],
-// census sync: deploy-legacy-token.ts non-display/bounded cut.
-["deploy-legacy-token.ts", "`${base.host}_${createHash(\"sha256\").update(base.pathname).digest(\"hex\").slice(0, 16)}`;", "not-display", 1, ["BC-453"]],
-// census sync: deploy-legacy-token.ts non-display/bounded cut.
-["deploy-legacy-token.ts", "const host = base.pathname === \"/\" || base.pathname === \"\" ? base.host : `${base.host}_${createHash(\"sha256\").update(base.pathname).digest(\"hex\").slice(0, 16)}`;", "not-display", 1, ["BC-454"]],
-// census sync: deploy-logs.ts non-display/bounded cut.
-["deploy-logs.ts", "lastDay.setUTCFullYear(Number(value.substring(0, 4)), Number(value.substring(5, 7)), 0);", "not-display", 1, ["BC-455"]],
-// census sync: deploy-metrics.ts non-display/bounded cut.
-["deploy-metrics.ts", "const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7)), day = Number(value.slice(8, 10));", "not-display", 1, ["BC-456"]],
-// census sync: deploy-revisions.ts non-display/bounded cut.
-["deploy-revisions.ts", "if (item.bundle !== null) parts.push(`sha256 ${item.bundle.sha256.slice(0, 12)}`);", "not-display", 1, ["BC-457"]],
-// census sync: deploy-targets.ts non-display/bounded cut.
-["deploy-targets.ts", "const arg = args[i]!, equal = arg.indexOf(\"=\"), key = equal < 0 ? arg : arg.slice(0, equal);", "not-display", 1, ["BC-458"]],
-// census sync: deployment-command.ts non-display/bounded cut.
-["deployment-command.ts", "return slug ? `deployment-${slug.slice(0, 64)}` : \"deployment-target\";", "not-display", 1, ["BC-459"]],
-// census sync: dev/dev-command.ts non-display/bounded cut.
-["dev/dev-command.ts", "const name = equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-460"]],
-// census sync: dev/dev-models.ts non-display/bounded cut.
-["dev/dev-models.ts", "const prefix = spec.slice(0, at).toLowerCase();", "not-display", 1, ["BC-461"]],
-// census sync: dev/dev-tunnel.ts non-display/bounded cut.
-["dev/dev-tunnel.ts", "const name = host.substring(0, host.length - suffix.length);", "not-display", 1, ["BC-462"]],
-// census sync: dispatch-reference-coverage.ts non-display/bounded cut.
-["dispatch-reference-coverage.ts", "const parentOfParent = words.slice(0, -1).join(\" \");", "not-display", 1, ["BC-463"]],
-// census sync: display-cut.ts non-display/bounded cut.
-["display-cut.ts", "const shown = maskCutText(value.slice(0, max));", "not-display", 1, ["BC-464"]],
-// census sync: docs-urls.ts non-display/bounded cut.
-["docs-urls.ts", "const rawPath = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;", "not-display", 1, ["BC-465"]],
-// census sync: doctor/checks.ts non-display/bounded cut.
-["doctor/checks.ts", "const detail = missing.slice(0, 3).map((e) => `\"${e.name}\": command \"${e.command}\" not found on PATH`).join(\" · \");", "not-display", 1, ["BC-466"]],
-// census sync: doctor/doctor-command.ts non-display/bounded cut.
-["doctor/doctor-command.ts", "measured: `could not be checked: ${maskEchoedSpan(error instanceof Error ? error.message : String(error)).slice(0, 120)}`,", "not-display", 1, ["BC-467"]],
-// census sync: durable-task-command.ts non-display/bounded cut.
-["durable-task-command.ts", "metadata[assignment.slice(0, splitAt)] = assignment.slice(splitAt + 1);", "not-display", 1, ["BC-468"]],
-// census sync: environment-variable-name.ts non-display/bounded cut.
-["environment-variable-name.ts", "return maskCutText(text.slice(0, cut));", "not-display", 1, ["BC-469"]],
-// census sync: evaluators-command.ts non-display/bounded cut.
-["evaluators-command.ts", "const name = file.substring(0, file.length - 5);", "not-display", 1, ["BC-470"]],
-// census sync: export-command.ts non-display/bounded cut.
-["export-command.ts", "const id = regExpReplace(regExpReplace(a.name.toLowerCase(), /[^a-z0-9]+/gu, \"-\"), /^-|-$/gu, \"\").slice(0, 60) || \"agent\";", "not-display", 1, ["BC-471"]],
-// census sync: family-help-coverage.ts non-display/bounded cut.
-["family-help-coverage.ts", "const parent = parts.slice(0, -1);", "not-display", 1, ["BC-472"]],
-// census sync: family-help-coverage.ts non-display/bounded cut.
-["family-help-coverage.ts", "for (let depth = 1; depth <= words.length; depth += 1) paths.add(words.slice(0, depth).join(\" \"));", "not-display", 1, ["BC-473"]],
-// census sync: features/feature-slash.ts non-display/bounded cut.
-["features/feature-slash.ts", "rawKey = arg1.slice(0, eq);", "not-display", 1, ["BC-474"]],
-// census sync: features/feature-slash.ts non-display/bounded cut.
-["features/feature-slash.ts", "rawKey = parsed.positional[0]!.slice(0, eq);", "not-display", 1, ["BC-475"]],
-// census sync: first-run-command.ts non-display/bounded cut.
-["first-run-command.ts", "const parts = paths.map((item) => splitLiteral(normalizeManifestPath(item), \"/\").slice(0, -1));", "not-display", 1, ["BC-476"]],
-// census sync: first-run-command.ts non-display/bounded cut.
-["first-run-command.ts", "return parts[0]?.slice(0, cursor).join(\"/\") ?? \"\";", "not-display", 1, ["BC-477"]],
-// census sync: framework-command.ts non-display/bounded cut.
-["framework-command.ts", "const parts = paths.map((item) => normalizeManifestPath(item).split(\"/\").slice(0, -1));", "not-display", 1, ["BC-478"]],
-// census sync: framework-command.ts non-display/bounded cut.
-["framework-command.ts", "return parts.slice(0, omegaIdx).join(path.sep) || path.sep;", "not-display", 1, ["BC-479"]],
-// census sync: framework-command.ts non-display/bounded cut.
-["framework-command.ts", "return parts[0]?.slice(0, cursor).join(\"/\") ?? \"\";", "not-display", 1, ["BC-480"]],
-// census sync: gaia-command.ts non-display/bounded cut.
-["gaia-command.ts", "const key = line.slice(0, eq).trim();", "not-display", 1, ["BC-481"]],
-// census sync: gaia-command.ts non-display/bounded cut.
-["gaia-command.ts", "if (max !== undefined) tasks = tasks.slice(0, max);", "not-display", 1, ["BC-482"]],
-// census sync: gateway/gateway-sessions.ts non-display/bounded cut.
-["gateway/gateway-sessions.ts", "const digest = createHash(\"sha256\").update(buildSessionKey(source)).digest(\"hex\").slice(0, 12);", "not-display", 1, ["BC-483"]],
-// census sync: gateway/gateway-turn-policy.ts non-display/bounded cut.
-["gateway/gateway-turn-policy.ts", "const digest = createHash(\"sha256\").update(JSON.stringify([platform, userId])).digest(\"hex\").slice(0, 8);", "not-display", 1, ["BC-484"]],
-// census sync: gateway/gateway-turn-policy.ts non-display/bounded cut.
-["gateway/gateway-turn-policy.ts", "const workspace = createHash(\"sha256\").update(path.resolve(workspaceRoot)).digest(\"hex\").slice(0, 8);", "not-display", 1, ["BC-485"]],
-// census sync: help-option-sources.ts non-display/bounded cut.
-["help-option-sources.ts", "text = text.slice(0, from) + text.slice(index + 1);", "not-display", 1, ["BC-486"]],
-// census sync: help-public.ts non-display/bounded cut.
-["help-public.ts", "const usage = gap === null ? body : body.slice(0, gap.index);", "not-display", 1, ["BC-487"]],
-// census sync: hub/hub-add.ts non-display/bounded cut.
-["hub/hub-add.ts", "const packageOf = (specifier: string) => specifier.split(\"/\").slice(0, 2).join(\"/\");", "not-display", 1, ["BC-488"]],
-// census sync: hub/hub-check.ts non-display/bounded cut.
-["hub/hub-check.ts", "if (err >= 0) return all.slice(bad, Math.min(all.length, err + lines)).slice(0, lines + 5).join(\"\\n\");", "not-display", 1, ["BC-489"]],
-// census sync: hub/hub-command.ts non-display/bounded cut.
-["hub/hub-command.ts", "const [name, inline] = raw.includes(\"=\") ? [raw.slice(0, raw.indexOf(\"=\")), raw.slice(raw.indexOf(\"=\") + 1)] : [raw, undefined];", "not-display", 1, ["BC-490"]],
-// census sync: hub/hub-command.ts non-display/bounded cut.
-["hub/hub-command.ts", "const own = dash < 0 ? args : args.slice(0, dash);", "not-display", 1, ["BC-491"]],
-// census sync: hub/hub-command.ts non-display/bounded cut.
-["hub/hub-command.ts", "const own = rest.includes(\"--\") ? rest.slice(0, rest.indexOf(\"--\")) : rest;", "not-display", 1, ["BC-492"]],
-// census sync: hub/hub-registry-command.ts non-display/bounded cut.
-["hub/hub-registry-command.ts", "const own = rest.includes(\"--\") ? rest.slice(0, rest.indexOf(\"--\")) : rest;", "not-display", 1, ["BC-493"]],
-// census sync: hub/hub-source.ts non-display/bounded cut.
-["hub/hub-source.ts", "const length = Number(text.slice(0, space));", "not-display", 1, ["BC-494"]],
-// census sync: hub/hub-source.ts non-display/bounded cut.
-["hub/hub-source.ts", "if (equals > 0) out[record.slice(0, equals)] = record.slice(equals + 1);", "not-display", 1, ["BC-495"]],
-// census sync: hub/hub-source.ts non-display/bounded cut.
-["hub/hub-source.ts", "write(wanted([hubDirName]), (rel) => rel.split(\"/\").slice(0, 2).join(\"/\"));", "not-display", 1, ["BC-496"]],
-// census sync: hub/registry/registry-test-server.ts non-display/bounded cut.
-["hub/registry/registry-test-server.ts", "return { body, etag: `\"${createHash(\"sha256\").update(body).digest(\"hex\").slice(0, 32)}\"` };", "not-display", 1, ["BC-497"]],
-// census sync: identifiers.ts non-display/bounded cut.
-["identifiers.ts", "const digest = createHash(\"sha256\").update(value).digest(\"hex\").slice(0, 12);", "not-display", 1, ["BC-498"]],
-// census sync: identifiers.ts non-display/bounded cut.
-["identifiers.ts", "return `${prefix.slice(0, prefixLength)}${separator}${suffix}`;", "not-display", 1, ["BC-499"]],
-// census sync: identifiers.ts non-display/bounded cut.
-["identifiers.ts", "return `${value.slice(0, maxLength - digest.length - 1)}-${digest}`;", "not-display", 1, ["BC-500"]],
-// census sync: import/local-agent-scan.ts non-display/bounded cut.
-["import/local-agent-scan.ts", "warnings: [`scan failed: ${message.slice(0, 120)}`]", "not-display", 1, ["BC-501"]],
-// census sync: import/toml-scan.ts non-display/bounded cut.
-["import/toml-scan.ts", "const parent = ensureTable(table, keys.slice(0, -1));", "not-display", 1, ["BC-502"]],
-// census sync: import/toml-scan.ts non-display/bounded cut.
-["import/toml-scan.ts", "const parentKeys = keys.slice(0, -1);", "not-display", 1, ["BC-503"]],
-// census sync: init-command.ts non-display/bounded cut.
-["init-command.ts", "const frameworkCases = smokeEval.cases.slice(0, 4).map((evalCase) => ({", "not-display", 1, ["BC-504"]],
-// census sync: init-command.ts non-display/bounded cut.
-["init-command.ts", "const option = equals === -1 ? item : item.slice(0, equals);", "not-display", 1, ["BC-505"]],
-// census sync: init-command.ts non-display/bounded cut.
-["init-command.ts", "return sanitizeId(value).replace(/^-+/, \"\").slice(0, 214) || \"omega-agent\";", "not-display", 1, ["BC-506"]],
-// census sync: learning-command.ts non-display/bounded cut.
-["learning-command.ts", "const limitedEvents = maxEvents !== undefined ? events.slice(0, maxEvents) : events;", "not-display", 1, ["BC-507"]],
-// census sync: mcp-command.ts non-display/bounded cut.
-["mcp-command.ts", ": { pre: args.slice(0, at), post: args.slice(at + 1) };", "not-display", 1, ["BC-508"]],
-// census sync: mcp-command.ts non-display/bounded cut.
-["mcp-command.ts", "const jsonStr = (flagAt === -1 ? tail : tail.slice(0, flagAt)).join(\" \");", "not-display", 1, ["BC-509"]],
-// census sync: mcp-command.ts non-display/bounded cut.
-["mcp-command.ts", "if (eq > 0) out[args[i + 1]!.slice(0, eq)] = args[i + 1]!.slice(eq + 1);", "not-display", 1, ["BC-510"]],
-// census sync: memory-command.ts non-display/bounded cut.
-["memory-command.ts", "const results = asOfMs !== undefined && limit !== undefined ? filteredResults.slice(0, limit) : filteredResults;", "not-display", 1, ["BC-511"]],
-// census sync: memory-repair-tenant-ids-command.ts non-display/bounded cut.
-["memory-repair-tenant-ids-command.ts", "const left = eq === -1 ? \"\" : value.slice(0, eq);", "not-display", 1, ["BC-512"]],
-// census sync: memory-repair-tenant-ids-command.ts non-display/bounded cut.
-["memory-repair-tenant-ids-command.ts", "return [left.slice(0, dot), left.slice(dot + 1), value.slice(eq + 1)];", "not-display", 1, ["BC-513"]],
-// census sync: model-catalog-list.ts non-display/bounded cut.
-["model-catalog-list.ts", "const shown = grep !== undefined || providerFilter !== undefined ? provider.modelIds : provider.modelIds.slice(0, 8);", "not-display", 1, ["BC-514"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", ".slice(0, 48) || \"custom\";", "not-display", 1, ["BC-515"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "`--header takes Name=Value or Name=env:VARIABLE (got \"${value.slice(0, 40)}\").`,", "not-display", 1, ["BC-516"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "const core = labels.length > 1 ? labels.slice(0, -1) : labels;", "not-display", 1, ["BC-517"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "const name = value.slice(0, eq).trim();", "not-display", 1, ["BC-518"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "const prefix = id.slice(0, at).toLowerCase();", "not-display", 1, ["BC-519"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "for (const skip of mapped.skipped.slice(0, 5)) out.line(`  skipped ${skip.id}: ${skip.reason}`);", "not-display", 1, ["BC-520"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "if (at > 0 && at < id.length - 1 && known.has(id.slice(0, at).toLowerCase()))", "not-display", 1, ["BC-521"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "if (slash > 0 && knownProviderIds(registry, env).has(id.slice(0, slash).toLowerCase())) {", "not-display", 1, ["BC-522"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "return { provider: id.slice(0, at).toLowerCase(), id: id.slice(at + 1) };", "not-display", 1, ["BC-523"]],
-// census sync: models-registry-command.ts non-display/bounded cut.
-["models-registry-command.ts", "return { provider: id.slice(0, slash).toLowerCase(), id: id.slice(slash + 1) };", "not-display", 1, ["BC-524"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = bindings.slice(0, limit);", "not-display", 3, ["BC-525"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = channels.slice(0, limit);", "not-display", 1, ["BC-526"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = connectors.slice(0, limit);", "not-display", 1, ["BC-527"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = deliveries.slice(0, limit);", "not-display", 1, ["BC-528"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = items.slice(0, limit);", "not-display", 1, ["BC-529"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = replays.slice(0, limit);", "not-display", 1, ["BC-530"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = schemas.slice(0, limit);", "not-display", 1, ["BC-531"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = subscriptions.slice(0, limit);", "not-display", 1, ["BC-532"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = tools.slice(0, limit);", "not-display", 2, ["BC-533"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = trail.slice(0, limit);", "not-display", 1, ["BC-534"]],
-// census sync: os-command.ts non-display/bounded cut.
-["os-command.ts", "const shown = values.slice(0, limit).map((value) => inlineText(value)).join(\", \");", "not-display", 1, ["BC-535"]],
-// census sync: output-mask-stream.ts non-display/bounded cut.
-["output-mask-stream.ts", "const ranges = this.failClosed ? mergeRanges(this.ranges, candidateRuns(text.slice(0, cut)).filter(([, end]) => end > from)) : this.ranges;", "not-display", 1, ["BC-536"]],
-// census sync: output-mask-stream.ts non-display/bounded cut.
-["output-mask-stream.ts", "return maskCandidateRuns(out.slice(0, outside), this.sources.placeholder) + this.sources.placeholder;", "not-display", 1, ["BC-537"]],
-// census sync: output-mask-stream.ts non-display/bounded cut.
-["output-mask-stream.ts", "this.primeWith(start.slice(0, consumedBefore));", "not-display", 2, ["BC-538"]],
-// census sync: permission-watch.ts non-display/bounded cut.
-["permission-watch.ts", "const field = separator === -1 ? line : line.slice(0, separator);", "not-display", 1, ["BC-539"]],
-// census sync: permission-watch.ts non-display/bounded cut.
-["permission-watch.ts", "const frame = this.buffer.slice(0, boundary);", "not-display", 1, ["BC-540"]],
-// census sync: plugin-command.ts non-display/bounded cut.
-["plugin-command.ts", "out(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\\n`);", "not-display", 1, ["BC-541"]],
-// census sync: plugin-command.ts non-display/bounded cut.
-["plugin-command.ts", "return { id: plugin.id, status: \"ok\" as const, detail: `sha256:${plugin.integrity.fingerprint.slice(0, 16)}` };", "not-display", 1, ["BC-542"]],
-// census sync: profiles-command.ts non-display/bounded cut.
-["profiles-command.ts", "const equals = arg.indexOf(\"=\"), flag = equals < 0 ? arg : arg.slice(0, equals);", "not-display", 1, ["BC-543"]],
-// census sync: profiles-command.ts non-display/bounded cut.
-["profiles-command.ts", "const profiles = records.slice(0, LIST_LIMIT).map((record) => profileView(record, requester));", "not-display", 1, ["BC-544"]],
-// census sync: prompt-command.ts non-display/bounded cut.
-["prompt-command.ts", "return index === -1 ? [value, undefined] : [value.slice(0, index), value.slice(index + separator.length)];", "not-display", 1, ["BC-545"]],
-// census sync: prototype-command.ts non-display/bounded cut.
-["prototype-command.ts", "return value.slice(0, -suffix.length).replace(/\\/+$/, \"\");", "not-display", 1, ["BC-546"]],
-// census sync: provider-name-refusal.ts non-display/bounded cut.
-["provider-name-refusal.ts", "return scored.sort((a, b) => a.distance - b.distance || a.order - b.order).slice(0, max).map((item) => item.name);", "not-display", 1, ["BC-547"]],
-// census sync: providers/account.ts non-display/bounded cut.
-["providers/account.ts", ": createHash(\"sha256\").update(`${providerId}\\u0000${seed}`).digest(\"hex\").slice(0, 8);", "not-display", 1, ["BC-548"]],
-// census sync: providers/catalog-registry.ts non-display/bounded cut.
-["providers/catalog-registry.ts", "const dated = options.dated ?? new Date(cached.fetchedAt).toISOString().slice(0, 10);", "not-display", 1, ["BC-549"]],
-// census sync: providers/providers-command.ts non-display/bounded cut.
-["providers/providers-command.ts", "const shown = models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-550"]],
-// census sync: release-command.ts non-display/bounded cut.
-["release-command.ts", "const rawKind = separator >= 0 ? value.slice(0, separator) : value;", "not-display", 1, ["BC-551"]],
-// census sync: release-command.ts non-display/bounded cut.
-["release-command.ts", "return slug ? `deployment-${slug.slice(0, 64)}` : \"deployment-target\";", "not-display", 1, ["BC-552"]],
-// census sync: run-mcp.ts non-display/bounded cut.
-["run-mcp.ts", "const candidate = `${name.slice(0, separator)}_${name.slice(separator + 2)}`;", "not-display", 1, ["BC-553"]],
-// census sync: runs-remote.ts non-display/bounded cut.
-["runs-remote.ts", "const printed = shown.slice(0, 50);", "not-display", 1, ["BC-554"]],
-// census sync: runs-remote.ts non-display/bounded cut.
-["runs-remote.ts", "const shown = rows.slice(0, limit === undefined ? MAX_ROWS : Number(limit));", "not-display", 1, ["BC-555"]],
-// census sync: runs-remote.ts non-display/bounded cut.
-["runs-remote.ts", "if (path.endsWith(\"/studio/v1\")) path = path.slice(0, -\"/studio/v1\".length);", "not-display", 1, ["BC-556"]],
-// census sync: runs-stream.ts non-display/bounded cut.
-["runs-stream.ts", "const name = colon < 0 ? line : line.slice(0, colon);", "not-display", 1, ["BC-557"]],
-// census sync: runtime-adapter-command.ts non-display/bounded cut.
-["runtime-adapter-command.ts", "headers[value.slice(0, separator).trim().toLowerCase()] = value.slice(separator + 1).trim();", "not-display", 1, ["BC-558"]],
-// census sync: runtime-adapter-command.ts non-display/bounded cut.
-["runtime-adapter-command.ts", "headers[value.slice(0, separator).trim()] = value.slice(separator + 1).trim();", "not-display", 1, ["BC-559"]],
-// census sync: sandbox-command.ts non-display/bounded cut.
-["sandbox-command.ts", "const head = stopAt === -1 ? args : args.slice(0, stopAt);", "not-display", 1, ["BC-560"]],
-// census sync: sandbox-command.ts non-display/bounded cut.
-["sandbox-command.ts", "const headForHelp = sep === -1 ? args : args.slice(0, sep);", "not-display", 1, ["BC-561"]],
-// census sync: serve-command.ts non-display/bounded cut.
-["serve-command.ts", "const name = equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-562"]],
-// census sync: serve-token-command.ts non-display/bounded cut.
-["serve-token-command.ts", "const name = equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-563"]],
-// census sync: society-command.ts non-display/bounded cut.
-["society-command.ts", "const flag = equals > 0 ? arg.slice(0, equals) : arg;", "not-display", 1, ["BC-564"]],
-// census sync: society-run-command.ts non-display/bounded cut.
-["society-run-command.ts", "const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();", "not-display", 1, ["BC-565"]],
-// census sync: society/brain-store.ts non-display/bounded cut.
-["society/brain-store.ts", ").slice(0, 12);", "not-display", 1, ["BC-566"]],
-// census sync: society/elastic-turn.ts non-display/bounded cut.
-["society/elastic-turn.ts", "const subtasks = parseUnits(text).slice(0, cap);", "not-display", 1, ["BC-567"]],
-// census sync: society/execution-diagnostics.ts non-display/bounded cut.
-["society/execution-diagnostics.ts", "const criteria = value.criteria.slice(0, Math.max(0, MAX_CRITERIA - criterionCount)).map((row) => {", "not-display", 1, ["BC-568"]],
-// census sync: society/execution-diagnostics.ts non-display/bounded cut.
-["society/execution-diagnostics.ts", "const members = value.members.slice(0, Math.max(0, MAX_MEMBERS - memberCount));", "not-display", 1, ["BC-569"]],
-// census sync: society/execution-diagnostics.ts non-display/bounded cut.
-["society/execution-diagnostics.ts", "const members: JsonObject[] = lanes.slice(0, MAX_MEMBERS).filter((lane) => MEMBER_STATES.has(lane.state)).map((lane) => ({", "not-display", 1, ["BC-570"]],
-// census sync: society/execution-diagnostics.ts non-display/bounded cut.
-["society/execution-diagnostics.ts", "const retained = evidence.slice(0, Math.max(0, MAX_REFS - refCount));", "not-display", 1, ["BC-571"]],
-// census sync: society/execution-diagnostics.ts non-display/bounded cut.
-["society/execution-diagnostics.ts", "dependsOn: lane.dependsOn.slice(0, MAX_DEPENDENCIES).map(id), omittedDependencies: Math.max(0, lane.dependsOn.length - MAX_DEPENDENCIES),", "not-display", 1, ["BC-572"]],
-// census sync: society/execution-diagnostics.ts non-display/bounded cut.
-["society/execution-diagnostics.ts", "for (const receipt of receipts.slice(0, MAX_CRITERIA)) {", "not-display", 1, ["BC-573"]],
-// census sync: society/execution-verifier-opt-in.ts non-display/bounded cut.
-["society/execution-verifier-opt-in.ts", "const kernelDenied = `the home folders ${homes.slice(0, -1).join(\", \")} and ${homes[homes.length - 1] ?? \"\"}`;", "not-display", 1, ["BC-574"]],
-// census sync: society/fold-tree.ts non-display/bounded cut.
-["society/fold-tree.ts", "for (const m of delivered.slice(0, RECAP_MESH_MAX)) {", "not-display", 1, ["BC-575"]],
-// census sync: society/read-only-team-floor.ts non-display/bounded cut.
-["society/read-only-team-floor.ts", "if (backtick !== null && !question && !INTERROGATIVE.test(clause.slice(0, backtick.index))) {", "not-display", 1, ["BC-576"]],
-// census sync: society/roster.ts non-display/bounded cut.
-["society/roster.ts", ".slice(0, MAX_ROSTER);", "not-display", 1, ["BC-577"]],
-// census sync: society/roster.ts non-display/bounded cut.
-["society/roster.ts", "return { base: insight.slice(0, at).trim(), roster: insight.slice(at + marker.length).trim(), verified };", "not-display", 1, ["BC-578"]],
-// census sync: society/run-society.ts non-display/bounded cut.
-["society/run-society.ts", ".slice(0, MAX_PARALLEL_TEAM_SEEDS);", "not-display", 1, ["BC-579"]],
-// census sync: society/run-society.ts non-display/bounded cut.
-["society/run-society.ts", "const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;", "not-display", 1, ["BC-580"]],
-// census sync: society/run-society.ts non-display/bounded cut.
-["society/run-society.ts", "const listed = uncovered.slice(0, 5).map((child) =>", "not-display", 1, ["BC-581"]],
-// census sync: society/run-society.ts non-display/bounded cut.
-["society/run-society.ts", "const roles = opts.budget?.maxAgents !== undefined ? seedRoles.slice(0, cap.maxAgents) : seedRoles;", "not-display", 1, ["BC-582"]],
-// census sync: society/run-society.ts non-display/bounded cut.
-["society/run-society.ts", "successCriteria: [goal.slice(0, 120)],", "not-display", 1, ["BC-583"]],
-// census sync: society/society-turn.ts non-display/bounded cut.
-["society/society-turn.ts", "`Specialist rosters that handled similar requests before (reuse the roster if it fits): ${softRosters.slice(0, 3).join(\"  |  \")}`", "not-display", 1, ["BC-584"]],
-// census sync: society/society-turn.ts non-display/bounded cut.
-["society/society-turn.ts", "`Specialist rosters that produced an execution-verified result before (prefer these): ${verifiedRosters.slice(0, 3).join(\"  |  \")}`", "not-display", 1, ["BC-585"]],
-// census sync: society/society-turn.ts non-display/bounded cut.
-["society/society-turn.ts", "for (const dec of recall.decompositions.slice(0, 2)) {", "not-display", 1, ["BC-586"]],
-// census sync: society/society-turn.ts non-display/bounded cut.
-["society/society-turn.ts", "for (const insight of recall.insights.slice(0, 5)) {", "not-display", 1, ["BC-587"]],
-// census sync: society/society-turn.ts non-display/bounded cut.
-["society/society-turn.ts", "for (const sol of recall.verifiedSolutions.slice(0, 3)) {", "not-display", 1, ["BC-588"]],
-// census sync: society/society-turn.ts non-display/bounded cut.
-["society/society-turn.ts", "lines.push(`- forged tools available: ${recall.toolNames.slice(0, 10).join(\", \")}`);", "not-display", 1, ["BC-589"]],
-// census sync: startup-fast-path.ts non-display/bounded cut.
-["startup-fast-path.ts", "return { error: detail.slice(0, 120) };", "not-display", 3, ["BC-590"]],
-// census sync: strict-flags.ts non-display/bounded cut.
-["strict-flags.ts", "const flag = equals > 0 ? token.slice(0, equals) : token;", "not-display", 1, ["BC-591"]],
-// census sync: studio-read-remote.ts non-display/bounded cut.
-["studio-read-remote.ts", "const delimiter = args.indexOf(\"--\"), optionArgs = delimiter < 0 ? args : args.slice(0, delimiter);", "not-display", 1, ["BC-592"]],
-// census sync: studio-read-remote.ts non-display/bounded cut.
-["studio-read-remote.ts", "if (base.endsWith(\"/studio/v1\")) base = base.slice(0, -\"/studio/v1\".length);", "not-display", 1, ["BC-593"]],
-// census sync: subagent-command.ts non-display/bounded cut.
-["subagent-command.ts", "env[entry.slice(0, separator)] = entry.slice(separator + 1);", "not-display", 1, ["BC-594"]],
-// census sync: telemetry/client.ts non-display/bounded cut.
-["telemetry/client.ts", "if (term) return term.slice(0, 48);", "not-display", 1, ["BC-595"]],
-// census sync: telemetry/client.ts non-display/bounded cut.
-["telemetry/client.ts", "if (termProgram) return termProgram.slice(0, 48);", "not-display", 1, ["BC-596"]],
-// census sync: telemetry/crash-scrub.ts non-display/bounded cut.
-["telemetry/crash-scrub.ts", ".slice(0, 3)", "not-display", 1, ["BC-597"]],
-// census sync: telemetry/crash-scrub.ts non-display/bounded cut.
-["telemetry/crash-scrub.ts", ").slice(0, MAX_STACK_LINES);", "not-display", 1, ["BC-598"]],
-// census sync: telemetry/crash-scrub.ts non-display/bounded cut.
-["telemetry/crash-scrub.ts", "const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);", "not-display", 1, ["BC-599"]],
-// census sync: telemetry/crash-scrub.ts non-display/bounded cut.
-["telemetry/crash-scrub.ts", "const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join(\"|\") : errorMessage.slice(0, 80)}`;", "not-display", 1, ["BC-600"]],
-// census sync: telemetry/crash-scrub.ts non-display/bounded cut.
-["telemetry/crash-scrub.ts", "const prefix = full.slice(0, full.length - absPath.length);", "not-display", 1, ["BC-601"]],
-// census sync: telemetry/crash-scrub.ts non-display/bounded cut.
-["telemetry/crash-scrub.ts", "const stackTrace = scrubbedLines.join(\"\\n\").slice(0, MAX_STACK_CHARS);", "not-display", 1, ["BC-602"]],
-// census sync: telemetry/schema.ts non-display/bounded cut.
-["telemetry/schema.ts", "return trimmed.slice(0, key === \"stack_trace\" ? MAX_STACK_LEN : 320);", "not-display", 1, ["BC-603"]],
-// census sync: telemetry/schema.ts non-display/bounded cut.
-["telemetry/schema.ts", "return trimmed.slice(0, MAX_STRING_LEN);", "not-display", 1, ["BC-604"]],
-// census sync: threads-command.ts non-display/bounded cut.
-["threads-command.ts", "const delimiter = args.indexOf(\"--\"), optionArgs = delimiter < 0 ? args : args.slice(0, delimiter);", "not-display", 1, ["BC-605"]],
-// census sync: trace-command.ts non-display/bounded cut.
-["trace-command.ts", "const shown = events.slice(0, 500);", "not-display", 1, ["BC-606"]],
-// census sync: trace-remote.ts non-display/bounded cut.
-["trace-remote.ts", "const ids = rows.slice(0, 5).map((row) => field(row, \"id\") as string);", "not-display", 1, ["BC-607"]],
-// census sync: unrecognised-option.ts non-display/bounded cut.
-["unrecognised-option.ts", "const name = token.startsWith(\"--\") && equals > 2 ? token.slice(0, equals) : undefined;", "not-display", 1, ["BC-608"]],
-// census sync: update/checkout-in-the-way.ts non-display/bounded cut.
-["update/checkout-in-the-way.ts", "const parent = slash === -1 ? \"\" : relative.slice(0, slash);", "not-display", 1, ["BC-609"]],
-// census sync: update/checkout-in-the-way.ts non-display/bounded cut.
-["update/checkout-in-the-way.ts", "const relative = parts.slice(0, depth).join(\"/\");", "not-display", 1, ["BC-610"]],
-// census sync: update/checkout-rollback.ts non-display/bounded cut.
-["update/checkout-rollback.ts", "const shown = outcome.paths.slice(0, MAX_PATHS_SHOWN).map((entry) => (ignored.has(entry) ? `${entry} (ignored by git)` : entry));", "not-display", 1, ["BC-611"]],
-// census sync: update/package-manager-update.ts non-display/bounded cut.
-["update/package-manager-update.ts", "const cellar = parts.slice(0, i + 1).join(\"/\");", "not-display", 1, ["BC-612"]],
-// census sync: web-command.ts non-display/bounded cut.
-["web-command.ts", ".slice(0, 20);", "not-display", 1, ["BC-613"]],
-// census sync: web-command.ts non-display/bounded cut.
-["web-command.ts", "const cases = ta.value.split(\"\\\\n\").map(function(line){ const i = line.indexOf(\"::\"); return i < 0 ? { input: line.trim(), expectContains: \"\" } : { input: line.slice(0, i).trim(), expectContains: line.slice(i + 2).trim() }; }).filter(function(c){ return c.input.length; });", "not-display", 1, ["BC-614"]],
-// census sync: web-command.ts non-display/bounded cut.
-["web-command.ts", "const frame = buf.slice(0, nl); buf = buf.slice(nl + 2);", "not-display", 1, ["BC-615"]],
-// census sync: web-command.ts non-display/bounded cut.
-["web-command.ts", "if (at > 0 && part.slice(0, at).trim() === cookieName) return part.slice(at + 1).trim();", "not-display", 1, ["BC-616"]]
+// agent-mailbox-command.ts:593: splits --peer-edge sender->recipient to read the sender id; the id is validated, never printed cut.
+["agent-mailbox-command.ts", "const fromId = value.slice(0, separator).trim();", "not-display", 1, ["BC-353"]],
+// auth-command.ts:592: the project backend name is masked whole (maskEchoedSpan) before the 64-character cut.
+["auth-command.ts", "const safeBackend = maskEchoedSpan(projectBackend.replace(/[\\p{Cc}\\p{Cf}]/gu, \"\")).slice(0, 64);", "masked-before-cut", 1, ["BC-354"]],
+// chat-command.ts:2923: caps a failed turn's message as a stored trajectory lesson (model-facing record), not printed here.
+["chat-command.ts", "lessons: [message.slice(0, 200)],", "not-display", 1, ["BC-355"]],
+// chat-command.ts:3071: keeps the first three verify findings for the trajectory lessons; slices an array to whole items; no text is cut.
+["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)", "not-display", 1, ["BC-356"]],
+// chat-command.ts:3089: keeps the first two verify findings for the trajectory lessons; slices an array to whole items; no text is cut.
+["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)", "not-display", 1, ["BC-357"]],
+// cli-main.ts:1892: reads the vendor prefix of a spec model id to pick its key variables; never printed.
+["cli-main.ts", "const vendor = model.slice(0, model.indexOf(\":\")).trim().toLowerCase();", "not-display", 1, ["BC-358"]],
+// connect/model-registry-import.ts:170: samples the first 50 top-level values of a catalog body to detect its format; slices an array to whole items; no text is cut.
+["connect/model-registry-import.ts", ".slice(0, 50)", "not-display", 1, ["BC-359"]],
+// connect/model-registry-import.ts:294: names the first six provider ids of the catalog in the refusal; slices an array to whole items; no text is cut.
+["connect/model-registry-import.ts", "? `models.dev lists ${ids.length} providers; pick one with --source-provider <id> (for example ${ids.slice(0, 6).join(\", \")})`", "not-display", 1, ["BC-360"]],
+// connect/model-registry-import.ts:378: names the first six LiteLLM provider ids in the refusal; slices an array to whole items; no text is cut.
+["connect/model-registry-import.ts", "error: `LiteLLM lists ${providers.length} providers; pick one with --source-provider <litellm_provider> (for example ${providers.slice(0, 6).join(\", \")})`,", "not-display", 1, ["BC-361"]],
+// connect/model-registry-overlay.ts:1165: compares a model reference's provider prefix with the wanted provider; never printed.
+["connect/model-registry-overlay.ts", "if (at > 0 && text.slice(0, at).toLowerCase() === wanted.toLowerCase()) {", "not-display", 1, ["BC-362"]],
+// connect/model-registry-overlay.ts:1173: checks a model reference's provider prefix against the provider id shape; never printed.
+["connect/model-registry-overlay.ts", "if (colon > 0 && regExpTest(PROVIDER_ID_SHAPE, text.slice(0, colon))) {", "not-display", 1, ["BC-363"]],
+// connect/model-registry-overlay.ts:1174: splits a provider:model reference for lookup; never printed.
+["connect/model-registry-overlay.ts", "const prefixed = byVendor(text.slice(0, colon), text.slice(colon + 1));", "not-display", 1, ["BC-364"]],
+// connect/model-registry-overlay.ts:1179: splits a provider/model reference for lookup; never printed.
+["connect/model-registry-overlay.ts", "const qualified = byVendor(text.slice(0, slash), text.slice(slash + 1));", "not-display", 1, ["BC-365"]],
+// connect/oauth-flow.ts:316: parses the pasted code#state callback into its code; never printed.
+["connect/oauth-flow.ts", "const code = trimmed.slice(0, hashIdx).trim();", "not-display", 1, ["BC-366"]],
+// deploy-command.ts:2622: the short sha256 of the bundle this CLI built and hashed (deployed.bundle.sha256), hex only, never free text.
+["deploy-command.ts", "`  Bundle          ${deployed.bundle.files} files, sha256 ${deployed.bundle.sha256.slice(0, 12)}`,", "internal-ncr", 1, ["BC-367"]],
+// docs-urls.ts:13: splits a docs path from its #anchor to build a docs URL; never cut for display.
+["docs-urls.ts", "const rawPath = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;", "not-display", 1, ["BC-368"]],
+// doctor/doctor-command.ts:504: the sandbox probe's error is masked whole (maskEchoedSpan) before the 120-character cut.
+["doctor/doctor-command.ts", "measured: `could not be checked: ${maskEchoedSpan(error instanceof Error ? error.message : String(error)).slice(0, 120)}`,", "masked-before-cut", 1, ["BC-369"]],
+// features/feature-slash.ts:213: splits a typed argument at its separator to read a flag, key or name; the part is matched or validated, never printed cut.
+["features/feature-slash.ts", "rawKey = arg1.slice(0, eq);", "not-display", 1, ["BC-370"]],
+// features/feature-slash.ts:221: splits a typed argument at its separator to read a flag, key or name; the part is matched or validated, never printed cut.
+["features/feature-slash.ts", "rawKey = parsed.positional[0]!.slice(0, eq);", "not-display", 1, ["BC-371"]],
+// framework-command.ts:66: drops the .omega/framework tail of a manifest path's parts; slices an array to whole items; no text is cut.
+["framework-command.ts", "return parts.slice(0, omegaIdx).join(path.sep) || path.sep;", "not-display", 1, ["BC-372"]],
+// hub/hub-command.ts:177: keeps the arguments before --; slices an array to whole items; no text is cut.
+["hub/hub-command.ts", "const own = rest.includes(\"--\") ? rest.slice(0, rest.indexOf(\"--\")) : rest;", "not-display", 1, ["BC-373"]],
+// memory-command.ts:692: applies --limit to the recalled rows; slices an array to whole items; no text is cut.
+["memory-command.ts", "const results = asOfMs !== undefined && limit !== undefined ? filteredResults.slice(0, limit) : filteredResults;", "not-display", 1, ["BC-374"]],
+// memory-command.ts:3964: names up to three whole block ids that match an ambiguous prefix; slices an array to whole items; no text is cut.
+["memory-command.ts", "const shown = matches.slice(0, 3).map((block) => block.id).join(\", \");", "not-display", 1, ["BC-375"]],
+// models-registry-command.ts:341: checks a provider/model id's provider prefix against the known providers; never printed.
+["models-registry-command.ts", "if (slash > 0 && knownProviderIds(registry, env).has(id.slice(0, slash).toLowerCase())) {", "not-display", 1, ["BC-376"]],
+// models-registry-command.ts:342: splits a provider/model id into provider and model; never cut for display.
+["models-registry-command.ts", "return { provider: id.slice(0, slash).toLowerCase(), id: id.slice(slash + 1) };", "not-display", 1, ["BC-377"]],
+// models-registry-command.ts:360: checks a provider:model or provider/model id's prefix against the known providers; never printed.
+["models-registry-command.ts", "if (at > 0 && at < id.length - 1 && known.has(id.slice(0, at).toLowerCase()))", "not-display", 1, ["BC-378"]],
+// models-registry-command.ts:361: splits a provider-qualified model id into provider and model; never cut for display.
+["models-registry-command.ts", "return { provider: id.slice(0, at).toLowerCase(), id: id.slice(at + 1) };", "not-display", 1, ["BC-379"]],
+// models-registry-command.ts:377: reads a model id's provider prefix to test it against the known providers; never printed.
+["models-registry-command.ts", "const prefix = id.slice(0, at).toLowerCase();", "not-display", 1, ["BC-380"]],
+// models-registry-command.ts:852: prints the first five skipped entries whole, then a count of the rest; slices an array to whole items; no text is cut.
+["models-registry-command.ts", "for (const skip of mapped.skipped.slice(0, 5)) out.line(`  skipped ${skip.id}: ${skip.reason}`);", "not-display", 1, ["BC-381"]],
+// models-registry-command.ts:1031: drops the top-level domain label of a base URL host; slices an array to whole items; no text is cut.
+["models-registry-command.ts", "const core = labels.length > 1 ? labels.slice(0, -1) : labels;", "not-display", 1, ["BC-382"]],
+// models-registry-command.ts:1037: caps a provider id slug made of [a-z0-9._-] from the base URL host at 48 characters; an identifier, not a cut of shown text.
+["models-registry-command.ts", ".slice(0, 48) || \"custom\";", "not-display", 1, ["BC-383"]],
+// models-registry-command.ts:1086: splits a --header Name=Value at = to read the header name; never printed cut.
+["models-registry-command.ts", "const name = value.slice(0, eq).trim();", "not-display", 1, ["BC-384"]],
+// project-archive.ts:248: caps the archived sessions at MAX_SESSIONS; slices an array to whole items; no text is cut.
+["project-archive.ts", ".slice(0, MAX_SESSIONS)", "not-display", 1, ["BC-385"]],
+// run-mcp.ts:392: rewrites a <server>__<tool> name to <server>_<tool> to look it up; no text is dropped.
+["run-mcp.ts", "const candidate = `${name.slice(0, separator)}_${name.slice(separator + 2)}`;", "not-display", 1, ["BC-386"]],
+// runs-command.ts:518: names up to three whole run ids that match an ambiguous prefix; slices an array to whole items; no text is cut.
+["runs-command.ts", "const shown = matches.slice(0, 3).map((run) => run.id).join(\", \");", "not-display", 1, ["BC-387"]],
+// sandbox-command.ts:648: keeps the arguments before --; slices an array to whole items; no text is cut.
+["sandbox-command.ts", "const head = stopAt === -1 ? args : args.slice(0, stopAt);", "not-display", 1, ["BC-388"]],
+// sandbox-command.ts:674: keeps the arguments before -- to look for --help; slices an array to whole items; no text is cut.
+["sandbox-command.ts", "const headForHelp = sep === -1 ? args : args.slice(0, sep);", "not-display", 1, ["BC-389"]],
+// telemetry/client.ts:97: caps TERM_PROGRAM as a telemetry terminal-kind property; never printed.
+["telemetry/client.ts", "if (termProgram) return termProgram.slice(0, 48);", "not-display", 1, ["BC-390"]],
+// telemetry/client.ts:99: caps TERM as a telemetry terminal-kind property; never printed.
+["telemetry/client.ts", "if (term) return term.slice(0, 48);", "not-display", 1, ["BC-391"]],
+// telemetry/crash-scrub.ts:121: keeps the text before an absolute path the scrubber replaces; never printed.
+["telemetry/crash-scrub.ts", "const prefix = full.slice(0, full.length - absPath.length);", "not-display", 1, ["BC-392"]],
+// telemetry/crash-scrub.ts:165: bounds a crash message before the crash scrubber reads it (scrubCrashText on the next line); telemetry only, never printed.
+["telemetry/crash-scrub.ts", ").slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-393"]],
+// telemetry/crash-scrub.ts:166: caps the scrubbed crash message for the telemetry event; never printed.
+["telemetry/crash-scrub.ts", "const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);", "not-display", 1, ["BC-394"]],
+// telemetry/crash-scrub.ts:168: bounds a crash stack before the crash scrubber reads it (scrubCrashText at the next statement); telemetry only, never printed.
+["telemetry/crash-scrub.ts", "const rawStack = (errObj?.stack ?? `${errorName}: ${rawMessage}`).slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-395"]],
+// telemetry/crash-scrub.ts:172: keeps the first scrubbed stack lines; slices an array to whole items; no text is cut.
+["telemetry/crash-scrub.ts", ").slice(0, MAX_STACK_LINES);", "not-display", 1, ["BC-396"]],
+// telemetry/crash-scrub.ts:173: caps the scrubbed stack for the telemetry event; never printed.
+["telemetry/crash-scrub.ts", "const stackTrace = scrubbedLines.join(\"\\n\").slice(0, MAX_STACK_CHARS);", "not-display", 1, ["BC-397"]],
+// telemetry/crash-scrub.ts:177: keeps the top three scrubbed stack frames for the crash fingerprint; slices an array to whole items; no text is cut.
+["telemetry/crash-scrub.ts", ".slice(0, 3)", "not-display", 1, ["BC-398"]],
+// telemetry/crash-scrub.ts:179: hashes the start of the scrubbed message into the crash fingerprint; never printed.
+["telemetry/crash-scrub.ts", "const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join(\"|\") : errorMessage.slice(0, 80)}`;", "not-display", 1, ["BC-399"]],
+// telemetry/schema.ts:482: caps a telemetry stack_trace or error_message property; never printed.
+["telemetry/schema.ts", "return trimmed.slice(0, key === \"stack_trace\" ? MAX_STACK_LEN : 320);", "not-display", 1, ["BC-400"]],
+// telemetry/schema.ts:492: caps a telemetry string property after its URL, path and secret-shape checks; never printed.
+["telemetry/schema.ts", "return trimmed.slice(0, MAX_STRING_LEN);", "not-display", 1, ["BC-401"]],
+// update/package-manager-update.ts:104: rebuilds a Homebrew Cellar path from its parts; slices an array to whole items; no text is cut.
+["update/package-manager-update.ts", "const cellar = parts.slice(0, i + 1).join(\"/\");", "not-display", 1, ["BC-402"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 4,

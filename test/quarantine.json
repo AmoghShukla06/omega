@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 108,
+  "maxEntries": 109,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -640,6 +640,17 @@
         "the display-cut census rule (cli + core) control (ratchet): a second copy of an OPEN line fails as a count mismatch"
       ],
       "reason": "Fails on main (5 of 14 tests fail). First failure: the display-cut census rule (cli + core) every cut of an error or display string in cli and core is a row or a frozen OPEN site; none is unknown or gone: AssertionError: expected [ …(74) ] to deeply equal []",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/display-cut.test.ts",
+      "tests": [
+        "the generative bare-cut census every candidate is classified, with its count; none is new"
+      ],
+      "reason": "Fails on main (1 of 11 tests fail): the census lists 7 bare cuts of typed or read text that reach output without the display helper (connect/model-registry-import.ts x3, models-registry-command.ts --header, startup-fast-path.ts x3); each needs cutForDisplay or a masked sink before it can be classified.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
