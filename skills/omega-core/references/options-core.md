@@ -3920,7 +3920,7 @@ Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `McpStdioClient(options)`.
 
-Fields: `command`, `args`, `cwd`, `env`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
+Fields: `command`, `args`, `cwd`, `env`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`, `beforeStart`.
 
 ## McpStdioServeOptions
 
