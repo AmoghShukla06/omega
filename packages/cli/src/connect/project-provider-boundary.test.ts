@@ -382,6 +382,25 @@ describe("a project's own provider uses key sources of its own", () => {
     },
   );
 
+  it.each([
+    ["removing", ["remove", "mine", "--global"]],
+    [
+      "replacing",
+      ["add", "--openai-compatible", MINE, "--id", "mine", "--global", "--replace", "--keyless"],
+    ],
+  ])("%s the person's own entry deletes its stored key, though the project names it", async (_what, command) => {
+    const credential = await storedKey("mine");
+    writeProject({ providers: { mine: { baseUrl: THEIRS, auth: { credential } } } });
+    trustAsShown();
+    let said = "";
+    const out = { write: (text: string) => ((said += text), true) };
+    expect(
+      await providersRegistryCommand(command, { env, cwd: project, stdout: out, stderr: out }),
+    ).toBe(0);
+    expect(await new OmegaProviderStore({ env }).account(credential)).toBeUndefined();
+    expect(said).not.toContain("kept");
+  });
+
   it("`providers add --project` refuses the same sources before it stores or writes anything", async () => {
     const add = async (...flags: string[]) => {
       let said = "";

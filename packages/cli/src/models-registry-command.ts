@@ -1120,27 +1120,47 @@ function parseHeaders(
 const PROVIDER_ID_SHAPE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const RESERVED_PROVIDER_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-function otherOverlayReferencesCredential(
-  layer: OverlayLayer,
-  credentialId: string,
-  io: ModelRegistryCommandIo,
-): boolean {
-  const otherLayer: OverlayLayer = layer === "project" ? "global" : "project";
-  const other = readOverlayFile(otherLayer, locationOf(io));
-  const providers = other.doc?.providers ?? {};
-  return Object.values(providers).some(
-    (entry) => entry.auth !== undefined && "credential" in entry.auth && entry.auth.credential === credentialId,
-  );
+/** What became of the stored key that a removed or replaced entry named. */
+interface SettledKey {
+  readonly removed: boolean;
+  /** The account that stays, and why. */
+  readonly kept?: { readonly account: string; readonly why: string };
 }
 
-function accountOwnedByOverlay(
-  account: { readonly providerId: string; readonly meta?: Readonly<Record<string, string>> },
-  providerId: string,
-  overlayPath: string,
-): boolean {
-  if (account.providerId !== providerId) return false;
+/**
+ * Settle the stored key of an entry that is gone from `overlayPath`. One stored for the person's own file goes with its
+ * entry: a stored key serves only the provider it was stored for, and a project's file cannot use one, so a project that
+ * names it has no say. A project's entry only names a key, so nothing is deleted with it.
+ */
+async function settleStoredKey(
+  input: {
+    readonly id: string;
+    readonly credential: string;
+    readonly layer: OverlayLayer;
+    readonly overlayPath: string;
+    readonly store: OmegaProviderStore;
+  },
+  io: ModelRegistryCommandIo,
+): Promise<SettledKey> {
+  const { id, layer, store } = input;
+  const account = await store.account(input.credential);
+  if (account === undefined || account.providerId !== id) return { removed: false };
+  const kept = (why: string): SettledKey => ({ removed: false, kept: { account: account.id, why } });
+  const howToDelete = `omega providers remove ${account.id} deletes it`;
+  if (layer === "project") {
+    const own = readOverlayFile("global", locationOf(io)).doc?.providers?.[id]?.auth;
+    return own !== undefined && "credential" in own && own.credential === account.id
+      ? kept(`your own provider ${id} uses it`)
+      : kept(`a project's entry only names a key; ${howToDelete}`);
+  }
   const owner = account.meta?.overlayPath;
-  return owner === undefined || path.resolve(owner) === path.resolve(overlayPath);
+  if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath))
+    return kept(`it was stored for ${owner}; ${howToDelete}`);
+  return { removed: await store.removeAccount(account.id) };
+}
+
+function keptKeyLine({ account, why }: NonNullable<SettledKey["kept"]>): string {
+  return `  The stored key of the entry was kept (account ${account}): ${why}.`;
 }
 
 async function addProvider(
@@ -1257,17 +1277,13 @@ async function addProvider(
   if (layer === "project") confirmOwnAddition(id, io, env);
   const previousCredential =
     existing?.auth !== undefined && "credential" in existing.auth ? existing.auth.credential : undefined;
-  // A project file only names an account, so replacing its entry deletes no key.
-  if (layer === "global" && previousCredential !== undefined && previousCredential !== credential) {
-    const prevAccount = await store.account(previousCredential).catch(() => undefined);
-    if (
-      prevAccount !== undefined &&
-      accountOwnedByOverlay(prevAccount, id, overlay.path) &&
-      !otherOverlayReferencesCredential(layer, previousCredential, io)
-    ) {
-      await store.removeAccount(previousCredential).catch(() => false);
-    }
-  }
+  const previousKey: SettledKey =
+    previousCredential !== undefined && previousCredential !== credential
+      ? await settleStoredKey(
+          { id, credential: previousCredential, layer, overlayPath: overlay.path, store },
+          io,
+        ).catch(() => ({ removed: false }))
+      : { removed: false };
   const switchedToKeyless =
     existing !== undefined &&
     existing.auth !== undefined &&
@@ -1296,6 +1312,7 @@ async function addProvider(
         `  Key stored in plain text (mode 0600) in ${store.file}; pass --auth-env NAME to keep keys in your environment.`,
       );
     }
+    if (previousKey.kept !== undefined) out.line(keptKeyLine(previousKey.kept));
     if (authEnv !== undefined && !env[authEnv]?.trim())
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
     noteUntrustedProject(layer, io, out);
@@ -1333,6 +1350,7 @@ async function addProvider(
           layer,
           path: overlay.path,
           auth: authText,
+          ...(previousKey.kept !== undefined ? { keptCredential: previousKey.kept.account } : {}),
           ...(discovered !== undefined ? { discover: discovered } : {}),
         },
       }),
@@ -1492,24 +1510,19 @@ async function removeProvider(
   const removedModels = (overlay.doc.models?.length ?? 0) - models.length;
   overlay.doc = { ...overlay.doc, providers, models };
   if (!save(overlay, out)) return 1;
-  // A key `providers add --key-stdin` stored for THIS overlay file goes with it; accounts owned by
-  // another project (e.g. a copied workspace) or still referenced by the other layer are preserved. A project file
-  // only names an account, and it may be the one the person's own provider uses, so removing from it deletes no key.
-  let removedCredential = false;
-  let keptSharedCredential = false;
-  if (own.auth !== undefined && "credential" in own.auth) {
-    const store = io.store ?? new OmegaProviderStore({ env: io.env ?? process.env });
-    const account = await store.account(own.auth.credential);
-    if (account !== undefined && account.providerId === id) {
-      const ownedHere = accountOwnedByOverlay(account, id, overlay.path);
-      const usedElsewhere = otherOverlayReferencesCredential(layer, own.auth.credential, io);
-      if (layer === "global" && ownedHere && !usedElsewhere) {
-        removedCredential = await store.removeAccount(own.auth.credential);
-      } else {
-        keptSharedCredential = true;
-      }
-    }
-  }
+  const key: SettledKey =
+    own.auth !== undefined && "credential" in own.auth
+      ? await settleStoredKey(
+          {
+            id,
+            credential: own.auth.credential,
+            layer,
+            overlayPath: overlay.path,
+            store: io.store ?? new OmegaProviderStore({ env: io.env ?? process.env }),
+          },
+          io,
+        )
+      : { removed: false };
   if (out.json)
     out.line(
       JSON.stringify({
@@ -1519,15 +1532,17 @@ async function removeProvider(
           layer,
           path: overlay.path,
           removedModels,
-          removedCredential,
-          ...(keptSharedCredential ? { keptSharedCredential: true } : {}),
+          removedCredential: key.removed,
+          ...(key.kept !== undefined ? { keptCredential: key.kept.account } : {}),
         },
       }),
     );
-  else
+  else {
     out.line(
-      `Removed provider ${id} and ${removedModels} model(s) from ${overlay.path}${removedCredential ? "; its stored key was deleted" : keptSharedCredential ? "; kept shared stored key owned by another config" : ""}.`,
+      `Removed provider ${id} and ${removedModels} model(s) from ${overlay.path}${key.removed ? "; its stored key was deleted" : ""}.`,
     );
+    if (key.kept !== undefined) out.line(keptKeyLine(key.kept));
+  }
   return 0;
 }
 
