@@ -75,7 +75,7 @@
       "packages/memory/src/stores/memory.ts:4849-4875": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "83707fe0397f" }],
       "packages/memory/src/stores/memory.ts:4939-4974": [{ "text": "...(ownField(options, \"metadata\") !== undefined ? { metadata: ownField(options, \"metadata\")! } : {})", "sha": "3329f9779216" }],
       "packages/memory/src/stores/memory.ts:4968-5003": [{ "text": "/**", "sha": "9a677d29d323" }],
-      "packages/memory/src/stores/memory.ts:5021-5074": [{ "text": "* out or was aborted (`options.signal`), which leaves nothing behind. A failed write is not retried by the", "sha": "66dc12e44433" }],
+      "packages/memory/src/stores/memory.ts:5021-5074": [{ "text": "* out or was aborted (`options.signal`), which leaves nothing behind. A failed write is not retried by the", "sha": "b42ca2334dfd" }],
       "packages/memory/src/stores/memory.ts:5077-5079": [{ "text": "const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));", "sha": "316992019fcf" }],
       "packages/memory/src/stores/memory.ts:5078-5090": [{ "text": "const document = {", "sha": "35e5cabf38ad" }],
       "packages/memory/src/stores/memory.ts:5125-5151": [{ "text": "this.operationsInMutationOrder = state.operationsInMutationOrder; this.tombstoneAuditIds = state.tombstoneAuditIds;", "sha": "5c091487fd28" }],

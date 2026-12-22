@@ -8,6 +8,7 @@
  *
  * Only a record that still looks exactly as the chat wrote it is ever removed (see {@link isAutomaticMemoryRecord}).
  */
+import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_DREAM_LOCK_TTL_MS } from "../dreaming/types.js";
@@ -20,11 +21,11 @@ import type { MemoryLink, MemoryOperation } from "./memory.js";
 export interface MemoryAutomaticRecordOptions {
   /**
    * The most automatic records kept for one owner, workspace and organization: the turns the runtime writes after a run and
-   * the task episodes a chat writes, as long as nothing changed, linked, pinned or reviewed them; a dream that only weighs
-   * them again does not count. A new one removes the
-   * oldest past this number, or past 1,000 characters of text per allowed record in total, with their log entries. A record
-   * anyone asked to keep (`remember`, `omega memory put`, a standing directive) is never removed. The log entry of an
-   * automatic record names it without repeating its text.
+   * the task episodes a chat writes, as long as nothing changed, linked, pinned or reviewed them (a dream that only weighs
+   * them again does not count). A new one removes the oldest past this number, or past 1,000 characters of text per allowed
+   * record in total, with their log entries and what dreams saved of them. A record anyone asked to keep (`remember`,
+   * `omega memory put`, a standing directive) is never removed. The log entry of an automatic record names it without
+   * repeating its text.
    *
    * @default no limit
    */
@@ -159,6 +160,38 @@ export function surplusAutomaticRecords(
     } else surplus.add(record.id);
   }
   return surplus;
+}
+
+/**
+ * The operation log without the records in `removed`: their own entries go, and the entry of a snapshot no longer names them.
+ * That entry also loses its fingerprint, and the id made from it: it is a hash over all the records it held, so it would
+ * still confirm a guess of what a removed one said.
+ */
+export function logWithoutRecords(
+  operations: readonly MemoryOperation[],
+  removed: ReadonlySet<string>,
+): MemoryOperation[] {
+  const withoutThem = (snapshot: JsonObject | undefined): JsonObject | undefined => {
+    const held = snapshot === undefined ? undefined : ownField(snapshot, "records");
+    if (snapshot === undefined || !Array.isArray(held)) return snapshot;
+    const left = held.filter((entry) => !removed.has((entry as { id?: string } | null)?.id ?? ""));
+    if (left.length === held.length) return snapshot;
+    const { fingerprint, ...rest } = snapshot;
+    return {
+      ...rest,
+      ...(fingerprint === undefined ? {} : { id: `memv_${randomUUID().slice(0, 8)}` }),
+      records: left,
+    };
+  };
+  return operations
+    .filter((operation) => operation.memoryId === undefined || !removed.has(operation.memoryId))
+    .map((operation) => {
+      if (!operation.kind.startsWith("snapshot.")) return operation;
+      const before = withoutThem(operation.before),
+        after = withoutThem(operation.after);
+      if (before === operation.before && after === operation.after) return operation;
+      return { ...operation, ...(before && { before }), ...(after && { after }) };
+    });
 }
 
 /**

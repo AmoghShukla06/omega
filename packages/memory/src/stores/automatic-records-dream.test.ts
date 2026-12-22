@@ -115,6 +115,7 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
       // Without the episodes' own text in a lesson the dream writes: that is a record of its own, which stays.
       const dream = await new DreamingEngine({ store }).runDreamCycle({ minClusterSize: 99 });
       expect(dream.reversible).toBe(true);
+      const dreamt = (await store.list()).map((record) => record.id);
       expect(mentions(await allText(path.dirname(undo(dream.dreamId)), file))).toHaveLength(8);
       for (let n = 1; n <= 5; n += 1) await store.put(question(n));
       const left = (await store.list()).filter((record) => record.content.includes("quartzmodule"));
@@ -122,6 +123,11 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
       expect(mentions(await allText(dir, file))).toEqual(
         left.map((record) => record.content.match(/quartzmodule part \d/)![0]).sort(),
       );
+      // The log entry of the snapshot the dream took named every record, each with a hash of it.
+      const held = new Set((await store.list()).map((record) => record.id));
+      const log = JSON.stringify(await store.listOperations());
+      expect(dreamt.filter((id) => log.includes(id))).toEqual(dreamt.filter((id) => held.has(id)));
+      expect(log).toContain('"kind":"snapshot.create"');
       for (const record of await store.list())
         expect(await verifiablyDeleteMemory(store, record.id)).toMatchObject({ verified: true });
       expect(await allText(dir, file)).not.toContain("quartzmodule");

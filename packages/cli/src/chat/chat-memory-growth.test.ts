@@ -146,8 +146,8 @@ describe("chat memory growth", { timeout: 60_000 }, () => {
     const saved = async () =>
       JSON.stringify(await new DreamingEngine({ store: memory }).history({ includeUndo: true }));
     expect(await saved()).toContain("Refactor parser module number 1");
-    await writers["a turn the TUI accepted"]!(memory, TURNS);
-    expect((await memory.list()).some((record) => record.tags.includes("episode"))).toBe(false);
+    await writers["the runtime after a run"]!(memory, TURNS);
+    expect((await memory.list()).some((r) => r.metadata?.via === "living-memory")).toBe(false);
     expect(await saved()).not.toContain("Refactor parser module");
   });
 

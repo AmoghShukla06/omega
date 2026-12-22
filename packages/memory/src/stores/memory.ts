@@ -5061,7 +5061,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       if (replaceDocument !== true || readFirst === true) {
         await this.mergeExternalWrites({ authoritative: true });
       }
-      // From here to the end of `build` nothing awaits: the drafts exist only inside this synchronous span,
+      // From here until `published` is back in place nothing awaits: the drafts are in place only inside this synchronous span,
       // so no read on this instance can observe them. A change that must be checked against the merged
       // document (a portable import refusing an id already on disk) throws here, and nothing is published.
       const published = this.fileState();
@@ -5072,7 +5072,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       } finally {
         this.automaticWrite = undefined; this.swapFileState(published);
       }
-      if (automatic) staged = await this.withoutSurplusAutomaticRecords(staged, automatic); // A restore replaces the document, unreadable entries included; every other write keeps them.
+      if (automatic) staged = await this.withoutSurplusAutomaticRecords(staged, automatic); /* Then: a restore replaces the document, unreadable entries included; every other write keeps them. */
       const preserved = replaceDocument === true ? EMPTY_PRESERVED_ENTRIES : this.preservedEntries;
       const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const document = {
@@ -5195,7 +5195,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       return undefined;
     }
   }
-  /** S4c round 2: see {@link InMemoryMemoryStore.rewriteHeldTenantIds}; checked before the file is read, rewritten inside the write lock. */ async rewriteHeldTenantIds(id: string, targets: MemoryHeldTenantIdTargets, options: MemoryHeldTenantIdRewriteOptions & FileMemoryStoreWriteOptions): Promise<MemoryRecord> { checkMemoryHeldTenantIdRewrite(id, targets, options); await this.load(); let written: MemoryRecord | undefined; await this.flush(() => { const { record, entry } = memoryHeldTenantIdRewrite(this.records, id, targets, options, memoryRecordToJson); this.records.set(record.id, record); this.recordOperation("record.put", entry); written = record; }, options); return written!; } /* Before a write is published: its draft without the oldest automatic records past the limit and their log entries (automatic-records.ts). Their copies outside the document go first, because no later erase can name a record that is gone; if one cannot be cleaned, the records stay until a later write can. */ private async withoutSurplusAutomaticRecords(draft: FileMemoryState, saved: MemoryRecord): Promise<FileMemoryState> { const surplus = surplusAutomaticRecords(saved, this.automaticRecordLimit!, { records: draft.records.values(), links: draft.links.values(), operations: draft.operations }); if (surplus.size === 0 || !(await forgetSurplusCopies(this, this.filePath, surplus, this.readLog))) return draft; for (const id of surplus) { draft.records.delete(id); this.recallPool.remove(id); forgetMemorySelections(this.selectionCacheHandle, id); } return { ...draft, operations: draft.operations.filter((operation) => operation.memoryId === undefined || !surplus.has(operation.memoryId)) }; }
+  /** S4c round 2: see {@link InMemoryMemoryStore.rewriteHeldTenantIds}; checked before the file is read, rewritten inside the write lock. */ async rewriteHeldTenantIds(id: string, targets: MemoryHeldTenantIdTargets, options: MemoryHeldTenantIdRewriteOptions & FileMemoryStoreWriteOptions): Promise<MemoryRecord> { checkMemoryHeldTenantIdRewrite(id, targets, options); await this.load(); let written: MemoryRecord | undefined; await this.flush(() => { const { record, entry } = memoryHeldTenantIdRewrite(this.records, id, targets, options, memoryRecordToJson); this.records.set(record.id, record); this.recordOperation("record.put", entry); written = record; }, options); return written!; } /* Before a write is published: its draft without the oldest automatic records past the limit and their log entries (automatic-records.ts). Their copies outside the document go first, because no later erase can name a record that is gone; if one cannot be cleaned, the records stay until a later write can. */ private async withoutSurplusAutomaticRecords(draft: FileMemoryState, saved: MemoryRecord): Promise<FileMemoryState> { const surplus = surplusAutomaticRecords(saved, this.automaticRecordLimit!, { records: draft.records.values(), links: draft.links.values(), operations: draft.operations }); if (surplus.size === 0 || !(await forgetSurplusCopies(this, this.filePath, surplus, this.readLog))) return draft; for (const id of surplus) { draft.records.delete(id); this.recallPool.remove(id); forgetMemorySelections(this.selectionCacheHandle, id); } return { ...draft, operations: logWithoutRecords(draft.operations, surplus) }; }
   private recordOperation(
     kind: MemoryOperationKind,
     input: {
@@ -16925,7 +16925,7 @@ const NO_WRITE_GATE = Object.freeze({ writeGate: false as const });
 
 // Encryption at rest (known issue "The file store keeps clear text"); at the end so no line above moves.
 import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
-import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, resolveAutomaticRecordLimit, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
+import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, logWithoutRecords, resolveAutomaticRecordLimit, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
 
 /** Options for {@link FileMemoryStore}: the shared store options plus how the file is protected at rest. */
 export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
