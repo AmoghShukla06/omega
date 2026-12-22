@@ -17,7 +17,6 @@ export interface RegistryListFilters {
 }
 
 const MAX_PAGES = 20;
-const pad = (text: string, width: number) => (text.length >= width ? `${text.slice(0, width - 1)}…` : text.padEnd(width));
 const count = (value: number | undefined) => (value ? String(value) : "-");
 
 /** Every card matching the filters, following `next` up to 20 pages of 60. */
@@ -107,4 +106,4 @@ export async function registryShow(client: RegistryClient, ref: HubRef, json: bo
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE, HEX_SHAPE, DIGEST_SHAPE } from "../../display-cut.js";
-import { outsideLines, terminalColumns, wrapOutside } from "../../consent-text.js";
+import { outsideLines, tableCell as pad, terminalColumns, wrapOutside } from "../../consent-text.js";

@@ -148,4 +148,4 @@ export async function addCommand(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { printableName } from "../chat/terminal-text-sanitizer.js";
+import { printableName } from "../consent-text.js";

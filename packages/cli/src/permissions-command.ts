@@ -618,5 +618,5 @@ function storedTextLine(value: string): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { CONSENT_NAME_MAX, consentText, outsideLines, terminalColumns, wrapOutside } from "./consent-text.js";
-import { printableName, replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
+import { CONSENT_NAME_MAX, consentText, outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
+import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";

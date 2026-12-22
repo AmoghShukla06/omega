@@ -93,7 +93,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const env = input.env ?? input.io.env ?? process.env;
   const current = path.resolve(input.workspaceRoot);
   const say = (receipt: Record<string, unknown>, human: string): void => {
-    writeOut(input.io, json ? `${JSON.stringify({ cd: receipt })}\n` : `${wrapOutside(printableLine(human), terminalColumns(input.io.stdout))}\n`);
+    writeOut(input.io, json ? `${JSON.stringify({ cd: receipt })}\n` : `${outsideLines([human], input.io.stdout)}\n`);
   };
   if (rawTarget.length === 0) {
     if (json) {
@@ -198,5 +198,4 @@ function isDirectory(dir: string): boolean {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { printableLine, printableName } from "./terminal-text-sanitizer.js";
-import { terminalColumns, wrapOutside } from "../consent-text.js";
+import { outsideLines, printableName, terminalColumns, wrapOutside } from "../consent-text.js";

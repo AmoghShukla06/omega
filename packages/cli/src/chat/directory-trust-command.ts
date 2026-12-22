@@ -234,5 +234,4 @@ function trustDirectoryHelpDetails(): string {
 import { withDirectoryTrustInventory } from "./directory-trust-status.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { printableName } from "./terminal-text-sanitizer.js";
-import { terminalColumns, wrapOutside } from "../consent-text.js";
+import { printableName, terminalColumns, wrapOutside } from "../consent-text.js";

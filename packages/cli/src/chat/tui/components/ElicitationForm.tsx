@@ -167,7 +167,7 @@ function displayValue(field: ElicitationField, value: string | boolean): string 
     const label = field.options?.find((option) => option.value === str)?.label ?? str;
     return str.length > 0 ? `‹ ${printableName(label)} ›` : "‹ choose ›";
   }
-  return str.length > 0 ? printableLine(str) : "(empty)";
+  return str.length > 0 ? laidOutLine(str) : "(empty)";
 }
 
 /** The MCP elicitation form. Thin shell: all keystroke/validation logic is the pure exports above. */
@@ -296,5 +296,4 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { CONSENT_NAME_MAX, consentText } from "../../../consent-text.js";
-import { printableLine, printableName } from "../../terminal-text-sanitizer.js";
+import { CONSENT_NAME_MAX, consentText, laidOutLine, printableName } from "../../../consent-text.js";

@@ -1138,5 +1138,4 @@ import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name
 import { cutForDisplay } from "./display-cut.js";
 import { StringDecoder } from "node:string_decoder";
 import { maskCapturedCut } from "./environment-variable-name.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
-import { outsideLines } from "./consent-text.js";
+import { outsideLines, printableName } from "./consent-text.js";

@@ -144,7 +144,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       failure: hint.kind,
       headline: hint.headline,
       note: hint.note,
-      error: raw.slice(0, 120)
+      error: cutForDisplay(raw, 120)
     };
   } finally {
     if (timer !== undefined) {
@@ -208,7 +208,7 @@ export function formatMcpAddProbeNote(name: string, probe: McpProbeResult): stri
   }
   return [
     `✗ "${name}" didn't connect — saved disabled (config kept; startup skips it until it works)`,
-    ...probeNoteLines(probe.note).map(printableLine),
+    ...probeNoteLines(probe.note).map(laidOutLine),
     `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${name} re-probes`
   ].join("\n");
 }
@@ -272,7 +272,7 @@ export function formatMcpTestReport(
     lines.push(...probeNoteLines(probe.note));
     lines.push(`  retry:     omega mcp test ${server.name}`);
   }
-  return lines.map(printableLine).join("\n") + "\n";
+  return lines.map(laidOutLine).join("\n") + "\n";
 }
 
 /** Machine receipt for `omega mcp test <name> --json` — secret values never printed. */
@@ -300,8 +300,8 @@ export function mcpTestJsonReceipt(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { CONSENT_NAME_MAX, consentCommandLine, consentText } from "../consent-text.js";
-import { printableLine } from "./terminal-text-sanitizer.js";
+import { CONSENT_NAME_MAX, consentCommandLine, consentText, laidOutLine } from "../consent-text.js";
+import { cutForDisplay } from "../display-cut.js";
 
 /** A probe note is a headline and one details line: a line break inside the server's own error text stays in that line. */
 function probeNoteLines(note: string): string[] {

@@ -1,19 +1,35 @@
 /**
  * Text from outside Omega (a manifest, a registry, an MCP server, a repository) on a screen that asks for consent.
  *
- * The one-line, visible-escape rule is `printableName` (chat/terminal-text-sanitizer.ts), the same one the directory-trust
- * preview uses. This file adds only what such a screen also needs: a length, so a long description cannot scroll the
- * command away, and a command line whose argument boundaries can be read.
+ * The visible-escape rule is `printableLine` (chat/terminal-text-sanitizer.ts). This file adds only what such a screen also
+ * needs: a length, so a long description cannot scroll the command away, a command line whose argument boundaries can be
+ * read, and rows that fit the window. Each function takes the text as it came and applies `maskForDisplay` to the whole of
+ * it before it changes or cuts anything.
  */
-import { printableLine, printableName } from "./chat/terminal-text-sanitizer.js";
+import { printableLine } from "./chat/terminal-text-sanitizer.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
-import { regExpMatch } from "./own-fields.js";
+import { regExpMatch, regExpReplace } from "./own-fields.js";
 
 /** The most characters one outside description takes on a consent screen. */
 export const CONSENT_TEXT_MAX = 300;
 
 /** The most characters an outside name or id takes on a consent screen, the question line included. */
 export const CONSENT_NAME_MAX = 80;
+
+/**
+ * An outside name, path or argument as printable text: {@link printableLine}, with a run of spaces written as its length,
+ * `[12 spaces]`, so that the gap can be read and cannot push the words after it to the start of a row.
+ */
+export function printableName(name: string): string {
+  return printableLine(
+    regExpReplace(maskForDisplay(name), /\p{Zs}{2,}/gu, (run) => `[${run.length} spaces]`),
+  );
+}
+
+/** A line Omega laid out around outside text, printable: unlike {@link printableName} it keeps the line's spacing. */
+export function laidOutLine(line: string): string {
+  return printableLine(maskForDisplay(line));
+}
 
 /** Outside prose as one line: white space folded, every other unseen character written out, a long text cut with a count. */
 export function consentText(text: string, max: number = CONSENT_TEXT_MAX): string {
@@ -32,7 +48,7 @@ export function consentCommandLine(command: string, args: readonly string[]): st
     const text = maskForDisplay(raw);
     return text === "" || /[\s'"]/u.test(text) ? `'${text.replace(/'/gu, `'"'"'`)}'` : text;
   };
-  return printableName(maskForDisplay([command, ...args].map(word).join(" ")));
+  return printableName([command, ...args].map(word).join(" "));
 }
 
 /** What a question is about: a heading, then each command on its own line with a short note under it. */
@@ -89,7 +105,7 @@ function cells(character: string): number {
  */
 export function wrapOutside(text: string, columns: number | undefined): string {
   if (columns === undefined || columns < 5) return text;
-  return text
+  return maskForDisplay(text)
     .split("\n")
     .map((line) => {
       const indent = line.slice(0, line.length - line.trimStart().length);
@@ -111,8 +127,14 @@ export function wrapOutside(text: string, columns: number | undefined): string {
 }
 
 /** Lines Omega laid out around outside text, printable and wrapped for the terminal they are printed on. */
-export function outsideLines(lines: readonly string[]): string {
-  return wrapOutside(lines.map(printableLine).join("\n"), terminalColumns());
+export function outsideLines(lines: readonly string[], output?: object): string {
+  return wrapOutside(lines.map(laidOutLine).join("\n"), terminalColumns(output));
+}
+
+/** A table cell of `width` characters. A longer text ends in `…`. */
+export function tableCell(text: string, width: number): string {
+  const shown = maskForDisplay(text);
+  return shown.length >= width ? `${shown.slice(0, width - 1)}…` : shown.padEnd(width);
 }
 
 /** The most rows a terminal this wide can take to draw `text`. A character past the last column starts a new row. */

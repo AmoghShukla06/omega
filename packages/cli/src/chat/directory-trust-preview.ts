@@ -54,4 +54,4 @@ function safely<T>(read: () => T, fallback: T): T {
   }
 }
 
-import { printableName } from "./terminal-text-sanitizer.js";
+import { printableName } from "../consent-text.js";

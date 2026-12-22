@@ -229,7 +229,7 @@ export function sanitizeInventoryName(name: string): string {
  * line: what {@link sanitizeInventoryName} does without the length cap, for paths the status command prints.
  */
 export function printableText(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
+  return maskForDisplay(text).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
 }
 
 /** The heading line, with the total. */
@@ -310,3 +310,4 @@ export function directoryTrustInventoryJson(inventory: DirectoryTrustInventory):
     }))
   };
 }
+import { maskForDisplay } from "../display-cut.js";

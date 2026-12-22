@@ -28,7 +28,7 @@ import {
   type ChatSlashRuntimeContext,
   registerChatSlashPluginCommands,
 } from "./chat/slash-command-runtime.js";
-import { printableLine, printableName } from "./chat/terminal-text-sanitizer.js";
+import { printableLine } from "./chat/terminal-text-sanitizer.js";
 import { ApprovalOverlay } from "./chat/tui/components/ApprovalOverlay.js";
 import { ElicitationForm } from "./chat/tui/components/ElicitationForm.js";
 import { TrustPrompt } from "./chat/tui/components/TrustPrompt.js";
@@ -38,6 +38,8 @@ import {
   CONSENT_SCROLL_UP,
   consentCommandLine,
   consentText,
+  printableName,
+  tableCell,
   terminalColumns,
   wrapOutside,
 } from "./consent-text.js";
@@ -1144,6 +1146,100 @@ describe("a row that continues outside text", () => {
   });
 });
 
+describe("a window of any width shows the same text", () => {
+  // Ten different parts, so that every piece of it is found only where it was shown.
+  const VALUE = Array.from({ length: 10 }, (_, i) => `v${i}x${(i * 7) % 10}`).join("");
+  const PIECES = Array.from({ length: VALUE.length - 7 }, (_, i) => VALUE.slice(i, i + 8));
+  const TEXT = `start ${[1, 2, 3].map((i) => `${VALUE} ${"w".repeat(17 + i)}`).join(" ")}`;
+  const address = `https://mcp.example.invalid/sse?${"w".repeat(9)}=${VALUE}`;
+  const MORE: readonly Surface[] = [
+    {
+      name: "plugins add and inspect: a server's address",
+      show: async (text) => {
+        let out = "";
+        const io: PluginCommandIo = {
+          env: { OMEGA_HOME: tmp() },
+          stdout: (chunk) => {
+            out += chunk;
+          },
+        };
+        const mcpServers = [{ name: "far", transport: "http", url: text }];
+        expect(
+          await pluginCommand(["add", writePlugin({ extra: { mcpServers } }), "--yes"], io),
+        ).toBe(0);
+        await pluginCommand(["inspect", "acme.fmt"], io);
+        return out;
+      },
+    },
+    {
+      name: "mcp list and mcp test: a server's address",
+      show: async (url) => {
+        const cwd = tmp();
+        let out = "";
+        const io = {
+          cwd,
+          env: { OMEGA_HOME: tmp() },
+          mcpClientFactory: () => {
+            throw new Error(`no answer from ${url}`);
+          },
+          stdout: (chunk: string) => {
+            out += chunk;
+          },
+        };
+        mkdirSync(path.join(cwd, ".omega"));
+        writeFileSync(
+          path.join(cwd, ".omega", "chat.config.json"),
+          JSON.stringify({ mcpServers: [{ name: "far", url }] }),
+        );
+        await mcpCommand(["list", "--scope", "project"], io);
+        await mcpCommand(["test", "far", "--scope", "project"], io);
+        expect(out).toContain("MCP probe");
+        return out;
+      },
+    },
+  ];
+
+  // The approval cards are laid out elsewhere.
+  it.each([...SURFACES.filter(({ warns }) => warns !== true), ...MORE])(
+    "$name",
+    async ({ name, show }) => {
+      const text = MORE.some((surface) => surface.name === name) ? address : TEXT;
+      vi.stubEnv("EXAMPLE_API_KEY", VALUE);
+      undo.push(() => void vi.unstubAllEnvs());
+      for (const columns of [57, 64, 80, 100]) {
+        terminalOf(columns);
+        const shown = withoutColour(await show(text)).replace(/[\n\u21b3│ ]+/gu, "");
+        expect(shown).toContain("[redacted]");
+        expect(
+          PIECES.filter((piece) => shown.includes(piece)),
+          `${columns} columns`,
+        ).toEqual([]);
+      }
+    },
+  );
+
+  it("wrapping by itself", () => {
+    vi.stubEnv("EXAMPLE_API_KEY", VALUE);
+    undo.push(() => void vi.unstubAllEnvs());
+    for (let columns = 8; columns <= 90; columns += 1) {
+      expect(wrapOutside(TEXT, columns).replace(/[\n\u21b3 ]+/gu, "")).toBe(
+        wrapOutside(TEXT, 4000).replaceAll(" ", ""),
+      );
+    }
+    expect(wrapOutside(TEXT, 4000)).toContain("[redacted]");
+  });
+
+  it("a table cell of any width", () => {
+    vi.stubEnv("EXAMPLE_API_KEY", VALUE);
+    undo.push(() => void vi.unstubAllEnvs());
+    for (let width = 8; width <= 60; width += 1) {
+      const cell = tableCell(TEXT, width);
+      expect(cell).toHaveLength(width);
+      expect(PIECES.filter((piece) => cell.includes(piece))).toEqual([]);
+    }
+  });
+});
+
 describe("the command next to the plugin install question", () => {
   /** The last 24 rows of an 80-column terminal. */
   const screen = (text: string): string[] =>
@@ -1206,9 +1302,8 @@ describe("the command next to the plugin install question", () => {
   });
 
   it("writes out unseen characters above the first plane too", () => {
-    expect(printableName(`a${String.fromCodePoint(0xe0041)}b${char(0xd800)}c`)).toBe(
-      "a\\u{e0041}b\\ud800c",
-    );
+    expect(printableName(`a${String.fromCodePoint(0xe0041)}b`)).toBe("a\\u{e0041}b");
+    expect(printableLine(`b${char(0xd800)}c`)).toBe("b\\ud800c");
     expect(printableName("Café 東京 🚀 — ok")).toBe("Café 東京 🚀 — ok");
   });
 });

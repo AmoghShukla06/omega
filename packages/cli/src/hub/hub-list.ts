@@ -11,7 +11,6 @@ export function loadCatalog(source: HubSource): HubCatalog {
   return buildCatalog(source.root, { commit: source.commit, hubDir: source.hubDir });
 }
 
-const pad = (text: string, width: number) => (text.length >= width ? `${text.slice(0, width - 1)}…` : text.padEnd(width));
 
 /** What runs with no key: the scripted model, the echo model, or nothing. */
 export function keylessLabel(entry: Pick<HubCatalogEntry, "models">): string {
@@ -99,4 +98,4 @@ export function showCommand(catalog: HubCatalog, source: HubSource, id: string, 
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { consentText, outsideLines } from "../consent-text.js";
+import { consentText, outsideLines, tableCell as pad } from "../consent-text.js";

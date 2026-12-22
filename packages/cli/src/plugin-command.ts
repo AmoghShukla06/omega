@@ -763,8 +763,7 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue }
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, HEX_SHAPE } from "./display-cut.js";
-import { CONSENT_NAME_MAX, consentCommandLine, type ConsentCommandList, consentCommandRows, consentQuestion, type ConsentScreen, consentText, terminalColumns, wrapOutside } from "./consent-text.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { CONSENT_NAME_MAX, consentCommandLine, type ConsentCommandList, consentCommandRows, consentQuestion, type ConsentScreen, consentText, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { askAboutCommands } from "./consent-question.js";
 
 /** What starting a plugin's server runs: the whole command, or the address it connects to. */
