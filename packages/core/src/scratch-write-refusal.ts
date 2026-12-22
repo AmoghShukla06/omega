@@ -24,13 +24,20 @@ const REFUSED = /permission denied|operation not permitted|read-only file system
 const SHARED_TEMP_PATH =
   /(?:^|[\s'"`‘“(:=])(?:\/private)?\/(?:tmp|var\/tmp|var\/folders)(?=[/\s'"`’”):]|$)/u;
 
+/** A refused read, not a write: a program that only reads, `cd`, or an error that says what it could not read. */
+const REFUSED_READ =
+  /^\s*(?:\S*\/)?(?:find|[ef]?grep|rg|cat|head|tail|less|wc|stat|file|diff|ls|du|tree):|: cd: |for reading|cannot (?:access|stat|read)/u;
+
 /** The notice for one finished command, when its stderr shows a refused write to a shared temp directory. */
 export function detectScratchWriteRefusal(result: {
   readonly exitCode: number;
   readonly stderr?: string;
 }): ScratchWriteRefusalNotice | undefined {
   const line = splitLiteral(result.stderr ?? "", "\n").find(
-    (text) => regExpTest(REFUSED, text) && regExpTest(SHARED_TEMP_PATH, text),
+    (text) =>
+      regExpTest(REFUSED, text) &&
+      regExpTest(SHARED_TEMP_PATH, text) &&
+      !regExpTest(REFUSED_READ, text),
   );
   if (line === undefined) return undefined;
   const exited =

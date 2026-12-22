@@ -57,6 +57,13 @@ describe("detectScratchWriteRefusal", () => {
       "bash: /tmpfoo/x: Permission denied",
       "rm: cannot remove 'src/a.ts': Permission denied",
       "wrote /tmp/out.log",
+      // A refused read lost no output, so there is nothing to say about a write.
+      "find: \u2018/tmp/systemd-private-1\u2019: Permission denied",
+      "ls: cannot open directory '/tmp/other': Permission denied",
+      "/usr/bin/cat: /tmp/other.log: Permission denied",
+      "grep: /tmp/other: Permission denied",
+      "cp: cannot open '/tmp/other.log' for reading: Permission denied",
+      "bash: line 1: cd: /tmp/other: Permission denied",
       "",
     ]) {
       expect(detectScratchWriteRefusal({ exitCode: 1, stderr }), stderr).toBeUndefined();
