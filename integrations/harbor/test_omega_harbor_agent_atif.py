@@ -77,14 +77,16 @@ def test_events_fallback_counts_reasoning_as_completion(tmp_path: Path) -> None:
     assert context.cost_usd == 0.02
 
 
-def test_run_killed_before_its_usage_arrived_reports_unknown_not_zero(tmp_path: Path) -> None:
-    _events(tmp_path, {"type": "model.delta", "text": "Working."}, {"type": "model.completed"})
+@pytest.mark.parametrize("ending", [[], [{"type": "turn.completed"}]], ids=["killed", "no usage"])
+def test_run_without_reported_usage_is_unknown_not_zero(tmp_path: Path, ending: list[dict[str, Any]]) -> None:
+    _events(tmp_path, {"type": "model.delta", "text": "Working."}, {"type": "model.completed"}, *ending)
 
     context, trajectory = _populate(tmp_path)
 
     assert trajectory["final_metrics"] == {"total_steps": 2}
     assert (context.n_input_tokens, context.n_output_tokens, context.n_cache_tokens) == (None, None, None)
     assert context.cost_usd is None
+    assert context.model_usage is None
 
 
 def test_result_without_a_recorded_call_stays_valid(tmp_path: Path) -> None:

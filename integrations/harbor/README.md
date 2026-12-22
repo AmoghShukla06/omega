@@ -73,8 +73,9 @@ uses the version in this checkout. The adapter reads the provider key from the e
 `harbor run`, and also forwards `OMEGA_MODEL_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`
 and `ANTHROPIC_API_KEY` to the container when they are set, so export only the key this run needs.
 
-Harbor's `AgentContext` gets the token totals, cost and per-model usage from the trajectory. A
-count or price Omega does not know is left out, not reported as 0. The team, attempts, critic
+Harbor's `AgentContext` gets the token totals, cost and per-model usage from the trajectory.
+Releases after 1.9.0 leave out a count or price they do not know; 1.9.0 writes it as 0 and
+leaves reasoning tokens out of the completion count. The team, attempts, critic
 and profile options on this page belong to `OmegaAgent` only.
 
 ## DeepSeek and GLM route settings

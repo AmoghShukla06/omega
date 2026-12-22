@@ -272,7 +272,7 @@ def _reconstruct_atif_from_events(
                 cost_usd=ev.get("cost_usd"),
             )
             turn_metrics.append(metrics)
-            if last_agent_idx is not None:
+            if last_agent_idx is not None and metrics != Metrics():
                 steps[last_agent_idx] = steps[last_agent_idx].model_copy(update={"metrics": metrics})
         elif kind == "run.finished":
             out = ev.get("output")
