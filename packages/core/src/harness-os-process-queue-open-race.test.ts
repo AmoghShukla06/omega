@@ -24,7 +24,9 @@ const eventsIn = (file: string) =>
   readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line.length > 0)
-    .map((line) => JSON.parse(line) as { seq: number; type: string; item: { idempotencyKey: string } });
+    .map(
+      (line) => JSON.parse(line) as { seq: number; type: string; item: { idempotencyKey: string } },
+    );
 
 let root: string;
 beforeEach(() => {
