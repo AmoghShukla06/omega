@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { createWorkQueuePostgresEventStore } from "./harness-os/process-queue/postgres-store.js";
 import {
   WorkQueueError,
@@ -53,6 +55,11 @@ import type { JsonObject } from "./types.js";
 const MAILBOX_EVENT_KIND = "agent-mailbox";
 const MAILBOX_EVENT_PROTOCOL = "omega-agent-mailbox-postgres-event/v0";
 const MAX_APPEND_RETRIES = 50;
+const DEFAULT_RETAINED_DELIVERIES = 500;
+/** Settled deliveries remembered by id and digest after their record is dropped. */
+const MAX_TOMBSTONES = 10_000;
+/** Events after the last snapshot before the next one replaces them. */
+const SNAPSHOT_EVERY = 1_000;
 
 export interface AgentMailboxPostgresStoreOptions
   extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
@@ -62,11 +69,34 @@ export interface AgentMailboxPostgresStoreOptions
   readonly streamId?: string;
   /** Epoch milliseconds used for the queue event envelope. */
   readonly now?: () => number;
+  /**
+   * Settled deliveries (acknowledged, failed, cancelled, expired or re-delivered as a copy) kept in full, newest first.
+   * Default 500. Older ones are dropped when the log is compacted; the last 10,000 of those still answer a resend.
+   */
+  readonly retainedDeliveries?: number;
 }
 
 type MailboxChange =
   | { readonly kind: "session"; readonly value: AgentMailboxSession }
   | { readonly kind: "delivery"; readonly value: AgentMailboxDelivery };
+
+/** What is left of a dropped delivery: enough to recognise a resend and answer it. */
+interface MailboxTombstone {
+  readonly id: string;
+  readonly digest: string;
+  readonly sequence: number;
+  readonly status: AgentMailboxDelivery["status"];
+  readonly updatedAt: string;
+}
+
+/** The whole mailbox at one point of the log. It replaces every event before it. */
+interface MailboxSnapshotState {
+  readonly sessions: readonly AgentMailboxSession[];
+  readonly deliveries: readonly AgentMailboxDelivery[];
+  readonly tombstones: readonly MailboxTombstone[];
+  /** The highest delivery sequence each session has used, so a dropped delivery's number is never used again. */
+  readonly sequences: readonly (readonly [sessionId: string, sequence: number])[];
+}
 
 /**
  * A mailbox store backed by the work queue's PostgreSQL append-if-current log.
@@ -74,6 +104,10 @@ type MailboxChange =
  * Each event carries complete post-mutation session/delivery snapshots. Replicas
  * refresh the tail before a write and retry a failed CAS against the new state,
  * so a concurrent claim can never be delivered twice.
+ *
+ * Every {@link SNAPSHOT_EVERY} events one snapshot replaces the log before it and
+ * drops the oldest settled deliveries, so memory and the log follow the live mail,
+ * not all mail ever sent.
  */
 export class PostgresAgentMailboxStore implements AgentMailboxStore {
   private readonly eventStore: WorkQueueEventStore;
@@ -81,6 +115,10 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   private readonly now: () => number;
   private readonly sessions = new Map<string, AgentMailboxSession>();
   private readonly deliveries = new Map<string, AgentMailboxDelivery>();
+  private readonly tombstones = new Map<string, MailboxTombstone>();
+  private readonly sequences = new Map<string, number>();
+  private readonly retained: number;
+  private eventsSinceSnapshot = 0;
   private nextSequence = 0;
   private lastSequence = -1;
   private closed = false;
@@ -91,6 +129,9 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       options.eventStore ??
       createWorkQueuePostgresEventStore({ ...options, streamId: this.streamId });
     this.now = options.now ?? Date.now;
+    this.retained = options.retainedDeliveries ?? DEFAULT_RETAINED_DELIVERIES;
+    if (!Number.isSafeInteger(this.retained) || this.retained < 0)
+      throw new RangeError("retainedDeliveries must be a non-negative integer.");
     this.ingest(this.eventStore.load());
   }
 
@@ -179,6 +220,15 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
         }
         return { result: current, changes: [] };
       }
+      const settled = this.tombstones.get(delivery.id);
+      if (settled !== undefined) {
+        if (settled.digest !== deliveryDigest(delivery))
+          throw new Error(
+            `Agent mailbox delivery identity conflict for ${delivery.id}: a different delivery with this id was already settled.`,
+          );
+        const { sequence: used, status, updatedAt } = settled;
+        return { result: { ...delivery, sequence: used, status, updatedAt }, changes: [] };
+      }
       assertAgentMailboxPolicyAdmitsDelivery(
         session,
         delivery,
@@ -199,6 +249,12 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   async getDelivery(id: string): Promise<AgentMailboxDelivery | undefined> {
     this.refresh();
     return this.deliveries.get(id);
+  }
+
+  /** True when this id is a settled delivery whose record was dropped: appending it again sends nothing. */
+  async hasSettledDelivery(id: string): Promise<boolean> {
+    this.refresh();
+    return this.tombstones.has(id);
   }
 
   async listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]> {
@@ -308,9 +364,10 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   ): Promise<T> {
     for (let attempt = 0; attempt < MAX_APPEND_RETRIES; attempt += 1) {
       this.refresh();
+      this.compactWhenDue();
       const outcome = operation();
       if (outcome.changes.length === 0) return outcome.result;
-      const event = this.eventFor(outcome.changes);
+      const event = this.eventFor({ changes: outcome.changes });
       try {
         if (this.eventStore.appendIfCurrent === undefined) {
           this.eventStore.append(event);
@@ -321,9 +378,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
             continue;
           }
         }
-        this.apply(event);
-        this.lastSequence = event.seq;
-        this.nextSequence = event.seq + 1;
+        this.ingest([event]);
         return outcome.result;
       } catch (error) {
         if (!isAppendConflict(error)) throw error;
@@ -336,9 +391,62 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     );
   }
 
-  private eventFor(changes: readonly MailboxChange[]): WorkQueueEvent {
+  /** Replace the log with one snapshot of what is still worth keeping. A replica that wrote in between goes first. */
+  private compactWhenDue(): void {
+    if (this.eventsSinceSnapshot < SNAPSHOT_EVERY) return;
+    const event = this.eventFor({ snapshot: this.keep() });
+    try {
+      if (this.eventStore.replace !== undefined) this.eventStore.replace([event]);
+      else this.eventStore.append(event);
+    } catch (error) {
+      if (!isAppendConflict(error)) throw error;
+      this.refresh(); // that writer's events are now ours; the next write tries again
+      return;
+    }
+    this.ingest([event]);
+  }
+
+  /** The state without its oldest settled deliveries, each of which leaves a tombstone. */
+  private keep(): MailboxSnapshotState {
+    const now = this.now();
+    const superseded = supersededAgentMailboxDeliveryIds(this.deliveries.values());
+    const settled = [...this.deliveries.values()]
+      .filter(
+        ({ id, status, expiresAt }) =>
+          (status !== "queued" && status !== "claimed") ||
+          superseded.has(id) ||
+          (expiresAt !== undefined && Date.parse(expiresAt) <= now),
+      )
+      .sort((left, right) => Date.parse(left.updatedAt) - Date.parse(right.updatedAt));
+    const dropped = new Map<string, AgentMailboxDelivery>();
+    for (const delivery of settled.slice(0, Math.max(0, settled.length - this.retained))) {
+      const original = delivery.parentDeliveryId;
+      // A copy outlives the original it replaced: without the copy, the original would be handed out again.
+      if (original !== undefined && superseded.has(original) && !dropped.has(original)) continue;
+      dropped.set(delivery.id, delivery);
+    }
+    const tombstones = [
+      ...this.tombstones.values(),
+      ...[...dropped.values()].map((delivery): MailboxTombstone => {
+        const { id, sequence, status, updatedAt } = delivery;
+        return { id, digest: deliveryDigest(delivery), sequence, status, updatedAt };
+      }),
+    ];
+    return {
+      sessions: [...this.sessions.values()],
+      deliveries: [...this.deliveries.values()].filter(({ id }) => !dropped.has(id)),
+      tombstones: tombstones.slice(-MAX_TOMBSTONES),
+      sequences: [...this.sequences],
+    };
+  }
+
+  private eventFor(
+    body:
+      | { readonly changes: readonly MailboxChange[] }
+      | { readonly snapshot: MailboxSnapshotState },
+  ): WorkQueueEvent {
     const seq = this.nextSequence;
-    const payload = { protocol: MAILBOX_EVENT_PROTOCOL, changes } as unknown as JsonObject;
+    const payload = { protocol: MAILBOX_EVENT_PROTOCOL, ...body } as unknown as JsonObject;
     const item: WorkQueueItem = {
       id: `mailbox-event-${seq}`,
       idempotencyKey: `agent-mailbox-event/${seq}`,
@@ -368,14 +476,24 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       this.lastSequence = Math.max(this.lastSequence, event.seq);
       this.nextSequence = this.lastSequence + 1;
       const payload = event.type === "checkpoint" ? undefined : event.item.payload;
-      if (
-        payload === undefined ||
-        payload.protocol !== MAILBOX_EVENT_PROTOCOL ||
-        !Array.isArray(payload.changes)
-      )
-        continue;
-      this.apply(event);
+      if (payload === undefined || payload.protocol !== MAILBOX_EVENT_PROTOCOL) continue;
+      this.eventsSinceSnapshot += 1;
+      if (payload.snapshot !== undefined)
+        this.restore(payload.snapshot as unknown as MailboxSnapshotState);
+      else if (Array.isArray(payload.changes)) this.apply(payload.changes);
     }
+  }
+
+  private restore(snapshot: MailboxSnapshotState): void {
+    for (const map of [this.sessions, this.deliveries, this.tombstones, this.sequences])
+      map.clear();
+    this.eventsSinceSnapshot = 0;
+    this.apply([
+      ...snapshot.sessions.map((value) => ({ kind: "session", value })),
+      ...snapshot.deliveries.map((value) => ({ kind: "delivery", value })),
+    ]);
+    for (const tombstone of snapshot.tombstones) this.tombstones.set(tombstone.id, tombstone);
+    for (const [sessionId, sequence] of snapshot.sequences) this.sequences.set(sessionId, sequence);
   }
 
   private refresh(): void {
@@ -384,16 +502,17 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     this.ingest(events);
   }
 
-  private apply(event: WorkQueueEvent): void {
-    if (event.type === "checkpoint") return;
-    const changes = event.item.payload.changes;
-    if (!Array.isArray(changes)) return;
-    for (const change of changes) {
-      if (change === null || typeof change !== "object" || Array.isArray(change)) continue;
+  private apply(changes: readonly unknown[]): void {
+    for (const entry of changes) {
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const change = entry as { readonly kind?: unknown; readonly value?: unknown };
       if (change.kind === "session" && isStoredSession(change.value))
         this.sessions.set(change.value.id, agentMailboxSessionToJson(change.value));
-      if (change.kind === "delivery" && isStoredDelivery(change.value))
-        this.deliveries.set(change.value.id, agentMailboxDeliveryToJson(change.value));
+      if (change.kind === "delivery" && isStoredDelivery(change.value)) {
+        const { id, sessionId, sequence } = change.value;
+        this.deliveries.set(id, agentMailboxDeliveryToJson(change.value));
+        this.sequences.set(sessionId, Math.max(sequence, this.sequences.get(sessionId) ?? 0));
+      }
     }
   }
 
@@ -417,12 +536,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   }
 
   private nextDeliverySequence(sessionId: string): number {
-    return (
-      this.deliveriesForSession(sessionId).reduce(
-        (max, delivery) => Math.max(max, delivery.sequence),
-        0,
-      ) + 1
-    );
+    return (this.sequences.get(sessionId) ?? 0) + 1;
   }
 }
 
@@ -430,6 +544,13 @@ export function createAgentMailboxPostgresStore(
   options: AgentMailboxPostgresStoreOptions,
 ): PostgresAgentMailboxStore {
   return new PostgresAgentMailboxStore(options);
+}
+
+/** Who sent what to whom, where: equal for a resend, different for another message under the same id. */
+function deliveryDigest({ sessionId, message }: AgentMailboxDelivery): string {
+  return createHash("sha256")
+    .update(JSON.stringify([sessionId, message.from.id, message.to.id, message.content]))
+    .digest("hex");
 }
 
 function isStoredSession(value: unknown): value is AgentMailboxSession {

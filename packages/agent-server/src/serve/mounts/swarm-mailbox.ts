@@ -13,7 +13,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   createAgentMessage,
   createWorkQueueSqliteEventStore,
-  InMemoryAgentMailboxStore,
   PostgresAgentMailboxStore,
   type AgentMailboxDelivery,
   type AgentMailboxPostgresStoreOptions,
@@ -216,15 +215,13 @@ export function createAgentMailboxRoutes(
       options.store ??
       (options.postgres !== undefined
         ? new PostgresAgentMailboxStore({ streamId: MAILBOX_STREAM, ...options.postgres })
-        : options.databasePath !== undefined
-          ? new PostgresAgentMailboxStore({
+        : new PostgresAgentMailboxStore({
+            streamId: MAILBOX_STREAM,
+            eventStore: createWorkQueueSqliteEventStore({
+              databasePath: options.databasePath ?? ":memory:",
               streamId: MAILBOX_STREAM,
-              eventStore: createWorkQueueSqliteEventStore({
-                databasePath: options.databasePath,
-                streamId: MAILBOX_STREAM,
-              }),
-            })
-          : new InMemoryAgentMailboxStore()));
+            }),
+          })));
   const maxInbox =
     Number.isSafeInteger(options.maxInboxSize) && options.maxInboxSize! > 0
       ? options.maxInboxSize!
@@ -355,14 +352,19 @@ export function createAgentMailboxRoutes(
       context.sendJson(200, { delivery: stored }, false, headersOf(context));
       return;
     }
-    consumeRate(from.id);
-    const held = await store().listDeliveries({
-      toId: to.id,
-      statuses: ["queued", "claimed"],
-      limit: maxInbox,
-    });
-    if (held.length >= maxInbox)
-      throw new MailboxHttpError("inbox_full", 429, "The recipient's inbox is full.");
+    // The same for one settled so long ago that only its id and digest are left; the append below checks the digest.
+    const settled =
+      deliveryId !== undefined && (await store().hasSettledDelivery?.(deliveryId)) === true;
+    if (!settled) {
+      consumeRate(from.id);
+      const held = await store().listDeliveries({
+        toId: to.id,
+        statuses: ["queued", "claimed"],
+        limit: maxInbox,
+      });
+      if (held.length >= maxInbox)
+        throw new MailboxHttpError("inbox_full", 429, "The recipient's inbox is full.");
+    }
     const delivery = await store().appendDelivery(
       {
         sessionId,
@@ -383,8 +385,8 @@ export function createAgentMailboxRoutes(
       },
       { caller: from },
     );
-    publish(delivery);
-    context.sendJson(201, { delivery }, false, headersOf(context));
+    if (!settled) publish(delivery);
+    context.sendJson(settled ? 200 : 201, { delivery }, false, headersOf(context));
   };
 
   const claim = async (context: ServeMountContext, caller: Caller, sessionId: string) => {

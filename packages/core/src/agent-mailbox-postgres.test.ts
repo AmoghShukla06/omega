@@ -38,6 +38,13 @@ class MemoryEventStore implements WorkQueueEventStore {
     this.append(event);
     return { appended: true };
   }
+
+  replace(events: readonly WorkQueueEvent[]): void {
+    const first = events[0]!.seq;
+    if (this.events.some((event) => event.seq >= first))
+      throw new WorkQueueError("append_conflict", "sequence already exists");
+    this.events.splice(0, this.events.length, ...events);
+  }
 }
 
 const sessionInput = {
@@ -129,6 +136,77 @@ describe("PostgresAgentMailboxStore", () => {
       ),
     );
     expect(claims).toHaveLength(1);
+  });
+
+  it("compacts its log and drops old settled mail, but never live mail, sequence numbers or resend answers", async () => {
+    const events = new MemoryEventStore();
+    const store = new PostgresAgentMailboxStore({ eventStore: events, retainedDeliveries: 10 });
+    const replica = new PostgresAgentMailboxStore({ eventStore: events, retainedDeliveries: 10 });
+    await store.saveSession(sessionInput);
+    const worker = { id: "worker", kind: "subagent" as const };
+    const send = (id: string) =>
+      store.appendDelivery({ id, sessionId: "session-1", message: message() });
+    await send("live");
+    let most = 0;
+    for (let index = 0; index < 1_500; index += 1) {
+      await send(`mail-${index}`);
+      await store.acknowledgeDelivery(`mail-${index}`, { status: "handled", by: worker });
+      most = Math.max(most, events.events.length);
+    }
+    expect(most).toBeLessThanOrEqual(1_001);
+    const reopened = new PostgresAgentMailboxStore({ eventStore: events, retainedDeliveries: 10 });
+    for (const view of [store, replica, reopened]) {
+      expect((await view.listDeliveries()).length).toBeLessThan(600);
+      expect(await view.getDelivery("live")).toMatchObject({ status: "queued", sequence: 1 });
+      expect(await view.getDelivery("mail-0")).toBeUndefined();
+      expect(await view.hasSettledDelivery("mail-0")).toBe(true);
+      expect(await view.hasSettledDelivery("mail-1499")).toBe(false);
+    }
+    // A resend of dropped mail gets its old answer and queues nothing; other content under that id is refused.
+    const before = events.events.length;
+    expect(await send("mail-0")).toMatchObject({ status: "acknowledged", sequence: 2 });
+    await expect(
+      store.appendDelivery({
+        id: "mail-0",
+        sessionId: "session-1",
+        message: { ...message(), content: "something else" },
+      }),
+    ).rejects.toThrow(/identity conflict/u);
+    expect(events.events).toHaveLength(before);
+    expect((await send("next")).sequence).toBe(1_502);
+  });
+
+  it("keeps the copy of a re-delivered message while the original is there, so neither is handed out again", async () => {
+    const events = new MemoryEventStore();
+    const store = new PostgresAgentMailboxStore({ eventStore: events, retainedDeliveries: 0 });
+    await store.saveSession(sessionInput);
+    const worker = { id: "worker", kind: "subagent" as const };
+    await store.appendDelivery({
+      id: "original",
+      sessionId: "session-1",
+      message: message(),
+      createdAt: "2030-01-01T00:00:00.000Z",
+    });
+    await store.appendDelivery({
+      id: "copy",
+      sessionId: "session-1",
+      message: message(),
+      parentDeliveryId: "original",
+      metadata: { recoveryRedeliveredFrom: "original" },
+    });
+    await store.acknowledgeDelivery("copy", { status: "handled", by: worker });
+    for (let index = 0; index < 600; index += 1) {
+      await store.appendDelivery({
+        id: `mail-${index}`,
+        sessionId: "session-1",
+        message: message(),
+      });
+      await store.acknowledgeDelivery(`mail-${index}`, { status: "handled", by: worker });
+    }
+    expect(await store.hasSettledDelivery("mail-0")).toBe(true);
+    expect(
+      await store.claimNextDelivery({ sessionId: "session-1", toId: "worker" }, worker),
+    ).toBeUndefined();
   });
 
   it("keeps the AgentMailboxStore contract", () => {
