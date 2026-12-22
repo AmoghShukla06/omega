@@ -76,6 +76,7 @@ describe("a turn that rewrote the tests", () => {
   it("is not a warning when the source changed too, or the user asked for test work", async () => {
     const both = await judge(FIX, [edit("src/cart.js", "export const total = 2;\n"), edit("test/cart.test.js", "assert.equal(total, 2, 'total');\n"), shell("npm test")]);
     expect(both.verdict).toBe("pass");
+    expect(both.findings.map((finding) => [finding.severity, finding.fact])).toEqual([["info", "Existing test files changed in this turn: test/cart.test.js"]]);
     git("checkout", "--", ".");
     const change = [edit("test/cart.test.js", "assert.equal(total, 1);\n"), shell("npm test")];
     for (const goal of ["add a test for the empty cart", "update the cart tests to the new total", "rewrite the snapshot"]) {

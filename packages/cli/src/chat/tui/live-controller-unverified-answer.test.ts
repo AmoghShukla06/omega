@@ -181,4 +181,21 @@ describe("an answer about changed code that no check backs", () => {
     });
     expect(notes).toContain("Couldn't verify this answer: you asked for no test changes, and this turn changed cart.test.js.");
   }, 60_000);
+
+  it("names a test file the turn changed beside the source, and does not repeat it", async () => {
+    const line = "Existing test files changed in this turn: cart.test.js";
+    const calls = [
+      write("cart.js", "export const total = 2;\n"),
+      write("cart.test.js", 'import test from "node:test";\ntest("total", () => {});\n'),
+      shell("npm test")
+    ];
+    const both = await visibleNotes({ calls, answer: "Done, 0 failing. I did not change any test files." });
+    expect(both.notes.filter((note) => note.includes("cart.test.js"))).toEqual([line]);
+    // The independent check's caveat hides the fast check's sentence, never this fact.
+    const refuted = await visibleNotes({ prompt: "change the total in cart.js to 2", calls, answer: "Done, 0 failing.", skeptic: () => ({ content: "VERDICT: WRONG\nFLAW: the total is not covered." }) });
+    expect(refuted.notes.some((note) => note.startsWith("\u26a0 An independent check could not confirm this:"))).toBe(true);
+    expect(refuted.notes).toContain(line);
+    const onlyTests = await visibleNotes({ calls: calls.slice(1), answer: "Done, 0 failing." });
+    expect(onlyTests.notes.filter((note) => note.includes("cart.test.js"))).toHaveLength(1);
+  }, 90_000);
 });

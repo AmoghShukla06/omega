@@ -6,7 +6,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "../status-formatters.js";
-import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js"; import { checkWasDeclined } from "../verification-signal.js"; import { stripDebugReceiptLinesUnless, verifyTreeReceiptMessage } from "../debug-receipt-lines.js";
+import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js"; import { checkWasDeclined } from "../verification-signal.js"; import { changedTestFilesLine, omegaDebugEnabled, stripDebugReceiptLinesUnless, verifyTreeReceiptMessage } from "../debug-receipt-lines.js";
 import { withOutputTruncationNotice } from "../../output-truncation.js";
 import {
   compactGovernedProcessBaseline,
@@ -12071,6 +12071,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(line.kind === "verify" && verifyReceipt !== undefined ? verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env, verificationCaveat !== undefined) : { text: line.text })
                 });
               }
+              const testFilesLine = changedTestFilesLine(verifyReceipt, omegaDebugEnabled(options.io.env ?? process.env), verificationCaveat !== undefined);
+              if (testFilesLine !== undefined) h.onMessage({ id: `test-files-${turn}-${createIdentifierSuffix()}`, role: "system", text: testFilesLine });
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).

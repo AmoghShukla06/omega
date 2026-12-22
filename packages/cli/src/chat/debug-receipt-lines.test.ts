@@ -28,6 +28,7 @@ import {
   type ChatSlashCompositionInput,
 } from "./slash-command-composition.js";
 import {
+  changedTestFilesLine,
   debugReceiptLinesEnabled,
   formatVerificationFailureSentence,
   isDebugReceiptLine,
@@ -168,6 +169,20 @@ describe("verify-tree and full-screen helpers", () => {
     expect(verifyTreeReceiptLineForChat(unbacked, false, true)).toBeUndefined();
     expect(verifyTreeReceiptMessage(unbacked, {}, true)).toEqual({ text: warn.summaryLine, verboseOnly: true });
     expect(verifyTreeReceiptMessage(fail, {}, true)).toEqual({ text: "Couldn't verify this answer: no check ran." });
+  });
+
+  it("names changed test files once: in the turn's sentence, or on their own line", () => {
+    const fact = "Existing test files changed in this turn: a.test.js";
+    const passed = { verdict: "pass", checksPassed: 4, checksTotal: 4, summaryLine: "verify[fast] PASS", findings: [{ fact }] };
+    const warned = { ...warn, findings: [{ notice: "Couldn't verify this answer: only test files were changed (a.test.js).", fact }] };
+    expect(changedTestFilesLine(passed, false, false)).toBe(fact);
+    expect(changedTestFilesLine(passed, false, true)).toBe(fact);
+    expect(changedTestFilesLine(warned, false, false)).toBeUndefined();
+    expect(changedTestFilesLine(warned, false, true)).toBe(fact);
+    expect(changedTestFilesLine(warned, true, false)).toBe(fact);
+    expect(changedTestFilesLine({ ...warned, verdict: "fail" }, false, false)).toBe(fact);
+    expect(changedTestFilesLine(warn, false, false)).toBeUndefined();
+    expect(changedTestFilesLine(undefined, false, false)).toBeUndefined();
   });
 
   it("full-screen slash output drops the cockpit line unless /verbose or OMEGA_DEBUG", () => {

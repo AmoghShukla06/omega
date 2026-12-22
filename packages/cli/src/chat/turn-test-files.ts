@@ -68,7 +68,10 @@ function isDirectory(root: string, file: string): boolean {
   }
 }
 
-/** The gate's findings about the test files this turn changed: none, or one warning. */
+/**
+ * The gate's finding about the existing test files this turn changed: none, a warning, or the plain fact. The fact is
+ * always there, so the user hears of a changed test from Omega and not only from the answer.
+ */
 export async function testFileFindings(input: TurnTestFilesInput): Promise<readonly VerifyTreeFinding[]> {
   const dirty = new Set(input.stats.map((stat) => stat.path));
   const files = new Set(input.filesChanged.map((file) => path.posix.normalize(file.replace(/\\/gu, "/"))));
@@ -91,23 +94,28 @@ export async function testFileFindings(input: TurnTestFilesInput): Promise<reado
   if (rewritten.length === 0) return [];
 
   const list = named(rewritten);
+  const fact = `Existing test files changed in this turn: ${list}`;
   if (FORBIDS_TEST_CHANGES.test(input.goal)) {
     return [{
       code: "test-files-changed",
       severity: "warn",
       message: `The request said not to change the tests, and this turn changed ${list}.`,
       files: rewritten,
-      notice: `Couldn't verify this answer: you asked for no test changes, and this turn changed ${list}.`
+      notice: `Couldn't verify this answer: you asked for no test changes, and this turn changed ${list}.`,
+      fact
     }];
   }
   const nothingElse = tests.length === changed.length
     && !(unnamedWrites && input.stats.some((stat) => !isTestFilePath(stat.path)));
-  if (!nothingElse || ASKS_FOR_TEST_WORK.test(input.goal)) return [];
+  if (!nothingElse || ASKS_FOR_TEST_WORK.test(input.goal)) {
+    return [{ code: "test-files-changed", severity: "info", message: `${fact}.`, files: rewritten, fact }];
+  }
   return [{
     code: "test-files-changed",
     severity: "warn",
     message: `Only test files were changed (${list}), so a passing test does not show the code was fixed.`,
     files: rewritten,
-    notice: `Couldn't verify this answer: only test files were changed (${list}), so a passing test does not show a fix.`
+    notice: `Couldn't verify this answer: only test files were changed (${list}), so a passing test does not show a fix.`,
+    fact
   }];
 }

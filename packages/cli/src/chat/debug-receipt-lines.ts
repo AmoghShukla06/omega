@@ -133,7 +133,7 @@ interface VerifyTreeReceiptView {
   readonly checksTotal: number;
   readonly checksPassed: number;
   readonly summaryLine: string;
-  readonly findings?: readonly { readonly notice?: string }[];
+  readonly findings?: readonly { readonly notice?: string; readonly fact?: string }[];
 }
 
 /**
@@ -154,6 +154,21 @@ export function verifyTreeReceiptLineForChat(
   besideCaveat = false,
 ): string | undefined {
   return showDebug ? receipt.summaryLine : verificationSentence(receipt, besideCaveat);
+}
+
+/**
+ * The line that names the existing test files a turn changed, shown to everyone whatever the verdict: a passing test
+ * means less when the same turn edited it. Undefined when there is none, or the turn's sentence already names them.
+ */
+export function changedTestFilesLine(
+  receipt: VerifyTreeReceiptView | undefined,
+  showDebug: boolean,
+  besideCaveat: boolean,
+): string | undefined {
+  const finding = receipt?.findings?.find((candidate) => candidate.fact !== undefined);
+  if (receipt === undefined || finding === undefined) return undefined;
+  const named = !showDebug && verificationSentence(receipt, besideCaveat) === finding.notice;
+  return named && finding.notice !== undefined ? undefined : finding.fact;
 }
 
 /** Full screen: drop receipt lines from a slash command's transcript text unless /verbose or OMEGA_DEBUG is on. */

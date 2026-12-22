@@ -121,6 +121,8 @@ export interface VerifyTreeFinding {
   readonly files?: readonly string[];
   /** One plain sentence for everyone, shown without /verbose. Set only when the finding bears on whether the answer is true. */
   readonly notice?: string;
+  /** A plain fact about the turn for everyone, whatever the verdict (the tests it changed). */
+  readonly fact?: string;
 }
 
 export interface VerifyTreeFileDiffStat {
