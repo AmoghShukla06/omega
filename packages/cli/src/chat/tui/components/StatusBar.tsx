@@ -61,7 +61,8 @@ function modelLabel(model: string): string {
 export function permissionModeChipLabel(mode: string): string {
   if (mode === "default" || mode === "on-request") return "asks first";
   if (mode === "full-access") return "⚠ full access"; // plain words; stays red + bold below — must not be missable
-  return mode; // auto-edit · read-only · plan — already plain words
+  if (mode === "plan") return "plan (read-only)"; // the word alone does not say that nothing will be changed
+  return mode; // auto-edit · read-only — already plain words
 }
 
 /** Context-fill color by pressure, using only the three theme context tones. */
@@ -96,8 +97,9 @@ function Sep({ color, backgroundColor }: { color: string; backgroundColor?: stri
  * The bottom status row for the chat TUI — ONE dim line, essential-only (CALM DEFAULT, 2026-07-05):
  * (spinner + label while busy) · model · (⚠ full access when on) · context%. Everything else —
  * effort, agents, branch, background, sandbox, token totals, cost, route internals, provider ids —
- * lives behind `/status` and `/overview`, which carry the full truth. The ONE posture kept always-on
- * is the full-access danger tag: it silently auto-approves irreversible actions, so it must scream.
+ * lives behind `/status` and `/overview`, which carry the full truth. The permission mode shows when it is not
+ * the default that asks first: full access as a danger tag, because it silently auto-approves irreversible
+ * actions, and plan or auto-edit in the bar's own color, because Shift+Tab changes them with one key.
  *
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
  * untouched; only `frames`/`motion` drive rendering now (the rest are intentionally not consumed).
@@ -151,8 +153,8 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       <Text wrap="truncate-end" {...bgProps}>
       {/* CALM DEFAULT (2026-07-05): the always-on line is essential-only — status · model · context%.
           Everything else (effort, agents, branch, background, sandbox, token totals) moved to `/status`
-          and `/overview`, which already carry the full truth. The ONE exception that stays always-on is
-          the full-access danger tag: it silently auto-approves irreversible actions, so it must scream. */}
+          and `/overview`, which already carry the full truth. The permission mode stays when it is not the
+          default. */}
 
       {/* NO spinner or "working"/"thinking" here (2026-07-05): the WorkingIndicator / StreamingAssistant /
           society line already own the ONE animated working signal — a status-bar spinner made "thinking"
@@ -230,12 +232,18 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Full-access danger tag — the only always-on posture signal. Silent auto-approve of irreversible
-          actions must be impossible to miss; every other permission mode lives in `/status`. */}
+      {/* Full-access danger tag. Silent auto-approve of irreversible actions must be impossible to miss.
+          The other modes that are not the default get a quiet tag below; the default itself shows nothing. */}
       {status.mode === "full-access" ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
+        </>
+      ) : null}
+      {status.mode === "plan" || status.mode === "auto-edit" ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
         </>
       ) : null}
 

@@ -178,13 +178,12 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     expect(frame).toContain("⚠");
   });
 
-  it("shows NO chip for the calm permission modes — 'asks first'/'auto-edit' left the always-on line", () => {
-    for (const mode of ["default", "on-request", "auto-edit", "read-only"]) {
+  it("shows NO chip for the default permission mode — 'asks first' left the always-on line", () => {
+    for (const mode of ["default", "on-request"]) {
       const frame = plain(render(
         <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode })} columns={120} />
       ).lastFrame() ?? "");
       expect(frame).not.toContain("asks first");
-      expect(frame).not.toContain("auto-edit");
       // The model is still there — only the mode chip is gone.
       expect(frame).toContain("opus-4-8");
     }
@@ -221,6 +220,7 @@ describe("StatusBar — pure helpers still exported for /overview", () => {
     expect(permissionModeChipLabel("full-access")).toBe("⚠ full access");
     expect(permissionModeChipLabel("default")).toBe("asks first");
     expect(permissionModeChipLabel("read-only")).toBe("read-only");
+    expect(permissionModeChipLabel("plan")).toBe("plan (read-only)");
   });
 });
 
@@ -263,6 +263,22 @@ describe("context figure labelling (WOW-4)", () => {
     const frame = plain(lastFrame() ?? "");
     expect(frame).toContain("offline echo — /login");
     expect(frame).not.toContain("ctx");
+  });
+});
+
+describe("StatusBar — the permission mode in force", () => {
+  const frame = (mode: string, columns = 80): string => plain(render(
+    <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode, contextUsed: 18000, contextMax: 200000 })} columns={columns} />
+  ).lastFrame() ?? "");
+
+  it.each([["plan", "plan (read-only)"], ["auto-edit", "auto-edit"]])("shows %s, which Shift+Tab can turn on or off by accident", (mode, label) => {
+    expect(frame(mode)).toContain(` · ${label} · `);
+    expect(frame(mode, 40)).toContain(label);
+  });
+
+  it("adds nothing for the default mode, which asks first", () => {
+    expect(frame("default")).toBe(frame("on-request"));
+    expect(frame("default")).not.toContain("asks first");
   });
 });
 
