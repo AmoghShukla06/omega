@@ -172,7 +172,7 @@ That default is for a direct call. Agent recall with the source-evidence pack tu
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/stores/memory.ts:5778`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6299-6304`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17544-17552`, `packages/core/src/contexts.ts:5005-5016`.
+Declaration: `packages/memory/src/stores/memory.ts:5778`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6299-6304`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17544-17552`, `packages/core/src/contexts.ts:4998-5009`.
 
 </details>
 
@@ -688,7 +688,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:215-218`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:339-340`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10720-10723`).
+`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:215-218`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:332-333`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10720-10723`).
 
 </details>
 

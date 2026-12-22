@@ -127,7 +127,7 @@ The store is chosen by its path. A path ending in `.sqlite`, `.sqlite3` or `.db`
 
 <details><summary>Source</summary>
 
-`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1548-1562`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:16-20`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2545-2558`.
+`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1548-1562`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:16-20`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2539-2552`.
 
 </details>
 
@@ -167,7 +167,7 @@ With `--server <url>` instead of a run store, `omega worker` claims runs from an
 
 <details><summary>Source</summary>
 
-A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1239-1259`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1632-1643`, and the JSON store under its lock at `packages/core/src/runs.ts:654-664`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5962-5977` and `packages/cli/src/cli-main.ts:6014-6020`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5935-5936`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
+A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1239-1259`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1626-1637`, and the JSON store under its lock at `packages/core/src/runs.ts:654-664`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5962-5977` and `packages/cli/src/cli-main.ts:6014-6020`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5935-5936`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
 
 </details>
 

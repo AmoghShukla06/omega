@@ -854,7 +854,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9815-9836`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2260-2261`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1991-2033`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2073-2245`).
+The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9815-9836`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2260-2261`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1984-2026`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2066-2238`).
 
 </details>
 

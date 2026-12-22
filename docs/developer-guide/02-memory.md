@@ -199,8 +199,8 @@ Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writ
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
 (`packages/core/src/runtime.ts:9695`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12970-12972`);
-`namespace` on shared blocks (`packages/core/src/contexts.ts:721`) and the block binding rules
-(`packages/core/src/contexts.ts:723-730`); the `topK` default (`packages/core/src/contexts.ts:206`).
+`namespace` on shared blocks (`packages/core/src/contexts.ts:714`) and the block binding rules
+(`packages/core/src/contexts.ts:716-723`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
 </details>
 
@@ -291,7 +291,7 @@ agents' memories apart, give them different ids.
 <details><summary>Source</summary>
 
 - `packages/memory/src/stores/memory.ts:13162-13170`
-- `packages/core/src/contexts.ts:721`
+- `packages/core/src/contexts.ts:714`
 
 </details>
 
@@ -601,7 +601,7 @@ but the shape of your latency curve will.
 <details><summary>Source</summary>
 
 - `packages/core/src/sqlite.ts:290-303`
-- `packages/core/src/sqlite.ts:3421-3495`
+- `packages/core/src/sqlite.ts:3410-3484`
 - `packages/memory/src/backends/memory-sqlite-vector.ts:70`
 
 </details>

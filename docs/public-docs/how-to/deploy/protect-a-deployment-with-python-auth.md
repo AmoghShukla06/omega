@@ -109,7 +109,7 @@ The most specific key decides; a request with no matching handler is allowed. Re
 
 <details><summary>Source</summary>
 
-Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:594-599`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:590-594`.
+Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:592-597`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:590-594`.
 
 </details>
 
