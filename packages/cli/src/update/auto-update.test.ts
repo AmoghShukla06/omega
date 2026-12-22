@@ -12,6 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   autoUpdateLockPath,
+  autoUpdateOffReason,
   isAutoUpdateDisabled,
   isAutoUpdateExplicitlyEnabled,
   readAutoUpdateConfig,
@@ -172,6 +173,47 @@ describe("auto-update opt-out & config rules (pure)", () => {
     expect(isAutoUpdateDisabled({}, { autoUpdate: false })).toBe(true);
     expect(isAutoUpdateDisabled({ OMEGA_NO_AUTO_UPDATE: "0" })).toBe(false);
     expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: "1" }, { autoUpdate: false })).toBe(false);
+  });
+
+  it("counts a value it does not know as off, and names the setting that turned updates off", () => {
+    for (const value of ["disabled", "never", "none", "2", "enable"]) {
+      expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: value }), value).toBe(true);
+      expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: value }, { autoUpdate: true }), value).toBe(true);
+      expect(autoUpdateOffReason({ OMEGA_AUTO_UPDATE: value })).toContain("OMEGA_AUTO_UPDATE has a value Omega does not know");
+    }
+    for (const value of ["", "  ", "1", "ON", "yes"]) expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: value }), value).toBe(false);
+    expect(autoUpdateOffReason({})).toBeUndefined();
+    expect(autoUpdateOffReason({ OMEGA_AUTO_UPDATE: "off" })).toBe("OMEGA_AUTO_UPDATE turns them off");
+    expect(autoUpdateOffReason({ OMEGA_OFFLINE: "1", OMEGA_AUTO_UPDATE: "never" })).toContain("OMEGA_OFFLINE");
+    const home = scratch("omega-auto-cfg-unknown-");
+    for (const [value, off] of [["false", true], ["off", true], [0, true], [null, false], [true, false]] as const) {
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ autoUpdate: value }));
+      expect(isAutoUpdateDisabled({}, readAutoUpdateConfig({ OMEGA_HOME: home })), String(value)).toBe(off);
+    }
+    writeFileSync(path.join(home, "config.json"), JSON.stringify({ autoUpdate: "false" }));
+    expect(autoUpdateOffReason({}, readAutoUpdateConfig({ OMEGA_HOME: home }))).toContain('"autoUpdate" in config.json has a value Omega does not know');
+  });
+
+  it("leaves the install alone under OMEGA_AUTO_UPDATE=disabled, on --auto and on the launch refresh, and `omega update --check` says why", async () => {
+    const bundle = installShBundle("0.1.0");
+    const bytes = bundleTarball(bundle.root, "0.2.0");
+    const applySwap = vi.fn(async () => undefined);
+    const env = { OMEGA_HOME: scratch("omega-auto-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_AUTO_UPDATE: "disabled" };
+    const seams = { installDir: bundle.pkgDir, bundleSeams: { fetchImpl: serverFetch("0.2.0", bytes), applySwap }, ...noRunningBundleSessions };
+    const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+    const auto = captureIo(env);
+    expect(await runUpdateCommand(["--auto"], auto.io, method, seams)).toBe(0);
+    expect(auto.text()).toContain("automatic updates are disabled: OMEGA_AUTO_UPDATE has a value Omega does not know");
+    expect(await runUpdateCommand(["--check", "--background"], captureIo(env).io, method, seams)).toBe(0);
+    const check = captureIo(env);
+    expect(await runUpdateCommand(["--check"], check.io, method, seams)).toBe(0);
+    expect(check.text()).toContain("automatic updates are off: OMEGA_AUTO_UPDATE has a value Omega does not know");
+    expect(check.text()).toContain("omega 0.2.0 is available");
+    expect(applySwap).not.toHaveBeenCalled();
+    // The same run with the switch unset does swap, so the refusals above come from it.
+    const on = { ...env, OMEGA_AUTO_UPDATE: undefined };
+    expect(await runUpdateCommand(["--auto"], captureIo(on).io, method, seams)).toBe(0);
+    expect(applySwap).toHaveBeenCalledTimes(1);
   });
 
   it("detects explicit opt-in via OMEGA_AUTO_UPDATE=1 or config autoUpdate:true while still honoring opt-outs", () => {

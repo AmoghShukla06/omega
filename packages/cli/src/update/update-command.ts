@@ -266,6 +266,10 @@ export async function runUpdateCommand(
     writeOut(io, `omega update — unknown option: ${unknownArg} (supported: --check, --yes, rollback)\n`);
     return 2;
   }
+  if (method.kind !== "git-checkout" && !hasFlag(args, BACKGROUND_REFRESH_FLAG) && !hasFlag(args, AUTO_UPDATE_FLAG)) {
+    const unknown = unknownAutoUpdateSetting(env, readAutoUpdateConfig(env));
+    if (unknown !== undefined) writeOut(io, `omega update — automatic updates are off: ${unknown}.\n`);
+  }
   if (method.kind === "npm-registry" || method.kind === "homebrew") {
     const lookup = seams.fetchLatestVersion;
     const pmSeams: PackageManagerSeams = { ...(lookup !== undefined ? { fetchLatestVersion: lookup } : {}), ...seams.packageManager };
@@ -418,9 +422,10 @@ async function runBundleUpdate(input: {
   const { method, args, io, checkOnly, background, autoUpdate, seams } = input;
   const resolvedInstallDir = seams.installDir ?? bundleInstallDir();
   if (autoUpdate) {
-    if (isAutoUpdateDisabled(input.env, readAutoUpdateConfig(input.env))) {
+    const offReason = autoUpdateOffReason(input.env, readAutoUpdateConfig(input.env));
+    if (offReason !== undefined) {
       if (!background) {
-        writeOut(io, "omega update — automatic updates are disabled (unset OMEGA_NO_AUTO_UPDATE or OMEGA_AUTO_UPDATE=0 to re-enable).\n");
+        writeOut(io, `omega update — automatic updates are disabled: ${offReason}.\n`);
       }
       return 0;
     }
@@ -970,7 +975,7 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
-import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
+import { autoUpdateOffReason, isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, unknownAutoUpdateSetting, withAutoUpdateLock } from "./auto-update.js";
 
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import {
