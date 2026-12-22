@@ -4,6 +4,10 @@
  */
 import type { DurableRunRecord, JsonObject } from "@omega/core";
 import { ownField } from "../own-fields.js";
+import { isPassthroughProvider } from "./backend-resolution.js";
+import { startedModelProvider } from "./managed-launch-policy.js";
+import { chatProviderBackendId } from "./provider-catalog.js";
+import type { ChatStartupRuntime } from "./startup-runtime.js";
 
 const CHAT_ROUTE_METADATA_KEY = "chatRoute";
 const ROUTE_ID_MAX_CHARS = 200;
@@ -13,6 +17,40 @@ export interface ChatSessionRoute {
   readonly model: string;
 }
 
+type StartedRuntime = Pick<
+  ChatStartupRuntime,
+  "requestedBackend" | "impliedBackend" | "provider" | "chatVendor" | "model"
+>;
+/** The route a chat starts on, by the names `--backend` and `--model` take: `openai` and `gpt-5-mini` for `--model openai/gpt-5-mini`. */
+function startedSessionRoute(started: StartedRuntime): ChatSessionRoute {
+  const provider = chatProviderBackendId(startedModelProvider(started) ?? started.provider.id);
+  const named = started.requestedBackend !== undefined;
+  // A provider added by hand, or a proxy such as OpenRouter, can serve a model whose own id starts with its name.
+  const wholeId = named && (started.chatVendor === undefined || isPassthroughProvider(provider));
+  const prefix = `${provider}/`;
+  const model =
+    !wholeId && started.model.startsWith(prefix)
+      ? started.model.slice(prefix.length)
+      : started.model;
+  return { provider, model };
+}
+/**
+ * The route of the next message, read the same way by line mode and the full-screen chat: the one the chat started
+ * on until `live` (what a `/model` switch, a failover or auto model changes) names another one.
+ */
+export function trackSessionRoute(
+  started: StartedRuntime,
+  live: () => ChatSessionRoute,
+): () => ChatSessionRoute {
+  const route = startedSessionRoute(started);
+  const atStart = live();
+  return () => {
+    const now = live();
+    return now.provider === atStart.provider && now.model === atStart.model
+      ? route
+      : { provider: chatProviderBackendId(now.provider), model: now.model };
+  };
+}
 export function sessionRouteMetadata(route: ChatSessionRoute | undefined): JsonObject {
   return route === undefined
     ? {}

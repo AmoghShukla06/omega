@@ -89,7 +89,7 @@ import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewin
 import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-char-count.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import type { ChatSessionRoute } from "./session-route.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
@@ -311,7 +311,7 @@ export interface ChatSlashCompositionInput {
    * `/config effort=|fast=`. Absent: built from the model, the provider id, the live route's provider and the
    * process environment, with the auth mode unknown.
    */
-  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined; readonly getSessionRoute?: () => ChatSessionRoute; // session-route.ts trackSessionRoute
   readonly requestedModel?: ChatRequestedModelSlot;
   readonly autoModel?: {
     readonly get: () => boolean;
@@ -1065,7 +1065,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
-    getRoute: () => ({ provider: liveRouteProvider(), model: input.getModel() }),
+    ...(input.getSessionRoute !== undefined ? { getRoute: input.getSessionRoute } : {}),
     recordFileUndo,
     io: io,
     json: input.json,

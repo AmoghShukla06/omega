@@ -134,21 +134,23 @@ export const savedTexts = (workspace: string, sessionId?: string): string[] =>
     .filter((record) => sessionId === undefined || record.sessionId === sessionId)
     .flatMap((record) => record.rows.map((row) => String(row.content)));
 
-/** Line mode with `lines` typed at the prompt. */
+const fixtureModel = (model: ModelProvider | undefined): string[] =>
+  model === undefined ? [] : ["--model", "fixture"];
+/** Line mode with `lines` typed at the prompt; with no `model`, on the provider and model `args` name. */
 export async function runLineChat(
   workspace: string,
-  model: ModelProvider,
+  model: ModelProvider | undefined,
   lines: readonly string[] | AsyncIterable<string>,
   args: readonly string[] = [],
   memory: MemoryStore = new InMemoryMemoryStore(),
 ): Promise<{ readonly code: number; readonly out: string }> {
   let out = "";
   const code = await chatCommand(
-    ["--no-learning", "--model", "fixture", "--max-retries", "0", ...args],
+    ["--no-learning", ...fixtureModel(model), "--max-retries", "0", ...args],
     {
       workspace,
       isTty: false,
-      provider: model,
+      ...(model !== undefined ? { provider: model } : {}),
       memory,
       stdout: {
         write: (text: string) => {
@@ -166,10 +168,10 @@ export async function runLineChat(
   return { code, out };
 }
 
-/** A started full-screen controller on the workspace's own file store. */
+/** A started full-screen controller on the workspace's own file store; `model` as in `runLineChat`. */
 export async function openWindow(
   workspace: string,
-  model: ModelProvider,
+  model: ModelProvider | undefined,
   args: readonly string[] = [],
   memory: MemoryStore = new InMemoryMemoryStore(),
 ): Promise<{
@@ -180,10 +182,9 @@ export async function openWindow(
   ask(text: string): Promise<void>;
 }> {
   const controller = createLiveTuiController({
-    io: { provider: model, memory, workspace },
+    io: { ...(model !== undefined ? { provider: model } : {}), memory, workspace },
     args: [
-      "--model",
-      "fixture",
+      ...fixtureModel(model),
       "--no-society-auto",
       "--no-learning",
       "--max-retries",

@@ -522,7 +522,7 @@ import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { withAnswerCaveat } from "../answer-caveat.js";
 import { sessionOpenElsewhereNote } from "../live-sessions.js";
-import { savedSessionRoute, sessionRouteChangeNote, type ChatSessionRoute } from "../session-route.js";
+import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute, type ChatSessionRoute } from "../session-route.js";
 import { canSaveSubmittedMessage, resumeHint, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
 import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
@@ -4373,7 +4373,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
   let checkpointUsageFn: (options?: TranscriptPersistOptions) => void = () => {};
-  const liveRoute = (): ChatSessionRoute => ({ provider: activeProvider, model });
+  let liveRoute = (): ChatSessionRoute => ({ provider: activeProvider, model }); // startup binds it to the route it resolved
   let lastSaveWarning: string | undefined;
   /** Save the transcript and say on screen when it did not land: once per distinct reason, not on every turn. */
   const saveTranscript = async (...args: Parameters<typeof persistTranscriptToRecord>): Promise<void> => {
@@ -6134,7 +6134,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const injectedProvider = options.io.provider !== undefined;
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
-        activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
+        activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend; liveRoute = trackSessionRoute(rt, () => ({ provider: activeProvider, model }));
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
         activeOpenAiAuthRoute = await resolveBoundOpenAiAuthRoute({
           provider: activeProvider,
@@ -8007,7 +8007,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
-          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
+          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute, getSessionRoute: () => liveRoute(),
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
           ...(toolRuntime.browserProvider !== undefined

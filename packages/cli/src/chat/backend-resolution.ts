@@ -132,7 +132,7 @@ const GATEWAY_BASE_URL_MISSING =
  */
 const PASSTHROUGH_PROVIDERS: ReadonlySet<string> = new Set(["openrouter"]);
 
-function isPassthroughProvider(providerId: string): boolean {
+export function isPassthroughProvider(providerId: string): boolean {
   return PASSTHROUGH_PROVIDERS.has(providerId.trim().toLowerCase());
 }
 

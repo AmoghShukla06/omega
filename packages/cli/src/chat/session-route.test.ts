@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { sessionRouteChangeNote } from "./session-route.js";
+import { sessionRouteChangeNote, trackSessionRoute } from "./session-route.js";
 import { resumeHint } from "./session-saves.js";
 import {
   cleanSessionSaveFixtures,
@@ -84,6 +84,36 @@ describe("a session reopened on another provider", () => {
   });
 });
 
+describe("the route a chat records", () => {
+  const started = (runtime: object, model: string) =>
+    trackSessionRoute({ provider: { id: model }, model, ...runtime } as never, () => ({
+      provider: "live",
+      model,
+    }))();
+  it("is the backend and model a launch flag can name", () => {
+    const openai = { provider: "openai", model: "gpt-5-mini" };
+    // `--model openai/gpt-5-mini`, alone and beside `--backend openai`: one route, so no false notice between them.
+    const route = { provider: { id: "openai:gpt-5-mini", route: { providerId: "openai" } } };
+    expect(started(route, "openai/gpt-5-mini")).toEqual(openai);
+    const named = { requestedBackend: "openai", chatVendor: "openai" };
+    expect(started(named, "openai/gpt-5-mini")).toEqual(openai);
+    expect(started(named, "gpt-5-mini")).toEqual(openai);
+    // An id that starts with the name of the proxy or added provider serving it is kept whole.
+    const proxy = { requestedBackend: "openrouter", chatVendor: "openrouter" };
+    expect(started(proxy, "openrouter/auto").model).toBe("openrouter/auto");
+    expect(started({ requestedBackend: "fxa" }, "fxa/m1").model).toBe("fxa/m1");
+  });
+  it("follows a switch of provider or model", () => {
+    let live = { provider: "openai", model: "m1" };
+    const route = trackSessionRoute(
+      { requestedBackend: "openai", provider: { id: "openai:m1" }, model: "m1" } as never,
+      () => live,
+    );
+    expect(route()).toEqual({ provider: "openai", model: "m1" });
+    live = { provider: "anthropic", model: "m2" };
+    expect(route()).toEqual(live);
+  });
+});
 describe("the resume command on exit", () => {
   const input = { launchModel: "m1", model: "m1", sessionId: "s1", recordId: "r1" };
 

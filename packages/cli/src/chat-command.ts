@@ -256,7 +256,7 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
-import { savedSessionRoute, sessionRouteChangeNote, type ChatSessionRoute } from "./chat/session-route.js";
+import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
 import { withCaveatsForModel } from "./chat/answer-caveat.js";
 import { canSaveSubmittedMessage, resumeHint, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
@@ -751,7 +751,7 @@ async function runChatCommand(
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
   const launchModel = model;
-  const liveRoute = (): ChatSessionRoute => ({ provider: chatVendor ?? activeProviderId, model });
+  let routeVendor = chatVendor ?? activeProviderId; const liveRoute = trackSessionRoute(startup.runtime, () => ({ provider: routeVendor, model }));
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
   let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
@@ -1993,7 +1993,7 @@ async function runChatCommand(
     autoModel: { get: () => autoModelMode, set: (next) => { autoModelMode = next; } },
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
-    getEffortRoute: lineEffortRoute,
+    getEffortRoute: lineEffortRoute, getSessionRoute: liveRoute,
     setActiveProviderId: (next) => { activeProviderId = next; },
     getActiveRoute: () => ({ backend: startup.runtime.liveTerminalUx.backend, provider: chatVendor ?? activeProviderId }),
     prepareProvider: decorateReasoningProvider,
@@ -2574,7 +2574,7 @@ async function runChatCommand(
           registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
           activeProvider = nextProv;
           model = switched.model ?? nextProv.id;
-          activeProviderId = nextProv.id;
+          activeProviderId = nextProv.id; routeVendor = autoPick.vendor;
           const nextAgent = chatAgent(
             activeProviderId,
             tools,
