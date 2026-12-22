@@ -6,7 +6,7 @@
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
       "packages/agent-server/src/serve/agent-server.ts:319": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
       "packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645": [{ "text": "// One conversation per DM chat (and topic), and per member in a group or channel. A DM keeps its pre-member key.", "sha": "d7a43e7abffc" }],
-      "packages/cli/scripts/apply-bundle-swap.sh:169-196": [{ "text": "KEEP_FAILURE=\"\"", "sha": "53fd907be770" }],
+      "packages/cli/scripts/apply-bundle-swap.sh:177-204": [{ "text": "KEEP_FAILURE=\"\"", "sha": "53fd907be770" }],
       "packages/cli/src/auth-claude-routes.ts:294-342": [{ "text": "/**", "sha": "253e4c991521" }],
       "packages/cli/src/auth-claude-routes.ts:69-174": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "3fdec5387945" }],
       "packages/cli/src/auth-command.ts:772-803": [{ "text": "const vendor = vendorFromArgs(rest, env);", "sha": "681d707c8d67" }],

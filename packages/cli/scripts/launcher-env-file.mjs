@@ -158,6 +158,9 @@ if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
     env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
     stdio: 'inherit',
   });
+  // This process now only waits, and the Omega it started writes a marker of its own. Naming the process that started
+  // this one tells the updater so (src/update/package-manager-update.ts).
+  try { fs.writeFileSync(sessionMarker, String(process.ppid)); } catch {}
   const handlers = new Map();
   for (const signal of ['SIGTERM', 'SIGHUP']) {
     const handler = () => child.kill(signal);
