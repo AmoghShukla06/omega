@@ -2034,6 +2034,11 @@ async function runChatCommand(
         }
       }
       return handled;
+    } catch (error) {
+      // Ctrl-C stopped the command: the chat goes on. A JSON caller still gets the failure.
+      if (json || !command.signal.aborted) throw error;
+      writeOut(io, `\n  \u2298 ${slashName ?? "command"} stopped\n`);
+      return true;
     } finally {
       liveSlashCommands.delete(command);
     }
@@ -2278,15 +2283,24 @@ async function runChatCommand(
       // rendered inline, but NOT a model turn (no token cost, not added to history). `!`/`!help` explains.
       if (line.startsWith("!")) {
         homeShortcutArmed = false;
-        await handleQuickShell({
-          command: line.slice(1),
-          sandbox: mentionSandbox,
-          io,
-          json,
-          isTty,
-          escalation: quickShellEscalation,
-          confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request)
-        });
+        // Ctrl-C stops the command, as it stops a running slash command, and leaves the chat open. The command's
+        // own confirmation is asked under the same signal, so Ctrl-C answers it with a no.
+        const quickShell = new AbortController();
+        liveSlashCommands.add(quickShell);
+        try {
+          await slashSignals.run(quickShell.signal, () => handleQuickShell({
+            command: line.slice(1),
+            sandbox: mentionSandbox,
+            io,
+            json,
+            isTty,
+            escalation: quickShellEscalation,
+            confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request),
+            signal: quickShell.signal
+          }));
+        } finally {
+          liveSlashCommands.delete(quickShell);
+        }
         continue;
       }
 

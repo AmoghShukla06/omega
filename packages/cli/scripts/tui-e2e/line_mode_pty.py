@@ -2,8 +2,11 @@
 """Drive `omega chat --classic` (the readline line source) under a real PTY.
 
 Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json>
-Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded) or ["wait", needle, seconds].
-Prints a JSON object { "ok": bool, "transcript": str }. Exits 0 when every wait was met.
+Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded), ["wait", needle, seconds],
+["sleep", seconds] or ["exit", seconds] (wait for the child to exit and record its exit status).
+LINE_PTY_ARGS (JSON list) replaces the default `--backend echo --model echo` arguments.
+Prints a JSON object { "ok": bool, "failedWait": str|null, "exitStatus": int|null, "transcript": str }.
+Exits 0 when every wait was met.
 """
 import fcntl, json, os, pty, re, select, struct, sys, termios, time
 
@@ -15,16 +18,35 @@ env.update(json.loads(os.environ.get("LINE_PTY_ENV", "{}")))
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(workspace)
-    os.execvpe("node", ["node", cli, "chat", "--classic", "--no-onboarding", "--backend", "echo", "--model", "echo"], env)
+    extra = json.loads(os.environ.get("LINE_PTY_ARGS", "null")) or ["--backend", "echo", "--model", "echo"]
+    os.execvpe("node", ["node", cli, "chat", "--classic", "--no-onboarding", *extra], env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 buf = b""
 
 ok = True
 failed = None
 mark = 0
+exit_status = None
 for step in steps:
     if step[0] == "sleep":
         time.sleep(step[1])
+        continue
+    if step[0] == "exit":
+        end = time.time() + step[1]
+        while time.time() < end and exit_status is None:
+            ready, _, _ = select.select([fd], [], [], 0.05)
+            if ready:
+                try:
+                    buf += os.read(fd, 65536)
+                except OSError:
+                    pass
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done == pid:
+                exit_status = os.waitstatus_to_exitcode(status)
+        if exit_status is None:
+            ok = False
+            failed = "<exit>"
+            break
         continue
     if step[0] == "send":
         mark = len(buf)
@@ -61,10 +83,11 @@ for step in steps:
             ok = False
             failed = step[1]
             break
-try:
-    os.kill(pid, 15)
-except ProcessLookupError:
-    pass
+if exit_status is None:
+    try:
+        os.kill(pid, 15)
+    except ProcessLookupError:
+        pass
 text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", buf.decode("utf8", "replace"))
-print(json.dumps({"ok": ok, "failedWait": failed, "transcript": text}))
+print(json.dumps({"ok": ok, "failedWait": failed, "exitStatus": exit_status, "transcript": text}))
 sys.exit(0 if ok else 1)
