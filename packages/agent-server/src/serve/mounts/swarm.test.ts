@@ -180,15 +180,13 @@ describe("swarm hub placement", () => {
   it("reports queued and leased demand grouped by requires labels", async () => {
     const hub = createSwarmHub({ ownerId: "server-a", shardCount: 2 });
     hub.createSwarm("alpha", "swarm-token");
-    for (const [subtaskId, labels] of [
-      ["a", {}],
-      ["b", {}],
-      ["c", { gpu: "a10", zone: "us" }],
-      ["d", { zone: "us", gpu: "a10" }],
-    ] as const) {
+    const enqueue = (subtaskId: string, labels: Record<string, string>) =>
       hub.enqueue({ swarmId: "alpha", nodeId: `node-${subtaskId}`, subtaskId, kind: "member", labels, payload: payload(subtaskId) });
-    }
+    enqueue("c", { gpu: "a10", zone: "us" });
+    enqueue("d", { zone: "us", gpu: "a10" });
     await hub.lease({ swarmId: "alpha", workerId: "w", labels: { gpu: "a10", zone: "us" }, waitMs: 0 });
+    enqueue("a", {});
+    enqueue("b", {});
     const demand = [...hub.demand("alpha")].sort((left, right) => Object.keys(left.requires).length - Object.keys(right.requires).length);
     expect(demand).toEqual([
       { requires: {}, queued: 2, leased: 0 },
