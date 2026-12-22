@@ -29,7 +29,7 @@
  * Bench, managed and `--json` postures do not use this module and are unchanged.
  */
 import type { AdversarialVerifyToolCall, AdversarialVerifyTurnEvidence, RunInput, RunOutput } from "@omega/core";
-import { safeTuiDetailText } from "./tui/error-safety.js";
+import { ownField } from "../own-fields.js"; import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export const CHAT_VERIFY_RETRIES_ENV = "OMEGA_CHAT_VERIFY_RETRIES";
 /** One repair: enough to fix a concrete flaw the skeptic names, never a multi-minute argument. */
@@ -240,7 +240,7 @@ export function chatSkepticJudgedRun(output: Pick<RunOutput, "metadata"> | undef
 
 /** An `abstained` receipt whose skeptic was asked and gave no judgement (core's `retries` marker). */
 function skepticCouldNotAnswer(receipt: Readonly<Record<string, unknown>>): boolean {
-  return receipt.status === "abstained" && receipt.capability === "verifier_judgement" && typeof receipt.retries === "number";
+  return ownField(receipt, "status") === "abstained" && ownField(receipt, "capability") === "verifier_judgement" && typeof ownField(receipt, "retries") === "number";
 }
 
 /**
@@ -254,8 +254,8 @@ export function continuedVerificationMetadata(
 ): Pick<RunOutput, "metadata"> {
   const open = adversarialVerificationReceipt(first);
   const later = adversarialVerificationReceipt(continuation);
-  if (open === undefined || !(open.status === "refuted" || skepticCouldNotAnswer(open))) return {};
-  if (later !== undefined && !(later.status === "abstained" && !skepticCouldNotAnswer(later))) return {};
+  if (open === undefined || !(ownField(open, "status") === "refuted" || skepticCouldNotAnswer(open))) return {};
+  if (later !== undefined && !(ownField(later, "status") === "abstained" && !skepticCouldNotAnswer(later))) return {};
   return { metadata: { ...continuation.metadata, adversarialVerification: first.metadata!.adversarialVerification! } };
 }
 

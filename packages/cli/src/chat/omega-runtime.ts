@@ -741,10 +741,7 @@ export function createChatModelSkepticVerifier(options: {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
             accept: true,
-            verificationUnavailable: "verifier_judgement",
-            // Kept so core marks the receipt as a skeptic that was asked (`retries`), and the caveat shows
-            // when no later pass of the turn gets a judgement either.
-            verifierError: verdict.verifierError ?? "Error"
+            verificationUnavailable: "verifier_judgement", verifierError: verdict.verifierError ?? "Error" // core marks the receipt as asked (`retries`), so the caveat shows when no later pass judges either
           };
         }
         return verdict.accept ? verdict : { ...verdict, repair: "none" };

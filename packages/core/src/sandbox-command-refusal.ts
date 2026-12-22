@@ -1,4 +1,5 @@
 import { builtInToolCallName } from "./built-in-tool-identity.js";
+import { toolAnnotationsRead, UNDETERMINED } from "./tool-annotation-reads.js";
 import { toolResultFailure } from "./tool-result-failure.js";
 import type { ToolCall, ToolDefinition, ToolResult } from "./types.js";
 
@@ -24,9 +25,15 @@ const COMMAND_TOOLS: ReadonlySet<string> = new Set(["shell", "terminal_exec"]);
  * for Omega's own `shell` and `terminal_exec`: any other tool may have done something before the refused command. The
  * caller must know the tool ran once, since a retried call may have run a command on an earlier attempt.
  */
-export function commandNeverStarted(tool: ToolDefinition | undefined, call: ToolCall, result: ToolResult): boolean {
-  if (result.ok || tool === undefined) return false;
-  const name = builtInToolCallName({ toolName: call.name, annotations: tool.annotations });
+export function commandNeverStarted(
+  tool: ToolDefinition | undefined,
+  call: ToolCall,
+  result: ToolResult,
+): boolean {
+  if (result.ok) return false;
+  const annotations = toolAnnotationsRead(tool);
+  if (annotations === undefined || annotations === UNDETERMINED) return false;
+  const name = builtInToolCallName({ toolName: call.name, annotations });
   if (name === undefined || !COMMAND_TOOLS.has(name)) return false;
   const error = toolResultFailure(result);
   return typeof error === "object" && error !== null && refusedBeforeStart.has(error);

@@ -11024,9 +11024,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               text: formatRedGreenCompletionReceipt(redGreenEvidence),
             });
           }
-          let recheckDeclined = false;
-          if (completionContinuation !== undefined) {
-            const resultsBefore = out?.toolResults.length ?? 0;
+          let recheckDeclined = false; const resultsBefore = out?.toolResults.length ?? 0; if (completionContinuation !== undefined) {
             await runAutomaticContinuation({
               id: "implementation-completion-continuation",
               statusLabel: "auditing completion evidence",
@@ -11034,8 +11032,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               modelInstruction: completionContinuation.modelInstruction,
               failureLabel: "Completion audit could not continue",
               labelShownAnswerAsProgress: true,
-            });
-            recheckDeclined = checkWasDeclined(out?.toolResults.slice(resultsBefore) ?? []);
+            }); recheckDeclined = checkWasDeclined(out?.toolResults.slice(resultsBefore) ?? []);
           }
 
           const browserCompletionContinuation = out !== undefined && !providerRecoveryFailed && !suppressAutomaticContinuations
@@ -12056,23 +12053,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   assistantText: finalText,
                   filesChanged: turnFilesChanged,
                   toolResults: settledRun.toolResults,
-                  baselines: turnBaselines,
-                  recheckDeclined
+                  baselines: turnBaselines, recheckDeclined
                 }).catch(() => undefined)
               : undefined;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
             // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail (/verbose-only unless it failed).
             if (!signal.aborted && ownsTurn()) {
-              const verificationCaveat = formatVerificationCaveat(settledRun);
-              for (const line of reconcileTurnVerdict(verificationCaveat, verifyReceipt)) {
+              const verificationCaveat = formatVerificationCaveat(settledRun); for (const line of reconcileTurnVerdict(verificationCaveat, verifyReceipt)) {
                 h.onMessage({
                   id: `${line.kind === "caveat" ? "verify-caveat" : "verify-tree"}-${turn}-${createIdentifierSuffix()}`,
                   role: "system",
                   ...(line.kind === "verify" && verifyReceipt !== undefined ? verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env, verificationCaveat !== undefined) : { text: line.text })
                 });
-              }
-              const testFilesLine = changedTestFilesLine(verifyReceipt, omegaDebugEnabled(options.io.env ?? process.env), verificationCaveat !== undefined);
-              if (testFilesLine !== undefined) h.onMessage({ id: `test-files-${turn}-${createIdentifierSuffix()}`, role: "system", text: testFilesLine });
+              } const testFilesLine = changedTestFilesLine(verifyReceipt, omegaDebugEnabled(options.io.env ?? process.env), verificationCaveat !== undefined); if (testFilesLine !== undefined) h.onMessage({ id: `test-files-${turn}-${createIdentifierSuffix()}`, role: "system", text: testFilesLine });
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).

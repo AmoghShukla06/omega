@@ -11,7 +11,12 @@
 import type { ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { LAUNCHER_ERROR, NOTHING_RAN } from "./tui/red-green-evidence.js";
-import { isTestCommandPiece, NON_EXECUTING_FLAG, RED_GREEN_TEST_TOOL, toolLeaf } from "./tui/red-green-invocation.js";
+import {
+  isTestCommandPiece,
+  NON_EXECUTING_FLAG,
+  RED_GREEN_TEST_TOOL,
+  toolLeaf,
+} from "./tui/red-green-invocation.js";
 import {
   commandText,
   isRecord,
@@ -21,7 +26,7 @@ import {
   splitEnvPrefix,
   splitShellPieces,
   unwrapSubshell,
-  type ShellPiece
+  type ShellPiece,
 } from "./tui/red-green-shell.js";
 import { deriveToolResultState } from "./tui/tool-result-status.js";
 
@@ -75,10 +80,15 @@ function ranCommand(result: ToolResult): string {
 function flattenPieces(command: string, depth = 0): ShellPiece[] {
   return splitShellPieces(unwrapSubshell(command)).flatMap((piece) => {
     const words = shellWords(splitEnvPrefix(piece.text).rest);
-    const line = NESTED_SHELL.test(words[0] ?? "") && /^-[a-z]*c$/u.test(words[1] ?? "") ? words[2] : undefined;
+    const line =
+      NESTED_SHELL.test(words[0] ?? "") && /^-[a-z]*c$/u.test(words[1] ?? "")
+        ? words[2]
+        : undefined;
     if (line === undefined || depth >= 2) return [piece];
     const inner = flattenPieces(line, depth + 1);
-    return inner.map((item, index) => (index === inner.length - 1 ? { text: item.text, next: piece.next } : item));
+    return inner.map((item, index) =>
+      index === inner.length - 1 ? { text: item.text, next: piece.next } : item,
+    );
   });
 }
 
@@ -89,8 +99,15 @@ function checkPiece(text: string): { readonly isTest: boolean } | undefined {
   if (NOT_A_CHECK_HEAD.test(rest)) return undefined;
   const words = shellWords(rest);
   // `-c` names a config file for most tools (only `go test -c` compiles without running), and ctest's `-V` is verbose.
-  if (words.some((word) => NON_EXECUTING_FLAG.test(word)
-    && (word !== "-c" || /^go\s+test\b/u.test(rest)) && (word !== "-V" || words[0] !== "ctest"))) return undefined;
+  if (
+    words.some(
+      (word) =>
+        NON_EXECUTING_FLAG.test(word) &&
+        (word !== "-c" || /^go\s+test\b/u.test(rest)) &&
+        (word !== "-V" || words[0] !== "ctest"),
+    )
+  )
+    return undefined;
   if (/(?:^|[\s/])vitest\s+list\b/u.test(rest)) return undefined;
   if (TEST_FOLDER_SCRIPT.test(rest)) return { isTest: true };
   const check = CHECK_COMMAND.exec(shellSkeleton(rest))?.[0];
@@ -103,7 +120,11 @@ function checkPiece(text: string): { readonly isTest: boolean } | undefined {
  * `set -o pipefail` / `set -e` make a pipe or a `;` keep it.
  */
 function exitIsHidden(pieces: readonly ShellPiece[], index: number): boolean {
-  const options = pieces.slice(0, index).map((piece) => piece.text).filter((text) => /^set\s+-/u.test(text)).join(" ");
+  const options = pieces
+    .slice(0, index)
+    .map((piece) => piece.text)
+    .filter((text) => /^set\s+-/u.test(text))
+    .join(" ");
   const pipefail = /\bpipefail\b/u.test(options);
   const errexit = /\s-[a-z]*e/u.test(options);
   return pieces.slice(index).some((piece, offset, rest) => {
@@ -142,19 +163,26 @@ function readCheckRun(result: ToolResult): CheckRun | undefined {
       isTest ||= check.isTest;
     }
     if (last === -1) return undefined;
-    hidden = pieces.some((piece, index) => index <= last && checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index));
+    hidden = pieces.some(
+      (piece, index) =>
+        index <= last && checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index),
+    );
   }
   const text = outputText(result.content);
   // A summary the command itself spells out (`; echo "3 passed"`) is not the check's.
   const reportsPass = REPORTS_PASS.test(text) && !REPORTS_PASS.test(line.replace(/["']/gu, "\n"));
   const record = isRecord(result.content) ? result.content : undefined;
   // No exit code yet: a check started in the background.
-  if (isShell && (record === undefined || typeof ownField(record, "exitCode") !== "number")) hidden = true;
+  if (isShell && (record === undefined || typeof ownField(record, "exitCode") !== "number"))
+    hidden = true;
   const outcome = ((): CheckRun["outcome"] => {
-    const exitFailed = deriveToolResultState({ name: result.name, ok: result.ok, content: result.content }) === "failed";
+    const exitFailed =
+      deriveToolResultState({ name: result.name, ok: result.ok, content: result.content }) ===
+      "failed";
     if (!hidden && exitFailed) return "failed";
     if (record !== undefined && ownField(record, "timedOut") === true) return "inconclusive";
-    if (LAUNCHER_ERROR.test(text) || (NOTHING_RAN.test(text) && !reportsPass)) return "inconclusive";
+    if (LAUNCHER_ERROR.test(text) || (NOTHING_RAN.test(text) && !reportsPass))
+      return "inconclusive";
     if (!hidden) return "passed";
     if (REPORTS_FAILURE.test(text)) return "failed";
     if (reportsPass) return "passed";
@@ -167,9 +195,14 @@ function readCheckRun(result: ToolResult): CheckRun | undefined {
 /** A shell or test tool call the user, or the rule their earlier decline set, refused: it never ran. */
 function checkCallDeclined(result: ToolResult): boolean {
   const tool = result.name.toLowerCase();
-  if (result.ok !== false || !(SHELL_TOOL.test(tool) || RED_GREEN_TEST_TOOL.test(toolLeaf(tool)))) return false;
+  if (result.ok !== false || !(SHELL_TOOL.test(tool) || RED_GREEN_TEST_TOOL.test(toolLeaf(tool))))
+    return false;
   const approval = ownField(result.metadata, "approval");
-  return isRecord(approval) && ownField(approval, "required") === true && ownField(approval, "approved") === false;
+  return (
+    isRecord(approval) &&
+    ownField(approval, "required") === true &&
+    ownField(approval, "approved") === false
+  );
 }
 
 /** Was a shell or test call among these results declined, with no check passing beside it? */
@@ -186,7 +219,8 @@ export function readVerificationSignal(results: readonly ToolResult[]): TurnVeri
     // A run that showed nothing leaves an earlier result standing, and a clean lint does not undo a failed test.
     if (last !== undefined && last.outcome !== "inconclusive") {
       if (run.outcome === "inconclusive") continue;
-      if (last.outcome === "failed" && last.isTest && run.outcome === "passed" && !run.isTest) continue;
+      if (last.outcome === "failed" && last.isTest && run.outcome === "passed" && !run.isTest)
+        continue;
     }
     last = run;
   }
