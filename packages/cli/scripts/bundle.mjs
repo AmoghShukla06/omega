@@ -282,15 +282,18 @@ async function main() {
   // wherever omega is installed. The load-site guard refuses that (fi-security ruling CLI-BUNDLE-LOAD-SITE-GUARD-FC56423D),
   // so this build swaps in each one's twin that holds no esbuild, with the same exported signature:
   // ui/bundle-unavailable.ts and project/typescript-syntax-unavailable.ts (under @omega/studio's dist/).
-  const studioUiBundleTwinPlugin = {
-    name: 'studio-ui-bundle-twin',
+  // Core's Postgres bridge starts its worker thread through core's inline-worker.ts. The same guard lets only the
+  // resolver start one, so here that file's twin is the resolver itself (module-scope.ts, same startInlineWorker).
+  const moduleTwinPlugin = {
+    name: 'module-twin',
     setup(build) {
       const studioDist = path.join(repoRoot, 'packages', 'studio', 'dist');
       const twins = new Map([
         [path.join(studioDist, 'ui', 'bundle.js'), path.join(studioDist, 'ui', 'bundle-unavailable.js')],
         [path.join(studioDist, 'project', 'typescript-syntax.js'), path.join(studioDist, 'project', 'typescript-syntax-unavailable.js')],
+        [path.join(repoRoot, 'packages', 'core', 'dist', 'inline-worker.js'), path.join(studioDist, 'module-scope.js')],
       ]);
-      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax)\.js$/ }, (args) => {
+      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax|inline-worker)\.js$/ }, (args) => {
         const twin = twins.get(path.resolve(args.resolveDir, args.path));
         return twin === undefined ? undefined : { path: twin };
       });
@@ -439,7 +442,7 @@ async function main() {
       __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, moduleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,

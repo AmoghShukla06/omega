@@ -11,9 +11,10 @@
 // connection strings and passwords are always redacted via {@link psqlFailureSummary}.
 
 import { execFileSync } from "node:child_process";
-import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
+import { MessageChannel, receiveMessageOnPort, type Worker } from "node:worker_threads";
 
 import { splitPostgresConnectionPassword } from "@omega/memory/event-log";
+import { startInlineWorker } from "../../inline-worker.js";
 import { ownField } from "../../own-fields.js";
 
 /** One statement for {@link runPsqlStatement}. */
@@ -459,8 +460,7 @@ class PostgresWorkerBridge {
   private closed = false;
 
   constructor(connectionString: string) {
-    this.worker = new Worker(PG_WORKER_SCRIPT, {
-      eval: true,
+    this.worker = startInlineWorker(PG_WORKER_SCRIPT, {
       execArgv: [],
       workerData: { connectionString }
     });
