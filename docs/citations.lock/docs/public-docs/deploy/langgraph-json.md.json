@@ -42,7 +42,7 @@
       "packages/studio-protocol/src/manifest.ts:204-229": [{ "text": "return {", "sha": "291979325464" }],
       "packages/studio-protocol/src/manifest.ts:216-229": [{ "text": "/** Checks a foreign source's relative-path syntax, without resolving the path on disk. */", "sha": "b54b54eb66e4" }],
       "packages/studio-ui/src/gen-ui/GenUiFrame.tsx:1-167": [{ "text": "// One generative UI message, drawn in a sandboxed frame. The entry's component bundle is fetched with Studio's", "sha": "342c0b40d476" }],
-      "packages/studio/src/boundary/protected-project-loader.ts:474-486": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
+      "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
       "packages/studio/src/index.ts:53": [{ "text": "export { importedLangGraphAuth, readForeignSources, type ForeignSources, type ForeignGraphDescriptor, type LangGraphAuthSelection } from \"./project/foreign-sources.js\";", "sha": "c03d32c75c4c" }],
       "packages/studio/src/langgraph/config.ts:10-22": [{ "text": "const UNSUPPORTED_REASONS: Readonly<Record<string, string>> = {", "sha": "04f9f2c05584" }],
       "packages/studio/src/langgraph/config.ts:138-141": [{ "text": "case \"ui\":", "sha": "7ffbee021190" }],

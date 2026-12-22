@@ -2,13 +2,15 @@
 // reachable with Tab and the arrow keys, and a polite announcement when statuses change ("route done; fast
 // running"). It is visually hidden unless focused. A step a person's reject of its approval stopped reads Rejected, as its card
 // does: the words come from the same overlay, its statuses and its card facts. An approval step names its
-// decision after its status, as its card's line 2 does ("review, approval, Done, Rejected: Not eligible.").
+// decision after its status, as its card's line 2 does ("review, approval, Done, Rejected: Not eligible."), and an agent the tools it
+// called in the run shown, as its card draws them ("assist, agent, Done, called write_file (Done)").
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import type { StudioGraphDocument } from "@omega/studio-protocol/client";
 import type { NodeStatus } from "../run/status.js";
 import { listedStatusLook } from "./card-look.js";
 import type { CanvasOverlay } from "./flow.js";
+import { toolCallWords } from "./map-tool-calls.js";
 import { readingOrder } from "./model.js";
 
 export interface OutlineProps {
@@ -55,10 +57,12 @@ export function Outline({ graph, statuses, rejected, cards, onSelectNode }: Outl
           const where = node.parentId === null ? "" : ` inside ${node.parentId}`;
           // An approval's decision, as its card's line 2 says it ("Rejected: Not eligible."), after its status.
           const decided = status === undefined ? undefined : cards?.get(node.id)?.decision;
+          // An agent's tool calls in the run shown, as its card draws them under it ("called write_file (Done)").
+          const tools = status === undefined ? undefined : cards?.get(node.id)?.tools;
           return (
             <li key={node.id}>
               <button type="button" onClick={() => onSelectNode(node.id)}>
-                {node.localId}, {node.kind}{where}{status === undefined ? "" : `, ${status}`}{decided === undefined ? "" : `, ${decided}`}
+                {node.localId}, {node.kind}{where}{status === undefined ? "" : `, ${status}`}{decided === undefined ? "" : `, ${decided}`}{tools === undefined || tools.length === 0 ? "" : `, ${toolCallWords(tools)}`}
               </button>
             </li>
           );

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { linkSync, mkdirSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { chmod, link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -137,16 +137,30 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
     expect(pLarge.hidden).toContain(large.hostSock);
 
     // Measure 25 steady-state per-command plans at 2,000 peer dirs (verifying every dir stamp, zero readdirSync)
+    // The steady state checks one stamp per peer directory, so its floor is one stat of each, timed here on the same
+    // host under the same load. A fixed bound in milliseconds measures the host instead: a loaded CI runner spends
+    // 10-20 ms on these 2,000 stats alone, and a mean over 25 rounds crossed 15 ms with no change to the census.
+    const peers = readdirSync(large.root);
+    let statPassMs = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 5; i += 1) {
+      const t0 = performance.now();
+      for (const name of peers) statSync(path.join(large.root, name));
+      statPassMs = Math.min(statPassMs, performance.now() - t0);
+    }
     const rounds = 25;
-    const t0 = performance.now();
+    const samples: number[] = [];
     for (let i = 0; i < rounds; i += 1) {
+      const t0 = performance.now();
       const next = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [large.root] });
+      samples.push(performance.now() - t0);
       expect(next.socketCensusComplete).toBe(true);
       expect(next.sockets ?? []).toContain(large.hostSock);
     }
-    const avgMs = (performance.now() - t0) / rounds;
-    expect(avgMs).toBeLessThan(15);
-    expect(avgMs).toBeLessThan(coldMs);
+    const medianMs = [...samples].sort((a, b) => a - b)[Math.floor(rounds / 2)]!;
+    const seen = `stat pass ${statPassMs.toFixed(1)} ms, cold plan ${coldMs.toFixed(1)} ms, per-round plan ms: ${samples.map((ms) => ms.toFixed(1)).join(", ")}`;
+    // Cached: a few stats' worth of work per directory at most, and far below the cold walk that lists every directory.
+    expect(medianMs, seen).toBeLessThan(4 * statPassMs + 5);
+    expect(medianMs, seen).toBeLessThan(coldMs / 3);
   });
 
   it("fails closed (socketCensusComplete: false) and refuses confinement when a reachable child directory is unreadable", async () => {
@@ -325,10 +339,12 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
       await mkdir(keptNonOwned);
       await chmod(keptNonOwned, 0o111);
       setLinuxSocketCensusDirOwnerOverrideForTests({ [nonOwnedChild]: 0, [keptNonOwned]: 0 });
+      // network "full", as in the other refusal cases: network "none" needs an unprivileged network namespace,
+      // which a host with kernel.apparmor_restrict_unprivileged_userns=1 (Ubuntu 24.04) refuses before the census runs.
       const sandbox = new LocalSandbox({
         mode: "local",
         root: workspace,
-        network: "none",
+        network: "full",
         confineShell: "auto",
         extraWritablePaths: [keptTmpDir]
       });

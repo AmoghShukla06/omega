@@ -55,7 +55,7 @@ test("a stranger's second message gets the same code, and a code works once", as
       assert.equal(again.code, 1);
       const status = await omegaGateway(home, ["status"]);
       assert.match(status.stdout, /pending pairings: 0/);
-      assert.match(status.stdout, /linked users: 1\n\s+· telegram ana → owner/);
+      assert.match(status.stdout, /linked users: 1\n\s+· telegram ana \(777\) → owner/);
     })
   );
 });

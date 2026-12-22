@@ -56,8 +56,7 @@ describe("bounded current-date answer header", () => {
       expect(historical.generatedAt).toBe(on.generatedAt);
       expect(historical.version.id).not.toBe(on.version.id);
       membership(historical, off);
-      expect(search.mock.calls[2]).toEqual(search.mock.calls[0]);
-      expect(search.mock.calls[2]![0]).not.toHaveProperty("now");
+      expect(search.mock.calls[2]![0]).toEqual({ ...search.mock.calls[0]![0], now: "2023-10-04" });
       expect(search.mock.calls[2]![0]).not.toHaveProperty("asOf");
       accounting(historical);
     } finally { vi.useRealTimers(); }

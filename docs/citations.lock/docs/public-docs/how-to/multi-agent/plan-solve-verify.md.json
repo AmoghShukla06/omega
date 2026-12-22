@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/multi-agent/plan-solve-verify.md": {
-      "packages/core/src/framework.ts:2395-2397": [{ "text": "workflow: OmegaWorkflowLike,", "sha": "4e6d73c0e445" }],
-      "packages/core/src/framework.ts:3775-3833": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "6f9bbca694c6" }],
-      "packages/core/src/framework.ts:3785-3788": [{ "text": "export function defineTeam(options: DefineTeamOptions): AgentWorkflow {", "sha": "20c3601bce15" }],
-      "packages/core/src/framework.ts:3827": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/framework.ts:5583-5588": [{ "text": "registerScaffoldIfMissing(registry, toolDefinition);", "sha": "c845eda114b1" }],
+      "packages/core/src/framework.ts:2423-2425": [{ "text": "workflow: OmegaWorkflowLike,", "sha": "4e6d73c0e445" }],
+      "packages/core/src/framework.ts:3803-3861": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "6f9bbca694c6" }],
+      "packages/core/src/framework.ts:3813-3816": [{ "text": "export function defineTeam(options: DefineTeamOptions): AgentWorkflow {", "sha": "20c3601bce15" }],
+      "packages/core/src/framework.ts:3855": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/framework.ts:5611-5616": [{ "text": "registerScaffoldIfMissing(registry, toolDefinition);", "sha": "c845eda114b1" }],
       "packages/core/src/workflow.ts:1720-1739": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "760aca8a7d70" }],
       "packages/core/src/workflow.ts:2650-2658": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
       "packages/core/src/workflow.ts:3682-3684": [{ "text": "if (config.input !== undefined) {", "sha": "307262d6c3f1" }]
