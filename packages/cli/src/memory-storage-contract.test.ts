@@ -75,7 +75,7 @@ describe("memory storage documentation matches the retained conversation contrac
     // redactSecretsInText (packages/core/src/secret-redaction.ts) keeps only exact values of 8+ characters.
     expect(docs).toContain("On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.");
     expect(docs).toContain("a masked-memory notice does not mean a session record was redacted");
-    expect(docs).toContain("Saved sessions use automatic retention: by default, records older than 90 days, beyond 100 sessions, or beyond 50 MiB are pruned at chat launch.");
+    expect(docs).toContain("Saved sessions stay until you remove them: by default, a launch removes none.");
     expect(docs).toContain("`/delete confirm` permanently removes the current session record and its prompts from input history.");
     expect(docs).toContain("There is no setting to turn session saving off");
   });
