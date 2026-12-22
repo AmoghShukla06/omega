@@ -3,8 +3,8 @@
  * with single-flight execution guard and persisted schedule config.
  */
 
-import { mkdir, readFile, stat } from "node:fs/promises";
-import { writeFileAtomically } from "../memory-file-lock.js";
+import { mkdir, open, stat } from "node:fs/promises";
+import { writeFileExclusively } from "../memory-file-lock.js";
 import path from "node:path";
 import { nowIso } from "../internal/id.js";
 import type { DreamingEngine } from "./engine.js";
@@ -229,6 +229,8 @@ export class DreamScheduler {
   private lastScheduledRunMs: number | undefined;
   private nextCronMs: number | undefined;
   private lastConfigStatKey: string | undefined;
+  /** The patch that turned dreaming off here and is not on disk yet. While it is set, a file that still says "on" is not obeyed. */
+  private offNotSaved: DreamSchedulePatch | undefined;
   private activeTick: Promise<void> | undefined;
   private inflight: Promise<DreamReceipt> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -275,93 +277,153 @@ export class DreamScheduler {
 
   /** Load persisted schedule config from disk if `configPath` exists. */
   async loadConfig(): Promise<DreamScheduleConfig> {
-    if (this.configPath === undefined) return this.config;
-    try {
-      const raw = await readFile(this.configPath, "utf8");
-      const parsed = JSON.parse(raw) as Partial<DreamScheduleConfig>;
-      if (typeof parsed.cron === "string") parseCronExpression(parsed.cron);
-      this.config = {
-        protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
-        enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : this.config.enabled,
-        cron: typeof parsed.cron === "string" ? parsed.cron : this.config.cron,
-        idleAfterMs:
-          typeof parsed.idleAfterMs === "number" && Number.isFinite(parsed.idleAfterMs) && parsed.idleAfterMs >= 0
-            ? parsed.idleAfterMs
-            : this.config.idleAfterMs,
-        maxCostUsd:
-          typeof parsed.maxCostUsd === "number" && Number.isFinite(parsed.maxCostUsd) && parsed.maxCostUsd >= 0
-            ? parsed.maxCostUsd
-            : this.config.maxCostUsd,
-        maxTokens:
-          typeof parsed.maxTokens === "number" && Number.isFinite(parsed.maxTokens) && parsed.maxTokens >= 0
-            ? parsed.maxTokens
-            : this.config.maxTokens,
-        ...(typeof parsed.dryRun === "boolean" ? { dryRun: parsed.dryRun } : {}),
-        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : this.clock()
-      };
-      this.recomputeNextCron(this.clock());
-      try {
-        const info = await stat(this.configPath);
-        this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
-      } catch {
-        // Best-effort stat snapshot for live-reload detection.
-      }
-      return this.config;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException | undefined)?.code;
-      if (code === "ENOENT") return this.config;
-      throw error;
-    }
+    const file = await this.readConfigFile();
+    if (file === undefined) return this.config;
+    const parsed = JSON.parse(file.text) as Partial<DreamScheduleConfig>;
+    if (parsed.enabled === false) this.config = { ...this.config, enabled: false }; // first: it counts also when the cron below is not valid
+    if (typeof parsed.cron === "string") parseCronExpression(parsed.cron);
+    this.adopt(this.configFrom(parsed));
+    this.recomputeNextCron(this.clock());
+    this.lastConfigStatKey = file.statKey;
+    return this.config;
   }
 
-  /** Persist current schedule config atomically to `configPath`. */
+  /**
+   * Persist the current schedule config to `configPath`, under the file's lock. A schedule that is off on disk stays off:
+   * only {@link configure} with `enabled: true` turns it on, so saving an older copy cannot start dreaming, which costs money.
+   */
   async saveConfig(): Promise<void> {
-    if (this.configPath === undefined) return;
-    await mkdir(path.dirname(this.configPath), { recursive: true });
-    await writeFileAtomically(this.configPath, JSON.stringify(this.config, null, 2));
-    try {
-      const info = await stat(this.configPath);
-      this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
-    } catch {
-      // Best-effort stat snapshot.
-    }
+    await this.publishConfig((onDisk) => (onDisk?.enabled === false ? { ...this.config, enabled: false } : this.config));
   }
 
-  /** Update schedule fields, validate cron & caps, and persist atomically. */
+  /**
+   * Update schedule fields, validate cron & caps, and persist atomically. The patch is applied to the config on disk, under
+   * the file's lock, so what another process changed since this scheduler last read it (such as turning dreaming off) is kept.
+   * `enabled: false` stops this scheduler at once, and it stays off here also when the file cannot be written and this throws.
+   */
   async configure(patch: DreamSchedulePatch): Promise<DreamScheduleConfig> {
-    const cron = patch.cron ?? this.config.cron;
-    parseCronExpression(cron);
-    const idleAfterMs = patch.idleAfterMs ?? this.config.idleAfterMs;
-    if (!Number.isFinite(idleAfterMs) || idleAfterMs < 0) {
-      throw new DreamingError("DREAM_INVALID_SCHEDULE", "idleAfterMs must be a non-negative finite number.");
-    }
-    const maxCostUsd = patch.maxCostUsd ?? this.config.maxCostUsd;
-    if (!Number.isFinite(maxCostUsd) || maxCostUsd < 0) {
-      throw new DreamingError("DREAM_INVALID_SCHEDULE", "maxCostUsd must be a non-negative finite number.");
-    }
-    const maxTokens = patch.maxTokens ?? this.config.maxTokens;
-    if (!Number.isFinite(maxTokens) || maxTokens < 0) {
-      throw new DreamingError("DREAM_INVALID_SCHEDULE", "maxTokens must be a non-negative finite number.");
+    if (patch.cron !== undefined) parseCronExpression(patch.cron);
+    for (const field of ["idleAfterMs", "maxCostUsd", "maxTokens"] as const) {
+      const value = patch[field];
+      if (value != null && (!Number.isFinite(value) || value < 0)) {
+        throw new DreamingError("DREAM_INVALID_SCHEDULE", `${field} must be a non-negative finite number.`);
+      }
     }
 
     const updatedAt = this.clock();
-    this.config = {
-      protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
-      enabled: patch.enabled ?? this.config.enabled,
-      cron,
-      idleAfterMs,
-      maxCostUsd,
-      maxTokens,
-      ...(patch.dryRun !== undefined
-        ? { dryRun: patch.dryRun }
-        : this.config.dryRun !== undefined
-          ? { dryRun: this.config.dryRun }
-          : {}),
-      updatedAt
-    };
+    const unsaved = this.offNotSaved;
+    if (patch.enabled === false) {
+      this.offNotSaved = patch;
+      this.config = { ...this.config, enabled: false };
+    }
+    await this.publishConfig((onDisk) => {
+      const base = onDisk ?? this.config;
+      const dryRun = ownDryRun(patch) ?? ownDryRun(base);
+      return {
+        protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+        enabled: patch.enabled ?? (this.offNotSaved === undefined && base.enabled),
+        cron: patch.cron ?? base.cron,
+        idleAfterMs: patch.idleAfterMs ?? base.idleAfterMs,
+        maxCostUsd: patch.maxCostUsd ?? base.maxCostUsd,
+        maxTokens: patch.maxTokens ?? base.maxTokens,
+        ...(dryRun !== undefined ? { dryRun } : {}),
+        updatedAt
+      };
+    }, () => {
+      if (patch.enabled === true && this.offNotSaved === unsaved) this.offNotSaved = undefined; // no "off" came after this "on"
+    });
     this.recomputeNextCron(updatedAt);
-    await this.saveConfig();
     return this.config;
+  }
+
+  /** Takes `config` over, but stays off while an "off" given here is not on disk yet. */
+  private adopt(config: DreamScheduleConfig): void {
+    if (!config.enabled) this.offNotSaved = undefined;
+    this.config = this.offNotSaved === undefined ? config : { ...config, enabled: false };
+  }
+
+  /** The config file's text with the stat key of that same file, or undefined when there is none. */
+  private async readConfigFile(): Promise<{ readonly text: string; readonly statKey: string } | undefined> {
+    if (this.configPath === undefined) return undefined;
+    let file: Awaited<ReturnType<typeof open>>;
+    try {
+      file = await open(this.configPath, "r");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return undefined;
+      throw error;
+    }
+    try {
+      // The key is taken first and from the open file. A change made after this has another key, so the next tick reads it.
+      const statKey = statKeyOf(await file.stat());
+      return { text: (await file.readFile()).toString("utf8"), statKey };
+    } finally {
+      await file.close();
+    }
+  }
+
+  /** `parsed` where it holds a usable value, else the current config. */
+  private configFrom(parsed: Partial<DreamScheduleConfig>): DreamScheduleConfig {
+    const amount = (value: unknown, current: number): number =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : current;
+    const dryRun = ownDryRun(parsed);
+    return {
+      protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+      enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : this.config.enabled,
+      cron: typeof parsed.cron === "string" ? parsed.cron : this.config.cron,
+      idleAfterMs: amount(parsed.idleAfterMs, this.config.idleAfterMs),
+      maxCostUsd: amount(parsed.maxCostUsd, this.config.maxCostUsd),
+      maxTokens: amount(parsed.maxTokens, this.config.maxTokens),
+      ...(dryRun !== undefined ? { dryRun } : {}),
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : this.clock()
+    };
+  }
+
+  /** The config on disk; undefined when there is none, or when it is not one (saving then replaces it, as it always did). */
+  private async configOnDisk(): Promise<DreamScheduleConfig | undefined> {
+    const file = await this.readConfigFile();
+    if (file === undefined) return undefined;
+    let parsed: Partial<DreamScheduleConfig>;
+    try {
+      parsed = JSON.parse(file.text) as Partial<DreamScheduleConfig>;
+    } catch {
+      return undefined;
+    }
+    if (typeof parsed !== "object" || parsed === null) return undefined;
+    const { cron, ...rest } = parsed;
+    try {
+      if (typeof cron === "string") parseCronExpression(cron);
+      return this.configFrom(parsed);
+    } catch {
+      return this.configFrom(rest);
+    }
+  }
+
+  /**
+   * Reads the config on disk, applies `change` and publishes the result as one step: the file's lock is held throughout.
+   * `published` runs once that is done, before this scheduler takes the result over.
+   */
+  private async publishConfig(
+    change: (onDisk: DreamScheduleConfig | undefined) => DreamScheduleConfig, published: () => void = () => {}
+  ): Promise<void> {
+    if (this.configPath === undefined) {
+      const next = change(undefined);
+      published();
+      this.adopt(next);
+      return;
+    }
+    let next = this.config;
+    let text = "";
+    await mkdir(path.dirname(this.configPath), { recursive: true });
+    await writeFileExclusively(this.configPath, async () => {
+      next = change(await this.configOnDisk());
+      text = JSON.stringify(next, null, 2);
+      return text;
+    });
+    published();
+    this.adopt(next);
+    // Remember the file only when it still holds what was written here; otherwise the next tick reads what replaced it.
+    const written = await this.readConfigFile().catch(() => undefined);
+    this.lastConfigStatKey = written?.text === text ? written.statKey : undefined;
   }
 
   /** Return the current schedule config. */
@@ -514,8 +576,7 @@ export class DreamScheduler {
   private async reloadConfigIfChanged(): Promise<void> {
     if (this.configPath === undefined) return;
     try {
-      const info = await stat(this.configPath);
-      const statKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
+      const statKey = statKeyOf(await stat(this.configPath));
       if (this.lastConfigStatKey === undefined || statKey !== this.lastConfigStatKey) {
         await this.loadConfig();
       }
@@ -559,4 +620,14 @@ export class DreamScheduler {
       this.nextCronMs = undefined;
     }
   }
+}
+
+function statKeyOf(info: { readonly mtimeMs: number; readonly size: number; readonly ino: number }): string {
+  return `${info.mtimeMs}:${info.size}:${info.ino}`;
+}
+
+/** The dry-run switch when `config` itself holds a usable one; an inherited one does not count. */
+function ownDryRun(config: { readonly dryRun?: boolean }): boolean | undefined {
+  const value: unknown = Object.hasOwn(config, "dryRun") ? config.dryRun : undefined;
+  return typeof value === "boolean" ? value : undefined;
 }
