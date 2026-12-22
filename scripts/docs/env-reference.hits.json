@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5063,
+    "filesScanned": 5064,
     "variables": 650,
     "documented": 521,
     "undocumented": 129,
@@ -6418,7 +6418,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/orchestration-script-remote-approval.ts:148",
+        "packages/cli/src/chat/orchestration-script-remote-approval.ts:149",
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:138"
       ],
       "named": [
@@ -6444,7 +6444,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/orchestration-script-remote-approval.ts:149",
+        "packages/cli/src/chat/orchestration-script-remote-approval.ts:150",
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:139"
       ],
       "named": [
@@ -8261,7 +8261,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/orchestration-script-remote-approval.ts:32"
+        "packages/cli/src/chat/orchestration-script-remote-approval.ts:33"
       ],
       "named": [],
       "literals": []
