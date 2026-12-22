@@ -6213,9 +6213,11 @@ async function swarmWorker(
   const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
   const specPath = valueAfter(args, "--spec");
   const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
-  const runMember: SwarmMemberRunner = hasFlag(args, "--code-worker")
-    ? (lease, signal, report) => runSwarmCodeWorkerMember(args, lease, signal, report)
-    : (lease, signal, report) => runSwarmHarnessMember(args, provider, capabilities, spec, lease, signal, report);
+  const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
+    ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
+    : hasFlag(args, "--code-worker")
+      ? (lease, signal, report) => runSwarmCodeWorkerMember(args, lease, signal, report)
+      : (lease, signal, report) => runSwarmHarnessMember(args, provider, capabilities, spec, lease, signal, report);
   const stop = new AbortController();
   const onSignal = (): void => stop.abort();
   process.once("SIGINT", onSignal);
@@ -6248,6 +6250,27 @@ function swarmObjective(lease: SwarmWorkLease): string {
   const objective = lease.item.payload.objective;
   if (typeof objective !== "string" || objective.trim() === "") throw new Error(`Swarm member ${lease.item.idempotencyKey} has no objective.`);
   return objective;
+}
+
+/** Deterministic, free executor used by the multi-host runtime proof; it never invokes a model or shell. */
+async function runSwarmFakeMember(
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+  report: Parameters<SwarmMemberRunner>[2]
+): Promise<SwarmMemberOutput> {
+  const durationMs = lease.item.payload.durationMs;
+  const failure = lease.item.payload.syntheticFailure === true;
+  if (durationMs !== undefined && (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0))
+    throw new Error(`Swarm fake executor received an invalid duration for ${lease.item.idempotencyKey}.`);
+  report({ toolName: "fake", lastLine: "started" });
+  await sleep(Math.min(120_000, Math.floor((durationMs as number | undefined) ?? 0)), undefined, { signal });
+  if (failure) throw new Error("synthetic_failure");
+  const effectKey = typeof lease.item.payload.effectKey === "string" ? lease.item.payload.effectKey : lease.item.idempotencyKey;
+  report({ lastLine: "done" });
+  return {
+    output: JSON.stringify({ effectKey }),
+    transcript: JSON.stringify({ executor: "fake", effectKey, attempt: lease.item.attempts })
+  };
 }
 
 async function runSwarmHarnessMember(
@@ -10471,8 +10494,8 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
-  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
-    Joins a swarm hub outbound-only (plain http only on loopback) and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry.
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+    Joins a swarm hub outbound-only (plain http only on loopback) and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry. --fake-executor is deterministic and free, and is intended only for runtime proofs.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
   omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}

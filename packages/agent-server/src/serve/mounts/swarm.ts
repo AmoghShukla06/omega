@@ -1447,6 +1447,27 @@ async function handleSwarm(
       jsonResponse(context, 201, created);
       return;
     }
+    const enqueueMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/enqueue$/u.exec(context.pathname);
+    if (enqueueMatch !== null && context.method === "POST") {
+      if (!isOperator(context, operatorToken))
+        throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
+      const body = await readJson(context.req);
+      const labels = body.labels === undefined ? undefined : labelsOf(body.labels);
+      const input = {
+        swarmId: decodeURIComponent(enqueueMatch[1]!),
+        nodeId: body.nodeId,
+        subtaskId: body.subtaskId,
+        kind: body.kind,
+        payload: body.payload,
+        ...(labels === undefined ? {} : { labels }),
+        ...(body.priority === undefined ? {} : { priority: body.priority }),
+        ...(body.maxAttempts === undefined ? {} : { maxAttempts: body.maxAttempts }),
+      } as SwarmDispatchInput;
+      if (input.payload === null || typeof input.payload !== "object" || Array.isArray(input.payload))
+        throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
+      jsonResponse(context, 202, hub.enqueue(input));
+      return;
+    }
     const control = context.method === "POST" ? CONTROL_ROUTE.exec(context.pathname) : null;
     if (control !== null) {
       const actor = controlActor(context, operatorToken, approvers);
