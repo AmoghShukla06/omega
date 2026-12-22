@@ -9122,7 +9122,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         for (const note of toolRuntime.mcpNotes) {
           h.onMessage({ id: `mcp-${note.slice(0, 8)}`, role: "system", text: note });
-        }
+        } if (session.retentionNotice !== undefined) h.onMessage({ id: "sys-session-retention", role: "system", text: session.retentionNotice });
         // Phase V — start the scheduler tick now that the turn machinery is live. Fires due tasks every ~2s through
         // the App-supplied handler (which enqueues them as real turns). Cleared in stop().
         if (!strictTaskToolCap && schedulerTimer === undefined) {

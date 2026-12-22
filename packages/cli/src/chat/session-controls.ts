@@ -48,7 +48,6 @@ import {
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
-import { pruneChatSessions } from "./session-retention.js";
 import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
@@ -227,34 +226,27 @@ export async function resolveSessionRecord(
   agent: AgentSpec,
   sessionId: string,
   projectId: string,
-  userId?: string,
-  env: NodeJS.ProcessEnv = process.env
+  userId?: string
 ): Promise<DurableRunRecord> {
   const existing = await findSessionRecord(store, sessionId, projectId, userId);
-  let sessionRecord: DurableRunRecord;
   if (existing !== undefined) {
-    sessionRecord = existing;
-  } else {
-    try {
-      sessionRecord = await store.create({
-        agent,
-        input: { input: "", sessionId, workspaceId: projectId },
-        metadata: {
-          [CHAT_SESSION_METADATA_KEY]: sessionId,
-          [CHAT_TRANSCRIPT_METADATA_KEY]: [],
-          chatSessionProtocol: CHAT_SESSION_PROTOCOL,
-          projectId,
-          ...sessionUserMetadata(userId)
-        }
-      });
-    } catch {
-      sessionRecord = ephemeralSessionRecord(agent, sessionId, projectId, userId);
-    }
+    return existing;
   }
-  // Retention runs at launch and is fail-soft: custom/in-memory stores without the maintenance
-  // capability keep working, while ChatSessionStoreV2 prunes old unprotected records automatically.
-  await pruneChatSessions(store, projectId, sessionId, userId, { env, records: await store.list().catch(() => [sessionRecord]) }).catch(() => undefined);
-  return sessionRecord;
+  try {
+    return await store.create({
+      agent,
+      input: { input: "", sessionId, workspaceId: projectId },
+      metadata: {
+        [CHAT_SESSION_METADATA_KEY]: sessionId,
+        [CHAT_TRANSCRIPT_METADATA_KEY]: [],
+        chatSessionProtocol: CHAT_SESSION_PROTOCOL,
+        projectId,
+        ...sessionUserMetadata(userId)
+      }
+    });
+  } catch {
+    return ephemeralSessionRecord(agent, sessionId, projectId, userId);
+  }
 }
 
 /** Find the durable record whose chat-session and project identities both match, if any. */

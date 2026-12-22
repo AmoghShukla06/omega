@@ -6,7 +6,7 @@ export const CHAT_SESSION_RETENTION_PROTOCOL = "omega-chat-session-retention/v1"
 export const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle" as const;
 export const CHAT_SESSION_PINNED_METADATA_KEY = "sessionPinned" as const;
 
-/** The default guardrails apply to a project's resumable sessions, not to the active transcript. */
+/** The limits `/sessions prune` uses. A launch never applies them: see {@link pruneChatSessionsAtLaunch}. */
 export const DEFAULT_CHAT_SESSION_RETENTION_POLICY = {
   maxAgeDays: 90,
   maxCount: 100,
@@ -14,11 +14,12 @@ export const DEFAULT_CHAT_SESSION_RETENTION_POLICY = {
   warningBytes: 40 * 1024 * 1024,
 } as const;
 
+/** An absent limit removes nothing. */
 export interface ChatSessionRetentionPolicy {
-  readonly maxAgeDays?: number;
-  readonly maxCount?: number;
-  readonly maxBytes?: number;
-  readonly warningBytes?: number;
+  readonly maxAgeDays?: number | undefined;
+  readonly maxCount?: number | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly warningBytes: number;
 }
 
 export interface ChatSessionRetentionStore {
@@ -34,7 +35,7 @@ export interface ChatSessionRetentionPlan {
   readonly totalBytes: number;
   readonly candidateIds: readonly string[];
   readonly candidateBytes: number;
-  readonly policy: Required<ChatSessionRetentionPolicy>;
+  readonly policy: ChatSessionRetentionPolicy;
   readonly warning: boolean;
 }
 
@@ -45,15 +46,17 @@ export interface ChatSessionRetentionResult extends ChatSessionRetentionPlan {
   readonly unsupported: boolean;
 }
 
+/** The limits set in the environment, over `defaults`. */
 export function chatSessionRetentionPolicy(
   env: NodeJS.ProcessEnv = process.env,
-): Required<ChatSessionRetentionPolicy> {
-  const defaults = DEFAULT_CHAT_SESSION_RETENTION_POLICY;
+  defaults: ChatSessionRetentionPolicy = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
+): ChatSessionRetentionPolicy {
   return {
     maxAgeDays: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_AGE_DAYS, defaults.maxAgeDays),
     maxCount: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_COUNT, defaults.maxCount),
     maxBytes: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_BYTES, defaults.maxBytes),
-    warningBytes: positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, defaults.warningBytes),
+    warningBytes:
+      positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, undefined) ?? defaults.warningBytes,
   };
 }
 
@@ -63,7 +66,7 @@ export function planChatSessionRetention(
   projectId: string,
   currentSessionId: string | undefined,
   userId: string | undefined,
-  policy: Required<ChatSessionRetentionPolicy> = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
+  policy: ChatSessionRetentionPolicy = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
   now = new Date(),
 ): ChatSessionRetentionPlan {
   const scoped = records.filter((record) => isProjectSession(record, projectId, userId));
@@ -142,7 +145,7 @@ export async function pruneChatSessions(
   options: {
     readonly dryRun?: boolean;
     readonly env?: NodeJS.ProcessEnv;
-    readonly policy?: Required<ChatSessionRetentionPolicy>;
+    readonly policy?: ChatSessionRetentionPolicy;
     readonly now?: Date;
     readonly records?: readonly DurableRunRecord[];
   } = {},
@@ -165,6 +168,34 @@ export async function pruneChatSessions(
   }
   const removed = await maintenance.removeSessionRecords!(plan.candidateIds);
   return { ...plan, dryRun: false, applied: true, removed, unsupported: false };
+}
+
+/**
+ * Launch cleanup is opt-in: it applies only the limits the user set and, with none set, does not even
+ * list the sessions. It never stops a launch. Returns the line to show when it removed sessions.
+ */
+export async function pruneChatSessionsAtLaunch(
+  store: DurableRunStore,
+  projectId: string,
+  sessionId: string,
+  userId: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | undefined> {
+  const { warningBytes } = DEFAULT_CHAT_SESSION_RETENTION_POLICY;
+  const policy = chatSessionRetentionPolicy(env, { warningBytes });
+  const settings = [
+    ...(policy.maxAgeDays !== undefined ? ["OMEGA_CHAT_SESSION_MAX_AGE_DAYS"] : []),
+    ...(policy.maxCount !== undefined ? ["OMEGA_CHAT_SESSION_MAX_COUNT"] : []),
+    ...(policy.maxBytes !== undefined ? ["OMEGA_CHAT_SESSION_MAX_BYTES"] : []),
+  ];
+  if (settings.length === 0) return undefined;
+  try {
+    const { removed } = await pruneChatSessions(store, projectId, sessionId, userId, { policy });
+    if (removed === 0) return undefined;
+    return `Removed ${removed} saved session${removed === 1 ? "" : "s"} over the limit you set. To keep every session, unset ${settings.join(", ")}.`;
+  } catch {
+    return undefined;
+  }
 }
 
 export function formatBytes(bytes: number): string {
@@ -226,7 +257,10 @@ function recordSizeBytes(record: DurableRunRecord): number {
   return Buffer.byteLength(JSON.stringify(record), "utf8");
 }
 
-function positiveSetting(raw: string | undefined, fallback: number): number {
+function positiveSetting(
+  raw: string | undefined,
+  fallback: number | undefined,
+): number | undefined {
   if (raw === undefined || raw.trim() === "") return fallback;
   const value = Number(raw);
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;

@@ -24,6 +24,7 @@ import {
   restoreChatUsageAccounting,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import { pruneChatSessionsAtLaunch } from "./session-retention.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -95,6 +96,8 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
+  /** Set when the session limits the user set removed saved sessions at this launch. */
+  readonly retentionNotice?: string;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -143,7 +146,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const backingSessionStore: DurableRunStore = options.incognito === true
     ? new InMemoryDurableRunStore()
     : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
-  const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId, options.io.env ?? process.env);
+  const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId);
+  const retentionNotice = await pruneChatSessionsAtLaunch(backingSessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
   const sessionStore = withIncognitoSessionWrites(
     backingSessionStore,
     options.isIncognito ?? (() => options.incognito === true)
@@ -171,7 +175,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
-    ...(restoredUsage !== undefined ? { restoredUsage } : {})
+    ...(restoredUsage !== undefined ? { restoredUsage } : {}),
+    ...(retentionNotice !== undefined ? { retentionNotice } : {})
   };
 }
 

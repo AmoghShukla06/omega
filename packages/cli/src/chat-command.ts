@@ -1763,7 +1763,7 @@ async function runChatCommand(
     sessionId,
     durableRunId: sessionRecord.id,
     restoredTurns: liveRestoredTurns, restoredTurnCount,
-    mcpNotes,
+    mcpNotes: sessionRuntime.retentionNotice === undefined ? mcpNotes : [...mcpNotes, sessionRuntime.retentionNotice],
     setupConfigured: setupCompleted,
     keylessFallback
   });
