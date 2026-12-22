@@ -99,6 +99,8 @@ interface Terminal {
   readonly io: NonNullable<SocietyRunIo["terminal"]>;
   /** Each card's text, in the order they were shown. */
   readonly cards: string[];
+  /** Types these characters, with no Enter. */
+  readonly type: (keys: string) => void;
   /** The most cards that were ever waiting for an answer at the same time. */
   readonly mostOpen: () => number;
 }
@@ -135,7 +137,12 @@ function terminal(answer: (card: string) => string | undefined): Terminal {
         });
     }
   });
-  return { io: { stdin, stdout }, cards, mostOpen: () => most };
+  return {
+    io: { stdin, stdout },
+    cards,
+    type: (keys) => void stdin.write(keys),
+    mostOpen: () => most,
+  };
 }
 
 const isEndCard = (card: string): boolean => card.includes("society_member_copies");
@@ -574,4 +581,21 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(resolve).not.toHaveBeenCalled();
     expect(existsSync(path.join(workspace, ".omega"))).toBe(false);
   });
+
+  it.each(["member", "end"] as const)(
+    "ctrl-c at the %s card stops the run with exit 130",
+    async (which) => {
+      const at = terminal((card) => (isEndCard(card) === (which === "end") ? undefined : "o"));
+      const provider = membersThatCall({ only: [write("a.txt", "a\n")] });
+      const ran = run(provider, at, ["--route", "fixed"]);
+      const wanted = which === "end" ? 2 : 1;
+      while (at.cards.length < wanted) await new Promise((resolve) => setTimeout(resolve, 20));
+      await aMomentLater();
+      at.type("\x03");
+      const { code, report } = await ran;
+      expect(code).toBe(130);
+      expect(report?.terminatedBy).toBe("interrupted by Ctrl-C (SIGINT)");
+      expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
+    },
+  );
 });

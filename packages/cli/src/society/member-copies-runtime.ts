@@ -81,7 +81,7 @@ function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.Process
         const read = await codeWorkerAnswerReader(terminal.stdin).read(terminal.stdout, render, CARD_OPEN_MS, signal, "card");
         Object.assign(got, read);
         // The reader takes Ctrl-C as a key while a card is open; it still means "stop the run".
-        if (read.ending === "interrupt" && !signal.aborted) process.kill(process.pid, "SIGINT");
+        if (read.ending === "interrupt" && !signal.aborted) await stopRun(signal);
         return read.ending === "answer" ? read.line : undefined;
       }),
     }, true, request);
@@ -92,6 +92,17 @@ function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.Process
   return { ask, close };
 }
 
+/** Sends the run its Ctrl-C and waits for it to arrive, so the card is not taken as a refusal before the run knows. */
+async function stopRun(signal: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, 1_000);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+    process.kill(process.pid, "SIGINT");
+  });
+}
 /** The card's answer, or false as soon as `signal` ends it, also when a host's `confirm` does not watch the signal. */
 async function unlessEnded(ask: () => Promise<boolean>, signal: AbortSignal | undefined): Promise<boolean> {
   if (signal === undefined) return ask();
