@@ -167,7 +167,7 @@ export function containerSandbox(workspace: string, dockerExecutable?: string) {
 <!-- annotations -->
 1. The image the commands run in. It needs `bash` for the `shell` tool.
 2. No network inside the container. Any other value gives the default bridge network.
-3. The absolute path of the Docker CLI on your machine. Leave it out to have the sandbox find `docker` on `PATH` when you build it.
+3. The absolute path of the Docker CLI on your machine. Leave it out to have the sandbox find `docker` on `PATH` when you build it; a relative `PATH` entry and a `docker` inside `root` are skipped.
 
 CI builds this sandbox and checks its file rules. The Docker test under [When to use](#when-to-use) runs it in real containers. See [DockerSandbox](../../components/sandbox.md#dockersandbox).
 

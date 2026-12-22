@@ -8,4 +8,4 @@ Fixed: container, remote and hosted sandboxes now apply their network and comman
 
 Changed: `ContainerSeccompProfileDocument` describes a deny-by-default profile (`defaultAction: "SCMP_ACT_ERRNO"`, `defaultErrnoRet`, and rules that may allow, refuse or carry argument conditions), and `BrowserContainerRunArgsParams` takes optional `seccompProfile` and `apparmorProfile`.
 
-Upgrade: code that reads `buildStrictSeccompProfile()` expecting a single deny rule should read the allow rules instead. A workload that needs a call outside Docker's default allow list no longer runs under `omega-strict`. Omega hosted sandboxes that set `network: "egress"` must use `"none"` or `"open"`.
+Upgrade: code that reads `buildStrictSeccompProfile()` expecting a single deny rule should read the allow rules instead. A workload that needs a call outside Docker's default allow list no longer runs under `omega-strict`. Omega hosted sandboxes that set `network: "egress"` must use `"none"` or `"open"`. A `DockerSandbox` without `dockerExecutable` no longer runs a `docker` found inside its root or on a relative PATH entry; pass that path as `dockerExecutable` to keep using it.
