@@ -390,6 +390,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "stop", summary: "stop an Omega-owned sandbox" }
     ] },
     { name: "export", summary: "export a workspace agent as a runnable project" },
+    { name: "project", summary: "export or import local chat state as a portable snapshot", subcommands: [
+      { name: "export", summary: "write a snapshot archive of this workspace" },
+      { name: "import", summary: "load a snapshot archive into this workspace" }
+    ] },
     { name: "credits", summary: "view account credit balance and usage" },
     { name: "evolve", summary: "inspect and apply harness evolution proposals" },
     { name: "experiments", summary: "run and inspect Studio experiments" },
