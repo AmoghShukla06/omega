@@ -1271,7 +1271,7 @@
    "name": "runSociety engine + termination defaults (GATE-CT-010)",
    "status": "works_e2e",
    "placement": "E",
-   "entry": "runSociety (packages/core/src/society-runtime.ts:389-395,1501-1506,3860)",
+   "entry": "runSociety (packages/core/src/society-runtime.ts:389-395,1493-1498,3852)",
    "identifiers": [
     "runSociety"
    ],

@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3365-3366`
-- `packages/memory/src/stores/memory.ts:3438-3448`
+- `packages/memory/src/stores/memory.ts:3354-3355`
+- `packages/memory/src/stores/memory.ts:3427-3437`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:46-55`
-- `packages/cli/src/society-run-command.ts:239-348`
+- `packages/cli/src/society-run-command.ts:45-54`
+- `packages/cli/src/society-run-command.ts:238-346`
 
 </details>
 

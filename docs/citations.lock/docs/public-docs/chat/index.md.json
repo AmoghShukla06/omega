@@ -11,8 +11,8 @@
       "packages/cli/src/chat-command.ts:739-814": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "9151aaab184b" }],
       "packages/cli/src/chat-command/tui-routing.ts:41-84": [{ "text": "*/", "sha": "983bcff977ea" }],
       "packages/cli/src/chat-command/tui-routing.ts:9-27": [{ "text": "", "sha": "906ddb3ffa55" }],
-      "packages/cli/src/chat/approval-gate.ts:66-103": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
-      "packages/cli/src/chat/approval-gate.ts:821-827": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
+      "packages/cli/src/chat/approval-gate.ts:67-104": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
+      "packages/cli/src/chat/approval-gate.ts:822-828": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
       "packages/cli/src/chat/backend-resolution.ts:332-373": [{ "text": "// is not the vendor's model set, and gating on it refused models the vendor still serves", "sha": "e2cdb2b3b73b" }],
       "packages/cli/src/chat/backend-resolution.ts:523-545": [{ "text": "}", "sha": "c98133166bfb" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
@@ -46,14 +46,14 @@
       "packages/cli/src/chat/tui/workspace-controller.ts:73-75": [{ "text": "const explicitUrl = valueAfter(args, \"--workspace-server\") ??", "sha": "defc2599512c" }],
       "packages/cli/src/chat/workflow-route-override.ts:3-60": [{ "text": "export const CHAT_WORKFLOW_ROUTE_OVERRIDES = [\"auto\", \"direct\", \"organism\", \"society\", \"elastic\"] as const;", "sha": "9a7d8e6d4588" }],
       "packages/cli/src/chat/workflow-route-override.ts:84-95": [{ "text": "export function workflowOverrideSocietyRouting(mode: ChatWorkflowRouteOverride): ChatWorkflowSocietyRouting {", "sha": "d3241bcdebbf" }],
-      "packages/cli/src/society/elastic-turn.ts:466-472": [{ "text": "const result = await runElasticSociety({", "sha": "e2f0f741b00e" }],
+      "packages/cli/src/society/elastic-turn.ts:454-460": [{ "text": "const result = await runElasticSociety({", "sha": "e2f0f741b00e" }],
       "packages/cli/src/society/elastic-turn.ts:9-13": [{ "text": "* Honest scope (the chat has NO answer key — owner constraint: no benchmark oracle in chat): the `verify` port", "sha": "2fd2148eec5f" }],
-      "packages/cli/src/society/run-society.ts:491": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe });", "sha": "5535aa1e2da1" }],
+      "packages/cli/src/society/run-society.ts:466": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe });", "sha": "5535aa1e2da1" }],
       "packages/cli/src/society/tool-member-runner.ts:191-192": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],
       "packages/cli/src/society/tool-member-runner.ts:418-425": [{ "text": "export function createToolCapableSocietyMemberRunner(", "sha": "d698a7fada39" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
-      "packages/core/src/society-runtime.ts:3031-3032": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
-      "packages/core/src/society-runtime.ts:4470-4492": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
+      "packages/core/src/society-runtime.ts:2943-2944": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
+      "packages/core/src/society-runtime.ts:4378-4400": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
     }
   }
 }
