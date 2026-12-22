@@ -116,7 +116,7 @@
       "packages/cli/src/code-worker-tool-forge.ts:79-130": [{ "text": "export function createCodeWorkerToolForge(input: CodeWorkerToolForgeInput): RuntimeToolForge {", "sha": "278645eb60c8" }],
       "packages/cli/src/delegated-work-mailbox-control.ts:117-212": [{ "text": "export async function delegatedWorkMailboxWorkerControlAnswer(input: {", "sha": "ba4ca844724d" }],
       "packages/cli/src/delegated-work-mailbox-control.ts:266-283": [{ "text": "export function delegatedWorkMailboxWorkerControlAnswerCommandFromArgs(args: string[]): DelegatedWorkMailboxWorkerControlAnswerCommand | undefined {", "sha": "67dc1b69ded3" }],
-      "packages/cli/src/delegated-work-mailbox-control.ts:522-559": [{ "text": "function optionalInt(args: string[], flag: string): number | undefined {", "sha": "009c30768ff7" }],
+      "packages/cli/src/delegated-work-mailbox-control.ts:525-562": [{ "text": "function optionalInt(args: string[], flag: string): number | undefined {", "sha": "009c30768ff7" }],
       "packages/cli/src/family-inventories/code-worker.ts:13-26": [{ "text": "export const CODE_WORKER_COMMANDS: FamilyCommandInventory = {", "sha": "f34a90d9651f" }],
       "packages/cli/src/forge-embedder-consent.ts:53-66": [{ "text": "export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbedder | undefined {", "sha": "642f545a229d" }],
       "packages/cli/src/index.ts:154-159": [{ "text": "}", "sha": "b9e35ae1e935" }, { "text": "}", "sha": "b9e35ae1e935" }],

@@ -104,6 +104,9 @@ describe("delegated-work mailbox worker event parser", () => {
     expect(parser.undelivered).toEqual([
       { source: "stdout", lineNumber: 3, linePreview: expect.any(String), reason: "worker event delivery failed: refused" }
     ]);
+    expect(parser.unfinishedAnswers).toEqual([
+      { source: "stdout", lineNumber: 1, linePreview: expect.any(String), reason: "worker event delivered, but answering it failed: refused" }
+    ]);
     expect(parser.gaveUp).toBe(false);
   });
 
@@ -121,6 +124,7 @@ describe("delegated-work mailbox worker event parser", () => {
     expect(parser.errors.map((error) => [error.lineNumber, error.reason])).toEqual([
       [9, "worker event delivered, but getting an answer to it had not finished after 0.6 s"]
     ]);
+    expect(parser.unfinishedAnswers).toEqual(parser.errors);
   });
 
   it("gives a step its own time, also one that began before the worker ended, and only that step", async () => {

@@ -475,7 +475,8 @@ export async function delegatedWorkMailboxRunCommand(
       ...(workerEventParseResult.errors.length > 0 ? { workerEventParseErrors: workerEventParseResult.errors } : {}),
       ...(workerEventParseResult.events.length > 0 ? { workerEvents: workerEventParseResult.events.length } : {}),
       ...(undeliveredWorkerEvents > 0 ? { workerEventsUndelivered: undeliveredWorkerEvents } : {}),
-      ...(workerEventParser !== undefined && workerEventParser.undeliveredAnswers.length > 0 ? { workerAnswersUndelivered: workerEventParser.undeliveredAnswers.length } : {})
+      ...(workerEventParser !== undefined && workerEventParser.undeliveredAnswers.length > 0 ? { workerAnswersUndelivered: workerEventParser.undeliveredAnswers.length } : {}),
+      ...(workerEventParser !== undefined && workerEventParser.unfinishedAnswers.length > 0 ? { workerAnswersIncomplete: workerEventParser.unfinishedAnswers.length } : {})
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
@@ -879,7 +880,8 @@ async function delegatedWorkMailboxRunRemote(
       ...(workerEventParseResult.errors.length > 0 ? { workerEventParseErrors: workerEventParseResult.errors } : {}),
       ...(workerEventParseResult.events.length > 0 ? { workerEvents: workerEventParseResult.events.length } : {}),
       ...(undeliveredWorkerEvents > 0 ? { workerEventsUndelivered: undeliveredWorkerEvents } : {}),
-      ...(workerEventParser !== undefined && workerEventParser.undeliveredAnswers.length > 0 ? { workerAnswersUndelivered: workerEventParser.undeliveredAnswers.length } : {})
+      ...(workerEventParser !== undefined && workerEventParser.undeliveredAnswers.length > 0 ? { workerAnswersUndelivered: workerEventParser.undeliveredAnswers.length } : {}),
+      ...(workerEventParser !== undefined && workerEventParser.unfinishedAnswers.length > 0 ? { workerAnswersIncomplete: workerEventParser.unfinishedAnswers.length } : {})
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
@@ -952,25 +954,27 @@ function reachingAnswer(
   };
 }
 
-type UndeliveredWorkerEvents = Pick<DelegatedWorkMailboxWorkerEventStreamParser, "undelivered" | "undeliveredAnswers">;
+type UndeliveredWorkerEvents = Pick<DelegatedWorkMailboxWorkerEventStreamParser, "undelivered" | "undeliveredAnswers" | "unfinishedAnswers">;
 
 /** "" when everything was confirmed. */
 function undeliveredWorkerEventsNote(parser: UndeliveredWorkerEvents | undefined): string {
-  const say = (count: number, one: string, many: string): string =>
-    count === 0 ? "" : ` ${count} ${count === 1 ? `${one} was` : `${many} were`} not confirmed as delivered.`;
+  const say = (count: number, one: string, many: string, what = "confirmed as delivered"): string =>
+    count === 0 ? "" : ` ${count} ${count === 1 ? `${one} was` : `${many} were`} not ${what}.`;
   return say(parser?.undelivered.length ?? 0, "worker event", "worker events") +
-    say(parser?.undeliveredAnswers.length ?? 0, "answer to the worker", "answers to the worker");
+    say(parser?.undeliveredAnswers.length ?? 0, "answer to the worker", "answers to the worker") +
+    say(parser?.unfinishedAnswers.length ?? 0, "answer to the worker", "answers to the worker", "completed");
 }
 
 /** Said at once, on stderr: the requests that follow may fail too, and the summary would then never be printed. */
 function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagentSessionId: string, storePath: string): void {
-  const [first] = [...parser.undelivered, ...parser.undeliveredAnswers];
+  const [first] = [...parser.undelivered, ...parser.undeliveredAnswers, ...parser.unfinishedAnswers];
   if (first === undefined) return;
   process.stderr.write(
-    `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${first.reason}\n` +
+    `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${cutForDisplay(first.reason.trim(), 1_000, "...")}\n` +
     `The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`
   );
 }
 
 // At the end so that no line above moves.
+import { cutForDisplay } from "./display-cut.js";
 import { withOmegaServerLimit, withOmegaServerSignal } from "./omega-server-unreachable.js";
