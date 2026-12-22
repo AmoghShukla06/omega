@@ -7,7 +7,7 @@ import {
   SESSION_SEARCH_PROTOCOL,
   transcriptPeekLines
 } from "./session-search.js";
-import { TURN_FAILED_NO_REPLY_MARKER } from "./turn-history-markers.js";
+import { TURN_INTERRUPTED_NO_REPLY_MARKER } from "./turn-history-markers.js";
 
 const AGENT: AgentSpec = {
   id: "omega-chat",
@@ -121,7 +121,7 @@ describe("searchChatSessions (pure)", () => {
       createdAt: "2026-07-04T10:00:00Z",
       transcript: [
         { role: "user", content: "deploy the canary" },
-        { role: "system", content: TURN_FAILED_NO_REPLY_MARKER },
+        { role: "system", content: TURN_INTERRUPTED_NO_REPLY_MARKER },
         { role: "user", content: "deploy the canary" },
         { role: "assistant", content: "canary deployed" },
         { role: "user", content: "now roll back the zebra flag" }

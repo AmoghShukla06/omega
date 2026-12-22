@@ -14,7 +14,8 @@
  *    as an answer, so the live text is discarded. Text already settled on screen before a tool call
  *    joins history marked withheld, so the model knows it was shown but not accepted.
  *
- * Either way, a turn that leaves no reply adds a no-reply marker (turnFailureHistoryRows).
+ * Either way the failure itself is one assistant row, the failed-turn record the checkpoint saves
+ * (live-controller); turnFailureHistoryRows adds only what was shown before it.
  */
 import { modelStreamStalledEnvelopeOf } from "@omega/core";
 import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES, type TurnErrorContext } from "../auth-error-hint.js";
@@ -24,11 +25,8 @@ import { formatTuiTurnError } from "./turn-error-copy.js";
 import { safeTuiDetailText } from "./error-safety.js";
 import {
   TURN_FAILED_CUT_OFF_MARKER,
-  TURN_FAILED_NO_REPLY_MARKER,
-  TURN_TOOL_LOOP_NO_REPLY_MARKER,
   TURN_TOOL_LOOP_SHOWN_MARKER,
   TURN_WITHHELD_DRAFT_MARKER,
-  TURN_WITHHELD_NO_REPLY_MARKER,
 } from "../turn-history-markers.js";
 import type { Message } from "@omega/core";
 
@@ -117,11 +115,11 @@ export function turnFailureDisposition(input: {
 }
 
 /**
- * The rows a failed turn adds to model history, so it says what the screen shows:
- * a salvaged partial with its cut-off marker; for a refused draft, only the text already settled on
- * screen before a tool call (`shownBeforeTool`), marked withheld (or, for a stopped tool loop, marked
- * stopped); otherwise a no-reply marker. An
- * answer already committed adds nothing.
+ * The rows a failed turn adds to model history before its failure row, so it says what the screen
+ * shows: a salvaged partial with its cut-off marker, or, for a refused draft, only the text already
+ * settled on screen before a tool call (`shownBeforeTool`), marked withheld (or, for a stopped tool
+ * loop, marked stopped). A turn that showed nothing, or whose answer was already committed, adds
+ * nothing: the failure row that follows is its only record.
  */
 export function turnFailureHistoryRows(input: {
   readonly error: unknown;
@@ -135,18 +133,13 @@ export function turnFailureHistoryRows(input: {
       { role: "system", content: TURN_FAILED_CUT_OFF_MARKER },
     ];
   }
-  if (input.answerCommitted) return [];
-  if (!(input.error instanceof HostRejectedAnswerError)) {
-    return [{ role: "system", content: TURN_FAILED_NO_REPLY_MARKER }];
-  }
-  // A stopped tool loop had no draft to withhold, so its rows say the loop was stopped, as its card does.
-  const stopped = input.error.toolLoopStopped;
-  return input.shownBeforeTool.trim().length > 0
-    ? [
-        { role: "assistant", content: input.shownBeforeTool },
-        { role: "system", content: stopped ? TURN_TOOL_LOOP_SHOWN_MARKER : TURN_WITHHELD_DRAFT_MARKER },
-      ]
-    : [{ role: "system", content: stopped ? TURN_TOOL_LOOP_NO_REPLY_MARKER : TURN_WITHHELD_NO_REPLY_MARKER }];
+  if (input.answerCommitted || !(input.error instanceof HostRejectedAnswerError)) return [];
+  if (input.shownBeforeTool.trim().length === 0) return [];
+  // A stopped tool loop had no draft to withhold, so its marker says the loop was stopped, as its card does.
+  return [
+    { role: "assistant", content: input.shownBeforeTool },
+    { role: "system", content: input.error.toolLoopStopped ? TURN_TOOL_LOOP_SHOWN_MARKER : TURN_WITHHELD_DRAFT_MARKER },
+  ];
 }
 
 /**

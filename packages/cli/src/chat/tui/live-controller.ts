@@ -12433,9 +12433,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // settles ABOVE the error card, and — findings 21/30, as interrupt() does — the same text
             // joins model history with a cut-off marker, so UI and model context agree (the finally
             // below persists `history`). A draft the HOST refused is `discard`ed: it never settles as
-            // an answer; text already shown before a tool call joins history marked withheld, and a
-            // turn with no reply gets a no-reply marker. See turn-failure-disposition.ts.
-            // History says what the screen shows: the partial, the draft settled before a tool call, or no reply.
+            // an answer; text already shown before a tool call joins history marked withheld. The
+            // failure itself is the one assistant row appended below (no separate no-reply marker).
+            // See turn-failure-disposition.ts.
             appendHistory(...turnFailureHistoryRows({
               error: err,
               disposition,

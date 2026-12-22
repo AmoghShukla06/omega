@@ -1,7 +1,7 @@
 /**
  * Model history must match the screen when a turn ends without an accepted reply: a failed turn,
- * an interrupt before any text, a draft shown before the turn failed. Each leaves a fixed marker
- * after the request. Sending the same request again (/retry, /continue) appends a new attempt and
+ * an interrupt before any text, a draft shown before the turn failed. An interrupt leaves a fixed
+ * marker after the request; a failed turn leaves one failure row (plus any partial it showed). Sending the same request again (/retry, /continue) appends a new attempt and
  * leaves the unanswered copy and its marker in place, as /retry promises. The withheld-draft rows
  * are covered in turn-failure-disposition.test.ts.
  */
@@ -16,10 +16,12 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
+import { restoreModelHistory } from "../session-controls.js";
+import { withoutSettledSteeringRows } from "../transcript-turns.js";
+import { TOOL_LOOP_NO_ANSWER_HEADLINE } from "./turn-failure-disposition.js";
 import { collector, settledCount } from "./settle-fixture.test-helper.js";
 import type { ChatTuiController } from "./types.js";
 import {
-  TURN_FAILED_NO_REPLY_MARKER,
   TURN_INTERRUPTED_NO_REPLY_MARKER,
   TURN_FAILED_CUT_OFF_MARKER,
 } from "../turn-history-markers.js";
@@ -57,6 +59,7 @@ function conversationRows(request: ModelRequest): string[] {
  *  - "hold …" the first time: no text, wait for the abort; later times: answer.
  *  - "fail …" the first time: throw; later times: answer.
  *  - "draft …": stream a draft, call a tool, then reply with nothing (the runtime fails the turn).
+ *  - "loop …": call the same tool every time and never answer (omega stops the loop and withholds the turn).
  *  - anything else: answer.
  */
 class ScriptedProvider implements ModelProvider {
@@ -66,6 +69,7 @@ class ScriptedProvider implements ModelProvider {
   private readonly seen = new Map<string, number>();
   /** How many requests are holding (or held) until their abort. */
   holds = 0;
+  private loops = 0;
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
     return isSideCall(request) ? SKEPTIC_RESPONSE : { content: "unused" };
@@ -77,10 +81,12 @@ class ScriptedProvider implements ModelProvider {
       return;
     }
     this.requests.push(request);
-    // The runtime's own "your previous reply was empty" nudge is not the operator's request.
+    // The runtime's own nudges (an empty reply, the tool convergence guard) are not the operator's request.
     const users = request.messages.filter(
       (message) =>
-        message.role === "user" && !text(message).startsWith("Your previous reply was empty"),
+        message.role === "user" &&
+        !text(message).startsWith("Your previous reply was empty") &&
+        !text(message).startsWith("[tool convergence guard]"),
     );
     const user = text(users.at(-1)!);
     const count = (this.seen.get(user) ?? 0) + 1;
@@ -119,6 +125,14 @@ class ScriptedProvider implements ModelProvider {
       yield { kind: "model.stream.completed", response: { content: "" } };
       return;
     }
+    // The runtime may restate the request after its guard (a fresh start, anchored to the goal).
+    if (/^(?:\[ANCHOR:GOAL\] )?loop/u.test(user)) {
+      this.loops += 1;
+      const toolCall = { id: `loop-${this.loops}`, name: "file_read", arguments: { path: "missing-file.txt" } };
+      yield { kind: "model.stream.tool_call", toolCall };
+      yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
+      return;
+    }
     const reply = `answered: ${user}`;
     yield { kind: "model.stream.delta", content: reply };
     yield { kind: "model.stream.completed", response: { content: reply } };
@@ -134,11 +148,12 @@ describe("model history after a turn with no accepted reply", () => {
 
   async function start(provider: ModelProvider) {
     const c = collector();
+    const sessionStore = new InMemoryDurableRunStore();
     const live = createLiveTuiController({
       io: {
         provider,
         memory: new InMemoryMemoryStore(),
-        sessionStore: new InMemoryDurableRunStore(),
+        sessionStore,
         workspace: process.cwd(),
       },
       args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
@@ -147,7 +162,7 @@ describe("model history after a turn with no accepted reply", () => {
     controller = live;
     await live.start(c.handlers);
     live.setWorkflowMode?.("direct");
-    return { live, c };
+    return { live, c, sessionStore };
   }
 
   it("an interrupt before any text leaves a no-reply marker, and /continue appends a new attempt after it", async () => {
@@ -181,7 +196,7 @@ describe("model history after a turn with no accepted reply", () => {
     expect(next.filter((row) => row.startsWith("user: ")).at(-1)).toBe("user: charlie");
   }, 45_000);
 
-  it("a failed turn leaves a no-reply marker, and /retry appends a new attempt after it", async () => {
+  it("a failed turn leaves one failure row, and /retry appends a new attempt after it", async () => {
     const provider = new ScriptedProvider();
     const { live, c } = await start(provider);
     live.submit("fail delta");
@@ -194,7 +209,7 @@ describe("model history after a turn with no accepted reply", () => {
     });
     const afterFailure = conversationRows(provider.requests.at(-1)!);
     const failed = afterFailure.indexOf("user: fail delta");
-    expect(afterFailure[failed + 1]).toBe(`system: ${TURN_FAILED_NO_REPLY_MARKER}`);
+    expect(afterFailure[failed + 1]).toBe("assistant: Turn failed: upstream rejected the request");
 
     live.submit("fail foxtrot");
     await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(3), {
@@ -205,10 +220,9 @@ describe("model history after a turn with no accepted reply", () => {
       timeout: 20_000,
     });
     const retried = conversationRows(provider.requests.at(-1)!);
-    // The failed attempt keeps its no-reply marker and its failure record row; the retry follows them once.
-    expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-4)).toEqual([
+    // The failed attempt keeps its one failure row; the retry follows it once.
+    expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
       "user: fail foxtrot",
-      `system: ${TURN_FAILED_NO_REPLY_MARKER}`,
       "assistant: Turn failed: upstream rejected the request",
       "user: fail foxtrot",
     ]);
@@ -243,4 +257,71 @@ describe("model history after a turn with no accepted reply", () => {
     expect(rows[draft + 1]).toBe(`assistant: ${DRAFT}`);
     expect(rows[draft + 2], shown).toBe(`system: ${TURN_FAILED_CUT_OFF_MARKER}`);
   }, 45_000);
+
+  /** The rows from `user: <request>` up to the next user row. */
+  const turnRows = (rows: readonly string[], request: string): string[] => {
+    const start = rows.indexOf(`user: ${request}`);
+    expect(start, JSON.stringify(rows)).toBeGreaterThanOrEqual(0);
+    const next = rows.findIndex((row, index) => index > start && row.startsWith("user: "));
+    return rows.slice(start, next < 0 ? undefined : next);
+  };
+
+  it.each([
+    { disposition: "no reply", request: "fail india" },
+    { disposition: "cut off", request: "draft juliet" },
+    { disposition: "discard", request: "loop kilo" },
+  ])(
+    "a $disposition failure gives the model and the saved session the same single failure row",
+    async ({ disposition, request }) => {
+      const provider = new ScriptedProvider();
+      const { live, c, sessionStore } = await start(provider);
+      live.submit(request);
+      await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(1), {
+        timeout: 20_000,
+      });
+      const saved = async (): Promise<string[]> => {
+        const records = await sessionStore.list();
+        // The saved steering rows (the tool guard's nudge) are left out of the next request by design.
+        const history = withoutSettledSteeringRows(records.flatMap((record) => restoreModelHistory(record)));
+        return turnRows(
+          history.map((message) => `${message.role}: ${text(message)}`),
+          request,
+        );
+      };
+      // The failure row is upgraded and saved after the settle frame.
+      await vi.waitFor(
+        async () => expect((await saved()).at(-1)).toMatch(/^assistant: Turn failed: /u),
+        { timeout: 20_000 },
+      );
+      live.submit("lima");
+      await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(2), {
+        timeout: 20_000,
+      });
+      const sent = turnRows(
+        conversationRows(provider.requests.at(-1)!).filter(
+          (row) => !row.startsWith("system: [MEMORY CONTEXT"),
+        ),
+        request,
+      );
+      expect(sent).toEqual(await saved());
+      expect(sent.filter((row) => row.startsWith("assistant: Turn failed: "))).toHaveLength(1);
+      expect(sent.at(-1)).toMatch(/^assistant: Turn failed: /u);
+      expect(sent.join("\n")).not.toContain("got no reply");
+      if (disposition === "no reply") {
+        expect(sent).toEqual([`user: ${request}`, "assistant: Turn failed: upstream rejected the request"]);
+      } else if (disposition === "cut off") {
+        expect(sent.slice(1, 3)).toEqual([`assistant: ${DRAFT}`, `system: ${TURN_FAILED_CUT_OFF_MARKER}`]);
+        expect(sent.at(-1)).not.toContain("Partial answer:");
+      } else {
+        expect(c.messages.map((message) => message.text), JSON.stringify(sent)).toContainEqual(
+          expect.stringContaining(TOOL_LOOP_NO_ANSWER_HEADLINE),
+        );
+        expect(sent).toEqual([
+          `user: ${request}`,
+          "assistant: Turn failed: Omega stopped the turn's tool calls and the model returned no answer.",
+        ]);
+      }
+    },
+    45_000,
+  );
 });
