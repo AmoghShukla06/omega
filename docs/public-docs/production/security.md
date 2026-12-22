@@ -982,7 +982,7 @@ with projectResultForModel: {"customerId":"C-7","name":"Ana Silva","plan":"pro"}
 
 A throwing projection fails closed: the model reads `{ projectionFailed: true, error }`, not the result; the trace records `tool.projection_failed`. Prefer tools that read credentials themselves and return only what the model needs. Other secret handling:
 
-- **Sandbox commands** see your whole environment only with `inheritEnv: true`; otherwise a local command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`, and a Docker one, from the host, only `env` and `secretEnv` ([Sandbox options](../components/sandbox-options.md#env-inheritenv-and-secretenv)).
+- **Sandbox commands** see your environment, without the provider credentials Omega knows, only with `inheritEnv: true`; otherwise a local command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`, and a Docker one, from the host, only `env` and `secretEnv` ([Sandbox options](../components/sandbox-options.md#env-inheritenv-and-secretenv)).
 - **Memory writes** can be screened for credentials and personal data before they are stored ([Write guards](../memory/write-guards.md)).
 - **Managed agents** redact credential-shaped values in the step evidence the managed executor records, which is separate from what the model reads.
 - **Trace export** sends only allowlisted attributes ([What leaves the process](observability.md#what-leaves-the-process)).
