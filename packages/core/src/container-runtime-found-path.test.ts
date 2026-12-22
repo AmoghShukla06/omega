@@ -360,3 +360,55 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     }
   });
 });
+
+describe.skipIf(process.platform === "win32")("DockerSandbox with Podman", () => {
+  /** Answers as Podman 4.9 does: its template has no `.Id`, only `.ID`, and its image ID has no `sha256:`. */
+  const PODMAN = `#!/bin/sh
+state='STATE'
+id=$(printf 'c%.0s' $(seq 64))
+image=$(printf 'd%.0s' $(seq 64))
+case "$1 $2" in
+  "info "*) echo true ;;
+  "create "*)
+    labels=
+    mount=
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --label) labels="$labels\${labels:+,}\\"\${2%%=*}\\":\\"\${2#*=}\\"" ;;
+        --volume | -v) mount="\${2%%:*}" ;;
+      esac
+      shift
+    done
+    printf '{%s}' "$labels" > "$state"
+    printf '%s' "$mount" > "$state.mount"
+    echo "$id"
+    ;;
+  "container inspect")
+    [ -e "$state" ] || { echo "Error: no such container $5" >&2; exit 125; }
+    case "$4" in
+      *'.Id}'*) echo "[Error: template: inspect:1:19: can't evaluate field Id" >&2; exit 125 ;;
+      *.Mounts*)
+        case "$4" in *'"sha256:{{.Image}}"'*) image="sha256:$image" ;; esac
+        printf '["%s",%s,"%s",[{"Type":"bind","Source":"%s","Destination":"/app","RW":true}]]\\n' "$id" "$(cat "$state")" "$image" "$(cat "$state.mount")"
+        ;;
+      *) printf '["%s",%s,{"Running":false,"Paused":false}]\\n' "$id" "$(cat "$state")" ;;
+    esac
+    ;;
+  "start "*) echo from-podman ;;
+  "rm "*) rm -f "$state" ;;
+esac
+`;
+  const podmanSandbox = () => {
+    const file = path.join(folder("bin"), "podman");
+    writeFileSync(file, PODMAN.replace("STATE", path.join(outer, "container")), { mode: 0o755 });
+    process.env["PATH"] = `${path.dirname(file)}${path.delimiter}/usr/bin:/bin`;
+    process.env["HOME"] = folder("home");
+    return new DockerSandbox({ mode: "docker", image: "unused:test", root: folder("w") });
+  };
+
+  it("runs a command and removes the container", async () => {
+    const result = await podmanSandbox().run({ command: "true" });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "from-podman\n" });
+    expect(existsSync(path.join(outer, "container"))).toBe(false);
+  });
+});
