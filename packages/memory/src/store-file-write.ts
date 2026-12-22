@@ -386,7 +386,7 @@ export class StoreDirectoryPin {
     try { return sameIdentity(pinStatSync(this.directory), this.identitySync()); } catch { return false; }
   }
 
-  /** Close the held directory descriptor (the next open reopens it and checks it against the pin). */
+  /** Close the held directory descriptor (the next open reopens it and checks it against the pin). A new directory with the same inode number is told apart from then on only by a creation time noted by now (`directoryBirth`). */
   release(): void {
     if (this.dirFd === undefined) return;
     const fd = this.dirFd;
@@ -519,7 +519,7 @@ const HELD_ROOT_PIN_DESCRIPTORS = 64;
 
 /**
  * Mark the root pin of `directory` as most recently used and release the descriptor of the oldest past the bound. A released pin keeps its (dev, ino):
- * and, where it is fixed, the creation time: its next use reopens the directory and checks it against both. The pin's methods use its descriptor only within one synchronous call, and a
+ * and, where `directoryBirth` could tell it, the creation time: its next use reopens the directory and checks it against both. The pin's methods use its descriptor only within one synchronous call, and a
  * release runs only here, between calls.
  */
 function heldRootPin(directory: string, pin: StoreDirectoryPin | undefined): StoreDirectoryPin | undefined {

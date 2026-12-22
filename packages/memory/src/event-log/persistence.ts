@@ -352,7 +352,7 @@ function truncateEventLogSync(filePath: string, length: number, expected?: strin
 /**
  * The pin of each event log directory (by resolved path), for a call that names only a path: the latest open of a log over the directory set it, else the
  * first call that succeeded. An open log keeps the pin it got and passes it to every call (`own`), so an open after the directory was replaced uses the
- * directory that is there then, and the logs opened before keep refusing it.
+ * directory that is there then, and the logs opened before keep refusing it (past the cap below, as far as a released pin can tell).
  */
 const EVENT_LOG_PINS = new Map<string, StoreDirectoryPin>();
 /** The pins that hold a directory descriptor, least recently used first; past the cap the oldest releases it and keeps its identity. */

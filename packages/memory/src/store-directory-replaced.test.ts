@@ -1,6 +1,6 @@
 /**
  * A store or event log keeps to the directory it opened. When that directory is replaced, by another store's or by a restored backup, reads and writes
- * are refused until the store is opened again, also once the store no longer holds its directory open.
+ * are refused until the store is opened again, also once the store no longer holds its directory open, when it noted the creation time.
  *
  * tmpfs cannot show a regression here, so these tests need a directory on ext4: the first of the temp, working and home directories that is on one. They
  * skip, naming the file systems found, where there is none.
