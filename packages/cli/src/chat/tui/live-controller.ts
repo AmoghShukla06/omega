@@ -6494,6 +6494,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         );
         pluginMcpServersRef = toolRuntime.pluginMcpServers ?? [];
         const liveMcpDiagnostics = (): readonly ChatMcpBridgeDiagnostic[] => [...mcpDiagnosticsByName.values()];
+        /** What `name` last did. `/mcp`, `/doctor` and `/health` also print the notes of the start, so its line there follows. */
+        const setMcpDiagnostic = (name: string, next?: ChatMcpBridgeDiagnostic): void => {
+          const notes = toolRuntime.mcpNotes as string[];
+          const before = mcpDiagnosticsByName.get(name)?.note;
+          const at = before === undefined ? -1 : notes.indexOf(before);
+          notes.splice(at < 0 ? notes.length : at, at < 0 ? 0 : 1, ...(next === undefined ? [] : [next.note]));
+          if (next === undefined) mcpDiagnosticsByName.delete(name);
+          else mcpDiagnosticsByName.set(name, next);
+        };
         const disabledMcpToolOffers = new Set<string>();
         const mcpLessonWrites = new Set<Promise<unknown>>();
         setMcpRuntimeFailureSink((serverName, error) => mcpSupervisor.observeRuntimeFailure(serverName, error));
@@ -7584,7 +7593,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
           const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, takenToolNames: existingNames, elicitation: mcpElicitation, ...(toolRuntime.trackMcpClient !== undefined ? { onClient: toolRuntime.trackMcpClient } : {}) });
-          for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
+          for (const d of bridged.diagnostics) setMcpDiagnostic(d.name, d);
           const fresh: ToolDefinition[] = bridged.tools.filter((t) => !tools.some((live) => live.name === t.name));
           for (const t of fresh) {
             tools.push(t);
@@ -7668,7 +7677,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           writeMcpServerEnabled(server.name, enabled, "user", cmdIo);
           if (!enabled && loadedMcpClash(server.name) !== undefined) {
-            mcpDiagnosticsByName.delete(server.name);
+            setMcpDiagnostic(server.name);
             return { ok: true, note: formatMcpDisabledNote(server.name, 0) };
           }
           if (!enabled) {
@@ -7682,11 +7691,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               for (const name of removed) disabledMcpToolOffers.add(name);
               loadedMcpServers.delete(server.name.toLowerCase());
               // Clear stale startup bridge diagnostics so `/mcp` no longer marks the disabled server's old tools as imported.
-              mcpDiagnosticsByName.delete(server.name);
-              for (const [key] of mcpDiagnosticsByName) {
-                if (key.toLowerCase() === server.name.toLowerCase()) {
-                  mcpDiagnosticsByName.delete(key);
-                }
+              for (const key of [...mcpDiagnosticsByName.keys()]) {
+                if (key.toLowerCase() === server.name.toLowerCase()) setMcpDiagnostic(key);
               }
               rebuildToolSearchIndex(tools);
               agent = buildComposedLiveAgent();

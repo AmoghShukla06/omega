@@ -414,7 +414,19 @@ describe("full-screen MCP withdrawal", () => {
     }) });
     await vi.waitFor(() => expect(messages.map(({ text }) => text).join("\n")).toMatch(/MCP "late" answered after the chat started: 1 tool loaded/u), { timeout: 5_000 });
     expect(lateStarts).toBe(2);
+
+    // `/mcp` says what the server did last, not what it did at the start.
+    const inventory = async (): Promise<string> => {
+      const before = messages.length;
+      live.dispatchSlash!("/mcp --json");
+      await vi.waitFor(() => expect(messages.slice(before).some(({ text }) => text.includes("omega-chat-mcp-inventory"))).toBe(true), { timeout: 5_000 });
+      return messages.slice(before).map(({ text }) => text).join("\n");
+    };
+    const loaded = await inventory();
+    expect(loaded).toContain("+ 1 tool from MCP server 'late'");
+    expect(loaded).not.toMatch(/timed out|unavailable/iu);
     expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("1 tool unloaded");
+    expect(await inventory()).not.toContain("from MCP server 'late'");
   }, 30_000);
 
   /** Remote servers that miss the startup wait; each later load waits until the test answers it. */
