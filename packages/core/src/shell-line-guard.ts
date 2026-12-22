@@ -73,6 +73,8 @@ export interface ShellLineGuardPolicy {
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   /** Existing protected paths (lexical and real), for glob patterns: `{ path, matched }`. */
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  /** Names protected in every folder, for a quoted pattern that a program expands. */
+  readonly protectedNames?: readonly string[];
   /** The command's cancellation: a cancelled command stops the glob walk early (it is never spawned). */
   readonly signal?: AbortSignal;
   /** Where a directory a glob walks, or a path read through `..`, is on the host (a Docker run's workspace, seen as the container sees it). */

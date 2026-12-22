@@ -178,7 +178,7 @@
       "packages/core/src/sandbox.ts:6361-6376": [{ "text": "enqueue(chunk: string): void {", "sha": "215085d1192a" }],
       "packages/core/src/sandbox.ts:6465-6469": [{ "text": "*/", "sha": "25a26964b82b" }],
       "packages/core/src/sandbox.ts:648-680": [{ "text": "/** The shell plan a command with this private temp directory runs under. */", "sha": "0160c39b1504" }],
-      "packages/core/src/sandbox.ts:6531-6723": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "199aa602c66a" }],
+      "packages/core/src/sandbox.ts:6531-6723": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "c68d21f48525" }],
       "packages/core/src/sandbox.ts:6532-6723": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "477ecaab6348" }],
       "packages/core/src/sandbox.ts:6533-6545": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "a516129f47ff" }],
       "packages/core/src/sandbox.ts:6727-6753": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],

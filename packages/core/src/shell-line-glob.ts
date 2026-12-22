@@ -126,7 +126,15 @@ export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot:
   }
   const norm = (ch: string): string => (foldCase ? ch.toLowerCase() : ch);
   const chars = [...name];
+  const failed = new Set<number>(); // each place in the pattern and the name is tried once
   const walk = (ti: number, ni: number): boolean => {
+    const at = ti * (chars.length + 1) + ni;
+    if (failed.has(at)) return false;
+    if (step(ti, ni)) return true;
+    failed.add(at);
+    return false;
+  };
+  const step = (ti: number, ni: number): boolean => {
     if (ti === segment.length) return ni === chars.length;
     const token = segment[ti]!;
     switch (token.kind) {

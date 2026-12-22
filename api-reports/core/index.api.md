@@ -88785,6 +88785,7 @@ export interface ShellLineGuardPolicy {
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
+    readonly protectedNames?: readonly string[];
     readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
     readonly protectedTargets?: readonly {
         readonly path: string;

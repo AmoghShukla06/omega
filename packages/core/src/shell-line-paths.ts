@@ -8,8 +8,8 @@
  *   each static `cd`/`pushd` target earlier in the line (both branches of `&&`/`||` count) — both
  *   lexically and the way the kernel resolves `..` through a symlink; each result goes through the
  *   sandbox's own protected-path matcher (which realpaths it). A path glued to an option counts too:
- *   `--file=.env`, `-f.env`; so does one after `@`, in a `file:` address, in git's `REV:FILE`, in quoted code, the source of a volume mapping, and what stands
- *   before the first wildcard of a quoted pattern (`find -name '.env*'`).
+ *   `--file=.env`, `-f.env`; so does one after `@`, in a `file:` address, in git's `REV:FILE`, in quoted code, the source of a volume mapping, and what a
+ *   quoted pattern reaches (`find -name '.env*'`).
  * - A glob is expanded against the disk with bash's rules and every match is checked like a literal;
  *   independently, a pattern that could name a protected path by its spelling is
  *   treated as naming it (`.en?` names `.env`; `s?crets` names `secrets`).
@@ -30,7 +30,7 @@
 import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
-import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -57,6 +57,7 @@ export interface ShellPathPolicy {
   readonly root?: string;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  readonly protectedNames?: readonly string[];
   readonly signal?: AbortSignal;
   /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
@@ -173,15 +174,18 @@ export class ShellPathTracker {
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
+      const expands = options.opened !== true && options.excluded !== true && /[*?[{]/.test(field.literal);
       const inGit = new Set(options.git === true ? candidates.flatMap(gitPlaces) : []);
       const quoted = new Set(options.excluded === true ? [] : this.quotedPlaces(field.literal));
-      const named = pattern && options.excluded !== true ? candidates.map(patternName) : [];
+      const reach = expands ? candidates.map((candidate) => patternReach(candidate, this.policy.protectedNames ?? [])) : [];
+      const named = reach.flatMap((each) => each.places);
       const places = new Set([...named, ...inGit, ...candidates.flatMap(namedPlaces), ...quoted].filter((entry) => entry.length > 0));
       for (const candidate of places) {
-        for (const absolute of await this.resolve(candidate, inGit.has(candidate))) {
+        for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
+          if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
@@ -190,6 +194,7 @@ export class ShellPathTracker {
           return;
         }
       }
+      if (reach.some((each) => each.asks)) this.report("unresolvable_path_shape", "a quoted pattern that may match a protected path, which the program it is given may expand");
       if (this.commandCwds.length === 0) this.checked.add(seen);
       return;
     }
@@ -468,12 +473,53 @@ function codePathPieces(text: string): string[] {
 }
 
 /**
- * What a quoted pattern that a tool expands (`find -name '.env*'`) names: the text before its first wildcard, as a word on its
- * own would. Not `.git`, since `.git*` is mostly `.gitignore`; a folder's contents (`.ssh/*`) are read by the check itself.
+ * What a quoted pattern that a tool expands (`find -name '.env*'`) may reach: the protected `names` its parts match, and the
+ * text before its first wildcard, as a word on its own would. `asks`: only a part with a wildcard among its first two characters
+ * matches one (`*env*`), and not another file with the same ending: `*`, `*.test.*` and `*.local` are for files in general.
+ * `.git` counts with a path behind it, since `.git*` is mostly `.gitignore`. A pattern that leaves files out (`!P`, git's `:!P`)
+ * reaches nothing.
  */
-function patternName(word: string): string {
-  const name = word.slice(0, Math.max(0, word.search(/[*?[]/))).replace(/\.$/, "");
-  return /(?:^|\/)\.git$|\/$/.test(name) ? "" : name;
+function patternReach(pattern: string, names: readonly string[]): { readonly places: readonly string[]; readonly asks: boolean } {
+  if (/^(?:!|:(?:[!^]|\([^)]*exclude))/.test(pattern)) return { places: [], asks: false };
+  if (pattern.length > 4_096) return { places: [], asks: !/[\s"'`]/.test(pattern) }; // code and data have one of these
+  const places = new Set<string>();
+  let asks = false;
+  // A `/` in brackets does not end a part. No name has one, so `?` matches at least as much.
+  for (const text of braceChoices(pattern.replace(/^:(?:\([^)]*\)|\/)/, "").replace(/\[[^\]/]*\/[^\]]*\]/g, "?"))) {
+    const parts = text.split("/");
+    const first = parts.findIndex((part) => /[*?[]/.test(part));
+    if (first === -1) { places.add(text); continue; }
+    const [start, wildcard] = parts[first]!.split(/([*?[])/, 2);
+    // `.env.*` starts with `.env`; `secrets.*key` and `secrets?` are mostly text to search for.
+    const reached = new Set([start!.startsWith(".") ? start!.replace(/\.$/, "") : wildcard === "*" ? start! : ""]);
+    for (const [index, part] of parts.entries()) {
+      if (index < first) continue;
+      const last = index === parts.length - 1;
+      const glob = fieldGlobSegments([{ kind: "lit", text: part, glob: true }])?.segments[0];
+      const matches = (name: string): boolean => (glob === undefined ? name === part : matchGlobSegment(glob, name, false, true));
+      const matched = names.filter((name) => !(last && name === ".git") && matches(name));
+      if (!/^.?[*?[]/su.test(part)) matched.forEach((name) => reached.add(name));
+      else asks ||= matched.some((name) => !matches(name.replace(/[a-z]+/i, (stem) => "z".repeat(stem.length))));
+    }
+    if (first === parts.length - 1) reached.delete(".git");
+    reached.delete("");
+    for (const name of reached) places.add([...parts.slice(0, first), name].join("/"));
+  }
+  return { places: [...places], asks };
+}
+
+/** `a{b,c}` as `ab` and `ac`. Past 64 of them, whatever follows the first `{` may match anything. */
+function braceChoices(pattern: string): string[] {
+  let texts = [pattern];
+  for (;;) {
+    const next = texts.flatMap((text) => {
+      const group = /^(.*)\{([^{}]*)\}(.*)$/su.exec(text);
+      return group === null ? [text] : group[2]!.split(",").map((choice) => `${group[1]}${choice}${group[3]}`);
+    });
+    if (next.length > 64) return [pattern.replace(/\{.*$/su, "*")];
+    if (next.every((text, index) => text === texts[index])) return next;
+    texts = next;
+  }
 }
 
 const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);
