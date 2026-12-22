@@ -58,6 +58,10 @@ describe("collapsePaste", () => {
     const first = collapsePaste(linesPayload(10), "")!;
     const second = collapsePaste(linesPayload(10), `ctx ${first.placeholder}`)!;
     expect(second.placeholder).toBe("[pasted 10 lines #2 — sent in full]");
+    // A token another paste can still bring back is taken too; the same text again is not a second paste.
+    const other = linesPayload(10).toUpperCase();
+    expect(collapsePaste(other, "", [first])?.placeholder).toBe(second.placeholder);
+    expect(collapsePaste(first.payload, "", [first])?.placeholder).toBe(first.placeholder);
     const third = collapsePaste(linesPayload(10), `${first.placeholder} ${second.placeholder}`)!;
     expect(third.placeholder).toBe("[pasted 10 lines #3 — sent in full]");
   });

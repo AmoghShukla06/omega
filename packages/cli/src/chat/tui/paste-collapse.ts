@@ -40,15 +40,19 @@ function tokenFor(label: string, seq: number): string {
  * Collapse a qualifying paste into its token, or `undefined` when it should insert verbatim.
  * The token is disambiguated against tokens already in `draft`: two same-size pastes must not
  * share a token string (expansion matches by it), so the second gets ` #2`, the third ` #3`, ….
+ * `inUse` are the pastes whose tokens can still come back to the draft (sent lines ↑ recalls, text ⌃Z
+ * restores): a token one of them holds for another payload is taken as well.
  */
-export function collapsePaste(payload: string, draft: string): CollapsedPaste | undefined {
+export function collapsePaste(payload: string, draft: string, inUse: readonly CollapsedPaste[] = []): CollapsedPaste | undefined {
   if (!pasteQualifiesForCollapse(payload)) {
     return undefined;
   }
   const lines = payload.split("\n").length;
   const label = lines >= 2 ? `${lines} lines` : `${payload.length} chars`;
   let seq = 1;
-  while (draft.includes(tokenFor(label, seq))) {
+  const taken = (token: string): boolean => draft.includes(token)
+    || inUse.some((paste) => paste.placeholder === token && paste.payload !== payload);
+  while (taken(tokenFor(label, seq))) {
     seq += 1;
   }
   return { placeholder: tokenFor(label, seq), payload };

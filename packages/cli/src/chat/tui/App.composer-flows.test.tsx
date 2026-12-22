@@ -100,6 +100,92 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
   });
 });
 
+describe("two pastes of the same size", () => {
+  const log = (name: string, lines = 12): string => Array.from({ length: lines }, (_, i) => `${name} line ${String(i).padStart(2, "0")}`).join("\n");
+  const draftOf = (frame: () => string | undefined) => composerDraft(frame() ?? "");
+  type View = ReturnType<typeof render>;
+  const send = async ({ stdin }: View, submitted: readonly string[]): Promise<void> => {
+    const before = submitted.length;
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(before + 1));
+  };
+  const paste = async ({ stdin, lastFrame }: View, text: string): Promise<void> => {
+    stdin.write(text);
+    await vi.waitFor(() => expect(draftOf(lastFrame)).toMatch(/\[pasted 12 lines(?: #\d+)? — sent in full\]$/u));
+  };
+  const mount = async (clipboard?: () => string) => {
+    const { controller, submitted } = recordingController();
+    const view = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+        {...(clipboard !== undefined ? { readClipboard: () => ({ kind: "text" as const, text: clipboard() }) } : {})} />
+    );
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+    return { view, submitted };
+  };
+
+  it("sends the second paste, and ↑ gives back each line with its own text", async () => {
+    const { view, submitted } = await mount();
+    await paste(view, log("first"));
+    await send(view, submitted);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    await paste(view, log("second"));
+    await send(view, submitted);
+    expect(submitted).toEqual([log("first"), log("second")]);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+
+    view.stdin.write(UP);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines #2 — sent in full]"));
+    view.stdin.write(UP);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]"));
+    await send(view, submitted);
+    expect(submitted[2]).toBe(log("first"));
+  });
+
+  it("keeps them apart when both come from the clipboard key", async () => {
+    let clip = log("first");
+    const { view, submitted } = await mount(() => clip);
+    for (const name of ["first", "second"]) {
+      clip = log(name);
+      await paste(view, "\u0016");
+      await send(view, submitted);
+      await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    }
+    view.stdin.write(UP);
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toContain("[pasted 12 lines"));
+    view.stdin.write(UP);
+    await pause();
+    await send(view, submitted);
+    expect(submitted).toEqual([log("first"), log("second"), log("first")]);
+  });
+
+  it("⌃Z after a cleared paste and a new one brings back the first one's text", async () => {
+    const { view, submitted } = await mount();
+    await paste(view, log("first"));
+    view.stdin.write("\u0015");
+    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    await paste(view, log("second"));
+    for (let step = 0; step < 6 && draftOf(view.lastFrame) !== "[pasted 12 lines — sent in full]"; step += 1) {
+      view.stdin.write(CTRL_Z);
+      await pause();
+    }
+    expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]");
+    await send(view, submitted);
+    expect(submitted).toEqual([log("first")]);
+  });
+
+  it("pasting the same text again keeps the plain token", async () => {
+    const { view, submitted } = await mount();
+    for (let turn = 0; turn < 2; turn += 1) {
+      await paste(view, log("same"));
+      expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]");
+      await send(view, submitted);
+      await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
+    }
+    expect(submitted).toEqual([log("same"), log("same")]);
+  });
+});
+
 describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits, f0028)", () => {
   const DRAFT = "refactor the parser so that it handles nested quotes";
 

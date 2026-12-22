@@ -799,6 +799,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
   };
+  /** Every paste whose token can still come back to the draft: this draft's, and those of the lines ↑ recalls. */
+  const pastesInUse = (): readonly CollapsedPaste[] => [...composerDraft.pastes(), ...[...recalledPastesRef.current.values()].flat()];
   /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
   const restoreRecalledPastes = (line: string): void => {
     const entries = recalledPastesRef.current.get(line);
@@ -2406,7 +2408,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: "/paste — the clipboard is empty or unreadable here; nothing to paste" });
         return;
       }
-      const collapsed = collapsePaste(text, liveInput());
+      const collapsed = collapsePaste(text, liveInput(), pastesInUse());
       if (collapsed !== undefined) {
         composerDraft.setPastes([...composerDraft.pastes(), collapsed].slice(-PASTE_LEDGER_MAX));
       }
@@ -4507,6 +4509,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   submitQuestionRef.current = submitSlashAnswer;
   const restorePastesRef = useRef(restoreRecalledPastes);
   restorePastesRef.current = restoreRecalledPastes;
+  const pastesInUseRef = useRef(pastesInUse);
+  pastesInUseRef.current = pastesInUse;
+  const stablePastesInUse = useCallback(() => pastesInUseRef.current(), []);
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
@@ -5685,7 +5690,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed
+            onPasteCollapsed: stablePasteCollapsed,
+            pastesInUse: stablePastesInUse
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
