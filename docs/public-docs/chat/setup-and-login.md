@@ -53,9 +53,11 @@ ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…<last 4>)
   openai: not configured
+  openai-chatgpt: not configured
   google: not configured
   groq: not configured
   openrouter: not configured
+  poe: not configured
   xai: not configured
   deepseek: not configured
   mistral: not configured
@@ -85,7 +87,12 @@ ToS acknowledged for subscription/OAuth paths: no
   apertis: not configured
   doubleword: not configured
   github-copilot: not configured
+  snowflake-cortex: not configured
   opencode: not configured
+  azure: not configured
+  gitlab: not configured
+  digitalocean: not configured
+  vertex: not configured (run `omega auth login --vertex --adc`)
   claude-code: not found on PATH (install Claude Code to use a Claude subscription through it)
 
 $ echo "hello" | omega chat --backend echo --json    # explicit offline turn
@@ -545,7 +552,7 @@ $ echo "hello" | omega chat --backend openai --no-tui    # after the banner
 
 $ omega login nosuch --api-key --key placeholder
 Unsupported vendor: the vendor name given (not shown). Nothing was written; your stored credentials are unchanged.
-Supported vendors: anthropic (claude) · openai (codex, gpt) · google (gemini) · groq · openrouter · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · opencode
+Supported vendors: anthropic (claude) · openai (codex, gpt) · openai-chatgpt (chatgpt-subscription) · google (gemini) · groq · openrouter · poe · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · snowflake-cortex · opencode · azure (azure-openai, azure-ai) · gitlab · digitalocean (do-genai, do-ai) · vertex (vertex-ai, gcp-vertex)
 Example: omega login anthropic --api-key --key <value>
 (exit 2)
 
