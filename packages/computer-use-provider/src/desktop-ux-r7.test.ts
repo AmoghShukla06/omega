@@ -182,6 +182,6 @@ describe("desktop UX round 7 item 5: small words", () => {
   });
 
   it("the transfer docs say where the desktop workspace is", () => {
-    expect(read("docs/public-docs/integrations/tools/computer-use.md")).toMatch(/The desktop workspace is the folder/u);
+    expect(read("docs/public-docs/integrations/tools/computer-use-options.md")).toMatch(/The desktop workspace is the folder/u);
   });
 });

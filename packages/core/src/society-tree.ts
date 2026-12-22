@@ -180,7 +180,7 @@ function throwIfJournalFailed(options: RunSocietyTreeOptions): void {
 }
 
 /** Emit one canonical object to trace, journal, then the live hook, retaining it for the result snapshot. */
-function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEventDraft): void {
+function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEventDraft, liveMetadata?: JsonObject): void {
   const state = eventStateFor(options, event);
   if (state.journalFailure !== undefined) throw state.journalFailure.error;
 
@@ -203,7 +203,7 @@ function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEvent
     state.journalFailure = { error };
     throw error;
   }
-  options.onEvent?.(canonicalEvent);
+  options.onEvent?.(liveMetadata === undefined ? canonicalEvent : { ...canonicalEvent, metadata: { ...canonicalEvent.metadata, ...liveMetadata } });
 }
 
 /** Translate a runtime member-lifecycle event → a tagged tree event so per-agent progress streams live. */
@@ -211,7 +211,7 @@ function forwardMemberEvent(options: RunSocietyTreeOptions, nodeId: string, e: S
   if (e.kind === "member.assigned") {
     recordTreeEvent(options, { kind: "agent.task.delegated" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, objective: e.objective } });
   } else if (e.kind === "member.delta") {
-    recordTreeEvent(options, { kind: "agent.task.progress" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, length: e.text.length } });
+    recordTreeEvent(options, { kind: "agent.task.progress" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, length: e.text.length } }, { text: e.text });
   } else {
     recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ok: e.ok, summary: e.summary } });
   }

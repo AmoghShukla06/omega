@@ -51,7 +51,7 @@ describe("retained auth handlers preserve a refused onboarding completion", () =
       expect(lastFrame() ?? "").not.toMatch(/TUI-PROVIDER-002|setup complete/);
       expect(completeOnboarding).toHaveBeenCalledWith("openai");
       expect(loginReuse).toHaveBeenCalledTimes(method === "reuse" ? 1 : 0);
-      if (method === "reuse") expect(loginReuse).toHaveBeenCalledWith([]);
+      if (method === "reuse") expect(loginReuse).toHaveBeenCalledWith(["codex", "claude-code", "github-copilot"]);
       expect(loginOAuth).toHaveBeenCalledTimes(method === "browser-openai" ? 1 : 0);
       expect(loginApiKey).toHaveBeenCalledTimes(method === "apikey" ? 1 : 0);
     });

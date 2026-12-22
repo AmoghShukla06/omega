@@ -3,7 +3,7 @@ import { checkRevisionWork, insertRevisionWork, requireRevisionOverlap, revision
 import { changes, sqliteTransaction, type SqliteConnection } from "./sqlite.js";
 
 // Admission tickets and the switch barrier. A ticket authorizes a request body to arrive; it is not accepted
-// work. The barrier closes ticket issuance for one switch. Time never mutates either: only an explicit call does.
+// work. The barrier closes ticket issuance for one switch and expires automatically once past its deadline.
 const NOW = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const BARRIER_MS = 30_000;
 const MAX_BODY_TIMEOUT_MS = 3_600_000;
@@ -47,8 +47,8 @@ function pendingCount(db: Pick<SqliteConnection, "prepare">, deploymentId: strin
 
 /**
  * Issues a pending ticket for a request, in the same IMMEDIATE transaction that proves the runtime holds the current
- * admission and an unexpired lease. Refused while a barrier is held, even one past its deadline. A request id that
- * already has a ticket keeps it.
+ * admission and an unexpired lease. Refused while an unexpired barrier is held; an expired barrier is released
+ * automatically so a crashed deploy never blocks admissions forever. A request id that already has a ticket keeps it.
  */
 export function issueAdmissionTicket(db: SqliteConnection, given: AdmissionTicketIssue): AdmissionTicketIssued {
   requireRevisionOverlap();
@@ -56,6 +56,7 @@ export function issueAdmissionTicket(db: SqliteConnection, given: AdmissionTicke
   const key = runtimeKey(runtime);
   if (key === null || typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 1 || timeout > MAX_BODY_TIMEOUT_MS || runtime.deploymentId !== deploymentId) throw new Error("Invalid admission ticket");
   return new RevisionOwnership(db).withCurrentAdmission(runtime, () => {
+    db.prepare(`UPDATE studio_revision_barrier SET state = 'released' WHERE deployment_id = ? AND state = 'holding' AND deadline_at <= ${NOW}`).run(deploymentId);
     if (db.prepare("SELECT 1 FROM studio_revision_barrier WHERE deployment_id = ? AND state = 'holding'").get(deploymentId) !== undefined) return { issued: false, reason: "barrier" } as const;
     const existing = db.prepare("SELECT state FROM studio_admission_tickets WHERE deployment_id = ? AND request_id = ?").get(deploymentId, requestId);
     if (existing !== undefined) return { issued: false, reason: "duplicate", state: String(existing.state) } as const;
@@ -67,7 +68,7 @@ export function issueAdmissionTicket(db: SqliteConnection, given: AdmissionTicke
 
 /**
  * Closes ticket issuance for one switch, only against the exact admission generation and owner it names. Reports the tickets
- * still in flight. The 30 second deadline is advisory: the barrier is released by {@link releaseRevisionBarrier}, never by time.
+ * still in flight. A holding barrier expires after its 30 second deadline so a killed deploy never wedges future switches.
  */
 export function closeRevisionBarrier(db: SqliteConnection, given: RevisionBarrierClose): RevisionBarrierClosed {
   requireRevisionOverlap();
@@ -77,6 +78,7 @@ export function closeRevisionBarrier(db: SqliteConnection, given: RevisionBarrie
   return sqliteTransaction(db, () => {
     const admission = db.prepare("SELECT generation, identity FROM studio_admission WHERE deployment_id = ?").get(deploymentId);
     if (admission === undefined || admission.generation !== generation || admission.identity !== key) return { closed: false, reason: "generation" } as const;
+    db.prepare(`UPDATE studio_revision_barrier SET state = 'released' WHERE deployment_id = ? AND state = 'holding' AND deadline_at <= ${NOW}`).run(deploymentId);
     const held = db.prepare("SELECT switch_id FROM studio_revision_barrier WHERE deployment_id = ? AND state = 'holding'").get(deploymentId);
     if (held !== undefined && held.switch_id !== switchId) return { closed: false, reason: "held", switchId: String(held.switch_id) } as const;
     if (held === undefined) {

@@ -1670,7 +1670,13 @@ async function runAgentGoal(
   const priorResults: TaskStepResult[] = [...ctx.task.stepResults];
   const committedResults: TaskStepResult[] = [...priorResults];
   const committedEvidenceIds = new Set(
-    priorResults.flatMap((result) => result.evidenceId !== undefined ? [result.evidenceId] : [])
+    priorResults.flatMap((result) => {
+      const keys: string[] = [];
+      if (result.evidenceId !== undefined) keys.push(result.evidenceId);
+      const suppliedKey = result.resultMeta?.["suppliedDedupeKey"];
+      if (typeof suppliedKey === "string" && suppliedKey.startsWith("supplied:")) keys.push(suppliedKey);
+      return keys;
+    })
   );
   // The whole drive's allowance for capturing what tools RETURNED. Per-drive, like the state above: the
   // point of the budget is that one run cannot grow the durable task log without limit.

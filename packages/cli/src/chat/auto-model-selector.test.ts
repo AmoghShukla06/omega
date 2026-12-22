@@ -130,4 +130,32 @@ describe("auto-model-selector (item 3)", () => {
     expect(unconfiguredPin.model).toBe("gpt-5-mini");
     expect(unconfiguredPin.switched).toBe(false);
   });
+
+  it("keeps a Gemini 3.x flash default on fast and balanced turns instead of moving to a 2.5 flash variant", () => {
+    // A Gemini 3.x flash model is a fast/balanced model, not a frontier one, so the vendor default
+    // (gemini-3.5-flash-lite) must not lose to gemini-2.5-flash-image just because only 2.5 flash ids
+    // counted as balanced. Frontier work still goes to the pro model.
+    const google: readonly AutoModelCandidate[] = [
+      {
+        vendor: "google",
+        configured: true,
+        defaultModel: "gemini-3.5-flash-lite",
+        models: ["gemini-3.5-flash-lite", "gemini-2.5-flash-image", "gemini-3.8-flash", "gemini-2.5-pro"],
+      },
+    ];
+    const at = { candidates: google, currentVendor: "google", currentModel: "gemini-3.5-flash-lite" };
+    const balanced = selectAutoModelForTurn({ ...at, prompt: "write a helper that formats dates nicely in TypeScript" });
+    expect(balanced.tier).toBe("balanced");
+    expect(balanced.model).toBe("gemini-3.5-flash-lite");
+    expect(balanced.switched).toBe(false);
+    const fast = selectAutoModelForTurn({ ...at, prompt: "what is 2+2?" });
+    expect(fast.tier).toBe("fast");
+    expect(fast.model).toBe("gemini-3.5-flash-lite");
+    const frontier = selectAutoModelForTurn({
+      ...at,
+      prompt: "architect a multi-file migration and audit for race conditions across storage engines",
+    });
+    expect(frontier.tier).toBe("frontier");
+    expect(frontier.model).toBe("gemini-2.5-pro");
+  });
 });

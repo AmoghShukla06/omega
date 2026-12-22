@@ -23,8 +23,8 @@ import { createChatOmegaRuntime } from "./omega-runtime.js";
 // was live. Evidence class: deterministic fixtures, a scripted model through the real chat runtime and a sealed
 // FileMemoryStore. No network, no live provider. Synthetic data only.
 
-const SESSION = "ome1134-session";
-const WORKSPACE = "ome1134-workspace";
+const SESSION = "ref1134-session";
+const WORKSPACE = "ref1134-workspace";
 const REPLY = "Got it, that is saved.";
 const approveTool: ToolApprovalHandler = () => ({ approved: true });
 const dirs: string[] = [];
@@ -35,7 +35,7 @@ afterAll(() => {
 /** The chat agent's first request of a run calls `remember` with the user's sentence (unless `remember` is false); its next request answers. */
 function scriptedRemember(remember = true): ModelProvider {
   return {
-    id: "ome1134-scripted",
+    id: "ref1134-scripted",
     supports: ["text"],
     async generate(request: ModelRequest): Promise<ModelResponse> {
       if (request.agent.id !== CHAT_AGENT_ID || !remember) return { content: REPLY };
@@ -54,7 +54,7 @@ async function chatTurns(
   inputs: readonly string[],
   remember = true,
 ): Promise<{ store: FileMemoryStore; file: string; outputs: string[] }> {
-  const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1134-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1134-"));
   dirs.push(dir);
   const file = path.join(dir, "chat-memory.json");
   const store = new FileMemoryStore(file, { graph: true });
@@ -162,7 +162,7 @@ describe("a chat turn stores a stated fact once", () => {
       text: "dog Biscuit",
       scopes: ["session", "workspace"],
       workspaceId: WORKSPACE,
-      sessionId: "ome1134-later",
+      sessionId: "ref1134-later",
       agentId: CHAT_AGENT_ID,
       limit: 5,
     });

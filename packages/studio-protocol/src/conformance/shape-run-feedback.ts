@@ -1,5 +1,5 @@
 import { parseStudioRunFeedbackCreated, parseStudioRunFeedbackDeleted, parseStudioRunFeedbackList } from "../run-feedback.js";
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 const own = (value: unknown, key: string): unknown => value !== null && typeof value === "object" && Object.hasOwn(value, key)

@@ -98,11 +98,19 @@ async function persist(sink: Sink, text: string, expected: string): Promise<stri
   return bytes;
 }
 
+/**
+ * A random synthetic secret with no digits: hex digits are mapped to letters, so the value can never
+ * contain a digit run that a PII scrubber (card or phone numbers) rewrites on its own.
+ */
+function syntheticSecret(): string {
+  return `synthetic_${randomBytes(16).toString("hex").replace(/[0-9]/g, (digit) => "ghijklmnop"[Number(digit)] ?? "g")}`;
+}
+
 for (const sink of sinks) {
   describe(`NT03 R-VAL final bytes: ${sink}`, () => {
     it.each(holders)("keeps already-collected %s masked and the persisted record usable", async (holder) => {
       // Generated in-test only; no value from an env file, external store or log.
-      const value = holder === "OMEGA_HUB_TOKEN" ? `ohp_${randomBytes(20).toString("hex")}` : `synthetic_${randomBytes(16).toString("hex")}`;
+      const value = holder === "OMEGA_HUB_TOKEN" ? `ohp_${randomBytes(20).toString("hex")}` : syntheticSecret();
       process.env[holder] = value;
       expect(environmentSecretValues()).toContain(value);
       const text = `orchard planning note ${value} remains useful`;
@@ -115,7 +123,7 @@ for (const sink of sinks) {
     });
 
     it.each(["FI_API_KEY", "FI_SECRET_KEY"])("known-bad control: dropping %s makes the final-byte probe detect the omission", async (holder) => {
-      const value = `synthetic_${randomBytes(16).toString("hex")}`;
+      const value = syntheticSecret();
       process.env[holder] = value;
       const collect = knownSecrets.knownSecretValues;
       expect(await collect()).toContain(value);
@@ -142,7 +150,7 @@ for (const sink of sinks) {
     });
 
     it("preserves the existing standalone passphrase exact-value boundary", async () => {
-      const value = `synthetic_${randomBytes(16).toString("hex")}`;
+      const value = syntheticSecret();
       process.env.GPG_PASSPHRASE = value;
       expect(environmentSecretValues()).toEqual([]);
       const text = `orchard planning note ${value} remains useful`;

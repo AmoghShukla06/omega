@@ -18,13 +18,13 @@ import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
 
 const PROMPT = "What is the sum of the first 20 primes? Use code.";
 const SCRIPT_CALL = {
-  id: "ome1156-script-call",
+  id: "ref1156-script-call",
   name: ORCHESTRATION_SCRIPT_TOOL_NAME,
   arguments: { script: "return 1;" },
 };
 
 class RecordingProvider implements ModelProvider {
-  readonly id = "ome1156-fixture";
+  readonly id = "ref1156-fixture";
   readonly supports = ["text"] as const;
   readonly main: ModelRequest[] = [];
   constructor(private readonly callOnlyWhenOffered = false) {}
@@ -80,7 +80,7 @@ async function lineTurn(
   provider: RecordingProvider,
   confirm?: (request: ChatConfirmRequest) => Promise<boolean>,
 ) {
-  const root = await mkdtemp(path.join(tmpdir(), "omega-ome1156-line-"));
+  const root = await mkdtemp(path.join(tmpdir(), "omega-ref1156-line-"));
   workspaces.push(root);
   execFileSync("git", ["-C", root, "init", "--quiet"], { stdio: "ignore" });
   const output: string[] = [];
@@ -88,7 +88,7 @@ async function lineTurn(
     "--model",
     "fixture",
     "--session",
-    `ome1156-${enabled ? "on" : "off"}`,
+    `ref1156-${enabled ? "on" : "off"}`,
     ...(enabled ? ["--orchestration-scripts"] : []),
   ];
   await chatCommand(args, {
@@ -177,7 +177,7 @@ describe("orchestration tool discoverability", () => {
 
   it("offers code scripts in the first physical TUI request for the plain default request", async () => {
     const provider = new RecordingProvider();
-    const root = await mkdtemp(path.join(tmpdir(), "omega-ome1156-tui-"));
+    const root = await mkdtemp(path.join(tmpdir(), "omega-ref1156-tui-"));
     workspaces.push(root);
     execFileSync("git", ["-C", root, "init", "--quiet"], { stdio: "ignore" });
     const messages: TuiMessage[] = [];
@@ -197,7 +197,7 @@ describe("orchestration tool discoverability", () => {
 
   it("does not add the script tool to a scripts-off TUI request", async () => {
     const provider = new RecordingProvider();
-    const root = await mkdtemp(path.join(tmpdir(), "omega-ome1156-tui-off-"));
+    const root = await mkdtemp(path.join(tmpdir(), "omega-ref1156-tui-off-"));
     workspaces.push(root);
     execFileSync("git", ["-C", root, "init", "--quiet"], { stdio: "ignore" });
     const controller = createLiveTuiController({

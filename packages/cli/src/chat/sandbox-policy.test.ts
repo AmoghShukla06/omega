@@ -30,6 +30,7 @@ describe("chatSandboxPolicy terminal mutation evidence", () => {
 
     const policy = chatSandboxPolicy(root, { confineShell: "off" });
     expect(policy.antiLeak?.commandMutationMetadataOnlyPaths).toEqual([".git/objects", ".omega"]);
+    expect(policy.antiLeak?.commandMutationExemptPaths).toContain(".omega/workspace-index.json");
     const sandbox = new LocalSandbox(policy);
 
     await expect(sandbox.run({ command: process.execPath, args: ["-e", ""] }))
@@ -227,6 +228,57 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
     } finally {
       if (savedTool === undefined) delete process.env.OMEGA_TEST_TOOLCHAIN_VAR; else process.env.OMEGA_TEST_TOOLCHAIN_VAR = savedTool;
       if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey;
+    }
+  });
+});
+
+describe("ReadRootSandbox containerFullAccess read-only scratch access", () => {
+  it("allows read-only access to /tmp scratch files while blocking writes and symlink escapes", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } = await import("node:fs");
+    const osMod = await import("node:os");
+    const pathMod = await import("node:path");
+    const { createReadRootSandbox } = await import("./read-root-sandbox.js");
+
+    const base = mkdtempSync(pathMod.join(osMod.tmpdir(), "omega-rrs-sota-"));
+    const ws = pathMod.join(base, "workspace");
+    const scratchFile = pathMod.join(osMod.tmpdir(), `omega-sota-scratch-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
+    const escapedLink = pathMod.join(osMod.tmpdir(), `omega-sota-link-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(scratchFile, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    symlinkSync("/etc/hosts", escapedLink);
+    try {
+      const sb = createReadRootSandbox({ primaryRoot: ws, containerFullAccess: true });
+      const bytes = await sb.readFileBytes(scratchFile, 64);
+      expect(bytes.byteLength).toBe(8);
+      await expect(sb.writeFile(scratchFile, "nope")).rejects.toThrow(/escapes root/);
+      await expect(sb.readFileBytes("/etc/hosts", 64)).rejects.toThrow(/escapes root/);
+      await expect(sb.readFileBytes("/tests/verifier.py", 64)).rejects.toThrow(/escapes root/);
+      await expect(sb.readFileBytes(escapedLink, 64)).rejects.toThrow(/escapes root/);
+
+      const testsDir = pathMod.join(base, "tests");
+      const testsFile = pathMod.join(testsDir, "secret.txt");
+      const testsLink = pathMod.join(osMod.tmpdir(), `omega-sota-tests-link-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+      mkdirSync(testsDir, { recursive: true });
+      writeFileSync(testsFile, "secret");
+      symlinkSync(testsFile, testsLink);
+      try {
+        const local = new LocalSandbox({
+          mode: "local",
+          root: ws,
+          extraReadOnlyPaths: [osMod.tmpdir()],
+          antiLeak: { forbiddenPaths: [testsDir] }
+        });
+        expect((await local.readFileBytes(scratchFile, 64)).byteLength).toBe(8);
+        await expect(local.writeFile(scratchFile, "nope")).rejects.toThrow(/escapes root/);
+        await expect(local.readFileBytes(testsFile, 64)).rejects.toThrow(/escapes root|anti-leak/);
+        await expect(local.readFileBytes(testsLink, 64)).rejects.toThrow(/escapes root|anti-leak/);
+      } finally {
+        rmSync(testsLink, { force: true });
+      }
+    } finally {
+      rmSync(scratchFile, { force: true });
+      rmSync(escapedLink, { force: true });
+      rmSync(base, { recursive: true, force: true });
     }
   });
 });

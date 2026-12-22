@@ -484,8 +484,8 @@ describe("chat startup runtime", () => {
       return;
     }
     expect(resolved.runtime.chatVendor).toBe("google");
-    expect(resolved.runtime.model).toBe("gemini-2.5-flash");
-    expect(resolved.runtime.provider.id).toBe("gemini-2.5-flash");
+    expect(resolved.runtime.model).toBe("gemini-3.5-flash-lite");
+    expect(resolved.runtime.provider.id).toBe("gemini-3.5-flash-lite");
   });
 
   it("keeps the requested backend name alongside the catalog-resolved one", async () => {

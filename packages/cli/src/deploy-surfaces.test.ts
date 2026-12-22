@@ -221,7 +221,7 @@ describe("auth refusals go to standard error, never standard output", () => {
 
   it("the Claude subscription route without Claude Code installed", async () => {
     expectErrOnly(
-      await refusal(["login", "--anthropic", "--reuse"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found (fixture)." }) }),
+      await refusal(["login", "--reuse"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found (fixture)." }) }),
       /Claude Code \(`claude`\) was not found/
     );
   });

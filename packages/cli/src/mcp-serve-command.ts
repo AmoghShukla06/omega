@@ -1,4 +1,19 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+
+const MCP_SERVE_DEFAULT_VERSION: string = (() => {
+  for (const rel of ["../package.json", "../../package.json", "./package.json"]) {
+    try {
+      const parsed = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { name?: unknown; version?: unknown };
+      if (typeof parsed.name === "string" && /^@(omega|future-agi)\//.test(parsed.name) && typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next manifest path
+    }
+  }
+  return "0.0.0-dev";
+})();
 import {
   EchoModelProvider,
   InMemoryMemoryStore,
@@ -128,7 +143,7 @@ export async function mcpServeCommand(args: readonly string[], io: McpServeIo = 
   const toolName = valueAfter(args, "--tool-name") ?? `ask_${agent.id.replace(/[^A-Za-z0-9_-]+/g, "_")}`;
   const server = createMcpToolServer({
     name: agent.id,
-    version: agent.version ?? "0.0.1",
+    version: agent.version ?? MCP_SERVE_DEFAULT_VERSION,
     tools: [
       mcpAgentTool({
         name: toolName,

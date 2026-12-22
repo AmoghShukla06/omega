@@ -3,6 +3,8 @@ import path from "node:path"; import { omegaToolCallEnv } from "./tool-call-ance
 import {
   classifyProtectedPath,
   describeSandboxNetworkNoneHost,
+  resolveSandboxNetworkConfinement,
+  SANDBOX_NETWORK_NONE_HOST_PROTOCOL,
   LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   type LocalSandboxPolicy,
   type SandboxAntiLeakPolicy,
@@ -164,7 +166,8 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
       ".omega/chat-sessions.json",
       ".omega/chat-sessions.json.lock",
       ".omega/chat-sessions.v2",
-      ".omega/chat-sessions.v2.lock"
+      ".omega/chat-sessions.v2.lock",
+      ".omega/workspace-index.json"
     ]
   };
   return {
@@ -214,6 +217,59 @@ const CHAT_NETWORK_FIX_WORDING = {
 /** Whether a local sandbox holds network "none" here, in the wording chat's receipts and first-run notice use. */
 export function chatNetworkNoneHost(networkHost?: SandboxNetworkNoneHostInput): SandboxNetworkNoneHostReport {
   return describeSandboxNetworkNoneHost({ ...networkHost, ...CHAT_NETWORK_FIX_WORDING });
+}
+
+export function chatSandboxNetworkHost(
+  project: { readonly mode: "local" | "docker"; readonly network: "none" | "egress"; readonly egressAllowlist?: readonly string[] } | undefined,
+  networkHost?: SandboxNetworkNoneHostInput
+): SandboxNetworkNoneHostReport {
+  if (project?.mode !== "local" || project.network !== "egress") return chatNetworkNoneHost(networkHost);
+  try {
+    const plan = resolveSandboxNetworkConfinement({
+      network: "egress",
+      egressAllowlist: project.egressAllowlist ?? [],
+      ...(networkHost?.platform === undefined ? {} : { platform: networkHost.platform }),
+      ...(networkHost?.hasExecutable === undefined ? {} : { hasExecutable: networkHost.hasExecutable }),
+      ...(networkHost?.probeEgressNamespace === undefined ? {} : { probeEgressNamespace: networkHost.probeEgressNamespace })
+    });
+    if (plan.enforcement === "enforced") {
+      return {
+        protocol: SANDBOX_NETWORK_NONE_HOST_PROTOCOL,
+        enforceable: true,
+        mechanism: plan.mechanism,
+        backend: "local",
+        summary: `network "egress": a local sandbox enforces it on this host (${plan.mechanism})`
+      };
+    }
+    const reason = plan.reason ?? "no network confinement mechanism available";
+    const shortReason = plan.restriction !== undefined
+      ? `${plan.restriction.sysctl}=${plan.restriction.value} restricts unprivileged user namespaces`
+      : "an egress network namespace could not be created";
+    const fix = plan.fix ?? "use a remote sandbox with an egressAllowlist or opt in to full network";
+    return {
+      protocol: SANDBOX_NETWORK_NONE_HOST_PROTOCOL,
+      enforceable: false,
+      mechanism: plan.mechanism,
+      backend: "refused",
+      reason,
+      shortReason,
+      ...(plan.restriction !== undefined ? { restriction: plan.restriction } : {}),
+      fix,
+      summary: `network "egress": a local sandbox cannot enforce it on this host (${shortReason}), so its shell commands will be refused. Fix: ${fix}`
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "invalid local egress sandbox policy";
+    return {
+      protocol: SANDBOX_NETWORK_NONE_HOST_PROTOCOL,
+      enforceable: false,
+      mechanism: "none",
+      backend: "refused",
+      reason,
+      shortReason: "invalid local egress sandbox policy",
+      fix: "fix egressAllowlist in omega.agent.json",
+      summary: `network "egress": this project's local sandbox policy is invalid, so its shell commands will be refused. Fix: fix egressAllowlist in omega.agent.json`
+    };
+  }
 }
 
 /**

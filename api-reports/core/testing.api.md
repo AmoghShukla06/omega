@@ -1955,6 +1955,7 @@ interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;

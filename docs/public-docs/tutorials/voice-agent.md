@@ -125,7 +125,7 @@ The test also checks that the run made exactly two model calls, and that the sec
 
 <details><summary>Source</summary>
 
-`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1692-1700`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5258-5262`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6106-6118`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2963-2967`.
+`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1693-1701`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5286-5290`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6134-6146`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
@@ -549,7 +549,7 @@ The test also checks that the model saw the transcript as text, not audio, and t
 
 <details><summary>Source</summary>
 
-The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The modality check that refuses audio, and what the OpenAI provider accepts: `packages/core/src/runtime.ts:9762-9765`, `packages/core/src/models.ts:2279-2280`. The runtime's transcription of audio parts, once as the run starts: `packages/core/src/runtime.ts:3908-3910`, `packages/core/src/runtime.ts:9658-9696`. The adapter publishes each message, then awaits your `send`: `packages/core/src/realtime.ts:2822-2825`. `subscribeMediaFrameSource` reads the frames one by one, appends each, and commits a turn on a final frame: `packages/core/src/realtime.ts:3058-3086`; its `closed` promise has no handler of its own: `packages/core/src/realtime.ts:3064-3106`. The interrupt command reaches the interrupt sinks: `packages/core/src/realtime.ts:2659-2672`, `packages/core/src/realtime.ts:2817-2820`, `packages/core/src/realtime.ts:2987-2996`.
+The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The modality check that refuses audio, and what the OpenAI provider accepts: `packages/core/src/runtime.ts:10492-10495`, `packages/core/src/models.ts:2346-2347`. The runtime's transcription of audio parts, once as the run starts: `packages/core/src/runtime.ts:3963-3965`, `packages/core/src/runtime.ts:10409-10441`. The adapter publishes each message, then awaits your `send`: `packages/core/src/realtime.ts:2822-2825`. `subscribeMediaFrameSource` reads the frames one by one, appends each, and commits a turn on a final frame: `packages/core/src/realtime.ts:3058-3086`; its `closed` promise has no handler of its own: `packages/core/src/realtime.ts:3064-3106`. The interrupt command reaches the interrupt sinks: `packages/core/src/realtime.ts:2659-2672`, `packages/core/src/realtime.ts:2817-2820`, `packages/core/src/realtime.ts:2987-2996`.
 
 </details>
 
@@ -719,7 +719,7 @@ Step 6 needs a room. On LiveKit, run `joinLiveKitRoom` from `livekit-room.ts` ag
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:204-212`.
+`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:264-272`.
 
 </details>
 

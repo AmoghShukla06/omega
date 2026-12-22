@@ -1308,7 +1308,7 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     await expect(surface.registry.dispatch("/image screenshot.png", undefined)).resolves.toBe(true);
-    expect(surface.out.text()).toBe("  /image → use @<path> (for example @screenshot.png) in your message or paste images from the clipboard with Ctrl+V\n");
+    expect(surface.out.text()).toBe("  /image → attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V\n");
 
     const receipt = await oneExternalPlatformReceipt("/image screenshot.png --json") as {
       localAction: { kind: string; command: string; usesRequestedArgs: boolean };

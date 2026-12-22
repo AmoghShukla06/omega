@@ -346,7 +346,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "claude":
         return "claude-sonnet-4-6";
       case "gemini":
-        return "gemini-2.5-flash";
+        return "gemini-3.5-flash-lite";
       case "openrouter":
         return "anthropic/claude-sonnet-4";
       case "groq":
@@ -372,7 +372,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     if (anthropicKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicKey });
     if (openAiKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiKey });
     const geminiKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"], storedKey("gemini"), storedKey("google"));
-    if (geminiKey) providerCandidates.push({ spec: "gemini:gemini-2.5-flash", apiKey: geminiKey });
+    if (geminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiKey });
     const openRouterKey = pickNonEmpty(env["OPENROUTER_API_KEY"], storedKey("openrouter"));
     if (openRouterKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4", apiKey: openRouterKey });
     const groqKey = pickNonEmpty(env["GROQ_API_KEY"], storedKey("groq"));

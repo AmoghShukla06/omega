@@ -11,14 +11,14 @@ import { FileMemoryStore } from "@omega/memory";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-const SECRETLESS = "SYNTH-GOAL-ome1160-q4";
+const SECRETLESS = "SYNTH-GOAL-ref1160-q4";
 
 describe("omega memory block delete", () => {
   let tmp: string;
   let storePath: string;
 
   beforeEach(async () => {
-    tmp = await mkdtemp(path.join(tmpdir(), "omega-ome1160-block-delete-"));
+    tmp = await mkdtemp(path.join(tmpdir(), "omega-ref1160-block-delete-"));
     storePath = path.join(tmp, "memory.json");
   });
 

@@ -318,6 +318,10 @@ export function resolveVerifyTreeMode(input: {
   if (isValidVerifyTreeMode(envVal)) {
     return envVal;
   }
+  const deepFlag = input.env?.["OMEGA_DEEP_VERIFY"]?.trim().toLowerCase();
+  if (deepFlag === "1" || deepFlag === "true" || deepFlag === "on" || deepFlag === "deep") {
+    return "deep";
+  }
   const cfgVal = input.config !== undefined && Object.hasOwn(input.config, "verifyMode")
     ? ownField(input.config, "verifyMode")
     : undefined;

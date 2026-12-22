@@ -29,7 +29,9 @@ describe("omega run", { timeout: 60_000 }, () => {
     tmp = await realpath(await mkdtemp(path.join(tmpdir(), "omega-run-safety-")));
     prevCwd = process.cwd();
     process.chdir(tmp);
-    vi.stubEnv("HOME", tmp);
+    const homeDir = path.join(tmp, "home");
+    await mkdir(homeDir, { recursive: true });
+    vi.stubEnv("HOME", homeDir);
     vi.stubEnv("OMEGA_HOME", path.join(tmp, ".omega-home"));
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OMEGA_MODEL_API_KEY", "OMEGA_MODEL_BASE_URL"]) vi.stubEnv(key, "");
   });

@@ -9,6 +9,7 @@ import { buildTrustCeremony } from "../../directory-trust.js";
 import { CommandPalette } from "./CommandPalette.js";
 import { Configurator } from "./Configurator.js";
 import { ModelPicker } from "./ModelPicker.js";
+import { modelsForVendor } from "../model-catalog.js";
 import { SessionPicker } from "./SessionPicker.js";
 import { SocietyWatchOverlay } from "./SocietyWatchOverlay.js";
 import { TranscriptPager } from "./TranscriptPager.js";
@@ -66,7 +67,8 @@ describe("Ctrl-C closes every overlay", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     await settle();
-    stdin.write("2"); // gemini-2.5-pro → the expensive-pick confirm
+    // gemini-2.5-pro → the expensive-pick confirm (its row read from the list the picker renders)
+    stdin.write(String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     await settle();
     stdin.write(CTRL_C);

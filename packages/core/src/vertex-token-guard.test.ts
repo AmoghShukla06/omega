@@ -46,7 +46,7 @@ async function failure(provider: ModelProvider): Promise<unknown> {
 afterEach(() => resetSentBearerTokensForTests());
 
 describe.each(FACTORIES)("%s: the tokenSource's token in errors", (_name, factory) => {
-  it("OME1012-RED-1: a gcloud-style command that prints the token and exits 1 leaves no token in the crash text", async () => {
+  it("RED-1: a gcloud-style command that prints the token and exits 1 leaves no token in the crash text", async () => {
     const tokenSource = async () => (await run("sh", ["-c", `echo ${TOKEN}; echo 'reauth needed' >&2; exit 1`])).stdout.trim();
     const { calls, fetchImpl } = recordingFetch(() => new Response("{}"));
     const error = await failure(factory(tokenSource, fetchImpl));
@@ -57,7 +57,7 @@ describe.each(FACTORIES)("%s: the tokenSource's token in errors", (_name, factor
     expect(calls).toEqual([]);
   });
 
-  it("OME1012-RED-2: a token with a line break is refused before any request, and the refusal holds no part of it", async () => {
+  it("RED-2: a token with a line break is refused before any request, and the refusal holds no part of it", async () => {
     const tokenSource = async () => `${TOKEN}\nUpdates are available for some Google Cloud CLI components.`;
     const { calls, fetchImpl } = recordingFetch(() => new Response("{}"));
     const error = await failure(factory(tokenSource, fetchImpl));
@@ -67,7 +67,7 @@ describe.each(FACTORIES)("%s: the tokenSource's token in errors", (_name, factor
     expect(calls).toEqual([]);
   });
 
-  it("OME1012-RED-3: a refused model call whose reply quotes the bearer shows it masked", async () => {
+  it("RED-3: a refused model call whose reply quotes the bearer shows it masked", async () => {
     const { calls, fetchImpl } = recordingFetch((init) => new Response(
       JSON.stringify({ error: { code: 401, message: `Bad credential: ${new Headers(init?.headers).get("authorization")}` } }),
       { status: 401 }
@@ -79,7 +79,7 @@ describe.each(FACTORIES)("%s: the tokenSource's token in errors", (_name, factor
     expect(calls.map((call) => call.authorization)).toEqual([`Bearer ${TOKEN}`]);
   });
 
-  it("OME1012-RED-4: empty, spaced and non-string tokens are refused by kind, with no request sent", async () => {
+  it("RED-4: empty, spaced and non-string tokens are refused by kind, with no request sent", async () => {
     const kinds: [unknown, string][] = [
       ["", "an empty string"],
       [`${TOKEN} extra`, "a value with a space or tab in it"],
@@ -96,7 +96,7 @@ describe.each(FACTORIES)("%s: the tokenSource's token in errors", (_name, factor
     }
   });
 
-  it("OME1012-CTL-1: a retryable rejection keeps its class and status, and a good token is sent as the bearer", async () => {
+  it("CTL-1: a retryable rejection keeps its class and status, and a good token is sent as the bearer", async () => {
     const refused = new ModelProviderHttpError("token service busy: 429", 429);
     const busy = await failure(factory(async () => { throw refused; }, recordingFetch(() => new Response("{}")).fetchImpl));
     expect(busy).toBe(refused);
@@ -112,7 +112,7 @@ describe("the tokenSource's token in other shapes of error", () => {
   const stream = (tokenSource: () => Promise<string>, fetchImpl: typeof fetch) =>
     createVertexGeminiStreamingProvider({ tokenSource, project: "p", location: "global", model: "gemini-3.5-flash", fetch: fetchImpl });
 
-  it("OME1012-RED-7: a stream that fails partway with a chunk quoting the bearer shows it masked", async () => {
+  it("RED-7: a stream that fails partway with a chunk quoting the bearer shows it masked", async () => {
     const { fetchImpl } = recordingFetch((init) => new Response(
       `data: ${JSON.stringify({ error: { code: 401, message: `Request had invalid authentication credentials (${new Headers(init?.headers).get("authorization")})` } })}\n\n`,
       { status: 200, headers: { "content-type": "text/event-stream" } }
@@ -129,7 +129,7 @@ describe("the tokenSource's token in other shapes of error", () => {
     expect(crashText(error)).not.toContain(TOKEN);
   });
 
-  it("OME1012-RED-8: a token in an AggregateError's errors or in a string cause is masked", async () => {
+  it("RED-8: a token in an AggregateError's errors or in a string cause is masked", async () => {
     const { fetchImpl } = recordingFetch(() => new Response("{}"));
     const any = async () => Promise.any([1, 2].map(() => run("sh", ["-c", `echo ${TOKEN}; exit 3`]).then((done) => done.stdout)));
     const aggregate = await failure(stream(any, fetchImpl));
@@ -149,7 +149,7 @@ describe("the tokenSource's token in other shapes of error", () => {
     expect(crashText(refresh)).not.toContain(TOKEN);
   });
 
-  it("OME1012-CTL-2: an error whose field cannot be written is copied with its class, status and masked fields", async () => {
+  it("CTL-2: an error whose field cannot be written is copied with its class, status and masked fields", async () => {
     const busy = new ModelProviderHttpError("token service busy: 503", 503);
     Object.defineProperty(busy, "stdout", { value: `${TOKEN}\n`, enumerable: true, writable: false, configurable: false });
     const error = await failure(stream(async () => { throw busy; }, recordingFetch(() => new Response("{}")).fetchImpl));
@@ -159,14 +159,14 @@ describe("the tokenSource's token in other shapes of error", () => {
     expect(crashText(error)).not.toContain(TOKEN);
   });
 
-  it("OME1012-CTL-3: printed JSON with brackets keeps the rejection's own message and code", async () => {
+  it("CTL-3: printed JSON with brackets keeps the rejection's own message and code", async () => {
     const tokenSource = async () => (await run("sh", ["-c", `printf '{\\n  "scopes": [\\n    "x"\\n  ]\\n}\\n'; echo boom >&2; exit 2`])).stdout;
     const error = await failure(stream(tokenSource, recordingFetch(() => new Response("{}")).fetchImpl));
     expect((error as Error).message).toContain("boom");
     expect((error as { code?: unknown }).code).toBe(2);
   });
 
-  it("OME1012-CTL-4: spaces and line breaks around a token are taken off, as fetch takes them off a header", async () => {
+  it("CTL-4: spaces and line breaks around a token are taken off, as fetch takes them off a header", async () => {
     const { calls, fetchImpl } = recordingFetch(() => new Response("upstream down", { status: 503 }));
     await failure(stream(async () => `  ${TOKEN}\n`, fetchImpl));
     expect(calls.map((call) => call.authorization)).toEqual([`Bearer ${TOKEN}`]);
@@ -190,7 +190,7 @@ describe("a refused service-account token exchange", () => {
     );
   }
 
-  it("OME1012-RED-5: the error names the cause and the one action for each kind of refusal", async () => {
+  it("RED-5: the error names the cause and the one action for each kind of refusal", async () => {
     const key = await exchangeError(400, '{"error":"invalid_grant","error_description":"Invalid JWT Signature."}');
     expect(key.message).toBe('vertex token exchange failed: 400 {"error":"invalid_grant","error_description":"Invalid JWT Signature."} Google refused this service-account key (deleted, disabled or not a real key). Fix: create a new key with `gcloud iam service-accounts keys create` and use that key file in place of this one.');
     const clock = await exchangeError(400, '{"error":"invalid_grant","error_description":"Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe. Check your iat and exp values in the JWT claim."}');
@@ -202,7 +202,7 @@ describe("a refused service-account token exchange", () => {
     expect(lost.message).toBe("vertex token exchange failed: 404 Not Found Fix: set the key's token_uri to Google's token endpoint, https://oauth2.googleapis.com/token, or remove it.");
   });
 
-  it("OME1012-RED-6: a refusal that quotes the key's private_key_id shows it masked", async () => {
+  it("RED-6: a refusal that quotes the key's private_key_id shows it masked", async () => {
     const error = await exchangeError(400, JSON.stringify({ error: "invalid_grant", error_description: `Key ${KEY_ID} is disabled.` }));
     expect(error.message).toContain("Key [redacted] is disabled.");
     expect(crashText(error)).not.toContain(KEY_ID);

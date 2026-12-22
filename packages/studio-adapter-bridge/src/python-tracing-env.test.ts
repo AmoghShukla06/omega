@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { bridgeEnvironment, bridgeVariableProblem } from "./process.js";
 
-const names = ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_PYTHON_PYDANTIC_AI_INSTRUMENTATION_ENABLED"];
+const names = [
+  "OTEL_EXPORTER_OTLP_ENDPOINT",
+  "OTEL_EXPORTER_OTLP_HEADERS",
+  "OTEL_PYTHON_PYDANTIC_AI_INSTRUMENTATION_ENABLED",
+];
 
 describe("Pydantic OTLP environment boundary", () => {
   it("forwards endpoint, headers and opt-out only by explicit name", () => {
@@ -27,6 +31,8 @@ describe("Pydantic OTLP environment boundary", () => {
     const helper = await readFile(new URL("_tracing.py", source), "utf8").catch(() => "");
     expect(helper, "packaged lazy tracing helper exists").toContain("PydanticAIInstrumentor");
     expect(await readFile(new URL("_tracing.py", dist), "utf8")).toBe(helper);
-    expect(await readFile(new URL("requirements-tracing.txt", dist), "utf8")).toBe("traceai-pydantic-ai==0.2.0\n");
+    const requirements = await readFile(new URL("requirements-tracing.txt", source), "utf8");
+    expect(requirements.split("\n")).toContain("traceai-pydantic-ai==0.2.0");
+    expect(await readFile(new URL("requirements-tracing.txt", dist), "utf8")).toBe(requirements);
   });
 });

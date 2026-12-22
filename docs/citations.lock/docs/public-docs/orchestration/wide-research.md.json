@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/wide-research.md": {
-      "packages/cli/src/chat/agent-runtime.ts:91-122": [{ "text": "if (!chatProviderCanViewImages(provider)) return tools.filter((tool) => tool.name !== \"view_image\");", "sha": "696376e08608" }],
-      "packages/cli/src/chat/tool-runtime.ts:1338-1342": [{ "text": "const buildBaseTools = options.buildBaseTools", "sha": "bf15454c36d4" }],
+      "packages/cli/src/chat/agent-runtime.ts:92-123": [{ "text": "if (!chatProviderCanViewImages(provider)) return tools.filter((tool) => tool.name !== \"view_image\");", "sha": "696376e08608" }],
+      "packages/cli/src/chat/tool-runtime.ts:1339-1343": [{ "text": "const buildBaseTools = options.buildBaseTools", "sha": "bf15454c36d4" }],
       "packages/core/src/fan-out-limits.ts:46": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "a92fa15ea408" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
       "packages/core/src/fan-out-limits.ts:49-52": [{ "text": "/**", "sha": "44bd19190395" }],

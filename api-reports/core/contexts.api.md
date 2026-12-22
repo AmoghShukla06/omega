@@ -2292,7 +2292,7 @@ interface RunInput {
 export const RUNTIME_DEFAULT_RECALL: Readonly<{
     readonly mode: "hybrid";
     readonly gistRescue: true;
-    readonly limit: 10;
+    readonly limit: 12;
     readonly answerFromRecalledEvidence: true;
     readonly derivedNotes: true;
     readonly preferenceProfile: true;

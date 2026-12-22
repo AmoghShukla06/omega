@@ -61,7 +61,8 @@ describe("authOverlayAction (pure reducer)", () => {
     expect(authOverlayAction("2", {}, 0, N)).toEqual({ kind: "choose", method: "oauth" });
     expect(authOverlayAction("3", {}, 0, N)).toEqual({ kind: "choose", method: "browser-anthropic" });
     expect(authOverlayAction("4", {}, 0, N)).toEqual({ kind: "choose", method: "gateway" });
-    expect(authOverlayAction("5", {}, 0, N)).toEqual({ kind: "stray", text: "5" });
+    expect(authOverlayAction("5", {}, 0, N)).toEqual({ kind: "choose", method: "reuse" });
+    expect(authOverlayAction("6", {}, 0, N)).toEqual({ kind: "stray", text: "6" });
   });
   it("Enter chooses the highlighted method; with nothing moved that is the API key (X03)", () => {
     expect(authOverlayAction("", { return: true }, 0, N)).toEqual({ kind: "choose", method: "apikey" });
@@ -75,17 +76,19 @@ describe("authOverlayAction (pure reducer)", () => {
 });
 
 describe("AuthOverlay (render + keystrokes)", () => {
-  it("keeps every rendered row within a narrow terminal", () => {
-    const frame = render(<AuthOverlay theme={defaultTuiTheme} columns={40} onChoose={() => {}} />).lastFrame() ?? "";
-    for (const line of frame.split("\n")) {
-      expect(line.length, line).toBeLessThanOrEqual(40);
+  it("keeps every rendered row within narrow terminals", () => {
+    for (const columns of [40, 20, 16]) {
+      const frame = render(<AuthOverlay theme={defaultTuiTheme} columns={columns} onChoose={() => {}} />).lastFrame() ?? "";
+      for (const line of frame.split("\n")) {
+        expect(line.length, line).toBeLessThanOrEqual(columns);
+      }
     }
   });
 
   it("shows API key, Subscription/OAuth picker, Anthropic Console, and Future AGI AI Gateway", () => {
     const { lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} />);
     const frame = lastFrame() ?? "";
-    expect(frame).not.toContain("Reuse existing login");
+    expect(frame).toContain("Reuse existing login");
     expect(frame).toContain("Use an API key");
     expect(frame).toContain("Sign in with a subscription / OAuth");
     expect(frame).toContain("Sign in to the Anthropic Console");
@@ -96,21 +99,25 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("omega account login");
     expect(frame).toContain("email code");
   });
-  it("choosing 2 opens the 9-entry Subscription/OAuth sub-picker leading with local Claude Code plus 8 direct OAuth vendors", async () => {
+  it("choosing 2 opens the Subscription/OAuth sub-picker with native Anthropic OAuth plus direct OAuth vendors", async () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
     const frame = lastFrame() ?? "";
+    expect(frame).toContain("Anthropic Claude Pro/Max");
     expect(frame).toContain("Claude Pro/Max (via local Claude Code)");
     expect(frame).toContain("ChatGPT (OpenAI)");
     expect(frame).toContain("GitHub Copilot");
     expect(frame).toContain("xAI (Grok)");
     expect(frame).toContain("OpenCode");
     expect(frame).toContain("Hugging Face");
+    expect(frame).toContain("Qwen Code");
     expect(frame).toContain("Moonshot (Kimi)");
     expect(frame).toContain("OpenRouter");
-    expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("Google Gemini / AI Ultra");
+    expect(frame).toContain("GitLab Duo / Agent Platform");
+    expect(frame).toContain("Snowflake Cortex");
     expect(frame).toContain("available for anthropic:");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
@@ -121,7 +128,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     const onChoose = vi.fn();
     const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
-    stdin.write("2");
+    stdin.write("3");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-openai"));
   });
 
@@ -154,8 +161,8 @@ describe("AuthOverlay (render + keystrokes)", () => {
     const onChoose = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} />);
-    stdin.write("5");
-    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("5"));
+    stdin.write("6");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("6"));
     expect(onChoose).not.toHaveBeenCalled();
   });
 });
@@ -166,10 +173,9 @@ describe("orderAuthMethods (WOW-5: lead with a login already on this machine)", 
     expect(orderAuthMethods("")).toEqual(AUTH_METHODS);
   });
 
-  it("a detected Codex login cannot restore hidden reuse or change the offered rows", () => {
+  it("a detected Codex login moves the reusable row directly after API key", () => {
     const ordered = orderAuthMethods("Continue with your ChatGPT (Codex) login");
-    expect(ordered.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
-    expect(ordered).toEqual(AUTH_METHODS);
+    expect(ordered.map((m) => m.method)).toEqual(["apikey", "reuse", "oauth", "browser-anthropic", "gateway"]);
   });
 
   it("still offers every method — detection reorders, it never removes a way in", () => {
@@ -178,37 +184,36 @@ describe("orderAuthMethods (WOW-5: lead with a login already on this machine)", 
     expect(ordered).toHaveLength(AUTH_METHODS.length);
   });
 
-  it("with a detected Codex store, digit 1 is API key, 2 is OAuth, 3 is Console, 4 is Gateway, and 5 is stray", () => {
+  it("with a detected Codex store, digit 1 is API key, 2 is reuse, and 3 is OAuth", () => {
     const ordered = orderAuthMethods("Continue with your ChatGPT (Codex) login");
     expect(authOverlayAction("1", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "apikey" });
-    expect(authOverlayAction("2", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "oauth" });
-    expect(authOverlayAction("3", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "browser-anthropic" });
-    expect(authOverlayAction("4", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "gateway" });
-    expect(authOverlayAction("5", {}, 0, ordered.length, ordered)).toEqual({ kind: "stray", text: "5" });
+    expect(authOverlayAction("2", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "reuse" });
+    expect(authOverlayAction("3", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "oauth" });
+    expect(authOverlayAction("6", {}, 0, ordered.length, ordered)).toEqual({ kind: "stray", text: "6" });
     expect(authOverlayAction("", { return: true }, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "apikey" });
   });
 });
 
 describe("AuthOverlay with a detected login", () => {
-  it("renders the 4 offered rows in order despite a detected reuse store", () => {
+  it("renders the 5 offered rows in order with a detected reuse store", () => {
     const { lastFrame } = render(
       <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} reusableOffer="Continue with your ChatGPT (Codex) login" />
     );
     const frame = lastFrame() ?? "";
     expect(frame).toMatch(/▸ {2}1\. Use an API key /);
-    expect(frame).toContain("2. Sign in with a subscription / OAuth");
-    expect(frame).toContain("3. Sign in to the Anthropic Console");
-    expect(frame).toContain("4. Future AGI AI Gateway");
-    expect(frame).not.toContain("Reuse existing");
-    expect(frame).toContain("1-4 quick-pick");
+    expect(frame).toContain("2. Continue with your ChatGPT (Codex) login");
+    expect(frame).toContain("3. Sign in with a subscription / OAuth");
+    expect(frame).toContain("4. Sign in to the Anthropic Console");
+    expect(frame).toContain("5. Future AGI AI Gateway");
+    expect(frame).toContain("1-5 quick-pick");
   });
 
-  it("pressing 3 chooses the Console even when Codex was detected", async () => {
+  it("pressing 4 chooses the Console even when Codex was detected", async () => {
     const onChoose = vi.fn();
     const { stdin } = render(
       <AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} reusableOffer="Continue with your ChatGPT (Codex) login" />
     );
-    stdin.write("3");
+    stdin.write("4");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("browser-anthropic"));
   });
 
@@ -268,7 +273,7 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
   it("shows the vendor-specific notice, where the answer is kept, and the keys", () => {
     const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} onAccept={() => {}} onDecline={() => {}} />);
     const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("subscription login terms · Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("subscription login terms · Google Gemini / AI Ultra");
     expect(frame).toContain(`⚠ ${NOTICE}`);
     expect(frame).toContain("your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again");
     expect(frame).toContain("y acknowledge and continue · n or esc go back");

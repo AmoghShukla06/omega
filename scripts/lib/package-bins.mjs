@@ -2,6 +2,8 @@
 import { chmod, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
+export const NODE_BIN_SHEBANG = '#!/usr/bin/env node\n';
+
 export async function preparePackageBins({ packageRoot, manifest, distDir }) {
   const bins = typeof manifest.bin === 'string' ? { [manifest.name]: manifest.bin } : manifest.bin ?? {};
   for (const [name, relative] of Object.entries(bins)) {
@@ -11,7 +13,10 @@ export async function preparePackageBins({ packageRoot, manifest, distDir }) {
     const file = distDir && target.startsWith(`${dist}${path.sep}`) ? path.join(distDir, path.relative(dist, target)) : target;
     const allowed = await realpath(distDir && target.startsWith(`${dist}${path.sep}`) ? distDir : packageRoot);
     if (!(await realpath(file)).startsWith(`${allowed}${path.sep}`)) throw new Error(`${name}: bin symlink escapes package`);
-    if (!(await readFile(file, 'utf8')).startsWith('#!/usr/bin/env node\n')) throw new Error(`${name}: declared bin needs #!/usr/bin/env node as its first line`);
+    const content = await readFile(file, 'utf8');
+    if (!content.startsWith(NODE_BIN_SHEBANG)) {
+      throw new Error(`${name}: declared bin needs #!/usr/bin/env node as its first line`);
+    }
     await chmod(file, 0o755);
   }
 }

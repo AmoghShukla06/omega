@@ -1,5 +1,6 @@
 import { closestProviderNames, providerNameNotShown, shownProviderName, UNKNOWN_PROVIDER_EXIT_CODE } from "../provider-name-refusal.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "./vendor-metadata.js";
+import { configuredOAuthProviderIds } from "./providers.js";
+import { CONNECT_VENDORS, NATIVE_CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "./vendor-metadata.js";
 import type { ConnectVendor } from "./store.js";
 
 /** The exit code of a refused vendor name: a usage error; it exited 1 before. */
@@ -27,17 +28,18 @@ export type VendorArgument =
  * that happens to spell a vendor alias (`--key claude-…`) would select the vendor it spells.
  * Keep in sync with the flags `auth-command.ts` reads via `valueAfter`.
  */
-export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model", "--enterprise-url", "--client-id"];
+export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model", "--enterprise-url", "--client-id", "--account"];
 
 /** Every token a user may legitimately type to name a vendor: ids first, then aliases. */
-export function knownVendorTokens(): readonly string[] {
+export function knownVendorTokens(env: NodeJS.ProcessEnv = process.env): readonly string[] {
   const tokens: string[] = [];
-  for (const vendor of CONNECT_VENDORS) {
+  for (const vendor of [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS]) {
     tokens.push(vendor);
     for (const alias of VENDOR_PROFILES[vendor].aliases ?? []) {
       tokens.push(alias);
     }
   }
+  tokens.push(...configuredOAuthProviderIds(env));
   return tokens;
 }
 
@@ -50,26 +52,33 @@ export function knownVendorTokens(): readonly string[] {
  */
 export function resolveVendorArgument(
   args: readonly string[],
-  valueFlags: readonly string[] = VENDOR_ARGUMENT_VALUE_FLAGS
+  valueFlags: readonly string[] | undefined = VENDOR_ARGUMENT_VALUE_FLAGS,
+  env: NodeJS.ProcessEnv = process.env
 ): VendorArgument {
-  const skipValueOf = new Set(valueFlags);
+  const skipValueOf = new Set(valueFlags ?? VENDOR_ARGUMENT_VALUE_FLAGS);
+  const configured = new Set(configuredOAuthProviderIds(env));
+  const resolveName = (name: string): ConnectVendor | undefined => vendorForBackend(name) ?? (configured.has(name as ConnectVendor) ? name as ConnectVendor : undefined);
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index] ?? "";
+    if (token === "--vendor" || token === "--provider") {
+      const value = args[index + 1]?.trim();
+      if (value === undefined || value.length === 0) return { kind: "unknown", token: "" };
+      index += 1;
+      const vendor = resolveName(value);
+      return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
+    }
     if (skipValueOf.has(token)) {
       index += 1; // the next token is this flag's value, never a vendor
       continue;
     }
-    if (token === "--vendor" || token === "--provider") {
-      continue; // handled above; defensive when a caller passes a narrower valueFlags list
-    }
     if (token.startsWith("--provider=")) {
       // `--provider=<name>` names the vendor as `--provider <name>` does: never ignored.
       const value = token.slice("--provider=".length);
-      const vendor = vendorForBackend(value);
+      const vendor = resolveName(value);
       return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
     }
     if (token.startsWith("-")) {
-      const vendor = vendorForBackend(token.replace(/^-+/, ""));
+      const vendor = resolveName(token.replace(/^-+/, ""));
       if (vendor !== undefined) {
         return { kind: "vendor", vendor };
       }
@@ -78,7 +87,7 @@ export function resolveVendorArgument(
     if (token.trim().length === 0) {
       continue;
     }
-    const vendor = vendorForBackend(token);
+    const vendor = resolveName(token);
     return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token };
   }
   return { kind: "none" };
@@ -90,11 +99,11 @@ export function resolveVendorArgument(
  * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports.
  */
 export function unknownVendorMessage(token: string, command: string, flag = "vendor"): string {
-  const ids = CONNECT_VENDORS.map((vendor) => {
-    const aliases = VENDOR_PROFILES[vendor].aliases ?? [];
+  const ids = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS, ...configuredOAuthProviderIds()].map((vendor) => {
+    const aliases = VENDOR_PROFILES[vendor]?.aliases ?? [];
     return aliases.length > 0 ? `${vendor} (${aliases.join(", ")})` : vendor;
   });
-  const known = CONNECT_VENDORS.map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
+  const known = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
   const closest = closestProviderNames(token, known);
   const shown = shownProviderName(token, known);
   return (

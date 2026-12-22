@@ -82,6 +82,11 @@ test("buildBottleTarball packages a portable Homebrew :all bottle with Cellar la
       encoding: "utf8",
     });
     assert.equal(out.trim(), "omega-bottle-ok:opt:--version,check");
+    const envOut = execFileSync(linkedBin, ["deploy", "--env-file", "/nonexistent.omega-homebrew-test.env"], {
+      env: { PATH: "/usr/bin:/bin" },
+      encoding: "utf8",
+    });
+    assert.equal(envOut.trim(), "omega-bottle-ok:opt:deploy,--env-file,/nonexistent.omega-homebrew-test.env");
   });
 });
 
@@ -110,5 +115,40 @@ test("packaging/homebrew/omega.rb and publish.yml carry bottle metadata without 
   assert.ok(publishYml.includes("scripts/release/homebrew.mjs --build-bottle"));
   assert.ok(!publishYml.includes("--push-tap"));
   assert.ok(!publishYml.includes("HOMEBREW_TAP_TOKEN"));
-  assert.ok(publishYml.includes('omega-"${VERSION}".all.bottle.tar.gz >> SHA256SUMS.txt'));
+  assert.equal(
+    (publishYml.match(/--extra-checksum "\$OUT\/omega-\$\{VERSION\}\.all\.bottle\.tar\.gz"/g) ?? []).length,
+    2,
+    "both unsigned and signed provenance steps include the Homebrew bottle in SHA256SUMS.txt",
+  );
+  assert.ok(publishYml.includes("sha256sum -c SHA256SUMS.txt"));
+});
+
+test("publish.yml lists archive contents to RUNNER_TEMP before grep -Fq to avoid pipefail SIGPIPE", () => {
+  const publishYml = readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8");
+  assert.doesNotMatch(
+    publishYml,
+    /\b(?:tar|unzip)\b[^\n]*\|\s*grep\s+-[^\n]*q/,
+    "piping tar or unzip into grep -q under set -o pipefail triggers SIGPIPE when grep exits early",
+  );
+  assert.ok(
+    publishYml.includes(
+      'unzip -l "$OUT/omega-vscode-${VERSION}.vsix" > "$RUNNER_TEMP/vsix-list.txt"',
+    ),
+  );
+  assert.ok(
+    publishYml.includes("grep -Fq 'extension/dist/omega-acp.mjs' \"$RUNNER_TEMP/vsix-list.txt\""),
+  );
+  assert.ok(
+    publishYml.includes(
+      'tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" > "$RUNNER_TEMP/bottle-list.txt"',
+    ),
+  );
+  assert.ok(
+    publishYml.includes('grep -Fq "omega/${VERSION}/bin/omega" "$RUNNER_TEMP/bottle-list.txt"'),
+  );
+  assert.ok(
+    publishYml.includes(
+      'grep -Fq "omega/${VERSION}/INSTALL_RECEIPT.json" "$RUNNER_TEMP/bottle-list.txt"',
+    ),
+  );
 });

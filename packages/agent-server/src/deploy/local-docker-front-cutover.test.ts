@@ -242,6 +242,7 @@ beforeEach(async () => {
       if (format.includes("json .State")) return ok(JSON.stringify({ Running: box.running, Status: box.running ? "running" : "exited",
         ExitCode: 0, FinishedAt: box.running ? "0001-01-01T00:00:00Z" : "2026-11-20T00:00:00Z" }));
       if (format.includes("RestartPolicy")) return ok(box.policy);
+      if (format.includes("json .Config.Env")) return ok("[]");
       if (format.includes(".State.Status")) return ok(box.running ? "running" : "exited");
       return ok(String(box.running));
     }
@@ -606,6 +607,7 @@ describe("same-port managed redeploy behind a front", () => {
       // The plain-deploy check that the record-named live container is this deployment's (refuseForeignLiveContainer), before anything is built or stopped.
       ["container", "inspect", "--format", ID_FORMAT, R1],
       ["container", "inspect", "--format", "{{.State.Running}}", R1],
+      ["exec", "-i", "-u", "0", ID(1), "node", "-e", expect.any(String), "state", "8791"],
       // the runtime's own stop (a token or Studio stop) is read through the status/start gate, so a redeploy carries it.
       ["container", "inspect", "--format", ID_FORMAT, ID(1)],
       // once that gate passes (its own reads are answered by loopbackGateFake and not logged), the stop is read first on the
@@ -1369,23 +1371,92 @@ describe("a redeploy whose live managed container was removed by hand (docker rm
 });
 
 describe("a bridge project behind a front", () => {
-  it("BRIDGE-BEHIND-FRONT a bridge project served behind a front is refused before anything stops, builds or starts", async () => {
-    await twoRevisions();
-    expect(record().front).toBeDefined();
-    // The project becomes a bridge project: its revisions cannot share /data, so a redeploy would have to stop the live
-    // revision first, and the front holds the user's port the candidate would then need.
+  const makeBridgeProject = async () => {
     const file = path.join(root, "omega.studio.json");
     const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
     await writeFile(file, JSON.stringify({ ...config, entries: [], bridge: {
       image: `registry.example.invalid/team/agent@sha256:${"0".repeat(64)}`, command: ["/opt/container-go/bridge"] } }));
+  };
+
+  it("BRIDGE-BEHIND-FRONT redeploys a bridge project served behind a front via sequential handover and front retarget", async () => {
+    await twoRevisions();
+    expect(record().front).toBeDefined();
+    const beforeFront = record().front!;
+    await makeBridgeProject();
+    calls.length = 0;
+
+    const deployed = await launch();
+    expect(deployed).toMatchObject({ revision: 3, previousRevision: 2, port: USER_PORT });
+    // Old bridge container is drained and stopped BEFORE the new candidate starts (exclusive /data handover).
+    const stopOld = calls.findIndex((args) => args[0] === "stop" && args.at(-1) === `${PREFIX}-${NAME}-r2`);
+    const runNew = calls.findIndex((args) => args[0] === "run" && args.includes("--detach") && args[args.indexOf("--name") + 1] === `${PREFIX}-${NAME}-r3`);
+    expect(stopOld).toBeGreaterThanOrEqual(0);
+    expect(runNew).toBeGreaterThan(stopOld);
+    // Candidate runs on an ephemeral loopback port on the deployment network (never colliding with the front on USER_PORT).
+    const runArgsNew = calls[runNew]!;
+    expect(runArgsNew).toEqual(expect.arrayContaining(["--network", NAMES.network, "--revision-mode", "bootstrap"]));
+    const published = runArgsNew[runArgsNew.indexOf("--publish") + 1]!;
+    expect(published).not.toContain(`:${USER_PORT}:`);
+    // Existing front stays running and is retargeted to revision 3 at generation + 1.
+    expect(front()?.running).toBe(true);
+    expect(record().current).toBe(3);
+    expect(record().front).toMatchObject({ containerId: beforeFront.containerId, generation: beforeFront.generation + 1, targetRevision: 3 });
+    expect(record().revisions.find((item) => item.revision === 3)?.port).toBeGreaterThan(0);
+    expect(record().revisions.find((item) => item.revision === 3)?.port).not.toBe(USER_PORT);
+  });
+
+  it("BRIDGE-BEHIND-FRONT restores the previous revision behind the front if the new bridge candidate fails health", async () => {
+    await twoRevisions();
+    const beforeFront = record().front!;
+    await makeBridgeProject();
+    unhealthy.add(3);
+    calls.length = 0;
+
+    await expect(launch({ healthTimeoutMs: 2_000 })).rejects.toThrow("Revision 2 is serving again");
+    expect(container(2)?.running).toBe(true);
+    expect(front()?.running).toBe(true);
+    expect(record().current).toBe(2);
+    expect(record().front).toMatchObject({ containerId: beforeFront.containerId, targetRevision: 2 });
+  });
+
+  it("BRIDGE-BEHIND-FRONT refuses before stopping when refuseInPlaceReplace is explicitly requested", async () => {
+    await twoRevisions();
+    await makeBridgeProject();
     const before = record();
     calls.length = 0;
-    const refused = launch();
+    const refused = launch({ managedRevision: { expectedAdmissionGeneration: record().managed!.receipt.committedAdmissionGeneration, refuseInPlaceReplace: true } });
     await expect(refused).rejects.toThrow(LocalDeployError);
-    await expect(refused).rejects.toThrow(`is a bridge project served behind a front on port ${USER_PORT}`);
+    await expect(refused).rejects.toThrow("refuses to stop a live revision in place");
     expect(calls.filter((args) => args[0] === "stop" || args[0] === "rm" || args[0] === "create" || (args[0] === "run" && args.includes("--detach")))).toEqual([]);
     expect(container(2)?.running).toBe(true);
     expect(front()?.running).toBe(true);
     expect(record()).toEqual(before);
+  });
+
+  it("BRIDGE-BEHIND-FRONT scale and rollback on a bridge project behind a front hand over sequentially and retarget the front", async () => {
+    await twoRevisions();
+    await makeBridgeProject();
+    const beforeScaleFront = record().front!;
+    calls.length = 0;
+
+    const scaled = await scaleLocalDocker({ projectPath: root, name: NAME, docker, healthTimeoutMs: 0, memory: "512m",
+      managedRevision: { expectedAdmissionGeneration: record().managed!.receipt.committedAdmissionGeneration, frontCutover: true } });
+    expect(scaled).toMatchObject({ revision: 3, previousRevision: 2, port: USER_PORT });
+    const stopBeforeScale = calls.findIndex((args) => args[0] === "stop" && args.at(-1) === `${PREFIX}-${NAME}-r2`);
+    const runScale = calls.findIndex((args) => args[0] === "run" && args.includes("--detach") && args[args.indexOf("--name") + 1] === `${PREFIX}-${NAME}-r3`);
+    expect(stopBeforeScale).toBeGreaterThanOrEqual(0);
+    expect(runScale).toBeGreaterThan(stopBeforeScale);
+    expect(record().front).toMatchObject({ containerId: beforeScaleFront.containerId, generation: beforeScaleFront.generation + 1, targetRevision: 3 });
+
+    const beforeRollbackFront = record().front!;
+    calls.length = 0;
+    const rolled = await rollbackLocalDocker({ projectPath: root, name: NAME, revision: 2, docker, healthTimeoutMs: 0,
+      managedRevision: { expectedAdmissionGeneration: record().managed!.receipt.committedAdmissionGeneration, frontCutover: true } });
+    expect(rolled).toMatchObject({ revision: 4, previousRevision: 3, port: USER_PORT });
+    const stopBeforeRollback = calls.findIndex((args) => args[0] === "stop" && args.at(-1) === `${PREFIX}-${NAME}-r3`);
+    const runRollback = calls.findIndex((args) => args[0] === "run" && args.includes("--detach") && args[args.indexOf("--name") + 1] === `${PREFIX}-${NAME}-r4`);
+    expect(stopBeforeRollback).toBeGreaterThanOrEqual(0);
+    expect(runRollback).toBeGreaterThan(stopBeforeRollback);
+    expect(record().front).toMatchObject({ containerId: beforeRollbackFront.containerId, generation: beforeRollbackFront.generation + 1, targetRevision: 4 });
   });
 });

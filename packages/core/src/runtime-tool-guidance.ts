@@ -190,7 +190,7 @@ function contentLooksLikeError(content: unknown): boolean {
 }
 
 function recordLooksLikeError(record: Record<string, unknown>): boolean {
-  if (record.ok === false || record.success === false || record.isError === true) return true;
+  if (record.ok === false || record.success === false || record.isError === true || record.timedOut === true) return true;
   if (typeof record.exitCode === "number" && record.exitCode !== 0) return true;
   if (typeof record.error === "string" && record.error.trim().length > 0) return true;
   if (isPlainRecord(record.error) && Object.keys(record.error).length > 0) return true;
@@ -329,6 +329,16 @@ export class RuntimeToolGuidanceTracker {
   }
 
   /** Clears duplicate-call memory for tool results evicted from the active context window. */
+  /** Clears attempt-scoped history and pending guidance on a context-manager fresh-start reseed. */
+  resetForFreshStart(): void {
+    this.history.clear();
+    this.consecutiveErrorTurnsByTool.clear();
+    this.consecutiveAllErrorTurns = 0;
+    this.consecutiveSingleToolTurns = 0;
+    this._lastTurnHadErrors = false;
+    this.pendingSignal = undefined;
+  }
+
   forgetCallIds(ids: readonly string[] | undefined): void {
     if (ids === undefined || ids.length === 0) return;
     const evicted = new Set(ids);

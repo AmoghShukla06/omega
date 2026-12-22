@@ -7,6 +7,7 @@ import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type S
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, type GateState, type ServerKind } from "./gate.js";
 import { accountOf, setActiveAccount } from "./account.js";
+import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
 import { keyDigest } from "./shared-stream.js";
 import { keptFromSlot } from "./token.js";
@@ -205,6 +206,29 @@ export class StudioConnection {
     this.onSignOut?.();
     setActiveAccount(accountOf(this.baseUrl, undefined), true);
     this.client = this.makeClient();
+  }
+
+  /**
+   * Moves a tab that holds no key straight to the `no-token` gate on first paint without sending an unauthenticated
+   * `GET /studio/v1/info` request that would trigger a 401. When `studio-serve-token` meta is empty and the page is
+   * not embedded, reads the server kind (`serve` or `dev`) from the public `GET /health` answer so an `omega serve`
+   * page without token-source metadata still shows the serve token card. When the tab already holds a key, probes the
+   * server normally.
+   */
+  async requireKey(): Promise<GateState> {
+    if (this.hasKey) return this.probe();
+    const client = this.client;
+    const embedded = isEmbedded();
+    const serveMeta = !embedded && typeof document !== "undefined"
+      ? document.querySelector<HTMLMetaElement>(`meta[name="${SERVE_TOKEN_META}"]`)?.content?.trim() ?? ""
+      : "";
+    if (embedded) return this.set({ kind: "no-token" });
+    const facts = await loadKeyFacts();
+    if (client !== this.client) return this.current;
+    if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
+    const server = await facts?.readServer(this.baseUrl) ?? "dev";
+    if (client !== this.client) return this.current;
+    return this.set({ kind: "no-token", server });
   }
 
   /** Asks the server (GET info) and sets the gate from its answer, unless a new key was given meanwhile. */

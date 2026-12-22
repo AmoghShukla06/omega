@@ -140,7 +140,19 @@ describe.runIf(posix)("KF-3: the key is made at mode 0600 inside a 0700 director
     expect(mode(localDeployKeyFile(env))).toBe(0o600);
   });
 
-  it.each([["0777", 0o777], ["0775", 0o775], ["0757", 0o757], ["0730", 0o730], ["0703", 0o703]] as const)("a %s Omega home (group or others can write it) is refused: no key is made there, and an existing one is not read", (_label, initial) => {
+  it.each([["0775", 0o775], ["0730", 0o730]] as const)("a %s Omega home (group-writable under default tighten mode) is tightened to 0700 before creating or reading the key", (_label, initial) => {
+    mkdirSync(home, { recursive: true });
+    chmodSync(home, initial);
+    const created = localDeployKey({ create: true, env });
+    expect(created).toBeInstanceOf(Buffer);
+    expect(mode(home)).toBe(0o700);
+    expect(mode(localDeployKeyFile(env))).toBe(0o600);
+    chmodSync(home, initial);
+    expect(localDeployKey({ create: false, env })!.equals(created!)).toBe(true);
+    expect(mode(home)).toBe(0o700);
+  });
+
+  it.each([["0777", 0o777], ["0757", 0o757], ["0703", 0o703]] as const)("a %s Omega home (others can write it) is refused: no key is made there, and an existing one is not read", (_label, initial) => {
     mkdirSync(home, { recursive: true });
     chmodSync(home, initial);
     expect(() => localDeployKey({ create: true, env })).toThrow(/writable by other users/);

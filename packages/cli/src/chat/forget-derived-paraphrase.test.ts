@@ -3,7 +3,7 @@ import { InMemoryMemoryStore } from "@omega/core";
 import { forgetUserFactsReport, planForgetTargets, rememberVerifiedUserFact } from "./memory-operator.js";
 
 // /forget must also erase lessons that /dream or /evolve wrote in their own words.
-const ctx = { projectId: "proj-ome-2172", agentId: "chat", sessionId: "sess-1" };
+const ctx = { projectId: "proj-ref-2172", agentId: "chat", sessionId: "sess-1" };
 
 async function seedFact(store: InMemoryMemoryStore, fact: string): Promise<string> {
   const remembered = await rememberVerifiedUserFact(store, fact, ctx, "command");

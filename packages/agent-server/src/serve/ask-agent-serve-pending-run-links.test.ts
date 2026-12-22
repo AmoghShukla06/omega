@@ -36,7 +36,10 @@ it.each(["local", "off"] as const)("run detail names the retained child in fligh
 
     await parentContinued.promise;
     const tree = await getRunTraceTree(s.client, parent.id);
-    expect(tree.askedRuns).toMatchObject([{ askCallId: "ask-1", toRunId: childId }]);
+    expect(tree.askedRuns).toMatchObject([
+      { askCallId: "ask-1", toRunId: childId, status: "timed_out" },
+      { askCallId: "ask-2", toRunId: "refused:ask-2", status: "refused" },
+    ]);
     const [detail, laterChat] = await Promise.all([s.client.getRun(parent.id), s.client.chat(thread.id)]);
     expect(laterChat.transcript.at(-1)).toMatchObject({ role: "agent", status: "running", toolCalls: [
       { id: "ask-1", ok: true, ask: { status: "timed_out" } }, { id: "ask-2", ok: false, error: null, ask: { status: "refused" } },

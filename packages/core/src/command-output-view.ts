@@ -11,13 +11,13 @@
 
 /**
  * Characters of a `shell` or `terminal_exec` output shown inline by default. With {@link COMMAND_OUTPUT_HEAD_SHARE}
- * the head is 20,000 characters, where both tools used to cut, and the tail adds 5,000.
+ * the head is 6,000 characters and the tail is 4,000.
  */
-export const COMMAND_OUTPUT_DEFAULT_CHARS = 25_000;
-/** The same for `terminal_exec` stderr: a 12,000-character head, where it used to be cut, and a 3,000-character tail. */
-export const COMMAND_STDERR_DEFAULT_CHARS = 15_000;
-/** Share of the budget for the head. The rest shows the tail, where logs put errors and summaries. */
-export const COMMAND_OUTPUT_HEAD_SHARE = 0.8;
+export const COMMAND_OUTPUT_DEFAULT_CHARS = 10_000;
+/** Default inline budget for command stderr (full output is saved to `.tool-output/`). */
+export const COMMAND_STDERR_DEFAULT_CHARS = 4_000;
+/** Share of the budget for the head (60% head / 40% tail, where logs put errors and summaries). */
+export const COMMAND_OUTPUT_HEAD_SHARE = 0.6;
 /** An output this little over budget is shown whole: cutting it would save less than the notice costs. */
 export const COMMAND_OUTPUT_MARKER_ALLOWANCE_CHARS = 512;
 

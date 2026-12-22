@@ -151,6 +151,17 @@ export class OpenSearchMemoryStore implements MemoryStore, MemoryVectorSource {
     }
     const inner = await ElasticMemoryStore.open({ ...shared, client, retrievalMode: "exact" });
     const store = new OpenSearchMemoryStore(inner, serverVersion);
+    const innerFindLive = (inner as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+    if (typeof innerFindLive === "function") {
+      Object.defineProperty(
+        store,
+        Symbol.for("omega.memory.findLive"),
+        Object.assign(Object.create(null), {
+          value: (query: unknown) => (innerFindLive as (q: unknown) => Promise<MemoryRecord[]>).call(inner, query),
+          configurable: true
+        })
+      );
+    }
     declareMemoryStoreWriteGate(store, shared.writeGate);
     return store;
   }

@@ -23,7 +23,13 @@ export function ConnectionProvider({ connection, children }: { readonly connecti
   const [state, setState] = useState<{ gate: GateState; epoch: number }>({ gate: connection.gate, epoch: connection.epoch });
   useEffect(() => {
     const stop = connection.subscribe((gate, epoch) => setState({ gate, epoch }));
-    void connection.probe();
+    if (connection.hasKey === false) {
+      if (connection.gate.kind === "checking" && typeof connection.requireKey === "function") {
+        void connection.requireKey();
+      }
+    } else {
+      void connection.probe();
+    }
     const back = () => connection.networkBack();
     const gone = () => connection.networkGone();
     window.addEventListener("online", back);

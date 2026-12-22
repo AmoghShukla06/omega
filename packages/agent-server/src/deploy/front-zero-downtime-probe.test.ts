@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
 import { FRONT_FORWARDER_SCRIPT, FRONT_TARGET_PATH } from "./front-proxy.js";
+import { startFrontServer } from "../serve/front-server.js";
+import { ServeOriginPolicy } from "../serve/origin-policy.js";
+import { serveTokenDigest } from "../serve/token.js";
 
 interface ManagedStub {
   readonly port: number;
@@ -470,5 +473,137 @@ describe("local front HTTP forwarder edge cases", () => {
     );
     expect(get).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
     expect(newRevisionHits).toEqual(["GET /health"]);
+  }, 10_000);
+
+  it("delivers 0 x 429 and 0 failures across a real front-server cutover with concurrent steady traffic exceeding maxConcurrentRuns", async () => {
+    const token = "steady-traffic-cutover-token";
+    const startRevisionFront = async (revision: number, maxConcurrentRuns: number) => {
+      const upstream = http.createServer((req, res) => {
+        req.resume();
+        setTimeout(() => {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ runId: `r${revision}`, revision }));
+        }, 10);
+      });
+      const upstreamPort = await listen(upstream);
+      let phase: "serving" | "switching" | "lost" = "serving";
+      let draining = false;
+      let stopping = false;
+      const front = await startFrontServer({
+        host: "127.0.0.1",
+        port: 0,
+        tokenDigest: serveTokenDigest(token),
+        upstream: { host: "127.0.0.1", port: upstreamPort, token: "studio-token" },
+        origins: new ServeOriginPolicy([]),
+        health: () => ({ status: 200, body: { status: "ok", worker: "ready", deployment: null } }),
+        draining: () => draining,
+        onAdmissionLost: () => { draining = true; },
+        stopping: () => stopping,
+        closingHoldMs: 5_000,
+        admission: {
+          issue: async () => {
+            if (phase === "serving") return `ticket-${revision}-${Math.random().toString(36).slice(2)}`;
+            if (phase === "switching") return "switching";
+            throw new Error("Revision ownership lost");
+          },
+          settle: async () => undefined
+        },
+        worker: () => ({ state: "ready", entries: 1, inFlight: 0 }),
+        maxConcurrentRuns,
+        overloadRetryAfterSeconds: 1
+      });
+      cleanups.push(() => front.close(1_000));
+      return {
+        port: front.port,
+        setPhase: (next: "serving" | "switching" | "lost") => { phase = next; },
+        setStopping: (on: boolean) => { stopping = on; }
+      };
+    };
+
+    const r1 = await startRevisionFront(1, 8);
+    const r2 = await startRevisionFront(2, 16);
+    const target = makeTargetWriter();
+    target.write(1, r1.port);
+    const frontPort = await startFront(target.targetPath);
+
+    let stopTraffic = false;
+    const statuses: number[] = [];
+    const revisionsSeen = new Set<number>();
+    const workers = Array.from({ length: 8 }, async (_, idx) => {
+      const agent = new http.Agent({ keepAlive: true, maxSockets: 2 });
+      cleanups.push(() => agent.destroy());
+      while (!stopTraffic) {
+        const res = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+          const payload = JSON.stringify({ entryId: "echo", input: { worker: idx } });
+          const req = http.request({
+            host: "127.0.0.1",
+            port: frontPort,
+            path: "/studio/v1/runs",
+            method: "POST",
+            agent,
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+              "content-length": Buffer.byteLength(payload)
+            }
+          }, (reply) => {
+            const chunks: Buffer[] = [];
+            reply.on("data", (c: Buffer) => chunks.push(c));
+            reply.on("end", () => resolve({ status: reply.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+          });
+          req.on("error", reject);
+          req.write(payload);
+          req.end();
+        });
+        statuses.push(res.status);
+        if (res.status === 200) {
+          const parsed = JSON.parse(res.body) as { revision?: number };
+          if (typeof parsed.revision === "number") revisionsSeen.add(parsed.revision);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+    });
+
+    // Steady traffic on r1 -> close barrier -> commit CAS (r1 ownership lost) -> retarget front to r2 -> stop r1 -> steady traffic on r2.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    r1.setPhase("switching");
+    const sendOnce = (idx: number) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const payload = JSON.stringify({ entryId: "echo", input: { burst: idx } });
+      const req = http.request({
+        host: "127.0.0.1",
+        port: frontPort,
+        path: "/studio/v1/runs",
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(payload),
+          connection: "close"
+        }
+      }, (reply) => {
+        const chunks: Buffer[] = [];
+        reply.on("data", (c: Buffer) => chunks.push(c));
+        reply.on("end", () => resolve({ status: reply.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+      });
+      req.on("error", reject);
+      req.write(payload);
+      req.end();
+    });
+    // Add 12 concurrent cutover requests on top of the 8 steady workers (20 concurrent > r1 maxConcurrentRuns=8).
+    const cutoverBurst = Promise.all(Array.from({ length: 12 }, (_, idx) => sendOnce(idx)));
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    r1.setPhase("lost");
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    target.write(2, r2.port);
+    r1.setStopping(true);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    stopTraffic = true;
+    const [, burstResults] = await Promise.all([Promise.all(workers), cutoverBurst]);
+    for (const r of burstResults) statuses.push(r.status);
+
+    expect(statuses.length).toBeGreaterThan(30);
+    expect(statuses.filter((s) => s === 429)).toEqual([]);
+    expect(statuses.filter((s) => s !== 200)).toEqual([]);
+    expect(revisionsSeen).toEqual(new Set([1, 2]));
   }, 10_000);
 });

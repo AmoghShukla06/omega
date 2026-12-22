@@ -1,0 +1,11 @@
+{
+  "name": "mastra-ts-deploy-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ai-sdk/openai": "3.0.150",
+    "@mastra/core": "1.91.0",
+    "zod": "4.6.7"
+  }
+}

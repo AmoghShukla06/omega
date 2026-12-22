@@ -251,7 +251,7 @@ function defaultWritable(dir: string): boolean {
 }
 
 /** Wait for the process that spawned this one to exit: it is reparented, or its pid is gone. */
-async function defaultWaitForLauncherExit(): Promise<boolean> {
+export async function waitForLauncherExit(): Promise<boolean> {
   const launcher = process.ppid;
   const deadline = Date.now() + PARENT_WAIT_MS;
   while (Date.now() < deadline) {
@@ -313,22 +313,14 @@ function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): s
 }
 
 /**
- * Pids of other processes that run omega from this install: their command line names the install's `bin/omega` or
- * its package directory. npm deletes the replaced package, and such a process still loads content-hashed chunks
- * from it. Reads /proc on Linux and `ps` on macOS; undefined when the process table cannot be read.
+ * Pids of other Omega processes whose command line names one of these install paths. Reads /proc on Linux and `ps`
+ * on macOS; undefined when the process table cannot be read. An unknown process table is treated as busy by callers.
  */
-export function otherInstallProcesses(
-  method: PackageManagerInstall,
+function otherProcessesForMarkers(
+  markers: readonly string[],
   platform: NodeJS.Platform = process.platform,
   self: number = process.pid,
 ): readonly number[] | undefined {
-  if (method.prefix === undefined) return undefined;
-  const markers = [
-    path.join(method.prefix, "bin", "omega"),
-    method.kind === "npm-registry"
-      ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
-      : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
-  ];
   const runsThisInstall = (command: string): boolean =>
     markers.some((marker) => {
       const at = command.indexOf(marker);
@@ -341,6 +333,60 @@ export function otherInstallProcesses(
   return table
     .filter(([pid, command]) => pid !== self && runsThisInstall(command))
     .map(([pid]) => pid);
+}
+
+/**
+ * Pids of other processes that run omega from this install: their command line names the install's `bin/omega` or
+ * its package directory. npm deletes the replaced package, and such a process still loads content-hashed chunks
+ * from it. Reads /proc on Linux and `ps` on macOS; undefined when the process table cannot be read.
+ */
+export function otherInstallProcesses(
+  method: PackageManagerInstall,
+  platform: NodeJS.Platform = process.platform,
+  self: number = process.pid,
+): readonly number[] | undefined {
+  if (method.prefix === undefined) return undefined;
+  return otherProcessesForMarkers(
+    [
+      path.join(method.prefix, "bin", "omega"),
+      method.kind === "npm-registry"
+        ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
+        : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
+    ],
+    platform,
+    self,
+  );
+}
+
+/** Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. */
+function bundleSessionMarkers(installDir: string, self: number): readonly number[] | undefined {
+  const markerDir = path.join(installDir, ".omega-sessions");
+  let entries: string[];
+  try {
+    entries = readdirSync(markerDir);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
+  }
+  return entries
+    .map((entry) => /^\d+$/u.test(entry) ? Number(entry) : undefined)
+    .filter((pid): pid is number => pid !== undefined && pid !== self && isPidAlive(pid));
+}
+
+/** Pids of other processes running a standalone bundle from `installDir`. */
+export function otherBundleProcesses(
+  installDir: string,
+  platform: NodeJS.Platform = process.platform,
+  self: number = process.pid,
+): readonly number[] | undefined {
+  const markers = bundleSessionMarkers(installDir, self);
+  if (markers === undefined) return undefined;
+  const listed = otherProcessesForMarkers(
+    [path.join(installDir, "omega.mjs"), path.join(installDir, "omega-launch.cjs")],
+    platform,
+    self,
+  );
+  if (listed === undefined) return markers.length > 0 ? markers : undefined;
+  return [...new Set([...markers, ...listed])];
 }
 
 function processTable(platform: NodeJS.Platform): Array<[number, string]> | undefined {
@@ -654,7 +700,7 @@ async function runBackgroundRefresh(
   });
   const steps = packageManagerSteps(method);
   if (refusal !== undefined || steps === undefined) return 0;
-  if (!(await (seams.waitForLauncherExit ?? defaultWaitForLauncherExit)())) return 0;
+  if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)())) return 0;
   // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
   const othersRunning = (): boolean =>
     ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;

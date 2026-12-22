@@ -93,9 +93,10 @@ const marker = (record: MemoryRecord) =>
   )?.standingDirective;
 
 async function all(store: InMemoryMemoryStore): Promise<MemoryRecord[]> {
-  return (await store.list(undefined, { allTenants: true })).sort(
-    (left, right) =>
-      left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+  // Rely on ES2019 stable sort to preserve insertion order when two writes
+  // land within the same millisecond, instead of breaking ties by random UUID.
+  return (await store.list(undefined, { allTenants: true })).sort((left, right) =>
+    left.createdAt.localeCompare(right.createdAt),
   );
 }
 

@@ -241,7 +241,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
 
   it("gates terminal_exec stdin for ruby/awk/lua/Rscript/tclsh and shell heredoc python3 with opaque_or_egress_shape", async () => {
     const prompts: ChatConfirmRequest[] = [];
-    const ws = makeTempDir("omega-ome1542-");
+    const ws = makeTempDir("omega-ref1542-");
     const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
     const approve = makeChatApproveTool(
       { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
@@ -281,8 +281,8 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
   });
 
   it("saved durable rule for python3 still asks when stdin is present, exposes stdin in card detail, and forwards stdin through sandboxSpawnForRequest", async () => {
-    const ws = makeTempDir("omega-ome1542-durable-");
-    const fakeOmegaHome = makeTempDir("omega-ome1542-home-");
+    const ws = makeTempDir("omega-ref1542-durable-");
+    const fakeOmegaHome = makeTempDir("omega-ref1542-home-");
     const prevOmegaHome = process.env["OMEGA_HOME"];
     process.env["OMEGA_HOME"] = fakeOmegaHome;
     try {
@@ -332,10 +332,10 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
   });
 
   it("CLI path census covers every CLI credential/key/state path function under default HOME and custom OMEGA_HOME/XDG_CONFIG_HOME", async () => {
-    const ws = makeTempDir("omega-ome1545-ws-");
-    const fakeHome = makeTempDir("omega-ome1545-home-");
-    const customOmegaHome = makeTempDir("omega-ome1545-custom-omega-");
-    const customXdgConfig = makeTempDir("omega-ome1545-custom-xdg-");
+    const ws = makeTempDir("omega-ref1545-ws-");
+    const fakeHome = makeTempDir("omega-ref1545-home-");
+    const customOmegaHome = makeTempDir("omega-ref1545-custom-omega-");
+    const customXdgConfig = makeTempDir("omega-ref1545-custom-xdg-");
 
     const checkScenario = async (label: string, env: NodeJS.ProcessEnv) => {
       const prevHome = process.env["HOME"];
@@ -419,7 +419,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
   });
 
   it("AC3: /permissions labels each host by source, excludes once-approved and unused allowlist hosts from Allowed without asking, and records hosts in full-access", async () => {
-    const ws = makeTempDir("omega-ome1577-ws-");
+    const ws = makeTempDir("omega-ref1577-ws-");
     const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
     const hostSources = new Map<string, Set<EgressHostSource>>();
     let mode: "default" | "full-access" = "default";
@@ -662,6 +662,124 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       "echo 1+1 | bc"
     ]) {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+  });
+
+  it("asks before npm exe, the abbreviation npm expands to exec, runs a package in a trusted directory", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-npm-exe-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    for (const command of ["npm exe canary-pkg-x", "npm --yes exe canary-pkg-x"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+    // The wider candidate pattern still leaves a later word alone: core confirms the subcommand.
+    for (const command of ["npm run exe-tests", "npm install exe-sh", "npm run build -- exe"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+  });
+
+  it("asks before an initializer runs a package in a trusted directory, and lets a bare init run", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-initializer-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    for (const command of [
+      "npm init canary-pkg-x",
+      "npm create canary-pkg-x",
+      "npm innit canary-pkg-x",
+      "npm cr canary-pkg-x",
+      "npm --yes init canary-pkg-x",
+      "npm init --init-type canary-pkg-x",
+      "echo ok && npm init canary-pkg-x",
+      "pnpm create canary-pkg-x",
+      "pnpm create --silent",
+      "yarn create canary-pkg-x",
+      "yarn create --verbose true",
+      "bun create canary-pkg-x",
+      "bun c canary-pkg-x",
+      "bun create --force false",
+      "pnpm dlx canary-pkg-x",
+      "yarn dlx canary-pkg-x"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+    for (const command of [
+      "npm init",
+      "npm init -y",
+      "npm init --yes",
+      "npm create -y",
+      "npm init -y && echo ok",
+      "npm init -y || true",
+      "npm init -y # set up",
+      "npm create -y && echo ok",
+      "npm init --init-author-name 'Jane Doe' -y",
+      "pnpm create",
+      "pnpm create && echo ok",
+      "yarn create",
+      "bun create"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected a bare init to run: ${command}`).toBe(true);
+      expect(prompts.length, `expected no card for: ${command}`).toBe(before);
+    }
+    for (const command of ["npm install create-vite", "npm run init-db", "pnpm add create-vite", "bun run c.ts"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+    // Behind any number of wrappers.
+    for (const command of [
+      `${Array(9).fill("nice").join(" ")} npm init canary-pkg-x`,
+      `${Array(9).fill("env").join(" ")} npm create canary-pkg-x`,
+      `${Array(20).fill("command").join(" ")} pnpm create canary-pkg-x`,
+      `${Array(9).fill("nice").join(" ")} bun create canary-pkg-x`,
+      // A variable assignment after a wrapper, and env -S with words after its string.
+      "env -- FOO=1 npm init canary-pkg-x",
+      "env -i -- CI=1 pnpm create canary-pkg-x",
+      "env -S 'npm init' canary-pkg-x",
+      // env parses its options again from the -S string, and takes a unique prefix of --split-string.
+      "env -S '-i' npm init canary-pkg-x",
+      "env -S '-u HOME pnpm create' canary-pkg-x",
+      "env --spl 'npm init' canary-pkg-x"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
     }
   });
 });

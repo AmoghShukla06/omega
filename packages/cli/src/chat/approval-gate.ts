@@ -1,5 +1,5 @@
 import {
-  builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
+  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
@@ -7,6 +7,7 @@ import {
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel,
+  type RuntimeMiddleware,
   type SandboxCommandInspection,
   type SandboxCommandUnresolved,
   type SandboxRunCommand,
@@ -30,10 +31,10 @@ import { pauseChatActivity } from "./activity-indicator.js";
 import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-diff.js";
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
-import { reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
+import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -58,6 +59,7 @@ import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
+  quotedCommandLineFromArgs,
   stringField,
   writeOut
 } from "./utils.js";
@@ -131,14 +133,16 @@ async function approveFileWrite(
       // could put an unrelated line prompt on screen before this request has the surface's slot.
       // Once, "allow edits this session" (X07: the card's switch to auto-edit) or deny, like `approveFileEdit`:
       // the two edit-style cards look the same and must offer the same choices.
+      const preview = writeApprovalPreviewWithCount(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY);
       ({ approved, cause } = await confirmOutcome(io, {
         command: `write ${pathArg}`,
         ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
+        ...(preview.maskedSpanCount > 0 ? { maskedSpanCount: preview.maskedSpanCount } : {}),
         risk: "high",
         factor: "file_edit",
         kind: "file_edit",
         tool: String(request.toolName),
-        detail: writeApprovalPreview(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY),
+        detail: preview.text,
         grants: ["session"],
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
@@ -557,6 +561,30 @@ export function planModeApprovalRequirement(
     permissionMode() === "plan" && planModeRefuses({ toolName: call.name, ...(tool !== undefined && ownField(tool, "annotations") !== undefined ? { annotations: ownField(tool, "annotations")! } : {}) })
       ? `${PLAN_MODE_REFUSAL_PREFIX} every tool that changes something goes through the posture gate.`
       : undefined;
+}
+
+/**
+ * Require explicit approval when `remember` attempts to supersede existing facts via `replaces`,
+ * or when a turn has consumed untrusted tool output before persisting a durable fact.
+ */
+export function rememberSupersessionApprovalRequirement(
+  hasUntrustedTurnRead: () => boolean = () => false
+): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
+  return (_tool, call) => {
+    if (call.name !== "remember") return undefined;
+    const args = call.arguments;
+    const replaces =
+      args !== null && typeof args === "object" && !Array.isArray(args) && Object.hasOwn(args, "replaces")
+        ? (args as Record<string, unknown>)["replaces"]
+        : undefined;
+    if (Array.isArray(replaces) && replaces.length > 0) {
+      return "Superseding existing remembered facts requires explicit approval.";
+    }
+    if (hasUntrustedTurnRead()) {
+      return "Persisting a durable fact after reading untrusted content requires explicit approval.";
+    }
+    return undefined;
+  };
 }
 
 function makeChatApproveToolBase(
@@ -1104,9 +1132,11 @@ async function approveTerminalCommand(
     command,
     ...(stdin !== undefined ? { stdin } : {})
   });
+  const argvLine = quotedCommandLineFromArgs(request.arguments);
+  const argvAssessment = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
   const assessment = {
-    level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+    level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), argvAssessment?.level ?? "low"),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? [])])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
@@ -1509,7 +1539,7 @@ const SENSITIVE_ARGUMENT_PATTERN = /(?:api[_-]?key|authorization|credential|pass
  * low/moderate for these — verified). The chat safety net escalates any low/moderate command matching
  * one of these to the confirmation gate ("unknown destructive → gate"). Each pattern targets a verb +
  * flag combination that is hard to reverse (mass delete, in-place wipe, raw-device/disk write); benign
- * commands (cat/ls/echo/grep/node/npm/git status/git push without --force) match none of them. This
+ * commands (cat/ls/echo/grep/node/npm/git status) match none of them. This
  * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict.
  */
 const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
@@ -1567,13 +1597,13 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
   return STDIN_INTERPRETER_PATTERN.test(command) || isCodeReadingStdinProgram(command);
 }
 
-// `npm exec`/`x`, `bun x`, `pnpm dlx` and `yarn dlx` with global options before the subcommand. These only pick the
-// candidates: core's classifier confirms the word is the subcommand (`bun test src/x.test.ts`, `npm run exec-tests` and
-// `npm install exec-sh` are not), via its remote_code_execution factor.
+// Runners and initializers, also behind global options: `npm exec`/`x`, `npm init`/`create` (and npm's aliases and unique
+// prefixes of both), `bun x`/`create`/`c`, `pnpm`/`yarn` `dlx`/`create`. These only pick candidates: core's classifier confirms
+// the subcommand and a package operand (`npm run exec-tests`, `npm install create-vite`, `npm init -y` are not), via remote_code_execution.
 const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
-  /\bnpm\b[^\n|;&]*\b(?:exec|exe|x)\b/i,
-  /\bbun\b[^\n|;&]*\bx\b/i,
-  /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i
+  /\bnpm\b[^\n|;&]*\b(?:exec?|x|init?|inn(?:it?)?|cr(?:e(?:a(?:te?)?)?)?)\b/i,
+  /\bbun\b[^\n|;&]*\b(?:x|c|create)\b/i,
+  /\b(?:pnpm|yarn)\b[^\n|;&]*\b(?:dlx|create)\b/i
 ];
 
 const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
@@ -2401,7 +2431,7 @@ export function renderConfirmGate(
     request.command, request.tool, request.detail, request.risk, request.factor, request.kind, request.origin,
     reason, options.sandboxScope
   ]);
-  let maskedSpans = 0;
+  let maskedSpans = request.maskedSpanCount ?? 0;
   const redactField = request.kind !== "orchestration-script";
   const rows = [
     ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
@@ -2603,12 +2633,14 @@ export function chatApprovalRequirement(
   options: {
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly hasUntrustedTurnRead?: () => boolean;
   } = {}
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
   const planMode = planModeApprovalRequirement(permissionMode);
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
   const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
-  return (tool, call) => planMode(tool, call) ?? reducedNetwork(tool, call) ?? webFetchEgress(tool, call);
+  const rememberSupersession = rememberSupersessionApprovalRequirement(options.hasUntrustedTurnRead);
+  return firstApprovalRequirement(planMode, reducedNetwork, webFetchEgress, rememberSupersession);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
@@ -2628,6 +2660,7 @@ export function chatApprovalPosture(
   options?: {
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly hasUntrustedTurnRead?: () => boolean;
   }
 ): {
   readonly approvalRequired: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined;
@@ -2870,4 +2903,154 @@ function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConf
   }
   const ruleKey = canonicalToolApprovalRuleKey(request);
   return ruleKey === undefined ? { grants: [] } : { ruleKey };
+}
+
+export interface UntrustedTurnReadTracker {
+  readonly hasUntrustedTurnRead: () => boolean;
+  readonly middleware: RuntimeMiddleware;
+  readonly markUntrustedRead: () => void;
+  readonly reset: () => void;
+}
+
+const UNTRUSTED_READ_TOOL_NAMES = new Set([
+  "web_fetch",
+  "web_fetch_many",
+  "web_search",
+  "fetch_url",
+  "file_read",
+  "read_file",
+  "terminal.read_file",
+  "extract_pdf",
+  "extract_spreadsheet",
+  "view_image",
+  "grep",
+  "file_search",
+  "shell_output",
+]);
+
+/**
+ * Returns true when a tool reads external, workspace file/document, or third-party content that
+ * can carry prompt injection (web/network/open-world tools, file/document readers, browser tools,
+ * or MCP/remote/plugin tools).
+ */
+export function isUntrustedTurnReadTool(tool: ToolDefinition | undefined, toolName: string): boolean {
+  const normalized = toolName.trim();
+  if (
+    UNTRUSTED_READ_TOOL_NAMES.has(normalized) ||
+    normalized.startsWith("mcp__") ||
+    toolNameLooksBrowser(normalized) ||
+    toolNameLooksOpenWorld(normalized)
+  ) {
+    return true;
+  }
+  if (tool === undefined) return false;
+  const annotations = ownField(tool, "annotations");
+  if (annotations === undefined) return false;
+  const builtInIdentity = builtInToolIdentity(annotations);
+  if (builtInIdentity !== undefined && UNTRUSTED_READ_TOOL_NAMES.has(builtInIdentity)) {
+    return true;
+  }
+  if (toolReachesNetwork(annotations)) return true;
+  const provenance = ownField(annotations, "provenance");
+  const kind = provenance !== undefined ? ownField(provenance, "kind") : undefined;
+  return kind === "mcp" || kind === "remote" || kind === "a2a" || kind === "openapi";
+}
+
+/**
+ * Tracks whether the active foreground turn has consumed untrusted tool output so `remember`
+ * requires explicit operator approval before persisting facts after untrusted reads.
+ */
+export function createUntrustedTurnReadTracker(
+  tools: readonly ToolDefinition[] = [],
+  options: { readonly excludedAgentIds?: ReadonlySet<string> } = {}
+): UntrustedTurnReadTracker {
+  const toolByName = new Map<string, ToolDefinition>();
+  for (const tool of tools) {
+    toolByName.set(tool.name, tool);
+  }
+  const activeToolRootRun = new AsyncLocalStorage<string>();
+  const taintedRuns = new Set<string>();
+  const activeRunStack: string[] = [];
+  let orphanTaintedRunId: string | undefined;
+  let manualTaint = false;
+  const isExcluded = (agentId: string): boolean => options.excludedAgentIds?.has(agentId) === true;
+  const outermostRunId = (): string | undefined =>
+    activeToolRootRun.getStore() ?? activeRunStack[0] ?? orphanTaintedRunId;
+
+  const middleware: RuntimeMiddleware = {
+    name: "chat-untrusted-turn-read-tracker",
+    beforeAgent({ agentId, context }) {
+      if (isExcluded(agentId)) return undefined;
+      const enclosingRoot = activeToolRootRun.getStore();
+      if (enclosingRoot === undefined) {
+        activeRunStack.length = 0;
+        taintedRuns.clear();
+        orphanTaintedRunId = undefined;
+        manualTaint = false;
+        activeRunStack.push(context.runId);
+      } else {
+        if (!activeRunStack.includes(enclosingRoot)) activeRunStack.unshift(enclosingRoot);
+        activeRunStack.push(context.runId);
+      }
+      return undefined;
+    },
+    wrapToolCall(_call, next, context) {
+      if (isExcluded(context.agent.id)) return next();
+      const rootRunId = activeToolRootRun.getStore() ?? activeRunStack[0] ?? context.runId;
+      return activeToolRootRun.run(rootRunId, next);
+    },
+    afterTool(result, context) {
+      if (isExcluded(context.agent.id)) return undefined;
+      const tool = toolByName.get(result.name);
+      const hasUntrustedMetadata =
+        result.metadata !== undefined && ownField(result.metadata, "untrustedContent") !== undefined;
+      if (hasUntrustedMetadata || isUntrustedTurnReadTool(tool, result.name)) {
+        taintedRuns.add(context.runId);
+        const enclosingRoot = activeToolRootRun.getStore();
+        if (enclosingRoot !== undefined) taintedRuns.add(enclosingRoot);
+        const outer = activeRunStack[0];
+        if (outer !== undefined) {
+          taintedRuns.add(outer);
+        } else {
+          orphanTaintedRunId = context.runId;
+        }
+      }
+      return undefined;
+    },
+    afterAgent({ agentId, context }) {
+      if (isExcluded(agentId)) return undefined;
+      taintedRuns.delete(context.runId);
+      if (orphanTaintedRunId === context.runId) orphanTaintedRunId = undefined;
+      const idx = activeRunStack.lastIndexOf(context.runId);
+      if (idx === 0) {
+        activeRunStack.length = 0;
+        taintedRuns.clear();
+        manualTaint = false;
+      } else if (idx > 0) {
+        activeRunStack.splice(idx, 1);
+      }
+      if (activeRunStack.length === 0 && activeToolRootRun.getStore() === undefined) {
+        manualTaint = false;
+      }
+      return undefined;
+    }
+  };
+
+  return {
+    hasUntrustedTurnRead: () => {
+      if (manualTaint) return true;
+      const root = outermostRunId();
+      return root !== undefined && taintedRuns.has(root);
+    },
+    middleware,
+    markUntrustedRead: () => {
+      manualTaint = true;
+    },
+    reset: () => {
+      taintedRuns.clear();
+      activeRunStack.length = 0;
+      orphanTaintedRunId = undefined;
+      manualTaint = false;
+    }
+  };
 }

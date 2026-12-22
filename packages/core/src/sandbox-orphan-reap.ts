@@ -12,7 +12,13 @@
  */
 import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+
+function shouldPreserveContainerServices(): boolean {
+  return process.env.OMEGA_KEEP_CONTAINER_SERVICES === "1"
+    && process.platform === "linux"
+    && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+}
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -369,6 +375,12 @@ async function tokenMembersAsync(token: string): Promise<LeftProcess[]> {
  *      re-scan loop so grandchildren spawned during the `SIGTERM` grace window are also killed.
  */
 export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<void> {
+  if (shouldPreserveContainerServices()) {
+    leftProcesses.delete(sandbox);
+    trackedGroups.delete(sandbox);
+    sandboxNeedsTokenScan.delete(sandbox);
+    return;
+  }
   const left = leftProcesses.get(sandbox) ?? [];
   const groups = trackedGroups.get(sandbox) ?? [];
   const needsTokenScan = sandboxNeedsTokenScan.has(sandbox);

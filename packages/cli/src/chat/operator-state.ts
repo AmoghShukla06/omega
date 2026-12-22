@@ -5,6 +5,7 @@ import {
   canonicalChatEffortMode,
   effectiveChatEffort,
   isEffortMode,
+  normalizeChatEffortMode,
   type ChatEffortMode,
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
@@ -217,6 +218,7 @@ export interface ChatOperatorSnapshot {
 }
 
 export interface ChatOperatorDefaults {
+  readonly effort?: string;
   readonly title?: string;
   readonly theme?: ChatThemeMode;
   readonly statusline?: boolean;
@@ -256,6 +258,12 @@ export function createChatOperatorState(defaults: ChatOperatorDefaults | undefin
   const state = createDefaultChatOperatorState();
   if (defaults === undefined) {
     return state;
+  }
+  if (defaults.effort !== undefined) {
+    const normalizedEffort = normalizeChatEffortMode(defaults.effort);
+    if (normalizedEffort !== undefined) {
+      state.effort = normalizedEffort;
+    }
   }
   if (defaults.title !== undefined && defaults.title.trim().length > 0) {
     state.title = truncateText(defaults.title.trim(), 120);

@@ -40,6 +40,12 @@ test('declared bins fail on missing shebang; valid bins become executable before
     await preparePackageBins({ packageRoot: root, manifest, distDir: staging });
     assert.equal((await stat(file)).mode & 0o777, 0o755);
     assert.ok((await readFile(file, 'utf8')).startsWith('#!/usr/bin/env node\n'));
+    await writeFile(file, "#!/bin/sh\n':' //; exec node -- \"$0\" \"$@\"\n'use strict';\nconsole.log(\"windows-broken\");\n", { mode: 0o644 });
+    await assert.rejects(preparePackageBins({ packageRoot: root, manifest, distDir: staging }), /first line/);
+    await writeFile(file, '#!/bin/sh\necho arbitrary\n', { mode: 0o644 });
+    await assert.rejects(preparePackageBins({ packageRoot: root, manifest, distDir: staging }), /first line/);
+    await writeFile(file, '#!/usr/bin/env -S node --\nconsole.log("alpine-broken");\n', { mode: 0o644 });
+    await assert.rejects(preparePackageBins({ packageRoot: root, manifest, distDir: staging }), /first line/);
     await assert.rejects(preparePackageBins({ packageRoot: root, manifest: { bin: '../outside.js' } }), /escapes package/);
   });
 });

@@ -662,7 +662,7 @@ function scoreWorkflowJudge(
       };
     }
     case "workflow.agent.max_calls_per_agent": {
-      const max = numberParam(params.max, 1);
+      const max = validatedMaxParam(spec.kind, params);
       const agents = stringList(params.ids ?? params.agents);
       const counts = countValues(agentSequence, agents);
       const violations = Object.entries(counts).filter(([, count]) => count > max);
@@ -1169,7 +1169,7 @@ function scoreWorkflowJudge(
       return { score, reason: `Workflow called ${matches.length}/${expected.length} expected tool(s).`, metadata: { expected, matches, actual: toolNames } };
     }
     case "workflow.tool.max_calls_per_tool": {
-      const max = numberParam(params.max, 1);
+      const max = validatedMaxParam(spec.kind, params);
       const tools = stringList(params.names ?? params.tools);
       const counts = countValues(toolNames, tools);
       const violations = Object.entries(counts).filter(([, count]) => count > max);
@@ -1331,7 +1331,7 @@ function scoreWorkflowJudge(
       };
     }
     case "workflow.max_supersteps": {
-      const max = numberParam(params.max, 1);
+      const max = validatedMaxParam(spec.kind, params);
       return {
         score: output.supersteps <= max ? 1 : max / Math.max(output.supersteps, 1),
         reason: `Workflow used ${output.supersteps}/${max} allowed superstep(s).`,
@@ -1339,7 +1339,7 @@ function scoreWorkflowJudge(
       };
     }
     case "workflow.max_agent_runs": {
-      const max = numberParam(params.max, 1);
+      const max = validatedMaxParam(spec.kind, params);
       const agentRuns = workflowRunAgentRuns(output);
       return {
         score: agentRuns <= max ? 1 : max / Math.max(agentRuns, 1),
@@ -1348,7 +1348,7 @@ function scoreWorkflowJudge(
       };
     }
     case "workflow.max_duration_ms": {
-      const max = numberParam(params.max, 1);
+      const max = validatedMaxParam(spec.kind, params);
       const durationMs = Math.max(0, Date.parse(output.endedAt) - Date.parse(output.startedAt));
       return {
         score: durationMs <= max ? 1 : max / Math.max(durationMs, 1),
@@ -5789,7 +5789,84 @@ function validateWorkflowJudges(value: unknown, path: string): void {
     if ((judge.kind === "workflow.node.sequence" || judge.kind === "workflow.agent.sequence") && isObject(judge.params)) {
       sequenceMode(judge.params.mode as JsonValue | undefined, `${path}[${index}].params.mode`);
     }
+    validateWorkflowJudgeParams(judge.kind, judge.params, `${path}[${index}].params`);
   });
+}
+
+type WorkflowJudgeParamType = "count" | "names" | "text";
+
+interface WorkflowJudgeParamSchema {
+  readonly takes: Readonly<Record<string, WorkflowJudgeParamType>>;
+  readonly defaultMax: number;
+}
+
+const WORKFLOW_JUDGE_PARAM_SCHEMAS: Readonly<Partial<Record<WorkflowEvalJudgeKind, WorkflowJudgeParamSchema>>> = {
+  "workflow.agent.max_calls_per_agent": { takes: { max: "count", ids: "names", agents: "names" }, defaultMax: 1 },
+  "workflow.tool.max_calls_per_tool": { takes: { max: "count", names: "names", tools: "names" }, defaultMax: 1 },
+  "workflow.max_supersteps": { takes: { max: "count" }, defaultMax: 1 },
+  "workflow.max_agent_runs": { takes: { max: "count" }, defaultMax: 1 },
+  "workflow.max_duration_ms": { takes: { max: "count" }, defaultMax: 1 }
+};
+
+const WORKFLOW_JUDGE_NOTE_PARAMS: Readonly<Record<string, WorkflowJudgeParamType>> = {
+  description: "text"
+};
+
+function formatAllowedParamKeys(keys: readonly string[]): string {
+  if (keys.length === 0) return "no params";
+  if (keys.length === 1) return keys[0]!;
+  return `${keys.slice(0, -1).join(", ")} or ${keys.at(-1)}`;
+}
+
+function validateWorkflowJudgeParamValue(type: WorkflowJudgeParamType, value: unknown, path: string): void {
+  if (type === "count") {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new Error(`${path} must be a finite number >= 0.`);
+    }
+    return;
+  }
+  if (type === "names") {
+    const valid = typeof value === "string" || (Array.isArray(value) && value.every((item) => typeof item === "string"));
+    if (!valid) {
+      throw new Error(`${path} must be a string or an array of strings.`);
+    }
+    return;
+  }
+  if (typeof value !== "string") {
+    throw new Error(`${path} must be a string.`);
+  }
+}
+
+function validateWorkflowJudgeParams(kind: WorkflowEvalJudgeKind, params: unknown, path: string): void {
+  if (!Object.prototype.hasOwnProperty.call(WORKFLOW_JUDGE_PARAM_SCHEMAS, kind)) {
+    return;
+  }
+  const schema = WORKFLOW_JUDGE_PARAM_SCHEMAS[kind]!;
+  if (params === undefined) {
+    return;
+  }
+  if (!isObject(params)) {
+    throw new Error(`${path} must be an object.`);
+  }
+  const allowed = Object.keys(schema.takes);
+  for (const key of Object.keys(params)) {
+    const expectedType = Object.prototype.hasOwnProperty.call(schema.takes, key)
+      ? schema.takes[key]
+      : Object.prototype.hasOwnProperty.call(WORKFLOW_JUDGE_NOTE_PARAMS, key)
+        ? WORKFLOW_JUDGE_NOTE_PARAMS[key]
+        : undefined;
+    if (expectedType === undefined) {
+      throw new Error(`${path}.${key}: ${kind} does not accept param ${JSON.stringify(key)}; it takes ${formatAllowedParamKeys(allowed)}.`);
+    }
+    validateWorkflowJudgeParamValue(expectedType, params[key], `${path}.${key}`);
+  }
+}
+
+function validatedMaxParam(kind: WorkflowEvalJudgeKind, params: JsonObject): number {
+  validateWorkflowJudgeParams(kind, params, "$.params");
+  const schema = WORKFLOW_JUDGE_PARAM_SCHEMAS[kind]!;
+  const value = params.max;
+  return typeof value === "number" ? value : schema.defaultMax;
 }
 
 function isWorkflowEvalJudgeKind(value: unknown): value is WorkflowEvalJudgeKind {

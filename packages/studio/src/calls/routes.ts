@@ -19,7 +19,7 @@ import type { StudioLocalTrace } from "./local-trace.js";
 import { foldNodeCalls, type WaitingToolCall } from "./node-calls.js";
 import { readAskCollections, readEarlierAskSends } from "./read-ask-collections.js";
 import { projectStudioCostLabels, readStudioRunTotals, studioWaitEnd, studioWaitStart } from "../summary/routes.js";
-import { runToolWaits } from "./tool-waits.js";
+import { readRunToolWaits } from "./tool-waits.js";
 import { studioTraceTree, type StudioTraceWaitInput } from "./trace-tree.js";
 import type { TraceToolWait } from "./trace-liveness.js";
 import { traceSpans } from "./trace-spans.js";
@@ -47,7 +47,7 @@ async function nodeCalls(context: StudioRouteContext): Promise<void> {
   const asked = await readAskedRun(state, runId);
   const view = asked?.view ?? await readRunView(state, runId);
   const lane = state.calls.contentLane;
-  const waiting: WaitingToolCall[] = toolWaits(context, runId).filter((row) => row.nodeId === nodeId).map((row) => ({
+  const waiting: WaitingToolCall[] = (await toolWaits(context, runId)).filter((row) => row.nodeId === nodeId).map((row) => ({
     ...toolWaitOf(row), arguments: lane === "local" && isObject(row.input) ? row.input : null
   }));
   // A fresh served lane holds incomplete values across deltas; the durable execution log stays raw.
@@ -70,7 +70,7 @@ async function runTrace(context: StudioRouteContext): Promise<void> {
   if (context.url.search !== "") throw new StudioProtocolError("invalid_request", "the trace takes no parameters", 400);
   const asked = await readAskedRun(context.state, runId);
   const run = asked?.view ?? await withAgentRunHint(context.state, runId, () => readRunView(context.state, runId));
-  const waits: TraceToolWait[] = toolWaits(context, runId).map((row) => ({ ...toolWaitOf(row), nodeId: row.nodeId }));
+  const waits: TraceToolWait[] = (await toolWaits(context, runId)).map((row) => ({ ...toolWaitOf(row), nodeId: row.nodeId }));
   // Every event recorded before the status and the waits were read is in the file before it is read: the spans
   // cannot lag them (a call decided since then has begun, and traceSpans drops its wait).
   const { state } = context;
@@ -186,8 +186,8 @@ function waitLabel(row: StudioInterruptRow): string | null {
 }
 
 /** The run's tool calls waiting for a person, as clients see them (tool-waits.ts): the rows the header reads. */
-function toolWaits({ state }: StudioRouteContext, runId: string): StudioInterruptRow[] {
-  return runToolWaits(state.controls.interrupts.store, runId);
+async function toolWaits({ state }: StudioRouteContext, runId: string): Promise<StudioInterruptRow[]> {
+  return await readRunToolWaits(state.controls?.interrupts, runId);
 }
 
 function toolWaitOf(row: StudioInterruptRow): Omit<WaitingToolCall, "arguments"> {

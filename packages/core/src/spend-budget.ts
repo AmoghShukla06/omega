@@ -13,6 +13,7 @@
  * `OmegaSpendBudgetExceededError` the caller can catch and surface as a budget error.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { forwardedCountTokens } from "./model-token-count.js";
 import {
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -32,7 +33,6 @@ import { DEFAULT_MODEL_OUTPUT_ALLOWANCE } from "./default-output-allowance.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-provider-physical-map.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { withModelRequestOptionScope } from "./model-request-option-snapshot.js";
 import { createId } from "./id.js"; import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER } from "./model-list-prices.js";
 import { normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
@@ -1665,4 +1665,66 @@ function withCacheWriteRate(price: OmegaModelPrice | undefined, cacheWriteTtl: "
   if (price === undefined || cacheWriteTtl === undefined) return price;
   const own = Object.hasOwn(price, "cacheWritePerMillionUsd") ? price.cacheWritePerMillionUsd : undefined;
   return own !== undefined ? price : { ...price, cacheWritePerMillionUsd: price.inputPerMillionUsd * 1.25 };
+}
+
+
+
+const scopedSpendLedgerStorage = new AsyncLocalStorage<OmegaSpendBudgetLedger>();
+
+/** Options for {@link createScopedSpendBudgetedModelProvider}. */
+export interface ScopedSpendBudgetProviderOptions {
+  /** Fallback ledger used when no per-request ledger is active via {@link withSpendBudgetLedger}. */
+  readonly defaultLedger?: OmegaSpendBudgetLedger;
+  /** Optional abort signal forwarded to spend reservations. */
+  readonly signal?: AbortSignal;
+}
+
+/** Run `fn` with `ledger` active for any {@link createScopedSpendBudgetedModelProvider} call in the async context. */
+export function withSpendBudgetLedger<T>(ledger: OmegaSpendBudgetLedger, fn: () => T): T {
+  return scopedSpendLedgerStorage.run(ledger, fn);
+}
+
+/** Return the per-request spend ledger active in the current async context, if any. */
+export function activeSpendBudgetLedger(): OmegaSpendBudgetLedger | undefined {
+  return scopedSpendLedgerStorage.getStore();
+}
+
+/**
+ * Wrap a long-lived provider so each request or workflow pack can bind its own spend ledger via
+ * {@link withSpendBudgetLedger} without recreating the provider or building a custom AsyncLocalStorage adapter.
+ */
+export function createScopedSpendBudgetedModelProvider(
+  provider: ModelProvider,
+  options: ScopedSpendBudgetProviderOptions = {}
+): ModelProvider {
+  const resolveProvider = (): ModelProvider => {
+    const ledger = scopedSpendLedgerStorage.getStore() ?? options.defaultLedger;
+    if (ledger === undefined) return provider;
+    const existing = spendBudgetLedgerForProvider(provider);
+    if (existing !== undefined) {
+      return existing === ledger
+        ? provider
+        : createRunCappedModelProvider(provider, ledger, options.signal !== undefined ? { signal: options.signal } : {});
+    }
+    return createSpendBudgetedModelProvider(provider, ledger, options.signal !== undefined ? { signal: options.signal } : {});
+  };
+  const wrapped: ModelProvider = {
+    id: provider.id,
+    get supports() { return provider.supports; },
+    get toolResultMedia() { return provider.toolResultMedia; },
+    ...(provider.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: provider.honorsMaxOutputTokens } : {}),
+    ...(provider.hardBudget !== undefined ? { hardBudget: provider.hardBudget } : {}),
+    ...modelProviderDeclaration(provider),
+    ...forwardedCountTokens(provider),
+    ...(provider.billing !== undefined ? { billing: provider.billing } : {}),
+    async generate(request): Promise<ModelResponse> {
+      return resolveProvider().generate(request);
+    }
+  };
+  if (provider.stream !== undefined) {
+    wrapped.stream = (request) => resolveProvider().stream!(request);
+  }
+  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
+  carryAppliedDefaultsReader(provider, wrapped);
+  return linkWrappedProviderForDetection(keepInternalCallsOnGenerate(provider, carryPhysicalRouteUncertainty(provider, wrapped)), provider);
 }
