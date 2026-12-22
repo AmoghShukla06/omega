@@ -89,7 +89,7 @@ const leaseGone = (error: unknown): boolean =>
 // One line, as the hub stores a failure: a multi-line error would be refused and leave the member unsettled.
 const messageOf = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error))
-    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
     .trim()
     .slice(0, ERROR_CHARS) || "The member failed without a message.";
 
