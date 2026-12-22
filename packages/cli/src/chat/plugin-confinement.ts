@@ -9,7 +9,12 @@
  * keeps every plugin server confined and asks nothing.
  */
 import { mkdirSync } from "node:fs";
-import { LocalSandbox, upsertOmegaPlugin, type InstalledOmegaPlugin, type SandboxEgressDecision } from "@omega/core";
+import {
+  LocalSandbox,
+  upsertOmegaPlugin,
+  type InstalledOmegaPlugin,
+  type SandboxEgressDecision,
+} from "@omega/core";
 import { maskForDisplay } from "../environment-variable-name.js";
 import { pluginRegistryPath, updatePluginRegistry } from "../plugin-store.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -24,33 +29,66 @@ export type PluginUnconfinedReason = NonNullable<PluginSandboxConfig["unconfined
 
 /** Answers given in this process, for a session-only plugin directory and for a registry that could not be written. */
 const sessionAnswers = new Map<string, PluginUnconfinedAnswer>();
-const answerKey = (pluginId: string, fingerprint: string, env: NodeJS.ProcessEnv): string => JSON.stringify([pluginRegistryPath(env), pluginId, fingerprint]);
+const answerKey = (pluginId: string, fingerprint: string, env: NodeJS.ProcessEnv): string =>
+  [pluginRegistryPath(env), pluginId, fingerprint].join("\0");
 
 /** The answer that holds for exactly this plugin state: another fingerprint or manifest digest has none. */
-export function pluginUnconfinedAnswer(plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv): PluginUnconfinedAnswer | undefined {
+export function pluginUnconfinedAnswer(
+  plugin: InstalledOmegaPlugin,
+  env: NodeJS.ProcessEnv,
+): PluginUnconfinedAnswer | undefined {
   const recorded = plugin.unconfined;
-  if (recorded !== undefined && recorded.fingerprint === plugin.integrity.fingerprint && recorded.manifestSha256 === plugin.integrity.manifestSha256) {
+  if (
+    recorded !== undefined &&
+    recorded.fingerprint === plugin.integrity.fingerprint &&
+    recorded.manifestSha256 === plugin.integrity.manifestSha256
+  ) {
     return recorded.allowed ? "allowed" : "refused";
   }
   return sessionAnswers.get(answerKey(plugin.id, plugin.integrity.fingerprint, env));
 }
 
 /** `plugin` with this answer recorded for the state it is in now, or with no answer. */
-export function withPluginUnconfinedAnswer(plugin: InstalledOmegaPlugin, allowed: boolean | undefined, now: string): InstalledOmegaPlugin {
+export function withPluginUnconfinedAnswer(
+  plugin: InstalledOmegaPlugin,
+  allowed: boolean | undefined,
+  now: string,
+): InstalledOmegaPlugin {
   const { unconfined: _previous, ...rest } = plugin;
-  return allowed === undefined ? rest : {
-    ...rest,
-    unconfined: { allowed, fingerprint: plugin.integrity.fingerprint, manifestSha256: plugin.integrity.manifestSha256, answeredAt: now }
-  };
+  return allowed === undefined
+    ? rest
+    : {
+        ...rest,
+        unconfined: {
+          allowed,
+          fingerprint: plugin.integrity.fingerprint,
+          manifestSha256: plugin.integrity.manifestSha256,
+          answeredAt: now,
+        },
+      };
 }
 
-async function rememberAnswer(pluginId: string, fingerprint: string, allowed: boolean, env: NodeJS.ProcessEnv): Promise<void> {
+async function rememberAnswer(
+  pluginId: string,
+  fingerprint: string,
+  allowed: boolean,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
   sessionAnswers.set(answerKey(pluginId, fingerprint, env), allowed ? "allowed" : "refused");
   try {
     await updatePluginRegistry(env, (registry) => {
-      const plugin = registry.plugins.find((entry) => entry.id === pluginId && entry.integrity.fingerprint === fingerprint);
-      return plugin === undefined ? { result: undefined }
-        : { registry: upsertOmegaPlugin(registry, withPluginUnconfinedAnswer(plugin, allowed, new Date().toISOString())), result: undefined };
+      const plugin = registry.plugins.find(
+        (entry) => entry.id === pluginId && entry.integrity.fingerprint === fingerprint,
+      );
+      return plugin === undefined
+        ? { result: undefined }
+        : {
+            registry: upsertOmegaPlugin(
+              registry,
+              withPluginUnconfinedAnswer(plugin, allowed, new Date().toISOString()),
+            ),
+            result: undefined,
+          };
     });
   } catch {
     // The answer still holds for this session; the next chat asks again.
@@ -62,56 +100,85 @@ export function managedPluginConfinement(env: NodeJS.ProcessEnv): boolean {
 }
 
 /** The sandbox a confined plugin server runs in. */
-export function pluginServerSandbox(config: PluginSandboxConfig, onEgress?: (decision: SandboxEgressDecision) => void): LocalSandbox {
+export function pluginServerSandbox(
+  config: PluginSandboxConfig,
+  onEgress?: (decision: SandboxEgressDecision) => void,
+): LocalSandbox {
   return new LocalSandbox({
     mode: "local",
     root: config.root,
     confineShell: "required",
     network: config.network.length > 0 ? "egress" : "none",
     ...(config.network.length > 0 ? { egressAllowlist: config.network } : {}),
-    ...(onEgress !== undefined ? { egressDecisionSink: onEgress } : {})
+    ...(onEgress !== undefined ? { egressDecisionSink: onEgress } : {}),
   });
 }
 
 /** The sandbox's own refusals for "this computer cannot hold these limits"; any other refusal is not a question for the user. */
-const HOST_CANNOT_CONFINE = /Sandbox shell confinement is required but unavailable|cannot be enforced for a local command on this host/u;
+const HOST_CANNOT_CONFINE =
+  /Sandbox shell confinement is required but unavailable|cannot be enforced for a local command on this host/u;
 
-async function hostCannotConfine(server: ChatMcpServerConfig, config: PluginSandboxConfig): Promise<boolean> {
+async function hostCannotConfine(
+  server: ChatMcpServerConfig,
+  config: PluginSandboxConfig,
+): Promise<boolean> {
   mkdirSync(config.root, { recursive: true, mode: 0o700 });
   const sandbox = pluginServerSandbox(config);
   try {
-    const { refusal } = await sandbox.inspectCommand({ command: server.command ?? "", args: [...(server.args ?? [])] });
+    const { refusal } = await sandbox.inspectCommand({
+      command: server.command ?? "",
+      args: [...(server.args ?? [])],
+    });
     return refusal !== undefined && HOST_CANNOT_CONFINE.test(refusal);
   } finally {
     await sandbox.dispose();
   }
 }
 
-const shownPlugin = (server: ChatMcpServerConfig): string => maskForDisplay(server.pluginId ?? server.name);
-const CANNOT_LIMIT = (plugin: string): string => `this computer cannot limit what ${plugin}'s server may touch`;
-const ASKS_FOR_NO_LIMITS = (plugin: string): string => `${plugin} asks to run its server without limits`;
+const shownPlugin = (server: ChatMcpServerConfig): string =>
+  maskForDisplay(server.pluginId ?? server.name);
+const CANNOT_LIMIT = (plugin: string): string =>
+  `this computer cannot limit what ${plugin}'s server may touch`;
+const ASKS_FOR_NO_LIMITS = (plugin: string): string =>
+  `${plugin} asks to run its server without limits`;
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** The question interactive chat puts, once per plugin. */
-export function pluginUnconfinedQuestion(server: ChatMcpServerConfig, reason: PluginUnconfinedReason): string {
+export function pluginUnconfinedQuestion(
+  server: ChatMcpServerConfig,
+  reason: PluginUnconfinedReason,
+): string {
   const plugin = shownPlugin(server);
-  const what = reason === "manifest" ? `${ASKS_FOR_NO_LIMITS(plugin)}.` : sentence(`${CANNOT_LIMIT(plugin)}.`);
+  const what =
+    reason === "manifest" ? `${ASKS_FOR_NO_LIMITS(plugin)}.` : sentence(`${CANNOT_LIMIT(plugin)}.`);
   return `${what} Without limits it can read and change every file you can, start programs and use the network.\nStart it without limits? [y/N] `;
 }
 
 /** Why a server was not started, how to give this computer the limits, and the setting that allows it without them. One short line after a remembered No. */
-export function pluginNotStartedLine(server: ChatMcpServerConfig, reason: PluginUnconfinedReason, managed = false): string {
+export function pluginNotStartedLine(
+  server: ChatMcpServerConfig,
+  reason: PluginUnconfinedReason,
+  managed = false,
+): string {
   const plugin = shownPlugin(server);
-  if (!managed && server.pluginSandbox?.unconfined?.remembered === true) return `${plugin}: server not started, you said No. To change it: omega plugins enable ${plugin} --unconfined`;
+  if (!managed && server.pluginSandbox?.unconfined?.remembered === true)
+    return `${plugin}: server not started, you said No. To change it: omega plugins enable ${plugin} --unconfined`;
   const network = server.pluginSandbox?.network.length ?? 0;
-  const limits = reason === "manifest" ? ""
-    : process.platform === "linux"
-      ? ` To limit it, Linux needs python3${network > 0 ? ", the ip command (iproute2)" : ""} and unprivileged user namespaces (on Ubuntu: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0); omega doctor sandbox lists every fix.`
-      : process.platform === "win32" ? " Omega has no sandbox for it on Windows; it has one on macOS and Linux, WSL2 included." : "";
-  const allow = server.pluginSandbox?.sessionOnly === true
-    ? `install the plugin with omega plugins add <dir>, then run: omega plugins enable ${plugin} --unconfined`
-    : `omega plugins enable ${plugin} --unconfined`;
-  const without = managed ? "Managed policy keeps plugin servers confined, so it cannot run here until then." : `To allow it without limits, with your full access: ${allow}`;
+  const limits =
+    reason === "manifest"
+      ? ""
+      : process.platform === "linux"
+        ? ` To limit it, Linux needs python3${network > 0 ? ", the ip command (iproute2)" : ""} and unprivileged user namespaces (on Ubuntu: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0); omega doctor sandbox lists every fix.`
+        : process.platform === "win32"
+          ? " Omega has no sandbox for it on Windows; it has one on macOS and Linux, WSL2 included."
+          : "";
+  const allow =
+    server.pluginSandbox?.sessionOnly === true
+      ? `install the plugin with omega plugins add <dir>, then run: omega plugins enable ${plugin} --unconfined`
+      : `omega plugins enable ${plugin} --unconfined`;
+  const without = managed
+    ? "Managed policy keeps plugin servers confined, so it cannot run here until then."
+    : `To allow it without limits, with your full access: ${allow}`;
   return `Plugin ${plugin}: MCP server '${maskForDisplay(server.name)}' was not started, because ${reason === "manifest" ? ASKS_FOR_NO_LIMITS(plugin) : CANNOT_LIMIT(plugin)}.${limits} ${without}`;
 }
 
@@ -123,7 +190,10 @@ export function parseUnconfinedAnswer(line: string): boolean | undefined {
 }
 
 /** Ask on one line-reading surface until the answer is a yes or a no; end of input or a cancel answers nothing. */
-export async function readUnconfinedAnswer(question: string, readLine: (question: string) => Promise<string | undefined>): Promise<boolean | undefined> {
+export async function readUnconfinedAnswer(
+  question: string,
+  readLine: (question: string) => Promise<string | undefined>,
+): Promise<boolean | undefined> {
   for (let text = question; ; text = `Answer y or n. ${question}`) {
     const line = await readLine(text);
     if (line === undefined) return undefined;
@@ -140,7 +210,7 @@ export async function readUnconfinedAnswer(question: string, readLine: (question
 export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
   servers: readonly T[],
   env: NodeJS.ProcessEnv,
-  ask?: AskPluginUnconfined
+  ask?: AskPluginUnconfined,
 ): Promise<readonly T[]> {
   if (!servers.some((server) => server.pluginSandbox !== undefined)) return servers;
   const managed = managedPluginConfinement(env);
@@ -152,23 +222,42 @@ export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
       settled.push(server);
       continue;
     }
-    const reason: PluginUnconfinedReason | undefined = !config.confine && !managed ? "manifest" : await hostCannotConfine(server, config) ? "host" : undefined;
+    const reason: PluginUnconfinedReason | undefined =
+      !config.confine && !managed
+        ? "manifest"
+        : (await hostCannotConfine(server, config))
+          ? "host"
+          : undefined;
     if (reason === undefined) {
       settled.push(server);
       continue;
     }
     const key = JSON.stringify([server.pluginId, config.fingerprint]);
-    let answer = managed ? "refused" as const : config.answer ?? answers.get(key);
+    let answer = managed ? ("refused" as const) : (config.answer ?? answers.get(key));
     if (answer === undefined && ask !== undefined && !answers.has(key)) {
       const allowed = await ask(pluginUnconfinedQuestion(server, reason)).catch(() => undefined);
       answer = allowed === undefined ? undefined : allowed ? "allowed" : "refused";
-      if (allowed !== undefined && server.pluginId !== undefined && config.fingerprint !== undefined) {
+      if (
+        allowed !== undefined &&
+        server.pluginId !== undefined &&
+        config.fingerprint !== undefined
+      ) {
         await rememberAnswer(server.pluginId, config.fingerprint, allowed, env);
       }
     }
     answers.set(key, answer);
     const remembered = !managed && config.answer === "refused" && config.sessionOnly !== true;
-    settled.push({ ...server, pluginSandbox: { ...config, unconfined: { reason, allowed: answer === "allowed", ...(remembered ? { remembered } : {}) } } });
+    settled.push({
+      ...server,
+      pluginSandbox: {
+        ...config,
+        unconfined: {
+          reason,
+          allowed: answer === "allowed",
+          ...(remembered ? { remembered } : {}),
+        },
+      },
+    });
   }
   return settled;
 }

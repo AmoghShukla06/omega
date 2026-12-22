@@ -5,7 +5,7 @@
 
 <!-- glance -->
 - **Surface:** `omega chat`, set up with `omega mcp`, `omega plugins` and `omega skill`; in a checkout, `omega` is `node packages/cli/dist/index.js`
-- **Where it is kept:** MCP servers in `~/.omega/config.json`, plugins in `~/.omega/plugins.json`, skill files in the user and project roots listed in [Skill folders](#skill-folders)
+- **Where it is kept:** MCP servers in `~/.omega/config.json`, plugins in `~/.omega/plugins.json`, skill files in [these folders](#skill-folders)
 - **Evidence:** keyless CI examples use a real stdio MCP server; the larger example substitutes a scripted model.
 - **Run it:** `node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/mcp.ts`
 - **Errors:** see [How it behaves under failure](#how-it-behaves-under-failure)
@@ -271,9 +271,9 @@ A plugin is a directory with an `omega.plugin.json` that declares an MCP server.
 }
 ```
 
-Chat runs a plugin's server in the sandbox, where it writes only to its own folder and reaches only the hosts its `network` list names. `"confine": false` asks to run this one without those limits, because it writes the tracker file you choose. Chat asks you once before it first starts, with No as the default, and again after the plugin changes. It asks the same where the computer has no such sandbox. A run with nobody to ask does not start the server until you run `omega plugins enable <id> --unconfined`.
+`"confine": false` asks to run the server outside the sandbox, as it writes a file you choose; `--unconfined` below says yes ([Limits](../integrations/plugins-and-packs.md#limits)).
 
-Install it, allow it to run without limits, then start the chat before and after its setting is in the environment:
+Install it, then start the chat before and after its setting is in the environment:
 
 <!-- verified-by: examples/docs/chat/ch2/plugin.test.ts -->
 ```bash
@@ -299,11 +299,11 @@ $ TRACKER_FILE=$PWD/tracker.json omega chat
   servers in your MCP config: 1
 ```
 
-- A plugin's server starts only when its required settings are set and its files have not changed since you installed it.
-- A plugin's server is not trusted, and its manifest's `tools` list works like `enabledTools`.
-- Its tools are named `<plugin id>.<server>_<tool>`. `/mcp` shows the plugin server in `servers`, `bridgedTools`, and `diagnostics` so you can inspect or disable it alongside configured servers.
+- A plugin's server starts only when its required settings are set and its files are the ones you installed.
+- It is not trusted, and its manifest's `tools` list works like `enabledTools`.
+- Its tools are named `<plugin id>.<server>_<tool>`. `/mcp` shows it in `servers`, `bridgedTools` and `diagnostics`.
 
-Plugin code does not load into the chat process: the server runs as its own process. [Plugins and capability packs](../integrations/plugins-and-packs.md) covers the manifest, `omega plugins inspect` and `verify`.
+The server runs as its own process. [Plugins and capability packs](../integrations/plugins-and-packs.md) covers the manifest, `omega plugins inspect` and `verify`.
 
 <details><summary>Source</summary>
 

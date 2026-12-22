@@ -27,7 +27,7 @@ Add a plugin someone else wrote with `omega plugins`: read what it will run, ins
 
 A plugin's only runnable part is an MCP server, which runs as its own process. The manifest says how to start it and which variables it reads:
 
-<!-- include: examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json#L1-L28 -->
+<!-- include: examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json#L1-L29 -->
 ```json
 {
   "manifest": "omega-plugin/v1",
@@ -60,7 +60,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 }
 ```
 
-`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` asks to run the server outside chat's sandbox, because it writes a file you choose; without it a plugin's server writes only to its own folder and reaches only the hosts its `network` list names. Chat asks you before it first starts such a server, and `omega plugins enable acme.notes --unconfined` says yes in advance. Read the program it runs, `notes-server.mjs`, first.
+`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` asks to run the server outside chat's sandbox, because it writes a file you choose; a sandboxed server writes only to its own folder and reaches only the hosts in its `network` list. Read the program it runs, `notes-server.mjs`, first.
 
 ### Install it switched off
 
@@ -88,7 +88,7 @@ NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
 NOTES_FILE=$PWD/notes.json omega plugins list
 ```
 
-`--unconfined` is your yes to the manifest's `"confine": false`; leave it out, and chat asks you before it starts the server. `enable` asks for a required variable that is not set and saves your answer; off a terminal it refuses instead. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
+`--unconfined` says yes to `"confine": false`; without it, chat asks before it starts the server. `enable` asks for a missing variable and saves it; off a terminal it refuses. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -177,11 +177,11 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 > [!WARNING]
 > **Limits.**
-> - Direct plugin installation accepts a local directory only, not a registry or URL. Approved Hub entries can be installed with `omega hub add <name> --install` and remain switched off for review.
+> - Plugins install from a local directory, or switched off from an approved Hub entry with `omega hub add <name> --install`.
 > - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
-> - A plugin's server runs with your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
+> - A server you allow outside the sandbox runs with your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
 
 <details><summary>Source</summary>
 
