@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ToolResult } from "@omega/core";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createBaselineBashTools, LocalSandbox, type ToolDefinition, type ToolResult } from "@omega/core";
 import { previewToolResult } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { toolCardBody } from "./tool-card-body.js";
+import { deriveToolResultState } from "./tool-result-status.js";
+import { summarizeToolResult } from "./tool-result-summary.js";
 
 /**
  * DEFECT D regression. The owner asked "What do you remember of me?", `memory_status` ran, and the card
@@ -354,4 +359,37 @@ it("renders the released-worktree refusal in the expanded continuation card", ()
   const preview = previewToolResult(result, "failed");
   expect(preview.output).toBe("not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>");
   expect(JSON.parse(preview.raw ?? "")).toEqual(result.content);
+});
+
+describe("a tool that returns ok: false in its own content", () => {
+  it("shows why an edit did not apply instead of \"done\"", async () => {
+    const root = await mkdtemp(join(tmpdir(), "omega-edit-card-"));
+    try {
+      await writeFile(join(root, "notes.md"), "one\ntwo\n");
+      const edit = createBaselineBashTools().find((tool) => tool.name === "edit_file");
+      const content = await edit?.execute(
+        { path: "notes.md", oldString: "three", newString: "four" },
+        { sandbox: new LocalSandbox(root) } as unknown as Parameters<ToolDefinition["execute"]>[1],
+      );
+      const result: ToolResult = { id: "c1", name: "edit_file", ok: true, content: content ?? null };
+      const summary = summarizeToolResult(result.name, result.content, result.ok);
+
+      expect(deriveToolResultState(result)).toBe("failed");
+      expect(summary).toMatch(/^failed · .*not found/u);
+      expect(previewToolResult(result, summary).output).toMatch(/not found.*\(notes\.md\)/u);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the output a failed tool also returned, under the reason", () => {
+    const content = { ok: false, error: "the check failed", stdout: "2 files scanned\n" };
+    expect(previewToolResult({ id: "c1", name: "scan", ok: true, content }, "done").output)
+      .toBe("the check failed\n2 files scanned");
+  });
+
+  it("still prints a JSON document verbatim when it only looks like a failure", () => {
+    const text = "{\"ok\":false,\"error\":\"example\"}";
+    expect(previewToolResult({ id: "c1", name: "shell", ok: true, content: text }).output).toBe(text);
+  });
 });

@@ -103,6 +103,15 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     return `refused · ${content.reason.replace(/_/gu, " ")}`;
   }
 
+  // The call returned, but its own receipt says the work failed: never "done" or "wrote <path>" on a failed card.
+  // The summary names the reason and nothing else, because an edit can fail after its bytes were written.
+  if (isObj(content) && content.ok === false) {
+    const reason = contentFailureReason(content)
+      ?? ["message", "reason", "summary", "status"].map((key) => (Object.hasOwn(content, key) ? content[key] : undefined))
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+    return reason === undefined ? "failed" : `failed · ${firstLine(reason, 60)}`;
+  }
+
   if (n === "browser_dom_query" && isObj(content)) {
     const returned = numField(content, ["returnedRows"]) ?? arrayLen(content, ["rows"]);
     const matched = numField(content, ["matchedRows"]);
@@ -193,3 +202,6 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   }
   return undefined;
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { contentFailureReason } from "./tool-card-body.js";

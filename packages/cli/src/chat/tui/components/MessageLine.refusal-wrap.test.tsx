@@ -93,6 +93,14 @@ describe("refusal and failure tool cards wrap at the terminal edge", () => {
     });
   }
 
+  it("the reason an edit gives in its own result keeps every character at 80 columns", () => {
+    const error = "edit 1: oldString not found. Tried exact, trailing-whitespace-insensitive and quote-escape matching against 12 lines. Closest text in the file is line 7: const total = items.length; (src/cart.ts)";
+    const preview = previewToolResult({ id: "edit", name: "edit_file", ok: true, content: { ok: false, path: "src/cart.ts", error } }, "failed · edit 1: oldString not found.");
+    const message: TuiMessage = { id: "edit", role: "tool", text: "", tool: { name: "edit_file", state: "failed", detail: "src/cart.ts", summary: "failed · edit 1: oldString not found.", ...preview, elapsedMs: 40 } };
+    const frame = renderToString(<MessageLine theme={plainTuiTheme} message={message} columns={80} />, { columns: 80 });
+    expect(squash(innerRows(frame).join(""))).toContain(squash(error));
+  });
+
   // Control: tool OUTPUT keeps the single-row cut, so an aligned listing does not reflow inside the card.
   it("a failed command's receipt output keeps one row per line", () => {
     const row = `${"src/components/checkout/CheckoutSummaryPanel.tsx".padEnd(60)} error TS2322 Type 'string' is not assignable to type 'number'.`;

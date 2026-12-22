@@ -86,4 +86,14 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("file_read", { content: "a\n\n" })).toBe("2 lines");
     expect(summarizeToolResult("file_read", { content: "a\n", startLine: 1, endLine: 2 })).toBe("2 lines");
   });
+
+  it.each([
+    ["edit_file", { ok: false, path: "src/a.ts", error: "oldString was not found (src/a.ts)" }, "failed · oldString was not found (src/a.ts)"],
+    ["file_write", { ok: false, path: "src/a.ts", error: "is a directory" }, "failed · is a directory"],
+    ["file_read", { ok: false, path: "logo.png", error: "binary file" }, "failed · binary file"],
+    ["thing", { ok: false, message: "the queue is full" }, "failed · the queue is full"],
+    ["edit_file", { ok: false, path: "src/a.ts", editApplied: true, formatting: { status: "failed" } }, "failed"],
+  ])("%s that reports ok: false in its own content → failed, with the reason when it gives one", (name, content, expected) => {
+    expect(summarizeToolResult(name, content)).toBe(expected);
+  });
 });
