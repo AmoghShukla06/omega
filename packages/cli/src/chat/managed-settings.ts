@@ -503,7 +503,7 @@ function mergeManagedSettingsRestrictive(
 ): ManagedSettings {
   const toolsDeny = unionStrings(base.tools?.deny, extra.tools?.deny);
   const toolsAsk = unionStrings(base.tools?.ask, extra.tools?.ask);
-  const toolsAllow = base.tools?.allow ?? extra.tools?.allow;
+  const toolsAllow = base.tools?.allow; // an overlay may not add an allow rule: it would loosen the base
   const tools: ManagedToolPolicy | undefined =
     toolsDeny !== undefined || toolsAsk !== undefined || toolsAllow !== undefined
       ? {
