@@ -2418,7 +2418,7 @@ export function lanes(result: DelegationResult): string[] {
 | `maxDepth` | `number` | No | `3` | The deepest recursion a call may ask for (`depth`) or the host may default to: any whole number, or Infinity (default `DELEGATE_SOCIETY_MAX_DEPTH`, 3). |
 | `admissionMaxDepth` | `number` | No | `1` | How many levels an admitted fan-out's children may nest below the caller: any whole number of at least 1 (default `DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH`, 1). |
 | `admissionMaxChildren` | `number` | No | `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` | The most children one admitted fan-out accepts: any whole number of at least 2 (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). |
-| `maxAgents` | `number` | No | `12` | The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12). |
+| `maxAgents` | `number` | No | `12` | The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12). Set, it is also how many members a team may seat and how many child teams it may run (never fewer than 5), so a call's `maxAgents` seats that many members, with no limit for Infinity; how many work at once and the run's budgets bound it. Unset, a team seats at most 5 members (or as many as it has roles) and runs at most 5 child teams, as before. |
 | `maxRoles` | `number` | No | `8` | The most roles a society may be given, through `defaultRoles` or a call's `roles`: any whole number of at least 1, or Infinity (default `DELEGATE_SOCIETY_MAX_ROLES`, 8). |
 
 <!-- /fields -->

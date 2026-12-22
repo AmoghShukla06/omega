@@ -22,7 +22,7 @@
       "packages/core/src/delegate-society-tool.ts:526-559": [{ "text": "if (!Number.isSafeInteger(defaultDepth) || defaultDepth < 0 || defaultDepth > bounds.maxDepth) {", "sha": "b1f818505259" }],
       "packages/core/src/delegate-society-tool.ts:595-608": [{ "text": "annotations: {", "sha": "ff994ada658f" }],
       "packages/core/src/delegate-society-tool.ts:656-717": [{ "text": "if (requiredAdmission || (admission === \"proposals\" && input.children !== undefined)) {", "sha": "eae30b4e619b" }],
-      "packages/core/src/delegate-society-tool.ts:844-867": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "9f1c7e114827" }],
+      "packages/core/src/delegate-society-tool.ts:844-867": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "e1cb35af9ac8" }],
       "packages/core/src/delegate-society-tool.ts:978-1066": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "8a4653b8d388" }],
       "packages/core/src/elastic-society.ts:241-495": [{ "text": "export async function runElasticSociety(options: ElasticSocietyOptions): Promise<ElasticSocietyResult> {", "sha": "3eda13d28426" }],
       "packages/core/src/memory-layers.ts:102-118": [{ "text": "export interface LayeredMemoryPolicy {", "sha": "3f59d7965d4b" }],

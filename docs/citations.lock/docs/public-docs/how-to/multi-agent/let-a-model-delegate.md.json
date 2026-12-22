@@ -13,7 +13,7 @@
       "packages/core/src/delegate-society-tool.ts:483-559": [{ "text": "export function createDelegateSocietyTool(", "sha": "93bc34f169bf" }],
       "packages/core/src/delegate-society-tool.ts:584-587": [{ "text": ": \"Proactively delegate to an automatically bounded society when a task has 2+ independent \" +", "sha": "331b6bd9197a" }],
       "packages/core/src/delegate-society-tool.ts:658-665": [{ "text": "if (admittedDelegationId !== undefined) {", "sha": "55b41f0cef7d" }],
-      "packages/core/src/delegate-society-tool.ts:784-842": [{ "text": "// ----- Forward the providers so MEMBERS actually run. -----", "sha": "8a8de498e295" }],
+      "packages/core/src/delegate-society-tool.ts:784-842": [{ "text": "// ----- Forward the providers so MEMBERS actually run. -----", "sha": "f53a94e8dab7" }],
       "packages/core/src/delegate-society-tool.ts:978-985": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "61065d58ebb6" }],
       "packages/core/src/fan-out-limits.ts:48": [{ "text": "export const OMEGA_FAN_OUT_MAX_CONCURRENCY = 32;", "sha": "19ef6082e73c" }],
       "packages/core/src/runtime.ts:9741-9743": [{ "text": "progressed,", "sha": "8beaf5ce4af1" }],

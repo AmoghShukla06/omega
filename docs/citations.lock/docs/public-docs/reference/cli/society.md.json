@@ -17,7 +17,7 @@
       "packages/cli/src/society-run-command.ts:258-300": [{ "text": "const tokenArg = valueAfter(args, \"--token-budget\");", "sha": "754d025a5386" }],
       "packages/cli/src/society-run-command.ts:310-343": [{ "text": "const startedAt = Date.now();", "sha": "eb1b86a8f448" }],
       "packages/cli/src/society-run-command.ts:310-353": [{ "text": "const startedAt = Date.now();", "sha": "1bd5172a7010" }],
-      "packages/cli/src/society-run-command.ts:45-144": [{ "text": "export const SOCIETY_RUN_FLAGS = Object.freeze({", "sha": "844e4f559633" }],
+      "packages/cli/src/society-run-command.ts:45-144": [{ "text": "export const SOCIETY_RUN_FLAGS = Object.freeze({", "sha": "a3a289d960ba" }],
       "packages/cli/src/society-run-command.ts:490-535": [{ "text": "const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end", "sha": "a84a5e77ac39" }],
       "packages/cli/src/society-run-command.ts:67-84": [{ "text": "/**", "sha": "7f0a26d5490e" }],
       "packages/cli/src/society/elastic-turn.ts:374-376": [{ "text": "const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);", "sha": "0923f8093a84" }],
