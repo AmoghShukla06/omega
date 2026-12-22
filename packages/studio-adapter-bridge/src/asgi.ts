@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,69 @@ import { BRIDGE_PASSED_VARIABLES, startBridgeProcess } from "./process.js";
 export const ASGI_DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024;
 /** The buffered proxy fails a response (or a response start) that sends nothing for this long. */
 export const ASGI_RESPONSE_IDLE_MS = 60_000;
+/** Fixed refusal when the installed Omega package does not contain the Python ASGI launcher. */
+export const ASGI_LAUNCHER_MISSING_MESSAGE = "The installed ASGI bridge launcher is missing; rebuild or reinstall Omega.";
+
+function withinRoot(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function enclosingPackageRoot(startDirectory: string): string {
+  let current = startDirectory;
+  for (let hop = 0; hop < 16; hop += 1) {
+    if (existsSync(path.join(current, "package.json"))) return realpathSync(current);
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return startDirectory;
+}
+
+function enclosingWorkspaceRoot(packageRoot: string): string | undefined {
+  const packagesDir = path.dirname(packageRoot);
+  const root = path.dirname(packagesDir);
+  if (path.basename(packagesDir) !== "packages" || !existsSync(path.join(root, "pnpm-workspace.yaml"))) return undefined;
+  try { return realpathSync(root); }
+  catch { return undefined; }
+}
+
+/**
+ * Resolves the trusted `_asgi_launch.py` inside the Omega installation holding `anchor`.
+ * Supports built package layouts (`./omega_bridge/_asgi_launch.py`), packaged CLI bundles
+ * (`<bundle>/python-bridge/omega_bridge/_asgi_launch.py`, whether launched from the bundle root or a chunk),
+ * unbundled `node_modules` installs, and source checkouts. Refuses symlinks escaping the trusted root.
+ */
+export function resolveAsgiLauncher(anchor: string | URL = import.meta.url): string {
+  let anchorPath: string;
+  let packageRoot: string;
+  try {
+    anchorPath = realpathSync(fileURLToPath(anchor));
+    packageRoot = enclosingPackageRoot(path.dirname(anchorPath));
+  } catch {
+    throw new Error(ASGI_LAUNCHER_MISSING_MESSAGE);
+  }
+  const workspaceRoot = enclosingWorkspaceRoot(packageRoot);
+  const candidates: readonly (readonly [string, string])[] = [
+    [packageRoot, path.join(path.dirname(anchorPath), "omega_bridge", "_asgi_launch.py")],
+    [packageRoot, path.join(packageRoot, "python-bridge", "omega_bridge", "_asgi_launch.py")],
+    [packageRoot, path.join(packageRoot, "node_modules", "@omega", "studio-adapter-bridge", "dist", "omega_bridge", "_asgi_launch.py")],
+    [packageRoot, path.join(packageRoot, "dist", "omega_bridge", "_asgi_launch.py")],
+    ...(workspaceRoot === undefined ? [] : [
+      [workspaceRoot, path.join(workspaceRoot, "packages", "studio-adapter-bridge", "dist", "omega_bridge", "_asgi_launch.py")] as const,
+      [workspaceRoot, path.join(workspaceRoot, "sdks", "python", "omega_bridge", "_asgi_launch.py")] as const
+    ])
+  ];
+  for (const [trustedRoot, candidate] of candidates) {
+    try {
+      const resolved = realpathSync(candidate);
+      if (withinRoot(trustedRoot, resolved) && statSync(resolved).isFile()) return resolved;
+    } catch {
+      /* Missing or escaping candidates never authorize external launcher paths. */
+    }
+  }
+  throw new Error(ASGI_LAUNCHER_MISSING_MESSAGE);
+}
 
 /** Starts a project ASGI app on private loopback; HTTP bodies remain opaque bytes. */
 export async function startAsgiApplication(options: {
@@ -50,8 +113,9 @@ export async function startAsgiApplication(options: {
   for (const [name, value] of variables) environment[name] = value;
   const hostConfiguration = Object.hasOwn(own, "hostConfiguration") ? own.hostConfiguration : undefined;
   const childOwner = Object.hasOwn(own, "childOwner") ? own.childOwner : undefined;
+  const launcher = resolveAsgiLauncher();
   const child = await startBridgeProcess({ ...options, root, environment, hostConfiguration, ...(childOwner === undefined ? {} : { childOwner }), command: {
-    argv: [existsSync(venv) ? venv : "python3", "-I", "-B", fileURLToPath(new URL("./omega_bridge/_asgi_launch.py", import.meta.url)),
+    argv: [existsSync(venv) ? venv : "python3", "-I", "-B", launcher,
       own.app, ...(own.rootPath ? [own.rootPath] : []), ...(appFile === undefined ? [] : [`--app-file=${appFile}`])], cwd: root, env: variables.map(([name]) => name)
   } });
   let closing: Promise<void> | undefined;

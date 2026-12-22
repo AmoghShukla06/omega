@@ -31,7 +31,7 @@ export {
   BRIDGE_ENTRY_KIND, BRIDGE_START_TIMEOUT_MS, bridgeEntryKind, bridgeLoadError, bridgeWorkflow, isBridgeEntryValue, isBridgeRollbackWorkflow, isBridgeWorkflow, startBridge,
   type BridgeEntryValue, type BridgeSource, type BridgeStart
 } from "./kind.js";
-export { startAsgiApplication } from "./asgi.js";
+export { ASGI_LAUNCHER_MISSING_MESSAGE, resolveAsgiLauncher, startAsgiApplication } from "./asgi.js";
 export { readSubgraphCheckpoints, type BridgeSubgraphCheckpoint, type BridgeSubgraphCheckpointsResult } from "./subgraph-checkpoints.js";
 export {
   BRIDGE_PLATFORM_PROVISIONED_VARIABLE, BRIDGE_POSTGRES_ADMIN_PATH_VARIABLE, BRIDGE_POSTGRES_CHILD_FILE_VARIABLE, BRIDGE_POSTGRES_KEY_PATH_VARIABLE, BRIDGE_POSTGRES_PYTHON_VARIABLE,

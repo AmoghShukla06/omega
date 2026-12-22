@@ -668,8 +668,9 @@ async function main() {
   };
   await copyPythonBridgeDir(bridgePySrc, path.join(pythonBridgeOut, 'omega_bridge'));
   if (!pythonBridgeShipped.includes('python-bridge/omega_bridge/bootstrap.py') ||
+      !pythonBridgeShipped.includes('python-bridge/omega_bridge/_asgi_launch.py') ||
       !pythonBridgeShipped.includes('python-bridge/omega_bridge/adapters/langgraph.py')) {
-    throw new Error('the staged Python bridge is missing bootstrap.py or adapters/langgraph.py');
+    throw new Error('the staged Python bridge is missing bootstrap.py, _asgi_launch.py, or adapters/langgraph.py');
   }
 
   // Ship the isolated Node bridge child runtime (`node_runtime/`) so `omega dev`, `omega serve`,

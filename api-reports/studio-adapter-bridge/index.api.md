@@ -23,6 +23,9 @@ export function allowBridgeStarts(): void;
 export function ambientBridgeConfigurable(): JsonObject | undefined;
 
 // @public
+export const ASGI_LAUNCHER_MISSING_MESSAGE = "The installed ASGI bridge launcher is missing; rebuild or reinstall Omega.";
+
+// @public
 export function boundedLine(text: string, hidden?: readonly string[], max?: number): string;
 
 // @public (undocumented)
@@ -1475,6 +1478,9 @@ export function provisionBridgePostgres(input: BridgePostgresInput): Promise<Bri
 
 // @public
 export function readSubgraphCheckpoints(client: BridgeClient, entryId: string, threadId: string, rootCheckpointId: string, timeoutMs?: number): Promise<BridgeSubgraphCheckpointsResult>;
+
+// @public
+export function resolveAsgiLauncher(anchor?: string | URL): string;
 
 // @public (undocumented)
 const SCHEMA = "omega-bridge-thread/1";

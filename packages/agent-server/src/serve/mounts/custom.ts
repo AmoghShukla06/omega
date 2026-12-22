@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { importUserModule } from "@omega/studio";
-import { bridgeHostConfiguration, startAsgiApplication } from "@omega/studio-adapter-bridge";
+import { ASGI_LAUNCHER_MISSING_MESSAGE, bridgeHostConfiguration, startAsgiApplication } from "@omega/studio-adapter-bridge";
 import { parseStudioProjectManifest } from "@omega/studio-protocol";
 import { LAYOUT_H_CUSTOM_JS_REFUSAL, layoutHChildIdentity, layoutHRefusal } from "../layout-h.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
@@ -293,7 +293,11 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
         };
       } catch (error) {
         const missing = "uvicorn is not installed; add uvicorn to your project's requirements";
-        const detail = error instanceof Error && error.message === `ASGI application did not become ready: ${missing}` ? missing : "ASGI application failed to start";
+        const detail = error instanceof Error && error.message === `ASGI application did not become ready: ${missing}`
+          ? missing
+          : error instanceof Error && error.message === ASGI_LAUNCHER_MISSING_MESSAGE
+            ? ASGI_LAUNCHER_MISSING_MESSAGE
+            : "ASGI application failed to start";
         startupFailure ??= item === langgraph ? langGraphAppFailure(langgraph, error, detail) : new Error(`Custom ASGI mount ${item.prefix} failed to start: ${detail}`);
         throw startupFailure;
       }
