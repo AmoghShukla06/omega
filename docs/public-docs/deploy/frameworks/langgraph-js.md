@@ -73,8 +73,8 @@ HTTP 200 can also carry a run failure: `{"__error__":{"error":"RunError","messag
 <details><summary>Source</summary>
 
 - Fixture requests and message values on Docker: `packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:60-70`; `packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:88-103`.
-- Thread creation and run routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:113-133`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1271-1276`.
-- Final values, failed runs and Python-only settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:760-797`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:916-926`.
+- Thread creation and run routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:113-133`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1277-1282`.
+- Final values, failed runs and Python-only settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:766-803`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
 - Authentication: `packages/agent-server/src/serve/front-server.ts:510-518`; `packages/agent-server/src/serve/front-server.ts:1484-1498`.
 
 </details>
@@ -102,7 +102,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
 - Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
 - Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:15-24`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:157-169`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:185-195`.
-- Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1212-1215`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1227-1263`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:916-926`.
+- Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1218-1221`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1233-1269`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
 
 </details>
 

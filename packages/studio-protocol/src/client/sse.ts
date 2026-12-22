@@ -8,6 +8,7 @@
 // Browser-safe: only fetch, TextDecoder and timers.
 
 import { withStudioToken, type StudioFetch } from "./fetch.js";
+import { isRequestPath, REQUEST_PATH_REFUSAL } from "./request-path.js";
 
 /** How often a Studio server sends a heartbeat comment on an open stream (the server's default reads this). */
 export const STUDIO_HEARTBEAT_MS = 15_000;
@@ -125,6 +126,7 @@ export function openStudioEventStream(options: StudioEventStreamOptions): Studio
   const done = (async () => {
     let attempt = 0;
     try {
+      if (!isRequestPath(options.url)) throw new StudioStreamRefused(400, REQUEST_PATH_REFUSAL);
       for (;;) {
         let ended = false;
         delivered = false;

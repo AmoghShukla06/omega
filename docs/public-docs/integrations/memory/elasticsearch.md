@@ -140,7 +140,7 @@ The [connection example](#elastic) has its own secured-cluster test. On 2026-10-
 
 <details><summary>Source</summary>
 
-Index creation and its settings are `packages/memory/src/backends/memory-elastic.ts:271-305`. Paging is `packages/memory/src/backends/memory-elastic.ts:308-332`, and `_bulk` with `refresh=true` is `packages/memory/src/backends/memory-elastic.ts:347-360`. `delete` is `packages/memory/src/backends/memory-elastic.ts:401-423`, and the vector document id is `elasticVectorDocId` (`packages/memory/src/backends/memory-elastic.ts:213-215`).
+Index creation and its settings are `packages/memory/src/backends/memory-elastic.ts:271-305`. Paging is `packages/memory/src/backends/memory-elastic.ts:308-332`, and `_bulk` with `refresh=true` is `packages/memory/src/backends/memory-elastic.ts:347-360`. `delete` is `packages/memory/src/backends/memory-elastic.ts:401-425`, and the vector document id is `elasticVectorDocId` (`packages/memory/src/backends/memory-elastic.ts:213-215`).
 
 </details>
 
@@ -520,7 +520,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-elastic.ts:142-179`, and the constructor reads them, refusing ANN without a width, at `packages/memory/src/backends/memory-elastic.ts:237-269`. The client and its headers are `packages/memory/src/backends/memory-elastic.ts:106-135`. The prefix rule is `packages/memory/src/backends/memory-elastic.ts:194-202`. The vector read, `knn` included, is `packages/memory/src/backends/memory-elastic.ts:532-591`, and `indexVectors` is `packages/memory/src/backends/memory-elastic.ts:479-526`.
+The options are `packages/memory/src/backends/memory-elastic.ts:142-179`, and the constructor reads them, refusing ANN without a width, at `packages/memory/src/backends/memory-elastic.ts:237-269`. The client and its headers are `packages/memory/src/backends/memory-elastic.ts:106-135`. The prefix rule is `packages/memory/src/backends/memory-elastic.ts:194-202`. The vector read, `knn` included, is `packages/memory/src/backends/memory-elastic.ts:534-593`, and `indexVectors` is `packages/memory/src/backends/memory-elastic.ts:481-528`.
 
 </details>
 

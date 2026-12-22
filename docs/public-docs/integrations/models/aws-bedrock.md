@@ -344,7 +344,7 @@ The test runs the example against a stand-in that checks each signature: four si
 
 <details><summary>Source</summary>
 
-The embedder: `packages/core/src/bedrock-embedder.ts:133-248`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:159-187`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:203`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:211-237`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
+The embedder: `packages/core/src/bedrock-embedder.ts:133-249`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:160-188`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:204`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:212-238`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
 
 </details>
 

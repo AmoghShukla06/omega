@@ -268,7 +268,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-opensearch.ts:132-149`, `packages/memory/src/backends/memory-elastic.ts:380-382`, `packages/memory/src/backends/memory-elastic.ts:427-445`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-opensearch.ts:132-149`, `packages/memory/src/backends/memory-elastic.ts:380-382`, `packages/memory/src/backends/memory-elastic.ts:429-447`.
 
 </details>
 

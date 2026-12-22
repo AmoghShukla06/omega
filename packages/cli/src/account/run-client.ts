@@ -177,7 +177,7 @@ async function getConversation(
   conversationId: string,
   fetchImpl: FetchLike
 ): Promise<AttachedRun & { readonly phase?: string }> {
-  const body = await getJson(base, token, `/workspace/conversations/${encodeURIComponent(conversationId)}`, fetchImpl, "Could not read the run.");
+  const body = await getJson(base, token, `/workspace/conversations/${pathSegment(conversationId)}`, fetchImpl, "Could not read the run.");
   const conversation = (isObject(body.conversation) ? body.conversation : body) as Record<string, unknown>;
   const managed = isObject(conversation.managedExecution) ? conversation.managedExecution : undefined;
   return {
@@ -239,7 +239,7 @@ export async function fetchUsage(
   // "obviously" sends is the shape that fails.
   const window = currentMonthWindow(now());
   const query = new URLSearchParams({ start: window.start, end: window.end, by: "model" });
-  const path = `/billing/accounts/${encodeURIComponent(billingAccountId)}/usage/attribution?${query.toString()}`;
+  const path = `/billing/accounts/${pathSegment(billingAccountId)}/usage/attribution?${query.toString()}`;
   const body = await getJson(base, token, path, fetchImpl, "Could not read this period's usage.");
   const period = isObject(body.period) ? body.period : {};
   const totals = isObject(body.totals) ? body.totals : {};
@@ -376,3 +376,4 @@ function optional<K extends string>(key: K, value: string | undefined): Record<K
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "../omega-server-client.js";
+import { pathSegment } from "../path-segment.js";

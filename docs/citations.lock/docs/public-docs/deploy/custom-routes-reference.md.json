@@ -19,8 +19,8 @@
       "packages/agent-server/src/serve/mounts/custom.ts:415-446": [{ "text": "if (dispatched) { await dispatching.catch(() => undefined); return; } // Dispatch owns the response, including SSE.", "sha": "c9e28c0e1af3" }],
       "packages/agent-server/src/serve/mounts/custom.ts:451": [{ "text": "...(chain.length === 0 ? {} : { wrapBuiltin: handle })", "sha": "76a8086a21d0" }],
       "packages/agent-server/src/serve/mounts/custom.ts:453": [{ "text": "} catch { await close(); throw startupFailure ?? new Error(\"Invalid custom HTTP configuration\"); }", "sha": "b766d7cee619" }],
-      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:1295-1317": [{ "text": "async function delegated(context: ServeMountContext, admission: LangGraphAdmission,", "sha": "c7728465a64b" }],
-      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:864": [{ "text": "if (match.route.delegate !== undefined) { await delegated(context, admission, id => assistantOf(id, false, true), isBridgeEntry); return; }", "sha": "0982c906604b" }],
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:1301-1323": [{ "text": "async function delegated(context: ServeMountContext, admission: LangGraphAdmission,", "sha": "c7728465a64b" }],
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:870": [{ "text": "if (match.route.delegate !== undefined) { await delegated(context, admission, id => assistantOf(id, false, true), isBridgeEntry); return; }", "sha": "0982c906604b" }],
       "packages/agent-server/src/serve/mounts/langgraph/translate.ts:145-156": [{ "text": "// Crons and the store, served by the front's own mounts (see `delegate`).", "sha": "af88d65dafd2" }],
       "packages/studio-protocol/src/manifest.ts:149-163": [{ "text": "/**", "sha": "442258d88147" }],
       "packages/studio/src/module-scope.ts:287-312": [{ "text": "export function userModuleUrl(reference: string, cwd: string): string {", "sha": "ad482e810009" }]

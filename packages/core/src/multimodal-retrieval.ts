@@ -178,7 +178,7 @@ export function createVertexMultimodalEmbedder(options: VertexMultimodalEmbedder
   if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0) throw new TypeError("timeoutMs must be a nonnegative number");
   const fetchImpl = (fetchOption ?? fetch) as typeof fetch;
   const host = location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
-  const url = `https://${host}/${apiVersion}/projects/${project}/locations/${location}/publishers/google/models/${model}:predict`;
+  const url = `https://${host}/${apiVersion}/${vertexPath(project, location)}/publishers/google/models/${model}:predict`;
 
   type Instance = { text: string } | { image: { bytesBase64Encoded: string; mimeType: string } };
 
@@ -599,3 +599,5 @@ function textOf(content: unknown): string {
   }
   return text;
 }
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { vertexPath } from "./path-segment.js";

@@ -107,7 +107,7 @@
       "packages/core/src/types.ts:363-468": [{ "text": "export interface ModelRequest {", "sha": "6b83bbe89c06" }],
       "packages/core/src/types.ts:411-415": [{ "text": "readonly topP?: number;", "sha": "7c25bdeedd33" }],
       "packages/core/src/vertex-auth.ts:24-44": [{ "text": "/**", "sha": "8a2a43d9bda2" }],
-      "packages/core/src/vertex-auth.ts:248-291": [{ "text": "*/", "sha": "aa0b5f0cf418" }],
+      "packages/core/src/vertex-auth.ts:248-291": [{ "text": "*/", "sha": "3b5826d9c98f" }],
       "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }],
       "packages/core/src/vertex-gemini-stream.ts:555-564": [{ "text": "if (isObject(part.functionCall)) {", "sha": "b33f56d9bc36" }],

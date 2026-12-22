@@ -21,7 +21,7 @@
       "packages/core/src/runtime.ts:10512": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }],
       "packages/core/src/spend-budget.ts:1017-1024": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "8b63adab7a3c" }],
       "packages/core/src/testing/live-model.ts:144-151": [{ "text": "if (vendor === \"openai-compatible\") {", "sha": "fb85f6f1a845" }, { "text": "if (vendor === \"openai-compatible\") {", "sha": "fb85f6f1a845" }],
-      "packages/core/src/vertex-auth.ts:249-270": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "8901e02360db" }, { "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "8901e02360db" }],
+      "packages/core/src/vertex-auth.ts:249-270": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "8a1c98bb12ff" }, { "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "8a1c98bb12ff" }],
       "packages/model-chat-provider/src/index.ts:117-128": [{ "text": "* Like `createOmegaChatModelProvider`, configured from the environment: `OMEGA_MODEL_BASE_URL`,", "sha": "e6576cab56f7" }],
       "packages/model-chat-provider/src/index.ts:68-85": [{ "text": "export function createOmegaChatModelProvider(config: OmegaChatModelProviderConfig): OmegaModelProviderAdapter {", "sha": "5d8c989ecc99" }]
     }

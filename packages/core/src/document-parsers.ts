@@ -5,6 +5,7 @@ import { nativeRequestSignal, untilAborted } from "./native-provider-support.js"
 import { ownField, setOwn } from "./own-fields.js";
 import { promiseWithAbort } from "./streaming-abort.js";
 import type { ContentPart, ModelProvider, ModelRequest } from "./types.js";
+import { isPathSegment } from "./path-segment.js";
 
 /** Media types the parsers accept, by lower-case file extension. */
 export const DOCUMENT_PARSER_MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
@@ -506,7 +507,7 @@ export function llamaParseParser(options: LlamaParseOptions): DocumentParser {
       const headers = { authorization: `Bearer ${apiKey}` };
       const upload = await request(settings, signal, `${base}/api/v2/parse/upload`, { method: "POST", headers, body: form });
       const id = field(await readJson(settings, signal, upload), "id");
-      if (typeof id !== "string" || id.length < 1 || id.length > 200) throw new DocumentParseError("invalid_output", LLAMA);
+      if (typeof id !== "string" || !isPathSegment(id) || id.length > 200) throw new DocumentParseError("invalid_output", LLAMA);
       const url = `${base}/api/v2/parse/${encodeURIComponent(id)}?expand=markdown`;
       for (let poll = 0; poll < settings.maxPolls; poll++) {
         const response = await request(settings, signal, url, { method: "GET", headers });
