@@ -143,4 +143,20 @@ describe("claude-code tool markup: real calls are still hidden", () => {
       'It starts with <invoke name="Read"> and then',
     );
   });
+
+  it.each([
+    ["backticks", "`".repeat(200_000)],
+    ["tildes", "~".repeat(200_000)],
+    ["spaces after a wrapper tag", `<function_calls>${" ".repeat(150_000)}`],
+    ["spaces inside a tag", `<invoke name = ${" ".repeat(150_000)}`],
+    ["an unclosed parameter", `<invoke name="Write"><parameter name="text">${"x".repeat(150_000)}`],
+    ["unclosed made-up results", `<function_results>\n${"x".repeat(150_000)}`],
+  ])(
+    "a long answer sent one character at a time is not reread on every character: %s",
+    (_name, answer) => {
+      const started = performance.now();
+      expect(byCharacter(answer)).toBe(answer);
+      expect(performance.now() - started).toBeLessThan(10_000);
+    },
+  );
 });

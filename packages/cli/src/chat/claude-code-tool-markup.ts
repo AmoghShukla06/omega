@@ -40,14 +40,28 @@ const INVOKE_TAG_PREFIX =
 const FENCE_INDENT = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
 const BLANK_LINE = /^[ \t>]*$/u;
 const LINE_START_CHARS = 64;
+/** Enough of the text before a chunk to find a closing tag that is split between the two. */
+const LAST_CHARS = 32;
 
 type Markup =
-  | { readonly kind: "text" | "more" }
+  | { readonly kind: "text" }
+  /** Not decided until `needs` arrives: a closing tag, "\S" for any character but a space, or undefined for any text. */
+  | { readonly kind: "more"; readonly needs?: string }
   | { readonly kind: "call"; readonly length: number; readonly tool: string }
   | { readonly kind: "drop"; readonly length: number; readonly wrapper: boolean };
 
 const TEXT: Markup = { kind: "text" };
 const MORE: Markup = { kind: "more" };
+
+const NOT_SPACE = "\\S";
+
+/** Whether `chunk`, after `before`, can hold what a waiting block needs. */
+function mayDecide(needs: string | undefined, before: string, chunk: string): boolean {
+  if (needs === undefined) return true;
+  return needs === NOT_SPACE
+    ? /\S/u.test(chunk)
+    : (before.slice(1 - needs.length) + chunk).includes(needs);
+}
 
 function skipSpace(text: string, from: number): number {
   let at = from;
@@ -58,15 +72,23 @@ function skipSpace(text: string, from: number): number {
 /** A whole call is the tag, then parameters and nothing else, then `</invoke>`. Anything else is the answer's own text. */
 function readInvoke(text: string): Markup {
   const tag = INVOKE_TAG.exec(text);
-  if (tag === null) return "<invoke".startsWith(text) || INVOKE_TAG_PREFIX.test(text) ? MORE : TEXT;
+  if (tag === null) {
+    if (text === "") return { kind: "more", needs: NOT_SPACE };
+    if (!"<invoke".startsWith(text) && !INVOKE_TAG_PREFIX.test(text)) return TEXT;
+    // More spaces change nothing here, except inside the quoted name.
+    return text.at(-1)!.trim() === "" && text.split('"').length !== 2
+      ? { kind: "more", needs: NOT_SPACE }
+      : MORE;
+  }
   let at = skipSpace(text, tag[0].length);
   while (!text.startsWith(INVOKE_CLOSE, at)) {
     if (!text.startsWith(PARAMETER_OPEN, at)) {
       const rest = text.slice(at);
+      if (rest === "") return { kind: "more", needs: NOT_SPACE };
       return INVOKE_CLOSE.startsWith(rest) || PARAMETER_OPEN.startsWith(rest) ? MORE : TEXT;
     }
     const end = text.indexOf(PARAMETER_CLOSE, at);
-    if (end < 0) return MORE;
+    if (end < 0) return { kind: "more", needs: PARAMETER_CLOSE };
     at = skipSpace(text, end + PARAMETER_CLOSE.length);
   }
   return { kind: "call", length: at + INVOKE_CLOSE.length, tool: tag[1]! };
@@ -87,6 +109,13 @@ interface CodeState {
  */
 export class ToolMarkupFilter {
   private pending = "";
+  /** Chunks not read yet, because a block still open in `pending` cannot be decided without what it needs. */
+  private unread: string[] = [];
+  private unreadLength = 0;
+  private lastChars = "";
+  private needs: string | undefined;
+  /** A run of backticks or tildes that reached the end of the text so far; the next chunk may lengthen it. */
+  private run: { readonly mark: string; readonly length: number } | undefined;
   private blocked = 0;
   private insideCalls = false;
   private code: CodeState | undefined;
@@ -99,7 +128,18 @@ export class ToolMarkupFilter {
   }
 
   push(chunk: string): string {
-    this.pending += chunk;
+    if (
+      this.needs !== undefined &&
+      this.pending.length + this.unreadLength + chunk.length <= MAX_BLOCK_CHARS
+    ) {
+      const decides = mayDecide(this.needs, this.lastChars, chunk);
+      this.unread.push(chunk);
+      this.unreadLength += chunk.length;
+      this.lastChars = (this.lastChars + chunk).slice(-LAST_CHARS);
+      if (!decides) return "";
+      return this.scan(false);
+    }
+    this.unread.push(chunk);
     return this.scan(false);
   }
 
@@ -109,16 +149,34 @@ export class ToolMarkupFilter {
   }
 
   private scan(atEnd: boolean): string {
-    const text = this.pending;
+    const text = this.unread.length === 0 ? this.pending : this.pending + this.unread.join("");
+    this.unread = [];
+    this.unreadLength = 0;
+    this.needs = undefined;
     let output = "";
     let at = 0;
+    if (this.run !== undefined) {
+      const { mark, length } = this.run;
+      while (text[at] === mark) at += 1;
+      if (at === text.length && !atEnd) {
+        this.run = { mark, length: length + at };
+        this.pending = "";
+        return "";
+      }
+      this.run = undefined;
+      this.readCodeMark(mark, length + at);
+      output = mark.repeat(length + at);
+    }
     while (at < text.length) {
       const char = text[at]!;
       if (char === "`" || char === "~") {
         let end = at + 1;
         while (text[end] === char) end += 1;
-        // The next chunk may lengthen the run.
-        if (end === text.length && !atEnd) break;
+        if (end === text.length && !atEnd) {
+          this.run = { mark: char, length: end - at };
+          at = end;
+          break;
+        }
         this.readCodeMark(char, end - at);
         output += text.slice(at, end);
         at = end;
@@ -126,7 +184,11 @@ export class ToolMarkupFilter {
       }
       if (char === "<" && this.code === undefined) {
         const markup = this.readMarkup(text.slice(at));
-        if (markup.kind === "more" && !atEnd && text.length - at <= MAX_BLOCK_CHARS) break;
+        if (markup.kind === "more" && !atEnd && text.length - at <= MAX_BLOCK_CHARS) {
+          this.needs = markup.needs;
+          this.lastChars = text.slice(-LAST_CHARS);
+          break;
+        }
         if (markup.kind === "call") {
           this.blocked += 1;
           output += toolCallBlockedNotice(markup.tool, this.blocked > 1);
@@ -163,7 +225,7 @@ export class ToolMarkupFilter {
       if (this.blocked === 0 && !BLANK_LINE.test(this.line)) return TEXT;
       const end = text.indexOf(RESULTS_CLOSE);
       return end < 0
-        ? MORE
+        ? { kind: "more", needs: RESULTS_CLOSE }
         : { kind: "drop", length: end + RESULTS_CLOSE.length, wrapper: this.insideCalls };
     }
     if ([CALLS_OPEN, CALLS_CLOSE, RESULTS_OPEN].some((tag) => tag.startsWith(text))) return MORE;
