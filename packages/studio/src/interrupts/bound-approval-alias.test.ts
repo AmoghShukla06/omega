@@ -103,9 +103,9 @@ afterEach(async () => {
   server = undefined;
 });
 
-async function setup(workflow: AgentWorkflow) {
+async function setup(workflow: AgentWorkflow, contentLane: "local" | "off" = "local") {
   const store = new InMemoryWorkflowRunStore();
-  server = await startStudioServer({ store, fixture: { workflow } });
+  server = await startStudioServer({ store, fixture: { workflow }, contentLane });
   const request = (path: string, init?: RequestInit) =>
     fetch(`${server!.url}/studio/v1${path}`, withStudioToken(server!.token, init ?? {}));
   const post = (path: string, body: unknown) =>
@@ -140,7 +140,34 @@ async function setup(workflow: AgentWorkflow) {
     return (await response.json()) as StudioRunView;
   };
   const gates = await pending();
-  return { store, gates, pending, record, saved, kept, interrupts, post, resume, resolve, approve };
+  const reads = async () => {
+    const paths = ["", "/state", "/checkpoints", "/trace-tree", "/stream?mode=events"].map(
+      (path) => `/runs/${run.id}${path}`,
+    );
+    paths.push(`/interrupts?runId=${run.id}&status=all`, `/receipts?runId=${run.id}`);
+    const answers = await Promise.all(
+      paths.map(async (path) => {
+        const response = await request(path);
+        expect(response.status, path).toBe(200);
+        return [path, await response.text()] as const;
+      }),
+    );
+    return Object.fromEntries(answers);
+  };
+  return {
+    store,
+    gates,
+    pending,
+    record,
+    saved,
+    kept,
+    interrupts,
+    post,
+    reads,
+    resume,
+    resolve,
+    approve,
+  };
 }
 
 async function refused(response: Response) {
@@ -394,3 +421,37 @@ it("records which copy the shared alias named, so Core's lookup refuses it for t
   const [right] = await pending();
   expect(workflowApprovalRequest([stored], stored.id, right!.id)?.id).toBe(right!.id);
 });
+
+it.each(["one at a time", "in one batch"])(
+  "withholds the notes of copies decided %s, and the key that keeps them, from every read",
+  async (how) => {
+    const { gates, pending, record, interrupts, post, resume, approve, reads } = await setup(
+      sharedAlias,
+      "off",
+    );
+    const notes = ["Auditor flagged document A", "Auditor flagged document B"];
+    if (how === "in one batch") {
+      const decided = await post("/interrupts/resolve", {
+        resolutions: (await interrupts()).map(({ id }, at) => ({
+          interruptId: id,
+          decision: "reject",
+          reason: notes[at],
+        })),
+      });
+      expect(decided.status, await decided.clone().text()).toBe(200);
+    } else {
+      const rejected = await resume({
+        checkpointId: gates[0]!.checkpointId,
+        metadata: { workflowApprovals: { [gates[0]!.id]: { approved: false, reason: notes[0]! } } },
+      });
+      expect(rejected.status, await rejected.clone().text()).toBe(200);
+      await approve((await pending())[0]!.id);
+    }
+    await expect.poll(async () => (await record()).status).toBe("succeeded");
+    expect(JSON.stringify((await record()).input.metadata)).toContain(notes[0]);
+    for (const [path, body] of Object.entries(await reads())) {
+      for (const text of [...notes, "studioBoundApprovals"])
+        expect.soft(body, path).not.toContain(text);
+    }
+  },
+);
