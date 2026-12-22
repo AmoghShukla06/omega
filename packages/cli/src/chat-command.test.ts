@@ -4099,7 +4099,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       sessionStore: new InMemoryDurableRunStore(),
       stdin: scriptedLines([
         "/workflow context-diff --json",
-        "/first-task",
+        "/workflow",
         "/acceptance --json",
         "/workflow unknown --json",
         "/exit"

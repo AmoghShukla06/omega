@@ -345,6 +345,8 @@ export interface ChatSlashCompositionInput {
   readonly getTurn: () => number;
   readonly setTurn: (turn: number) => void;
   readonly getLastAssistantMessage: () => string;
+  /** Optional serialized saved workflow to carry in a portable `/share --file` page. */
+  readonly getWorkflow?: () => unknown;
   readonly setLastAssistantMessage: (message: string) => void;
   readonly getLastRunOutput: () => RunOutput | undefined;
   readonly setLastRunOutput: (output: RunOutput | undefined) => void;
@@ -662,7 +664,9 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     getSessionId: liveSessionId,
-    getHistory: () => input.history
+    getHistory: () => input.history,
+    getDeliverable: input.getLastAssistantMessage,
+    ...(input.getWorkflow !== undefined ? { getWorkflow: input.getWorkflow } : {})
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (carryBrief?: string): Promise<NewChatResetTarget> => {
@@ -934,7 +938,10 @@ export function createChatSlashComposition(
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
     getLocale: () => resolveChatLocale(input.operatorState.locale, io.env ?? process.env),
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.backgroundRuntime.startDeepResearchTask !== undefined
+      ? { startDeepResearchTask: input.backgroundRuntime.startDeepResearchTask }
+      : {})
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({
     io: io,
@@ -2157,6 +2164,7 @@ export function createChatSlashComposition(
     workflowGuide: {
       io: io,
       json: input.json,
+      workspaceRoot: input.workspaceRoot,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       getBackgroundTasks: () => input.backgroundTasks
     },

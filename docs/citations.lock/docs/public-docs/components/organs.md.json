@@ -66,7 +66,7 @@
       "packages/core/src/surface-organ-posture.ts:20-45": [{ "text": "// PRECEDENCE, highest first, so an operator's explicit request is never silently overridden:", "sha": "61b27543f7df" }],
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
-      "packages/core/src/web-search-providers.ts:727-780": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:739-792": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

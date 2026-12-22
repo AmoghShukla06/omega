@@ -8,6 +8,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } fro
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
+import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
@@ -67,7 +68,7 @@ import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmi
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks } from "./answer-links.js";
-import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
+import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
@@ -1004,7 +1005,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setInsufficientCredits({
         balanceUsd: balMatch ? Number(balMatch[1]) : 0,
         requiredUsd: reqMatch ? Number(reqMatch[1]) : 0,
-        topUpUrl: urlMatch?.[1] ?? gatewayAuth?.topUpUrl ?? "https://app.futureagi.com/billing/credits",
+        topUpUrl: urlMatch?.[1] ?? gatewayAuth?.topUpUrl ?? FUTURE_AGI_TOPUP_URL,
         message: last.text
       });
     }
@@ -1029,7 +1030,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W3-05 — the directory trust card: at launch iff entry.tsx resolved one (no verified decision, non-demo), and on
   // `/trust` (TUI-B08, `trustCommand`). X16: asked FIRST, ahead of the setup wizard (which keys on its own W1-11 dismissal).
   // Rulings 270, 307: each card's opening (`trustCardOpensOn`) is read once; `trustCeremony` is whichever card is up.
-  const [trustCeremonyOpen, setTrustCeremonyOpen] = useState<boolean>(launchTrustCeremony !== undefined);
+  const [trustCeremonyOpen, setTrustCeremonyOpen] = useState<boolean>(launchTrustCeremony !== undefined); const [trustKeyState, setTrustKeyState] = useState<TrustCardKeyState>("ready");
   const [launchTrustOpensOn] = useState(() => trustCardOpensOn({ card: "launch" }));
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
@@ -2568,7 +2569,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // instructions from the fresh posture (it used to read it once at startup, so the deciding session kept AGENTS.md).
   // F29 — a remembered decision is ADOPTED: held in hand for this process before the write, so a write that fails
   // still applies the choice just made and the card is never re-asked this session; the failure is said once.
+  const trustEnterHold = useRef(createTrustEnterHold()).current;
   const decideDirectoryTrust = (choice: TrustPromptChoice): void => {
+    if (choice.kind === "decide") trustEnterHold.answered(composerDraft.editable());
     const fromCommand = trustCommand !== undefined;
     setTrustCeremonyOpen(false);
     setTrustCommand(undefined);
@@ -4955,6 +4958,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const historySearchBinding = useMemo(() => resolvedKeymap.get("history-search"), [resolvedKeymap]);
   const clipboardBinding = useMemo(() => resolvedKeymap.get("clipboard-paste"), [resolvedKeymap]);
 
+  const chatOnly = isClaudeCodeRoute(state.status.providerId);
+  useChatOnlyNote(chatOnly, dispatch);
   const messagesEmpty = state.messages.length === 0;
   const brandingHeader = useMemo(() => (
     <Box marginBottom={1} flexDirection="column">
@@ -4966,6 +4971,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       <Branding
         theme={theme}
         model={state.status.model}
+        chatOnly={chatOnly}
         {...(remoteIdentity === undefined && state.status.branch !== undefined ? { branch: state.status.branch } : {})}
         sandbox={state.status.sandbox}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
@@ -4984,6 +4990,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     cols,
     remoteIdentity,
     state.status.model,
+    chatOnly,
     state.status.branch,
     state.status.sandbox,
     workspaceRoot,
@@ -5215,10 +5222,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
-          // T4b — the card REPLACES the composer, exactly like the approval overlay, so without this the
-          // sentence the user is typing is destroyed by the prompt that interrupted them. The prompt's own
-          // hint promises "your typing is kept for your next message"; this is the wiring that keeps it.
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
+          // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
+          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState}
+          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5233,6 +5240,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
+          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes
@@ -6142,7 +6150,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           uncontrolledDraft={slashQuestion === undefined}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
-          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit}
+          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}
@@ -6217,7 +6225,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         frames={spinnerFrames}
         motion={motionLevel}
         {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
-        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60 }) } : {})}
+        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60, state: trustKeyState }) } : {})}
         {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
@@ -6259,6 +6267,8 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
+import { useChatOnlyNote } from "./use-chat-only-note.js";
+import { createTrustEnterHold } from "./trust-enter-hold.js";
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
 function isModelListRefreshQuery(query: string | undefined): boolean {

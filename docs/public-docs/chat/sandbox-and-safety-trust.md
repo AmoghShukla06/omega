@@ -7,7 +7,7 @@ This page holds the directory trust rules for [Sandbox and safety](sandbox-and-s
 
 When the full-screen interface opens in a directory with no saved decision, it asks whether you trust it, before setup, before your first message and before it reads the directory's instruction files, agents, skills or project settings. It names the two risks: a README, `CLAUDE.md` or source file can carry instructions aimed at the model, and trust follows the git repository, which can reach above the folder you opened.
 
-The card has three rows: **trust this directory**, **run reduced**, and **preview what would load**. The preview lists, by name only, the instruction files, `.omega/agents` files, stored skill files and project setup fields that trust would load, with any control characters in a name escaped; it shows none of their text, runs nothing and decides nothing. A launch with no terminal, or in CI (`CI` set), shows no card: the directory stays undecided, which runs reduced.
+The card has two rows: **trust this directory** and **run reduced**. Press `p` to show or hide a preview of what would load. The preview lists, by name only, the instruction files, `.omega/agents` files, stored skill files and project setup fields that trust would load, with any control characters in a name escaped; it shows none of their text, runs nothing and decides nothing. A launch with no terminal, or in CI (`CI` set), shows no card: the directory stays undecided, which runs reduced.
 
 The card also lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, such as `instruction files (2): AGENTS.md, CLAUDE.md` and `skills (1): deploy-check`. Each line wraps at the card's width. At 60 columns or fewer the empty groups are left out and each group keeps to one row. On a short screen the list is cut, and its last row says how many rows it left out and names `omega permissions trust-directory status`. It shows no file contents and no env values. `/trust` shows the same list, and so does the question of `omega permissions trust-directory trusted`. `omega permissions trust-directory status` prints the directory's decision, the log it is recorded in and the list, without asking anything ([trust-directory status](../reference/cli/permissions.md#trust-directory-status)).
 
@@ -19,9 +19,9 @@ Esc or Ctrl-C decides later: this session runs reduced and nothing is saved, so 
 
 Typing at the card does not answer it: it moves the highlight to **run reduced** and turns remember off for as long as the card is up.
 
-Once you have typed, Enter does not answer the card (it says why). Press an arrow key or Tab to hand the keys back without moving the highlight. Enter then answers with remember off.
+Once you have typed, Enter is paused, and the card and the row under it say so. Press an arrow key or Tab to unlock it without moving the highlight. Enter then answers with remember off.
 
-Your text shows under the card and waits in the composer.
+Your text is kept for your next message: it shows under the card, where Backspace and Delete edit it. After you answer the card, it waits in the composer until you press Enter to send it.
 
 Choosing **reduced** withholds nine things in that directory, and a directory with no decision withholds the same nine: only **trust** gives them back. Risky shell commands and deletes ask in every directory either way.
 

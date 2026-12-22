@@ -661,7 +661,7 @@
     },
     "OMEGA_SEARCH_PROVIDER": {
       "group": "Web search",
-      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:664`, `packages/core/src/web-search-providers.ts:730-814`)."
+      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:676`, `packages/core/src/web-search-providers.ts:742-826`)."
     },
     "PARALLEL_API_KEY": {
       "group": "Web search",
@@ -706,6 +706,14 @@
     "OMEGA_YOU_API_KEY": {
       "group": "Web search",
       "description": "Alternative name for `YOUCOM_API_KEY`."
+    },
+    "CONTEXT_DEV_API_KEY": {
+      "group": "Web search",
+      "description": "API key for Context.dev web search. `OMEGA_CONTEXT_API_KEY` also works."
+    },
+    "OMEGA_CONTEXT_API_KEY": {
+      "group": "Web search",
+      "description": "Alternative name for `CONTEXT_DEV_API_KEY`."
     },
     "GOOGLE_SEARCH_API_KEY": {
       "group": "Web search",
@@ -825,7 +833,7 @@
     },
     "OMEGA_RUNS_SERVER": {
       "group": "Chat and the terminal CLI",
-      "description": "Studio URL for the `omega runs` actions that talk to a server (list, get, compare, cost, diff, evaluate, memory, feedback, cancel, rerun and others), and for `omega prompt` and `omega trace ship`. With neither connection flag, set this and `OMEGA_RUNS_TOKEN_FILE` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which use only the flag pair or this pair and not a profile. Local-only run actions ignore it (`packages/cli/src/runs-remote.ts:579-597`, `packages/cli/src/runs-compare.ts:239-240`, `packages/cli/src/trace-ship.ts:295`). With orchestration scripts on, `omega chat` also reads this pair, and only this pair, to record its orchestration script runs in that Studio, and records nothing with both unset (see [See script runs in Studio](../chat/orchestration-script-runs.md#see-script-runs-in-studio))."
+      "description": "Studio URL for the `omega runs` actions that talk to a server (list, get, compare, cost, diff, evaluate, memory, feedback, cancel, rerun and others), and for `omega prompt` and `omega trace ship`. With neither connection flag, set this and `OMEGA_RUNS_TOKEN_FILE` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which use only the flag pair or this pair and not a profile. Local-only run actions ignore it (`packages/cli/src/runs-remote.ts:579-597`, `packages/cli/src/runs-compare.ts:239-240`, `packages/cli/src/trace-ship.ts:296`). With orchestration scripts on, `omega chat` also reads this pair, and only this pair, to record its orchestration script runs in that Studio, and records nothing with both unset (see [See script runs in Studio](../chat/orchestration-script-runs.md#see-script-runs-in-studio))."
     },
     "OMEGA_RUNS_PROJECT_AUTH_FILE": {
       "group": "Chat and the terminal CLI",
@@ -2073,7 +2081,7 @@
     },
     "OMEGA_STUDIO_TOKEN": {
       "group": "Stores and paths",
-      "description": "Supplies a 43-character base64url Studio key for `omega dev` instead of reading or creating the project key file; `--new-key` is rejected when the key comes from this variable (`packages/cli/src/dev/dev-key.ts:131`). `omega dev` output that is not a terminal shows `<key>` in its links and names this variable as where the key is."
+      "description": "Supplies a 43-character base64url Studio key for `omega dev` instead of reading or creating the project key file; `--new-key` is rejected when the key comes from this variable (`packages/cli/src/dev/dev-key.ts:132`). `omega dev` output that is not a terminal shows `<key>` in its links and names this variable as where the key is."
     },
     "OMEGA_TUNNEL_COMMAND": {
       "group": "Chat and the terminal CLI",

@@ -431,6 +431,8 @@ export interface ComposerProps extends WithTheme {
   readonly uncontrolledDraft?: boolean;
   readonly onChange: (v: string) => void;
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
+  /** Asked before Enter does anything: true when it is still the key that closed the card before the composer. */
+  readonly holdsEnter?: (draft: string) => boolean;
   readonly placeholder?: string;
   readonly busy?: boolean;
   /**
@@ -1029,6 +1031,7 @@ export const Composer = memo(function Composer({
   uncontrolledDraft = false,
   onChange,
   onSubmit,
+  holdsEnter,
   placeholder = "",
   busy = false,
   modelTurnSteerable = true,
@@ -2031,6 +2034,10 @@ export const Composer = memo(function Composer({
     // POSIX terminals deliver Ctrl-Z to raw-mode programs as input. Let the App hand it to the
     // shell; standalone Composer mounts without this callback and retain their editing behavior.
     if (key.ctrl && !key.meta && !key.shift && input === "z" && onSuspend?.() === true) {
+      return;
+    }
+    // A held Enter can also arrive as one chunk of several returns, which would otherwise read as a paste.
+    if ((key.return || /^\r+$/u.test(input)) && !key.shift && !key.meta && !decoder.current.isPasting() && holdsEnter?.(draftRef.current.value) === true) {
       return;
     }
     if (flushTimer.current !== undefined) {

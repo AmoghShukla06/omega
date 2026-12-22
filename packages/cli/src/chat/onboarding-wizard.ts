@@ -14,10 +14,11 @@ import {
   type OnboardingProviderChoiceOutcome
 } from "./onboarding-persistence.js";
 import {
-  ONBOARDING_STEP_LABELS,
+  onboardingStepLabels,
   ONBOARDING_TEXT_STEP_IDS,
   type OnboardingConceptId
 } from "./onboarding-steps.js";
+import { workspaceHasGit } from "./first-task-guide.js";
 import { groupModelVendors, modelRecommendationRank, recommendedModelVendor } from "./onboarding-model-picker.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { chatStyle, resolveChatColor, sectionRule, type ChatStyle } from "./theme.js";
@@ -264,7 +265,6 @@ export interface OnboardingWizardInput {
 // pins the TUI wizard to the same list, so the two surfaces can no longer silently drift.
 type Step = OnboardingConceptId;
 const STEPS: readonly Step[] = ONBOARDING_TEXT_STEP_IDS;
-const STEP_LABELS: Readonly<Record<Step, string>> = ONBOARDING_STEP_LABELS;
 
 function parseStep(token: string): Step {
   const idx = /^\d+$/.test(token) ? Number.parseInt(token, 10) - 1 : STEPS.indexOf(token as Step);
@@ -351,7 +351,7 @@ export async function runOnboarding(input: OnboardingWizardInput, line: string):
   }
   const s = chatStyle(resolveChatColor(input.io));
   const width = Math.min((chatOutputColumns(input.io) ?? 64) - 4, 60);
-  writeOut(input.io, renderStep(step, providers, input.currentModel, s, width));
+  writeOut(input.io, renderStep(step, providers, input.currentModel, s, width, workspaceHasGit(input.workspaceRoot)));
 }
 
 /** Every id `/getstarted use <x>` accepts, house model first — the same order the picker renders. */
@@ -517,11 +517,13 @@ function renderStep(
   providers: readonly ProviderStatus[],
   currentModel: string,
   s: ChatStyle,
-  width: number
+  width: number,
+  hasGit: boolean
 ): string {
   const stepNo = STEPS.indexOf(step) + 1;
   const anyConfigured = providers.some((p) => p.configured);
-  const head = `  ${sectionRule(`setup ${stepNo}/${STEPS.length} · ${STEP_LABELS[step]}`, width, s)}`;
+  const labels = onboardingStepLabels(hasGit);
+  const head = `  ${sectionRule(`setup ${stepNo}/${STEPS.length} · ${labels[step]}`, width, s)}`;
   const nav = stepNo < STEPS.length
     ? `continue: /getstarted next   ·   exit: /getstarted skip`
     : anyConfigured
@@ -583,12 +585,19 @@ function renderStep(
       }
     }
     lines.push("", `  ${s.muted("set one:")} ${s.accent("/getstarted use <provider>")} ${s.muted("e.g. /getstarted use anthropic")}`);
-  } else if (step === "project") {
+  } else if (step === "project" && hasGit) {
     lines.push(
       `  ${s.bold("Scan your project")}`,
       `  ${s.muted("Let omega scan your repo's structure; inspect stored notes with /memory.")}`,
       "",
       `  ${s.accent("/init")} ${s.muted("scan this project (takes a few seconds)")}`
+    );
+  } else if (step === "project") {
+    lines.push(
+      `  ${s.bold("Look at this folder")}`,
+      `  ${s.muted("Let omega look at the files here; inspect stored notes with /memory.")}`,
+      "",
+      `  ${s.accent("/init")} ${s.muted("look at this folder (takes a few seconds)")}`
     );
   } else if (step === "connect") {
     const tools = connectorExampleLabels(["productivity", "dev"], 3).join(", ");
