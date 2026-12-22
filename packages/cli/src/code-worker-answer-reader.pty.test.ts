@@ -1,6 +1,6 @@
 /**
- * The shared answer reader's approval cards in a real pseudo-terminal: what was sent before a card could be read, or in
- * one block of lines, never answers it. The driver asks two cards on the built reader and answers the second by typing.
+ * The shared answer reader's approval cards in a real pseudo-terminal: what was sent before a card could be read, in one
+ * block of lines, or as a paste the terminal marks, never answers it. The driver asks two cards on the built reader and answers the second by typing.
  */
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -25,10 +25,23 @@ describe("approval cards on the shared answer reader (real PTY)", { timeout: 90_
       { line: "d", ending: "answer" },
     ],
     ["one typed answer that ends with CRLF", "typed", { line: "o", ending: "answer" }],
+    [
+      "a slow paste of answer lines in a terminal that marks pastes",
+      "slow-marked-paste",
+      { line: "first", ending: "answer" },
+    ],
+    ["a line begun before the card was ready", "begun-early", { line: "d", ending: "answer" }],
+    ["a 50 KB line", "long-line", { line: "first", ending: "answer" }],
   ])("%s does not answer the next card", async (_what, scenario, first) => {
     const { stdout } = await promisify(execFile)("python3", ["-I", DRIVER, READER, scenario], {
       timeout: 80_000,
     });
-    expect(JSON.parse(stdout)).toEqual({ answers: [first, typed], typed: true });
+    expect(JSON.parse(stdout)).toEqual({ answers: [first, typed], typed: true, marks: "off" });
+  });
+  it("a process that is terminated at a card leaves the terminal as it was", async () => {
+    const { stdout } = await promisify(execFile)("python3", ["-I", DRIVER, READER, "sigterm"], {
+      timeout: 80_000,
+    });
+    expect(JSON.parse(stdout)).toEqual({ marks: "off", signal: 15, "line mode": true });
   });
 });

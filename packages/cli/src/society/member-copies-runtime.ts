@@ -34,6 +34,7 @@ import type { ChatCommandIo, ChatConfirmRequest } from "../chat/types.js";
 import { codeWorkerAnswerReader, retainCodeWorkerAnswerReader, type AnswerEnding } from "../code-worker-answer-reader.js";
 import type { CodeWorkerApprovalTerminal } from "../code-worker-forged-tool-approval.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
+import { holdPasteMarks } from "../terminal-paste-marks.js";
 import type { ElasticMemberRunner } from "./elastic-turn.js";
 import {
   createToolCapableElasticMemberRunner,
@@ -78,8 +79,14 @@ function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.Process
   readonly close: () => void;
 } {
   // Attached before any member runs, so a key typed early cannot answer the first card.
-  const close = retainCodeWorkerAnswerReader(terminal.stdin);
+  const releaseReader = retainCodeWorkerAnswerReader(terminal.stdin);
   codeWorkerAnswerReader(terminal.stdin);
+  // For the whole run, not card by card: a paste that begins between two cards is marked too.
+  const releaseMarks = holdPasteMarks(terminal.stdout);
+  const close = (): void => {
+    releaseMarks();
+    releaseReader();
+  };
   const queue = createControlPromptSerializer();
   const ask = async (request: ChatConfirmRequest, workspace: string): Promise<boolean> => {
     // A card canceled while it waits its turn was never answered.

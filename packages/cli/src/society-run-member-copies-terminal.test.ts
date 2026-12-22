@@ -22,6 +22,17 @@ import {
   type SocietyRunIo,
 } from "./society-run-command.js";
 
+/** How many parts of the CLI want the terminal to mark pastes now, and how often that went back to none. */
+const marks = vi.hoisted(() => ({ wanted: 0, turnedOff: 0 }));
+vi.mock("./terminal-paste-marks.js", () => ({
+  holdPasteMarks: () => {
+    marks.wanted += 1;
+    return () => {
+      marks.wanted -= 1;
+      if (marks.wanted === 0) marks.turnedOff += 1;
+    };
+  },
+}));
 let home: string;
 let workspace: string;
 beforeEach(async () => {
@@ -242,6 +253,25 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       /Applied 1 file to your tree\. 1 member write or command was refused\.$/u,
     );
     expect(report.result).toContain(report.memberCopies.status);
+  });
+  it("has the terminal mark pastes from before the first card until the run ends, between cards too", async () => {
+    marks.turnedOff = 0;
+    const wanted: number[] = [];
+    const at = terminal(() => {
+      wanted.push(marks.wanted);
+      return "o";
+    });
+    const { code } = await run(
+      membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n")],
+        beta: [write("beta.txt", "beta\n")],
+      }),
+      at,
+    );
+    expect(code).toBe(0);
+    expect(wanted).toHaveLength(3);
+    expect(Math.min(...wanted)).toBeGreaterThan(0);
+    expect(marks).toEqual({ wanted: 0, turnedOff: 1 });
   });
   it("a run that applied one file and left another in conflict says so", async () => {
     const at = terminal(() => "o");

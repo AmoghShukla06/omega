@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { PassThrough, type Writable } from "node:stream";
 import { setImmediate as nextCheckPhase } from "node:timers/promises";
 import type { CodeWorkerApprovalTerminal } from "./code-worker-forged-tool-approval.js";
+import { holdPasteMarks } from "./terminal-paste-marks.js";
 
 type WorkerStdin = CodeWorkerApprovalTerminal["stdin"];
 type WorkerStdout = CodeWorkerApprovalTerminal["stdout"] & Partial<Pick<Writable, "writableLength" | "writableEnded" | "destroyed">>;
@@ -15,7 +16,13 @@ interface Answer {
 }
 
 interface LineTicket {
+  /** An approval card: the marks around a paste are read, and a line begun before the card took answers is not one. */
+  readonly card: boolean;
   receive(chunk: Buffer | string): boolean;
+  /** A marked paste began; none of it reaches the card. */
+  pasteBegan(): void;
+  /** The paste ended, or (`lost`) stopped without its end mark. */
+  pasteEnded(lost: boolean): void;
   finish(ending: AnswerEnding, line?: string): void;
 }
 
@@ -73,6 +80,13 @@ class CodeWorkerAnswerReader {
   private admitting = false;
   private splitCrLfDeadline: number | undefined;
   private closed: boolean;
+  /** The line being typed has input from before an open card took answers, so none of it is an answer. */
+  private early = false;
+  /** Between the marks of a paste. */
+  private pasting = false;
+  private pasteEnd: ReturnType<typeof setTimeout> | undefined;
+  /** The start of what may be a paste mark, until the rest of it arrives. */
+  private partialMark: Buffer = NO_BYTES;
   private readonly restoreRaw: boolean;
   private readonly resumed: boolean;
 
@@ -103,17 +117,64 @@ class CodeWorkerAnswerReader {
     if ((chunk[0] === "\n" || chunk[0] === 0x0a) && splitCrLfDeadline !== undefined && performance.now() <= splitCrLfDeadline) {
       chunk = chunk.slice(1);
     }
+    if (this.active?.card === false) {
+      this.deliver(chunk);
+      return;
+    }
+    // Ctrl-C on its own still stops a card or the run while a paste has not ended.
+    if (this.pasting && chunk.length === 1 && chunk.includes("\x03")) this.finishPaste(false);
+    let rest = Buffer.concat([this.partialMark, Buffer.from(chunk as string)]);
+    this.partialMark = NO_BYTES;
+    while (rest.length > 0) {
+      const mark = this.pasting ? PASTE_END : PASTE_START;
+      const at = rest.indexOf(mark);
+      const end = at < 0 ? rest.length - markPrefixLength(rest, mark) : at;
+      if (!this.pasting) this.deliver(rest.subarray(0, end));
+      if (at < 0) {
+        this.partialMark = rest.subarray(end);
+        if (this.pasting) this.awaitPasteEnd();
+        return;
+      }
+      rest = rest.subarray(at + mark.length);
+      if (this.pasting) this.finishPaste(false);
+      else {
+        this.pasting = true;
+        this.awaitPasteEnd();
+        this.active?.pasteBegan();
+      }
+    }
+  };
+  private awaitPasteEnd(): void {
+    clearTimeout(this.pasteEnd);
+    this.pasteEnd = setTimeout(() => this.finishPaste(true), LOST_PASTE_END_MS);
+    this.pasteEnd.unref();
+  }
+  private finishPaste(lost: boolean): void {
+    clearTimeout(this.pasteEnd);
+    this.pasting = false;
+    this.partialMark = NO_BYTES;
+    // What follows a paste that never ended may still be the rest of it: its line is not an answer.
+    if (lost) this.early = true;
+    this.active?.pasteEnded(lost);
+  }
+  /** Input no card takes: whether it leaves a line begun. Ctrl-D begins none. */
+  private passBy(chunk: Buffer | string): void {
+    if (chunk.length > 0 && String(chunk) !== "\x04") this.early = !/[\r\n]$/u.test(String(chunk));
+  }
+  private deliver(chunk: Buffer | string): void {
+    if (chunk.length === 0) return;
     const ticket = this.active;
     if (ticket === undefined) {
       if (this.input === process.stdin && this.restoreRaw && chunk.includes("\x03")) {
         // Preserve the terminal's normal Ctrl-C behavior outside a prompt.
         process.kill(process.pid, "SIGINT");
-      }
+      } else this.passBy(chunk);
       return;
     }
     // Feed through one possible line ending at a time. Once a ticket retires, discard the rest
     // of the chunk, but remember a submitted CR at the chunk boundary for a split CRLF.
-    for (let start = 0; start < chunk.length && this.active === ticket;) {
+    let start = 0;
+    while (start < chunk.length && this.active === ticket) {
       const cr = chunk.indexOf("\r", start);
       const lf = chunk.indexOf("\n", start);
       const delimiter = Math.min(cr < 0 ? chunk.length : cr, lf < 0 ? chunk.length : lf);
@@ -123,11 +184,13 @@ class CodeWorkerAnswerReader {
       }
       start = end;
     }
-  };
+    this.passBy(chunk.slice(start));
+  }
 
   readonly close = (): void => {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.pasteEnd);
     this.active?.finish("eof");
     this.input.removeListener("data", this.receive);
     this.input.removeListener("end", this.close);
@@ -142,7 +205,9 @@ class CodeWorkerAnswerReader {
   /**
    * One line from the terminal. For a `"card"`, an approval question: input that arrives with the card is discarded until
    * the terminal has been quiet, so nothing sent before the card could be read answers it; and an answer counts only
-   * when nothing follows it, so a block of several lines is an invalid answer, never an approval.
+   * when nothing follows it, so a block of several lines is an invalid answer, never an approval. Where the terminal
+   * marks a paste, none of it is an answer and the card stays open. Nor is a line that was begun before the card took
+   * answers, or one longer than any answer: the card says so and waits for the next line.
    */
   async read(stdout: WorkerStdout, render: () => void, timeoutMs?: number, signal?: AbortSignal, kind: "line" | "card" = "line"): Promise<Answer> {
     if (this.input.setRawMode !== undefined && !this.closed) {
@@ -153,6 +218,8 @@ class CodeWorkerAnswerReader {
     }
     if (signal?.aborted || this.admitting || this.active !== undefined) return { line: "", ending: "interrupt" };
     this.admitting = true;
+    const release = kind === "card" ? holdPasteMarks(stdout) : undefined;
+    let answer: Promise<Answer> | undefined;
     try {
       // Drain the initial buffer and render with no ticket. Input delivered by a synchronous
       // render callback is discarded just like input between cards.
@@ -163,9 +230,15 @@ class CodeWorkerAnswerReader {
         return { line: "", ending: "eof" };
       }
       if (stdout.destroyed || stdout.writableEnded) return { line: "", ending: "output-error" };
-      return this.openTicket(stdout, timeoutMs, signal, kind === "card");
+      answer = this.openTicket(stdout, timeoutMs, signal, kind === "card");
     } finally {
       this.admitting = false;
+      if (answer === undefined) release?.();
+    }
+    try {
+      return await answer;
+    } finally {
+      release?.();
     }
   }
 
@@ -178,8 +251,11 @@ class CodeWorkerAnswerReader {
       let settling = false;
       let held: string | undefined;
       let heldAtCr = false;
+      let drafted = 0;
       let quiet: ReturnType<typeof setTimeout> | undefined;
       let quietTurn = 0;
+      let ignored = STARTED_EARLY;
+      let missed = false;
       /** Runs `then` once nothing has arrived for CARD_QUIET_MS. Every call starts the wait again. */
       const whenQuiet = (then: () => void): void => {
         const turn = ++quietTurn;
@@ -197,22 +273,68 @@ class CodeWorkerAnswerReader {
         stdout.removeListener("close", outputGone);
         stdout.removeListener("error", outputGone);
       };
+      /** Closes the line editor without ending the card; it opens again once the terminal is quiet. */
+      const disarm = () => {
+        rl?.removeAllListeners();
+        rl?.close();
+        keys?.destroy();
+        rl = keys = undefined;
+        drafted = 0;
+      };
+      const say = (what: string) => { stdout.write(`\n  ${what} is not taken as an answer. Type your answer and press Enter.\n  > `); };
+      const notAnAnswer = (what: string) => {
+        disarm();
+        say(what);
+        whenQuiet(arm);
+      };
       const ticket: LineTicket = {
+        card,
+        pasteBegan: () => {
+          if (held !== undefined) ticket.finish("answer");
+          else {
+            clearTimeout(quiet);
+            quietTurn += 1;
+            disarm();
+          }
+        },
+        pasteEnded: (lost) => {
+          if (!settling) return;
+          if (lost) notAnAnswer("The end of the paste has not arrived. Press Enter first: the line it left");
+          else notAnAnswer("Pasted text");
+        },
         receive: (chunk) => {
           if (!card) {
             keys?.write(chunk);
             return submitted;
           }
-          if ((keys === undefined || held !== undefined) && chunk.includes("\x03")) {
+          const tooLong = drafted + chunk.length > CARD_ANSWER_MAX_BYTES;
+          if ((keys === undefined || held !== undefined || this.early || tooLong) && chunk.includes("\x03")) {
             ticket.finish("interrupt");
           } else if (keys === undefined) {
-            if (settling) whenQuiet(arm);
+            this.passBy(chunk);
+            if (settling) {
+              if (!this.early) missed = true;
+              whenQuiet(arm);
+            }
           } else if (held !== undefined) {
             // The LF of a CRLF belongs to the Enter; anything else makes the answer part of a block.
-            if (!heldAtCr || String(chunk) !== "\n") ticket.finish("answer");
+            if (!heldAtCr || String(chunk) !== "\n") {
+              this.passBy(chunk);
+              ticket.finish("answer");
+            }
             heldAtCr = false;
+          } else if (this.early || tooLong) {
+            // Swallowed up to its Enter, never edited: the line editor's work grows with the square of a line's length.
+            if (tooLong) ignored = "A line that long";
+            drafted = 0;
+            this.passBy(chunk);
+            if (!this.early) {
+              notAnAnswer(ignored);
+              ignored = STARTED_EARLY;
+            }
           } else {
             heldAtCr = String(chunk).endsWith("\r");
+            drafted = /[\r\n]$/u.test(String(chunk)) ? 0 : drafted + chunk.length;
             keys.write(chunk);
           }
           return submitted || held !== undefined;
@@ -220,6 +342,8 @@ class CodeWorkerAnswerReader {
         finish: (ending, line = "") => {
           if (this.active !== ticket) return;
           submitted = ending === "answer";
+          // The rest of a line begun at this card is not the next one's answer.
+          if (card && held === undefined && (rl?.line ?? "") !== "") this.early = true;
           this.active = undefined;
           clearTimeout(timer);
           clearTimeout(quiet);
@@ -231,14 +355,21 @@ class CodeWorkerAnswerReader {
         }
       };
       const arm = () => {
-        if (this.active !== ticket) return;
+        if (this.active !== ticket || this.pasting) return;
+        // An Escape pressed before the card took answers: it may also be the start of a paste mark.
+        if (card && this.partialMark.length > 0) this.early = true;
+        if (missed) say("A line sent before this question was ready");
+        missed = false;
         stopWatchingOutput();
         // A private editor per ticket resets drafts, undo and partial key sequences. Before this
         // editor exists, input arriving during asynchronous render writes is discarded.
         keys = new PassThrough();
         rl = createInterface({ input: keys, output: stdout, terminal: true, historySize: 0 });
         rl.on("line", (line) => {
-          if (!card) ticket.finish("answer", line);
+          if (!card) {
+            this.early = false;
+            ticket.finish("answer", line);
+          }
           else if (held !== undefined) ticket.finish("answer");
           else {
             held = line;
@@ -279,3 +410,19 @@ class CodeWorkerAnswerReader {
 
 /** How long the terminal must send nothing before a card takes an answer, and after the answer before it counts. */
 const CARD_QUIET_MS = 100;
+/** Longer than any answer to a card. */
+const CARD_ANSWER_MAX_BYTES = 256;
+const STARTED_EARLY = "A line begun before this question was ready";
+/** The marks a terminal in bracketed paste mode puts around pasted text. */
+const PASTE_START = "\x1b[200~";
+const PASTE_END = "\x1b[201~";
+/** A paste that sends nothing for this long without its end mark has lost it. */
+const LOST_PASTE_END_MS = 5_000;
+const NO_BYTES: Buffer = Buffer.alloc(0);
+/** How many bytes at the end of `bytes` are the start of `mark`. */
+function markPrefixLength(bytes: Buffer, mark: string): number {
+  for (let length = Math.min(mark.length - 1, bytes.length); length > 0; length -= 1) {
+    if (bytes.subarray(bytes.length - length).equals(Buffer.from(mark.slice(0, length)))) return length;
+  }
+  return 0;
+}

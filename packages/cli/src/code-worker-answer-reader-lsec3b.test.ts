@@ -64,6 +64,95 @@ it("aborts a ticket waiting on a blocked card write and admits a fresh ticket", 
   }
 });
 
+/** One card on a pair of streams: what it printed, and its answer once `send` has run. */
+async function askCard(send: (stdin: PassThrough) => Promise<void>, before?: string) {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  let printed = "";
+  stdout.on("data", (chunk: Buffer) => { printed += chunk.toString(); });
+  const reader = codeWorkerAnswerReader(stdin);
+  try {
+    if (before !== undefined) stdin.write(before);
+    await delay(10);
+    const answer = reader.read(stdout, () => {}, 9_000, undefined, "card");
+    await delay(200);
+    await send(stdin);
+    return { ...(await answer), printed };
+  } finally {
+    reader.close();
+    stdin.destroy();
+    stdout.destroy();
+  }
+}
+const typeSlowly = async (stdin: PassThrough, ...keys: string[]): Promise<void> => {
+  for (const key of keys) {
+    stdin.write(key);
+    await delay(200);
+  }
+};
+it("a line with anything typed before the card took answers is not an answer, and the card says so", async () => {
+  const got = await askCard((stdin) => typeSlowly(stdin, "o\r", "d\r"), "g");
+  expect(got).toMatchObject({ line: "d", ending: "answer" });
+  expect(got.printed).toContain("A line begun before this question was ready is not taken as an answer.");
+});
+it("a whole line sent before the card does not spoil the first answer after it", async () => {
+  expect(await askCard((stdin) => typeSlowly(stdin, "o\r"), "go\r")).toMatchObject({ line: "o" });
+});
+it("a line begun at a card that closed is not the next card's answer; Ctrl-D leaves no line behind", async () => {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  stdout.resume();
+  const reader = codeWorkerAnswerReader(stdin);
+  const ask = async (timeoutMs: number, ...keys: string[]) => {
+    const answer = reader.read(stdout, () => {}, timeoutMs, undefined, "card");
+    await delay(200);
+    await typeSlowly(stdin, ...keys);
+    return answer;
+  };
+  try {
+    expect(await ask(300, "o")).toMatchObject({ ending: "timeout" });
+    expect(await ask(9_000, "o\r", "\x04")).toMatchObject({ line: "", ending: "eof" });
+    stdin.write("\x04");
+    expect(await ask(9_000, "d\r")).toMatchObject({ line: "d", ending: "answer" });
+  } finally {
+    reader.close();
+    stdin.destroy();
+    stdout.destroy();
+  }
+});
+it("a line sent while the card settles is not an answer, and the card says so", async () => {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const reader = codeWorkerAnswerReader(stdin);
+  try {
+    const answer = reader.read(stdout, () => setImmediate(() => stdin.write("o\r")), 9_000, undefined, "card");
+    await delay(300);
+    expect(String(stdout.read())).toContain("A line sent before this question was ready is not taken as an answer.");
+    stdin.write("d\r");
+    expect(await answer).toEqual({ line: "d", ending: "answer" });
+  } finally {
+    reader.close();
+    stdin.destroy();
+    stdout.destroy();
+  }
+});
+it("nothing between paste marks is an answer, nor what was typed before the paste on its line", async () => {
+  const got = await askCard((stdin) => typeSlowly(stdin, "o", "\x1b[200~\r", "o\r", "o\r\x1b[20", "1~", "d\r"));
+  expect(got).toMatchObject({ line: "d", ending: "answer" });
+  expect(got.printed).toContain("Pasted text is not taken as an answer.");
+});
+it("a paste that never ends holds the card for five seconds, and the line it left is not an answer", async () => {
+  const got = await askCard(async (stdin) => {
+    await typeSlowly(stdin, "\x1b[200~o\r", "o\r");
+    await delay(5_300);
+    await typeSlowly(stdin, "o\r", "d\r");
+  });
+  expect(got).toMatchObject({ line: "d", ending: "answer" });
+  expect(got.printed).toContain("The end of the paste has not arrived.");
+}, 15_000);
+it("Ctrl-C stops a card in the middle of a paste", async () => {
+  expect(await askCard((stdin) => typeSlowly(stdin, "\x1b[200~text\r", "\x03"))).toMatchObject({ ending: "interrupt" });
+});
 it("submits an independent LF Enter after the split-CRLF window", async () => {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
