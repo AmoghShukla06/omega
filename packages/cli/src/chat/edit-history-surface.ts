@@ -264,8 +264,27 @@ function formatEditHistoryArgumentError(line: string, token: "/undo" | "/redo", 
  * refused (it would delete most of the file, or the path is protected) changed nothing: its entry goes, so /undo
  * never says it restored the file and /redo never writes the refused content.
  */
-export function dropRefusedEdit(undoStack: ChatEditDelta[], result: Pick<ToolResult, "id" | "ok" | "content">): void {
-  if (result.ok && ownField(result.content, "ok") !== false) return;
-  const at = undoStack.findIndex((edit) => edit.callId !== undefined && edit.callId === result.id);
-  if (at >= 0) undoStack.splice(at, 1);
+export function dropRefusedEdit(
+  undoStack: ChatEditDelta[],
+  result: Pick<ToolResult, "id" | "name" | "ok" | "content">,
+  callArguments: unknown
+): void {
+  if (result.name !== "file_write") return;
+  // A provider can repeat a call id in every turn, or send none, so the id alone does not name the edit: the last
+  // entry that is still waiting for its result, with this call's path and content, does.
+  const waiting = (edit: ChatEditDelta): boolean => edit.callId === result.id && !answeredEdits.has(edit)
+    && edit.path === ownField(callArguments, "path") && edit.after === (ownField(callArguments, "content") ?? "");
+  let at = undoStack.length - 1;
+  while (at >= 0 && !waiting(undoStack[at]!)) at -= 1;
+  if (at < 0) return;
+  if (result.ok && ownField(result.content, "ok") !== false) answeredEdits.add(undoStack[at]!);
+  else undoStack.splice(at, 1);
+}
+
+/** Entries whose file_write has its result, and every entry of an earlier turn: a later result is never theirs. */
+const answeredEdits = new WeakSet<ChatEditDelta>();
+
+/** Call as a turn starts: a result in it can only be about an edit approved in it. */
+export function closeEarlierEdits(undoStack: readonly ChatEditDelta[]): void {
+  for (const edit of undoStack) answeredEdits.add(edit);
 }

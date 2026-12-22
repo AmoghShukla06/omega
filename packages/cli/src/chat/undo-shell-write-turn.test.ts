@@ -132,7 +132,36 @@ class TwoTurnProvider implements ModelProvider {
   }
 }
 
-async function twoTurns(git: boolean, existing?: string) {
+/** Turn 1 writes a.txt, turn 2 reads a file that is not there. Both calls have the same id, as some servers send. */
+class SameIdProvider extends TwoTurnProvider {
+  override async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (isReviewer(request)) return { content: SKEPTIC_VERDICT };
+    const step = currentStep(request, ["turn one", "turn two"]);
+    const at = request.messages
+      .map((message) => message.role === "user" && messageText(message.content).includes(step ?? ""))
+      .lastIndexOf(true);
+    if (step === undefined || request.messages.slice(at).some((message) => message.role === "tool"))
+      return { content: "FINAL ANSWER: done" };
+    const [name, args] =
+      step === "turn one"
+        ? ["file_write", { path: "a.txt", content: "one\n" }]
+        : ["file_read", { path: "missing.txt" }];
+    return {
+      content: "",
+      toolCalls: [{ id: "call_0", name: name as ToolCall["name"], arguments: args as ToolCall["arguments"] }],
+    };
+  }
+  override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = await this.generate(request);
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+}
+
+async function twoTurns(git: boolean, existing?: string, provider: ModelProvider = new TwoTurnProvider()) {
   hermeticOmegaHome();
   const workspace = tempWorkspace(git);
   if (existing !== undefined) writeFileSync(path.join(workspace, "a.txt"), existing);
@@ -146,7 +175,7 @@ async function twoTurns(git: boolean, existing?: string) {
   const settled: unknown[] = [];
   const controller = createLiveTuiController({
     io: {
-      provider: new TwoTurnProvider(),
+      provider,
       memory: new InMemoryMemoryStore(),
       workspace,
       env: process.env,
@@ -220,6 +249,15 @@ describe("/undo after a turn that wrote files through the shell", () => {
       expect(readFileSync(b, "utf8")).toBe("two\n");
     }, 90_000);
   }
+
+  it("keeps a good edit when a later call with the same id fails", async () => {
+    const { controller, workspace, messages } = await twoTurns(false, undefined, new SameIdProvider());
+    expect(readFileSync(path.join(workspace, "a.txt"), "utf8")).toBe("one\n");
+    const before = messages.length;
+    controller.undoEdits!();
+    expect(messages.slice(before).join("\n")).toContain("removed a.txt");
+    expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
+  }, 90_000);
 
   it("has nothing to undo for a file_write the tool refused", async () => {
     // Turn 1's four bytes would delete most of this file, so file_write refuses them after the approval.

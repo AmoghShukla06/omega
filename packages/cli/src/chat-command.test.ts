@@ -13520,6 +13520,42 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     expect(readFileSync(path.join(workspace, "other.txt"), "utf8")).toBe("KEPT\n");
   });
 
+  it("keeps a good edit when a later call with the same id fails or is refused", async () => {
+    const original = `${"a long line of the original file\n".repeat(200)}`;
+    writeFileSync(path.join(workspace, "note.txt"), original, "utf8");
+    // Some servers number the calls of every turn from call_0; here each turn makes one call.
+    const calls = [
+      toolCall("file_write", { path: "a.txt", content: "GOOD\n" }, "call_0"),
+      toolCall("file_read", { path: "missing.txt" }, "call_0"),
+      toolCall("file_write", { path: "./note.txt", content: "FRAGMENT\n" }, "call_0")
+    ];
+    let next = 0;
+    const provider = {
+      id: "fixture-tools",
+      supports: ["text"] as const,
+      generate: async (request: ModelRequest): Promise<ModelResponse> => {
+        const asked = request.messages.at(-1)?.role !== "tool";
+        return asked && next < calls.length ? { content: "", toolCalls: [calls[next++]!] } : { content: "done" };
+      }
+    } as unknown as ModelProvider;
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-same-id"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["write a", "read it", "write note", "/undo", "/undo", "/exit"]),
+      confirm: async (request) => request.factor === "file_edit"
+    });
+    expect(next).toBe(3);
+    expect(out.text()).toContain("undid edit \u2014 removed a.txt");
+    expect(out.text()).not.toContain("restored");
+    expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
+    expect(readFileSync(path.join(workspace, "note.txt"), "utf8")).toBe(original);
+  });
+
   it("reports nothing to undo when no edits were applied", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
