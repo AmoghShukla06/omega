@@ -7,6 +7,8 @@ import { resolveVertexServiceAccount } from "../connect/vertex-service-account.j
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./claude-code-backend.js";
+import { customProviderOptions } from "./custom-providers/custom-options.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import {
   persistOnboardingProviderChoice,
@@ -162,6 +164,20 @@ export function detectProviders(
   connectAuthModes: ReadonlyMap<ConnectVendor, "oauth" | "apiKey"> = connectConfiguredVendorAuthModes(env)
 ): readonly ProviderStatus[] {
   return [houseProviderStatus(env), ...connectProviderStatuses(env, connectVendors, connectAuthModes)];
+}
+
+/** A row of the text wizard: a built-in provider, or one the user added (whose id is any string). */
+type WizardProvider = Omit<ProviderStatus, "vendor"> & { readonly vendor: string };
+
+/** Every provider the text wizard lists: the built-in ones, then the ones the user added. */
+function wizardProviders(env: NodeJS.ProcessEnv): readonly WizardProvider[] {
+  const builtIn = detectProviders(env);
+  const taken = new Set(builtIn.map((provider) => provider.vendor.toLowerCase()));
+  const keyEnv = new Map(loadCustomProviders(env).map((provider) => [provider.id, provider.apiKeyEnv]));
+  const added = customProviderOptions(env)
+    .filter((option) => !taken.has(option.vendor.toLowerCase()))
+    .map(({ vendor, label, defaultModel, configured, via = "none" }) => ({ vendor, label, defaultModel, configured, via, apiKeyEnv: keyEnv.get(vendor) ?? "" }));
+  return [...builtIn, ...added];
 }
 
 /** The `CONNECT_VENDORS` half of {@link detectProviders} — every vendor with an API key or a login. */
@@ -325,7 +341,7 @@ export async function runOnboarding(input: OnboardingWizardInput, line: string):
     return;
   }
 
-  const providers = detectProviders(env);
+  const providers = wizardProviders(env);
   const step = /^(next|continue)$/i.test(body)
     ? stepRelativeTo(input, 1)
     : /^(back|prev|previous)$/i.test(body)
@@ -378,9 +394,13 @@ function resolveSelectableProvider(vendor: string): ProviderVendorId | undefined
 async function applyProvider(input: OnboardingWizardInput, vendor: string, json: boolean): Promise<void> {
   const s = chatStyle(resolveChatColor(input.io));
   const workflow = onboardingWorkflow(input);
-  const match = resolveSelectableProvider(vendor);
+  const builtIn = resolveSelectableProvider(vendor);
+  const listed = wizardProviders(input.env ?? process.env);
+  const added = builtIn === undefined ? listed.find((provider) => provider.vendor.toLowerCase() === vendor) : undefined;
+  const match = builtIn ?? added?.vendor;
   if (match === undefined) {
-    const choices = selectableProviderIds();
+    const known = new Set<string>(selectableProviderIds());
+    const choices = [...known, ...listed.map((provider) => provider.vendor).filter((id) => !known.has(id))];
     const valid = choices.join(", ");
     writeOut(input.io, json
       ? `${JSON.stringify({
@@ -403,14 +423,14 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
   const isClaudeCode = match === CLAUDE_CODE_BACKEND;
   const profile = isClaudeCode
     ? { label: "Claude Code (local CLI)", apiKeyEnv: "", defaultModel: CLAUDE_CODE_DEFAULT_MODEL }
-    : house ?? VENDOR_PROFILES[match as ConnectVendor];
+    : house ?? added ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
   const model = profile.defaultModel;
   // Detect the credential BEFORE persisting so a keyless choice is recorded as pending, never "complete".
   const configured = isClaudeCode
     ? claudeCodeBinaryPresent(input.env ?? process.env)
-    : detectProviders(input.env ?? process.env).find((p) => p.vendor === match)?.configured === true;
+    : listed.find((p) => p.vendor === match)?.configured === true;
   const persist = input.persist ?? ((workspaceRoot: string, backend: string, selectedModel: string) =>
     persistOnboardingProviderChoice({
       workspaceRoot,
@@ -463,7 +483,11 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
             `  ${s.muted("No key yet? gcloud iam service-accounts keys create sa.json --iam-account <name>@<project>.iam.gserviceaccount.com")}`,
             `  ${s.muted("Set GOOGLE_CLOUD_PROJECT too, but only if the key file has no project_id.")}`
           ]
-        : [
+        : added !== undefined
+          ? [profileKeyEnv.length > 0
+              ? `  ${s.bold("One thing left:")} set ${s.accent(profileKeyEnv)} to your ${profileLabel} API key, then start omega again.`
+              : `  ${s.bold("One thing left:")} save its key again: ${s.accent(`omega providers add --openai-compatible <base-url> --id ${match} --key-stdin`)}`]
+          : [
             `  ${s.bold("One thing left:")} add your ${profileLabel} API key.`,
             `    ${s.accent(`omega login ${match} --api-key`)} ${s.muted(`(or set ${profileKeyEnv})`)}`
           ];
@@ -487,7 +511,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
 
 function renderStep(
   step: Step,
-  providers: readonly ProviderStatus[],
+  providers: readonly WizardProvider[],
   currentModel: string,
   s: ChatStyle,
   width: number

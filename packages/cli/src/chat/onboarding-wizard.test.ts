@@ -284,6 +284,66 @@ describe("/getstarted wizard", () => {
     }
   });
 
+  describe("providers the user added", () => {
+    const withAdded = (extra: Record<string, string> = {}): { readonly env: NodeJS.ProcessEnv; readonly root: string } => {
+      const root = mkdtempSync(path.join(os.tmpdir(), "omega-onboarding-added-"));
+      const file = path.join(root, "providers.json");
+      writeFileSync(file, JSON.stringify({
+        providers: [{ id: "My-Proxy", label: "My proxy", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKeyEnv: "MY_PROXY_KEY", defaultModel: "house-large", models: ["house-large", "house-small"] }],
+      }));
+      return { root, env: { OMEGA_HOME: path.join(root, "home"), OMEGA_PROVIDERS_FILE: file, ...extra } as NodeJS.ProcessEnv };
+    };
+
+    it("are listed and counted with the built-in ones", async () => {
+      const { env, root } = withAdded({ MY_PROXY_KEY: "test-key" });
+      try {
+        const step = capture();
+        await runOnboarding({ ...base, env, io: step.io, json: false }, "/getstarted 3");
+        expect(step.text()).toMatch(/● My proxy\s+house-large\s+· ready/);
+        expect(step.text()).toContain(`(1/${CONNECT_VENDORS.length + 2} ready`);
+        const login = capture();
+        await runOnboarding({ ...base, env, io: login.io, json: false }, "/getstarted login");
+        expect(login.text()).toContain("1 provider ready");
+        const json = capture();
+        await runOnboarding({ ...base, env, io: json.io, json: true }, "/getstarted 3");
+        const parsed = JSON.parse(json.text().trim()) as { onboarding: { configuredCount: number; providers: { vendor: string }[] } };
+        expect(parsed.onboarding.configuredCount).toBe(1);
+        expect(parsed.onboarding.providers.map((provider) => provider.vendor)).toContain("My-Proxy");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("can be chosen by id, and an unknown id names them among the choices", async () => {
+      const { env, root } = withAdded({ MY_PROXY_KEY: "test-key" });
+      try {
+        const persist = vi.fn();
+        const chosen = capture();
+        await runOnboarding({ ...base, env, io: chosen.io, json: false, persist }, "/getstarted use my-proxy");
+        expect(persist).toHaveBeenCalledWith("/repo", "My-Proxy", "house-large");
+        expect(chosen.text()).toContain("My proxy set as your provider");
+        const unknown = capture();
+        await runOnboarding({ ...base, env, io: unknown.io, json: false, persist }, "/getstarted use nope");
+        expect(unknown.text()).toContain("My-Proxy");
+        expect(persist).toHaveBeenCalledTimes(1);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("without a key say which variable to set", async () => {
+      const { env, root } = withAdded();
+      try {
+        const out = capture();
+        await runOnboarding({ ...base, env, io: out.io, json: false, persist: vi.fn() }, "/getstarted use my-proxy");
+        expect(out.text()).toContain("set MY_PROXY_KEY to your My proxy API key");
+        expect(out.text()).not.toContain("omega login");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("rejects an unknown provider without persisting", async () => {
     const out = capture();
     const persist = vi.fn();
