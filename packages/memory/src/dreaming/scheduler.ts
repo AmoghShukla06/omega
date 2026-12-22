@@ -229,6 +229,8 @@ export class DreamScheduler {
   private lastScheduledRunMs: number | undefined;
   private nextCronMs: number | undefined;
   private lastConfigStatKey: string | undefined;
+  /** The patch that turned dreaming off here and is not on disk yet. While it is set, a file that still says "on" is not obeyed. */
+  private offNotSaved: DreamSchedulePatch | undefined;
   private activeTick: Promise<void> | undefined;
   private inflight: Promise<DreamReceipt> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -278,8 +280,9 @@ export class DreamScheduler {
     const file = await this.readConfigFile();
     if (file === undefined) return this.config;
     const parsed = JSON.parse(file.text) as Partial<DreamScheduleConfig>;
+    if (parsed.enabled === false) this.config = { ...this.config, enabled: false }; // first: it counts also when the cron below is not valid
     if (typeof parsed.cron === "string") parseCronExpression(parsed.cron);
-    this.config = this.configFrom(parsed);
+    this.adopt(this.configFrom(parsed));
     this.recomputeNextCron(this.clock());
     this.lastConfigStatKey = file.statKey;
     return this.config;
@@ -296,6 +299,7 @@ export class DreamScheduler {
   /**
    * Update schedule fields, validate cron & caps, and persist atomically. The patch is applied to the config on disk, under
    * the file's lock, so what another process changed since this scheduler last read it (such as turning dreaming off) is kept.
+   * `enabled: false` stops this scheduler at once, and it stays off here also when the file cannot be written and this throws.
    */
   async configure(patch: DreamSchedulePatch): Promise<DreamScheduleConfig> {
     if (patch.cron !== undefined) parseCronExpression(patch.cron);
@@ -307,12 +311,17 @@ export class DreamScheduler {
     }
 
     const updatedAt = this.clock();
+    const unsaved = this.offNotSaved;
+    if (patch.enabled === false) {
+      this.offNotSaved = patch;
+      this.config = { ...this.config, enabled: false };
+    }
     await this.publishConfig((onDisk) => {
       const base = onDisk ?? this.config;
       const dryRun = ownDryRun(patch) ?? ownDryRun(base);
       return {
         protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
-        enabled: patch.enabled ?? base.enabled,
+        enabled: patch.enabled ?? (this.offNotSaved === undefined && base.enabled),
         cron: patch.cron ?? base.cron,
         idleAfterMs: patch.idleAfterMs ?? base.idleAfterMs,
         maxCostUsd: patch.maxCostUsd ?? base.maxCostUsd,
@@ -320,9 +329,17 @@ export class DreamScheduler {
         ...(dryRun !== undefined ? { dryRun } : {}),
         updatedAt
       };
+    }, () => {
+      if (patch.enabled === true && this.offNotSaved === unsaved) this.offNotSaved = undefined; // no "off" came after this "on"
     });
     this.recomputeNextCron(updatedAt);
     return this.config;
+  }
+
+  /** Takes `config` over, but stays off while an "off" given here is not on disk yet. */
+  private adopt(config: DreamScheduleConfig): void {
+    if (!config.enabled) this.offNotSaved = undefined;
+    this.config = this.offNotSaved === undefined ? config : { ...config, enabled: false };
   }
 
   /** The config file's text with the stat key of that same file, or undefined when there is none. */
@@ -381,10 +398,17 @@ export class DreamScheduler {
     }
   }
 
-  /** Reads the config on disk, applies `change` and publishes the result as one step: the file's lock is held throughout. */
-  private async publishConfig(change: (onDisk: DreamScheduleConfig | undefined) => DreamScheduleConfig): Promise<void> {
+  /**
+   * Reads the config on disk, applies `change` and publishes the result as one step: the file's lock is held throughout.
+   * `published` runs once that is done, before this scheduler takes the result over.
+   */
+  private async publishConfig(
+    change: (onDisk: DreamScheduleConfig | undefined) => DreamScheduleConfig, published: () => void = () => {}
+  ): Promise<void> {
     if (this.configPath === undefined) {
-      this.config = change(undefined);
+      const next = change(undefined);
+      published();
+      this.adopt(next);
       return;
     }
     let next = this.config;
@@ -395,10 +419,11 @@ export class DreamScheduler {
       text = JSON.stringify(next, null, 2);
       return text;
     });
-    this.config = next;
+    published();
+    this.adopt(next);
     // Remember the file only when it still holds what was written here; otherwise the next tick reads what replaced it.
-    const published = await this.readConfigFile().catch(() => undefined);
-    this.lastConfigStatKey = published?.text === text ? published.statKey : undefined;
+    const written = await this.readConfigFile().catch(() => undefined);
+    this.lastConfigStatKey = written?.text === text ? written.statKey : undefined;
   }
 
   /** Return the current schedule config. */

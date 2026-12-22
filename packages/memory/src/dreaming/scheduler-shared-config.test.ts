@@ -10,7 +10,12 @@ import type { DreamScheduleConfig } from "./types.js";
 
 /** What another process does right after this one has read, or has published, the schedule file. Each runs once. */
 const other = vi.hoisted(
-  (): { file: string; afterRead?: () => void; afterPublish?: () => void } => ({ file: "" }),
+  (): {
+    file: string;
+    afterRead?: () => void;
+    afterPublish?: () => void;
+    refuseWrites?: boolean;
+  } => ({ file: "" }),
 );
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
@@ -40,6 +45,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       });
     },
     rename: async (...args: Parameters<typeof actual.rename>) => {
+      if (args[1] === other.file && other.refuseWrites === true) {
+        throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+      }
       await actual.rename(...args);
       if (args[1] !== other.file) return;
       const then = other.afterPublish;
@@ -61,6 +69,7 @@ describe("a dream schedule that two processes share", () => {
   afterEach(async () => {
     delete other.afterRead;
     delete other.afterPublish;
+    delete other.refuseWrites;
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -129,6 +138,52 @@ describe("a dream schedule that two processes share", () => {
     await mine.saveConfig();
     expect(onDisk().enabled).toBe(false);
     expect(mine.getConfig().enabled).toBe(false);
+  });
+
+  it("stops at once when it is turned off, also when the file cannot be written", async () => {
+    await scheduler().configure({ enabled: true, idleAfterMs: 1_000 });
+    for (const readFirst of [true, false]) {
+      const mine = scheduler({ enabled: true });
+      if (readFirst) await mine.loadConfig();
+      other.refuseWrites = true;
+      const off = mine.configure({ enabled: false });
+      expect(mine.getConfig().enabled).toBe(false);
+      await expect(off).rejects.toThrow("no space left on device");
+      expect(onDisk().enabled).toBe(true);
+      expect(await mine.checkAndRun(LATER)).toEqual({ triggered: false, reason: "disabled" });
+      other.refuseWrites = false;
+
+      // A change made elsewhere to a file that still says "on" does not start it either, and its next save writes "off".
+      await scheduler().configure({ maxTokens: readFirst ? 21 : 22 });
+      expect(onDisk().enabled).toBe(true);
+      expect(await mine.checkAndRun(LATER)).toEqual({ triggered: false, reason: "disabled" });
+      expect((await mine.configure({ maxCostUsd: 0.25 })).enabled).toBe(false);
+      expect(onDisk().enabled).toBe(false);
+
+      // Turned on again on purpose, by another process, it runs.
+      await scheduler().configure({ enabled: true });
+      expect(await mine.checkAndRun(LATER)).toMatchObject({ triggered: true, reason: "idle" });
+    }
+  });
+
+  it("runs again when it is turned on here after an off that could not be saved", async () => {
+    const mine = scheduler();
+    await mine.configure({ enabled: true, idleAfterMs: 1_000 });
+    other.refuseWrites = true;
+    await expect(mine.configure({ enabled: false })).rejects.toThrow();
+    await expect(mine.configure({ enabled: true })).rejects.toThrow();
+    expect(await mine.checkAndRun(LATER)).toEqual({ triggered: false, reason: "disabled" });
+    other.refuseWrites = false;
+    expect((await mine.configure({ enabled: true })).enabled).toBe(true);
+    expect(await mine.checkAndRun(LATER)).toMatchObject({ triggered: true, reason: "idle" });
+  });
+
+  it("obeys an off switch in a file whose cron is not valid", async () => {
+    const mine = scheduler();
+    await mine.configure({ enabled: true, idleAfterMs: 1_000 });
+    writeFileSync(other.file, JSON.stringify({ ...onDisk(), enabled: false, cron: "nonsense" }));
+    expect(await mine.checkAndRun(LATER)).toEqual({ triggered: false, reason: "disabled" });
+    await expect(mine.loadConfig()).rejects.toThrow();
   });
 
   it("applies every change when several schedulers configure one file at once", async () => {
