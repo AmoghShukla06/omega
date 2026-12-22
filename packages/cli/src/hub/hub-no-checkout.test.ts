@@ -237,6 +237,11 @@ describe("describeFetchFailure", () => {
     expect(describeFetchFailure(new DOMException("timed out", "TimeoutError"), url)).toBe("the connection to api.example.test timed out (TimeoutError)");
   });
 
+  it("names the host whose lookup failed, not the one first asked, when the error carries it", () => {
+    const lookup = new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo"), { code: "ENOTFOUND", hostname: "storage.example.test" }) });
+    expect(describeFetchFailure(lookup, "https://h.test/")).toBe("the DNS lookup for storage.example.test failed (ENOTFOUND)");
+  });
+
   it("finds the code inside an AggregateError (several addresses tried) and keeps unknown causes", () => {
     const aggregate = new TypeError("fetch failed", { cause: new AggregateError([Object.assign(new Error("a"), { code: "ETIMEDOUT" })]) });
     expect(describeFetchFailure(aggregate, "https://h.test/")).toBe("the connection to h.test timed out (ETIMEDOUT)");

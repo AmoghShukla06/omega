@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execOwnShellScript, firstOwnFile, omegaCheckoutRoot } from "@omega/studio";
@@ -144,8 +145,9 @@ export async function checkBundleUpdate(input: {
   }
 
   let raw: string;
+  const probe: ReleaseRequest = { url: probeUrl, at: probeUrl };
   try {
-    const response = await fetchImpl(probeUrl, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
+    const response = await fetchFollowing(fetchImpl, probe, DEFAULT_FETCH_TIMEOUT_MS);
     if (!isAllowedResponseUrl(response.url)) {
       return { kind: "error", reason: `refused redirect to non-https release URL, from ${shownUrl}`, manifestUrl: probeUrl, baseUrl };
     }
@@ -154,21 +156,22 @@ export async function checkBundleUpdate(input: {
     }
     raw = await response.text();
   } catch (error) {
-    return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}: ${requestFailure(error, probeUrl)}`), manifestUrl: probeUrl, baseUrl };
+    return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}: ${requestFailure(error, probe)}`), manifestUrl: probeUrl, baseUrl };
   }
 
   // Note on checksum origin: latest.json / SHA256SUMS.txt is fetched over HTTPS from the release origin.
   // When OMEGA_RELEASE_PUBLIC_KEY is set (release-signature.ts), require a valid detached .sig before trusting sha256.
   if (pinned.kind === "key") {
     let sigBytes: Uint8Array;
+    const sigProbe: ReleaseRequest = { url: `${probeUrl}.sig`, at: `${probeUrl}.sig` };
     try {
-      const sigRes = await fetchImpl(`${probeUrl}.sig`, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
+      const sigRes = await fetchFollowing(fetchImpl, sigProbe, DEFAULT_FETCH_TIMEOUT_MS);
       if (!isAllowedResponseUrl(sigRes.url) || !sigRes.ok) {
         return { kind: "error", reason: `the release server answered HTTP ${sigRes.status} for ${shownUrl}.sig, the signature OMEGA_RELEASE_PUBLIC_KEY requires`, manifestUrl: probeUrl, baseUrl };
       }
       sigBytes = new Uint8Array(await sigRes.arrayBuffer());
     } catch (error) {
-      return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}.sig: ${requestFailure(error, probeUrl)}`), manifestUrl: probeUrl, baseUrl };
+      return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}.sig: ${requestFailure(error, sigProbe)}`), manifestUrl: probeUrl, baseUrl };
     }
     if (!verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key)) {
       return {
@@ -261,8 +264,9 @@ export async function performBundleUpdate(input: {
   const applySwap = seams.applySwap ?? defaultApplySwap;
 
   let bytes: Uint8Array;
+  const download: ReleaseRequest = { url: manifest.url, at: manifest.url };
   try {
-    const response = await fetchImpl(manifest.url, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS * 8) });
+    const response = await fetchFollowing(fetchImpl, download, DEFAULT_FETCH_TIMEOUT_MS * 8);
     if (!isAllowedResponseUrl(response.url)) {
       return { kind: "error", reason: "download refused: redirected to non-https release URL" };
     }
@@ -271,7 +275,7 @@ export async function performBundleUpdate(input: {
     }
     bytes = new Uint8Array(await response.arrayBuffer());
   } catch (error) {
-    return { kind: "error", reason: maskCaughtErrorText(error, `download of ${manifest.url} failed: ${requestFailure(error, manifest.url)}`) };
+    return { kind: "error", reason: maskCaughtErrorText(error, `download of ${manifest.url} failed: ${requestFailure(error, download)}`) };
   }
 
   const verdict = verifyTarballSha(manifest.sha256, computeSha256(bytes));
@@ -302,12 +306,51 @@ export async function performBundleUpdate(input: {
   return { kind: "swapped", fromVersion: currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}) };
 }
 
-/** Why a request to `url` got no answer: the reason Node keeps in `error.cause`, and what to set for a private certificate. */
-function requestFailure(error: unknown, url: string): string {
+/** One request to the release server: the URL asked for, and the one in flight, which a redirect moves on. */
+interface ReleaseRequest {
+  readonly url: string;
+  at: string;
+}
+
+/** As many redirects as fetch itself follows. */
+const MAX_REDIRECTS = 20;
+const REDIRECT_STATUS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * fetch, but following redirects here, so that `request.at` always names the server being asked. fetch's own error
+ * does not: a TLS failure, a reset or a timeout behind a redirect carries no host at all. The timeout covers the
+ * whole chain and the body; the caller still checks the final `response.url`.
+ */
+async function fetchFollowing(fetchImpl: typeof fetch, request: ReleaseRequest, timeoutMs: number): Promise<Response> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  for (let redirects = 0; ; redirects += 1) {
+    const response = await fetchImpl(request.at, { signal, redirect: "manual" });
+    const location = REDIRECT_STATUS.has(response.status) ? response.headers.get("location") : null;
+    if (location === null) return response;
+    await response.body?.cancel().catch(() => undefined);
+    if (redirects === MAX_REDIRECTS) throw new Error("redirect count exceeded");
+    const next = URL.canParse(location, request.at) ? new URL(location, request.at) : undefined;
+    // Checked here because fetch would repeat such a URL, its password and token included, in the error it throws.
+    const usable = next !== undefined && /^https?:$/.test(next.protocol) && next.username === "" && next.password === "";
+    if (!usable) throw new Error("the server redirected to a URL omega does not follow: it must be http or https, without a user name or password");
+    request.at = next.href;
+  }
+}
+
+/**
+ * Why a request got no answer: the reason Node keeps in `error.cause`, the server it is about, and what to set for a
+ * private certificate. Only the host of a redirect's target is shown: its path or query may hold a signed token.
+ */
+function requestFailure(error: unknown, request: ReleaseRequest): string {
+  if (!URL.canParse(request.at)) return describeFetchFailure(error, request.at);
+  const [from, at] = [new URL(request.url), new URL(request.at)];
+  const redirected = at.host !== from.host ? `a redirect led to ${at.host}; ` : "";
   const peer = failedPeer(error);
-  const elsewhere = peer !== undefined && peer.port !== portOf(url) ? `; the connection that failed was to ${peer.address}:${peer.port}, through a redirect or a proxy` : "";
+  // A name resolves to addresses of its own, so only another port, or another address than the one asked for, is a proxy.
+  const proxied = peer !== undefined && (peer.port !== portOf(at) || (isIPv4(at.hostname) && peer.address !== at.hostname));
+  const elsewhere = proxied ? `; the connection that failed was to ${peer.address}:${peer.port}, through a proxy` : "";
   const trust = isTlsFailure(error) ? ". If the server or your network uses its own certificate authority, set NODE_EXTRA_CA_CERTS to the path of its PEM file" : "";
-  return `${describeFetchFailure(error, url)}${elsewhere}${trust}`;
+  return `${redirected}${describeFetchFailure(error, request.at)}${elsewhere}${trust}`;
 }
 
 /** The address and port of the connection that failed, which Node puts on the innermost error. */
@@ -319,13 +362,8 @@ function failedPeer(error: unknown, depth = 0): { readonly address: string; read
   return failedPeer(own("cause"), depth + 1) ?? failedPeer(Array.isArray(errors) ? errors[0] : undefined, depth + 1);
 }
 
-function portOf(url: string): number | undefined {
-  try {
-    const { port, protocol } = new URL(url);
-    return port.length > 0 ? Number(port) : protocol === "http:" ? 80 : 443;
-  } catch {
-    return undefined;
-  }
+function portOf({ port, protocol }: URL): number {
+  return port.length > 0 ? Number(port) : protocol === "http:" ? 80 : 443;
 }
 
 // ── default seam implementations ──────────────────────────────────────────────────────────
