@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTEXT_WINDOW,
+  contextSwitchNeedsCompaction,
   contextWindowForModel,
   createContextLedger,
   estimateTextTokens,
@@ -31,6 +32,19 @@ describe("context ledger — estimation", () => {
   });
 });
 
+describe("context ledger — model switch admission", () => {
+  it("requires compaction when the transcript leaves less than a normal output reserve", () => {
+    expect(contextSwitchNeedsCompaction(124_000, 128_000)).toBe(true);
+    expect(contextSwitchNeedsCompaction(123_904, 128_000)).toBe(false);
+    expect(contextSwitchNeedsCompaction(200_000, 128_000)).toBe(true);
+  });
+
+  it("does not reject invalid measurements", () => {
+    expect(contextSwitchNeedsCompaction(Number.NaN, 128_000)).toBe(false);
+    expect(contextSwitchNeedsCompaction(1_000, Number.POSITIVE_INFINITY)).toBe(false);
+  });
+});
+
 describe("context ledger — snapshot", () => {
   it("sums per-segment estimates into used and marks them estimated before any reconcile", () => {
     const ledger = createContextLedger();
@@ -51,6 +65,29 @@ describe("context ledger — snapshot", () => {
     const snap = ledger.snapshot();
     expect(snap.max).toBe(DEFAULT_CONTEXT_WINDOW);
     expect(snap.pct).toBe(100);
+  });
+
+  it("counts recalled memory and loaded skill bodies outside transcript history", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("echo");
+    ledger.setCharCounts({
+      system: 400,
+      pins: 0,
+      history: 400,
+      toolSchemas: 0,
+      recalledMemory: 800,
+      loadedSkills: 1_200,
+    });
+    expect(ledger.snapshot().composition).toEqual({
+      system: 100,
+      pins: 0,
+      history: 100,
+      toolSchemas: 0,
+      recalledMemory: 200,
+      loadedSkills: 300,
+      estimated: true,
+    });
+    expect(ledger.snapshot().used).toBe(700);
   });
 });
 
@@ -112,11 +149,31 @@ describe("context ledger — provider reconciliation", () => {
     expect(ledger.snapshot().used).toBe(4_000); // ratio 2 persists
   });
 
-  it("ignores multi-call turns (summed prompt tokens are not a context size) and bad reports", () => {
+  it("anchors a multi-call turn to its first call's prompt, not summed usage or tool-heavy later calls", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("echo");
+    ledger.setCharCounts({ system: 0, pins: 0, history: 4_000, toolSchemas: 0 }); // ~1000 raw
+    ledger.reportTurnPromptTokens(1_500); // the first call sent exactly the measured segments
+    ledger.reportTurnPromptTokens(16_000); // a later call also carried 15k tokens of file reads
+    expect(ledger.snapshot().used).toBe(16_000); // in flight, the latest report is the floor
+    ledger.reconcile(30_000, 3); // aggregate usage is not a context size
+    expect(ledger.snapshot().estimated).toBe(false);
+    expect(ledger.snapshot().used).toBe(1_500); // ratio 1.5; the floor is back to the first call
+    ledger.setCharCounts({ system: 0, pins: 0, history: 8_000, toolSchemas: 0 });
+    expect(ledger.snapshot().used).toBe(3_000);
+
+    // The next turn anchors afresh to its own first call.
+    ledger.reportTurnPromptTokens(2_000);
+    ledger.reportTurnPromptTokens(40_000);
+    ledger.reconcile(50_000, 2);
+    expect(ledger.snapshot().used).toBe(2_000);
+  });
+
+  it("does not anchor a multi-call turn without a per-call prompt report", () => {
     const ledger = createContextLedger();
     ledger.setModel("echo");
     ledger.setCharCounts({ system: 0, pins: 0, history: 4_000, toolSchemas: 0 });
-    ledger.reconcile(9_000, 3); // 3 model calls → skip
+    ledger.reconcile(9_000, 3); // no per-call prompt means there is no safe anchor
     ledger.reconcile(0, 1); // empty usage → skip
     ledger.reconcile(-5, 1); // nonsense → skip
     const snap = ledger.snapshot();

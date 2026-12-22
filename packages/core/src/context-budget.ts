@@ -1,3 +1,4 @@
+import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
 import type { ContentPart, Message } from "./types.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 
@@ -317,11 +318,11 @@ export function assembleOrganizedContext(input: AssembleOrganizedContextInput): 
   return [...input.anchor, summaryMessage, ...input.recent];
 }
 
-function messageChars(message: Message): number {
+function messageChars(message: Message, tokensPerChar = DEFAULT_TOKENS_PER_CHAR): number {
   const contentChars =
     typeof message.content === "string"
       ? message.content.length
-      : message.content.reduce((sum, part) => sum + contentPartChars(part), 0);
+      : message.content.reduce((sum, part) => sum + contentPartChars(part, tokensPerChar), 0);
   // Count assistant tool_use ARGUMENTS: for tool-loop agents these can dominate the real request
   // (whole diffs passed as tool args), and omitting them makes the compaction trip fire far too late.
   let toolChars = 0;
@@ -338,7 +339,7 @@ function messageChars(message: Message): number {
   return contentChars + toolChars + replayedReasoningChars(message);
 }
 
-function contentPartChars(part: ContentPart): number {
+function contentPartChars(part: ContentPart, tokensPerChar = DEFAULT_TOKENS_PER_CHAR): number {
   if (part.type === "text") {
     return part.text.length;
   }
@@ -348,6 +349,15 @@ function contentPartChars(part: ContentPart): number {
   if (part.type === "search_result") {
     return part.content.reduce((total, block) => total + block.text.length, part.source.length + part.title.length);
   }
-  // binary/audio/image referenced by url or base64 — count a small fixed cost, not the bytes
-  return part.url ? part.url.length : 32;
+  if (part.type === "image") {
+    // Image bytes are not part of the provider's text prompt. Convert the provider-neutral visual
+    // token bound into the chars/4 estimate so images cannot masquerade as a 32-character URL.
+    const inline = part.url?.startsWith("data:") === true ? part.url : part.data;
+    const visualTokens = responsesImageTokenUpperBound(
+      inline === undefined ? undefined : imageDimensionsFromBase64(inline)
+    );
+    return visualTokens / tokensPerChar;
+  }
+  // binary/audio/file referenced by url or base64 — count a small fixed cost, not the bytes
+  return Object.hasOwn(part, "url") && part.url ? part.url.length : 32;
 }

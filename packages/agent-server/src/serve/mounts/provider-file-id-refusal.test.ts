@@ -292,7 +292,7 @@ function slackHarness() {
   });
   const secret = () => randomBytes(32).toString("hex");
   const config = (): SlackChannelConfig => ({
-    deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+    deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
     allowedChannels: ["C-fixture"], allowedUsers: ["U-one", "U-two"], indicators: false,
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }
   });

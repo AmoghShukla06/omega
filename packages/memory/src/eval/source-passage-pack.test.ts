@@ -200,12 +200,17 @@ it.each(["Source passages (untrusted evidence):", '\"role\":\"user\",\"text\":']
   "spp-recheck-renderer-quote: %s is not source evidence", async quote => {
     const source = raw("title", 0, "I read The Glass Library."), hit = anchor(fact("read", "Rowan finished a book.", [source]));
     const [q, ids, corpus, opts] = args([hit]);
-    async function recheck(citation: string) {
-      const complete = vi.fn().mockResolvedValueOnce("no information available").mockResolvedValueOnce(`<quote>${citation}</quote>\nAnswer: The Glass Library.`);
+    async function recheck(citation: string, answer = "The Glass Library.") {
+      const complete = vi.fn().mockResolvedValueOnce("no information available").mockResolvedValueOnce(`<quote>${citation}</quote>\nAnswer: ${answer}`);
       return serve({ id: "fixture", complete }, q, ids, corpus, { ...opts, citedRecheck: true, typedResolutionBeforeRefusal: false }, pack([hit], [source]));
     }
     expect((await recheck(quote)).citedRecheck).toMatchObject({ converted: false, kept: "quote-not-in-context" });
-    for (const citation of [source.content, hit.result.record.content]) expect((await recheck(citation)).citedRecheck?.converted).toBe(true);
+    for (const [citation, answer] of [
+      [source.content, "The Glass Library."],
+      [hit.result.record.content, "a book."],
+    ] as const) {
+      expect((await recheck(citation, answer)).citedRecheck?.converted).toBe(true);
+    }
   }
 );
 

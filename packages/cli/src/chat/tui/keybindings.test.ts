@@ -32,6 +32,7 @@ describe("keybindings reference (K1a)", () => {
     expect(card).toMatch(/second Enter/i);
     expect(card.toLowerCase()).toContain("deny");
     expect(card).toContain("history");
+    expect(card).toContain("⏎");
   });
 
   // Finding 34 — a user who saw the queue-panel footer once must be able to recall the chord from
@@ -52,12 +53,12 @@ describe("keybindings reference (K1a)", () => {
   });
 
   // W4-06 — the kill-ring yank + composer undo/redo are real composer keys, so /keys must name them.
-  it("names the W4-06 ⌃Y yank and ⌃Z/⌃_ undo·redo composer keys", () => {
+  it("names the W4-06 ⌃Y yank and ⌃⇧Z/⌃_ undo·redo composer keys, and ⌃Z suspend", () => {
     const card = renderKeybindings();
     expect(card).toContain("⌃Y");
     expect(card.toLowerCase()).toContain("yank");
-    expect(card).toContain("⌃Z");
-    expect(card).toContain("⌃_");
+    expect(card).toContain("⌃⇧Z · ⌃_");
+    expect(card).toMatch(/⌃Z\s+suspend to the shell/u);
     expect(card.toLowerCase()).toContain("undo");
     expect(card.toLowerCase()).toContain("redo");
   });
@@ -80,6 +81,12 @@ describe("keybindings reference (K1a)", () => {
     // untouched actions keep their defaults
     expect(card).toMatch(/⌃G\s+edit draft/u);
     expect(card).toMatch(/⌃V\s+paste clipboard/u);
+  });
+
+  it("shows custom Enter/newline chords in the reference card", () => {
+    const card = renderKeybindings(keymapWith({ submit: "ctrl+enter", newline: "enter" }));
+    expect(card).toMatch(/⌃⏎.*send/u);
+    expect(card).toMatch(/⏎.*newline/u);
   });
 
   it("with the default keymap the card is the one it always was", () => {

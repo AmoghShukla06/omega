@@ -125,6 +125,23 @@ describe("/getstarted wizard", () => {
     expect(out.text()).not.toContain("needs OPENAI_API_KEY");
   });
 
+  it("the done step gives a progressive checklist and a clear dismissal path", async () => {
+    const out = capture();
+    await runOnboarding({
+      ...base,
+      io: out.io,
+      json: false,
+      env: { ...KEYLESS_ENV, GROQ_API_KEY: "x" } as NodeJS.ProcessEnv
+    }, "/getstarted ready");
+
+    expect(out.text()).toContain("Getting started");
+    expect(out.text()).toContain("✓");
+    expect(out.text()).toContain("/workflow · /delegate");
+    expect(out.text()).toContain("/review · /handoff");
+    expect(out.text()).toContain("/memory · /correct");
+    expect(out.text()).toContain("/getstarted skip");
+  });
+
   it("GATE: 'use <vendor>' PERSISTS the provider choice (execute-not-inspect)", async () => {
     const out = capture();
     const persist = vi.fn();

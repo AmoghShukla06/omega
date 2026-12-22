@@ -62,6 +62,19 @@ describe("native web_fetch destination policy", () => {
     expect(requests).toBe(0);
   });
 
+  it("rejects metadata names before DNS or connection", async () => {
+    let lookups = 0;
+    const port = createHttpWebFetchPort({
+      dnsLookupImpl: async () => {
+        lookups += 1;
+        return [{ address: "93.184.216.34", family: 4 }];
+      }
+    });
+
+    await expect(port.fetchPage("http://metadata.google.internal/latest/meta-data/")).rejects.toThrow(/metadata/i);
+    expect(lookups).toBe(0);
+  });
+
   it("rejects URL credentials before DNS or connection", async () => {
     let requests = 0;
     const port = createHttpWebFetchPort({
@@ -86,7 +99,80 @@ describe("native web_fetch destination policy", () => {
     });
 
     await expect(port.fetchPage("https://service.example/data")).rejects.toThrow(/DNS includes a non-public/i);
+    await expect(port.fetchPage("https://service.example/data")).rejects.toThrow(/OMEGA_WEB_FETCH_ALLOW_CIDRS/);
     expect(requests).toBe(0);
+  });
+
+  it("allows only the configured CIDR, including when configured through the environment", async () => {
+    let requests = 0;
+    const port = createHttpWebFetchPort({
+      env: { OMEGA_WEB_FETCH_ALLOW_CIDRS: "198.18.0.0/15" },
+      nativeRequestImpl: async (input) => {
+        requests += 1;
+        expect(input.address).toBe("198.18.0.7");
+        return fixtureResponse(200, "fake-IP service");
+      }
+    });
+
+    await expect(port.fetchPage("http://198.18.0.7/status")).resolves.toMatchObject({ text: "fake-IP service" });
+    expect(requests).toBe(1);
+    await expect(createHttpWebFetchPort({
+      env: { OMEGA_WEB_FETCH_ALLOW_CIDRS: "198.18.0.0/15" },
+      nativeRequestImpl: async () => fixtureResponse(200, "must not connect")
+    }).fetchPage("http://10.1.2.3/status")).rejects.toThrow(/OMEGA_WEB_FETCH_ALLOW_CIDRS/);
+  });
+
+  it("sends a name only the proxy can resolve to HTTP_PROXY", async () => {
+    let target = "";
+    const proxy = createServer((request, response) => {
+      target = request.url ?? "";
+      response.writeHead(200, { "content-type": "text/plain" });
+      response.end("proxy result");
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const address = proxy.address() as AddressInfo;
+    try {
+      const port = createHttpWebFetchPort({
+        env: { HTTP_PROXY: `http://127.0.0.1:${address.port}`, NO_PROXY: "" },
+        dnsLookupImpl: async () => { throw new Error("no local DNS answer for this name"); }
+      });
+      await expect(port.fetchPage("http://internal.example/data")).resolves.toMatchObject({ text: "proxy result" });
+      expect(target).toBe("http://internal.example/data");
+    } finally {
+      proxy.closeAllConnections?.();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
+  });
+
+  it("refuses through HTTP_PROXY a name that resolves to a non-public address unless its CIDR is allowed", async () => {
+    const targets: string[] = [];
+    const proxy = createServer((request, response) => {
+      targets.push(request.url ?? "");
+      response.writeHead(200, { "content-type": "text/plain" });
+      response.end("proxy result");
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const address = proxy.address() as AddressInfo;
+    const proxyEnv = { HTTP_PROXY: `http://127.0.0.1:${address.port}`, NO_PROXY: "" };
+    try {
+      for (const answer of ["127.0.0.1", "10.0.0.5", "169.254.169.254"]) {
+        const port = createHttpWebFetchPort({
+          env: proxyEnv,
+          dnsLookupImpl: async () => [{ address: answer, family: 4 }]
+        });
+        await expect(port.fetchPage("http://10.0.0.5.nip.example/admin")).rejects.toThrow(/DNS includes a non-public/i);
+      }
+      expect(targets).toEqual([]);
+      const allowed = createHttpWebFetchPort({
+        env: { ...proxyEnv, OMEGA_WEB_FETCH_ALLOW_CIDRS: "10.0.0.0/8" },
+        dnsLookupImpl: async () => [{ address: "10.0.0.5", family: 4 }]
+      });
+      await expect(allowed.fetchPage("http://service.internal.example/status")).resolves.toMatchObject({ text: "proxy result" });
+      expect(targets).toEqual(["http://service.internal.example/status"]);
+    } finally {
+      proxy.closeAllConnections?.();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
   });
 
   it("rejects the entire DNS answer set when public and private answers are mixed", async () => {

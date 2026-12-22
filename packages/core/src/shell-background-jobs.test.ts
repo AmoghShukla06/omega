@@ -1,7 +1,8 @@
 // Background shell jobs on a real LocalSandbox: `shell` with `background: true`, `shell_output` and `shell_kill`.
 // Deterministic local processes only; no model or provider is involved.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -94,6 +95,57 @@ describe("shell background start", () => {
     const killed = await call(tools, "shell_kill", { jobId }, context);
     expect(killed).toMatchObject({ jobId, state: "killed" });
     expect(await eventually(() => pids.every((pid) => !pidAlive(pid)))).toBe(true);
+  });
+});
+
+describe("persistent shell background jobs", () => {
+  it("keeps a job alive when the owning turn aborts, then lets the host stop it", async () => {
+    const tools = toolsOf();
+    const jobs = table({ persistent: true });
+    const controller = new AbortController();
+    const context = contextOf(local(), jobs, { signal: controller.signal });
+    const { jobId } = await call(tools, "shell", { command: "sleep 30", background: true }, context);
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await call(tools, "shell_output", { jobId }, context)).toMatchObject({ state: "running" });
+    expect((await jobs.stop(String(jobId))).state).toBe("killed");
+  });
+
+  // A persistent table outlives turns, not the process: nothing can reattach its jobs after exit.
+  it.skipIf(process.platform === "win32" || !existsSync(new URL("../dist/index.js", import.meta.url)))(
+    "signals a persistent table's running job when the process exits (skipped: run pnpm build first)",
+    () => {
+      const core = new URL("../dist/index.js", import.meta.url).href;
+      const script = `
+        import { createBaselineBashTools, createRunShellJobs, LocalSandbox, RUN_SHELL_JOBS } from ${JSON.stringify(core)};
+        const jobs = createRunShellJobs({ persistent: true });
+        const shell = createBaselineBashTools({ backgroundJobs: true, allowNetwork: false }).find((tool) => tool.name === "shell");
+        const context = { sandbox: new LocalSandbox({ mode: "local", root: ${JSON.stringify(root)} }), [RUN_SHELL_JOBS]: jobs };
+        const { jobId } = await shell.execute({ command: "sleep 300 & echo \\"pid $!\\"; wait", background: true }, context);
+        for (let tries = 0; tries < 200 && !/pid \\d+/u.test(jobs.poll(jobId).stdout); tries += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+        process.stdout.write(jobs.poll(jobId, { stdout: 0, stderr: 0 }).stdout);
+        process.exit(0);
+      `;
+      const out = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30_000 });
+      const pid = Number(/pid (\d+)/u.exec(out.stdout)?.[1]);
+      expect(pid, out.stderr).toBeGreaterThan(0);
+      try {
+        const deadline = Date.now() + 5_000;
+        while (pidAlive(pid) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+        expect(pidAlive(pid)).toBe(false);
+      } finally {
+        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      }
+    }
+  );
+
+  it("returns a redacted command line and a host-side output poll", async () => {
+    const jobs = table({ persistent: true });
+    const context = contextOf(local(), jobs);
+    const { jobId } = await call(toolsOf(), "shell", { command: "printf persisted", background: true }, context);
+    const poll = await eventuallyAsync(async () => jobs.poll(String(jobId)).stdout === "persisted");
+    expect(poll).toBe(true);
+    expect(jobs.list()[0]).toMatchObject({ jobId, command: "printf", commandLine: "printf persisted" });
   });
 });
 

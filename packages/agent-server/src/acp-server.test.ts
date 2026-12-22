@@ -1192,4 +1192,94 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("checks ANTHROPIC_AUTH_TOKEN only after other provider env keys during auto-detection", async () => {
+    const authToken = ["anthropic", "auth", "token", "val"].join("-");
+    const envGroq = ["env", "groq", "wins"].join("-");
+    const stub = createChatStubFetch();
+    const provider = resolveOmegaAcpProvider({
+      env: { ANTHROPIC_AUTH_TOKEN: authToken, GROQ_API_KEY: envGroq },
+      fetch: stub.stubFetch
+    });
+    await provider.generate({ messages: [{ role: "user", content: "hi" }] });
+    expect(stub.seenAuth).toBe(`Bearer ${envGroq}`);
+    expect(stub.seenUrl).toContain("groq.com");
+  });
+
+  it("honors OMEGA_MODEL_BASE_URL and OPENAI_BASE_URL with a named model and stored OpenAI key, and fails closed without a key", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-baseurl-"));
+    try {
+      const storedOpenAi = ["stored", "openai", "proxy"].join("-");
+      // Without any matching key, never silently route to api.openai.com.
+      expect(() =>
+        resolveOmegaAcpProvider({
+          env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://my-gateway.example/v1", OMEGA_MODEL: "my-local-model" }
+        })
+      ).toThrow(/OMEGA_MODEL_BASE_URL/);
+
+      writeConnectStore(dir, {
+        openai: { vendor: "openai", authMode: "apiKey", secret: storedOpenAi }
+      });
+
+      const customStub = createChatStubFetch();
+      const customProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://my-gateway.example/v1", OMEGA_MODEL: "my-local-model" },
+        fetch: customStub.stubFetch
+      });
+      await customProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(customStub.seenUrl).toContain("my-gateway.example");
+      expect(customStub.seenAuth).toBe(`Bearer ${storedOpenAi}`);
+
+      const openAiStub = createChatStubFetch();
+      const openAiProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OPENAI_BASE_URL: "https://openai-proxy.example/v1", OMEGA_MODEL: "openai:my-model" },
+        fetch: openAiStub.stubFetch
+      });
+      await openAiProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(openAiStub.seenUrl).toContain("openai-proxy.example/v1/chat/completions");
+      expect(openAiStub.seenAuth).toBe(`Bearer ${storedOpenAi}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("matches core provider env variable names and lets AGENTCC_API_KEY beat stored keys", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-envnames-"));
+    try {
+      const storedOld = ["stored", "old", "key"].join("-");
+      const envFresh = ["env", "fresh", "key"].join("-");
+      const gatewayKey = ["gateway", "agentcc", "key"].join("-");
+      writeConnectStore(dir, {
+        together: { vendor: "together", authMode: "apiKey", secret: storedOld },
+        perplexity: { vendor: "perplexity", authMode: "apiKey", secret: storedOld },
+        groq: { vendor: "groq", authMode: "apiKey", secret: storedOld }
+      });
+
+      const togetherStub = createChatStubFetch();
+      const togetherProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, TOGETHER_AI_API_KEY: envFresh, OMEGA_MODEL: "together:meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+        fetch: togetherStub.stubFetch
+      });
+      await togetherProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(togetherStub.seenAuth).toBe(`Bearer ${envFresh}`);
+
+      const pplxStub = createChatStubFetch();
+      const pplxProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, PPLX_API_KEY: envFresh, OMEGA_MODEL: "perplexity:sonar" },
+        fetch: pplxStub.stubFetch
+      });
+      await pplxProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(pplxStub.seenAuth).toBe(`Bearer ${envFresh}`);
+
+      const gwStub = createChatStubFetch();
+      const gwProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, AGENTCC_API_KEY: gatewayKey, OMEGA_MODEL: "groq:llama-3.3-70b-versatile" },
+        fetch: gwStub.stubFetch
+      });
+      await gwProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(gwStub.seenAuth).toBe(`Bearer ${gatewayKey}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

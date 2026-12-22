@@ -9,8 +9,8 @@
       "packages/core/src/harness-os/process-queue/queue.ts:279-296": [{ "text": "}", "sha": "dcc0068e0921" }],
       "packages/core/src/harness-os/process-queue/queue.ts:450-465": [{ "text": "if (items.has(id)) {", "sha": "c25c625e7766" }],
       "packages/core/src/harness-os/process-queue/queue.ts:55-57": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "f7439d520497" }],
-      "packages/core/src/runs.ts:1323-1377": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],
-      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
+      "packages/core/src/runs.ts:1325-1379": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],
+      "packages/core/src/runs.ts:932-1149": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
       "packages/core/src/workflow.ts:456-458": [{ "text": "export interface AgentWorkflowCheckpoint {", "sha": "104c23e72e13" }],
       "packages/core/src/workflow.ts:593-598": [{ "text": "/**", "sha": "5b2260e9732e" }]
     }

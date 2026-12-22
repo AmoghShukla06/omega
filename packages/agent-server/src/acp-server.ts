@@ -185,6 +185,8 @@ export interface AcpSessionRecord {
   readonly history: Array<{
     readonly role: "user" | "assistant";
     readonly text: string;
+    /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
+    readonly content?: string | ContentPart[];
     readonly timestamp: string;
   }>;
   readonly createdAt: string;
@@ -251,6 +253,38 @@ export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
     }
   }
   return parts.join("\n\n").trim();
+}
+
+/** Convert ACP prompt blocks to the multimodal content shape understood by model providers. */
+export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string | ContentPart[] {
+  const textParts: string[] = [];
+  const images: ContentPart[] = [];
+  for (const block of blocks) {
+    if (block.type === "text") {
+      textParts.push(block.text);
+    } else if (block.type === "resource") {
+      const header = `[context: ${block.resource.uri}]`;
+      textParts.push(block.resource.text !== undefined ? `${header}\n${block.resource.text}` : header);
+    } else if (block.type === "resource_link") {
+      textParts.push(`[link: ${block.name ?? block.uri} (${block.uri})]`);
+    } else {
+      images.push({ type: "image", data: block.data, mimeType: block.mimeType });
+    }
+  }
+
+  const text = textParts.join("\n\n").trim();
+  if (images.length === 0) return text;
+  return [...(text.length > 0 ? [{ type: "text", text } satisfies ContentPart] : []), ...images];
+}
+
+function contentHasImage(content: string | ContentPart[]): boolean {
+  return Array.isArray(content) && content.some((part) => part.type === "image");
+}
+
+function withoutImages(content: string | ContentPart[]): string | ContentPart[] {
+  if (typeof content === "string") return content;
+  const remaining = content.filter((part) => part.type !== "image");
+  return remaining.length > 0 ? remaining : "";
 }
 
 export interface OmegaAcpBackendOptions {
@@ -802,13 +836,13 @@ const VENDOR_ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
   grok: ["XAI_API_KEY"],
   deepseek: ["DEEPSEEK_API_KEY"],
   mistral: ["MISTRAL_API_KEY"],
-  together: ["TOGETHER_API_KEY"],
+  together: ["TOGETHER_API_KEY", "TOGETHER_AI_API_KEY"],
   fireworks: ["FIREWORKS_API_KEY"],
   cerebras: ["CEREBRAS_API_KEY"],
-  perplexity: ["PERPLEXITY_API_KEY"],
-  huggingface: ["HUGGINGFACE_API_KEY", "HF_TOKEN"],
+  perplexity: ["PERPLEXITY_API_KEY", "PPLX_API_KEY"],
+  huggingface: ["HF_TOKEN", "HUGGINGFACEHUB_API_TOKEN"],
   nvidia: ["NVIDIA_API_KEY"],
-  qwen: ["DASHSCOPE_API_KEY", "QWEN_API_KEY"],
+  qwen: ["DASHSCOPE_API_KEY"],
   moonshot: ["MOONSHOT_API_KEY"],
   zai: ["ZHIPU_API_KEY", "ZAI_API_KEY"],
   cohere: ["COHERE_API_KEY"],
@@ -826,13 +860,14 @@ const VENDOR_ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
   featherless: ["FEATHERLESS_API_KEY"],
   apertis: ["APERTIS_API_KEY"],
   doubleword: ["DOUBLEWORD_API_KEY"],
-  clova: ["CLOVA_API_KEY"],
-  digitalocean: ["DIGITALOCEAN_API_KEY"],
+  clova: ["CLOVASTUDIO_API_KEY"],
+  digitalocean: ["DIGITALOCEAN_ACCESS_TOKEN"],
   azure: ["AZURE_OPENAI_API_KEY", "AZURE_API_KEY"],
   bedrock: ["AWS_ACCESS_KEY_ID", "AWS_BEARER_TOKEN_BEDROCK"]
 };
 
 function hasVendorEnvKey(vendor: string, env: Readonly<Record<string, string | undefined>>): boolean {
+  if (pickNonEmpty(env["AGENTCC_API_KEY"]) !== undefined) return true;
   const names = Object.hasOwn(VENDOR_ENV_KEYS, vendor)
     ? VENDOR_ENV_KEYS[vendor]!
     : [`${vendor.toUpperCase().replace(/[^A-Z0-9]+/gu, "_")}_API_KEY`];
@@ -966,7 +1001,22 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       ? (explicitModel.includes(":") ? explicitModel : `${vendorPrefix}:${explicitModel}`)
       : `${vendorPrefix}:${defaultModelForBackend(vendorPrefix)}`;
     const vendor = spec.slice(0, spec.indexOf(":")).toLowerCase();
-    const keyFromStore = hasVendorEnvKey(vendor, env)
+    const envHasKey = hasVendorEnvKey(vendor, env);
+    if (!envHasKey && customBaseUrl) {
+      const storedOpenAiKey = storedKey("openai");
+      if (storedOpenAiKey) return buildCustomBaseProvider(storedOpenAiKey, customBaseUrl);
+      throw new Error(
+        "OMEGA_MODEL_BASE_URL is set, but no OMEGA_MODEL_API_KEY, OPENAI_API_KEY, or stored OpenAI API key is configured."
+      );
+    }
+    if (!envHasKey && openAiBaseUrl && openAiBaseMatches) {
+      const storedOpenAiKey = storedKey("openai");
+      if (storedOpenAiKey) return buildOpenAiBaseProvider(storedOpenAiKey, openAiBaseUrl);
+      throw new Error(
+        "OPENAI_BASE_URL is set, but no OPENAI_API_KEY or stored OpenAI API key is configured."
+      );
+    }
+    const keyFromStore = envHasKey
       ? undefined
       : vendor === "gemini" || vendor === "google"
         ? pickNonEmpty(storedKey("gemini"), storedKey("google"))
@@ -979,7 +1029,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     });
   } else {
     // Environment variables always take precedence over stored connect.json keys.
-    const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"], env["ANTHROPIC_AUTH_TOKEN"]);
+    const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"]);
     if (anthropicEnvKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicEnvKey });
     if (openAiEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiEnvKey });
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
@@ -990,6 +1040,10 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     if (groqEnvKey) providerCandidates.push({ spec: "groq:llama-3.3-70b-versatile", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
     if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+    if (providerCandidates.length === 0) {
+      const anthropicAuthToken = pickNonEmpty(env["ANTHROPIC_AUTH_TOKEN"]);
+      if (anthropicAuthToken) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicAuthToken });
+    }
 
     // Only consult stored connect.json credentials when no environment key was configured.
     if (providerCandidates.length === 0) {
@@ -1144,8 +1198,22 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
         `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
         "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
-      for (const turn of ctx.session.history) messages.push({ role: turn.role, content: turn.text });
-      if (messages.length === 1) messages.push({ role: "user", content: extractPromptText(ctx.prompt) });
+      for (const turn of ctx.session.history) messages.push({ role: turn.role, content: turn.content ?? turn.text });
+      if (messages.length === 1) messages.push({ role: "user", content: promptBlocksToContent(ctx.prompt) });
+
+      const hasImage = messages.some((message) => contentHasImage(message.content));
+      const supportsImages = provider.supports.includes("image");
+      if (hasImage && !supportsImages) {
+        ctx.emitUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "The current model does not support image attachments; continuing without the image data." }
+        });
+        for (let index = 0; index < messages.length; index += 1) {
+          const message = messages[index]!;
+          messages[index] = { ...message, content: withoutImages(message.content) };
+        }
+      }
+      const modalities: Array<"text" | "image"> = hasImage && supportsImages ? ["text", "image"] : ["text"];
 
       let workspace: AcpWorkspaceToolkit | undefined;
       const usage: AcpUsageAccumulator = {};
@@ -1159,7 +1227,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
           model: provider.id,
           instructions: systemPrompt,
           tools: toolNames,
-          modalities: ["text"]
+          modalities
         };
         const toolContext: ToolExecutionContext = {
           runId: `acp:${ctx.session.sessionId}`,
@@ -1180,7 +1248,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
             agent: acpAgentSpec,
             messages,
             tools: workspace.schemas,
-            modalities: ["text"],
+            modalities,
             signal: ctx.signal
           };
           const response = await runAcpModelTurn(provider, request, ctx);
@@ -1831,7 +1899,12 @@ export class AcpServer {
       this.activeControllers.set(sessionId, controller);
 
       const userText = extractPromptText(prompt);
-      session.history.push({ role: "user", text: userText, timestamp: new Date().toISOString() });
+      session.history.push({
+        role: "user",
+        text: userText,
+        content: promptBlocksToContent(prompt),
+        timestamp: new Date().toISOString()
+      });
       const assistantChunks: string[] = [];
 
       try {

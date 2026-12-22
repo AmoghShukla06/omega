@@ -12,7 +12,7 @@ describe("DockerSandbox commandDenylist", () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
 
-  async function sandbox(): Promise<DockerSandbox> {
+  async function sandbox(commandDenylist: readonly string[] = ["rm", "curl"]): Promise<DockerSandbox> {
     const root = await mkdtemp(path.join(tmpdir(), "omega-docker-denylist-"));
     roots.push(root);
     return new DockerSandbox({
@@ -20,7 +20,7 @@ describe("DockerSandbox commandDenylist", () => {
       image: "unused:test",
       root,
       dockerExecutable: process.execPath,
-      commandDenylist: ["rm", "curl"]
+      commandDenylist
     });
   }
 
@@ -36,6 +36,13 @@ describe("DockerSandbox commandDenylist", () => {
     const docker = await sandbox();
     await expect(docker.run({ command: "env", args: ["rm", "notes"] }))
       .rejects.toThrow("Sandbox command is denied by policy: rm");
+  });
+
+  it("a * in a rule covers a folder name that holds a line break", async () => {
+    const docker = await sandbox(["/opt/*/tool"]);
+    for (const lineBreak of ["\n", "\r", "\u2028", "\u2029"]) {
+      await expect(docker.run({ command: `/opt/a${lineBreak}b/tool` }), JSON.stringify(lineBreak)).rejects.toThrow("Sandbox command is denied by policy");
+    }
   });
 
   it("still refuses the denied program itself", async () => {

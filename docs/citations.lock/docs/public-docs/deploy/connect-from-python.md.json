@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/connect-from-python.md": {
       "packages/studio/src/stream/run-stream.ts:44-56": [{ "text": "replayed: (lastSeq) => {", "sha": "2ec1cfd04eae" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2333": [{ "text": "with its thread) when the run starts, and it is called from the head while the run goes on, as LangGraph does,", "sha": "687b64a11c86" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2356": [{ "text": "with its thread) when the run starts, and it is called from the head while the run goes on, as LangGraph does,", "sha": "687b64a11c86" }],
       "sdks/python/omega_client/src/omega_client/_parts.py:6-14": [{ "text": "class StreamPart(NamedTuple):", "sha": "932a08dca3e5" }]
     }
   }

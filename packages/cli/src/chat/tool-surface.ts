@@ -9,7 +9,7 @@ import type { SearchableTool, ToolDefinition, ToolSearchToolOptions } from "@ome
  * forged tools); the remaining organ tools (browser, task trees, background lanes, society, status
  * organs, document extractors, scheduling) are deferred until the model finds them with
  * `tool_search`, a route requires them, or the conversation already used them
- * (`deferred-tools-provider.ts`).
+ * (`deferred-tools-provider.ts`). Media transcript retrieval is also deferred and loads when a YouTube/audio URL appears.
  *
  * Measured before this existed: a one-line bug fix sent a 37,991-char system prompt and 64 tool
  * schemas (63,686 chars), and gpt-6-luna answered it by calling `run_task_tree` and
@@ -53,6 +53,7 @@ export const CHAT_CORE_TOOL_NAMES: readonly string[] = Object.freeze([
   "web_search",
   "web_fetch",
   "fetch_url",
+  "create_visualization",
   "remember",
   "recall",
   "tool_search",
@@ -163,6 +164,7 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "view_image",
   "web_search",
   "web_fetch",
+  "create_visualization",
   // a headless one-shot turn that asks to remember or correct a fact must be able to store
   // it; without these the model tried file writes the REDUCED-trust run refuses.
   "remember",

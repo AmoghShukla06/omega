@@ -70,9 +70,13 @@ describe("the line under a reply for a spawn a person rejected", () => {
     sheet = document.createElement("style");
     sheet.textContent = ["story/story.css", "chat/chat.css"].map((file) => readFileSync(`${process.cwd()}/src/${file}`, "utf8")).join("\n");
     document.head.append(sheet);
+    // The rules that reach an element, not its computed colours: a computed colour is a value (jsdom 27 resolves var(), as browsers do) and names no token.
+    const styleRules = (list: CSSRuleList): CSSStyleRule[] => [...list].flatMap((rule) => "selectorText" in rule ? [rule as CSSStyleRule] : "cssRules" in rule ? styleRules((rule as CSSGroupingRule).cssRules) : []);
+    const rules = styleRules(sheet.sheet!.cssRules);
+    expect(rules.some((rule) => rule.cssText.includes("--warning"))).toBe(true);
     const warns = (page: HTMLElement) => {
       const elements = [page.querySelector('[data-testid="subagent-chip"]')!, page.querySelector('[data-testid="subagent-not-started"]')!];
-      return elements.some((element) => { const style = getComputedStyle(element); return `${style.borderColor} ${style.color} ${style.backgroundColor}`.includes("--warning"); });
+      return elements.some((element) => rules.some((rule) => rule.cssText.includes("--warning") && element.matches(rule.selectorText)));
     };
     held.nodes = rejectedNodes();
     expect(warns(await render())).toBe(false);
