@@ -9,7 +9,7 @@
       "packages/core/src/openapi.ts:2065-2089": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
       "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
       "packages/core/src/runtime.ts:7140-7167": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
-      "packages/core/src/runtime.ts:7169-7209": [{ "text": "completionAuditActive,", "sha": "7617b233daa6" }],
+      "packages/core/src/runtime.ts:7169-7209": [{ "text": "completionAuditActive,", "sha": "a7fa2b4289d9" }],
       "packages/core/src/runtime.ts:7215-7224": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
       "packages/core/src/runtime.ts:7229-7272": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/runtime.ts:7273-7320": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
