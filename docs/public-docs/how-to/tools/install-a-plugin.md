@@ -181,6 +181,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
+> - A server in the sandbox keeps its data beside the Omega home, in `~/.omega-mcp-state` for the usual one, and cannot read the Omega home or the other private folders of your user. A plugin that lies inside one of them is not started: move it, then add it again.
 > - A server you allow outside the sandbox runs with your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
 
 <details><summary>Source</summary>

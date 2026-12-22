@@ -7,6 +7,7 @@ import { mcpCommand } from "../mcp-command.js";
 import { pluginCommand } from "../plugin-command.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { pluginMcpServers } from "./plugin-mcp-servers.js";
+import type { ProcessEntry } from "./tool-call-ancestry.js";
 
 let box: string;
 let env: NodeJS.ProcessEnv;
@@ -18,8 +19,10 @@ afterEach(() => {
   rmSync(box, { recursive: true, force: true });
 });
 
-const byHand = () => [];
-const byATool = () => [{ pid: 7, ppid: 1, command: "node /usr/bin/omega chat" }];
+const byHand = (): readonly ProcessEntry[] => [];
+const byATool = (): readonly ProcessEntry[] => [
+  { pid: 7, ppid: 1, command: "node /usr/bin/omega chat" },
+];
 /** Start the servers as a chat does, each with one tool described like this. */
 async function start(
   description: string,

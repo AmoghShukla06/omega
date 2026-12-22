@@ -468,7 +468,7 @@ for await`,
       test.skip(settled!.pluginSandbox!.unconfined !== undefined, "no user namespaces here");
       const probed = await probeMcpServer(servers[0]!, { env });
       test.skip(
-        /groups can reach a host socket/u.test(probed.error ?? ""),
+        /groups can reach a host socket/u.test(probed.connected ? "" : probed.error),
         "this user's groups cannot be confined here",
       );
       expect(probed).toMatchObject({ connected: true });

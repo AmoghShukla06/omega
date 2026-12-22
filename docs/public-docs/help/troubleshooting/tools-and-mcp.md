@@ -266,6 +266,22 @@ Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1147-1158`. Inv
 
 </details>
 
+## An MCP tool is held back after a server update
+
+Chat records each tool's name, title, description, schemas and annotations the first time it sees them. When a server offers something else later, that tool is left out and the start-up note says `1 changed tool held back`, with the change. Read it, then accept it:
+
+- In chat, run `/mcp trust <name>`. Full-screen chat loads the tool again at once; line mode has it from the next start.
+- In a shell or before a scripted run, run `omega mcp trust <name>`.
+- Adding the server again with `omega mcp add`, or approving a plugin again with `omega plugins add`, accepts what the server offers at its next start.
+
+`--reset` in place of the name starts a new record for every server. None of these commands works from inside a tool call of an Omega agent.
+
+<details><summary>Source</summary>
+
+The record and what it compares: `packages/cli/src/chat/mcp-surface.ts:72-84`. Accepting a change: `packages/cli/src/chat/mcp-surface.ts:590-640`.
+
+</details>
+
 ## MCP probe cannot find the server
 
 `No MCP server '<name>' in user scope.` means the name did not match a user entry. List them with `omega mcp list --json` and use the configured name. The shell probe and in-chat reconnect do not read plugin-only entries.
