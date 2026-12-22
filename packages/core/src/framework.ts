@@ -5216,7 +5216,7 @@ function handoffHopHistory(
     if (content !== undefined && content.length > 0) history.push({ role: "assistant", content });
     return filter === undefined ? history : filter(history);
   }
-  const history = messages.filter((message) => message.role !== "system");
+  const history = withoutTurnRecallBlocks(messages.filter((message) => message.role !== "system"));
   if (previousHop === undefined) return filter === undefined ? history : filter(history);
   let index = history.length - 1;
   while (index >= 0 && !(history[index]?.role === "user" && history[index]?.content === previousHop.input)) index -= 1;
@@ -9375,4 +9375,50 @@ import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
 function resolveGatewayToolResultImageBridgeOptions(providerOptions: Record<string, unknown>, configuredEnv: Record<string, string | undefined>, resolvedModel: string): Record<string, unknown> {
   if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !gatewayRouteReadsImages(resolvedModel)) return providerOptions;
   return { ...providerOptions, toolResultImageBridge: "user-message" as const };
+}
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * A full hop's carried turns as `MemoryPolicy.recallPlacement: "system"` leaves them. The `"turn"`
+ * placement puts the run's `<recalled-memory>` block at the start of its input user turn
+ * (`placeRecalledMemoryInTurn` in runtime.ts), so a user turn that opens with that block loses it,
+ * and a user turn that is only the block (a fresh start's reseed of a single-shot run) is dropped.
+ * The next agent then gets the source agent's recall neither in its system message nor in its
+ * history, and a previous hop's task matches `previousHop.input` again. Every other message is
+ * kept as the same object, so a transcript with no such block crosses as before. A local copy of
+ * the runtime's reader: framework.ts imports runtime.js for types only, and an export from
+ * runtime.ts would become a package root export.
+ */
+function withoutTurnRecallBlocks(messages: readonly Message[]): Message[] {
+  return messages.flatMap((message): Message[] => {
+    if (message.role !== "user") return [message];
+    const { content } = message;
+    if (typeof content === "string") {
+      const rest = textAfterTurnRecallBlock(content);
+      if (rest === undefined) return [message];
+      const blockOnly = rest === "" && content.endsWith(TURN_RECALL_BLOCK_CLOSE);
+      return blockOnly ? [] : [{ ...message, content: rest }];
+    }
+    const head = content[0];
+    if (head === undefined || head.type !== "text" || textAfterTurnRecallBlock(head.text) !== "") {
+      return [message];
+    }
+    return content.length === 1 ? [] : [{ ...message, content: content.slice(1) }];
+  });
+}
+
+const TURN_RECALL_BLOCK_OPEN = "<recalled-memory>\n";
+const TURN_RECALL_BLOCK_CLOSE = "\n</recalled-memory>";
+
+/**
+ * The text after a leading `<recalled-memory>` block, read as `textAfterRecalledMemoryBlock` in
+ * runtime.ts reads it: `""` for the block alone, the rest for `<block>\n\n<text>`, and `undefined`
+ * for any other text. The first closing tag ends the block, since the block escapes any closing
+ * tag inside it.
+ */
+function textAfterTurnRecallBlock(text: string): string | undefined {
+  if (!text.startsWith(TURN_RECALL_BLOCK_OPEN)) return undefined;
+  const end = text.indexOf(TURN_RECALL_BLOCK_CLOSE);
+  if (end < 0) return undefined;
+  const after = text.slice(end + TURN_RECALL_BLOCK_CLOSE.length);
+  return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
 }

@@ -211,6 +211,16 @@ jobs:
       # report (with both arms' accuracies) to stdout, so each invocation's output goes to a file in the
       # artifact and not to the job log: nobody sees an arm's accuracy before both invocations have
       # finished (section 11). The second invocation runs only if the first exited 0.
+      # This offline counter runs before any paid invocation and never reads provider credentials.
+      - name: Run the offline stub-provider call and prompt-prefix counter
+        if: ${{ steps.creds.outputs.configured == 'true' }}
+        env:
+          OUT_ROOT: ${{ runner.temp }}/recall-quality
+        run: |
+          set -euo pipefail
+          node packages/bench/dist/lightspeed-stub-provider-harness.js --out "$OUT_ROOT/stub-provider-harness.json"
+          cat "$OUT_ROOT/stub-provider-harness.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run the model's A/A and A/B invocations in protocol order
         id: invocations
         if: ${{ steps.creds.outputs.configured == 'true' }}
