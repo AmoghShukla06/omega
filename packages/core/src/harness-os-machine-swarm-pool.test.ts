@@ -10,8 +10,10 @@ import {
   resolveSwarmPoolDriver,
   selectPoolForRequirements,
   swarmWorkerCommand,
+  type MachineProbe,
   type SwarmDemand,
   type SwarmPoolDriver,
+  type SwarmPressure,
 } from "./harness-os-machine.js";
 import {
   registerRemoteSandboxProvider,
@@ -41,6 +43,46 @@ function fakeDriver(): {
   };
 }
 
+const idlePressure = (demand: readonly SwarmDemand[]): SwarmPressure => ({
+  demand,
+  busyWorkers: [],
+});
+
+/** An in-memory `docker` that keeps containers between drivers, as the daemon does between runs. */
+function fakeDocker() {
+  const containers = new Map<string, { readonly scope: string; readonly workerId: string }>();
+  let created = 0;
+  const label = (args: readonly string[], name: string): string =>
+    args.find((arg) => arg.startsWith(`${name}=`))!.slice(name.length + 1);
+  return {
+    containers,
+    run: async (args: readonly string[]): Promise<string> => {
+      if (args[0] === "run") {
+        const id = (++created).toString(16).padStart(12, "a");
+        containers.set(id, {
+          scope: label(args, "omega.swarm.scope"),
+          workerId: label(args, "omega.swarm.worker"),
+        });
+        return `${id}\n`;
+      }
+      if (args[0] === "rm") {
+        containers.delete(args.at(-1)!);
+        return "";
+      }
+      if (args.includes("--quiet")) {
+        const id = label(args, "id");
+        return containers.has(id) ? `${id}\n` : "";
+      }
+      const scope = label(args, "label=omega.swarm.scope");
+      return [...containers]
+        .filter(([, container]) => container.scope === scope)
+        .map(([id, container]) => `${id} ${container.workerId}\n`)
+        .reverse()
+        .join("");
+    },
+  };
+}
+
 const CONTEXT = { swarmUrl: "https://hub.example/", swarmId: "swarm-a" } as const;
 
 afterEach(() => resetRemoteSandboxProvidersForTests());
@@ -51,13 +93,14 @@ describe("swarm worker pools", () => {
     for (let index = 0; index < 20; index += 1) {
       queue.enqueue({ idempotencyKey: `item-${index}`, kind: "member", payload: { index } });
     }
-    const demand = (): readonly SwarmDemand[] => [
-      {
-        requires: {},
-        queued: queue.list({ state: "queued" }).length,
-        leased: queue.list({ state: "leased" }).length,
-      },
-    ];
+    const demand = () =>
+      idlePressure([
+        {
+          requires: {},
+          queued: queue.list({ state: "queued" }).length,
+          leased: queue.list({ state: "leased" }).length,
+        },
+      ]);
     const [spec] = parseSwarmPools({
       pools: [{ id: "fleet", driver: "docker", min: 2, max: 5, slots: 2 }],
     });
@@ -128,10 +171,11 @@ describe("swarm worker pools", () => {
         createSwarmWorkerPool({ pool: pools[0]!, driver: cpu.driver }),
         createSwarmWorkerPool({ pool: pools[1]!, driver: gpu.driver }),
       ],
-      demand: () => [
-        { requires: {}, queued: 3, leased: 0 },
-        { requires: { gpu: "a10" }, queued: 2, leased: 0 },
-      ],
+      demand: () =>
+        idlePressure([
+          { requires: {}, queued: 3, leased: 0 },
+          { requires: { gpu: "a10" }, queued: 2, leased: 0 },
+        ]),
     });
     const report = await reconciler.reconcile();
     expect(report.pools.map((pool) => [pool.poolId, pool.current])).toEqual([
@@ -180,7 +224,7 @@ describe("swarm worker pools", () => {
     const [spec] = parseSwarmPools({ pools: [{ driver: "docker", min: 0, max: 2 }] });
     const reconciler = createSwarmPoolReconciler({
       pools: [createSwarmWorkerPool({ pool: spec!, driver: slow })],
-      demand: () => [{ requires: {}, queued: 1, leased: 0 }],
+      demand: () => idlePressure([{ requires: {}, queued: 1, leased: 0 }]),
     });
     const first = reconciler.reconcile();
     expect((await reconciler.reconcile()).skippedOverlap).toBe(true);
@@ -209,6 +253,103 @@ describe("swarm worker pools", () => {
     const shutdown = await pool.shutdown();
     expect(shutdown.current).toBe(0);
     expect(fake.terminated).toEqual(["flaky-w3", "flaky-w2"]);
+  });
+
+  it("never ends a busy worker to scale down, even when it is the newest", async () => {
+    const fake = fakeDriver();
+    const [spec] = parseSwarmPools({ pools: [{ id: "p", driver: "docker", min: 0, max: 4 }] });
+    const pool = createSwarmWorkerPool({ pool: spec!, driver: fake.driver });
+    let pressure: SwarmPressure = idlePressure([{ requires: {}, queued: 4, leased: 0 }]);
+    const reconciler = createSwarmPoolReconciler({ pools: [pool], demand: () => pressure });
+    await reconciler.reconcile();
+    pressure = {
+      demand: [{ requires: {}, queued: 0, leased: 2 }],
+      busyWorkers: ["p-w3", "p-w4"],
+    };
+    expect((await reconciler.reconcile()).pools[0]!.current).toBe(2);
+    expect(fake.terminated).toEqual(["p-w2", "p-w1"]);
+    // One slot is enough on paper, but both workers still hold work.
+    pressure = { demand: [{ requires: {}, queued: 0, leased: 1 }], busyWorkers: ["p-w3", "p-w4"] };
+    expect((await reconciler.reconcile()).pools[0]!.current).toBe(2);
+    expect(fake.terminated).toEqual(["p-w2", "p-w1"]);
+  });
+
+  it("replaces a worker whose machine is gone, removes a stopped one, and trusts an unknown one", async () => {
+    const fake = fakeDriver();
+    const health = new Map<string, MachineProbe | Error>();
+    const driver: SwarmPoolDriver = {
+      ...fake.driver,
+      async probe(worker) {
+        const state = health.get(worker.workerId) ?? { exists: true, running: true };
+        if (state instanceof Error) throw state;
+        return state;
+      },
+    };
+    const [spec] = parseSwarmPools({ pools: [{ id: "p", driver: "docker", min: 3, max: 3 }] });
+    const pool = createSwarmWorkerPool({ pool: spec!, driver });
+    await pool.reconcile({ queued: 0, leased: 0 });
+    health.set("p-w1", { exists: false, running: false });
+    health.set("p-w2", { exists: true, running: false });
+    health.set("p-w3", new Error("probe is not supported"));
+    const report = await pool.reconcile({ queued: 0, leased: 0 });
+    expect(report.current).toBe(3);
+    expect(pool.workers().map((worker) => worker.workerId)).toEqual(["p-w3", "p-w4", "p-w5"]);
+    expect(fake.terminated).toEqual(["p-w2"]);
+    expect(
+      report.actions.filter((entry) => entry.action === "lost").map((entry) => entry.workerId),
+    ).toEqual(["p-w1", "p-w2"]);
+  });
+
+  it("takes over an earlier run's workers, so max holds across runs, and leaves other swarms alone", async () => {
+    const daemon = fakeDocker();
+    const [spec] = parseSwarmPools({ pools: [{ id: "fleet", driver: "docker", min: 0, max: 3 }] });
+    const once = async (swarmId: string, queued: number) => {
+      const context = { swarmUrl: "https://hub.example", swarmId, docker: daemon.run };
+      const pool = createSwarmWorkerPool({
+        pool: spec!,
+        driver: resolveSwarmPoolDriver(spec!, context)!,
+      });
+      return pool.reconcile({ queued, leased: 0 });
+    };
+    expect((await once("a", 9)).current).toBe(3);
+    const again = await once("a", 9);
+    expect(again.actions.map((entry) => entry.action)).toEqual(["adopt", "adopt", "adopt"]);
+    expect(daemon.containers.size).toBe(3);
+    expect((await once("b", 1)).actions.map((entry) => entry.action)).toEqual(["provision"]);
+    const ids = [...daemon.containers.values()].map((container) => container.workerId);
+    expect(new Set(ids).size).toBe(4);
+    // A lost container frees its place, and its id is not handed out twice.
+    daemon.containers.delete([...daemon.containers.keys()][0]!);
+    expect((await once("a", 9)).current).toBe(3);
+    expect(
+      [...daemon.containers.values()].map((container) => container.workerId.split("-w")[1]),
+    ).toEqual(["2", "3", "1", "4"]); // "1" is swarm b's
+    expect((await once("a", 0)).current).toBe(0);
+    expect(daemon.containers.size).toBe(1);
+  });
+
+  it("starts nothing while it cannot tell what already runs", async () => {
+    const fake = fakeDriver();
+    let broken = true;
+    const driver: SwarmPoolDriver = {
+      ...fake.driver,
+      async list() {
+        if (broken) throw new Error("daemon is down");
+        return [];
+      },
+    };
+    const [spec] = parseSwarmPools({ pools: [{ id: "p", driver: "docker", min: 1, max: 1 }] });
+    const pool = createSwarmWorkerPool({ pool: spec!, driver });
+    expect((await pool.reconcile({ queued: 0, leased: 0 })).actions).toEqual([
+      {
+        workerId: "p",
+        action: "adopt",
+        outcome: "failed",
+        detail: "could not list the workers already running: daemon is down",
+      },
+    ]);
+    broken = false;
+    expect((await pool.reconcile({ queued: 0, leased: 0 })).current).toBe(1);
   });
 
   it("starts nothing for a byo pool and prints a worker command with the token as an env reference", async () => {

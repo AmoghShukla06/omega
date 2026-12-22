@@ -165,5 +165,6 @@ export {
   type SwarmPoolSpec,
   type SwarmPoolWorker,
   type SwarmPoolWorkload,
+  type SwarmPressure,
   type SwarmWorkerPool
 } from "./swarm-pool.js";

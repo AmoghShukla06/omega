@@ -15,8 +15,13 @@
  *
  * A pool's desired size is `clamp(ceil((queued + leased) / slots), min, max)`. The queue's demand is
  * placed on pools by each item's `requires` labels first, so two pools never both scale for one item.
+ *
+ * Every pass first drops workers whose machine is gone, so a dead worker is replaced. Scaling down
+ * only ever ends idle workers. Worker ids belong to one pool of one swarm on one hub, and a new run
+ * takes over the workers an earlier run left, so `max` holds across restarts and `--once` runs.
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 
 import { ownField } from "../../own-fields.js";
 import { listRemoteSandboxProviders } from "../../sandbox-remote.js";
@@ -26,7 +31,7 @@ import {
   validatePlacementLabels,
   type PlacementLabels,
 } from "./placement.js";
-import { MachineError, machineIdentifier, type MachineHandle } from "./types.js";
+import { MachineError, machineIdentifier, type MachineHandle, type MachineProbe } from "./types.js";
 
 export const SWARM_HOSTED_POOL_DRIVERS = ["e2b", "daytona", "modal", "omega"] as const;
 export type SwarmPoolDriverName =
@@ -39,6 +44,8 @@ const MAX_POOL_SIZE = 10_000;
 const DEFAULT_TEMPLATE = "omega-worker";
 const DEFAULT_REGION = "local";
 const DOCKER_TIMEOUT_MS = 120_000;
+/** Liveness checks one pass runs at once: each may be a child process. */
+const PROBES_AT_ONCE = 16;
 
 /** One pool as a swarm spec declares it. */
 export interface SwarmPoolSpec {
@@ -75,6 +82,13 @@ export interface SwarmDemand extends SwarmPoolWorkload {
   readonly requires: PlacementLabels;
 }
 
+/** What the hub answers to `GET /swarm/v1/swarms/{id}/demand`. */
+export interface SwarmPressure {
+  readonly demand: readonly SwarmDemand[];
+  /** Workers holding a live lease. A pool never scales these down. */
+  readonly busyWorkers: readonly string[];
+}
+
 export interface SwarmPoolWorker {
   readonly workerId: string;
   readonly providerRef: string;
@@ -84,13 +98,20 @@ export interface SwarmPoolWorker {
 
 export interface SwarmPoolDriver {
   readonly kind: string;
+  /** Marks this pool of this swarm in every worker id, so two swarms never share one. */
+  readonly scope?: string;
   provision(workerId: string, pool: SwarmPool): Promise<SwarmPoolWorker>;
   terminate(worker: SwarmPoolWorker): Promise<void>;
+  /** Is the worker's machine still there? Omitted, or failing, means unknown: it counts as alive. */
+  probe?(worker: SwarmPoolWorker): Promise<MachineProbe>;
+  /** Workers an earlier run of this pool left running. */
+  list?(): Promise<readonly SwarmPoolWorker[]>;
 }
 
 export interface SwarmPoolAction {
   readonly workerId: string;
-  readonly action: "provision" | "terminate";
+  /** `adopt` took over a worker from an earlier run; `lost` dropped one whose machine is gone. */
+  readonly action: "adopt" | "lost" | "provision" | "terminate";
   readonly outcome: "ok" | "failed";
   readonly detail?: string;
 }
@@ -106,9 +127,15 @@ export interface SwarmPoolReport extends SwarmPoolWorkload {
 export interface SwarmWorkerPool {
   readonly pool: SwarmPool;
   workers(): readonly SwarmPoolWorker[];
-  /** Drive the worker count toward the desired size. Calls are serialized, never interleaved. */
-  reconcile(workload: SwarmPoolWorkload): Promise<SwarmPoolReport>;
-  /** Terminate every worker this pool started. */
+  /**
+   * Drive the worker count toward the desired size, never ending a worker in `busyWorkers`. Calls
+   * are serialized, never interleaved.
+   */
+  reconcile(
+    workload: SwarmPoolWorkload,
+    busyWorkers?: ReadonlySet<string>,
+  ): Promise<SwarmPoolReport>;
+  /** Terminate every worker of this pool, busy or not. */
   shutdown(): Promise<SwarmPoolReport>;
 }
 
@@ -195,6 +222,9 @@ export function createSwarmWorkerPool(options: {
 }): SwarmWorkerPool {
   const { pool, driver } = options;
   const workers = new Map<string, SwarmPoolWorker>();
+  const prefix =
+    driver?.scope === undefined ? `${pool.id}-w` : `${pool.id.slice(0, 200)}-${driver.scope}-w`;
+  let adopted = driver?.list === undefined;
   let started = 0;
   let tail: Promise<unknown> = Promise.resolve();
 
@@ -204,11 +234,76 @@ export function createSwarmWorkerPool(options: {
     return run;
   };
 
-  const drive = async (workload: SwarmPoolWorkload, desired: number): Promise<SwarmPoolReport> => {
+  /** Run one driver step and report it. A failure is an action, never a throw: the next pass retries. */
+  const attempt = async (
+    actions: SwarmPoolAction[],
+    workerId: string,
+    action: SwarmPoolAction["action"],
+    step: () => Promise<void>,
+  ): Promise<boolean> => {
+    try {
+      await step();
+      actions.push({ workerId, action, outcome: "ok" });
+      return true;
+    } catch (error) {
+      actions.push({ workerId, action, outcome: "failed", detail: messageOf(error) });
+      return false;
+    }
+  };
+
+  const terminate = (actions: SwarmPoolAction[], worker: SwarmPoolWorker): Promise<boolean> =>
+    attempt(actions, worker.workerId, "terminate", async () => {
+      await driver?.terminate(worker);
+      workers.delete(worker.workerId);
+    });
+
+  /** Take over what an earlier run left. Until this works nothing starts, or `max` would not hold. */
+  const adopt = async (actions: SwarmPoolAction[]): Promise<void> => {
+    let found: readonly SwarmPoolWorker[];
+    try {
+      found = await driver!.list!();
+    } catch (error) {
+      const detail = `could not list the workers already running: ${messageOf(error)}`;
+      actions.push({ workerId: pool.id, action: "adopt", outcome: "failed", detail });
+      return;
+    }
+    const numberOf = (worker: SwarmPoolWorker): number =>
+      Number(/-w(\d{1,15})$/u.exec(worker.workerId)?.[1] ?? 0);
+    for (const worker of [...found].sort((left, right) => numberOf(left) - numberOf(right))) {
+      workers.set(worker.workerId, worker);
+      started = Math.max(started, numberOf(worker));
+      actions.push({ workerId: worker.workerId, action: "adopt", outcome: "ok" });
+    }
+    adopted = true;
+  };
+
+  const dropDead = async (actions: SwarmPoolAction[]): Promise<void> => {
+    const known = [...workers.values()];
+    for (let start = 0; start < known.length; start += PROBES_AT_ONCE) {
+      await Promise.all(
+        known.slice(start, start + PROBES_AT_ONCE).map(async (worker) => {
+          const probe = await driver!.probe!(worker).catch(() => undefined);
+          if (probe === undefined || (probe.exists && probe.running)) return;
+          // A stopped machine still costs money until it is removed.
+          if (probe.exists && !(await terminate(actions, worker))) return;
+          workers.delete(worker.workerId);
+          actions.push({ workerId: worker.workerId, action: "lost", outcome: "ok" });
+        }),
+      );
+    }
+  };
+
+  const drive = async (
+    workload: SwarmPoolWorkload,
+    desired: number,
+    busyWorkers?: ReadonlySet<string>,
+  ): Promise<SwarmPoolReport> => {
     const actions: SwarmPoolAction[] = [];
-    while (driver !== undefined && workers.size < desired) {
-      const workerId = `${pool.id}-w${++started}`;
-      try {
+    if (!adopted) await adopt(actions);
+    if (adopted && driver?.probe !== undefined) await dropDead(actions);
+    while (driver !== undefined && adopted && workers.size < desired) {
+      const workerId = `${prefix}${++started}`;
+      const ok = await attempt(actions, workerId, "provision", async () => {
         const worker = await driver.provision(workerId, pool);
         if (worker.workerId !== workerId) {
           throw new MachineError(
@@ -217,34 +312,16 @@ export function createSwarmWorkerPool(options: {
           );
         }
         workers.set(workerId, worker);
-        actions.push({ workerId, action: "provision", outcome: "ok" });
-      } catch (error) {
-        // One failure per pass: the next tick retries instead of spinning on a broken backend.
-        actions.push({
-          workerId,
-          action: "provision",
-          outcome: "failed",
-          detail: messageOf(error),
-        });
-        break;
-      }
+      });
+      // One failure per pass: the next tick retries instead of spinning on a broken backend.
+      if (!ok) break;
     }
     // Newest first (the map keeps start order): the oldest workers are the warmest.
-    const newestFirst = [...workers.values()].reverse();
-    for (const worker of newestFirst.slice(0, Math.max(0, workers.size - desired))) {
-      try {
-        await driver?.terminate(worker);
-        workers.delete(worker.workerId);
-        actions.push({ workerId: worker.workerId, action: "terminate", outcome: "ok" });
-      } catch (error) {
-        actions.push({
-          workerId: worker.workerId,
-          action: "terminate",
-          outcome: "failed",
-          detail: messageOf(error),
-        });
-      }
-    }
+    const idle = [...workers.values()]
+      .reverse()
+      .filter((worker) => busyWorkers?.has(worker.workerId) !== true);
+    for (const worker of idle.slice(0, Math.max(0, workers.size - desired)))
+      await terminate(actions, worker);
     return {
       poolId: pool.id,
       driver: pool.driver,
@@ -258,8 +335,8 @@ export function createSwarmWorkerPool(options: {
   return {
     pool,
     workers: () => [...workers.values()],
-    reconcile: (workload) =>
-      serialized(() => drive(workload, desiredSwarmPoolSize(pool, workload))),
+    reconcile: (workload, busyWorkers) =>
+      serialized(() => drive(workload, desiredSwarmPoolSize(pool, workload), busyWorkers)),
     shutdown: () => serialized(() => drive({ queued: 0, leased: 0 }, 0)),
   };
 }
@@ -285,7 +362,7 @@ export interface SwarmPoolReconciler {
 /** Drive every pool from one demand snapshot per pass. This is the caller the machine reconciler lacked. */
 export function createSwarmPoolReconciler(options: {
   readonly pools: readonly SwarmWorkerPool[];
-  readonly demand: () => readonly SwarmDemand[] | Promise<readonly SwarmDemand[]>;
+  readonly demand: () => SwarmPressure | Promise<SwarmPressure>;
 }): SwarmPoolReconciler {
   const specs = options.pools.map((entry) => entry.pool);
   let inFlight: Promise<SwarmPoolReconcilerReport> | undefined;
@@ -293,10 +370,13 @@ export function createSwarmPoolReconciler(options: {
   let running = false;
 
   const pass = async (): Promise<SwarmPoolReconcilerReport> => {
-    const { workloads, unplaced } = placeSwarmDemand(specs, await options.demand());
-    const pools: SwarmPoolReport[] = [];
-    for (const entry of options.pools)
-      pools.push(await entry.reconcile(workloads.get(entry.pool.id)!));
+    const { demand, busyWorkers } = await options.demand();
+    const { workloads, unplaced } = placeSwarmDemand(specs, demand);
+    const busy = new Set(busyWorkers);
+    // Side by side, so one pool's slow launch never leaves another acting on an old busy list.
+    const pools = await Promise.all(
+      options.pools.map((entry) => entry.reconcile(workloads.get(entry.pool.id)!, busy)),
+    );
     return { pools, unplaced, skippedOverlap: false };
   };
 
@@ -365,15 +445,18 @@ export function resolveSwarmPoolDriver(
   if (injected !== undefined) return injected;
   if (pool.driver === "byo") return undefined;
   const tokenEnv = context.tokenEnv ?? SWARM_POOL_TOKEN_ENV;
-  const command = swarmWorkerCommand({
-    ...context,
-    tokenEnv,
-    slots: pool.slots,
-    labels: pool.labels,
-  });
-  if (pool.driver === "docker") return dockerPoolDriver(pool, context, command, tokenEnv);
+  const scope = createHash("sha256")
+    .update(JSON.stringify([context.swarmUrl.replace(/\/+$/u, ""), context.swarmId, pool.id]))
+    .digest("hex")
+    .slice(0, 12);
+  /** The worker's own line. Its id is the one the hub reports as busy. */
+  const commandFor = (workerId: string): string =>
+    `${swarmWorkerCommand({ ...context, tokenEnv, slots: pool.slots, labels: pool.labels })} --worker-id ${shellQuote(workerId)}`;
+  if (pool.driver === "docker")
+    return dockerPoolDriver({ pool, context, commandFor, tokenEnv, scope });
   if (pool.driver.startsWith("command:")) {
-    const machines = createCommandMachineDriver({
+    const machinesFor = (env: Readonly<Record<string, string>>) =>
+      createCommandMachineDriver({
       ...context.command,
       command: pool.driver.slice("command:".length).trim(),
       isolationClass: "process",
@@ -383,26 +466,39 @@ export function resolveSwarmPoolDriver(
         OMEGA_SWARM_ID: context.swarmId,
         OMEGA_SWARM_POOL: pool.id,
         OMEGA_SWARM_SLOTS: String(pool.slots),
-        OMEGA_SWARM_WORKER_COMMAND: command,
+        ...env,
       },
       envPassthrough: [tokenEnv, ...(context.command?.envPassthrough ?? [])],
     });
-    const ownershipNonce = `omega-swarm-${pool.id}`;
+    const machines = machinesFor({});
+    const ownershipNonce = `omega-swarm-${scope}`;
+    const workerOf = (handle: MachineHandle): SwarmPoolWorker => ({
+      workerId: handle.machineId,
+      providerRef: handle.providerRef,
+      startedAtMs: Date.now(),
+      handle,
+    });
+    const handleOf = (worker: SwarmPoolWorker): MachineHandle => {
+      if (worker.handle === undefined)
+        throw new MachineError("unknown_machine", `No machine for worker ${worker.workerId}.`);
+      return worker.handle;
+    };
     return {
       kind: "command",
+      scope,
       async provision(workerId) {
-        const handle = await machines.provision({
-          machineId: workerId,
-          ownershipNonce,
-          spec: { templateId: pool.template, region: pool.region, labels: pool.labels },
-        });
-        return { workerId, providerRef: handle.providerRef, startedAtMs: Date.now(), handle };
+        const env = { OMEGA_SWARM_WORKER_COMMAND: commandFor(workerId) };
+        return workerOf(
+          await machinesFor(env).provision({
+            machineId: workerId,
+            ownershipNonce,
+            spec: { templateId: pool.template, region: pool.region, labels: pool.labels },
+          }),
+        );
       },
-      async terminate(worker) {
-        if (worker.handle === undefined)
-          throw new MachineError("unknown_machine", `No machine for worker ${worker.workerId}.`);
-        await machines.terminate(worker.handle);
-      },
+      terminate: async (worker) => machines.terminate(handleOf(worker)),
+      probe: async (worker) => machines.probe(handleOf(worker)),
+      list: async () => (await machines.listOwned!(ownershipNonce)).map(workerOf),
     };
   }
   if (!listRemoteSandboxProviders().includes(pool.driver)) {
@@ -441,12 +537,14 @@ export function swarmWorkerCommand(options: {
   );
 }
 
-function dockerPoolDriver(
-  pool: SwarmPool,
-  context: SwarmPoolDriverContext,
-  command: string,
-  tokenEnv: string,
-): SwarmPoolDriver {
+function dockerPoolDriver(options: {
+  readonly pool: SwarmPool;
+  readonly context: SwarmPoolDriverContext;
+  readonly commandFor: (workerId: string) => string;
+  readonly tokenEnv: string;
+  readonly scope: string;
+}): SwarmPoolDriver {
+  const { pool, context, commandFor, tokenEnv, scope } = options;
   const docker = context.docker ?? runDocker;
   const env: NodeJS.ProcessEnv = {};
   for (const key of ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT", tokenEnv]) {
@@ -456,6 +554,7 @@ function dockerPoolDriver(
   const network = isLoopbackUrl(context.swarmUrl) ? ["--network", "host"] : [];
   return {
     kind: "docker",
+    scope,
     async provision(workerId) {
       const containerId = (
         await docker(
@@ -463,6 +562,10 @@ function dockerPoolDriver(
             "run",
             "--detach",
             "--rm",
+            "--label",
+            `omega.swarm.scope=${scope}`,
+            "--label",
+            `omega.swarm.id=${context.swarmId}`,
             "--label",
             `omega.swarm.pool=${pool.id}`,
             "--label",
@@ -473,7 +576,7 @@ function dockerPoolDriver(
             pool.template,
             "sh",
             "-c",
-            `exec ${command} --worker-id ${shellQuote(workerId)}`,
+            `exec ${commandFor(workerId)}`,
           ],
           env,
         )
@@ -488,6 +591,28 @@ function dockerPoolDriver(
     },
     async terminate(worker) {
       await docker(["rm", "--force", worker.providerRef], env);
+    },
+    async probe(worker) {
+      // Containers run with --rm: one that is not running is gone.
+      const id = await docker(["ps", "--quiet", "--filter", `id=${worker.providerRef}`], env);
+      const running = id.trim() !== "";
+      return { running, exists: running };
+    },
+    async list() {
+      const format = '{{.ID}} {{.Label "omega.swarm.worker"}}';
+      const listed = await docker(
+        ["ps", "--no-trunc", "--filter", `label=omega.swarm.scope=${scope}`, "--format", format],
+        env,
+      );
+      return listed
+        .split("\n")
+        .map((line) => line.trim().split(" "))
+        .filter((fields) => fields.length === 2)
+        .map(([providerRef, workerId]) => ({
+          workerId: workerId!,
+          providerRef: providerRef!,
+          startedAtMs: Date.now(),
+        }));
     },
   };
 }

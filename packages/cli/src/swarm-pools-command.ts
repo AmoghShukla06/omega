@@ -1,7 +1,9 @@
 /**
  * `omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id>`: keep a swarm's worker pools sized
  * to its queue. Each pass reads the hub's demand, places it on the spec's `pools` by `requires`
- * labels, and starts or stops workers through each pool's driver. The swarm bearer comes from
+ * labels, replaces workers that died, and starts or stops workers through each pool's driver; a
+ * worker holding work is never stopped to scale down, and workers an earlier run left are taken
+ * over. The swarm bearer comes from
  * `OMEGA_SWARM_TOKEN` (or `--token-env NAME`) and is only ever handed on by env name. A `byo` pool
  * starts nothing; its `omega worker --swarm` line is printed once for the operator to run anywhere.
  */
@@ -13,9 +15,9 @@ import {
   parseSwarmPools,
   resolveSwarmPoolDriver,
   swarmWorkerCommand,
-  type SwarmDemand,
   type SwarmPoolDriver,
   type SwarmPoolReconcilerReport,
+  type SwarmPressure,
 } from "@omega/core";
 
 const USAGE =
@@ -76,7 +78,7 @@ export async function swarmCommand(
     const fetchImpl = deps.fetch ?? fetch;
     const reconciler = createSwarmPoolReconciler({
       pools,
-      demand: async (): Promise<readonly SwarmDemand[]> => {
+      demand: async (): Promise<SwarmPressure> => {
         const response = await fetchImpl(
           `${swarmUrl}/swarm/v1/swarms/${encodeURIComponent(swarmId)}/demand`,
           {
@@ -85,7 +87,7 @@ export async function swarmCommand(
         );
         if (!response.ok)
           throw new Error(`The hub answered ${response.status} for the swarm's demand.`);
-        return ((await response.json()) as { readonly demand: readonly SwarmDemand[] }).demand;
+        return (await response.json()) as SwarmPressure;
       },
     });
     const print = (report: SwarmPoolReconcilerReport): void =>

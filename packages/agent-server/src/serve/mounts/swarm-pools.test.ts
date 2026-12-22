@@ -13,7 +13,7 @@ import {
   createSwarmWorkerPool,
   parseSwarmPools,
   resolveSwarmPoolDriver,
-  type SwarmDemand,
+  type SwarmPressure,
   type SwarmWorkerPool,
 } from "@omega/core";
 import type { ServeMountContext } from "./types.js";
@@ -173,12 +173,12 @@ describe.skipIf(process.platform === "win32")(
         pool: spec!,
         driver: resolveSwarmPoolDriver(spec!, { swarmUrl: hubUrl, swarmId: "smoke" }),
       });
-      const demand = async (): Promise<readonly SwarmDemand[]> => {
+      const demand = async (): Promise<SwarmPressure> => {
         const response = await fetch(`${hubUrl}/swarm/v1/swarms/smoke/demand`, {
           headers: { authorization: `Bearer ${TOKEN}` },
         });
         expect(response.status).toBe(200);
-        return ((await response.json()) as { readonly demand: readonly SwarmDemand[] }).demand;
+        return (await response.json()) as SwarmPressure;
       };
       const reconciler = createSwarmPoolReconciler({ pools: [pool], demand });
 
@@ -191,8 +191,15 @@ describe.skipIf(process.platform === "win32")(
 
       // All ten hold a lease at once before any item finishes: ten distinct workers joined.
       const leased = async (): Promise<number> =>
-        (await demand()).reduce((sum, entry) => sum + entry.leased, 0);
+        (await demand()).demand.reduce((sum, entry) => sum + entry.leased, 0);
       await until(async () => (await leased()) === WORKERS, "ten concurrent leases");
+      // Every worker is busy, under the id the pool gave it: the pool would keep all ten.
+      expect([...(await demand()).busyWorkers].sort()).toEqual(
+        pool
+          .workers()
+          .map((worker) => worker.workerId)
+          .sort(),
+      );
       writeFileSync(goFile, "");
       await until(
         () =>
@@ -220,6 +227,7 @@ describe.skipIf(process.platform === "win32")(
       for (const entry of provisioned) {
         expect(entry).toMatchObject({ hasToken: true, labels: { pool: "vm" } });
         expect(entry.command).toContain(`--swarm-id 'smoke'`);
+        expect(entry.command).toContain(`--worker-id '${String(entry.machineId)}'`);
         expect(entry.command).not.toContain(TOKEN);
       }
       expect(existsSync(goFile)).toBe(true);
