@@ -146,7 +146,6 @@ import type { RuntimeForaging } from "./runtime-foraging.js";
 import type { RuntimePressure } from "./war-pressure.js";
 import type { RuntimeToolSkill } from "./runtime-tool-skill.js";
 import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-budget.js";
-import { filterMessages, MessageUtilityError } from "./message-utilities.js";
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
@@ -5129,11 +5128,11 @@ export class OmegaRuntime {
             recalled: assembled.recalled.length
           }));
         }
-        // Baseline length of this turn's request BEFORE any transient hint appends —
-        // everything past this index in the final turnMessages is transient (embodiment
-        // addendum, forge/curiosity/foraging/pressure hints, budget warning). Measured
-        // after the appends and added to reviewTurn's prompt overhead so the budget sees
-        // the FULL request the model actually read.
+        // Imported or restored history can hold a tool call or result without its partner; providers refuse such a request.
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages);
+        // Baseline length of this turn's request BEFORE any transient hint appends — everything past this index in the
+        // final turnMessages is transient (embodiment addendum, forge/curiosity/foraging/pressure hints, budget warning).
+        // Measured after the appends and added to reviewTurn's prompt overhead so the budget sees the FULL request.
         let cmTurnBaseLen = turnMessages.length;
         // ── /Context-manager: assemble ──────────────────────────────────────
 
@@ -5359,18 +5358,6 @@ export class OmegaRuntime {
           const keptTurnMessages = keepTurnHints(provider, agent, messages, turnMessages, cmTurnBaseLen, this.compactTurnHints ? turnHintMemory : undefined);
           cmHintsRetained = keptTurnMessages !== turnMessages;
           turnMessages = keptTurnMessages;
-        }
-        if (inputHistory !== undefined || pendingToolTurn !== undefined) {
-          try {
-            const repairedTurnMessages = filterMessages(turnMessages, { repairToolPairs: true });
-            if (repairedTurnMessages.length !== turnMessages.length || repairedTurnMessages.some((message, index) => message !== turnMessages[index])) {
-              turnMessages = repairedTurnMessages;
-            }
-          } catch (error) {
-            if (!(error instanceof MessageUtilityError)) throw error;
-            // Imported history is best-effort repair input. Leave it intact so context fitting and the
-            // provider can handle oversized or otherwise provider-specific messages as before.
-          }
         }
         const builtTurnMessages = turnMessages;
         const contextOverflowRun = { transcript: messages, start: contextOverflowRunStart }; const requestBodyLimit = routeRequestBodyLimitBytes(provider, ownField(options, "requestBodyLimitBytes") as number | false | undefined);
@@ -13998,4 +13985,5 @@ async function readLiveMemoryRecordsOrList(
   if (snapshot !== undefined) return snapshot;
   return await listFallback();
 }
-
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { pairToolMessages } from "./tool-message-pairs.js";

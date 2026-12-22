@@ -28,7 +28,7 @@ export const MESSAGE_UTILITY_MAX_LIST_ENTRIES = 1_000;
 const MAX_LIST_ENTRY_CHARS = 256;
 const MAX_SEPARATOR_CHARS = 64;
 const ROLES: readonly MessageRole[] = ["system", "developer", "user", "assistant", "tool"];
-const PART_TYPES: readonly string[] = ["text", "image", "audio", "video", "file", "event", "search_result"];
+const PART_TYPES: readonly string[] = ["text", "image", "audio", "video", "file", "event"];
 
 /** Why a message utility refused its input. */
 export type MessageUtilityErrorCode = "invalid_option" | "invalid_message" | "unsupported_part" | "too_large";
