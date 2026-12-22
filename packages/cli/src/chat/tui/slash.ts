@@ -385,11 +385,17 @@ function slashArgTail(trimmed: string): string {
   return slashArgWords(trimmed).join(" ").trim();
 }
 
-/** The text after `/talk <role>`, as typed (receipt flags before the role are skipped). */
-function talkMessageOf(trimmed: string, target: string): string {
-  const afterCommand = trimmed.replace(/^\S+/, "");
-  const at = afterCommand.indexOf(target);
-  return at < 0 ? "" : afterCommand.slice(at + target.length).trim();
+/** The text after `/talk <role>`, as typed; receipt flags around the role and at the ends of the message are dropped. */
+function talkMessageOf(trimmed: string): string {
+  let rest = slashRawTail(trimmed);
+  for (let word = /^\s*(\S+)/.exec(rest); word !== null; word = /^\s*(\S+)/.exec(rest)) {
+    rest = rest.slice(word[0].length);
+    if (!SLASH_RECEIPT_FLAGS.has(word[1]!.toLowerCase())) break;
+  }
+  const words = rest.trim().split(/(\s+)/);
+  while (words.length > 0 && SLASH_RECEIPT_FLAGS.has(words[0]!.toLowerCase())) words.splice(0, 2);
+  while (words.length > 0 && SLASH_RECEIPT_FLAGS.has(words[words.length - 1]!.toLowerCase())) words.splice(-2, 2);
+  return words.join("").trim();
 }
 
 /** True when the line carried a receipt flag — a request to be TOLD something, never to change it. */
@@ -810,7 +816,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       // The role is ONE word; the rest of the line is a message for that role (`/talk researcher <question>`).
       const target = slashArgWords(trimmed)[0];
       if (target === undefined) return { kind: "talk" };
-      const message = talkMessageOf(trimmed, target);
+      const message = talkMessageOf(trimmed);
       return message.length > 0 ? { kind: "talk", target, message } : { kind: "talk", target };
     }
     case "/processes":

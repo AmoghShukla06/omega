@@ -257,7 +257,7 @@ describe("X-7 --json is a receipt flag, never a value", () => {
     expect(resolveTuiSlash("/motion --json")).toEqual({ kind: "motion" });
     // Was: `{ kind: "import", tool: "--json" }` — ran a world import of "--json".
     expect(resolveTuiSlash("/import --json")).toEqual({ kind: "import" });
-    expect(resolveTuiSlash("/schedule --json")).toEqual({ kind: "schedule", argv: [] });
+    expect(resolveTuiSlash("/schedule --json")).toEqual({ kind: "schedule", argv: [], rawArgs: "--json" });
     expect(resolveTuiSlash("/society-config --json")).toEqual({ kind: "societyConfig" });
     // A real argument is still a real argument; only the receipt flag is stripped.
     expect(resolveTuiSlash("/talk researcher --json")).toEqual({ kind: "talk", target: "researcher" });
