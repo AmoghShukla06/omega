@@ -87,7 +87,7 @@ In the full-screen chat, running lanes also show in a tray above the status line
 
 ### Foreground and lane contract
 
-A lane differs from the chat that starts it:
+How the two differ:
 
 | Concern | Foreground chat | Background lane |
 | --- | --- | --- |
@@ -233,7 +233,7 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 `/merge-task all` does the same for every finished coder lane that applies cleanly. After either merge, chat removes a lane's checkout and branch only when your workspace holds all of that lane's changes, compared by content. Otherwise both stay, and chat prints `kept <id>` with the `/merge-task <id>` to run next.
 
-When only some files were applied, the lane's receipt says `applied in part` and names the rest. Dependent nodes wait until `/merge-task <id>` applies them. A file you both changed counts once a merge turn edits it.
+When only some files were applied, the receipt says `applied in part` and names the rest. Dependent nodes wait until `/merge-task <id>` applies them. A file you both changed counts once a merge turn edits it.
 
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
@@ -528,15 +528,15 @@ The read-only member runner offers the ask as the `ask_member` tool, in line mod
 
 ### Remote agents in the chat
 
-A remote A2A agent joins the roster from your own config only: save `{"kind":"remote-a2a","id":"research-peer","name":"Research peer","instructions":"...","a2a":{"agentCardUrl":"https://example.test/.well-known/agent-card.json","endpointUrl":"https://example.test/a2a","auth":{"bearerTokenEnv":"RESEARCH_PEER_TOKEN"}}}` as `~/.omega/agents/research-peer.json` (the `agents` folder of your Omega home).
+A remote A2A agent joins only from your own config: save `{"kind":"remote-a2a","id":"research-peer","name":"Research peer","instructions":"...","a2a":{"agentCardUrl":"https://example.test/.well-known/agent-card.json","endpointUrl":"https://example.test/a2a","auth":{"bearerTokenEnv":"RESEARCH_PEER_TOKEN"}}}` as `~/.omega/agents/research-peer.json` (the `agents` folder of your Omega home).
 
-- A repository's `.omega/agents` file that defines one is ignored, and the chat names the file when it starts.
+- A repository's `.omega/agents` file that defines one is ignored, and the chat names it at start.
 - The host must be `https`, or `http` on this machine.
-- The token stays in the host environment and goes only to that host; its variable cannot be a model provider's key or an `OMEGA_` name.
+- The token stays in the environment and goes only to that host; its variable cannot be a model provider's key or an `OMEGA_` name.
 - A task you send with `/delegate` or `/background` needs no approval; a lane the model starts goes through the approval gate.
 - The peer gets the task text, not the conversation or files.
 - `OMEGA_LOCAL_ONLY=1` and `OMEGA_OFFLINE=1` stop every request to a remote agent, and `/privacy` lists each one with its host and key variable.
-- Remote agents are read-only and do not join society teams; `/task --json` shows the peer's task and context ids.
+- Remote agents are read-only and join no society team; `/task --json` shows the peer's task and context ids.
 
 ## How it behaves under failure
 
