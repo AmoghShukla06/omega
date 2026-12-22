@@ -41,6 +41,9 @@ export function optimizeGenerateBoundsFromArgs(
   args: readonly string[]
 ): { readonly ok: true; readonly bounds: OptimizeGenerateBounds; readonly valueFlags: readonly string[] } | { readonly ok: false; readonly message: string } {
   try {
+    if (args.some((arg) => arg === "--suite" || arg.startsWith("--suite="))) {
+      throw new Error("--suite is not a flag of this command. List the eval suites under evalSuites in the plan file and pass it with --plan.");
+    }
     const rounds = integerFlag(args, "--rounds", 1) ?? 3;
     const candidatesPerRound = integerFlag(args, "--candidates-per-round", 1) ?? 2;
     const maxModelCalls = integerFlag(args, "--max-calls", 1);
