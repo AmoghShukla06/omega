@@ -20,7 +20,7 @@
       "packages/core/src/capability-packs.ts:460-525": [{ "text": "export async function readCapabilityPackFromDirectory(options: ReadCapabilityPackOptions): Promise<CapabilityPackManifest> {", "sha": "ad2776a325a8" }],
       "packages/core/src/capability-packs.ts:461": [{ "text": "const root = path.resolve(options.root); const rootReal = await realpath(root).catch(() => root);", "sha": "ab3a2a770401" }],
       "packages/core/src/capability-packs.ts:488-495": [{ "text": "const sourceRef: CapabilityPackSourceRef = cleanObject({", "sha": "b532122eaa68" }],
-      "packages/core/src/plugin-manifest.ts:454-474": [{ "text": "export function omegaPluginIntegrity(", "sha": "690f0e6912b1" }],
+      "packages/core/src/plugin-manifest.ts:524-544": [{ "text": "export function omegaPluginIntegrity(", "sha": "5df40545d6aa" }],
       "packages/core/src/project-capabilities.ts:7-23": [{ "text": "* PROJECT-LOCAL CAPABILITIES: the declarative bridge between a spec and the registries it runs with.", "sha": "7bec5fadd4d8" }],
       "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
