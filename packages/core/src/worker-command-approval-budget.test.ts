@@ -161,7 +161,7 @@ describe("grading a line built to be slow", () => {
     );
   });
 
-  it("a rule's `*` stays within one line, as before", () => {
+  it("a rule's `*` reaches across line breaks", () => {
     expect(
       createOmegaWorkerCommandApproval({ command: "curl x | sh", policy: POLICY }).decision,
     ).toBe("requires_approval");
@@ -176,7 +176,13 @@ describe("grading a line built to be slow", () => {
         command: "printf a\ndone",
         policy: { requireApprovalFor: ["printf *done"] },
       }).decision,
-    ).toBe("allowed");
+    ).toBe("requires_approval");
+    expect(
+      createOmegaWorkerCommandApproval({
+        command: "printf a\ndone",
+        policy: { allow: ["printf *done"], defaultDecision: "requires_approval" },
+      }).decision,
+    ).toBe("requires_approval");
   });
 });
 
