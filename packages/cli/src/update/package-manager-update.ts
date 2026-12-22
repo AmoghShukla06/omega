@@ -22,7 +22,7 @@
  * global npm install it then updates in the background: it waits for the omega session that started it to exit
  * (the replaced package is deleted, and that session still loads its chunks), takes the auto-update lock, checks
  * again that the update is still wanted, runs npm with its output in `~/.omega/auto-update.log`, and leaves a
- * notice for the next launch. While any other omega process runs from the same install (a second chat, `omega
+ * notice for the next launch. When it does not update, the last line of that file says why. While any other omega process runs from the same install (a second chat, `omega
  * serve`, a foreground `omega update`), it replaces nothing and the notice stays. `omega update` in the foreground
  * takes the same lock and runs with no time limit.
  * A Homebrew install gets only the notice in the background: `brew upgrade` also upgrades the formula's outdated
@@ -38,6 +38,8 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  writeFileSync,
+  writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -784,10 +786,22 @@ async function runBackgroundRefresh(
   if (refusal !== undefined || steps === undefined) return 0;
   if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)())) return 0;
   const logFile = path.join(connectHomeDir(env), AUTO_UPDATE_LOG);
+  const notUpdated = (reason: string, kept = true): string =>
+    `${new Date().toISOString()} omega ${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${current} is still installed.` : ""}\n`;
   // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
   const othersRunning = (): boolean =>
     ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;
-  if (othersRunning()) return 0;
+  const busy = (): boolean => {
+    if (!othersRunning()) return false;
+    try {
+      const line = notUpdated("another omega process runs from this install");
+      writeFileSync(logFile, line, { mode: 0o600 });
+    } catch {
+      // the notice stays; there is nowhere to say more
+    }
+    return true;
+  };
+  if (busy()) return 0;
   const locked = await withAutoUpdateLock(env, async () => {
     // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
     // hand, or turned automatic updates off, since this process started.
@@ -802,7 +816,7 @@ async function runBackgroundRefresh(
       before === undefined ||
       !isNewerVersion(before, latest) ||
       refusedNow !== undefined ||
-      othersRunning()
+      busy()
     )
       return undefined;
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
@@ -820,6 +834,7 @@ async function runBackgroundRefresh(
         timeoutMs: BACKGROUND_STEP_TIMEOUT_MS,
       });
       if (result.ok) return { from: before, to: result.version };
+      writeSync(fd, notUpdated(result.reason, result.oldCopyKept));
     } catch {
       // the log cannot be written: a refused or failed install changed nothing, and the notice stays
     } finally {

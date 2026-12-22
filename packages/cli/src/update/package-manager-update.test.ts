@@ -532,6 +532,9 @@ describe("the launch refresh on a global npm install", () => {
         }),
       ).toBe(0);
       expect(steps, String(others)).toEqual([]);
+      expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
+        /^\S+Z omega 1\.0\.1 was not updated to 1\.4\.0: another omega process runs from this install\. omega 1\.0\.1 is still installed\.\n$/u,
+      );
       expect(readUpdateCheckState(env)?.updateAvailable, String(others)).toBe(true); // the notice stays
     }
   });
@@ -790,6 +793,24 @@ describe("an update that cannot be completed on a global npm install", () => {
     expect(out.text()).toMatch(new RegExp(`✗ not updated: ${c.reason.source}\\.\\n`, "u"));
     expect(out.text()).toContain("omega 1.0.1 is still installed; nothing about it changed.");
     expect(out.text()).not.toContain("✓");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), env)).toBe("1.0.1");
+  });
+  it.each(cases)("$name: the background update writes why to auto-update.log", async (c) => {
+    const { prefix, method, env } = install();
+    const out = capture(env);
+    const code = await runPackageManagerUpdate({
+      args: ["--check", "--background"],
+      io: out.io,
+      env,
+      method,
+      seams: { ...seamsOf(c), waitForLauncherExit: async () => true, otherInstallProcesses: () => [] },
+    });
+    expect([code, out.text()]).toEqual([0, ""]);
+    expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
+      new RegExp(`^\\S+Z omega 1\\.0\\.1 was not updated to 1\\.4\\.0: ${c.reason.source}\\. omega 1\\.0\\.1 is still installed\\.\\n$`, "u"),
+    );
+    expect(readUpdateCheckState(env)).toMatchObject({ updateAvailable: true }); // the notice stays
+    expect(readUpdateCheckState(env)?.autoUpdatedTo).toBeUndefined();
     expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), env)).toBe("1.0.1");
   });
   function seamsOf(c: (typeof cases)[number]): PackageManagerSeams {
