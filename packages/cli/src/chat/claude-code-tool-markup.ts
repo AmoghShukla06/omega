@@ -33,7 +33,8 @@ const PARAMETER_CLOSE = "</parameter>";
 /** A bare `<invoke` in prose is text; only `<invoke name="...">` can start a tool call. */
 const INVOKE_TAG = /^<invoke\s+name\s*=\s*"([^"]{1,80})"\s*>/u;
 /** Text that could still grow into `<invoke name="...">` once the next chunk arrives. */
-const INVOKE_TAG_PREFIX = /^<invoke(?:\s+(?:n|na|nam|name\s*(?:=\s*(?:"[^"]{0,80}(?:"\s*)?)?)?)?)?$/u;
+const INVOKE_TAG_PREFIX =
+  /^<invoke(?:\s+(?:n|na|nam|name\s*(?:=\s*(?:"[^"]{0,80}(?:"\s*)?)?)?)?)?$/u;
 
 /** Block quote and list markers, after which a code fence can still open. */
 const FENCE_INDENT = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
@@ -150,7 +151,9 @@ export class ToolMarkupFilter {
   private readMarkup(text: string): Markup {
     if (text.startsWith(CALLS_OPEN)) {
       const call = readInvoke(text.slice(skipSpace(text, CALLS_OPEN.length)));
-      return call.kind === "call" ? { kind: "drop", length: CALLS_OPEN.length, wrapper: true } : call;
+      return call.kind === "call"
+        ? { kind: "drop", length: CALLS_OPEN.length, wrapper: true }
+        : call;
     }
     if (text.startsWith(CALLS_CLOSE)) {
       return this.insideCalls ? { kind: "drop", length: CALLS_CLOSE.length, wrapper: false } : TEXT;
@@ -159,7 +162,9 @@ export class ToolMarkupFilter {
       // Made-up results follow a call or start a line; a mention in the middle of a sentence is text.
       if (this.blocked === 0 && !BLANK_LINE.test(this.line)) return TEXT;
       const end = text.indexOf(RESULTS_CLOSE);
-      return end < 0 ? MORE : { kind: "drop", length: end + RESULTS_CLOSE.length, wrapper: this.insideCalls };
+      return end < 0
+        ? MORE
+        : { kind: "drop", length: end + RESULTS_CLOSE.length, wrapper: this.insideCalls };
     }
     if ([CALLS_OPEN, CALLS_CLOSE, RESULTS_OPEN].some((tag) => tag.startsWith(text))) return MORE;
     return readInvoke(text);
