@@ -137,6 +137,31 @@ describe("settle lane — startup ready frame drains what was typed while starti
   });
 });
 
+describe("settle lane — prompts restored from an earlier session stay held", () => {
+  it("neither the sessionReady frame nor a settle runs restored items until /queue releases them", async () => {
+    const source = createTuiTurnQueue();
+    source.add("stale one");
+    source.add("stale two");
+    const turnQueue = createTuiTurnQueue();
+    expect(turnQueue.restore(source.persistedState())).toBe(2);
+    const { controller, submitted, emit } = createSettleController(turnQueue, "starting");
+    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/starting/i));
+    emit({ busy: false, statusLabel: "ready", sessionReady: true });
+    emit({ busy: true, statusLabel: "running /status" });
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(submitted).toEqual([]);
+    expect(turnQueue.size()).toBe(2);
+    const [, second] = turnQueue.snapshot().items;
+    expect(turnQueue.move(second!.id, 1).status).toBe("moved");
+    emit({ busy: true, statusLabel: "running /queue" });
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["stale two"]));
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual(["stale one"]);
+  });
+});
+
 describe("settle lane — Ctrl-C and Esc hold the queue the same way", () => {
   it("Ctrl-C while busy returns queued follow-ups to the composer instead of stranding them", async () => {
     const turnQueue = createTuiTurnQueue();

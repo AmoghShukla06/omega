@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-langgraph.md": {
       "packages/agent-harness/src/agent/profiles.ts:154-182": [{ "text": "export interface OrganToggles {", "sha": "c1a65e20bc2b" }],
-      "packages/cli/src/chat/background-worktrees.ts:57-65": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "b521ff714ee8" }],
+      "packages/cli/src/chat/background-worktrees.ts:60-67": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "c00daf298deb" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
@@ -19,8 +19,8 @@
       "packages/core/src/functional-api.ts:187-214": [{ "text": "", "sha": "4a85fbd39fdf" }],
       "packages/core/src/functional-api.ts:443-468": [{ "text": "", "sha": "a959cd5de729" }],
       "packages/core/src/functional-interrupt.ts:182-192": [{ "text": "/**", "sha": "a74e648c0793" }],
-      "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7155-7238": [{ "text": "}", "sha": "9680b6e17a38" }],
+      "packages/core/src/models.ts:6946-6956": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:7156-7239": [{ "text": "}", "sha": "9680b6e17a38" }],
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],

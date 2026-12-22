@@ -116,7 +116,9 @@ describe("forge-sandbox harness (mock Sandbox)", () => {
     // Installed the declared dep BEFORE running.
     const install = calls.find((c) => c.kind === "run" && c.command === "python3" && (c.args ?? []).includes("pip"));
     expect(install).toBeDefined();
-    expect(install?.args).toEqual(["-m", "pip", "install", "--quiet", "requests"]);
+    expect(install?.args).toEqual(["-m", "pip", "install", "--quiet", "--no-cache-dir", "--target", expect.stringMatching(/^__omega_forge_pydeps-[0-9a-f]{16}$/), "requests"]);
+    // The script puts that same folder first on sys.path.
+    expect(write?.content).toContain(`'${(install?.args ?? [])[6]}'`);
 
     // Ran the content-addressed script with the input projected as an env var.
     const run = calls.find((c) => c.kind === "run" && /^__omega_forge_tool-[0-9a-f]{16}\.py$/.test((c.args ?? [])[0] ?? ""));
@@ -124,6 +126,22 @@ describe("forge-sandbox harness (mock Sandbox)", () => {
     expect(run?.env?.OMEGA_FORGE_INPUT).toBe(JSON.stringify({ a: 1 }));
     // The written path and the run arg are the SAME content-addressed file.
     expect((run?.args ?? [])[0]).toBe(write?.path);
+  });
+
+  it("installs each python dependency list into its own folder, which only its script puts on sys.path", async () => {
+    const { sandbox, calls } = createMockSandbox({ results: (cmd) => (isScriptRun(cmd) ? ok("1") : ok("")) });
+    const body = "def tool(input):\n    import six\n    return 1";
+    const t = { name: "t", input: {}, assertion: "equals" as const, expected: 1 };
+    for (const pin of ["six==1.16.0", "six==1.17.0"]) {
+      expect(await runForgedTestInSandbox(sandbox, { runtime: "sandbox", language: "python", deps: [pin] }, body, t)).toBe(true);
+    }
+    const targets = calls.filter((c) => c.kind === "run" && (c.args ?? []).includes("pip")).map((c) => (c.args ?? [])[6]);
+    const scripts = calls.filter((c) => c.kind === "write").map((c) => c.content ?? "");
+    expect(new Set(targets).size).toBe(2);
+    targets.forEach((target, i) => {
+      expect(scripts[i]).toContain(`'${target}'`);
+      expect(scripts[1 - i]).not.toContain(`'${target}'`);
+    });
   });
 
   it("equals tolerates floating-point rounding in the parsed result, and only rounding", async () => {

@@ -128,6 +128,7 @@ import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-r
 import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
 import type { ChatBackgroundRuntime } from "./background-runtime.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
+import { taskSourcesFromTools, type ChatTaskSource } from "./task-source.js";
 import {
   appendTaskTreeReceiptsFromToolResults,
   type ChatTaskTreeReceiptRecord,
@@ -264,7 +265,9 @@ export interface ChatSlashCompositionInput {
   readonly getActiveTurnQueueSnapshot?: () => ChatActiveTurnQueueSnapshot;
   readonly removeActiveTurnQueueItem?: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly editActiveTurnQueueItem?: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
+  readonly moveActiveTurnQueueItem?: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clearActiveTurnQueue?: () => ChatActiveTurnQueueMutationReceipt;
+  readonly restoreActiveTurnQueue?: (value: unknown) => number;
   readonly learningEnabled: boolean; /** SW-TOOLS-11: the learned skills and runbooks this session loaded, as line-mode `/skills` lists them. */ readonly learnedSkillRows?: () => readonly string[];
   readonly rsiEnabled: boolean;
   readonly flagshipOrgans: boolean;
@@ -285,6 +288,8 @@ export interface ChatSlashCompositionInput {
   /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
   readonly backgroundTasks: readonly ChatBackgroundTask[];
+  /** External issue trackers surfaced by `/tasks` alongside native background lanes. */
+  readonly taskSources?: readonly ChatTaskSource[];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
   readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[];
@@ -360,6 +365,7 @@ export function createChatSlashComposition(
   input: ChatSlashCompositionInput
 ): ChatSlashCompositionRuntime {
   const { io, captureOutput } = createCapturableSlashCommandIo(input.io, input.isTty);
+  const taskSources = input.taskSources ?? taskSourcesFromTools(input.tools);
   let runtime: ChatSlashRuntime<ChatSlashContext> | undefined;
   const compactPreferencePath = autoCompactOptInFilePath(io.env ?? process.env);
   const compactDisabledForInvocation = input.args.includes("--no-auto-compact");
@@ -1095,6 +1101,7 @@ export function createChatSlashComposition(
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(turns);
     },
+    ...(input.restoreActiveTurnQueue !== undefined ? { restoreActiveTurnQueue: input.restoreActiveTurnQueue } : {}),
     restoreTaskTreeReceipts: async (restored) => {
       // This is a session switch, not an in-place merge. Replacing the active registry keeps an
       // older session's late tool result out of the resumed session; the late result is persisted
@@ -1232,7 +1239,8 @@ export function createChatSlashComposition(
       }
       return routed;
     },
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(taskSources.length > 0 ? { taskSources } : {})
   });
   const taskTreeSlashCommand = createTaskTreeSlashCommand<ChatSlashContext>({
     io: io,
@@ -1411,6 +1419,7 @@ export function createChatSlashComposition(
       getSnapshot: input.getActiveTurnQueueSnapshot ?? emptyChatActiveTurnQueueSnapshot,
       ...(input.removeActiveTurnQueueItem !== undefined ? { removeItem: input.removeActiveTurnQueueItem } : {}),
       ...(input.editActiveTurnQueueItem !== undefined ? { editItem: input.editActiveTurnQueueItem } : {}),
+      ...(input.moveActiveTurnQueueItem !== undefined ? { moveItem: input.moveActiveTurnQueueItem } : {}),
       ...(input.clearActiveTurnQueue !== undefined ? { clearItems: input.clearActiveTurnQueue } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },

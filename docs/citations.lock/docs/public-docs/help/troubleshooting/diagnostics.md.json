@@ -42,6 +42,7 @@
       "packages/cli/src/web-command.ts:1568-1625": [{ "text": "if (backendIndex >= 0 && backend === undefined) {", "sha": "c2261aae9333" }],
       "packages/cli/src/web-command.ts:162-197": [{ "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }],
       "packages/cli/src/web-command.ts:331-366": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "e0f756abbf83" }],
+      "packages/cli/src/web-command.ts:340-379": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "fe80cf698d97" }],
       "packages/cli/src/web-command.ts:502-506": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
       "packages/core/src/default-trace-sink.ts:280-294": [{ "text": "", "sha": "6fc3cfabc22e" }],
       "packages/core/src/default-trace-sink.ts:281-309": [{ "text": "const filePath = env.OMEGA_TRACE_FILE?.trim();", "sha": "d4d7348878f1" }],

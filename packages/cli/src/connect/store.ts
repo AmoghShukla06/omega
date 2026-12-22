@@ -198,8 +198,7 @@ export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string
   if (override) {
     return path.resolve(override);
   }
-  const home = env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
-  return path.join(path.resolve(home), STORE_DIR);
+  return path.join(homedir(), STORE_DIR);
 }
 
 /**

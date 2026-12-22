@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 111,
+  "maxEntries": 102,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -704,44 +704,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/memory-audit-global-command.test.ts",
-      "tests": [
-        "omega memory audit-global: arguments refuses without --tenancy multi-tenant, with single-org, an unknown flag, --tenancy=<mode>, or two different stores, before it reads"
-      ],
-      "reason": "Fails on main (1 of 12 tests fail): invalid CLI arguments resolve with exit code 2 instead of throwing.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-command-block-label-select.test.ts",
-      "tests": [
-        "memory block update by label, and the short block id refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail). First failure: memory block update by label, and the short block id refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing: AssertionError: expected { kind: 'input', …(5) } to match object { kind: 'input'...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/memory-dream-command.test.ts",
       "tests": [
         "omega memory dream CLI & TUI /dream slash command runs dry-run, live dream, schedule, status, history, and rollback via CLI"
       ],
       "reason": "Fails on main (1 of 2 tests fail). First failure: omega memory dream CLI & TUI /dream slash command runs dry-run, live dream, schedule, status, history, and rollback via CLI: AssertionError: expected 1 to be greater than or equal to 2",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-event-log-command.test.ts",
-      "tests": [
-        "omega memory event-log repair a healthy log exits 0 without a backup, and bad usage is refused"
-      ],
-      "reason": "Fails on main (1 of 8 tests fail): bad usage resolves with exit code 2 instead of throwing.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -769,41 +736,6 @@
         "frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)"
       ],
       "reason": "Fails on main (5 of 12 tests fail). First failure: frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line): AssertionError: expected { refusal: { ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-portable-command.test.ts",
-      "tests": [
-        "omega memory export / import refuses a flag with no value and --seal-key-id without --seal-key-env"
-      ],
-      "reason": "Fails on main (1 of 7 tests fail): missing flag values resolve with exit code 2 instead of throwing.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-quarantine-command.test.ts",
-      "tests": [
-        "omega memory quarantine and the quarantine line of the status report clear opens a clear-text store (the only kind that holds damaged entries) and removes its entries",
-        "omega memory quarantine and the quarantine line of the status report [\"quarantine\",\"clear\",\"--store\",\"STORE\",\"--force\"] (an unknown flag) throws a usage error and removes nothing",
-        "omega memory quarantine and the quarantine line of the status report [\"quarantine\",\"clear\",\"--store\",\"STORE\",\"--dry-run\",\"--erase-all\"] (an unknown flag after --dry-run) throws a usage error and removes nothing"
-      ],
-      "reason": "Fails on main (3 of 12 tests fail). First failure: omega memory quarantine and the quarantine line of the status report clear opens a clear-text store (the only kind that holds damaged entries) and removes its entries: Error: home-write guard: mkdirSync refused for $HOME/.om...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-repair-tenant-ids-command.test.ts",
-      "tests": [
-        "omega memory repair-tenant-ids: a JSON memory file refuses a path with no store, an unknown flag, and two different --store values, before it reads"
-      ],
-      "reason": "Fails on main (1 of 12 tests fail): unknown flag returns exit code 2 instead of throwing (-1 refusal expectation).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -1000,44 +932,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/trace-list-command.test.ts",
-      "tests": [
-        "local trace list/get/export masks span text before normalizing and removes terminal controls"
-      ],
-      "reason": "Fails on main (1 of 52 tests fail). First failure: local trace list/get/export masks span text before normalizing and removes terminal controls: AssertionError: expected '[redacted] OK 2 ms\\n' to contain 'OK 2 ms\\n'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/usage-lines-completeness.test.ts",
-      "tests": [
-        "usage lines name the flags the commands read help --all lists --store on prompt get"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: usage lines name the flags the commands read help --all lists --store on prompt get: AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/web-command.test.ts",
       "tests": [
         "omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds"
       ],
       "reason": "Fails on main (3 of 54 tests fail). First failure: omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds: AssertionError: expected { contextManager: true, …(8) } to match object { contextManager: true, …(6) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/worker-provider-alias.test.ts",
-      "tests": [
-        "omega worker --provider chat-completions --model <id> a bare (echo) worker's hint names --provider and --model only"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

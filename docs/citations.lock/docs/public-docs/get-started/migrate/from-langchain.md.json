@@ -5,6 +5,7 @@
     "docs/public-docs/get-started/migrate/from-langchain.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
       "packages/cli/src/chat/background-worktrees.ts:59-75": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "8aabdd699e1c" }],
+      "packages/cli/src/chat/background-worktrees.ts:62-77": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "d8984ef56c0a" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
@@ -27,6 +28,8 @@
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
       "packages/core/src/models.ts:1612-1615": [{ "text": "const namedTool = namedToolChoiceName(request, this.id);", "sha": "21eade4696ba" }],
       "packages/core/src/models.ts:1644-1659": [{ "text": "this.options.toolResultImageBridge === \"user-message\",", "sha": "e08511cf0599" }],
+      "packages/core/src/models.ts:1663-1665": [{ "text": "}", "sha": "c28cdb237462" }],
+      "packages/core/src/models.ts:1666-1668": [{ "text": ": {}),", "sha": "62dbf8a9d615" }],
       "packages/core/src/models.ts:1668": [{ "text": "...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}), ...chatCompletionsResponseFormatField(request, this.options),", "sha": "b7bc8092735a" }],
       "packages/core/src/models.ts:1669-1671": [{ "text": "...(request.parallelToolCalls !== undefined && hasTools", "sha": "db9767d350c0" }],
       "packages/core/src/models.ts:1672-1674": [{ "text": "...(request.temperature !== undefined ? { temperature: request.temperature } : {}),", "sha": "95e98949fd57" }],

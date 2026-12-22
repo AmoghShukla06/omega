@@ -62,13 +62,13 @@ function answering(status: number, body = "") {
 
 async function statusFor(status: number, body = "", reference: OmegaSecretReference = { name: "T" }) {
   const { fetch } = answering(status, body);
-  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "http://secrets.test/r", fetch });
+  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "https://secrets.test/r", fetch });
   return resolveOmegaSecretReference(provider, reference);
 }
 
 test("the body carries name, namespace, version, path and metadata, and never providerId", async () => {
   const { calls, fetch } = answering(200, JSON.stringify({ value: "v" }));
-  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "http://secrets.test/r", fetch });
+  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "https://secrets.test/r", fetch });
   await resolveOmegaSecretReference(provider, {
     name: "T",
     providerId: "svc",
@@ -77,7 +77,7 @@ test("the body carries name, namespace, version, path and metadata, and never pr
     path: "a/b",
     metadata: { k: 1 }
   });
-  assert.equal(calls[0]!.url, "http://secrets.test/r");
+  assert.equal(calls[0]!.url, "https://secrets.test/r");
   assert.equal(calls[0]!.init.method, "POST");
   assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), {
     name: "T",
@@ -94,7 +94,7 @@ test("headers are added after content-type, so a content-type of yours replaces 
   const { calls, fetch } = answering(200, JSON.stringify({ value: "v" }));
   const provider = createHttpOmegaSecretProvider({
     id: "svc",
-    endpoint: "http://secrets.test/r",
+    endpoint: "https://secrets.test/r",
     headers: { "content-type": "application/json; charset=utf-8", "x-team": "orders" },
     fetch
   });
@@ -120,7 +120,7 @@ test("header names are not merged by case: a Content-Type of yours is sent next 
 test("the headers object is read at each request, so a change to it reaches the next one", async () => {
   const { calls, fetch } = answering(200, JSON.stringify({ value: "v" }));
   const headers: Record<string, string> = { authorization: "Bearer one" };
-  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "http://secrets.test/r", headers, fetch });
+  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "https://secrets.test/r", headers, fetch });
   await resolveOmegaSecretReference(provider, { name: "T" });
   headers.authorization = "Bearer two";
   await resolveOmegaSecretReference(provider, { name: "T" });
@@ -132,6 +132,33 @@ test("an endpoint that is not a URL is accepted when the provider is made, and e
   const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "secrets-service/resolve" });
   const { evidence } = await resolveOmegaSecretReference(provider, { name: "T" });
   assert.equal(evidence.status, "failed");
+});
+
+test("the endpoint must be https, or http on this machine; any other secret is failed and nothing is sent", async () => {
+  for (const endpoint of ["http://secrets.test/r", "http://10.0.0.5:8200/r", "ftp://secrets.test/r"]) {
+    const { calls, fetch } = answering(200, JSON.stringify({ value: "v" }));
+    const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint, headers: { authorization: "Bearer t" }, fetch });
+    const { value, evidence } = await resolveOmegaSecretReference(provider, { name: "T" });
+    assert.equal(evidence.status, "failed", endpoint);
+    assert.match(evidence.summary, /must be https, or http on a loopback address/);
+    assert.equal(value, undefined);
+    assert.equal(calls.length, 0, `${endpoint}: no request, so the headers go nowhere`);
+  }
+  for (const endpoint of ["https://secrets.test/r", "http://127.0.0.1:8200/r", "http://localhost:8200/r", "http://[::1]:8200/r"]) {
+    const { calls, fetch } = answering(200, JSON.stringify({ value: "v" }));
+    const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint, fetch });
+    assert.equal((await resolveOmegaSecretReference(provider, { name: "T" })).evidence.status, "resolved", endpoint);
+    assert.equal(calls.length, 1);
+  }
+});
+
+test("a redirect is not followed: the secret is failed, and only the endpoint receives the headers", async () => {
+  const { calls, fetch } = answering(307);
+  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "https://secrets.test/r", fetch });
+  const { evidence } = await resolveOmegaSecretReference(provider, { name: "T" });
+  assert.equal(evidence.status, "failed");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.init.redirect, "manual");
 });
 
 test("HTTP 401 and 403 are denied, 404 is missing, any other error is failed", async () => {
@@ -169,7 +196,7 @@ test("a body that is not JSON, and a fetch that is not a function, give failed",
   assert.match(garbled.evidence.summary, /failed while resolving T/);
   const provider = createHttpOmegaSecretProvider({
     id: "svc",
-    endpoint: "http://secrets.test/r",
+    endpoint: "https://secrets.test/r",
     fetch: 42 as unknown as typeof fetch
   });
   const noFetch = await resolveOmegaSecretReference(provider, { name: "T" });
@@ -196,7 +223,7 @@ test("the fetch option wraps every request: here a timeout turns a hung service 
 
 test("fixed: a service that answers status resolved with no value: missing, and adapters are blocked", async () => {
   const { fetch } = answering(200, JSON.stringify({ status: "resolved" }));
-  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "http://secrets.test/r", fetch });
+  const provider = createHttpOmegaSecretProvider({ id: "svc", endpoint: "https://secrets.test/r", fetch });
   const resolution = await resolveOmegaSecretReference(provider, { name: "ENGINE_TOKEN" });
   assert.equal(resolution.evidence.status, "missing");
   assert.equal("value" in resolution, false);

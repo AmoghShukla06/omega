@@ -103,7 +103,7 @@ describe("workspace TUI controller", () => {
       if (String(url).endsWith("/workspace/conversations")) {
         return jsonResponse(200, {
           conversations: [
-            { id: "conv-new", title: "Newest run", createdAt: "2026-07-09T02:00:00.000Z" },
+            { id: "conv-new", title: "Newest run", createdAt: "2026-07-09T02:00:00.000Z", turns: 3, usage: { totalTokens: 1200, costUsd: 0.0123, costPriced: true } },
             { id: "conv-current", title: "Current run", createdAt: "2026-07-09T01:00:00.000Z" }
           ]
         });
@@ -128,7 +128,7 @@ describe("workspace TUI controller", () => {
     const transcript = await controller.loadSessionTranscript!("conv-new");
 
     expect(sessions).toEqual([
-      { id: "conv-new", title: "Newest run", turns: 0, turnsUnknown: true, createdAt: "2026-07-09T02:00:00.000Z", current: false },
+      { id: "conv-new", title: "Newest run", turns: 3, createdAt: "2026-07-09T02:00:00.000Z", current: false, usage: { totalTokens: 1200, costUsd: 0.0123, costPriced: true } },
       { id: "conv-current", title: "Current run", turns: 0, turnsUnknown: true, createdAt: "2026-07-09T01:00:00.000Z", current: true }
     ]);
     expect(transcript).toEqual([
@@ -149,6 +149,59 @@ describe("workspace TUI controller", () => {
         accept: "application/json"
       })
     ]);
+  });
+
+  it("includes server-reported usage in the picker data and /cost receipt", async () => {
+    const seen = collectHandlers();
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url).endsWith("/workspace/conversations")) {
+        return jsonResponse(200, {
+          conversations: [{
+            id: "conv-current",
+            createdAt: "2026-07-09T01:00:00.000Z",
+            turns: 2,
+            usage: { totalTokens: 900, costUsd: 0.0042, costPriced: true }
+          }]
+        });
+      }
+      if (String(url).endsWith("/workspace/conversations/conv-current")) {
+        return jsonResponse(200, {
+          conversation: {
+            id: "conv-current",
+            createdAt: "2026-07-09T01:00:00.000Z",
+            turns: 2,
+            usage: { totalTokens: 900, costUsd: 0.0042, costPriced: true }
+          },
+          messages: []
+        });
+      }
+      if (String(url).endsWith("/workspace/conversations/conv-current/events")) {
+        return sseResponse([
+          eventFor("conv-current", { seq: 1, type: "status", status: "done" }),
+          eventFor("conv-current", { seq: 2, type: "done" })
+        ]);
+      }
+      throw new Error(`Unexpected fetch: ${String(url)}`);
+    });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-current"
+    });
+
+    await expect(controller.listSessions!()).resolves.toEqual([{
+      id: "conv-current",
+      turns: 2,
+      createdAt: "2026-07-09T01:00:00.000Z",
+      current: true,
+      usage: { totalTokens: 900, costUsd: 0.0042, costPriced: true }
+    }]);
+    controller.start(seen.handlers);
+    controller.dispatchSlash!("/cost --json");
+    await vi.waitFor(() => expect(seen.messages).toHaveLength(1));
+    expect(seen.messages[0]?.text).toContain('"totalTokens":900');
+    expect(seen.messages[0]?.text).toContain('"usd":0.0042');
+    controller.stop();
   });
 
   // TUI-B04 verify MEDIUM-3: the hosted list has no turn field, the controller reported 0 turns, and
@@ -469,6 +522,212 @@ describe("workspace TUI controller", () => {
       url: "https://api.omega.test/workspace/conversations/conv-1/events",
       lastEventId: "3"
     });
+  });
+
+  it("reconnects a dropped workspace stream, resumes from its cursor, and flushes typed input once", async () => {
+    const calls: FetchCall[] = [];
+    const reconnected = deferred<Response>();
+    const settled = deferred<void>();
+    let firstStream = true;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        if (firstStream) {
+          firstStream = false;
+          return sseResponse([eventFor("conv-1", { seq: 1, type: "status", status: "active" })]);
+        }
+        return reconnected.promise;
+      }
+      if (path.endsWith("/messages")) {
+        return jsonResponse(202, { message: { id: "u1", role: "user", text: "typed during outage" } });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers({ onSettled: () => settled.resolve() });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel?.startsWith("reconnecting remote workspace"))).toBe(true));
+    controller.submit("typed during outage");
+    await vi.waitFor(() => expect(calls.filter((call) => call.url.endsWith("/events"))).toHaveLength(2));
+    expect(calls[1]).toMatchObject({
+      method: "GET",
+      url: "https://api.omega.test/workspace/conversations/conv-1/events",
+      lastEventId: "1"
+    });
+
+    reconnected.resolve(sseResponse([
+      eventFor("conv-1", { seq: 2, type: "status", status: "done" }),
+      eventFor("conv-1", { seq: 3, type: "done" })
+    ]));
+    await settled.promise;
+
+    expect(calls.filter((call) => call.url.endsWith("/messages"))).toHaveLength(1);
+    expect(calls.find((call) => call.url.endsWith("/messages"))).toMatchObject({
+      method: "POST",
+      body: { input: "typed during outage" },
+      idempotencyKey: expect.stringMatching(/^omega-tui-message-[0-9a-f-]{36}$/u)
+    });
+    expect(seen.status.some((item) => item.statusLabel === "remote workspace reconnected")).toBe(true);
+    controller.stop();
+  });
+
+  it("sends input queued after the reconnect budget ran out once the network is back", async () => {
+    const calls: FetchCall[] = [];
+    const settled = deferred<void>();
+    let online = false;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      if (!online) throw new TypeError("fetch failed");
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        return sseResponse([eventFor("conv-1", { seq: 1, type: "done" })]);
+      }
+      if (path.endsWith("/messages")) {
+        return jsonResponse(202, { message: { id: "u", role: "user", text: "ok" } });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers({ onSettled: () => settled.resolve() });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+    const eventGets = () => calls.filter((call) => call.url.endsWith("/events")).length;
+
+    controller.start(seen.handlers);
+    controller.submit("first");
+    // The recovering stream spends its whole reconnect budget and ends with an error.
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel === "error")).toBe(true), { timeout: 5_000 });
+    expect(eventGets()).toBeGreaterThanOrEqual(4);
+    online = true;
+    controller.submit("second");
+    await settled.promise;
+
+    expect(calls.filter((call) => call.url.endsWith("/messages") && call.method === "POST").slice(-2).map((call) => call.body))
+      .toEqual([{ input: "first" }, { input: "second" }]);
+    controller.stop();
+  }, 10_000);
+
+  it("sends input still queued when a plain (not recovering) stream reopens, and input typed after it", async () => {
+    const calls: FetchCall[] = [];
+    let eventGets = 0;
+    let messagePosts = 0;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        eventGets += 1;
+        // The recovering stream opened for the failed send ends with a server error, so the queue stays.
+        if (eventGets === 2) return new Response("unavailable", { status: 500 });
+        return openSseResponse(init?.signal);
+      }
+      if (path.endsWith("/messages")) {
+        messagePosts += 1;
+        if (messagePosts === 1) throw new TypeError("fetch failed");
+        return jsonResponse(202, { message: { id: `u${messagePosts}`, role: "user", text: "ok" } });
+      }
+      if (path.endsWith("/cancel")) return jsonResponse(503, { error: "temporarily unavailable" });
+      if (path.endsWith("/workspace/conversations/conv-1")) {
+        return jsonResponse(200, { conversation: { id: "conv-1", status: "active" }, messages: [] });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers();
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+    const sent = () => calls.filter((call) => call.url.endsWith("/messages") && call.method === "POST");
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(eventGets).toBe(1));
+    controller.submit("A");
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel === "error")).toBe(true));
+    // A failed cancel restarts a plain stream while A is still queued.
+    await controller.interrupt();
+    expect(seen.status.some((item) => item.statusLabel === "cancel failed; run still active")).toBe(true);
+    controller.submit("B");
+
+    await vi.waitFor(() => expect(sent().map((call) => call.body)).toEqual([{ input: "A" }, { input: "A" }, { input: "B" }]));
+    // The retried send of A reuses its idempotency key, so the server applies it once.
+    expect(sent()[1]!.idempotencyKey).toBe(sent()[0]!.idempotencyKey);
+    expect(seen.status.at(-1)?.statusLabel).not.toBe("queued while reconnecting remote workspace");
+    controller.stop();
+  });
+
+  it("sends the queue in order when input is typed while that plain stream is still connecting", async () => {
+    const calls: FetchCall[] = [];
+    const reopened = deferred<Response>();
+    let eventGets = 0;
+    let messagePosts = 0;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        eventGets += 1;
+        if (eventGets === 2) return new Response("unavailable", { status: 500 });
+        // The plain stream the failed cancel restarts has not connected yet.
+        if (eventGets === 3) return reopened.promise;
+        return openSseResponse(init?.signal);
+      }
+      if (path.endsWith("/messages")) {
+        messagePosts += 1;
+        if (messagePosts === 1) throw new TypeError("fetch failed");
+        return jsonResponse(202, { message: { id: `u${messagePosts}`, role: "user", text: "ok" } });
+      }
+      if (path.endsWith("/cancel")) return jsonResponse(503, { error: "temporarily unavailable" });
+      if (path.endsWith("/workspace/conversations/conv-1")) {
+        return jsonResponse(200, { conversation: { id: "conv-1", status: "active" }, messages: [] });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers();
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+    const sent = () => calls.filter((call) => call.url.endsWith("/messages") && call.method === "POST");
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(eventGets).toBe(1));
+    controller.submit("A");
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel === "error")).toBe(true));
+    await controller.interrupt();
+    await vi.waitFor(() => expect(eventGets).toBe(3));
+    controller.submit("B");
+
+    // A and B go out while the stream is still connecting, A first, without waiting for it.
+    await vi.waitFor(() => expect(sent().map((call) => call.body)).toEqual([{ input: "A" }, { input: "A" }, { input: "B" }]));
+    expect(seen.status.at(-1)).toMatchObject({ busy: true, statusLabel: "queued guidance sent" });
+    reopened.resolve(openSseResponse(undefined));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent()).toHaveLength(3);
+    controller.stop();
+  });
+
+  it("tells the user to reattach when a server upgrade removes the conversation stream", async () => {
+    const seen = collectHandlers();
+    const fetchMock = vi.fn(async () => new Response("gone", { status: 410 }));
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-upgraded"
+    });
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(seen.messages.at(-1)?.text).toContain("reattach the session after the workspace server upgrade"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "error" });
+    controller.stop();
   });
 
   it("awaits the approval HTTP acknowledgement before reporting the matching resolution", async () => {
@@ -1443,6 +1702,7 @@ interface FetchCall {
   readonly accept?: string;
   readonly contentType?: string;
   readonly lastEventId?: string;
+  readonly idempotencyKey?: string;
   readonly body?: unknown;
 }
 
@@ -1496,6 +1756,7 @@ function fetchCall(url: string | URL, init?: RequestInit): FetchCall {
     ...(headers?.accept !== undefined ? { accept: headers.accept } : {}),
     ...(headers?.["content-type"] !== undefined ? { contentType: headers["content-type"] } : {}),
     ...(headers?.["last-event-id"] !== undefined ? { lastEventId: headers["last-event-id"] } : {}),
+    ...(headers?.["idempotency-key"] !== undefined ? { idempotencyKey: headers["idempotency-key"] } : {}),
     ...(body !== undefined ? { body } : {})
   };
 }

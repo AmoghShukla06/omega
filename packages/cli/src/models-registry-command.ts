@@ -32,6 +32,7 @@ import { isConnectVendor } from "./connect/store.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { CONNECT_VENDORS } from "./connect/backend.js";
 import { loadCustomProviders } from "./chat/custom-providers/load.js";
+import { regExpTest } from "./own-fields.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { isEnvironmentVariableName } from "./environment-variable-name.js";
 import {
@@ -1129,7 +1130,7 @@ async function addProvider(
   if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
   const host = new URL(baseUrl).hostname;
   const id = (flagValue(args, "--id") || providerIdFromBaseUrl(baseUrl)).toLowerCase();
-  if (!PROVIDER_ID_SHAPE.test(id) || RESERVED_PROVIDER_KEYS.has(id))
+  if (!regExpTest(PROVIDER_ID_SHAPE, id) || RESERVED_PROVIDER_KEYS.has(id))
     throw new UsageError(
       `Invalid provider id "${id}": use lower-case letters, digits, ".", "_" or "-" (at most 64 characters).`,
     );
