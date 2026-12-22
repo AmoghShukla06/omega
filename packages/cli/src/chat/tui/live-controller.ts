@@ -12169,6 +12169,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             error: err,
             toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
             toolResults: [...turnToolTraceResults],
+            traceEvents: perTurnTraceSink(liveRuntimeTrace, turnTraceStart, { anchor: turnTraceAnchor }).events,
           }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {

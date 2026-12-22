@@ -2922,6 +2922,7 @@ async function runChatCommand(
         assistantContent: streamed.length > 0 ? streamed : completedContent,
         error: runError,
         cause: reducedStop?.message ?? message,
+        traceEvents: turnTraceEvents,
         toolCalls,
         toolResults,
         ...(userId !== undefined ? { userId } : {})

@@ -3,6 +3,7 @@ import {
   type DurableRunStore,
   type MemoryRecord,
   type MemoryStore,
+  type TraceEvent,
   type Message,
   type ToolResult,
   type JsonObject,
@@ -54,6 +55,8 @@ export interface ChatFailedTurnRecord {
   readonly cause?: string;
   /** The failure card the full-screen chat showed, so a resumed chat shows the same one. */
   readonly card?: string;
+  /** What an independent check objected to, when the turn failed before a later check accepted the work. */
+  readonly objection?: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
   readonly outputs: readonly ChatFailedTurnOutput[];
@@ -67,6 +70,8 @@ export interface FailedTurnCheckpointInput {
   readonly assistantContent?: string;
   readonly error: unknown;
   readonly cause?: string;
+  /** The turn's trace, read for an independent check's objection that is still open. */
+  readonly traceEvents?: readonly TraceEvent[];
   readonly toolCalls?: readonly ChatToolCallRecord[];
   readonly toolResults?: readonly ToolResult[];
   readonly userId?: string;
@@ -131,7 +136,7 @@ export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Pr
 
 /** Build the bounded durable evidence for a failed turn without adding it to a transcript. */
 export async function createFailedTurnRecord(
-  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">,
+  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults" | "traceEvents">,
 ): Promise<ChatFailedTurnRecord> {
   const failedTurn = await failedTurnRecord(input);
   return trimFailedTurnRecord(failedTurn);
@@ -162,7 +167,15 @@ const FAILED_TURN_CALL_MAX_KEYS = 64;
 const FAILED_TURN_CALL_ARGUMENT_MAX_JSON_CHARS = 8_000;
 const FAILED_TURN_RECORD_MAX_JSON_CHARS = 120_000;
 
-async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">): Promise<ChatFailedTurnRecord> {
+/** The last check's objection, when no later check accepted the work. A check that could not run objected to nothing. */
+function openObjection(events: readonly TraceEvent[]): string | undefined {
+  const last = events.filter((event) => event.kind === "model.adversarial_verify.refuted" || event.kind === "model.adversarial_verify.accepted").at(-1);
+  if (last?.kind !== "model.adversarial_verify.refuted" || ownField(last.data, "unavailableCapability") !== undefined) return undefined;
+  const refutation = ownField(last.data, "refutation");
+  return typeof refutation === "string" && refutation.trim().length > 0 ? refutation : undefined;
+}
+
+async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults" | "traceEvents">): Promise<ChatFailedTurnRecord> {
   const secrets = await knownSecretValues().catch(() => [] as string[]);
   const safe = (value: string, max: number): string => {
     const screened = sanitizeExternalTerminalText(String(screenToolResultSecrets(value).value));
@@ -177,6 +190,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     })();
     return redacted.length <= max ? redacted : `${redacted.slice(0, Math.max(0, max - 1))}…`;
   };
+  const objection = openObjection(ownField(input, "traceEvents") ?? []);
   const rawError = input.error instanceof Error ? input.error.message : String(input.error);
   const rawResults = (input.toolResults ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS);
   const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
@@ -221,6 +235,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     partialText: safe(input.assistantContent ?? "", FAILED_TURN_TEXT_MAX_CHARS),
     error: safe(rawError, FAILED_TURN_ERROR_MAX_CHARS),
     ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+    ...(objection !== undefined ? { objection: safe(objection, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
       let argumentsValue: JsonObject | undefined;
       const callArguments = ownField(call, "arguments");

@@ -1,5 +1,8 @@
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FAILED_TURN_NOTE, restoreTranscript } from "./session-controls.js";
+import { createFailedTurnRecord, failedTurnMessage } from "./turn-checkpoint.js";
 import { cleanSessionSaveFixtures, openWindow, runLineChat, savedTranscripts, ScriptedModel, sessionWorkspace } from "./session-save-fixture.test-helper.js";
 
 afterEach(cleanSessionSaveFixtures);
@@ -38,6 +41,44 @@ describe("a failed turn in the conversation", () => {
     const resumed = await openWindow(workspace, new ScriptedModel(() => "ok"), ["--session", sessionId]);
     await vi.waitFor(() => expect(resumed.seen.messages.filter((message) => message.text === card && message.role === "system")).toHaveLength(1));
     expect(resumed.seen.messages.map((message) => message.text).join("\n")).not.toContain("MARKER-1");
+  });
+
+  it("the next request says what had run and what the independent check objected to", async () => {
+    const record = await createFailedTurnRecord({
+      error: new Error("fetch failed"),
+      toolResults: [
+        { id: "c1", name: "shell", ok: true, content: { exitCode: 1, stdout: "# pass 1\n# fail 1", stderr: "" } },
+        { id: "c2", name: "edit_file", ok: true, content: "edited" }
+      ],
+      traceEvents: [
+        { kind: "model.adversarial_verify.refuted", data: { refutation: "the discount test still fails" } },
+        { kind: "model.completed", data: {} }
+      ] as never
+    });
+    const { content } = failedTurnMessage(record);
+    expect(content).toContain('- shell: exit code 1; output ends "# pass 1\\n# fail 1"');
+    expect(content).toContain("- edit_file: ok");
+    expect(content).toContain("An independent check objected to the work, and nothing has settled that yet: the discount test still fails");
+    expect(content).not.toContain("fetch failed");
+  });
+
+  it("an objection a later check settled, or a check that could not run, is not carried over", async () => {
+    const refuted = { kind: "model.adversarial_verify.refuted", data: { refutation: "still fails" } };
+    const settled = await createFailedTurnRecord({ error: "x", traceEvents: [refuted, { kind: "model.adversarial_verify.accepted", data: {} }] as never });
+    const unavailable = await createFailedTurnRecord({ error: "x", traceEvents: [{ ...refuted, data: { ...refuted.data, unavailableCapability: "verifier_judgement" } }] as never });
+    expect(settled.objection).toBeUndefined();
+    expect(unavailable.objection).toBeUndefined();
+  });
+
+  it("the full-screen chat sends the failed turn's tool results with the next message", async () => {
+    const workspace = sessionWorkspace();
+    writeFileSync(path.join(workspace, "notes.txt"), "hello notes");
+    const model = new ScriptedModel((_request, call) =>
+      call === 1 ? { content: "", toolCalls: [{ id: "c1", name: "list_files", arguments: {} }] } : call === 2 ? new Error("fetch failed") : "ok");
+    const window = await openWindow(workspace, model);
+    await window.ask("look at the files");
+    await window.ask("continue");
+    expect(JSON.stringify(model.lastConversation())).toContain("- list_files: ");
   });
 
   it("a record from an older release is read the same way", () => {

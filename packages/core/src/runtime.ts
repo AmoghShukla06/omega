@@ -9327,7 +9327,7 @@ export class OmegaRuntime {
           const anyToolFailed = outcomes.some((o) => o.toolResult !== undefined && !o.toolResult.ok);
           const toolSummaryParts = outcomes
             .filter((o) => o.toolResult !== undefined)
-            .map((o) => `${o.toolResult!.name}:${o.toolResult!.ok ? "ok" : "fail"}`);
+            .map((o) => `${o.toolResult!.name}:${toolOutcomeWord(o.toolResult!, "fail")}`);
           const assistantContent =
             typeof response.content === "string" ? response.content : JSON.stringify(response.content);
           const episodeContent =
@@ -9610,7 +9610,7 @@ export class OmegaRuntime {
             ...(runSignal !== undefined ? { signal: runSignal } : {}),
             lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(", ") || "model response",
             lastOutcome: outcomes.flatMap((outcome) => outcome.toolResult === undefined ? []
-              : [`${outcome.toolResult.name}: ${outcome.toolResult.ok ? "ok" : "failed"}`]).join("; ")
+              : [`${outcome.toolResult.name}: ${toolOutcomeWord(outcome.toolResult, "failed")}`]).join("; ")
               || "No tool result was produced.",
             anchor: { systemPrompt: agent.instructions, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
             messages,
@@ -13986,3 +13986,10 @@ async function readLiveMemoryRecordsOrList(
   return await listFallback();
 }
 
+/** A tool call's outcome in a memory or review note. A command that ran and exited non-zero is `exit <code>`, not `ok`. */
+function toolOutcomeWord(result: ToolResult, failed: string): string {
+  if (!result.ok) return failed;
+  const content = result.content;
+  const exitCode = content !== null && typeof content === "object" && !Array.isArray(content) ? ownField(content, "exitCode") : undefined;
+  return typeof exitCode === "number" && exitCode !== 0 ? `exit ${exitCode}` : "ok";
+}
