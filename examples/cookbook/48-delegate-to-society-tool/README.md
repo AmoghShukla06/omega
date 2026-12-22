@@ -135,7 +135,7 @@ The options set here keep the run small and predictable:
 - **`maxPeerRounds: 0`** turns off the peer review inside each lane, which costs two more member calls per lane at the tool's default of 1: the peer's reply and the member's revision.
 - **`termination`** bounds the whole run, as in `runSociety`.
 
-The factory checks its own options: a `defaultDepth` outside 0 to 3, `defaultRoles` that is empty or longer than 8, or a `maxConcurrentSubtasks` outside 1 to 32 throws a `TypeError` when you build the tool.
+The factory checks its own options: a `defaultDepth` outside 0 to 3, `defaultRoles` that is empty or longer than `maxRoles` (8 unless set), or a `maxConcurrentSubtasks` that is not a whole number of at least 1 throws a `TypeError` when you build the tool.
 
 <details><summary>Source</summary>
 
@@ -260,7 +260,7 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 - there are two member calls, one per lane, each offered no tools, and the lead's answer is built from the tool result it was shown;
 - when one lane's model call fails with `429 rate limited`, the result says `ok: false`, lists that lane as `failed` with its error, and the lead's answer starts with the runtime's verification notice;
 - a model that asks for `depth: 5` gets the schema refusal `input.depth must be <= 3`, and no member runs;
-- `defaultDepth: 4` and `maxConcurrentSubtasks: 33` throw when the tool is built;
+- `defaultDepth: 4` and `maxConcurrentSubtasks: 0` throw when the tool is built, and `maxConcurrentSubtasks: 33` builds it;
 - the five proposals give `single`, a schema refusal, `uncheckable-criterion`, `fan_out` with both lanes run in parallel, and `delegation-limit`, and each admitted member is told its scope and that its lane is read-only.
 
 ## Limits
