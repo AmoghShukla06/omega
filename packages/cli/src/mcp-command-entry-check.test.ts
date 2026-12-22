@@ -61,6 +61,20 @@ describe("omega mcp add, connect and add-json check an entry before they save it
       /"env\.A" must be a string/u,
     ],
     [["add-json", "s", '{"command":"node","trusted":"yes"}'], /"trusted" must be true or false/u],
+    [["add-json", "s", '{"command":7}'], /"command" must be a string/u],
+    [
+      ["add-json", "s", '{"url":"ftp://mcp.test/x"}'],
+      /"url" takes an http:\/\/ or https:\/\/ address/u,
+    ],
+    [
+      ["add-json", "s", '{"url":"https://mcp.test","headers":{"A":["PLAINVALUE"]}}'],
+      /"headers\.A" must be a string/u,
+    ],
+    [
+      ["add-json", "s", '{"url":"https://mcp.test","enabledTools":"read"}'],
+      /"enabledTools" must be a list of strings/u,
+    ],
+    [["add-json", '{"mcpServers":{"s":{"command":"node","args":"x"}}}'], /"args" must be a list/u],
   ])("refuses %j and saves nothing", async (args, message) => {
     const result = await mcp(...args);
     expect(result.text).toMatch(message);
@@ -86,7 +100,7 @@ describe("omega mcp add, connect and add-json check an entry before they save it
     expect(saved()).toEqual([
       { name: "a", command: "node", env: { KEY: "", Q: "a=b" } },
       { name: "b", url: "HTTP://127.0.0.1:3000/mcp", headers: { "X-A": "1" } },
-      { name: "c", command: "node", args: [], env: { PORT: "8080", ON: "true" } },
+      { name: "c", command: "node", args: [], env: { PORT: "8080", ON: "true" }, trusted: false },
     ]);
   });
 

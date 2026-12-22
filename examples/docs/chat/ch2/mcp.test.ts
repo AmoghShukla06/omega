@@ -20,7 +20,9 @@ test("the session file, typed into the chat: one receipt per command, and the to
       "tracker_close_issue",
       "tracker_comment_on_issue",
       "tracker_get_issue",
-      "tracker_list_issues"
+      "tracker_list_issues",
+      "tracker_mcp_prompts",
+      "tracker_mcp_resources"
     ]);
     assert.equal(at(mcp, "mcp.servers.0.trusted"), false);
     assert.equal(at(mcp, "mcp.servers.0.gates.toolCalls"), "human-review");
@@ -64,7 +66,9 @@ test("smallest example: a server you have not trusted has every tool graded high
     "/tools  tracker_list_issues       risk high  read-only false",
     "        tracker_get_issue         risk high  read-only false",
     "        tracker_comment_on_issue  risk high  read-only false",
-    "        tracker_close_issue       risk high  read-only false"
+    "        tracker_close_issue       risk high  read-only false",
+    "        tracker_mcp_resources     risk high  read-only false",
+    "        tracker_mcp_prompts       risk high  read-only false"
   ]);
 });
 
@@ -80,13 +84,15 @@ test("--trusted: the server's read-only claims are believed; tools that change s
     "/tools  tracker_list_issues       risk low   read-only true",
     "        tracker_get_issue         risk low   read-only true",
     "        tracker_comment_on_issue  risk high  read-only false",
-    "        tracker_close_issue       risk high  read-only false"
+    "        tracker_close_issue       risk high  read-only false",
+    "        tracker_mcp_resources     risk low   read-only true",
+    "        tracker_mcp_prompts       risk low   read-only true"
   ]);
 });
 
 test("disabledTools in the server's entry keeps a tool out of the session; enabledTools keeps only those", async () => {
   for (const [key, list, expected] of [
-    ["disabledTools", ["close_issue", "comment_on_issue"], ["tracker_get_issue", "tracker_list_issues"]],
+    ["disabledTools", ["close_issue", "comment_on_issue"], ["tracker_get_issue", "tracker_list_issues", "tracker_mcp_prompts", "tracker_mcp_resources"]],
     ["enabledTools", ["list_issues"], ["tracker_list_issues"]]
   ] as const) {
     const ws = makeWorkspace();
@@ -129,13 +135,13 @@ test("a server that cannot start is reported, and the other servers still load",
   }
 });
 
-test("line mode: /mcp add prints how to add a server instead of adding one", () => {
+test("line mode: /mcp add writes an untrusted entry whose tools load at the next start", () => {
   const ws = makeWorkspace();
   try {
     const run = pipeChat(ws, ["--backend", "echo"], "/mcp add tracker node tracker-server.ts\n/mcp\n");
     assert.equal(run.status, 0, run.stderr);
-    assert.match(JSON.stringify(run.records[0]), /omega mcp add/);
-    assert.deepEqual(at(run.records[1], "mcp.servers"), [], "nothing was added");
+    assert.deepEqual(run.records[0], { protocol: "omega-chat-mcp-add/v1", status: "added", server: "tracker", scope: "user", trusted: false, toolsLoad: "next-start" });
+    assert.deepEqual(at(run.records[1], "mcp.servers"), [], "this session keeps the servers it started with");
   } finally {
     ws.cleanup();
   }

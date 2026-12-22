@@ -117,6 +117,34 @@ describe("MCP servers whose tools would share names", () => {
     });
   });
 
+  it("counts the resource tool of an earlier server as loaded", async () => {
+    const result = await loadChatMcpTools(
+      [
+        { name: "a", command: "x" },
+        { name: "a_mcp", command: "x" },
+      ],
+      {
+        mcpClientFactory: (server) => ({
+          ...fakeClient(server, server.name === "a" ? ["echo"] : ["resources"]),
+          ...(server.name === "a" ? { listResources: async () => [] } : {}),
+        }),
+      },
+    );
+    expect(result.tools.map((tool) => tool.name)).toEqual(["a_echo", "a_mcp_resources"]);
+    expect(result.notes.join("\n")).toMatch(/MCP "a_mcp": a_mcp_resources not loaded.*"a"/u);
+  });
+
+  it("refuses the resource tool of a server that no longer has resources after a reconnect", async () => {
+    const server = { name: "a", command: "x" };
+    const first = await loadChatMcpTools([server], {
+      mcpClientFactory: () => ({ ...fakeClient(server, ["echo"]), listResources: async () => [] }),
+    });
+    const stale = first.tools.find((tool) => tool.name === "a_mcp_resources")!;
+    await loadChatMcpTools([server], io());
+    expect(await stale.isAvailable!({} as never)).toBe(false);
+    expect(() => stale.execute({ action: "list" }, {} as never)).toThrow(/no longer offers/u);
+  });
+
   it("does not take over a tool that is already loaded when a server is added to a running chat", async () => {
     const first = await loadChatMcpTools([{ name: "a", command: "x" }], io({ a: ["b_c"] }));
     const later = await loadChatMcpTools([{ name: "a_b", command: "x" }], io({ a_b: ["c"] }), {

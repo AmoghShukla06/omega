@@ -8,6 +8,12 @@ export interface ReplacedMcpEntry {
   readonly target: string;
   /** Settings the earlier entry had and the saved one has not: `env NAME`, `header NAME` or a field name. */
   readonly noLongerSet: readonly string[];
+  /** Both entries reach the same server, so the settings that were not given again are kept. */
+  readonly sameServer: boolean;
+
+  /** The earlier entry was disabled and the saved one still is. */
+  readonly stillDisabled: boolean;
+
   /** The earlier entry was disabled and the saved one is not. */
   readonly enabledAgain: boolean;
 }
@@ -22,12 +28,13 @@ function maskedTarget(entry: McpServerEntry): string {
   return secrets.names.reduce((text, name) => text.split(`\${${name}}`).join("[redacted]"), target);
 }
 
-/** Compares both entries as they are in the config file, so it reports what really changed. */
+/** Compares the earlier entry with the one written to the config file, so it reports what really changed. */
 export function replacedMcpEntry(
   before: McpServerEntry | undefined,
-  saved: McpServerEntry | undefined,
+  saved: McpServerEntry,
+  sameServer: boolean,
 ): ReplacedMcpEntry | undefined {
-  if (before === undefined || saved === undefined) return undefined;
+  if (before === undefined) return undefined;
   const missing = (
     label: string,
     had: Record<string, string> = {},
@@ -44,6 +51,8 @@ export function replacedMcpEntry(
       ...missing("header", before.headers, saved.headers),
       ...Object.keys(before).filter((field) => !own.has(field) && !Object.hasOwn(saved, field)),
     ],
+    sameServer,
+    stillDisabled: before.enabled === false && saved.enabled === false,
     enabledAgain: before.enabled === false && saved.enabled !== false,
   };
 }
@@ -52,9 +61,12 @@ export function replacedMcpEntry(
 export function replacedMcpEntryNote(name: string, replaced: ReplacedMcpEntry | undefined): string {
   if (replaced === undefined) return "";
   return (
-    `Replaced the earlier '${name}' (${replaced.target}).` +
+    (replaced.sameServer
+      ? `Updated the earlier '${name}' (${replaced.target}) and kept the settings you did not give again.`
+      : `Replaced the earlier '${name}' (${replaced.target}).`) +
     (replaced.noLongerSet.length > 0 ? ` No longer set: ${replaced.noLongerSet.join(", ")}.` : "") +
     (replaced.enabledAgain ? " It was disabled and is enabled now." : "") +
+    (replaced.stillDisabled ? ` It is still disabled: omega mcp enable ${name}` : "") +
     "\n"
   );
 }

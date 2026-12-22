@@ -162,7 +162,7 @@ export function isSensitiveSecretFieldName(
     || normalized === "authorization"
     || normalized === "proxyauthorization"
     || normalized === "cookie"
-    || normalized === "setcookie";
+    || normalized === "setcookie" || normalized === "cookies" || isKeyMaterialName(normalized);
 }
 
 /**
@@ -493,4 +493,15 @@ function replaceLiteralSecret(text: string, value: string): string {
     kept = at + value.length;
   }
   return kept === 0 ? text : out + (literalApply(literalSlice, text, [kept]) as string);
+}
+
+let keyMaterialTest: ((value: string) => boolean) | undefined;
+/**
+ * Key material named by its use, on a normalized name: `privateKey`, `signing_key`, `ENCRYPTION_KEY`, `hmacKeyHex`. The
+ * name ends at the key or its encoding, so a name that only points at a key (`publicKey`, `privateKeyId`,
+ * `signingKeyPath`, `accessKeyId`) stays readable. Added at the end so the cited lines above keep their numbers.
+ */
+function isKeyMaterialName(normalized: string): boolean {
+  keyMaterialTest ??= regExpTester(/(?:private|signing|encryption|decryption|access|session|master|hmac)keys?(?:pem|der|hex|b64|base64|bytes|jwk|value|data|material)?$/);
+  return keyMaterialTest(normalized);
 }

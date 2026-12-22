@@ -45,7 +45,7 @@ Ingestion, extraction and the entity graph feed the record store. Team memory, t
 
 <details><summary>Source</summary>
 
-The barrel and its note on core: `packages/memory/src/index.ts:1-44`. Core's re-exports: `packages/core/src/index.ts:29-44`. Core's one dependency: `packages/core/package.json`.
+The barrel and its note on core: `packages/memory/src/index.ts:1-44`. Core's re-exports: `packages/core/src/index.ts:30-45`. Core's one dependency: `packages/core/package.json`.
 
 </details>
 

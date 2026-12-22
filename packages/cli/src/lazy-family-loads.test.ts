@@ -59,6 +59,10 @@ describe("the bench family's lazy bindings", () => {
   it("personal service answers its help and unknown commands before it loads @omega/studio (lens #14872 P3-2)", () => {
     const start = SOURCE.indexOf("async function personalService(args: string[]): Promise<number> {");
     const body = SOURCE.slice(start, SOURCE.indexOf("\n}\n", start));
-    expect(body.indexOf("await loadStudioProcessCommand();")).toBeGreaterThan(body.indexOf("Unknown personal service command"));
+    const help = body.indexOf("printPersonalServiceHelp();");
+    const unknown = body.indexOf("personalServiceCommandUnavailable(command);");
+    expect(help).toBeGreaterThan(0);
+    expect(unknown).toBeGreaterThan(help);
+    expect(body.indexOf("await loadStudioProcessCommand();")).toBeGreaterThan(unknown);
   });
 });

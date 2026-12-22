@@ -62,6 +62,19 @@ describe("omega mcp says when it replaces a server", () => {
     );
   });
 
+  it("says what is kept when the same server is added again", async () => {
+    await mcp("add", "t", "node", "x.mjs", "--env", "A=1", "--trusted");
+    await mcp("disable", "t");
+    const text = await mcp("add", "t", "node", "x.mjs", "--env", "B=2");
+    expect(text).toContain(
+      "Updated the earlier 't' (node x.mjs) and kept the settings you did not give again. No longer set: trusted. It is still disabled: omega mcp enable t\n",
+    );
+    const { mcpServers } = JSON.parse(readFileSync(scopeFile("user", { env }), "utf8"));
+    expect(mcpServers).toEqual([
+      { name: "t", command: "node", args: ["x.mjs"], env: { A: "1", B: "2" }, enabled: false },
+    ]);
+  });
+
   it("masks credentials in the old target", async () => {
     await mcp("add", "t", "--url", "https://user:pwFAKE@mcp.test/x?token=pwFAKE");
     const text = await mcp("add", "t", "node", "--", "--api-key", "pwFAKE");
@@ -76,8 +89,18 @@ describe("omega mcp says when it replaces a server", () => {
     expect(JSON.parse(await mcp(...connect, "--json"))).not.toHaveProperty("replaced");
     await mcp("disable", "t");
     expect(JSON.parse(await mcp(...connect, "--json"))).toMatchObject({
-      replaced: { target: "https://mcp.test/b", noLongerSet: [], enabledAgain: true },
+      server: { enabled: false },
+      replaced: {
+        target: "https://mcp.test/b",
+        noLongerSet: [],
+        sameServer: true,
+        stillDisabled: true,
+      },
     });
-    expect(await mcp(...connect)).toContain("Replaced the earlier 't' (https://mcp.test/b).");
+    const elsewhere = ["connect", "--url", "https://other.test/b", "--name", "t"];
+    expect(JSON.parse(await mcp(...elsewhere, "--json"))).toMatchObject({
+      replaced: { target: "https://mcp.test/b", sameServer: false, enabledAgain: true },
+    });
+    expect(await mcp(...connect)).toContain("Replaced the earlier 't' (https://other.test/b).");
   });
 });

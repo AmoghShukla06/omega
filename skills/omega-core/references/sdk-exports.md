@@ -6,13 +6,13 @@ Every value `@future-agi/omega-sdk` exports. Import these names from `@future-ag
 
 | Name | Kind | Defined in | Summary |
 | --- | --- | --- | --- |
-| `agent` | function | `@future-agi/omega-core` | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. |
+| `agent` | function | `@future-agi/omega-core/framework` | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. |
 | `asTool` | function | `@future-agi/omega-sdk` | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. |
 | `Client` | class | `@future-agi/omega-sdk` | A LangGraph-style constructor over one existing connect client; construction sends no request. |
 | `compilePrompt` | function | `@future-agi/omega-sdk` | Fills the `{{variables}}` of a version's template. |
 | `connect` | function | `@future-agi/omega-sdk` | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. |
 | `createFleetClient` | function | `@future-agi/omega-sdk` | Factory helper for creating a FleetClient. |
-| `createOmega` | function | `@future-agi/omega-core` | Create an Omega app: a registry of agents, model providers and tools over one runtime. |
+| `createOmega` | function | `@future-agi/omega-core/framework` | Create an Omega app: a registry of agents, model providers and tools over one runtime. |
 | `createRunStreamStore` | function | `@future-agi/omega-sdk` | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. |
 | `defineHarness` | function | `@future-agi/omega-core/harness-os-sdk` | Validate a harness config and return a not-yet-started definition. |
 | `DeploymentClient` | class | `@future-agi/omega-sdk` | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. |
@@ -31,11 +31,11 @@ Every value `@future-agi/omega-sdk` exports. Import these names from `@future-ag
 | `RemoteAgentError` | class | `@future-agi/omega-sdk` | A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. |
 | `RemoteDefaultSetError` | class | `@future-agi/omega-sdk` | The default preset of an entry is set, and the read of the catalog that follows was refused or failed. |
 | `remoteGraph` | function | `@future-agi/omega-sdk` | A graph-shaped facade over connect(); no new transport, and state is written only as a new run on the thread. |
-| `runAgent` | function | `@future-agi/omega-core` | Run a single agent once, without hand-building an app. |
+| `runAgent` | function | `@future-agi/omega-core/framework` | Run a single agent once, without hand-building an app. |
 | `SandboxError` | class | `@future-agi/omega-core/harness-os-sandbox` | A typed error from a `SandboxProvider`. The `code` is stable for programmatic handling. |
 | `setTraceSink` | function | `@future-agi/omega-sdk` | Sets the sink every traced call records to, or clears it with undefined. |
 | `toManagedAgentSpec` | function | `@future-agi/omega-core/harness-os-sdk` | Map a one-file agent definition + graduation options into a `ManagedAgentSpecInput`. |
-| `tool` | function | `@future-agi/omega-core` | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. |
+| `tool` | function | `@future-agi/omega-core/framework` | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. |
 | `traced` | function | `@future-agi/omega-sdk` | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. |
 | `withTraceSink` | function | `@future-agi/omega-sdk` | Runs `fn` with `sink` as the sink of every traced call made under it, however deep and however async. |
 | `wrapOpenAI` | function | `@future-agi/omega-sdk` | Wraps an OpenAI-compatible client (any object with `chat.completions.create`; no `openai` package is needed) so each chat completion records one `llm` span with the model, token usage, the request messages and the answer text, and an ERROR span with the error's type and status when the call fails. |
