@@ -216,34 +216,134 @@ describe.each<WorkspaceKind>(["plain", "git"])(
       expect(harness.out()).toContain("Rewind cancelled");
     });
 
-    it("after an unknown shell write, --both excludes unscoped changes and lists them as not restored by default", async () => {
+    it("after a shell write, --both asks first, lists every other change and leaves it alone", async () => {
       const harness = createHarness(createWorkspace(kind), true);
+      await agentShellWrite(harness);
+      userEdits(harness.dir);
+      rmSync(path.join(harness.dir, "palette.txt"));
+
+      await harness.run("/rewind 1 --both");
+
+      // The agent's shell writes are unknown, so the prompt and the receipt both say what is left behind.
+      expect(harness.confirms).toHaveLength(1);
+      const heldBack = "build.log, notes.txt, palette.txt, todo.txt";
+      expect(harness.confirms[0]!.detail).toContain("Not restored by default (4;");
+      expect(harness.confirms[0]!.detail).toContain(heldBack);
+      expect(harness.out()).toContain(heldBack);
+      expect(harness.history).toEqual([]);
+      expect(read(harness.dir, "build.log")).toBe("built\n");
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+      expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
+      expect(existsSync(path.join(harness.dir, "palette.txt"))).toBe(false);
+    });
+
+    it.each([false, undefined])("after a shell write, --both without approval (%s) changes nothing", async (answer) => {
+      const harness = createHarness(createWorkspace(kind), answer);
       await agentShellWrite(harness);
       userEdits(harness.dir);
 
       await harness.run("/rewind 1 --both");
 
-      expect(harness.confirms).toHaveLength(0);
+      expect(harness.history).toHaveLength(2);
+      expect(harness.store.listCheckpoints()).toHaveLength(1);
       expect(read(harness.dir, "build.log")).toBe("built\n");
       expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
       expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
-      expect(harness.out()).toContain("Not restored by default");
-      expect(harness.out()).toContain("build.log");
-      expect(harness.out()).toContain("todo.txt");
-      expect(harness.out()).toContain("notes.txt");
     });
 
-    it("--include-unscoped opts into restoring unknown shell changes and user edits", async () => {
+    it("after a native and a shell write, --files and /redo touch only the path the agent named", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await agentNativeWrite(harness);
+      harness.store.noteUntrackedMutation?.();
+      writeFileSync(path.join(harness.dir, "build.log"), "built\n");
+      userEdits(harness.dir);
+
+      await harness.run("/rewind 1 --files");
+
+      expect(read(harness.dir, "palette.txt")).toBe("teal\n");
+      expect(read(harness.dir, "build.log")).toBe("built\n");
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+      expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
+
+      writeFileSync(path.join(harness.dir, "notes.txt"), "later notes\n");
+      await harness.run("/redo");
+
+      expect(read(harness.dir, "palette.txt")).toBe("coral\n");
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+      expect(read(harness.dir, "notes.txt")).toBe("later notes\n");
+    });
+
+    it("--include-unscoped previews and confirms the full restore, and /redo brings every file back", async () => {
       const harness = createHarness(createWorkspace(kind), true);
       await agentShellWrite(harness);
       userEdits(harness.dir);
 
-      await harness.run("/rewind 1 --files --include-unscoped --yes");
+      await harness.run("/rewind 1 --both --include-unscoped");
 
+      expect(harness.confirms).toHaveLength(1);
+      expect(harness.confirms[0]!.command).toBe("/rewind 1 --both --include-unscoped");
+      const detail = harness.confirms[0]!.detail ?? "";
+      expect(detail).toContain("build.log");
+      expect(detail).toContain("todo.txt");
+      expect(detail).toContain("notes.txt");
       expect(existsSync(path.join(harness.dir, "build.log"))).toBe(false);
       expect(read(harness.dir, "todo.txt")).toBe("buy milk\n");
       expect(existsSync(path.join(harness.dir, "notes.txt"))).toBe(false);
-      expect(harness.out()).toContain("Restored workspace files");
+
+      await harness.run("/redo");
+
+      expect(read(harness.dir, "build.log")).toBe("built\n");
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+      expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
+    });
+
+    it("--include-unscoped does not reach user files when every agent write was named", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await agentNativeWrite(harness);
+      userEdits(harness.dir);
+
+      await harness.run("/rewind 1 --files --include-unscoped --yes");
+
+      expect(read(harness.dir, "palette.txt")).toBe("teal\n");
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+      expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
+    });
+
+    it("--include-unscoped without --files or --both is refused and keeps the conversation", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await agentShellWrite(harness);
+
+      await harness.run("/rewind 1 --include-unscoped");
+
+      expect(harness.out()).toContain("Command not run");
+      expect(harness.history).toHaveLength(2);
+      expect(read(harness.dir, "build.log")).toBe("built\n");
+    });
+
+    it("an agent write outside the workspace does not widen --files to the user's edits", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      harness.store.beginTurn();
+      await harness.store.ensureCheckpointForActiveTurn({ label: "write_file" });
+      harness.store.trackManagedPath(path.join(tmpdir(), "outside-the-workspace.txt"));
+      userEdits(harness.dir);
+
+      await harness.run("/rewind 1 --files --yes");
+
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+      expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
+    });
+
+    it("a second --files with nothing left to restore keeps the /redo backup", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await agentNativeWrite(harness);
+
+      await harness.run("/rewind 1 --files");
+      await harness.run("/rewind 1 --files");
+      expect(harness.out()).toContain("No file changes to restore");
+      expect(read(harness.dir, "palette.txt")).toBe("teal\n");
+
+      await harness.run("/redo");
+      expect(read(harness.dir, "palette.txt")).toBe("coral\n");
     });
 
     it("a new agent turn invalidates the rewind redo backup so /redo cannot clobber newer work", async () => {
@@ -307,7 +407,7 @@ describe.each<WorkspaceKind>(["plain", "git"])(
       const harness = createHarness(createWorkspace(kind), true);
       await agentShellWrite(harness);
 
-      await harness.run("/rewind 1 --files --include-unscoped --yes");
+      await harness.run("/rewind 1 --files --include-unscoped");
       expect(existsSync(path.join(harness.dir, "build.log"))).toBe(false);
 
       userEdits(harness.dir);

@@ -65,7 +65,7 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
   return {
     name: "/rewind",
     aliases: ["/checkpoint"],
-    summary: "rewind recent conversation turns (files untouched by default) - /rewind [turns] [--conversation|--files|--both] [--dry-run] [--include-unscoped]; --files/--both preview and confirm, /redo re-applies",
+    summary: "rewind recent conversation turns (files untouched by default) - /rewind [turns] [--conversation|--files|--both] [--include-unscoped] [--dry-run]; --files/--both preview and confirm, /redo re-applies",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => ["/rewind", "/checkpoint"].includes(slashToken(line)),
@@ -260,6 +260,11 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     return { ok: false, token, args: args.join(" "), json };
   }
 
+  // Without a file restore the flag would do nothing while the conversation is rewound.
+  if (includeUnscoped && mode !== "files" && mode !== "both") {
+    return { ok: false, token, args: args.join(" "), json };
+  }
+
   return {
     ok: true,
     count: count ?? 1,
@@ -268,7 +273,7 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     dryRun,
     yes,
     includeUnscoped,
-    extended: mode !== undefined || dryRun || yes || includeUnscoped
+    extended: mode !== undefined || dryRun || yes
   };
 }
 
@@ -358,6 +363,14 @@ interface ExtendedRewindReceiptInput {
   readonly workflowCleared?: boolean;
 }
 
+/** Changes the restore leaves alone because a shell or MCP call may not have made them. */
+function formatNotRestored(diff: RewindDiffSummary): string[] {
+  const held = diff.notRestoredByDefault;
+  return held.length === 0
+    ? []
+    : [`  Not restored by default (${held.length}; these may be your own edits, --include-unscoped reverts them too): ${held.join(", ")}`];
+}
+
 function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): string[] {
   const lines: string[] = [];
   const treeSuffix = diff.treeOid !== undefined ? ` (git tree ${diff.treeOid.slice(0, 12)})` : ` (${diff.backend})`;
@@ -382,12 +395,7 @@ function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): stri
   if (diff.preservedUntracked.length > 0) {
     lines.push(`  Preserved pre-existing untracked files (${diff.preservedUntracked.length}): ${diff.preservedUntracked.join(", ")}`);
   }
-  if (diff.notRestoredByDefault.length > 0) {
-    lines.push(
-      `  Not restored by default (unscoped changes; use --include-unscoped) (${diff.notRestoredByDefault.length}): ` +
-      diff.notRestoredByDefault.join(", ")
-    );
-  }
+  lines.push(...formatNotRestored(diff));
   if (includeUnified && diff.unifiedDiff.length > 0) {
     lines.push("", "  Diff preview:");
     for (const diffLine of diff.unifiedDiff.split("\n")) {
@@ -504,7 +512,7 @@ function formatRewindArgumentError(token: string, args: string, json: boolean): 
   }
   return [
     "",
-    `  Command not run: ${token} expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --include-unscoped, --json.`,
+    `  Command not run: ${token} expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json, and --include-unscoped with --files or --both.`,
     args.length > 0 ? `  Extra arguments: ${args}` : "  Extra arguments: none",
     `  Try: ${token} 1, ${token} --files --dry-run, ${token} --both, or ${token} --json`,
     `  Search: /help ${token.slice(1)}`,
@@ -543,7 +551,10 @@ async function approveFileRestore(
   const store = input.checkpointStore;
   if (store === undefined || parsed.yes) return true;
   const preview = await store.previewRewind(parsed.count, { includeUnscoped: parsed.includeUnscoped });
-  if (preview.diff === undefined || preview.diff.totalFilesChanged === 0) return true;
+  if (preview.diff === undefined) return true;
+  // `--both` also drops the checkpoint, so changes it would leave behind need the operator's word too.
+  const leavesChanges = mode === "both" && preview.diff.notRestoredByDefault.length > 0;
+  if (preview.diff.totalFilesChanged === 0 && !leavesChanges) return true;
   const command = `/rewind ${parsed.count} --${mode}${parsed.includeUnscoped ? " --include-unscoped" : ""}`;
   const untouched = mode === "both"
     ? "conversation and workspace files were not changed"
@@ -565,7 +576,10 @@ async function approveFileRestore(
     command,
     risk: "high",
     factor: "rewind_file_restore",
-    detail: preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+    detail: [
+      ...formatNotRestored(preview.diff),
+      preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+    ].join("\n")
   }).catch(() => false);
   if (!approved) {
     writeOut(input.io, parsed.json

@@ -191,6 +191,20 @@ describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollbac
     expect(flat.accepted).toBe(false);
   });
 
+  it("rolls the workspace back to a checkpoint even after a shell command with unknown writes", async () => {
+    const ws = makeTempDir("omega-vt-shell-");
+    const rewindStore = createRewindCheckpointStore({ workspaceRoot: ws });
+    const checkpoints = createRewindCheckpointDriver(rewindStore);
+    writeFileSync(path.join(ws, "calc.js"), "good\n", "utf8");
+    const id = await checkpoints.snapshot("best");
+
+    rewindStore.noteUntrackedMutation?.();
+    writeFileSync(path.join(ws, "calc.js"), "regressed\n", "utf8");
+
+    expect(await checkpoints.restore(id!)).toBe(true);
+    expect(readFileSync(path.join(ws, "calc.js"), "utf8")).toBe("good\n");
+  });
+
   it("snapshots C0, accepts monotone improvement, and rolls back workspace to best checkpoint on regression", async () => {
     const ws = makeTempDir("omega-vt-deep-");
     const targetFile = path.join(ws, "calc.js");
