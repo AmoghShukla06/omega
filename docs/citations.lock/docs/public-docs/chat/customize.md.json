@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/customize.md": {
-      "packages/cli/src/chat-command.ts:2309": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/chat-command.ts:2321": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/chat/config.ts:1062-1090": [{ "text": "function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {", "sha": "9ed4214ea141" }],
       "packages/cli/src/chat/config.ts:182-215": [{ "text": "function readJsonFileWithDiagnostics(", "sha": "a5b86e7c83d3" }],
       "packages/cli/src/chat/config.ts:288-414": [{ "text": "export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {", "sha": "b02c233dd5e2" }],

@@ -112,12 +112,29 @@ it("restores the composer draft without the partial answer when a question is ca
   await expect(turn).resolves.toMatchObject({ value: "saved composer draft" });
 });
 
+it("does not take lines that arrive in one read as the answer to a question", async () => {
+  const { input, ask, writes } = readline();
+  const answered = vi.fn();
+  const a = ask("outgoing");
+  const b = ask("incoming");
+  void a.then(answered);
+  input.write("yes\rsecond line\rthird line\r");
+  await new Promise((settle) => setTimeout(settle, 200));
+  expect(answered).not.toHaveBeenCalled();
+  expect(writes).toEqual(["outgoing"]);
+  input.write("typed answer\r");
+  await expect(a).resolves.toBe("typed answer");
+  await setImmediate();
+  input.write("next answer\r");
+  await expect(b).resolves.toBe("next answer");
+});
+
 it("does not reuse a second Enter submitted under the outgoing question as a chat turn", async () => {
   const { input, ask, writes, composer } = readline();
   const a = ask("outgoing");
   const b = ask("incoming");
   const chatTurn = composer.next();
-  input.write("first answer\rduplicate answer\rpartial duplicate");
+  for (const read of ["first answer\r", "duplicate answer\r", "partial duplicate"]) input.write(read);
   expect(writes).toEqual(["outgoing"]);
   await expect(a).resolves.toBe("first answer");
   await setImmediate();

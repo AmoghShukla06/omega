@@ -8,6 +8,7 @@ import {
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
+import { attachPasteInput, insertPaste } from "./pasted-input.js";
 import type { ChatCommandIo } from "./types.js";
 
 /**
@@ -128,6 +129,11 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     };
     rl.once("close", () => settle(undefined)); // end of input, or the window closed
     rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
+    attachPasteInput(rl, ({ text }) => {
+      if (!text.includes("\n")) return insertPaste(rl, text);
+      write("\n  Pasted lines are not used as an answer.\n");
+      rl.prompt(true);
+    });
     rl.question(question, (answer) => settle(answer));
   });
 }
