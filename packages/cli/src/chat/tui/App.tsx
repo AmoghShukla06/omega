@@ -2641,7 +2641,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : `Not changed: ${result.reason}.` });
       return;
     }
-    if (startupWorkRunning() && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() !== true)) { trustAfterStartRef.current = true; dispatch({ type: "system", text: "/trust opens as soon as what you sent before it is done: a new decision is not for that work." }); return; } const gitRoot = resolveGitRoot(workspaceRoot);
+    if (startupWorkRunning() && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() !== true)) { trustAfterStartRef.current = true; dispatch({ type: "system", text: "/trust opens once everything you sent is done, also what you send after it. Until then nothing changes." }); return; } const gitRoot = resolveGitRoot(workspaceRoot);
     setTrustCommand({
       ceremony: buildTrustCeremony({ workspaceRoot, ...(gitRoot !== undefined ? { gitRoot } : {}) }),
       ...trustCommandCard(resolveDirectoryTrust({ workspaceRoot, ...trustEnv }), savedDirectoryTrustDecision({ workspaceRoot, ...trustEnv }))

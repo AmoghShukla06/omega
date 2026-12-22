@@ -849,24 +849,31 @@ describe("what must be in force before the first turn", () => {
     expect(controller.permissionMode!()).toBe("plan");
   }, 60_000);
 
-  it("/trust sent behind a message opens after that message is done", async () => {
+  it("/trust sent between two messages opens after both, and the note says so", async () => {
     const workspaceRoot = await createGitTestWorkspace("omega-tui-held-");
     const { controller, provider } = await createPressureController({
       autoFold: false,
       workspaceRoot,
     });
-    const release = provider.holdNextTurn();
+    const releaseFirst = provider.holdNextTurn();
     const ui = renderOn(controller, {
       workspaceRoot,
-      initialSubmits: [{ text: "first question" }, { text: "/trust" }],
+      initialSubmits: ["first question", "/trust", "second question"].map((text) => ({ text })),
     });
-    await vi.waitFor(() => expect(sent(provider, ["first question"])).toHaveLength(1), {
+    const all = ["first question", "second question"];
+    await vi.waitFor(() => expect(sent(provider, all)).toEqual(["first question"]), {
       timeout: 30_000,
     });
-    expect(ui.frame()).toContain("/trust opens as soon as what you sent before it is done");
+    expect(ui.frame().replace(/\s+/gu, " ")).toContain(
+      "/trust opens once everything you sent is done, also what you send after it. Until then nothing changes.",
+    );
     const card = /Directory trust check|trust check/u;
     expect(ui.frame()).not.toMatch(card);
-    release();
+    const releaseSecond = provider.holdNextTurn();
+    releaseFirst();
+    await vi.waitFor(() => expect(sent(provider, all)).toEqual(all), { timeout: 20_000 });
+    expect(ui.frame()).not.toMatch(card);
+    releaseSecond();
     await vi.waitFor(() => expect(ui.frame()).toMatch(card), { timeout: 20_000 });
   }, 90_000);
 
