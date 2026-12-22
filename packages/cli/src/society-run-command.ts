@@ -361,7 +361,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: stoppedBy ?? null, ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
+    terminatedBy: stoppedBy ?? null, ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -496,7 +496,7 @@ async function runRoute(
       ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
-      ...(deadline ? { timeLimit: true } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
+      ...(deadline ? { timeLimit: true } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
   }
   if (route === "elastic") {
     const { runElasticSocietyChatTurn } = await import("./society/elastic-turn.js");
@@ -505,7 +505,7 @@ async function runRoute(
     const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
       deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
-    return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
+    return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
     import("./society/run-society.js"),
@@ -559,7 +559,7 @@ async function runRoute(
       ? verification.reason
       : result.stoppedEarly;
     return {
-      text: withSocietyMemberCopiesStatus(result.text, result.memberCopies),
+      text: withSocietyRunUnfinished(withSocietyMemberCopiesStatus(result.text, result.memberCopies), result.unfinished), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}),
       tree: result.tree,
       usage: counted.totals(),
       deliverable,
@@ -977,3 +977,18 @@ function addSocietyRunMember(members: SocietyRunMember[], row: SocietyRunMember)
   const attempts = earlier.status === "failed" ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
   members[seen] = { ...row, ...(attempts > 1 ? { attempts } : {}) };
 }
+/** The undone parts, merged into the types declared above (declared here so the lines above do not move). */
+export interface SocietyRunReport {
+  /** When the run stopped before it was done: every part of the goal nobody finished, by name, with its reason (and its team). */
+  readonly unfinished?: readonly SocietyUnfinishedPart[];
+}
+interface RouteOutcome {
+  readonly unfinished?: readonly SocietyUnfinishedPart[];
+}
+/** The tree route's answer with the undone parts named under it, as the fixed and elastic turns name theirs. */
+function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfinishedPart[] = []): string {
+  const note = societyUnfinishedNote(unfinished);
+  return note === undefined ? text : `${text}\n\n${note}`;
+}
+// Imported last (imports are hoisted) so the lines above do not move.
+import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";

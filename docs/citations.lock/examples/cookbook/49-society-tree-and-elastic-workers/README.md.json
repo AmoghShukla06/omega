@@ -20,7 +20,7 @@
       "packages/core/src/society-tree.ts:1579-1614": [{ "text": "async function verifyNodeArtifact(", "sha": "613a364c2e37" }],
       "packages/core/src/society-tree.ts:1813-1815": [{ "text": "const finishedSubs = await Promise.all(", "sha": "756a3b8ffedb" }],
       "packages/core/src/society-tree.ts:1920-1931": [{ "text": "const runtimeOptions: SocietyRuntimeOptions = {", "sha": "a98a12bc293b" }],
-      "packages/core/src/society-tree.ts:1973-1986": [{ "text": "const blockReason = treeWorkBlockReason(options) ?? tokenBudget.blockReason();", "sha": "1a30582d3f94" }],
+      "packages/core/src/society-tree.ts:1973-1986": [{ "text": "const blockReason = treeWorkBlockReason(options) ?? tokenBudget.blockReason();", "sha": "f79c2371aa2d" }],
       "packages/core/src/society-tree.ts:2061-2072": [{ "text": "if (options.verifyNode !== undefined && !escalated) {", "sha": "614d11a3880d" }],
       "packages/core/src/society-tree.ts:2076-2118": [{ "text": "if (treeWorkBlockReason(options) === undefined && tokenBudget?.blockReason() === undefined && !escalated", "sha": "4c2f0f8e541d" }],
       "packages/core/src/society-tree.ts:2243-2271": [{ "text": "const subArtifacts = [...subResults.values()]", "sha": "4dadc9919b96" }],

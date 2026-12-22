@@ -1982,7 +1982,7 @@ async function executeNodeTree(
         ...(policy.tenantId !== undefined ? { tenantId: policy.tenantId } : {}),
       },
       // Inject the per-agent live stream → tagged to this node id → through the trailing-edge coalescer.
-      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e) }
+      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e), ...swarmRunGate(options) }
     );
     // A short stream can end before the timer fires. Never let its final delta disappear from the replayable stream.
     progress.flush();
@@ -2129,7 +2129,7 @@ async function executeNodeTree(
       const helperCanGrow = updatedNode.charter.budget.depthRemaining - 1 > 0 && candidates.length > 0 &&
         pendingChildSocieties(updatedNode).length < treeSpanLimit(options);
       const specialist = growth.kind === "add-specialist" && helperCanGrow
-        ? await awaitTreeWork(options, () => planGrownSpecialist({
+        ? await onTreeTurn(options, signal, () => planGrownSpecialist({
           goal: updatedNode.charter.goal,
           runResult,
           ...(verifyReason !== undefined && !verifiedOk ? { verifyReason } : {}),
@@ -2804,10 +2804,37 @@ function inheritedSocietyTreeOptions(options: RunSocietyTreeOptions): RunSociety
   });
 }
 
+/** The tree's hold, as a step that waits for a turn of the run-wide limit sees it. */
+function swarmGateOf(options: RunSocietyTreeOptions): SocietyRunGate | undefined {
+  if (options.control === undefined) return undefined;
+  const state = controlStateFor(options.control);
+  return { held: () => state.held, released: () => awaitSwarmRelease(options) };
+}
+/** The hold a node's own run waits on before its planning calls; nothing without a control. */
+function swarmRunGate(options: RunSocietyTreeOptions): { readonly [SOCIETY_RUN_GATE]?: SocietyRunGate } {
+  const gate = swarmGateOf(options);
+  return gate === undefined ? {} : { [SOCIETY_RUN_GATE]: gate };
+}
+/** Tree-level work that calls a model: `awaitTreeWork` on a turn of the run-wide limit, when the tree has one. */
+async function onTreeTurn<T>(options: RunSocietyTreeOptions, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+  const limiter = options.runtimeOptions?.runLimiter;
+  if (limiter === undefined) return awaitTreeWork(options, work);
+  let started = false;
+  try {
+    return await onSocietyRunTurn({ limiter, gate: swarmGateOf(options), signal, blockReason: () => treeWorkBlockReason(options) },
+      () => { started = true; return awaitTreeWork(options, work); });
+  } catch (error) {
+    if (!started && signal?.aborted === true) throw societyTreeAbortError(signal);
+    throw error;
+  }
+}
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import {
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
   nestedSocietyRunOptions,
+  onSocietyRunTurn,
+  SOCIETY_RUN_GATE,
+  type SocietyRunGate,
   societyRunStartsInsideTurn,
 } from "./society-run-limiter.js";

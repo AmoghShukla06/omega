@@ -329,7 +329,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
       modalities: ["text"],
     };
     try {
-      const response = await generateWithTimeout(provider, request, bidTimeoutMs);
+      const response = await runSocietyBid(() => generateWithTimeout(provider, request, bidTimeoutMs));
       const text = responseText(response);
       const fitScore = parseFitScore(text);
       if (fitScore === undefined) {
@@ -503,3 +503,5 @@ function blockedPlan(
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { runSocietyBid } from "./society-run-limiter.js";

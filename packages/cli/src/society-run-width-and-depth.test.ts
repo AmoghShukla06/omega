@@ -238,8 +238,8 @@ describe("the run-wide width is used only when set on purpose", () => {
     expect(model.stats.peak).toBe(16);
   }, 120_000);
 
-  it("with no flags, more than four teams all finish every part, taking turns: 4 members at once across the run", async () => {
-    const model = partsModel(4, 3);
+  it("with no flags, more than four teams all finish every part and share what four teams have: 16 at once across the run", async () => {
+    const model = partsModel(15, 3);
     const teams = [...TEAMS, "team epsilon", "team zeta"];
     const result = await runSociety(
       { text: GOAL },
@@ -247,7 +247,7 @@ describe("the run-wide width is used only when set on purpose", () => {
       () => undefined,
     );
     expect(result.stoppedEarly).toBeUndefined();
-    // Every team did each of its 3 parts once; the fifth and sixth waited for a free place and were not dropped.
+    // Every team did each of its 3 parts once; the fifth and sixth were not dropped.
     const done = teams.map((team) => [
       team,
       ...[1, 2, 3].map(
@@ -260,7 +260,7 @@ describe("the run-wide width is used only when set on purpose", () => {
       ),
     ]);
     expect(done).toEqual(teams.map((team) => [team, 1, 1, 1]));
-    expect(model.stats.peak).toBe(4);
+    expect(model.stats.peak).toBe(16);
   }, 120_000);
   it("with the width set (--max-concurrent-subtasks 4), the same four teams share 4 at once", async () => {
     const model = partsModel(15);

@@ -48,7 +48,7 @@
       "packages/cli/src/chat/workflow-route-override.ts:84-95": [{ "text": "export function workflowOverrideSocietyRouting(mode: ChatWorkflowRouteOverride): ChatWorkflowSocietyRouting {", "sha": "d3241bcdebbf" }],
       "packages/cli/src/society/elastic-turn.ts:465-471": [{ "text": "const result = await runElasticSociety({", "sha": "e2f0f741b00e" }],
       "packages/cli/src/society/elastic-turn.ts:9-13": [{ "text": "* Honest scope (the chat has NO answer key — owner constraint: no benchmark oracle in chat): the `verify` port", "sha": "2fd2148eec5f" }],
-      "packages/cli/src/society/run-society.ts:492": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe });", "sha": "5535aa1e2da1" }],
+      "packages/cli/src/society/run-society.ts:492": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: (input) => { diagnostics.observe(input); planLog.observe(input); } });", "sha": "b9f8e9703136" }],
       "packages/cli/src/society/tool-member-runner.ts:191-192": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],
       "packages/cli/src/society/tool-member-runner.ts:418-425": [{ "text": "export function createToolCapableSocietyMemberRunner(", "sha": "744584171d57" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],

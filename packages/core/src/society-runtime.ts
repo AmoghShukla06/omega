@@ -3182,7 +3182,7 @@ export async function runSociety(
     } catch (error) { end(input.signal?.aborted ? "abort" : "failure"); throw error; }
   } };
   try {
-  const signal = planningDeadline.signal;
+  const signal = planningDeadline.signal; const { onRunTurn, onBidTurns, afterWaves } = societyRunTurns(options, signal, runAdmissionBlockReason); // the society's own model calls take turns too
   throwIfSocietyAborted(signal);
   const emergenceProvider = modelProviderWithSignal(configuredEmergenceProvider, signal, true);
   const meshBus = options.meshBus;
@@ -3210,7 +3210,7 @@ export async function runSociety(
   const roleModel = orchestrationProvider ?? (options.decompositionProvider?.id === "mock-decomposition-provider"
     ? undefined
     : configuredDecompositionProvider);
-  const resolvedFormation = withSpecialistRoles(await abortableSocietyOperation(societySpendIn(spendRun, { kind: "roles" }, () => resolveSocietyRoles({
+  const resolvedFormation = withSpecialistRoles(await onRunTurn(roleModel !== undefined && options.roles === undefined && options.roleSource !== "fixed", (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: "roles" }, () => resolveSocietyRoles({
     goal,
     ...(options.roles !== undefined ? { roles: options.roles } : {}),
     // A fixed, already-admitted plan names its lanes' roles itself: no proposal is spent before it.
@@ -3221,13 +3221,13 @@ export async function runSociety(
         : options.decompositionProvider?.id === "mock-decomposition-provider"
           ? { roleSource: "fixed" as const, fixedReason: SCRIPTED_PLAN_ROLE_REASON }
           : {}),
-    ...(roleModel !== undefined ? { model: modelProviderWithSignal(roleModel, signal, true) } : {}),
-    noModelReason: "no model to propose roles from the goal: the society has no workerProvider and no decompositionProvider model",
+    ...(roleModel !== undefined && blocked === undefined ? { model: modelProviderWithSignal(roleModel, signal, true) } : {}),
+    noModelReason: blocked !== undefined ? `the run starts no more work: ${blocked}` : "no model to propose roles from the goal: the society has no workerProvider and no decompositionProvider model",
     ...(options.successCriteria !== undefined ? { successCriteria: options.successCriteria } : {}),
     ...(options.workerExecutor === undefined ? { context: NO_TOOLS_ROLE_CONTEXT } : {}),
     ...(options.roleBiddingTimeoutMs !== undefined ? { timeoutMs: options.roleBiddingTimeoutMs } : {}),
     ...(signal !== undefined ? { signal } : {}),
-  })), signal), options.specialistRoles);
+  })), signal)), options.specialistRoles);
   throwIfSocietyAborted(signal);
   // Roles from the goal, like any roles: each takes its best bid, one member per role. No role gets a second member:
   // that needs a plan with parallel subtasks for the role (formSociety's seatEveryFitCandidate),
@@ -3276,7 +3276,7 @@ export async function runSociety(
       planId: idGen(),
       createdAt: nowIsoFn(),
     }), signal);
-  let formedPlan: FormedSocietyPlan = await societySpendIn(spendRun, { kind: "bids" }, () => formWith(roles));
+  const bidsCallModel = options.roleBiddingModel !== undefined || configuredEmergenceProvider.id !== "capability-scorer"; let formedPlan: FormedSocietyPlan = await societySpendIn(spendRun, { kind: "bids" }, () => onBidTurns(bidsCallModel, () => formWith(roles)));
   throwIfSocietyAborted(signal);
   // Roles proposed from the goal that this roster cannot form (a required role no candidate's bid reaches
   // roleMinimumFitScore): form the fixed set instead, as when no proposal is made, and record why.
@@ -3290,7 +3290,7 @@ export async function runSociety(
     }, options.specialistRoles);
     roles = formation.roles;
     planningSnapshot.formation = formation;
-    formedPlan = await societySpendIn(spendRun, { kind: "bids" }, () => formWith(roles));
+    formedPlan = await societySpendIn(spendRun, { kind: "bids" }, () => onBidTurns(bidsCallModel, () => formWith(roles)));
     throwIfSocietyAborted(signal);
   }
 
@@ -3361,13 +3361,13 @@ export async function runSociety(
   const minimumSubtasks = typeof options.minimumSubtasks === "number" && Number.isFinite(options.minimumSubtasks)
     ? Math.max(1, Math.floor(options.minimumSubtasks))
     : 1;
-  const rawDecomposition = await abortableSocietyOperation(societySpendIn(spendRun, { kind: "planner" }, () => decomposeSocietyGoal({
+  const rawDecomposition = await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: "planner" }, () => decomposeSocietyGoal({
     taskInstruction,
     preferDecomposition: true,
     minimumSubtasks,
     onDiagnostic: recordDecompositionDiagnostic,
     ...(decompositionIsFixed ? { refuseInstructionDecomposition: true } : {}),
-    ...(decompositionModel !== undefined ? { model: decompositionModel } : {}),
+    ...(decompositionModel !== undefined && blocked === undefined ? { model: decompositionModel } : {}), // blocked: no call is made, and the waves record why nothing starts
     // The society planner, not the Terminal-Bench one: it is told who the members are and what they can do.
     members: societyPlannerMembers(formedPlan.assignments, roles, candidates),
     memberExecution: options.workerExecutor !== undefined ? "executor" : workerProvider !== undefined ? "model" : "placeholder",
@@ -3378,7 +3378,7 @@ export async function runSociety(
     onPlanShape: (record) => { plannedShape.record = record; },
     // An admitted plan is the host's, not the planner's: a chain in it is not judged.
     ...(decompositionIsFixed ? { fixedPlan: true } : {}), requireChainReason: options.requireChainReason ?? maxConcurrentSubtasks > 1,
-  })), signal);
+  })), signal));
   throwIfSocietyAborted(signal);
 
   let subtasks: readonly OrderedSubtask[];
@@ -7178,7 +7178,7 @@ export async function runSociety(
     return outcome;
   };
   let integration = abortFailure === undefined && options.integrate !== undefined
-    ? await integrateSocietyPartsAndRecordChanges()
+    ? await afterWaves(integrateSocietyPartsAndRecordChanges)
     : undefined;
   let answerBody = integration?.answer ?? joinedWorkOf();
   let completionCheckRecord = abortFailure === undefined && options.completionCheck !== undefined && signal?.aborted !== true
@@ -7186,14 +7186,14 @@ export async function runSociety(
     : undefined;
   let fixRound: SocietyFixRoundRecord | undefined;
   if (completionCheckRecord !== undefined && !completionCheckRecord.passed && signal?.aborted !== true) {
-    fixRound = await runFixRound(completionCheckRecord);
+    const failedCheck = completionCheckRecord; fixRound = await afterWaves(() => runFixRound(failedCheck)) ?? { outcome: "not-run", parts: [], reason: "the run was canceled" };
     if (fixRound.outcome === "ran" && !societySignalAborted(signal)) {
       // The fixed parts are joined, and integrated, again; then the check runs once more, and only once.
       collectContributions();
       fusedArtifact = weightedFusion(contributions);
       mergedArtifact = fusedArtifact + dissentReport;
       unfinishedSubtasks = unfinishedOf();
-      if (options.integrate !== undefined) integration = await integrateSocietyPartsAndRecordChanges();
+      if (options.integrate !== undefined) integration = await afterWaves(integrateSocietyPartsAndRecordChanges);
       answerBody = integration?.answer ?? joinedWorkOf();
       completionCheckRecord = await checkSocietyCompletion(answerBody);
       fixRound = { ...fixRound, checkPassed: completionCheckRecord.passed };
@@ -7416,7 +7416,7 @@ export async function runSociety(
     orchestrationReceipt,
     societyReceiptBundle,
     status,
-    ...(planSubstituted ? { planSubstituted: true as const } : {}),
+    ...(planSubstituted ? { planSubstituted: true as const, ...planningFailureOf(recordDecompositionDiagnostic) } : {}),
     ...(terminatedBy !== undefined ? { terminatedBy } : {}),
     ...(terminationDiagnostics.length > 0 ? { terminationDiagnostics } : {}),
     totalAttempts,
@@ -8679,12 +8679,13 @@ function withExecutorMemberSteers(
 /** The run-wide member limit (society-run-limiter.ts), declared here so the cited lines above keep their numbers. */
 export interface SocietyRuntimeOptions {
   /**
-   * The run's limit on members working at once (`createSocietyRunLimiter(n)`), shared by every society of the run: each
-   * member of a wave takes a turn from it before it starts and gives it back when it settles, so `n` bounds the whole
-   * run, not each society. Pass it in `runSocietyTree`'s `runtimeOptions` and every node of the tree shares it. Absent,
-   * the society runs `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its
-   * member starts does not share. A society started from inside a member's work takes that member's run's admission
-   * (`getWorkBlockReason`), and, on a run-wide limiter, that limiter, giving the member's turn back while it runs.
+   * The run's limit on work at once (`createSocietyRunLimiter(n)`), shared by every society of the run: each member of a
+   * wave, each planning call (the roles, the plan, a member's bid), the integrating step and a fix round takes a turn
+   * from it before it starts and gives it back when it settles, so `n` bounds the whole run, not each society. Pass it
+   * in `runSocietyTree`'s `runtimeOptions` and every node of the tree shares it. Absent, the society runs
+   * `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its member starts does not
+   * share. A society started from inside a member's work takes that member's run's admission (`getWorkBlockReason`),
+   * and, on a run-wide limiter, that limiter, giving the member's turn back while it runs.
    */
   readonly runLimiter?: SocietyRunLimiter;
 }
@@ -8718,6 +8719,41 @@ function limitedWaveSubtask(
   });
 }
 
+/**
+ * The turns a society's own model calls take of the run-wide limit (`runLimiter`), with the run's hold when a tree gives
+ * one: proposing roles and planning (`onRunTurn`: `work` gets the reason the run starts no more work, if any, once its
+ * turn comes, and then calls no model), each bid (`onBidTurns`), and the steps after the waves (`afterWaves`: undefined
+ * when the run is canceled while one waits). A step that calls no model (`asks` false), and a society with no run-wide
+ * limit, waits for nothing.
+ */
+function societyRunTurns(options: SocietyRuntimeOptions, signal: AbortSignal | undefined, admission: () => string | undefined) {
+  const limiter = options.runLimiter;
+  const request: SocietyRunTurnRequest = {
+    limiter, signal, blockReason: admission,
+    gate: (options as { readonly [SOCIETY_RUN_GATE]?: SocietyRunGate })[SOCIETY_RUN_GATE],
+  };
+  const onRunTurn = <T>(asks: boolean, work: (blocked: string | undefined) => Promise<T>): Promise<T> => {
+    if (limiter === undefined || !asks) return work(undefined);
+    let started = false;
+    return onSocietyRunTurn(request, () => { started = true; return work(admission()); }).catch((error: unknown) => {
+      if (!started && signal?.aborted === true) throw societyAbortError(signal);
+      throw error;
+    });
+  };
+  return {
+    onRunTurn,
+    onBidTurns: <T>(asks: boolean, form: () => Promise<T>): Promise<T> =>
+      limiter === undefined || !asks ? form() : withSocietyBidTurns(request, form),
+    afterWaves: <T>(step: () => Promise<T>): Promise<T | undefined> => {
+      if (limiter === undefined) return step();
+      let started = false;
+      return onSocietyRunTurn<T | undefined>(request, () => { started = true; return step(); }).catch((error: unknown) => {
+        if (!started && signal?.aborted === true) return undefined;
+        throw error;
+      });
+    },
+  };
+}
 /** A flat society started from inside a member's work: it takes that member's run's limiter and admission. */
 function inheritedSocietyRunOptions(options: SocietyRuntimeOptions): SocietyRuntimeOptions {
   const limiter = options.runLimiter ?? currentSocietyRunLimiter();
@@ -8740,13 +8776,27 @@ function memberCopySlices(wave: readonly string[], width: number, copies: boolea
   return Array.from({ length: Math.ceil(wave.length / width) }, (_, i) => wave.slice(i * width, (i + 1) * width));
 }
 
+/** The planning failure, merged into the result declared above (declared here so the lines above do not move). */
+export interface SocietyRunResult {
+  /**
+   * Why the planning call failed, with `planSubstituted`: the provider refused it or it threw, so the lanes that ran are
+   * the runtime's own and not a plan. Absent when the planner answered (with a plan or without one) or was never asked.
+   */
+  readonly planningFailure?: string;
+}
 // Imports for the run-wide member limit, at the end so the lines above do not move.
+import { planningFailureOf } from "./planner-call-failure.js";
 import {
   createLocalSocietyRunLimiter,
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
   giveBackSocietyRunTurn,
   nestedSocietyRunOptions,
+  onSocietyRunTurn,
+  SOCIETY_RUN_GATE,
   societyRunStartsInsideTurn,
+  withSocietyBidTurns,
+  type SocietyRunGate,
   type SocietyRunLimiter,
+  type SocietyRunTurnRequest,
 } from "./society-run-limiter.js";

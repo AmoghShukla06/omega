@@ -898,7 +898,7 @@ async function runChatCommand(
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
     const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
-    return createChatReasoningEffortProvider(budgeted, {
+    return createChatReasoningEffortProvider(budgeted, { callProvider: societyCallProvider(budgeted, io.env ?? process.env),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -3683,3 +3683,5 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { societyCallProvider } from "./society/society-model-retry.js";

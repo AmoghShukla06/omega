@@ -1,5 +1,5 @@
 /**
- * The run-wide limit on members working at once.
+ * The run-wide limit on members working at once, and on the society's own model calls around them.
  *
  * One limiter serves a whole society run when its host passes one (`runLimiter`, from `createSocietyRunLimiter`): every
  * node of a tree, its seeded teams, the helpers it grows, and every society a member starts from inside its own work
@@ -15,6 +15,9 @@
  *   it works on a turn.
  * - A turn is always given back when its work ends, whether it returned, threw, timed out or was canceled; a member
  *   canceled while it waits leaves the queue and holds nothing.
+ * - A society's own steps that call a model outside its members' work (proposing its roles, bidding, planning, naming a
+ *   grown helper, integrating, the fix round) take a turn each too (`onSocietyRunTurn`), so a run that starts a hundred
+ *   teams plans `size` of them at a time. A society started inside a member's work plans on that member's turn.
  * - Members also ask the run's admission check (`blockReason`) once they hold a turn: a spent budget starts no
  *   further member, at any depth.
  */
@@ -241,6 +244,64 @@ export async function withoutSocietyRunTurn<T>(work: () => Promise<T>): Promise<
   }
 }
 
+/** A hold on the run: a step that waits for a turn starts only once it is over. */
+export interface SocietyRunGate {
+  readonly held: () => boolean;
+  /** Settles once the hold is over, or once the run is canceled. */
+  readonly released: () => Promise<void>;
+}
+/** The key a society tree hands its hold to its nodes' runs under (a symbol: copies of the options keep it). */
+export const SOCIETY_RUN_GATE: unique symbol = Symbol("omega.societyRunGate");
+/** What a step outside a member's work waits with: the run's limiter (absent: no wait), its hold, cancellation and admission. */
+export interface SocietyRunTurnRequest {
+  readonly limiter: SocietyRunLimiter | undefined;
+  readonly gate?: SocietyRunGate | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly blockReason?: (() => string | undefined) | undefined;
+}
+/**
+ * Runs one step of a society's own work (`work`, one that calls a model) on a turn of the run-wide limit, in order
+ * with the members waiting for one. Inside a member's work that holds its turn, and without a limiter, it runs at once.
+ * A step that gets its turn while the run is held gives it back and waits for the release. Rejects without running
+ * `work` when `signal` aborts first.
+ */
+export async function onSocietyRunTurn<T>(
+  request: SocietyRunTurnRequest,
+  work: () => Promise<T>,
+): Promise<T> {
+  const { limiter, gate, signal, blockReason } = request;
+  for (;;) {
+    if (gate?.held() === true) await gate.released();
+    const turn = turns.getStore();
+    if (limiter === undefined || (turn?.limiter === limiter && turn.held)) return work();
+    let parked = false;
+    const value = await limiter.run<T | undefined>(
+      () => {
+        parked = gate?.held() === true;
+        return parked ? Promise.resolve(undefined) : work();
+      },
+      signal,
+      blockReason,
+    );
+    if (!parked) return value as T;
+  }
+}
+const bidTurns = new AsyncLocalStorage<SocietyRunTurnRequest>();
+/**
+ * Runs `form` (a society's formation) with each of its bids on a turn of its own. A society that forms inside a
+ * member's work gives that member's turn back meanwhile, so its bids run side by side only while the run has places.
+ */
+export function withSocietyBidTurns<T>(
+  request: SocietyRunTurnRequest,
+  form: () => Promise<T>,
+): Promise<T> {
+  return withoutSocietyRunTurn(() => bidTurns.run(request, form));
+}
+/** One bid's model call: on a turn inside `withSocietyBidTurns`, else at once. Its own time limit starts with it. */
+export function runSocietyBid<T>(bid: () => Promise<T>): Promise<T> {
+  const request = bidTurns.getStore();
+  return request === undefined ? bid() : onSocietyRunTurn(request, bid);
+}
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The society run was canceled.", "AbortError");
 }

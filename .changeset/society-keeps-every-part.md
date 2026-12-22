@@ -1,5 +1,18 @@
 ---
+"@omega/core": minor
 "@omega/cli": patch
 ---
 
-Fixed: a society no longer leaves out part of the work when there is more of it than members or teams. When the planner splits a request into more parts than there are members (`omega society run --route elastic --max-agents 3`, or the elastic route in `omega chat`), the extra parts are shared out among the members; before, they were dropped and the answer looked complete. Every team named in `parallelTeams` now runs; before, the fifth and later ones were dropped. More than 4 teams share one width (4 members at once by default, or `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`), so they take turns.
+Fixed: a society no longer leaves out part of the work when there is more of it than members or teams. When the planner splits a request into more parts than there are members (`omega society run --route elastic --max-agents 3`, or the elastic route in `omega chat`), the extra parts are shared out among the members; before, they were dropped and the answer looked complete. Every team named in `parallelTeams` now runs; before, the fifth and later ones were dropped. More than 4 teams share one limit of 16 model calls at once, as many as 4 teams run (or `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` when it is set), so a run of many teams does not send more at once than one of 4.
+
+Fixed: the run-wide limit (`runLimiter`, `--max-concurrent-subtasks`) now counts every model call of a society, not only its members' work: proposing roles, bidding, planning, naming a helper, the integrating step and the fix round take turns with the members. Before, every team's planning call started at once.
+
+Fixed: in `omega chat`, a model call of a society that the provider refuses with a rate limit is sent again after a wait, as in any other turn. A team whose planning call still fails is named with the reason, the other teams' work is kept, and the run is reported as not delivered (`omega society run` exits 1). That team still works on generic subtasks, as before, but no longer counts as done because of it.
+
+Fixed: a society stopped by its budget or time limit names the parts nobody finished, under the partial result and as `unfinished` in `omega society run --json`.
+
+Added: `SocietyRunResult.planningFailure` says why the planning call failed, when the run used its own fallback lanes for that reason.
+
+Upgrade: a `runLimiter` of `n` now also bounds planning, so a run whose limit is narrower than the number of societies that plan at once can take longer; raise `n` to plan more of them at the same time.
+
+<!-- api-compatible: @omega/core#SocietyRunResult - adds one optional field, planningFailure, set only on a run whose planning call failed; every value and every reader of the type that was valid before is still valid -->
