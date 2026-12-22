@@ -59,7 +59,7 @@ function expectUnshaped(body: Record<string, unknown>) {
 }
 
 describe("answer-time selection through Connect and line-mode Chat", () => {
-  it.each(models)("serializes the catalog-backed floor only on the %s selector and keeps the generic 2048 ceiling", async (model) => {
+  it.each(models)("serializes the catalog-backed floor only on the %s selector and keeps the generic 4096 ceiling", async (model) => {
     const { provider, bodies } = await connect(model, true);
     const wrapped = chat(provider);
     const ordinary: ModelRequest = { agent: { id: "chat", name: "Chat", model, instructions: "Answer." },
@@ -71,7 +71,7 @@ describe("answer-time selection through Connect and line-mode Chat", () => {
     const body = await runSelector(wrapped, bodies);
     // Catalog effort support on an OpenRouter Chat route does not show the upstream honors `none`, so the route is
     // not capped at 256: a model that ignores the floor would spend the cap thinking.
-    expect(body).toMatchObject({ model, reasoning: { effort: "none" }, max_tokens: 2048 });
+    expect(body).toMatchObject({ model, reasoning: { effort: "none" }, max_tokens: 4096 });
     expect(body).not.toHaveProperty("reasoning_effort");
   });
 

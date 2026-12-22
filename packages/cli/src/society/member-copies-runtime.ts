@@ -1,16 +1,16 @@
 /**
- * The members of `omega society run --member-copies`: tool-capable members on an Omega runtime built from the chat's
- * own file and shell tools (`chatTools`, with the chat's approval policies), the chat's sandbox policy
- * (`chatSandboxPolicy`) and the chat's approval gate (`makeChatApproveTool`), as line-mode chat's single agent has
- * them. Each member's tools are rooted in its own copy (`tool-member-runner.ts`, `memberCopies`); every write and
- * command still raises the approval card, which `confirm` (or the terminal) answers, and with neither it is refused.
+ * The tool-capable members of `omega society run`, on an Omega runtime built from the chat's own file and shell tools
+ * (`chatTools`, with the chat's approval policies), the chat's sandbox policy (`chatSandboxPolicy`) and the chat's
+ * approval gate (`makeChatApproveTool`), as line-mode chat's single agent has them.
  *
- * - The cards of every member and the end-of-run card share one queue on the terminal, so one is open at a time, and a
- *   member's card names the member. Input sent before a card could be read answers nothing, nor does a block of lines.
- * - A member's card is judged against that member's own copy: its diff is against the file as the copy has it.
- * - A write the user declined stays declined for that copy: the member's shell cannot write the same file instead
- *   (`declined-write-gate.ts`), as in chat.
- * Only built with `--member-copies`; without it `omega society run` has no tool-capable members.
+ * - `--member-copies` (fixed and tree): each member's tools are rooted in its own copy (`tool-member-runner.ts`,
+ *   `memberCopies`); every write and command still raises the approval card, which `confirm` (or a terminal) answers,
+ *   and with neither it is refused. The cards of every member and the end-of-run card share one queue on the terminal,
+ *   so one is open at a time, and a member's card names the member. Input sent before a card could be read answers
+ *   nothing, nor does a block of lines. A card is judged against that member's own copy, and a write the user declined
+ *   stays declined for that copy: the member's shell cannot write the same file instead (`declined-write-gate.ts`).
+ * - `--route elastic`: the runner omega chat's elastic route uses (`createToolCapableElasticMemberRunner`), so each
+ *   member can read and search the workspace. It gets only the read-only tools (`memberSafeTools`): no write, no shell.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
@@ -34,7 +34,9 @@ import type { ChatCommandIo, ChatConfirmRequest } from "../chat/types.js";
 import { codeWorkerAnswerReader, retainCodeWorkerAnswerReader, type AnswerEnding } from "../code-worker-answer-reader.js";
 import type { CodeWorkerApprovalTerminal } from "../code-worker-forged-tool-approval.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
+import type { ElasticMemberRunner } from "./elastic-turn.js";
 import {
+  createToolCapableElasticMemberRunner,
   createToolCapableSocietyMemberRunner,
   SOCIETY_MEMBER_COPY_TOOL_NAMES,
   type FixedSocietyMemberRunner,
@@ -56,6 +58,13 @@ export interface SocietyRunMemberCopies {
 const SOCIETY_RUN_MEMBER_INSTRUCTIONS =
   "You are a member of an Omega society working on one part of the goal. Use your tools in your own copy of the workspace, " +
   "and return a short report of what you changed and how you checked it.";
+
+const SOCIETY_RUN_ELASTIC_INSTRUCTIONS =
+  "You are one member of a team working in parallel on the user's workspace. Read and search the files your part " +
+  "needs with your tools, and base your result on what you read.";
+
+/** The chat tools an elastic member of `omega society run` reads and searches the workspace with. */
+export const SOCIETY_RUN_ELASTIC_TOOL_NAMES: readonly string[] = Object.freeze(["file_list", "file_read", "file_search", "grep", "find_files"]);
 
 /** The member tools whose only purpose is to change files; a command's own failure is not a failed write. */
 const FILE_WRITE_TOOL_NAMES: readonly string[] = ["file_write", "edit_file", "file_delete", "file_move"];
@@ -117,36 +126,71 @@ async function unlessEnded(ask: () => Promise<boolean>, signal: AbortSignal | un
   }
 }
 
-/**
- * Builds the members of a `--member-copies` run. `io.confirm` answers every card (tests and hosts); without it a
- * terminal (`isTty`) is asked, and with neither every write, command and the end-of-run card is refused.
- */
-export function createSocietyRunMemberCopies(input: {
+interface SocietyRunToolRuntimeInput {
+  /** With member copies: the folder the run's copies are made under, where members' tools are rooted. */
+  readonly copiesDirectory?: string;
   readonly provider: ModelProvider;
   readonly workspaceRoot: string;
   readonly io: ChatCommandIo;
   readonly isTty: boolean;
   readonly sessionId?: string;
+}
+
+/** The chat's approval gate as line-mode chat has it: it inspects a command in a session sandbox rooted at `root`. */
+function chatGate(input: SocietyRunToolRuntimeInput, root: string, io: ChatCommandIo): ToolApprovalHandler {
+  return makeChatApproveTool(
+    io,
+    input.isTty,
+    new LocalSandbox(chatSandboxPolicy(root)),
+    false,
+    () => [],
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env }),
+  );
+}
+
+/** The runtime a run's members share: the named chat tools, the chat's sandbox policy and its approval gate (`gate` replaces it). */
+function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string, gate?: ToolApprovalHandler) {
+  const { provider, workspaceRoot, io } = input;
+  const tools = chatTools(provider).filter((tool) => toolNames.includes(tool.name));
+  const approveTool = gate ?? chatGate(input, workspaceRoot, io);
+  const runtimeFor = (model: ModelProvider) => new OmegaRuntime({
+    providers: new ProviderRegistry().register(model),
+    tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
+    // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
+    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(workspaceRoot)),
+    approveTool,
+  });
+  const baseAgent: AgentSpec = { id: "omega-society-run", name: "Omega Society", instructions, model: provider.id, tools: tools.map((tool) => tool.name) };
+  return { runtime: runtimeFor(provider), runtimeFor, tools, baseAgent };
+}
+
+/**
+ * Builds the members of a `--member-copies` run. `io.confirm` answers every card (tests and hosts); without it a
+ * terminal (`isTty`) is asked, and with neither every write, command and the end-of-run card is refused.
+ */
+export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput & {
   /** Where the cards are shown and answered: standard input and standard error unless given. */
   readonly terminal?: CodeWorkerApprovalTerminal;
   /** Ends with the run (Ctrl-C or its time limit): an open end-of-run card closes with it, unanswered. */
   readonly signal?: AbortSignal;
 }): SocietyRunMemberCopies {
-  const { provider, workspaceRoot, isTty } = input;
+  const { workspaceRoot, isTty } = input;
   const cards = input.io.confirm === undefined && isTty
     ? terminalCards(input.terminal ?? { stdin: process.stdin, stdout: process.stderr }, input.io.env) : undefined;
   const ioFor = (root: string): ChatCommandIo => cards === undefined ? input.io : { ...input.io, confirm: (request) => cards.ask(request, root) };
-  const tools = chatTools(provider).filter((tool) => SOCIETY_MEMBER_COPY_TOOL_NAMES.includes(tool.name));
-  const trusted = directoryTrustAutoApprovalGate({ workspaceRoot, env: input.io.env ?? process.env });
   const declinedWrites = new Map<string, string[]>();
   let refused = 0;
   /** The chat's gate over one member's copy: it inspects and previews there, and carries that copy's declined writes. */
   const gateFor = (root: string, signal?: AbortSignal): ToolApprovalHandler => {
     const declinedWritePaths = declinedWrites.get(root) ?? [];
     declinedWrites.set(root, declinedWritePaths);
+    const approveTool = chatGate(input, root, { ...ioFor(root), getControlPromptSignal: () => signal });
     const gate = enforceDeclinedWrites({
-      approveTool: makeChatApproveTool({ ...ioFor(root), getControlPromptSignal: () => signal }, isTty, new LocalSandbox(chatSandboxPolicy(root)),
-        false, () => [], undefined, undefined, undefined, undefined, trusted),
+      approveTool,
       declinedWritePaths,
       workspaceRoot: root,
     });
@@ -156,6 +200,10 @@ export function createSocietyRunMemberCopies(input: {
       return decision;
     };
   };
+  const memberGate = new AsyncLocalStorage<ToolApprovalHandler>();
+  const workspaceGate = gateFor(workspaceRoot);
+  const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS,
+    (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context));
   let failedWrites = 0;
   const copyTools = tools.map((tool): ToolDefinition => !FILE_WRITE_TOOL_NAMES.includes(tool.name) ? tool : {
     ...tool,
@@ -170,22 +218,6 @@ export function createSocietyRunMemberCopies(input: {
       }
     },
   });
-  const memberGate = new AsyncLocalStorage<ToolApprovalHandler>();
-  const workspaceGate = gateFor(workspaceRoot);
-  const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider),
-    tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
-    // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(workspaceRoot)),
-    approveTool: (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context),
-  });
-  const baseAgent: AgentSpec = {
-    id: "omega-society-run",
-    name: "Omega Society",
-    instructions: SOCIETY_RUN_MEMBER_INSTRUCTIONS,
-    model: provider.id,
-    tools: tools.map((tool) => tool.name),
-  };
   const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
   const runMember = createToolCapableSocietyMemberRunner({
     runtime,
@@ -194,7 +226,7 @@ export function createSocietyRunMemberCopies(input: {
     sessionId,
     workspaceId: workspaceRoot,
     memberCopies: {
-      workspaceRoot,
+      workspaceRoot, ...(input.copiesDirectory !== undefined ? { copiesDirectory: input.copiesDirectory } : {}),
       tools: copyTools,
       sandboxFor: (root) => new LocalSandbox(chatSandboxPolicy(root)),
     },
@@ -209,4 +241,15 @@ export function createSocietyRunMemberCopies(input: {
     failedWrites: () => failedWrites,
     close: () => cards?.close(),
   };
+}
+
+/** Builds the members of an elastic run: omega chat's elastic member runner, reading and searching the workspace. */
+export function createSocietyRunElasticMembers(input: SocietyRunToolRuntimeInput): ElasticMemberRunner {
+  const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS);
+  const sessionId = createPrefixedIdentifier("society-run");
+  const runnerFor = (model: ModelProvider) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent, tools, sessionId, workspaceId: input.workspaceRoot });
+  const fallback = runnerFor(input.provider);
+  // A member given its own provider calls the model through it, and the turn's ledger counts every call there, the
+  // one a stop abandons included; so the run reports no usage of its own (no onUsage), which would count it twice.
+  return async ({ onUsage, ...member }) => member.provider !== undefined ? await runnerFor(member.provider)(member) : await fallback({ ...member, ...(onUsage !== undefined ? { onUsage } : {}) });
 }

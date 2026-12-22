@@ -17,7 +17,8 @@
  * CONTRIBUTE GATE (the safety-critical decision): self-assessed chat outcomes may only land as `insight` soft
  * priors; `saveVerified` ground truth is reserved for `executionVerified` results (a tool/test actually passed).
  */
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { constants, lstatSync } from "node:fs";
+import { mkdir, open } from "node:fs/promises";
 import {
   BrainMemoryBackend,
   FileForgedToolStore,
@@ -28,6 +29,7 @@ import {
   isEmbeddingSendRefusal,
   lexicalFallbackEmbed,
   withFileStoreLock,
+  writeFileAtomicSync,
   type BatchMemoryEmbedder,
   type BrainMemoryState,
   type BrainSimilarityPort,
@@ -47,6 +49,25 @@ import {
 import path from "node:path";
 
 const DEFAULT_RECALL_LIMIT = 5;
+
+/** Reads `file` itself as UTF-8: a symlink in its place, or anything but a regular file, is refused. */
+async function readOwnFile(file: string): Promise<string> {
+  const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!(await handle.stat()).isFile()) throw new Error("not a regular file");
+    return await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
+function isSymlink(target: string): boolean {
+  try {
+    return lstatSync(target).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
 
 /** Run an async op, returning `fallback` if it throws (recall must never break a turn). */
 async function softAsync<T>(op: () => Promise<T>, fallback: T): Promise<T> {
@@ -124,7 +145,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
   // insight recall scores by MEANING (cosine) rather than token overlap.
   async function loadInsightsBackend(similarity?: BrainSimilarityPort): Promise<BrainMemoryBackend> {
     const backend = new BrainMemoryBackend(similarity !== undefined ? { similarity } : {});
-    const raw = await softAsync(async () => await readFile(insightsPath, "utf8"), "");
+    const raw = await softAsync(async () => await readOwnFile(insightsPath), "");
     if (raw.length > 0) {
       try {
         backend.importState(JSON.parse(raw) as BrainMemoryState);
@@ -292,8 +313,9 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 },
               });
               // Each string is masked, never the serialized text: a rule that ate a quote's escape would corrupt the file.
-              const text = stringifyRedacted(backend.exportState(), await knownSecretValues()); assertHeldSecretAdmission(); await writeFile(insightsPath, text, { encoding: "utf8", mode: 0o600 });
-              await chmod(insightsPath, 0o600).catch(() => undefined);
+              const text = stringifyRedacted(backend.exportState(), await knownSecretValues()); assertHeldSecretAdmission();
+              // A private temp file renamed into place: a link planted at the brain file is replaced, never written through.
+              writeFileAtomicSync(insightsPath, text);
               return true;
             }),
           false
@@ -363,6 +385,11 @@ export function openSocietyBrain(args: readonly string[], opts: OpenSocietyBrain
   }
   try {
     const resolved = resolveBrainDir(args, opts);
+    // A `--solo` brain lives inside the workspace, which may be a cloned repository: a `.omega` or brain folder
+    // that is a link would carry every brain write out of it.
+    if (resolved.source === "solo" && [path.dirname(resolved.dir), resolved.dir].some(isSymlink)) {
+      return createNullBrain("brain unavailable");
+    }
     // SEMANTIC RECALL (opt-in): a real embedder puts a network call in the per-turn hot recall path, so it is
     // gated behind OMEGA_SEMANTIC_RECALL=1 AND a provider's keys (Vertex, Azure, OpenAI…). Absent either, recall stays lexical
     // (byte-identical to before). The embedder is fail-soft, so even when enabled a network blip degrades to

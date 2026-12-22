@@ -8,7 +8,7 @@ import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/prom
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileMemoryStore } from "@omega/core";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
@@ -22,22 +22,30 @@ describe("omega memory quarantine and the quarantine line of the status report",
   beforeEach(async () => {
     tmp = await mkdtemp(path.join(tmpdir(), "omega-quarantine-cli-"));
     outside = await mkdtemp(path.join(tmpdir(), "omega-quarantine-cli-out-"));
+    vi.stubEnv("OMEGA_HOME", path.join(tmp, ".omega-home"));
+    vi.stubEnv("OMEGA_BRAIN_DIR", path.join(tmp, ".omega-brain"));
     store = path.join(tmp, "memory.json");
     const put = await run(["put", "--store", store, "--scope", "workspace", "--workspace-id", "ws_1", "--importance", "0.5", "--content", "Ana waters the ferns", "--json"]);
     expect(put.code).toBe(0);
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(tmp, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
   });
 
   const damagedAt = (hex: string) => `${store}${TAIL}${hex}`;
   const damagedNames = async () => (await readdir(tmp)).filter((name) => name.includes(TAIL)).sort();
-  async function run(args: string[]): Promise<{ code: number; out: string }> {
+  async function run(args: string[]): Promise<{ code: number; out: string; err: string }> {
     let out = "";
-    const io: MemoryCommandIo = { stdout: { write: (chunk: string) => ((out += chunk), true) }, stdin: (async function* () { /* no input */ })() };
+    let err = "";
+    const io: MemoryCommandIo = {
+      stdout: { write: (chunk: string) => ((out += chunk), true) },
+      stderr: { write: (chunk: string) => ((err += chunk), true) },
+      stdin: (async function* () { /* no input */ })()
+    };
     const code = await memoryCommand(args, io);
-    return { code, out };
+    return { code, out, err };
   }
   /** Two damaged entries: a file holding a text and a symlink to a file outside the store dir. */
   async function plantTwo(): Promise<string> {
@@ -109,14 +117,20 @@ describe("omega memory quarantine and the quarantine line of the status report",
   });
 
   it.each([
-    [["quarantine"], "no subcommand"],
-    [["quarantine", "list"], "another subcommand"],
-    [["quarantine", "clear", "--store", "STORE", "--force"], "an unknown flag"],
-    [["quarantine", "clear", "--store", "STORE", "--dry-run", "--erase-all"], "an unknown flag after --dry-run"]
-  ] as [string[], string][])("%j (%s) throws a usage error and removes nothing", async (args) => {
+    [["quarantine"], "no subcommand", undefined],
+    [["quarantine", "list"], "another subcommand", undefined],
+    [["quarantine", "clear", "--store", "STORE", "--force"], "an unknown flag", "--force"],
+    [["quarantine", "clear", "--store", "STORE", "--dry-run", "--erase-all"], "an unknown flag after --dry-run", "--erase-all"]
+  ] as [string[], string, string | undefined][])("%j (%s) is refused and removes nothing", async (args, _label, unknownFlag) => {
     await plantTwo();
     const resolved = args.map((arg) => (arg === "STORE" ? store : arg));
-    await expect(run(resolved)).rejects.toThrow(/Usage: omega memory quarantine clear/);
+    if (unknownFlag === undefined) {
+      await expect(run(resolved)).rejects.toThrow(/Usage: omega memory quarantine clear/);
+    } else {
+      const result = await run(resolved);
+      expect(result.code).toBe(2);
+      expect(result.err).toContain(`omega memory quarantine: unknown flag ${unknownFlag}.`);
+    }
     expect(await damagedNames(), "a refused call removes nothing").toHaveLength(2);
   });
 

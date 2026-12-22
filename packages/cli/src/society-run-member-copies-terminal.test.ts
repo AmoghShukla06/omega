@@ -598,4 +598,19 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
     },
   );
+
+  it("--member-timeout ends a member that waits at its card, before the run's own limit", async () => {
+    const at = terminal(() => undefined);
+    const { code, report } = await run(membersThatCall({ only: [write("a.txt", "a\n")] }), at, [
+      "--route",
+      "fixed",
+      "--member-timeout",
+      "2",
+    ]);
+    expect(at.cards.length).toBeGreaterThan(0);
+    expect(at.cards.some(isEndCard)).toBe(false);
+    expect(code).toBe(1);
+    expect(report.deliverable).toBe(false);
+    expect(await filesIn()).toEqual(["keep.txt"]);
+  }, 60_000);
 });

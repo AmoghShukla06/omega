@@ -217,7 +217,7 @@ The local sandbox provider runs probes as child processes and is not OS-level is
 
 <details><summary>Source</summary>
 
-The local provider refuses a workspace base that is a symlink (`packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62-64`) and takes its base from `baseDir` or the OS temp directory (`packages/core/src/harness-os/sandbox/local-provider.ts:139`).
+The local provider refuses a workspace base that is a symlink (`packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62-64`) and takes its base from `baseDir` or the OS temp directory (`packages/core/src/harness-os/sandbox/local-provider.ts:140`).
 
 </details>
 
