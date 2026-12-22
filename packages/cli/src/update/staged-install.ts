@@ -12,6 +12,7 @@
  * (registry-rollback.ts) for npm installs; the space check and the start check also cover Homebrew.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -26,9 +27,12 @@ import {
   statfsSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { regExpExec } from "../own-fields.js";
+import { isPidAlive } from "./auto-update.js";
 
 /** What the registry says a published version holds, without its dependencies. */
 export interface PublishedSize {
@@ -59,11 +63,20 @@ export type StagedInstallResult =
       readonly npmFailed: boolean;
     };
 
+const STAGING_NAME = /^\.omega-update-(\d+)-[A-Za-z0-9]{6}$/u;
+const STAGING_MARK = "owner";
+/** A directory npm moved aside is removed only after this long, so a running `npm i -g` keeps its own. */
+const NPM_LEFTOVER_AGE_MS = 60 * 60 * 1000;
 const MB = 1024 * 1024;
 
 /** The package directory of a global npm install. */
 export function npmPackageDir(prefix: string, packageName: string): string {
   return path.join(prefix, "lib", "node_modules", packageName);
+}
+
+/** The marker line proves a staging directory is omega's, and names the machine its process id belongs to. */
+function stagingMark(): string {
+  return `omega update staging directory on ${hostname()}\n`;
 }
 
 function codeOf(error: unknown): string {
@@ -173,9 +186,9 @@ export function defaultProbeVersion(omegaBin: string, env: NodeJS.ProcessEnv): s
 /**
  * Why `<bin> chat` does not start, or undefined when it does. `--version` loads almost nothing, so this runs a real
  * chat with the offline echo backend and no input: every published version prints its start screen and exits 0. An
- * entry file cut short can also exit 0, but prints nothing. The chat gets its own
- * omega home and working directory and none of the user's OMEGA_ settings: the new version must not migrate or write
- * the user's data before it has been accepted.
+ * entry file cut short can also exit 0, but prints nothing. The chat gets its own omega home and working directory
+ * and none of the user's OMEGA_ settings: the new version must not migrate or write the user's data before it has
+ * been accepted.
  */
 export function chatStartProblem(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
   let scratch: string | undefined;
@@ -236,6 +249,59 @@ async function defaultPublishedSize(
   } catch {
     return undefined;
   }
+}
+
+/** The name npm moves `from` to while it replaces it (@npmcli/arborist, lib/retire-path.js). */
+export function npmRetiredPath(from: string): string {
+  const hash = createHash("sha1")
+    .update(from)
+    .digest("base64")
+    .replace(/[^A-Za-z0-9]+/gu, "");
+  return path.join(path.dirname(from), `.${path.basename(from)}-${hash.slice(0, 8)}`);
+}
+
+/**
+ * Remove what stopped updates of this install left behind: staging directories that carry omega's marker and whose
+ * process is gone, and the copy and link npm moved aside, by the exact names npm gives them for this install. Nothing
+ * else is touched, and nothing is removed unless the installed copy is there.
+ */
+function clearLeftovers(prefix: string, packageName: string): void {
+  const live = npmPackageDir(prefix, packageName);
+  if (manifestOf(live).name !== packageName) return;
+  const ours = (file: string): boolean => lstatSync(file).uid === process.getuid?.();
+  const old = (file: string): boolean => Date.now() - lstatSync(file).ctimeMs > NPM_LEFTOVER_AGE_MS;
+  const attempt = (action: () => void): void => {
+    try {
+      action();
+    } catch {
+      // absent, or not ours to read or remove
+    }
+  };
+  attempt(() => {
+    for (const name of readdirSync(path.dirname(live))) {
+      const pid = regExpExec(STAGING_NAME, name)?.[1];
+      if (pid === undefined || isPidAlive(Number(pid))) continue;
+      const dir = path.join(path.dirname(live), name);
+      attempt(() => {
+        if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
+        if (readFileSync(path.join(dir, STAGING_MARK), "utf8") !== stagingMark()) return;
+        rmSync(dir, { recursive: true, force: true });
+      });
+    }
+  });
+  attempt(() => {
+    const retired = npmRetiredPath(live);
+    if (!lstatSync(retired).isDirectory() || !ours(retired) || !old(retired)) return;
+    // npm deletes package.json with the rest, so a half-deleted copy may have none; another package's name refuses.
+    const { name } = manifestOf(retired);
+    if (name === undefined || name === packageName)
+      rmSync(retired, { recursive: true, force: true });
+  });
+  attempt(() => {
+    const retired = npmRetiredPath(path.join(prefix, "bin", "omega"));
+    const target = path.resolve(path.dirname(retired), readlinkSync(retired));
+    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) rmSync(retired);
+  });
 }
 
 function linkText(file: string): string | undefined {
@@ -351,10 +417,12 @@ export async function installStagedNpm(input: {
   });
   let staging: string | undefined;
   let keepStaging = false;
+  clearLeftovers(prefix, packageName);
   const lowSpace = lowSpaceReason(live, npmCacheDir(env), seams.freeBytes);
   if (lowSpace !== undefined) return refuse(lowSpace);
   try {
     staging = mkdtempSync(path.join(path.dirname(live), `.omega-update-${process.pid}-`));
+    writeFileSync(path.join(staging, STAGING_MARK), stagingMark());
     // npm reads `<prefix>/etc/npmrc` (a registry, a proxy) by its --prefix; keep it on the real one's.
     const npmrc = path.join(prefix, "etc", "npmrc");
     const failed = runNpm(staging, {
@@ -397,7 +465,7 @@ export async function installStagedNpm(input: {
       try {
         rmSync(staging, { recursive: true, force: true });
       } catch {
-        // a full copy may stay behind; the installed one is not touched
+        // the next update removes it
       }
     }
   }

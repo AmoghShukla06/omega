@@ -13,10 +13,11 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import {
@@ -24,6 +25,7 @@ import {
   installStagedNpm,
   lowSpaceReason,
   npmPackageDir,
+  npmRetiredPath,
   type StagedInstallSeams,
 } from "./staged-install.js";
 
@@ -297,5 +299,79 @@ describe("the free space check", () => {
     const at = installed();
     expect(lowSpaceReason(at.scope, at.root, () => undefined)).toBeUndefined();
     expect(lowSpaceReason(path.join(at.scope, "absent"), at.root, () => 0)).toBeUndefined();
+  });
+});
+
+describe("leftovers of updates that were stopped", () => {
+  const DEAD_PID = 2 ** 22 + 1; // above every platform's highest pid
+  const mark = `omega update staging directory on ${hostname()}\n`;
+
+  function staging(scope: string, pid: number, owner: string | undefined): string {
+    const dir = path.join(scope, `.omega-update-${pid}-abc123`);
+    mkdirSync(path.join(dir, "lib"), { recursive: true });
+    if (owner !== undefined) writeFileSync(path.join(dir, "owner"), owner);
+    return path.basename(dir);
+  }
+
+  it("removes its own staging directories once their process is gone, and nothing it cannot prove is its own", async () => {
+    const at = installed();
+    const gone = staging(at.scope, DEAD_PID, mark);
+    const kept = [
+      staging(at.scope, process.ppid, mark), // still running
+      staging(at.scope, DEAD_PID + 1, undefined), // no marker
+      staging(at.scope, DEAD_PID + 2, "omega update staging directory on another-machine\n"),
+      ".omega-AAAAAAAA", // named like npm's, but not the name npm gives this package
+    ];
+    mkdirSync(path.join(at.scope, ".omega-AAAAAAAA"));
+    const linked = `.omega-update-${DEAD_PID + 3}-abc123`;
+    symlinkSync(path.join(at.scope, kept[0]!), path.join(at.scope, linked));
+    await install(at.prefix, () => "npm failed (exit 1)");
+    expect(readdirSync(at.scope).sort()).toEqual([...kept, linked, "omega"].sort());
+    expect(existsSync(path.join(at.scope, gone))).toBe(false);
+  });
+
+  it("names npm's moved-aside copy as npm does", () => {
+    // What retire-path.js of npm 10.9.9 returns for this path.
+    expect(npmRetiredPath("/usr/local/lib/node_modules/@future-agi/omega")).toBe(
+      "/usr/local/lib/node_modules/@future-agi/.omega-cEhiL2N2",
+    );
+  });
+
+  it("removes npm's moved-aside copy and link only when they are old and belong to this package", async () => {
+    const at = installed();
+    const copy = npmRetiredPath(npmPackageDir(at.prefix, PACKAGE));
+    const link = npmRetiredPath(at.bin);
+    const make = (name: string, target: string): void => {
+      rmSync(copy, { recursive: true, force: true });
+      rmSync(link, { force: true });
+      mkdirSync(copy);
+      writeFileSync(path.join(copy, "package.json"), JSON.stringify({ name }));
+      symlinkSync(target, link);
+    };
+    const there = (): boolean[] =>
+      [copy, link].map((file) => {
+        try {
+          return readlinkSync(file).length > 0;
+        } catch {
+          return existsSync(file);
+        }
+      });
+    const attempt = async (hoursLater: number): Promise<boolean[]> => {
+      const now = Date.now;
+      Date.now = () => now() + hoursLater * 60 * 60 * 1000;
+      try {
+        await install(at.prefix, () => "npm failed (exit 1)");
+      } finally {
+        Date.now = now;
+      }
+      return there();
+    };
+    const ours = `../lib/node_modules/${PACKAGE}/omega-launch.cjs`;
+    make(PACKAGE, ours);
+    utimesSync(copy, 1, 1); // an old mtime proves nothing: npm's rename keeps it
+    expect(await attempt(0)).toEqual([true, true]); // an npm may be using them now
+    expect(await attempt(2)).toEqual([false, false]);
+    make("another-omega", "../lib/node_modules/another-omega/omega.js");
+    expect(await attempt(2)).toEqual([true, true]);
   });
 });
