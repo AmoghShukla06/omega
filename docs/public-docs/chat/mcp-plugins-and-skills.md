@@ -468,7 +468,7 @@ The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:691-695`, and th
 
 - `/mcp` shows `unavailable` for startup failures. If `tracker` exits after loading, `/mcp` can show `restarting` and list `tracker_list_issues` among the withheld tools. See [MCP recovery in full-screen and line mode](../help/troubleshooting/tools-and-mcp.md#check-the-mcp-supervisor-in-full-screen-chat).
 - Full-screen chat opens without a server that is [still connecting](../help/troubleshooting/tools-and-mcp.md#mcp-server-is-still-connecting).
-- A tool call that needs approval and gets none becomes a failed tool result that the model reads, with the reason. It does not run.
+- An unapproved tool call does not run: the model reads a failed result with the reason.
 - A plugin contributes nothing, and the startup notes and `/mcp` name the reason, when it is disabled, misses a required setting, needs another Omega version, or changed on disk since you installed it. So does a plugin whose server name (`<plugin id>.<server>`) one of your own servers already uses; yours runs.
 - An MCP server declared in a project's `.omega/chat.config.json` is ignored with a warning, so opening a chat in a cloned repository does not start one; see [Customize the terminal agent](customize.md).
 - `/mcp add` in line mode prints the `omega mcp add` command to run and adds nothing.
