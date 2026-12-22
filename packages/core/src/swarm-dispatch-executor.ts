@@ -268,7 +268,9 @@ interface SwarmReader {
 
 function settle(entry: SwarmHubResult): SwarmDispatchResult {
   if (entry.status !== "done")
-    throw new Error(`The swarm subtask ${entry.status}: ${maskedEventErrorText(entry.error ?? "no reason given")}.`);
+    throw new Error(
+      `The swarm subtask ${entry.status}: ${maskedEventErrorText(entry.error ?? "no reason given")}.`,
+    );
   const result = entry.result;
   if (typeof result?.["artifact"] === "string") return { artifact: result["artifact"] };
   if (typeof result?.["text"] === "string") return { artifact: result["text"] };
