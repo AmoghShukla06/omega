@@ -89,13 +89,13 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
   for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "OMEGA_API_KEY", "OMEGA_GATEWAY_URL"]) {
     assert.match(compose, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}\\n`), name);
   }
-  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.8\.2\}/);
+  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.9\.0\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
-  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.8\.2\}/);
+  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.9\.0\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
-  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io\/future-agi\/omega-cli:\$\{OMEGA_VERSION:-1\.8\.2\}\n\s+command: \["help"\]/);
+  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io\/future-agi\/omega-cli:\$\{OMEGA_VERSION:-1\.9\.0\}\n\s+command: \["help"\]/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
-  assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.8\.2\}\}/);
+  assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.9\.0\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);
   // docker-compose.build.yml builds the same services from source and tags them :dev, never a release tag.

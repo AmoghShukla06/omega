@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=1.8.2
+resource: service.name=order-desk, service.version=1.9.0
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -985,7 +985,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 1.8.2, omega_compat
+compat: omega 1.9.0, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?

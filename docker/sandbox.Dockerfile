@@ -3,7 +3,7 @@ FROM node:22-bookworm-slim
 # provider). Node 22, Python 3, git, ripgrep, curl and jq; no secrets, no build context beyond this
 # file. Run it with no network, a read-only root filesystem and a writable /workspace (see the
 # omega-sandbox service in docker-compose.yml).
-ARG OMEGA_VERSION=1.8.2
+ARG OMEGA_VERSION=1.9.0
 LABEL org.opencontainers.image.title="omega-sandbox" \
       org.opencontainers.image.description="Omega execution sandbox: Node 22, Python 3, git, ripgrep, curl and jq, run as the unprivileged node user (uid 1000)" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

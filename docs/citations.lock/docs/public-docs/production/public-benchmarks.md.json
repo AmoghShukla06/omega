@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/public-benchmarks.md": {
-      "packages/bench/package.json:1-5": [{ "text": "{", "sha": "18fa1854e27b" }],
+      "packages/bench/package.json:1-5": [{ "text": "{", "sha": "bb6c86a877ce" }],
       "packages/bench/package.json:19-23": [{ "text": "\"bin\": {", "sha": "85805877b68e" }],
       "packages/bench/src/bridge-verification.ts:1105-1112": [{ "text": "function looksLikeFutureIntentFinalAnswer(value: string): boolean {", "sha": "1795d8c18c9e" }],
       "packages/bench/src/bridge-verification.ts:735-760": [{ "text": "function generatedArtifactStubReason(content: string): string | undefined {", "sha": "64e3f82d7c91" }],

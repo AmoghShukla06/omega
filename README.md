@@ -103,7 +103,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.8.2   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.9.0   # ghcr.io/future-agi/omega-*
 
 # Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
 # Don't have Node 22.18+? Use Homebrew above (it installs Node for you) or install Node 22 first: nvm install 22  (https://nodejs.org)

@@ -37,7 +37,7 @@ services:
   # /app/project (the bundled support-desk sample; mount your own project there to serve it).
   # API calls need the bearer token: docker compose exec omega-server cat /data/serve-token
   omega-server:
-    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.8.2}
+    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.9.0}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_PORT:-4100}:4100"
@@ -56,7 +56,7 @@ services:
   # Studio: the web app and its API on the same project. Open http://localhost:4110 and paste
   # the token from: docker compose exec omega-studio cat /data/serve-token
   omega-studio:
-    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.8.2}
+    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.9.0}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_STUDIO_PORT:-4110}:4110"
@@ -76,19 +76,19 @@ services:
   #   docker compose run --rm omega-cli <command>
   omega-cli:
     profiles: [cli]
-    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.8.2}
+    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.9.0}
     command: ["help"]
     user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,
   # every capability dropped. It stays up for `docker compose --profile sandbox exec omega-sandbox bash`.
-  # Default pulls the prebuilt GHCR release image (`ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.8.2}`;
+  # Default pulls the prebuilt GHCR release image (`ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.9.0}`;
   # set `OMEGA_SANDBOX_IMAGE` in `.env` to override). Building from
   # source via docker-compose.build.yml tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`.
   omega-sandbox:
     profiles: [sandbox]
-    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.8.2}}
+    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.9.0}}
     command: ["sleep", "infinity"]
     network_mode: none
     read_only: true
@@ -104,7 +104,7 @@ services:
   # server listens on the container's loopback only; no port is published.
   omega-computer-use:
     profiles: [computer-use]
-    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.8.2}
+    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.9.0}
     network_mode: none
     read_only: true
     user: "1000:1000"

@@ -1030,7 +1030,7 @@ A swarm is the same without a supervisor: each agent's `handoffs` names the agen
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.9.0<!-- /n -->: [Installation](../installation.md).
 >
 > - `Command` with `goto` to any node: a non-agent step can return `{ omegaCommand: { goto, update, payload, send } }` and a local tool with `returnsCommand: true` inside an agent step can return `{ command: { goto, update } }` (see [Tool commands](../../orchestration/workflows-execution.md#tool-commands-from-an-agent-step)), but `goto` and `send` must name the step's declared successors, so every route a command may take needs its edge in the graph. In a child run, `graph: "PARENT"` routes the enclosing `workflow` step instead.
 >

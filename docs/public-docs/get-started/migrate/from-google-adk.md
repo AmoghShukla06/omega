@@ -288,7 +288,7 @@ ADK's callbacks run around an agent, a model call or a tool call. Omega's `Runti
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.9.0<!-- /n -->: [Installation](../installation.md).
 >
 > - An `escalate` from any sub-agent: only the step the loop edge leaves decides whether the loop goes round again.
 >

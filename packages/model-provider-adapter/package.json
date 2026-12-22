@@ -1,6 +1,6 @@
 {
   "name": "@omega/model-provider-adapter",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "Provider-neutral model adapter helpers and executable conformance kit for Omega.",

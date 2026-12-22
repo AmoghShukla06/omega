@@ -13,7 +13,7 @@
 
 <!-- glance -->
 - **Import:** `import { createOmegaAgent } from "@omega/agent-harness/agents"`
-- **Package:** `@future-agi/omega-agent-harness` at <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../get-started/installation.md)); the repository examples use a built checkout
+- **Package:** `@future-agi/omega-agent-harness` at <!-- n: version:@omega/cli -->1.9.0<!-- /n --> ([Installation](../get-started/installation.md)); the repository examples use a built checkout
 - **Evidence:** tested in CI against recorded responses and scripted models; both complete examples run keyless in CI
 - **Run it:** `node examples/omega-agents/research-report/index.mjs`
 <!-- /glance -->

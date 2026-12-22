@@ -27,13 +27,13 @@ pnpm --filter @omega/cli bundle
 mkdir -p /tmp/omega-pack
 cd packages/cli/dist-bundle && npm pack --pack-destination /tmp/omega-pack && cd -
 export HOME=$(mktemp -d)
-npm i -g --prefix ~/omega-user /tmp/omega-pack/omega-cli-1.8.2.tgz
+npm i -g --prefix ~/omega-user /tmp/omega-pack/omega-cli-1.9.0.tgz
 export PATH=~/omega-user/bin:$PATH
 omega --version
 omega --help
 ```
 
-- **What you see:** `npm pack` prints `omega-cli-1.8.2.tgz`, which it writes to `/tmp/omega-pack/`. `omega --version` prints `1.8.2`, and `omega --help` lists `omega chat` under "Getting started".
+- **What you see:** `npm pack` prints `omega-cli-1.9.0.tgz`, which it writes to `/tmp/omega-pack/`. `omega --version` prints `1.9.0`, and `omega --help` lists `omega chat` under "Getting started".
 - **If it fails:** `npm pack` stops with `ENOENT` when the `--pack-destination` folder is missing, so run the `mkdir -p /tmp/omega-pack` line first. Pack `dist-bundle/`, not `packages/cli`. A tarball of `packages/cli` holds `workspace:*` dependencies, so `npm i -g` stops with `EUNSUPPORTEDPROTOCOL`. A build error is covered in [Install and build](../../../docs/public-docs/help/troubleshooting/install-and-build.md).
 - **Source:** the bundle step, `packages/cli/scripts/bundle.mjs`; the install it mirrors, `install.sh`.
 

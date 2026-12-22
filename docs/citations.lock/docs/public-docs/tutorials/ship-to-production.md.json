@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/ship-to-production.md": {
-      "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "5593d600b416" }],
+      "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "17c2ea710907" }],
       "packages/core/src/agent-contract.ts:269-285": [{ "text": "release: {", "sha": "69395af4ff8e" }],
       "packages/core/src/agent-contract.ts:545-603": [{ "text": "if (policy.allowedSandboxModes && !policy.allowedSandboxModes.includes(contract.sandbox.mode)) {", "sha": "1c4760ff8806" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
