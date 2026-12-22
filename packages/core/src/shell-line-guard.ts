@@ -42,7 +42,7 @@ import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
-import { mentionedWords, showsItsInput, type ShellMention } from "./shell-line-mentions.js";
+import { insteadOfReading, mentionedWords, showsItsInput, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -108,6 +108,8 @@ export interface ShellLineGuardPolicy {
 export interface ShellLineVerdict {
   readonly denied?: { readonly program: string; readonly via?: string };
   readonly protectedPath?: { readonly matched: string; readonly inWord?: boolean };
+  /** For a protected path: what a person can do instead, where that is known. */
+  readonly instead?: string;
   readonly unresolved: readonly ShellLineUnresolved[];
   /** The argv, with a blank for every word that is only printed, listed or searched for. */
   readonly unmentioned: readonly string[];
@@ -268,6 +270,7 @@ class ShellLineWalk implements ShellProgramHost {
   /** Whether the line, or one around it, pipes text to a program that may open the files it names; and to one, or a file, that keeps it. */
   private piped = false;
   private kept = false;
+  private instead: string | undefined;
   /** The files the line writes; undefined for one that is not known. */
   private readonly written: (string | undefined)[] = [];
   /** Whether a command name may run something else: after `alias`, `hash` or `enable`. */
@@ -292,7 +295,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, kindOf);
     };
-    this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail), reads);
+    this.paths = new ShellPathTracker(policy, (factor, detail, file) => this.unresolve(factor, detail, file), reads);
   }
 
   async start(): Promise<void> {
@@ -312,10 +315,12 @@ class ShellLineWalk implements ShellProgramHost {
     // That scan resolves from the starting directory only; a program that moves first (`tar -C DIR`) is checked here.
     const git = readsGitObjects(fields.map((field) => field.literal)); // `git show REV:FILE` reads from the top of the repository
     const moved = await this.paths.enterCommand(fields);
-    const mentions = mentionedWords(fields.map((field) => field.literal), { shown: true, listed: true });
+    const words = fields.map((field) => field.literal);
+    const mentions = mentionedWords(words, { shown: true, listed: true });
+    this.instead = insteadOfReading(words);
     for (const [index, field] of fields.entries()) {
       const mention = mentions.get(index);
-      if (moved || mention === "asks" || (git && field.literal?.includes(":") === true)) await this.checkPath(field, { git, mention });
+      if (moved || (mention !== undefined && mention !== "text") || (git && field.literal?.includes(":") === true)) await this.checkPath(field, { git, mention });
     }
     this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
@@ -326,6 +331,7 @@ class ShellLineWalk implements ShellProgramHost {
     return {
       ...(this.denied !== undefined ? { denied: this.denied } : {}),
       ...(this.paths.hit !== undefined ? { protectedPath: this.paths.hit } : {}),
+      ...(this.instead !== undefined ? { instead: this.instead } : {}),
       // Code the guard cannot see outranks a path it cannot see: the first entry is the one a gate shows.
       unresolved: [...this.unresolved.values()].sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct")),
       unmentioned,
@@ -469,6 +475,7 @@ class ShellLineWalk implements ShellProgramHost {
     for (const field of pathFields) await this.checkPath(field);
     const git = readsGitObjects(fields.map((field) => field.literal));
     const mentions = this.mentions(fields, event.certain, opened);
+    const refused = this.paths.hit !== undefined;
     for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index) });
     for (const [index, mention] of mentions) {
       const text = fields[index]!.literal ?? "";
@@ -476,6 +483,7 @@ class ShellLineWalk implements ShellProgramHost {
     }
     this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
     for (const field of opened) await this.checkPath(field, { opened: true });
+    if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal));
     this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     const outer = this.gitIsCommand;
@@ -688,10 +696,10 @@ class ShellLineWalk implements ShellProgramHost {
     this.denied ??= { program, ...(via !== undefined ? { via } : {}) };
   }
 
-  unresolve(factor: ShellLineUnresolvedFactor, detail: string): void {
+  unresolve(factor: ShellLineUnresolvedFactor, detail: string, file?: string): void {
     if (factor === "unresolvable_shell_construct") this.policy.onUnresolvableConstruct?.(detail);
-    const key = `${factor}:${detail}`;
-    if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail });
+    const key = `${factor}:${detail}:${file ?? ""}`;
+    if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail, ...(file !== undefined ? { path: file } : {}) });
   }
 
   private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined }): Promise<void> {

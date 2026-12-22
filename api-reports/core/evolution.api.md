@@ -4741,6 +4741,7 @@ interface SandboxCommandUnresolved {
     readonly detail: string;
     // (undocumented)
     readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly path?: string;
 }
 
 // @public (undocumented)

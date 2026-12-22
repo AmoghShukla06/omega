@@ -66,7 +66,7 @@ export interface ShellPathPolicy {
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
-type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => void;
+type Report = (factor: SandboxCommandUnresolved["factor"], detail: string, path?: string) => void;
 
 /**
  * Programs that change their own working directory before they open their operands: `env -C DIR`, `git -C DIR`,
@@ -192,7 +192,8 @@ export class ShellPathTracker {
           if (matched === undefined) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
-            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text");
+            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text", matched);
+            if (options.mention === "loads") this.report("unresolvable_path_shape", "a program loads this protected file without the command showing it", matched);
             continue;
           }
           if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {

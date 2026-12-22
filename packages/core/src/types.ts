@@ -2243,6 +2243,8 @@ export interface SandboxRunCommand {
 export interface SandboxCommandUnresolved {
   readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
   readonly detail: string;
+  /** The protected path the command names, when it is known. */
+  readonly path?: string;
 }
 
 /** What `Sandbox.run` would do with a command, decided without spawning it. */

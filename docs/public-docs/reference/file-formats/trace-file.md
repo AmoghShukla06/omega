@@ -44,7 +44,7 @@ Two `data` fields are read by every command: `parentId` (or `parent_id`) places 
 
 <details><summary>Source</summary>
 
-The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2687-2694`.
+The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2689-2696`.
 
 </details>
 
@@ -71,7 +71,7 @@ A kind or an event with `error` or `failed` as a part of the kind name, a truthy
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2459`. The error test: `packages/cli/src/trace-command.ts:612-614`.
+`packages/core/src/types.ts:2461`. The error test: `packages/cli/src/trace-command.ts:612-614`.
 
 </details>
 

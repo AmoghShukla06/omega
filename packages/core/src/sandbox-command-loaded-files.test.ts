@@ -1,0 +1,147 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DockerSandbox, LocalSandbox } from "./sandbox.js";
+
+let root: string;
+let sandboxes: readonly (LocalSandbox | DockerSandbox)[];
+beforeAll(() => {
+  root = mkdtempSync(path.join(tmpdir(), "omega-loaded-files-"));
+  for (const file of [".env", ".env.local", "pkg/.env", "app.js"]) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), "text\n");
+  }
+  const antiLeak = { forbiddenPaths: [".env"], forbiddenNames: [".env", ".env.*"] };
+  sandboxes = [
+    new LocalSandbox({ mode: "local", root, antiLeak }),
+    new DockerSandbox({
+      mode: "docker",
+      root,
+      dockerExecutable: path.join(root, "no-docker"),
+      antiLeak,
+    }),
+  ];
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const inspect = (text: string) =>
+  Promise.all(
+    sandboxes.map((sandbox) => sandbox.inspectCommand({ command: "bash", args: ["-c", text] })),
+  );
+const asks = async (text: string, file: string) => {
+  for (const { refusal, unresolved } of await inspect(text)) {
+    expect(refusal).toBeUndefined();
+    expect(unresolved.map((entry) => entry.path)).toContain(file);
+  }
+};
+const refuses = async (text: string, instead: string) => {
+  for (const { refusal } of await inspect(text)) {
+    expect(refusal).toContain("forbids command referencing protected path: ");
+    expect(refusal).toContain(instead);
+  }
+};
+
+describe("a protected file that a program loads and the command does not show", () => {
+  it.each([
+    ["node --env-file=.env.local app.js", ".env.local"],
+    ["node --env-file .env.local app.js", ".env.local"],
+    ["node --watch --env-file-if-exists=.env.local app.js | head", ".env.local"],
+    ["node -r ./x.js --env-file=pkg/.env app.js -p 80", "pkg/.env"],
+    ["NODE_ENV=test node --env-file=.env.local --test", ".env.local"],
+    ["cd pkg && node --env-file=.env.local ../app.js", "pkg/.env.local"],
+    ["bun --env-file=.env.local run dev", ".env.local"],
+    ["bun run --env-file .env.local dev", ".env.local"],
+    ["npx tsx watch --env-file=.env.local app.js", ".env.local"],
+    ["docker run --rm --env-file .env.local image", ".env.local"],
+    ["docker run --env-file=.env.local -p 80:80 image npm start", ".env.local"],
+    ["docker compose --env-file .env.local up -d", ".env.local"],
+    ["docker-compose --env-file .env.local -f dev.yml up", ".env.local"],
+    ["dotenv -e .env.local -- npm run dev", ".env.local"],
+    ["npx dotenv -e .env.local -e pkg/.env -- npm run dev", "pkg/.env"],
+  ])("is asked about by name: %s", asks);
+
+  it("is asked about by name when the program is started without a shell", async () => {
+    const report = await sandboxes[0]!.inspectCommand({
+      command: "node",
+      args: ["--env-file=.env.local", "app.js"],
+    });
+    expect(report.refusal).toBeUndefined();
+    expect(report.unresolved.map((entry) => entry.path)).toEqual([".env.local"]);
+  });
+
+  it.each([
+    "node --env-file=.env.local -p process.env",
+    "node --env-file=.env.local -e 'console.log(process.env)'",
+    "node --env-file=.env.local --print=process.env",
+    "node --env-file=.env.local",
+    "echo 'console.log(process.env)' | node --env-file=.env.local -",
+    "bun --env-file=.env.local -e 'console.log(process.env)'",
+    "docker run --env-file .env.local image env",
+    "docker run --env-file .env.local image sh -c 'printenv | sort'",
+    "docker run --env-file .env.local --entrypoint /usr/bin/env image",
+    "docker compose --env-file .env.local config",
+    "docker build --env-file .env.local .",
+    "dotenv -e .env.local -- env",
+    "dotenv -e .env.local -p KEY",
+    "source .env.local; env",
+    "source .env.local && npm start",
+    ". ./.env.local",
+    "node --env-file=.env app.js", // the listed path itself, as before
+  ])("is refused, with what to do instead: %s", (text) =>
+    refuses(text, "let it load the file, as in `node --env-file=FILE app.js`"),
+  );
+
+  it.each(["node app.js .env.local", "docker run -v .env.local:/x image", "node .env.local"])(
+    "is refused as a file the program is given: %s",
+    (text) => refuses(text, ".env.local"),
+  );
+});
+
+describe("git and a protected file", () => {
+  it.each([
+    "git log --oneline -- '.env*'",
+    "git log -- .env.local",
+    "git --no-pager log --oneline -5 --follow -- .env.local",
+    "git log -n 3 --stat --format='%h %s' --all -- .env.local | head",
+    "git log --name-only -- .env.local",
+    "git diff --name-only -- .env.local",
+    "git diff --stat HEAD~1 -- '.env.l*'",
+    "git diff --cached --numstat .env.local",
+  ])("is asked about when only names, commits or numbers are shown: %s", async (text) => {
+    for (const { refusal, unresolved } of await inspect(text)) {
+      expect(refusal).toBeUndefined();
+      expect(unresolved.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each([
+    ...[
+      "-p",
+      "--patch",
+      "-u",
+      "-Gtext",
+      "-G text",
+      "-Stext",
+      "-S text",
+      "-L1,2:.env.local",
+    ].flatMap((option) => [
+      `git log ${option} -- .env.local`,
+      `git log --oneline ${option} -- .env.local`,
+      `git log --stat ${option} -- .env.local`,
+    ]),
+    ...["--patch-with-stat", "--cc", "-c", "-U3", "--word-diff", "--pat", "--remerge-diff"].map(
+      (option) => `git log ${option} -- .env.local`,
+    ),
+    "git log --name-only --format= -- .env.local | xargs cat",
+    "git diff -- '.env*'",
+    "git diff -- .env.local",
+    "git diff .env.local",
+    "git diff --stat -p -- .env.local",
+    "git diff --name-only -U3 -- .env.local",
+    "git diff --cached -- .env.local",
+    "git diff --no-index --stat app.js .env.local",
+  ])("is refused when content may be shown, with what to do instead: %s", (text) =>
+    refuses(text, "use `git diff --name-only` or `git log --oneline`"),
+  );
+});

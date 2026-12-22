@@ -244,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2423-2500`). Which members each class implements (`packages/core/src/sandbox.ts:511-539`, `packages/core/src/sandbox.ts:895`, `packages/core/src/sandbox.ts:1330-1619`, `packages/core/src/sandbox.ts:2448-2530`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9899-9925`).
+The interface (`packages/core/src/types.ts:2425-2502`). Which members each class implements (`packages/core/src/sandbox.ts:511-539`, `packages/core/src/sandbox.ts:895`, `packages/core/src/sandbox.ts:1330-1619`, `packages/core/src/sandbox.ts:2449-2531`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9899-9925`).
 
 </details>
 
@@ -290,7 +290,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6327-6357`); `NoopSandbox` (`packages/core/src/sandbox.ts:507-539`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6328-6358`); `NoopSandbox` (`packages/core/src/sandbox.ts:507-539`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -537,7 +537,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2078-2123`); the network and environment projection (`packages/core/src/sandbox.ts:6768-6797`); the command checks in `run` (`packages/core/src/sandbox.ts:2028-2045`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6415-6526`); the file operations (`packages/core/src/sandbox.ts:2452-2475`, `packages/core/src/sandbox.ts:2712-2718`).
+The container flags (`packages/core/src/sandbox.ts:2079-2124`); the network and environment projection (`packages/core/src/sandbox.ts:6769-6798`); the command checks in `run` (`packages/core/src/sandbox.ts:2029-2046`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6416-6527`); the file operations (`packages/core/src/sandbox.ts:2453-2476`, `packages/core/src/sandbox.ts:2713-2719`).
 
 </details>
 
@@ -586,7 +586,7 @@ On native Linux Docker both lines should read `the container sees root`; the cap
 
 <details><summary>Source</summary>
 
-The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2252-2264`, `packages/core/src/sandbox.ts:2352-2423`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
+The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2253-2265`, `packages/core/src/sandbox.ts:2353-2424`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
 
 </details>
 
@@ -679,7 +679,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 
 <details><summary>Source</summary>
 
-Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6088-6093`); the container flags are listed under [DockerSandbox](#dockersandbox).
+Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6089-6094`); the container flags are listed under [DockerSandbox](#dockersandbox).
 
 </details>
 
@@ -693,7 +693,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 | A denied program anywhere in the line (Docker: the command only) | `Sandbox command is denied by policy: <program>`, with `(find -delete)` when that is the `rm` |
 | A program not on the allowlist | `Sandbox command is not in commandAllowlist: <command>` |
 | A line `commandApproval` does not allow | `Sandbox command-approval <decision> (risk <level>): <line> — <reasons>` |
-| A protected path | `Sandbox anti-leak policy forbids <operation> of protected path: <path>`, or `… forbids command referencing protected path: <path>`. When the name was found inside a longer word, such as code in quotes, the message adds that it looks like this protected path. A quoted pattern that says which files a command reads, such as `rg -g '.env*'`, names the protected names it can match, unless it leaves files out (`-g '!.env*'`). One that starts with a wildcard (`'*env*'`) is a line `commandApproval` cannot check, and one that fits other files as well (`'*.local'`) is not refused, so `find . -name '*.local' -exec cat {} +` runs. A command that only lists names (`git ls-files '.env*'`) asks. A path that cannot be resolved is refused as well, and `<path>` then reads `unknown, because …` |
+| A protected path | `Sandbox anti-leak policy forbids <operation> of protected path: <path>`, or `… forbids command referencing protected path: <path>`. When the name was found inside a longer word, such as code in quotes, the message adds that it looks like this protected path. A quoted pattern that says which files a command reads, such as `rg -g '.env*'`, names the protected names it can match, unless it leaves files out (`-g '!.env*'`). One that starts with a wildcard (`'*env*'`) is a line `commandApproval` cannot check, and one that fits other files as well (`'*.local'`) is not refused, so `find . -name '*.local' -exec cat {} +` runs. A command that only lists names (`git ls-files '.env*'`, `git log --oneline -- '.env*'`) or has a program load the file without showing it (`node --env-file=.env.local app.js`) asks, and the question names the file. A path that cannot be resolved is refused as well, and `<path>` then reads `unknown, because …` |
 | A read-only path written, or used as a command's working directory | `Sandbox anti-leak policy forbids <operation> of read-only path: <path>` |
 | A protected path a command changed, with no kernel rule or mount | `Sandbox anti-leak policy detected command mutation of protected path: <path> (the command ran and exited <code>; reverted to its contents before the command)`, a `SandboxProtectedPathMutationError`; a forbidden path's ends `its changes stay)` |
 | A `network` a local host cannot hold | `Sandbox network '<value>' cannot be enforced for a local command on this host, so the command was refused: <why>` |
@@ -707,7 +707,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1621-1662`, `packages/core/src/sandbox.ts:1678-1702`, `packages/core/src/sandbox.ts:1729-1743`, `packages/core/src/sandbox.ts:6877-6922`, `packages/core/src/sandbox.ts:6508-6522` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
+The messages are thrown in `packages/core/src/sandbox.ts:1621-1662`, `packages/core/src/sandbox.ts:1678-1702`, `packages/core/src/sandbox.ts:1729-1743`, `packages/core/src/sandbox.ts:6878-6923`, `packages/core/src/sandbox.ts:6509-6523` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
 
 </details>
 

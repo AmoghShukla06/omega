@@ -141,7 +141,7 @@ describe("antiLeak.forbiddenNames", () => {
   it.each([
     ["cat packages/api/.env.staging", "packages/api/.env.staging"],
     ["cat .env.preview.local", ".env.preview.local"],
-    ["node --env-file=.env.local app.js", ".env.local"],
+    ["node app.js .env.local", ".env.local"],
     [`node -p "require('fs').readFileSync('.env.production','utf8')"`, ".env.production"],
     ["docker run -v ./.env.ci:/app/x image", ".env.ci"],
   ])("refuses a command that names a usual variant: %s", async (line, matched) => {
