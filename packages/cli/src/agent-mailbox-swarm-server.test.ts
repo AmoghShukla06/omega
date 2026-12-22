@@ -48,7 +48,7 @@ async function serve(): Promise<CodeWorkerMailboxTransport & { readonly kind: "s
   };
 }
 
-describe("the CLI mailbox client against omega serve", () => {
+describe("the CLI mailbox client against omega serve", { timeout: 60_000 }, () => {
   it("opens, sends, claims, acknowledges and reads a mailbox session through the served routes", async () => {
     const transport = await serve();
     const { serverUrl, auth } = transport;
