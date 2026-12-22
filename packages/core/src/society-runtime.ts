@@ -2933,7 +2933,7 @@ export async function runSociety(
   // Random by default: a per-run counter gave every default-id society the id `sr-1`, so two unrelated
   // runs on one durable queue file deduplicated against each other's work items.
   const idGen = options.idGen ?? (() => randomUUID());
-  const startMs = clock();
+  const startMs = clock(); const runAdmissionBlockReason = (nowMs: number = clock()): string | undefined => options.getWorkBlockReason?.() ?? (nowMs - startMs >= termination.maxWallClockMs ? `maxWallClockMs:${termination.maxWallClockMs}` : undefined); // checked right before each member starts
   const planningStartedAtMs = Date.now();
   const signal = options.signal;
   throwIfSocietyAborted(signal);
@@ -4423,12 +4423,12 @@ export async function runSociety(
           });
 
       let artifact = `artifact:${subtaskId}:${toId}`;
-      let memberExecutionError: { readonly error: unknown } | undefined;
+      let memberExecutionError: { readonly error: unknown } | undefined; const runsMember = assignmentPolicy === "debate" || options.workerExecutor !== undefined || workerProvider !== undefined; const notStarted = runsMember && memberSignal?.aborted !== true ? runAdmissionBlockReason(laneDeadlineAt - (memberExecutionControl?.timeoutMs ?? termination.perSubtaskMs)) : undefined; // the run stopped admitting members (budget, time) after this one was dispatched: it does not start (the time is the clock read that set this lane's deadline)
       if (memberSignal?.aborted === true) {
         memberExecutionControl?.markExecutionSettled();
         memberExecutionError = { error: societyAbortError(memberSignal) };
         artifact = `worker-error:${subtaskId}:${toId}:${societyAbortError(memberSignal).message}`;
-      } else if (assignmentPolicy === "debate" || options.workerExecutor !== undefined || workerProvider !== undefined) {
+      } else if (notStarted !== undefined) { memberExecutionControl?.markExecutionSettled(); terminatedBy ??= notStarted; memberExecutionError = { error: new Error(`not started: ${notStarted}`) }; artifact = `worker-error:${subtaskId}:${toId}:not started: ${notStarted}`; } else if (runsMember) {
         try {
           const execution = Promise.resolve().then(() =>
             assignmentPolicy === "debate" ? debateSubtask() : runMemberOnce(toId).then(reviewWithPeers)
@@ -6525,7 +6525,7 @@ export async function runSociety(
         if (terminatedBy !== undefined) break; // a slice after a stop starts nothing and makes no copies
         const toIsolate = waveSubtasksToIsolate(slice);
         const isolation = toIsolate.length > 0 ? await isolateWaveWorkDirectory(waveIndex, toIsolate) : undefined;
-        const waveWidth = isolation?.kind === "sequential" ? 1 : maxConcurrentSubtasks; const waveAdmission = (): string | undefined => options.getWorkBlockReason?.() ?? (clock() - startMs >= termination.maxWallClockMs ? `maxWallClockMs:${termination.maxWallClockMs}` : undefined); const refuseWaveSubtask = (reason: string): void => { terminatedBy ??= reason; };
+        const waveWidth = isolation?.kind === "sequential" ? 1 : maxConcurrentSubtasks; const waveAdmission = runAdmissionBlockReason; const refuseWaveSubtask = (reason: string): void => { terminatedBy ??= reason; };
         try {
           if (waveWidth <= 1) {
             // Default: strictly sequential — dispatch, settle, then next (the legacy byte-identical path).

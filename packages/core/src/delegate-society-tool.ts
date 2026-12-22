@@ -776,7 +776,7 @@ export function createDelegateSocietyTool(
       // Model-controlled DYNAMIC MEMBERSHIP: `maxAgents` is the Darwinian carrying capacity —
       // survival selection culls at-risk members and reproduces strong ones across waves, so the
       // society resizes itself mid-run. This is an upper bound, not an initial population request:
-      // the admitted flat limit may be tighter, while the child-team span remains unchanged.
+      // the team's seats may be tighter (`bounds.teamSeats`: 5, or the host's `maxAgents` when larger).
       const maxAgents = admittedFanOut === undefined && typeof input.maxAgents === "number" && Number.isFinite(input.maxAgents)
         ? Math.min(bounds.maxAgents, Math.max(2, Math.floor(input.maxAgents)))
         : undefined;
@@ -799,7 +799,7 @@ export function createDelegateSocietyTool(
                 enabled: true,
                 survivalPressure: {
                   enabled: true,
-                  carryingCapacity: Math.min(maxAgents, maxFlatRoleSlots),
+                  carryingCapacity: Math.min(maxAgents, Math.max(maxFlatRoleSlots, bounds.teamSeats)),
                   selection: { atRiskBelow: 0.4, cullAtRisk: true },
                 },
               },
@@ -843,8 +843,8 @@ export function createDelegateSocietyTool(
 
       const treeOptions: RunSocietyTreeOptions = {
         runtimeOptions,
-        spanOfControl: DEFAULT_CHILD_SPAN,
-        maxFlatRoleSlots,
+        spanOfControl: bounds.teamSeats,
+        maxFlatRoleSlots: maxAgents === undefined ? maxFlatRoleSlots : Math.max(maxFlatRoleSlots, Math.min(maxAgents, bounds.teamSeats)),
         ...(verifyNode !== undefined ? { verifyNode } : {}),
         ...(mesh !== undefined ? { mesh } : {}),
         ...(onSocietyEvent !== undefined ? { onEvent: onSocietyEvent } : {}),
@@ -2037,7 +2037,12 @@ export interface DelegateSocietyOptions {
   readonly admissionMaxDepth?: number;
   /** The most children one admitted fan-out accepts: any whole number of at least 2 (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). */
   readonly admissionMaxChildren?: number;
-  /** The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12). */
+  /**
+   * The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12).
+   * Set, it is also how many members a team may seat and how many child teams it may run (never fewer than 5), so a
+   * call's `maxAgents` seats that many members, with no limit for Infinity; how many work at once and the run's budgets
+   * bound it. Unset, a team seats at most 5 members (or as many as it has roles) and runs at most 5 child teams, as before.
+   */
   readonly maxAgents?: number;
   /** The most roles a society may be given, through `defaultRoles` or a call's `roles`: any whole number of at least 1, or Infinity (default `DELEGATE_SOCIETY_MAX_ROLES`, 8). */
   readonly maxRoles?: number;
@@ -2050,6 +2055,8 @@ interface DelegateSocietyBounds {
   readonly admissionMaxChildren: number;
   readonly maxAgents: number;
   readonly maxRoles: number;
+  /** How many members a team may seat and how many child teams it may run: 5, or the host's `maxAgents` when larger. */
+  readonly teamSeats: number;
   /** The most children a proposal may list: 100, or the admission bound when that is larger. */
   readonly maxProposalChildren: number;
 }
@@ -2078,7 +2085,7 @@ function delegateSocietyBounds(options: DelegateSocietyOptions): DelegateSociety
   if (!(maxRoles === Number.POSITIVE_INFINITY || (Number.isSafeInteger(maxRoles) && maxRoles >= 1))) {
     throw new TypeError("maxRoles must be a whole number of at least 1, or Infinity");
   }
-  return { maxDepth, admissionMaxDepth, admissionMaxChildren, maxAgents, maxRoles, maxProposalChildren: Math.max(DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN, admissionMaxChildren) };
+  return { maxDepth, admissionMaxDepth, admissionMaxChildren, maxAgents, maxRoles, teamSeats: options.maxAgents === undefined ? DEFAULT_CHILD_SPAN : Math.max(DEFAULT_CHILD_SPAN, maxAgents), maxProposalChildren: Math.max(DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN, admissionMaxChildren) };
 }
 
 /** How many role names a roster may hold, as the refusal says it: `1-8`, or `at least 1` with no limit. */

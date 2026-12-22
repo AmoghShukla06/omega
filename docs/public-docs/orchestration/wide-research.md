@@ -130,7 +130,7 @@ Three functions share the fan-out. Each takes one object.
 
 The tool's own arguments, which the model fills, are `items` (strings), `instruction`, and an optional `concurrency`.
 
-A wide sweep takes up to 100 items per call and runs up to 32 at once. Society fan-out also runs at most 32 lanes at once, but admits at most 8 children per `delegate_to_society` call. Both limits are exported constants, and only the lane width has a setting: `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, for the terminal agent's society lanes, with a default of 4. For a larger batch of identical nodes, run a [workflow](workflows-execution.md#supersteps-fan-out-and-joins) with `maxConcurrency` set to the width you want.
+A wide sweep takes up to 100 items per call and runs up to 32 at once. Society fan-out runs as many lanes at once as its width, and admits 8 children per `delegate_to_society` call unless the host sets `admissionMaxChildren`. The terminal agent's society lanes take their width from `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, 1 to 32 with a default of 4. For a larger batch of identical nodes, run a [workflow](workflows-execution.md#supersteps-fan-out-and-joins) with `maxConcurrency` set to the width you want.
 
 <details><summary>Source</summary>
 

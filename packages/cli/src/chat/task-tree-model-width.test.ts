@@ -25,9 +25,12 @@ describe("a model's elastic width", () => {
     expect(modelElasticConcurrency(undefined, { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "2" })).toBe(2);
   });
 
-  it("refuses a host width that is not one, naming the variable", () => {
-    expect(() => modelElasticConcurrency(4, { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "lots" })).toThrow(
-      /OMEGA_SOCIETY_FAN_OUT_CONCURRENCY/u,
+  it("takes any whole host width, 33 included, and ignores a value that is not one: the variable never makes a call throw", () => {
+    expect(modelElasticConcurrency(10_000, { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "33" })).toBe(33);
+    for (const bad of ["lots", "0", "-2", "1.5", "4x"])
+      expect(modelElasticConcurrency(4, { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: bad })).toBe(4);
+    expect(modelElasticConcurrency(10_000, { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "lots" })).toBe(
+      TASK_TREE_MODEL_MAX_CONCURRENT,
     );
   });
 });
