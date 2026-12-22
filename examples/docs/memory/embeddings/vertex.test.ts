@@ -19,8 +19,8 @@ test("createVertexEmbedder sends one batch per retrieval side with the minted to
 
     const tokenCalls = stub.requests.filter((r) => r.url === "https://oauth2.googleapis.com/token");
     const predicts = stub.requests.filter((r) => r.url.endsWith(":predict"));
-    // The two sides are embedded concurrently, so a cold token source mints a token for each.
-    assert.equal(tokenCalls.length, 2);
+    // Concurrent cold calls share a single-flight token exchange.
+    assert.equal(tokenCalls.length, 1);
     assert.equal(predicts.length, 2);
     assert.ok(predicts.every((r) => r.url ===
       "https://us-central1-aiplatform.googleapis.com/v1/projects/docs-project/locations/us-central1" +

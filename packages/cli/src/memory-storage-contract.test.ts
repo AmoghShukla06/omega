@@ -7,7 +7,7 @@ const read = (relative: string): string => readFileSync(new URL(`../../../${rela
 
 describe("memory storage documentation matches the retained conversation contract", () => {
   it("defines stored start in the docs and public TSDoc, not as an input span", () => {
-    const docs = read("docs/public-docs/memory/write-guards.md");
+    const docs = read("docs/public-docs/memory/write-guards-scanning.md");
     const tsdoc = read("packages/memory/src/guards/types.ts");
     expect(docs).toContain("where its `[REDACTED:<detector>]` label begins in the stored text");
     expect(docs).toContain("an offset in the original would give away the length of each value masked before it");
@@ -24,7 +24,7 @@ describe("memory storage documentation matches the retained conversation contrac
   });
 
   it("says TUI input history keeps the lines you submit, trimmed but otherwise as typed, secrets included", () => {
-    const docs = read("docs/public-docs/get-started/project-structure.md");
+    const docs = read("docs/public-docs/get-started/project-structure-reference.md");
     expect(docs).toContain("`$OMEGA_HOME/chat-input-history.jsonl`");
     // App.tsx trims submitted lines before rememberInputLine, expands paste tokens, and saves
     // nonempty drafts untrimmed on clear/exit. Early returns exclude some submissions from history.
@@ -35,7 +35,7 @@ describe("memory storage documentation matches the retained conversation contrac
   });
 
   it("says each open chat trims the TUI input history on its own line and byte count", () => {
-    const docs = read("docs/public-docs/get-started/project-structure.md");
+    const docs = read("docs/public-docs/get-started/project-structure-reference.md");
     // Lead ruling 468 (c): each chat keeps its own line and byte counters (input-history-store.ts:83-84), read from the
     // file when it opens (:94-95, via load at App.tsx:476 and :1400) and grown by its own appends (:127-128); it trims
     // when either passes (:129), keeping the newest entries that fit both caps (:132, :135-143), so several open chats
@@ -48,7 +48,7 @@ describe("memory storage documentation matches the retained conversation contrac
   });
 
   it("distinguishes session credential masking from the memory write gate and warns about retained secrets and personal data", () => {
-    const docs = read("docs/public-docs/get-started/project-structure.md");
+    const docs = read("docs/public-docs/get-started/project-structure-reference.md");
     expect(docs).toContain("Workspace session records (`.omega/chat-sessions.v2/records/<run>.json`) keep replies and **what you typed** in `metadata.transcript[n].content`.");
     // session-store-v2.ts writeJsonAtomic calls stringifyRedacted with knownSecretValues;
     // redactSecretsInText masks held values, recognised shapes and secret-name assignments, not all PII.

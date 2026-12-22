@@ -23,9 +23,9 @@
       "packages/memory/src/memory-explain.ts:72-127": [{ "text": "export interface MemorySurfacedExplanation {", "sha": "5e340cf9e018" }],
       "packages/memory/src/memory-portability.ts:305": [{ "text": "export function verifyPortableMemoryBundle(", "sha": "23afe878ae01" }],
       "packages/memory/src/memory-promotion-queue.ts:281-299": [{ "text": "// THE GATE. Before any state changes, before any receipt is minted.", "sha": "d6b837627cea" }],
-      "packages/memory/src/stores/memory.ts:12733-12744": [{ "text": "policy: MemoryRetrievalPolicy", "sha": "7e6f92162e0e" }],
-      "packages/memory/src/stores/memory.ts:12754-12814": [{ "text": "", "sha": "609b2336ed96" }],
-      "packages/memory/src/stores/memory.ts:14877": [{ "text": "const normalizedRecordEntities = memoryRecordEntities(record).map(normalizeMemoryEntity);", "sha": "78e830a5161a" }]
+      "packages/memory/src/stores/memory.ts:12882-12893": [{ "text": "policy: MemoryRetrievalPolicy", "sha": "7e6f92162e0e" }],
+      "packages/memory/src/stores/memory.ts:12903-12963": [{ "text": "", "sha": "609b2336ed96" }],
+      "packages/memory/src/stores/memory.ts:15026": [{ "text": "const normalizedRecordEntities = memoryRecordEntities(record).map(normalizeMemoryEntity);", "sha": "78e830a5161a" }]
     }
   }
 }

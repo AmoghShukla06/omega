@@ -11,7 +11,7 @@ Give an agent tools that read your Gong account: calls in a time window, the par
 
 ## When not to use
 
-- **Uploading a call or writing to a CRM.** Gong's write APIs are not tools here: this slice reads only, so nothing in Gong changes and no call needs approval. Use [Gong's own integrations](https://help.gong.io/docs/gong-integrations) for writes ([Limits](#limits)).
+- **Uploading a call or writing to a CRM.** Gong's write APIs are not tools here: this slice reads only, so nothing in Gong changes and no call needs approval. Use [Gong's own integrations](https://help.gong.io/docs/integrations-with-gong) for writes ([Limits](#limits)).
 - **Reacting to a call as it ends.** Receive Gong's webhooks with [signed webhooks](../channels/signed-webhooks.md) and start a run from the handler.
 - **Gong endpoints these tools do not cover.** Import Gong's OpenAPI document with the [OpenAPI tools](openapi.md).
 

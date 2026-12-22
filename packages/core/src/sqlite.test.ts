@@ -1,4 +1,5 @@
 import { mkdtemp } from "node:fs/promises";
+import { existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -33,7 +34,7 @@ import {
 //     cross-instance sequence invariant) + get-not-found negative.
 //   - openDatabase / setupMemorySchema: the idempotent org_id ALTER TABLE
 //     migration applies cleanly on a brand-new DB (CREATE already has the column)
-//     AND when reopening an existing file.
+//     AND when reopening an existing file, without leaving migration copies behind.
 //   - SqliteDurableRunStore.claim: status-guard atomicity for a terminal run.
 //
 // All deterministic, no model spend, no docker, never touches .omega/.
@@ -59,6 +60,43 @@ afterEach(() => {
 async function tempDbPath(prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
   return path.join(dir, "store.sqlite");
+}
+
+function createLegacyMemoryDb(dbPath: string): DatabaseSync {
+  const raw = new DatabaseSync(dbPath);
+  raw.exec(`
+    CREATE TABLE omega_memory (
+      id TEXT PRIMARY KEY,
+      kind TEXT,
+      scope TEXT NOT NULL,
+      owner_id TEXT,
+      workspace_id TEXT,
+      agent_id TEXT,
+      session_id TEXT,
+      content TEXT NOT NULL,
+      tags_json TEXT NOT NULL,
+      importance REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      metadata_json TEXT
+    ) STRICT;
+    CREATE TABLE omega_memory_operations (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      actor_agent_id TEXT,
+      actor_user_id TEXT,
+      memory_id TEXT,
+      block_id TEXT,
+      link_id TEXT,
+      before_json TEXT,
+      after_json TEXT,
+      metadata_json TEXT
+    ) STRICT;
+    INSERT INTO omega_memory (id, kind, scope, content, tags_json, importance, created_at, updated_at)
+      VALUES ('legacy-1', 'semantic', 'org', 'legacy memory survives migration', '[]', 0.5, '2026-12-19T00:00:00.000Z', '2026-12-19T00:00:00.000Z');
+  `);
+  return raw;
 }
 
 const policy: OmegaAccessPolicy = {
@@ -379,10 +417,131 @@ describe("SqliteMemoryStore rows with a scope outside the six names", () => {
 });
 
 describe("openDatabase schema + migration", () => {
+  it("upgrades the legacy memory schema transactionally without copying sensitive rows", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-legacy-");
+    const raw = createLegacyMemoryDb(dbPath);
+    raw.close();
+
+    const store = track(await SqliteMemoryStore.open(dbPath));
+    expect(await store.list()).toEqual([expect.objectContaining({ id: "legacy-1", content: "legacy memory survives migration" })]);
+    store.close();
+    tracked.pop();
+
+    const check = new DatabaseSync(dbPath);
+    const columns = check.prepare("PRAGMA table_info(omega_memory)").all() as Array<{ name: string }>;
+    const operations = check.prepare("PRAGMA table_info(omega_memory_operations)").all() as Array<{ name: string }>;
+    const version = check.prepare("PRAGMA user_version").get() as { user_version: number };
+    check.close();
+    expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(["org_id", "record_json"]));
+    expect(operations.map((column) => column.name)).toEqual(expect.arrayContaining(["restore_carried", "logged_org"]));
+    expect(version.user_version).toBe(4);
+    // Migrations are transactional; they must not create a plaintext copy of the memory file.
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
+  });
+
+  it("fails closed on a locked legacy file without creating a migration copy", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-locked-");
+    const raw = createLegacyMemoryDb(dbPath);
+    raw.exec("BEGIN IMMEDIATE;");
+
+    await expect(SqliteMemoryStore.open(dbPath, { timeoutMs: 0 })).rejects.toThrow(/database is locked|SQLITE_BUSY/i);
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
+    raw.exec("ROLLBACK;");
+    raw.close();
+
+    const check = new DatabaseSync(dbPath);
+    const columns = check.prepare("PRAGMA table_info(omega_memory)").all() as Array<{ name: string }>;
+    check.close();
+    expect(columns.map((column) => column.name)).not.toContain("org_id");
+  });
+
+  it("leaves the source unchanged when a migration version is unsupported", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-fail-closed-");
+    const raw = createLegacyMemoryDb(dbPath);
+    raw.exec("PRAGMA user_version = 99;");
+    raw.close();
+    await expect(SqliteMemoryStore.open(dbPath)).rejects.toThrow(/Unsupported omega memory schema version: 99/);
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
+
+    const check = new DatabaseSync(dbPath);
+    const columns = check.prepare("PRAGMA table_info(omega_memory)").all() as Array<{ name: string }>;
+    const version = check.prepare("PRAGMA user_version").get() as { user_version: number };
+    const legacy = check.prepare("SELECT content FROM omega_memory WHERE id = ?").get("legacy-1") as { content: string };
+    check.close();
+    expect(columns.map((column) => column.name)).not.toContain("org_id");
+    expect(version.user_version).toBe(99);
+    expect(legacy.content).toBe("legacy memory survives migration");
+  });
+
+  it("removes a stale pre-migration snapshot without exposing its contents", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-stale-backup-");
+    const store = track(await SqliteMemoryStore.open(dbPath));
+    store.close();
+    tracked.pop();
+    writeFileSync(`${dbPath}.pre-migration`, "erased memory must not remain in a legacy snapshot");
+
+    const reopened = track(await SqliteMemoryStore.open(dbPath));
+    reopened.close();
+    tracked.pop();
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
+  });
+
+  it("repairs missing additive columns even when the schema version already claims to be current", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-incomplete-current-");
+    const raw = createLegacyMemoryDb(dbPath);
+    raw.exec("PRAGMA user_version = 4;");
+    raw.close();
+
+    const store = track(await SqliteMemoryStore.open(dbPath));
+    expect(await store.list()).toEqual([expect.objectContaining({ id: "legacy-1", content: "legacy memory survives migration" })]);
+    store.close();
+    tracked.pop();
+
+    const check = new DatabaseSync(dbPath);
+    const columns = check.prepare("PRAGMA table_info(omega_memory)").all() as Array<{ name: string }>;
+    const operations = check.prepare("PRAGMA table_info(omega_memory_operations)").all() as Array<{ name: string }>;
+    check.close();
+    expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(["org_id", "record_json"]));
+    expect(operations.map((column) => column.name)).toEqual(expect.arrayContaining(["restore_carried", "logged_org"]));
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
+  });
+
+  it("recreates memory indexes missing from an older unversioned store", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-missing-indexes-");
+    const first = track(await SqliteMemoryStore.open(dbPath));
+    await first.put({ scope: "global", content: "indexed memory survives reopen", tags: [], importance: 0.5 });
+    first.close();
+    tracked.pop();
+
+    const raw = new DatabaseSync(dbPath);
+    raw.exec(`
+      PRAGMA user_version = 0;
+      DROP INDEX omega_memory_scope_session_idx;
+      DROP INDEX omega_memory_meta_source_session_idx;
+      DROP INDEX omega_memory_session_digest_idx;
+    `);
+    raw.close();
+
+    const reopened = track(await SqliteMemoryStore.open(dbPath));
+    expect(await reopened.list()).toEqual([expect.objectContaining({ content: "indexed memory survives reopen" })]);
+    reopened.close();
+    tracked.pop();
+
+    const check = new DatabaseSync(dbPath);
+    const indexes = check.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (?, ?, ?) ORDER BY name")
+      .all("omega_memory_meta_source_session_idx", "omega_memory_scope_session_idx", "omega_memory_session_digest_idx") as Array<{ name: string }>;
+    check.close();
+    expect(indexes.map((index) => index.name)).toEqual([
+      "omega_memory_meta_source_session_idx",
+      "omega_memory_scope_session_idx",
+      "omega_memory_session_digest_idx"
+    ]);
+  });
+
   it("applies the idempotent org_id ALTER TABLE backfill on a fresh DB AND on reopen", async () => {
-    // Fresh on-disk DB: CREATE TABLE already declares org_id, the ALTER throws
-    // 'duplicate column' and is swallowed. Then reopening runs setup again over
-    // the existing table — the migration must stay idempotent (no throw, data kept).
+    // Fresh on-disk DB: CREATE TABLE already declares every current column, so
+    // the versioned migration sees exact duplicate-column errors and ignores only
+    // those expected backfills. Reopening remains idempotent and keeps the data.
     const dbPath = await tempDbPath("omega-sqlite-migrate-");
     const first = track(await SqliteMemoryStore.open(dbPath));
     const saved = await first.put({

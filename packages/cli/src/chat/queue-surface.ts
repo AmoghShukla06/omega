@@ -548,6 +548,8 @@ function queueMutationStateLine(receipt: ChatActiveTurnQueueMutationReceipt): st
       return "blocked: buffered next-turn input could not be edited safely; inspect before retrying";
     case "partial":
       return "partial: removed available entries; some buffered next-turn input remains";
+    case "limit":
+      return "limit: edited queue entry exceeds the TUI queue limit; the entry was unchanged";
   }
 }
 

@@ -304,7 +304,7 @@ describe("the thread join stream on a real agent server", () => {
   it("returns the mode and recovery step in HTTP 422 detail", { timeout: 60_000 }, async () => {
     const { call } = await serve();
     const thread = await call("POST", "/threads", {});
-    const recovery = "Accepted: values, updates, messages, messages-tuple, custom, debug, events, tasks, checkpoints, run_modes. Retry with stream_mode=values, or omit both mode parameters to use the default, values.";
+    const recovery = "Accepted: values, updates, messages, messages-tuple, custom, debug, events, tasks, checkpoints, run_modes, lifecycle, state_update. Retry with stream_mode=values, or omit both mode parameters to use the default, values.";
     for (const [query, detail] of [
       ["stream_mode=bogus", `Unsupported stream mode "bogus" in stream_mode. ${recovery}`],
       ["stream_modes=values,bogus", `Unsupported stream mode "bogus" in stream_modes. ${recovery}`],

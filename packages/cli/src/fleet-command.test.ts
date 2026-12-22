@@ -490,6 +490,7 @@ describe("fleet CLI 403 route_not_in_manifest fallback", () => {
     for (const osResponse of [
       { status: 403, body: JSON.stringify({ error: { code: "route_not_in_manifest", message: "denied" } }) },
       { status: 403, body: JSON.stringify({ code: "route_not_in_manifest", message: "denied" }) },
+      { status: 403, body: JSON.stringify({ error: "route_not_allowed", reason: "route_not_in_manifest" }) },
       { status: 404, body: JSON.stringify({ error: { code: "not_found", message: "missing" } }) },
       { status: 405, body: JSON.stringify({ error: { code: "method_not_allowed", message: "no" } }) },
       { status: 501, body: JSON.stringify({ error: { code: "not_implemented", message: "no" } }) }

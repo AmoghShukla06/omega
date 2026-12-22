@@ -1,10 +1,11 @@
 // The shape suite's datasets pass: with one runnable entry it runs it once, adds that run's first step to a
 // dataset of its own (and a row written by hand), reads the row a step would make, reads, lists, edits and removes rows, starts an experiment on
-// the dataset and reads it until it ends, and compares experiments, each through its declared refusals too.
+// the dataset and reads it until it ends, compares experiments, and imports a local CLI outcome, each through its
+// declared refusals too.
 // Then it deletes the dataset, so the project's datasets are as it found them (the runs and the experiments it
 // made stay, like the runs every other pass makes).
 
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 interface ListedEntry { readonly id: string; readonly status: string; readonly runnable: boolean }
@@ -15,7 +16,8 @@ const POLL_MS = 100;
 
 export async function exerciseDatasets(
   call: StudioShapeCall, entries: readonly ListedEntry[], run?: { readonly entryId: string; readonly input: unknown }, maxBodyBytes?: number
-): Promise<void> {
+): Promise<string[]> {
+  const notApplicable: string[] = [];
   const name = `shape-suite-${createId("dataset")}`;
   const base = `/studio/v1/datasets/${enc(name)}`;
   await call("GET", "/studio/v1/datasets");
@@ -51,13 +53,14 @@ export async function exerciseDatasets(
   await call("DELETE", "/studio/v1/experiments/no-such-experiment");
   await call("GET", "/studio/v1/experiments/no-such-experiment/compare");
   await call("GET", "/studio/v1/experiments/no-such-experiment/compare?baseline=no-such-baseline");
+  await exerciseExperimentImport(call, name);
   const first = entries.find((entry) => entry.runnable);
   const runnable = run ?? (first === undefined ? undefined : { entryId: first.id, input: {} });
-  if (runnable === undefined) return;
+  if (runnable === undefined) return notApplicable;
   const ran = (await call("POST", "/studio/v1/runs", { body: { entry: runnable.entryId, input: runnable.input } })).body as
     { id?: string; steps?: Array<{ nodeId: string; superstep: number }> } | undefined;
   const step = ran?.steps?.[0];
-  if (ran?.id === undefined || step === undefined) return;
+  if (ran?.id === undefined || step === undefined) return notApplicable;
   await call("POST", `${base}/rows`, { body: { step: { runId: ran.id, nodeId: "no-such-node" } } });
   const stepRef = { runId: ran.id, nodeId: step.nodeId, superstep: step.superstep };
   const testRow = `/studio/v1/runs/${enc(ran.id)}/test-row`;
@@ -103,7 +106,8 @@ export async function exerciseDatasets(
         body: { dataset: name, entry: runnable.entryId, preset: null, evaluators: [{ kind: "workflow.status", params: { status: "succeeded" } }] }
       })).body as { id?: string } | undefined;
       if (cancelled?.id !== undefined) {
-        await call("POST", `/studio/v1/experiments/${enc(cancelled.id)}/cancel`);
+        const cancelRes = await call("POST", `/studio/v1/experiments/${enc(cancelled.id)}/cancel`);
+        if (cancelRes.status !== 200) notApplicable.push("cancelExperiment 200");
         await waitForExperiment(call, cancelled.id);
         await call("DELETE", `/studio/v1/experiments/${enc(cancelled.id)}`);
       }
@@ -120,6 +124,28 @@ export async function exerciseDatasets(
     }
   }
   await call("DELETE", base);
+  return notApplicable;
+}
+
+/**
+ * A local CLI outcome imported (no run needed): refused (a body that is not an object, a blocked outcome), imported,
+ * imported again as the idempotent match, refused with other results under the same id, then deleted, so the project's
+ * experiments are as the suite found them.
+ */
+async function exerciseExperimentImport(call: StudioShapeCall, dataset: string): Promise<void> {
+  const path = "/studio/v1/experiments/import";
+  const id = createId("shape-import");
+  const outcome = (score: number) => ({
+    goal: "Shape suite import", variantResults: [{ variant: { id: "baseline", descriptor: {} }, score, passed: score > 0 }]
+  });
+  const body = { id, dataset, entry: "shape-suite-entry", outcome: outcome(1) };
+  await call("POST", path, { body: [] });
+  await call("POST", path, { body: { ...body, outcome: { ...outcome(1), blocked: true } } });
+  const imported = await call("POST", path, { body });
+  if (imported.status !== 201) return;
+  await call("POST", path, { body });
+  await call("POST", path, { body: { ...body, outcome: outcome(0) } });
+  await call("DELETE", `/studio/v1/experiments/${enc(id)}`);
 }
 
 async function waitForExperiment(call: StudioShapeCall, id: string): Promise<void> {

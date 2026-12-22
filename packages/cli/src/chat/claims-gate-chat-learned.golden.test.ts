@@ -440,14 +440,14 @@ const UNITS: readonly ClaimsUnit[] = [
   "unit": "chat-claims-066",
   "file": "tui/App.tsx",
   "denied": "\"🔧 No custom tools yet. When Omega builds a tool while solving a task and its tests pass, it saves the tool and offers it again in later sessions.\"",
-  "replacement": "\"🔧 No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings.\"",
+  "replacement": "\"◇ No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings.\"",
   "anchored": false
  },
  {
   "unit": "chat-claims-067",
   "file": "tui/App.tsx",
   "denied": "`🔧 Tools Omega built for itself (${skills.length}, kept across sessions):\\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join(\"\\n\")}`",
-  "replacement": "`🔧 Stored custom tools (${skills.length}, listed now):\\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join(\"\\n\")}`",
+  "replacement": "`◇ Stored custom tools (${skills.length}, listed now):\\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join(\"\\n\")}`",
   "anchored": false
  },
  {

@@ -234,7 +234,7 @@ def render_latex(manifest: dict, rows: list[dict], manifest_sha: str) -> str:
             r"\centering",
             r"\scriptsize",
             f"\\caption{{{escape_tex(paper)} verified measured rows ({label}).}}",
-            f"\\label{{tab:ome332-{re.sub(r'[^a-z0-9]+', '-', paper.lower()).strip('-')}}}",
+            f"\\label{{tab:ref332-{re.sub(r'[^a-z0-9]+', '-', paper.lower()).strip('-')}}}",
             r"\begin{tabularx}{\textwidth}{P{0.16\textwidth}P{0.20\textwidth}P{0.21\textwidth}YP{0.11\textwidth}l}",
             r"\toprule",
             r"Claim ID & Benchmark & Measured Result & Delta / CI / $p$ & Status & SHA-8 \\",

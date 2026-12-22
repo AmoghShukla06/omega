@@ -4,7 +4,7 @@
 
 ```ts
 
-import { agent } from '@omega/core';
+import { agent } from '@omega/core/framework';
 import { AgentProcessContext } from '@omega/core/harness-os-sdk';
 import { AgentProcessDefinition } from '@omega/core/harness-os-sdk';
 import { AgentProcessHandle } from '@omega/core/harness-os-sdk';
@@ -13,7 +13,7 @@ import { AgentProcessResult } from '@omega/core/harness-os-sdk';
 import { AgentSpec } from '@omega/core';
 import { AgentVerifyInput } from '@omega/core/harness-os-sdk';
 import { ContainerSandboxOptions } from '@omega/core/harness-os-sdk';
-import { createOmega } from '@omega/core';
+import { createOmega } from '@omega/core/framework';
 import { DefineAgentOptions } from '@omega/core';
 import { defineHarness } from '@omega/core/harness-os-sdk';
 import { GovernedCommandResult } from '@omega/core/harness-os-sdk';
@@ -45,7 +45,7 @@ import { RealtimeRoomParticipant } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomProvider } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomSession } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomTurn } from '@omega/core/harness-os-realtime-rooms';
-import { runAgent } from '@omega/core';
+import { runAgent } from '@omega/core/framework';
 import { RunControlRecord } from '@omega/core';
 import { RunOutput } from '@omega/core';
 import { RunRecordControl } from '@omega/core';
@@ -67,7 +67,7 @@ import { SocietyDefinition } from '@omega/core/harness-os-sdk';
 import { SocietyHandle } from '@omega/core/harness-os-sdk';
 import { SocietyMemberDefinition } from '@omega/core/harness-os-sdk';
 import { toManagedAgentSpec } from '@omega/core/harness-os-sdk';
-import { tool } from '@omega/core';
+import { tool } from '@omega/core/framework';
 import type { ToolAnnotations } from '@omega/core';
 import { ToolCallContext } from '@omega/core/harness-os-sdk';
 import type { ToolDefinition } from '@omega/core';
@@ -173,6 +173,7 @@ interface ControlPlaneDeployOptions {
     // (undocumented)
     readonly secretRefs?: readonly string[];
     readonly secrets?: Readonly<Record<string, string>>;
+    readonly size?: string;
     // (undocumented)
     readonly studio?: boolean;
     readonly timeoutMs?: number;
@@ -238,7 +239,7 @@ const DEPLOYMENT_REVISION_STATUSES: readonly ["queued", "building", "deploying",
 const DEPLOYMENT_RUN_STATUSES: readonly ["succeeded", "failed", "cancelled", "interrupted"];
 
 // @public
-const DEPLOYMENT_SIZES: readonly ["small", "medium", "large"];
+const DEPLOYMENT_SIZES: readonly ["small", "medium", "large", "gpu-t4", "gpu-l4", "gpu-a10g", "gpu-a100"];
 
 // @public (undocumented)
 const DEPLOYMENT_STATUSES: readonly ["queued", "building", "deploying", "live", "failed"];
@@ -414,7 +415,7 @@ export class DeploymentClient implements DeploymentControlPlane {
     // (undocumented)
     scalingEvents(id: string): Promise<DeploymentScalingEvents>;
     // (undocumented)
-    sizes(): Promise<readonly DeploymentSizeOption[]>;
+    sizes(options?: DeploymentSizesOptions): Promise<readonly DeploymentSizeOption[]>;
     verifyDomain(id: string, hostname: string): Promise<DeploymentDomain>;
 }
 
@@ -488,7 +489,6 @@ export interface DeploymentControlPlane {
     deleteAlert?(id: string, alertId: string): Promise<string>;
     domains?(id: string): Promise<readonly DeploymentDomain[]>;
     envNames?(id: string): Promise<DeploymentEnvNames>;
-    // (undocumented)
     envSettings?(id: string): Promise<DeploymentEnvSettings>;
     events?(id: string): Promise<DeploymentEvents>;
     find(name: string): Promise<DeploymentSummary>;
@@ -530,7 +530,7 @@ export interface DeploymentControlPlane {
     // (undocumented)
     scalingEvents?(id: string): Promise<DeploymentScalingEvents>;
     // (undocumented)
-    sizes?(): Promise<readonly DeploymentSizeOption[]>;
+    sizes?(options?: DeploymentSizesOptions): Promise<readonly DeploymentSizeOption[]>;
     // (undocumented)
     verifyDomain?(id: string, hostname: string): Promise<DeploymentDomain>;
 }
@@ -1115,6 +1115,18 @@ interface DeploymentSizeChange {
 }
 
 // @public
+interface DeploymentSizeGpuSpec {
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly tier: string;
+    // (undocumented)
+    readonly vramMiB: number;
+}
+
+// @public
 type DeploymentSizeName = (typeof DEPLOYMENT_SIZES)[number];
 
 // @public
@@ -1124,15 +1136,24 @@ interface DeploymentSizeOption {
     // (undocumented)
     readonly cpus: string;
     // (undocumented)
+    readonly gpu?: DeploymentSizeGpuSpec;
+    // (undocumented)
     readonly id: string;
     // (undocumented)
     readonly memoryMiB: number;
+    // (undocumented)
+    readonly unavailableReason?: string;
 }
 
 // @public
 interface DeploymentSizeOptions extends DeploymentChangeOptions {
     // (undocumented)
     readonly size: DeploymentSizeName;
+}
+
+// @public
+interface DeploymentSizesOptions {
+    readonly includeGpu?: boolean;
 }
 
 // @public (undocumented)

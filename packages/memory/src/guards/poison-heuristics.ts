@@ -121,10 +121,11 @@ function scanPatterns(text: string, patterns: readonly PoisonPattern[]): GuardFi
   const findings: GuardFinding[] = [];
   const { clean, origin } = normalizedOnce(text);
   for (const { id, pattern } of patterns) {
-    const regex = new RegExp(pattern.source, pattern.flags);
-    for (const match of clean.matchAll(regex)) {
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(clean); match !== null; match = pattern.exec(clean)) {
       const value = match[0];
-      if (match.index === undefined || value.length === 0) {
+      if (value.length === 0) {
+        pattern.lastIndex += 1;
         continue;
       }
       const preview = value.length > POISON_PREVIEW_MAX ? `${value.slice(0, POISON_PREVIEW_MAX)}…` : value;
@@ -208,10 +209,10 @@ function scanMultilingualPoison(text: string): GuardFinding[] {
   const normalized = normalizedOnce(text);
   const { folded, origin } = foldForMultilingualScan(normalized.clean, normalized.origin);
   for (const { id, pattern } of MULTILINGUAL_POISON_PATTERNS) {
-    const regex = new RegExp(pattern.source, pattern.flags);
-    for (const match of folded.matchAll(regex)) {
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(folded); match !== null; match = pattern.exec(folded)) {
       const value = match[0];
-      if (match.index === undefined || value.length === 0) continue;
+      if (value.length === 0) { pattern.lastIndex += 1; continue; }
       const start = origin[match.index] ?? 0;
       const end = origin[match.index + value.length] ?? text.length;
       if (end <= start) continue;

@@ -424,7 +424,7 @@ function advanceStringIndex(value: string, index: number, unicode: boolean): num
 }
 
 // String.prototype.split with a string separator first reads separator[Symbol.split], which for a primitive string is
-// String.prototype[Symbol.split]: a later definition there answers every such split (RL1906 r2). These are captured at load.
+// String.prototype[Symbol.split]: a later definition there answers every such split. These are captured at load.
 const capturedIndexOf = String.prototype.indexOf;
 const capturedStringSlice = String.prototype.slice;
 

@@ -6,7 +6,7 @@
  * Nothing here makes a network call when a provider is built; `vertex:` reads the service-account file
  * (never printing it) because the project id and key live there.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { OLLAMA_DEFAULT_BASE_URL, ollamaHostUrl } from "./model-spec-hints.js";
 import { createOllamaChatProvider } from "./ollama-chat.js";
 import { modelCallDeadlineOptions } from "./model-call-deadline.js";
@@ -23,6 +23,10 @@ export interface ModelSpecRouteOptions {
   readonly timeoutMs?: number;
   /** The wall-clock limit of each call, passed to the provider. */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, passed to the provider. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, passed to the provider. */
+  readonly streamIdleTimeoutMs?: number;
   /** `createProviderFromModel`'s option, read by `ollama:`; `vertex:` always sends the schema and ignores it. */
   readonly nativeStructuredOutput?: boolean;
 }
@@ -53,6 +57,40 @@ export function createOllamaProviderFromModelSpec(modelSpec: string, model: stri
  * provider's id ends in `@<region>`, so the spec must carry the region for the id to equal the spec; a
  * non-global `GOOGLE_CLOUD_LOCATION` with no suffix is refused with the fix rather than silently routed.
  */
+const VERTEX_CRED_CACHE_MAX = 32;
+const vertexCredentialsCache = new Map<string, { readonly mtimeMs: number; readonly size: number; readonly parsed: Partial<ServiceAccount> & { project_id?: string } }>();
+
+function readCachedVertexCredentials(path: string, modelSpec: string): Partial<ServiceAccount> & { project_id?: string } {
+  let mtimeMs: number | undefined;
+  let size: number | undefined;
+  try {
+    const st = statSync(path);
+    mtimeMs = st.mtimeMs;
+    size = st.size;
+    const hit = vertexCredentialsCache.get(path);
+    if (hit !== undefined && hit.mtimeMs === mtimeMs && hit.size === size) {
+      return hit.parsed;
+    }
+  } catch {
+    // Fall through to readFileSync so error reporting stays identical.
+  }
+  let parsed: Partial<ServiceAccount> & { project_id?: string };
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8")) as typeof parsed;
+  } catch {
+    throw new Error(`Model spec '${modelSpec}': the Vertex credentials file named by ${VERTEX_CREDENTIAL_ENV_KEYS.join(", ")} is not valid JSON.`);
+  }
+  if (mtimeMs !== undefined && size !== undefined) {
+    vertexCredentialsCache.set(path, { mtimeMs, size, parsed });
+    while (vertexCredentialsCache.size > VERTEX_CRED_CACHE_MAX) {
+      const oldest = vertexCredentialsCache.keys().next();
+      if (oldest.done === true) break;
+      vertexCredentialsCache.delete(oldest.value);
+    }
+  }
+  return parsed;
+}
+
 export function createVertexProviderFromModelSpec(modelSpec: string, model: string, env: Env, options: ModelSpecRouteOptions): ModelProvider {
   const at = model.lastIndexOf("@");
   const bareModel = at > 0 ? model.slice(0, at) : model;
@@ -69,12 +107,7 @@ export function createVertexProviderFromModelSpec(modelSpec: string, model: stri
   }
   const location = suffix.length > 0 ? suffix : "global";
   const path = requireVertexCredentialsPath(env);
-  let parsed: Partial<ServiceAccount> & { project_id?: string };
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf8")) as typeof parsed;
-  } catch {
-    throw new Error(`Model spec '${modelSpec}': the Vertex credentials file named by ${VERTEX_CREDENTIAL_ENV_KEYS.join(", ")} is not valid JSON.`);
-  }
+  const parsed = readCachedVertexCredentials(path, modelSpec);
   if (typeof parsed.client_email !== "string" || typeof parsed.private_key !== "string") {
     throw new Error(`Model spec '${modelSpec}': the Vertex credentials file has no client_email and private_key; it must be a service-account key.`);
   }

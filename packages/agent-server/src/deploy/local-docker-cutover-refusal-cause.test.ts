@@ -370,4 +370,89 @@ describe("OME57-DOCKER: managed cutover names the candidate's activation refusal
     expect(Date.now() - startedAt).toBeLessThan(1_000);
     expect(boundedMessage).toContain("Revision admission refused: tickets");
   });
+
+  it("closes the predecessor revision barrier on tickets refusal so steady traffic pauses and releases it on completion or timeout", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let barrierClosed = false;
+    let barrierReleased = false;
+    let ticketRefusals = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/close") {
+        barrierClosed = true;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { closed: true, pendingTickets: 1 } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/release") {
+        barrierReleased = true;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { released: true } }), stderr: "" };
+      }
+      // Keep refusing until the predecessor barrier is closed, simulating continuous steady traffic.
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId && (!barrierClosed || ticketRefusals < 2)) {
+        ticketRefusals += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const deployed = await deploy(18081, { healthTimeoutMs: 5_000 });
+    expect(barrierClosed).toBe(true);
+    expect(barrierReleased).toBe(true);
+    expect(ticketRefusals).toBe(2);
+    expect(deployed.revision).toBe(2);
+    expect(readLocalRecord(root, NAME)?.current).toBe(2);
+
+    // Timeout case: if tickets never drain, the barrier is still released in finally so the live revision resumes traffic.
+    const rev2Id = fake.containers.get(NAMES.container(2))!.id;
+    let closeCalls = 0;
+    let releaseCalls = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[4] === rev2Id && args[8] === "overlap/barrier/close") {
+        closeCalls += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { closed: true, pendingTickets: 2 } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[4] === rev2Id && args[8] === "overlap/barrier/release") {
+        releaseCalls += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { released: true } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== rev2Id) {
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const failed = await deploy(18082, { healthTimeoutMs: 120 }).then(() => undefined, (err: unknown) => err instanceof Error ? err.message : String(err));
+    expect(failed).toContain("Revision admission refused: tickets");
+    expect(closeCalls).toBe(1);
+    expect(releaseCalls).toBe(1);
+  });
+
+  it("releases the barrier with retries in finally even when the close exec times out or fails before abort", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    const controller = new AbortController();
+    let closeAttempts = 0;
+    let releaseAttempts = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/close") {
+        closeAttempts += 1;
+        // Simulate client timeout after server-side close, followed immediately by abort so the loop exits.
+        controller.abort();
+        return { code: 124, stdout: "", stderr: "timed out" };
+      }
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/release") {
+        releaseAttempts += 1;
+        if (releaseAttempts < 3) return { code: 1, stdout: "", stderr: "transient exec error" };
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { released: true } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const failed = await deploy(18081, { healthTimeoutMs: 5_000, signal: controller.signal }).then(
+      () => undefined,
+      (err: unknown) => err instanceof Error ? err.message : String(err)
+    );
+    expect(failed).toContain("Revision admission refused: tickets");
+    expect(closeAttempts).toBe(1);
+    expect(releaseAttempts).toBe(3);
+  });
 });

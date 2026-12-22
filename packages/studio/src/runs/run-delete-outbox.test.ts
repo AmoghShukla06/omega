@@ -345,8 +345,13 @@ it("finishes and replays an admitted PATCH when an inconsistent deletion commits
   // Observe the first body chunk *at the server*, after its request listener entered the route and
   // subscribed to the body. A client-side 'write' callback alone would not prove admission.
   const admitted = new Promise<boolean>(resolve => f.server.server.once("request", incoming => {
-    const readingPatch = incoming.method === "PATCH" && incoming.listenerCount("data") > 0;
-    incoming.once("data", () => resolve(readingPatch));
+    const watch = () => incoming.once("data", () => resolve(incoming.method === "PATCH" && incoming.listenerCount("data") > 0));
+    if (incoming.listenerCount("data") > 0) watch();
+    else incoming.on("newListener", function onSub(event) {
+      if (event !== "data") return;
+      incoming.off("newListener", onSub);
+      watch();
+    });
   }));
   const patch = request(f.server.url + route, { method: "PATCH", headers: {
     ...Object.fromEntries(new Headers(withStudioToken(f.server.token, {}).headers).entries()),

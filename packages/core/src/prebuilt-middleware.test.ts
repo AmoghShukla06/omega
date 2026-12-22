@@ -299,7 +299,7 @@ describe("prebuilt middleware regression coverage", () => {
     expect(summarize.mock.calls[1]![0]).toEqual(changedHistory);
     expect(summarize.mock.calls[1]![1].runId).toBe(summarize.mock.calls[0]![1].runId);
     expect(summarize.mock.calls[1]![1].state).toBe(summarize.mock.calls[0]![1].state);
-    expect(seen.map((request) => request.messages[1])).toEqual([
+    expect(seen.map((request) => request.messages.find((message) => message.role !== "system"))).toEqual([
       summaryMessage("original summary"), summaryMessage("changed summary"), summaryMessage("changed summary")
     ]);
   });

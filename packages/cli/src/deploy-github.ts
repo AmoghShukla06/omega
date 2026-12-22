@@ -75,7 +75,9 @@ export async function deployGithubCommand(args: readonly string[], io: DeployCom
   // The connection is the active profile's when nothing else selects one. --name and the --yes refusal (exit 2) follow
   // it, before the token is read, so a profile-sourced refusal names that profile and host.
   const connection = await resolveDeployProfileConnection((fallback, scopedEnv) => {
-    const draft = parseDeployArgsWithConnection(["list", ...remote], process.cwd(), scopedEnv, fallback);
+    let draft;
+    try { draft = parseDeployArgsWithConnection(["list", ...remote], process.cwd(), scopedEnv, fallback); }
+    catch (error) { throw githubConnectionError(github, action!, error); }
     if (action !== "repos") managementName(draft);
     if (confirmation !== undefined) throw confirmation;
     return draft;
@@ -121,4 +123,27 @@ export async function deployGithubCommand(args: readonly string[], io: DeployCom
     if (remove) { session.emit(withKey(result, key!), [github ? "Disconnected GitHub; live previews are torn down too." : `Preview ${pr} teardown accepted.`, keyLine(key!)]); return 0; }
     session.emit(result, github ? statusLines(result) : previewLines(action === "get" ? [result] : items(result))); return 0;
   } catch (error) { const body = field(error, "githubBody"); if (parsed.json && body !== undefined) session.emit(body, []); throw managementFailure(sent && key !== undefined ? withRetryKey(error, key, github ? `omega deploy github status --name ${name ?? "<name>"}` : `omega deploy previews --name ${name ?? "<name>"}`) : error); }
+}
+
+function githubUsage(github: boolean, action: string): string {
+  if (github) {
+    switch (action) {
+      case "connect": return `omega deploy github connect <owner/repo> ${TARGET} --name <name> [--branch <b>] [--path <p>] [--no-previews] [--installation <id>] [--idempotency-key <key>] [--json]`;
+      case "status": return `omega deploy github status ${TARGET} --name <name> [--json]`;
+      case "disconnect": return `omega deploy github disconnect ${TARGET} --name <name> --yes [--idempotency-key <key>] [--json]`;
+      default: return `omega deploy github repos ${TARGET} [--installation <id>] [--json]`;
+    }
+  }
+  switch (action) {
+    case "get": return `omega deploy previews get <pr> ${TARGET} --name <name> [--json]`;
+    case "rm": return `omega deploy previews rm <pr> ${TARGET} --name <name> --yes [--idempotency-key <key>] [--json]`;
+    default: return `omega deploy previews ${TARGET} --name <name> [--json]`;
+  }
+}
+
+function githubConnectionError(github: boolean, action: string, error: unknown): unknown {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message.startsWith("omega deploy list")) return error;
+  const label = github ? `omega deploy github ${action}` : action === "list" ? "omega deploy previews" : `omega deploy previews ${action}`;
+  return new Error(`${label} needs a control plane: ${githubUsage(github, action)}`);
 }

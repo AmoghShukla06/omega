@@ -10,7 +10,8 @@ import {
 } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
 import { readRunView } from "../threads/run-views.js";
-import { runToolWaits } from "../calls/tool-waits.js";
+import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
+import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
 
 /** The most rows of one list page whose records are read at once. */
 const LIST_READS_AT_ONCE = 8;
@@ -24,11 +25,10 @@ async function eventsOf(state: StudioServerState, runId: string): Promise<Readon
 
 /** The record of the run this view shows. */
 export async function studioRunRecord(state: StudioServerState, view: StudioRunView): Promise<RunRecordV1> {
-  const store = state.controls.interrupts.store;
-  const rows = store.forRun(view.id);
-  const status = studioShownRunStatus(view.status, runToolWaits(store, view.id).length > 0);
+  const rows = await readRunInterruptRows(state.controls?.interrupts, view.id);
+  const status = studioShownRunStatus(view.status, rows.some(isToolWaitRow));
   const interrupts: RunRecordInterrupt[] = rows.map((row) => ({
-    kind: row.kind, status: row.status === "resolving" ? "pending" : row.status, createdAt: row.createdAt,
+    kind: row.kind, status: publicInterruptStatus(row), createdAt: row.createdAt,
     ...(row.tool?.callId === undefined ? {} : { callId: row.tool.callId }),
     resolution: row.resolution === null ? null : { decision: row.resolution.decision, actor: row.resolution.actor, resolvedAt: row.resolution.resolvedAt }
   }));

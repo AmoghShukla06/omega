@@ -81,7 +81,7 @@ describe("/compact --keep-recent <n> keeps the last n turns", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1281-turns-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1281-turns-"));
     workspace = path.join(parent, "garnet-ws");
     mkdirSync(workspace);
   });

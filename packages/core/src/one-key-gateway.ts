@@ -694,36 +694,136 @@ export const ONE_KEY_CATALOGUE_TTL_MS = 300_000;
 /** At most this many catalogues (gateway and key pairs) are kept; the oldest goes first. */
 const CATALOGUE_CACHE_MAX_ENTRIES = 16;
 
+const CATALOGUE_NEGATIVE_TTL_MIN_MS = 1_000;
+const CATALOGUE_NEGATIVE_TTL_DEFAULT_MS = 1_500;
+const CATALOGUE_NEGATIVE_TTL_MAX_MS = 2_000;
+// A throttled (429) or timed-out (408) catalogue read is retried up to twice with jittered backoff (a herd's
+// throttled /models must not fail the model call). A 5xx or transport failure stays one GET /models (the FIX4d retention
+// contract); single-flight coalescing, stale-while-revalidate and the bounded negative cache protect the gateway under load.
+const CATALOGUE_MAX_RETRIES = 2;
+const CATALOGUE_RETRY_BASE_MS = 20;
+
 // The cache key holds the base URL and an HMAC of the key under a salt drawn once per process: never the key, and
-// nothing that could be checked against a guessed key outside this process. Only successful reads are kept.
+// nothing that could be checked against a guessed key outside this process.
 const FINGERPRINT_SALT = randomBytes(32);
 const catalogues = new Map<string, { readonly ids: ReadonlySet<string>; readonly expiresAt: number }>();
+const catalogueInFlight = new Map<string, Promise<ReadonlySet<string>>>();
+const catalogueNegativeCache = new Map<string, { readonly error: Error; readonly expiresAt: number }>();
 
 /** Empties the catalogue cache, so a test that counts catalogue reads does not see an earlier test's read. */
 export function resetOneKeyCatalogueCacheForTests(): void {
   catalogues.clear();
+  catalogueInFlight.clear();
+  catalogueNegativeCache.clear();
 }
 
 function catalogueCacheKey(baseUrl: string, key: string): string {
   return `${baseUrl}\n${createHmac("sha256", FINGERPRINT_SALT).update(key).digest("hex")}`;
 }
 
-/** The ids the gateway lists for `key`, from the cache while it is fresh, else from `GET <baseUrl>/models`. */
+function raceCatalogueAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted === true) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => { reject(signal.reason); };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { signal.removeEventListener("abort", onAbort); reject(error); }
+    );
+  });
+}
+
+function isRetryableCatalogueFailure(error: unknown): boolean {
+  if (!(error instanceof OneKeyGatewayError) || error.code !== "ONE_KEY_CATALOGUE_UNAVAILABLE") return false;
+  return error.status === 408 || error.status === 429; // a 5xx, a transport failure or any other status: no second read
+}
+
+function evictOldestIfOverCap<V>(map: Map<string, V>): void {
+  while (map.size > CATALOGUE_CACHE_MAX_ENTRIES) {
+    const oldest = map.keys().next();
+    if (oldest.done === true) break;
+    map.delete(oldest.value);
+  }
+}
+
+function startCatalogueRefresh(cacheKey: string, base: typeof fetch, baseUrl: string, key: string): Promise<ReadonlySet<string>> {
+  const existing = catalogueInFlight.get(cacheKey);
+  if (existing !== undefined) return existing;
+  let promise!: Promise<ReadonlySet<string>>;
+  promise = (async () => {
+    let lastRetryAfterMs: number | undefined;
+    try {
+      const ids = await readCatalogueWithRetryAndMeta(base, baseUrl, key, (ms) => { lastRetryAfterMs = ms; });
+      catalogueNegativeCache.delete(cacheKey);
+      catalogues.set(cacheKey, { ids, expiresAt: Date.now() + ONE_KEY_CATALOGUE_TTL_MS });
+      evictOldestIfOverCap(catalogues);
+      return ids;
+    } catch (error) {
+      if (error instanceof OneKeyGatewayError && error.code === "ONE_KEY_CATALOGUE_UNAVAILABLE") {
+        const negTtl = lastRetryAfterMs !== undefined
+          ? Math.max(CATALOGUE_NEGATIVE_TTL_MIN_MS, Math.min(lastRetryAfterMs, CATALOGUE_NEGATIVE_TTL_MAX_MS))
+          : CATALOGUE_NEGATIVE_TTL_DEFAULT_MS;
+        catalogueNegativeCache.set(cacheKey, { error, expiresAt: Date.now() + negTtl });
+        evictOldestIfOverCap(catalogueNegativeCache);
+      }
+      throw error;
+    } finally {
+      if (catalogueInFlight.get(cacheKey) === promise) catalogueInFlight.delete(cacheKey);
+    }
+  })();
+  // Suppress unhandled rejection if all callers abort before the shared refresh rejects.
+  promise.catch(() => {});
+  catalogueInFlight.set(cacheKey, promise);
+  return promise;
+}
+
+async function readCatalogueWithRetryAndMeta(
+  base: typeof fetch,
+  baseUrl: string,
+  key: string,
+  onRetryAfter: (ms: number | undefined) => void
+): Promise<ReadonlySet<string>> {
+  let attempt = 0;
+  for (;;) {
+    const outcome = await readCatalogueOnce(base, baseUrl, key);
+    if (outcome.ok) return outcome.ids;
+    onRetryAfter(outcome.retryAfterMs);
+    if (attempt >= CATALOGUE_MAX_RETRIES || !isRetryableCatalogueFailure(outcome.error)) {
+      throw outcome.error;
+    }
+    const baseDelay = outcome.retryAfterMs !== undefined
+      ? Math.min(outcome.retryAfterMs, 100)
+      : CATALOGUE_RETRY_BASE_MS * (2 ** attempt);
+    const jittered = Math.max(1, Math.floor(baseDelay * (0.5 + Math.random())));
+    attempt += 1;
+    await new Promise<void>((resolve) => setTimeout(resolve, jittered));
+  }
+}
+
+/** The ids the gateway lists for `key`, from the cache while it is fresh, stale-while-revalidate after TTL, else from `GET <baseUrl>/models`. */
 async function gatewayCatalogue(base: typeof fetch, baseUrl: string, key: string, signal: AbortSignal | undefined): Promise<ReadonlySet<string>> {
+  if (signal?.aborted === true) throw signal.reason;
   const cacheKey = catalogueCacheKey(baseUrl, key);
+  const now = Date.now();
   const cached = catalogues.get(cacheKey);
   if (cached !== undefined) {
-    if (cached.expiresAt > Date.now()) return cached.ids;
-    catalogues.delete(cacheKey);
+    if (cached.expiresAt > now) return cached.ids;
+    // Stale-while-revalidate: keep serving the stale catalogue while one background refresh runs.
+    const neg = catalogueNegativeCache.get(cacheKey);
+    if (neg === undefined || neg.expiresAt <= now) {
+      if (neg !== undefined) catalogueNegativeCache.delete(cacheKey);
+      void startCatalogueRefresh(cacheKey, base, baseUrl, key).catch(() => {});
+    }
+    return cached.ids;
   }
-  const ids = await readCatalogue(base, baseUrl, key, signal);
-  catalogues.set(cacheKey, { ids, expiresAt: Date.now() + ONE_KEY_CATALOGUE_TTL_MS });
-  while (catalogues.size > CATALOGUE_CACHE_MAX_ENTRIES) {
-    const oldest = catalogues.keys().next();
-    if (oldest.done === true) break;
-    catalogues.delete(oldest.value);
+  const neg = catalogueNegativeCache.get(cacheKey);
+  if (neg !== undefined) {
+    if (neg.expiresAt > now) throw neg.error;
+    catalogueNegativeCache.delete(cacheKey);
   }
-  return ids;
+  const promise = startCatalogueRefresh(cacheKey, base, baseUrl, key);
+  return raceCatalogueAbort(promise, signal);
 }
 
 /**
@@ -732,18 +832,20 @@ async function gatewayCatalogue(base: typeof fetch, baseUrl: string, key: string
  * (another status, a body that is not a model list, a transport error, a redirect) is `ONE_KEY_CATALOGUE_UNAVAILABLE`.
  * An abort is thrown as it came. No message carries the body.
  */
-async function readCatalogue(base: typeof fetch, baseUrl: string, key: string, signal: AbortSignal | undefined): Promise<ReadonlySet<string>> {
+type CatalogueReadOutcome =
+  | { readonly ok: true; readonly ids: ReadonlySet<string> }
+  | { readonly ok: false; readonly error: Error; readonly retryAfterMs: number | undefined };
+
+async function readCatalogueOnce(base: typeof fetch, baseUrl: string, key: string): Promise<CatalogueReadOutcome> {
   let response: Response;
   try {
     response = await base(`${baseUrl}/models`, {
       method: "GET",
       headers: { authorization: `Bearer ${key}`, accept: "application/json" },
-      redirect: "error",
-      ...(signal !== undefined ? { signal } : {})
+      redirect: "error"
     });
   } catch {
-    if (signal?.aborted === true) throw signal.reason;
-    throw new OneKeyGatewayError({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE" });
+    return { ok: false, error: new OneKeyGatewayError({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE" }), retryAfterMs: undefined };
   }
   // Snapshot public diagnostics before body reads can mutate headers. Do not capture this
   // control-plane response in the private chat registry or publish an attempt observation.
@@ -751,22 +853,24 @@ async function readCatalogue(base: typeof fetch, baseUrl: string, key: string, s
   let gatewayEvidence: OneKeyGatewayEvidence;
   try { gatewayEvidence = readOneKeyGatewayEvidence(response.headers); }
   finally { dispose(); }
+  const retryAfterMs = response.ok ? undefined : retryAfterMsFromHeaders(response.headers);
   const body = response.ok ? undefined : await readGatewayErrorBody(response);
   const text = body === undefined ? await response.text().catch(() => undefined) : body.complete ? body.text : undefined;
-  if (signal?.aborted === true) throw signal.reason;
   if (!response.ok) {
     const answer = text === undefined ? undefined : gatewayErrorOf(text);
     if (answer?.accepted === true && answer.code === "invalid_api_key" && response.status === 401) {
-      throw markCoreRefusal(new OneKeyGatewayError({ code: "ONE_KEY_INVALID", status: response.status, gatewayCode: answer.code, reason: authReasonOf(answer.reason), gatewayEvidence }), "setup"); // key refusal
+      return { ok: false, error: markCoreRefusal(new OneKeyGatewayError({ code: "ONE_KEY_INVALID", status: response.status, gatewayCode: answer.code, reason: authReasonOf(answer.reason), gatewayEvidence }), "setup"), retryAfterMs: undefined }; // key refusal
     }
     if (answer?.accepted === true && answer.code === "key_scope_denied" && response.status === 403) {
-      throw markCoreRefusal(new OneKeyGatewayError({ code: "ONE_KEY_SCOPE_DENIED", status: response.status, gatewayCode: answer.code, gatewayEvidence }), "setup"); // key refusal
+      return { ok: false, error: markCoreRefusal(new OneKeyGatewayError({ code: "ONE_KEY_SCOPE_DENIED", status: response.status, gatewayCode: answer.code, gatewayEvidence }), "setup"), retryAfterMs: undefined }; // key refusal
     }
-    throw new OneKeyGatewayError({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE", status: response.status, gatewayEvidence });
+    return { ok: false, error: new OneKeyGatewayError({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE", status: response.status, gatewayEvidence }), retryAfterMs };
   }
   const ids = text === undefined ? undefined : catalogueIdsOf(text);
-  if (ids === undefined) throw new OneKeyGatewayError({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE", status: response.status, gatewayEvidence });
-  return ids;
+  if (ids === undefined) {
+    return { ok: false, error: new OneKeyGatewayError({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE", status: response.status, gatewayEvidence }), retryAfterMs: undefined };
+  }
+  return { ok: true, ids };
 }
 
 /** A field of a plain object (own data and own-prototype fields only), else `undefined`. */

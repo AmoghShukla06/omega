@@ -104,7 +104,7 @@ Fields: `text`, `known`, `ontology`.
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backends/memory-cassandra-client.ts`; reached from `createCassandraCqlClient(options) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `url`, `host`, `port`, `username`, `password`, `tls`.
+Fields: `url`, `host`, `port`, `username`, `password`, `tls`, `secureConnectBundle`.
 
 ## CassandraStoreOptions
 

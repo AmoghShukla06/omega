@@ -6,6 +6,7 @@ import {
   parseProjectCapabilities,
   type ProjectCapabilitySource
 } from "@omega/core";
+import { sanitizeJsonParseError } from "./run-spec-file.js";
 
 /**
  * PROJECT-LOCAL CAPABILITIES for the CLI: where `omega run` (and every surface that evaluates a contract
@@ -57,6 +58,16 @@ export async function loadProjectCapabilities(input: {
   if (file === undefined) {
     return undefined;
   }
-  const capabilities = parseProjectCapabilities(JSON.parse(await readFile(file, "utf8")), file);
+  // A UTF-8 byte order mark (Windows Notepad, PowerShell `-Encoding UTF8`) is not JSON syntax; RFC 8259 lets a
+  // parser ignore it, and JSON.parse does not.
+  const text = (await readFile(file, "utf8")).replace(/^\uFEFF/u, "");
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    // Name the file and say what is wrong without echoing its bytes (V8's message quotes the file's start).
+    throw new Error(`the project capability manifest ${file} is not valid JSON: ${sanitizeJsonParseError(error)}`);
+  }
+  const capabilities = parseProjectCapabilities(value, file);
   return { file, capabilities };
 }

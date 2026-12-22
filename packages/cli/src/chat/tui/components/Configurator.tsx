@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { WithTheme } from "../types.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 /**
  * W4-02 — a generic LIVE-PREVIEW configurator overlay. Same bordered grammar as the model / session
@@ -96,7 +97,7 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
   const visible = options.slice(start, start + windowSize);
   const above = start;
   const below = Math.max(0, options.length - (start + visible.length));
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string, reserve = 0): string => contentWidth === undefined
     ? text

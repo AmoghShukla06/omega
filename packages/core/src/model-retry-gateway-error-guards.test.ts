@@ -189,7 +189,7 @@ describe("gateway-status grant end to end through runAgent", () => {
     const model = createRetryingModelProvider(
       chatCompletionsModel({ id: "relay-model", baseUrl: "http://127.0.0.1:9/v1", model: "m", apiKey: "k", fetch: trackModelFetch(wire.fetch) }),
       { resendGatewayErrorStatus: true, resendGatewayErrorRunBudget: 1, baseDelayMs: 0, sleep: async () => {} } as ModelRetryOptions);
-    const failure = await runAgent({ name: "Relay", instructions: "Answer.", model: "relay-model", memory: false }, "hello", { providers: [model] })
+    const failure = await runAgent({ name: "Relay", instructions: "Answer.", model: "relay-model", memory: false }, "hello", { providers: [model], modelRetry: false })
       .then(() => undefined, (error: unknown) => error);
     expect(modelErrorHttpStatus(failure)).toBe(502);
     expect(wire.sent()).toBe(2);

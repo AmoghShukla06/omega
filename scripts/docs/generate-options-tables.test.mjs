@@ -21,7 +21,8 @@ describe("retry jitter documentation", () => {
     const list = JSON.parse(readFileSync(new URL("./options-types.json", import.meta.url), "utf8"));
     assert.deepEqual(list.types.find((type) => type.id === "ModelRetryOptions")?.fields, [
       "maxRetries", "totalRetryBudgetMs", "baseDelayMs", "maxDelayMs", "jitter", "random", "maxRetryAfterMs",
-      "isTransient", "isAdditionalReplaySafe", "resendStreamCutBeforeOutput", "resendStreamCutRunBudget", "sleep", "onRetry",
+      "isTransient", "isAdditionalReplaySafe", "resendStreamCutBeforeOutput", "resendStreamCutAfterOutput", "resendStreamCutRunBudget",
+      "sleep", "onRetry",
       "onRetryResume",
       // Later ModelRetryOptions declarations in model-retry.ts add these, so the manifest names where each comes from.
       ...["resendGatewayErrorStatus", "resendGatewayErrorRunBudget",

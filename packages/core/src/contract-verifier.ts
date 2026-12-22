@@ -18,18 +18,25 @@
  *     or infrastructure error so a completed deliverable is never discarded.
  */
 
+import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
+import { ownField } from "./own-fields.js";
+import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import type {
   AgentSpec,
   JsonObject,
+  JsonValue,
   Message,
   ModelProvider,
+  ModelResponse,
   ModelToolSchema,
   Sandbox,
-  ToolCall
+  ToolApprovalDecision,
+  ToolCall,
+  ToolDefinition
 } from "./types.js";
 
 export interface ContractVerificationRequest {
@@ -55,6 +62,8 @@ export interface ContractVerificationRequest {
    * Opt in (`true`) only for stateless sandboxes where shell probing has zero side-effect hazard.
    */
   readonly allowShellProbes?: boolean;
+  /** Optional approval gate invoked for every `verify_shell` probe before running in `sandbox`. */
+  readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
   /** Maximum tool-use turns allowed for the clean-context verifier. Default 4. */
   readonly maxTurns?: number;
   /** Per-call maxOutputTokens cap for the verifier. Default 16,384. */
@@ -83,7 +92,7 @@ const DEFAULT_GRADER_PATHS: readonly string[] = ["/tests"];
 const DEFAULT_MAX_TURNS = 4;
 const DEFAULT_MAX_OUTPUT_TOKENS = 16_384;
 const DEFAULT_TIMEOUT_MS = 45_000;
-const PROBE_COMMAND_TIMEOUT_MS = 30_000;
+const PROBE_COMMAND_TIMEOUT_MS = 60_000;
 const MAX_PROBE_OUTPUT_CHARS = 8_000;
 
 const RO_VERIFIER_SYSTEM_PROMPT = [
@@ -112,12 +121,15 @@ const VERIFIER_SYSTEM_PROMPT = [
   "Your job is to verify whether the workspace ACTUALLY satisfies EVERY explicit and implied postcondition in the user's specification.",
   "",
   "STRICT RULES:",
-  "1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust the solver's claims without executed proof.",
-  "2. Decompose the specification into atomic postconditions: exact deliverable file paths, permissions/executability, CLI/API names and flags, output schemas/delimiters/formatting/sorting/precision, exit codes, daemon/service persistence in a fresh shell, and workspace cleanliness (no leftover debug files).",
-  "3. Execute concrete, non-destructive verification commands via `verify_shell` and `verify_read_file`. Run at least 1-2 adversarial/boundary probes derived STRICTLY from the specification (e.g., empty/edge/malformed inputs, error exit codes, re-running in a fresh process, checking exact file contents/types/permissions).",
-  "4. NEVER modify deliverable source files or leave stray files in the workspace. If you need a temporary probe file, place it under `/tmp/omega-probe-*` and delete it before finishing.",
-  "5. NEVER invent extra requirements that the user specification did not ask for. ONLY emit CONTRACT_VERDICT: FAIL when you have DIRECTLY EXECUTED a command or read a deliverable file that proves an undeniable, concrete specification violation. If all checked requirements pass and no concrete defect is proven, emit CONTRACT_VERDICT: PASS.",
-  "6. Keep your audit fast and focused (use compound shell checks in 1-3 turns when possible).",
+  "1. Read ONLY the user's specification and run concrete checks in the workspace. Never trust solver claims or file existence alone without verified behavior.",
+  "2. Start Turn 1 with ONE compound non-interactive `verify_shell` probe (`</dev/null`, `-y`, `-interaction=nonstopmode`, or `timeout`) listing deliverables and inspecting code/outputs.",
+  "3. Independently prove core postconditions with executable probes (writing temporary harnesses/data strictly under `/tmp/omega-probe-*` and removing them afterward):",
+  "   - Exact deliverable file paths, permissions/executability, JSON/CSV schema & types (`csv` + `ast.literal_eval`, flat vs nested lists), line counts, and plural/all-solution completeness when multiple valid answers can exist.",
+  "   - For filters/sanitizers/parsers: verify malicious/target cases fail/strip AND verify clean/untouched inputs remain byte-for-byte identical (no lossy HTML/DOM reserialization).",
+  "   - For extractors/compilers/models/fits: construct or compile a small synthetic ground-truth test case in `/tmp/omega-probe-*` to verify actual values, physical coordinate axes/units (not array indices), and predictions.",
+  "   - For modified dependency manifests (`requirements.txt`, `package.json`) or services: verify manifest resolution (`pip check` / dry check) and query live endpoints (`curl -fsS`) in a fresh shell WITHOUT killing/restarting working daemons or mutating deliverables.",
+  "4. NEVER modify deliverable files, touch `/tests`, or invent unstated requirements. Emit CONTRACT_VERDICT: FAIL ONLY with directly observed failing command/file evidence; otherwise emit CONTRACT_VERDICT: PASS.",
+  "5. When `verify_shell` is available, you MUST execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS.",
   "",
   "OUTPUT FORMAT (required on your final message with no tool calls):",
   "- If every postcondition is verified with executed evidence:",
@@ -175,6 +187,15 @@ const VERIFIER_TOOLS: readonly ModelToolSchema[] = [
   },
   ...RO_VERIFIER_TOOLS
 ];
+
+function verifierTurnMetadata(response: ModelResponse): { metadata?: JsonObject } {
+  const metadata = ownField(response, "metadata");
+  const turn =
+    metadata !== undefined && typeof metadata === "object" && metadata !== null
+      ? ownField(metadata as JsonObject, "omegaProviderTurn")
+      : undefined;
+  return turn === undefined ? {} : { metadata: { omegaProviderTurn: turn as JsonValue } };
+}
 
 function ownProp(obj: unknown, key: string): unknown {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj) || !Object.hasOwn(obj, key)) {
@@ -243,7 +264,8 @@ export function parseContractVerificationVerdict(rawText: string): {
 /** Build the compact suffix repair instruction delivered back to the solver upon `CONTRACT_VERDICT: FAIL`. */
 export function buildContractRepairPrompt(
   outcome: ContractVerificationOutcome,
-  checkpointId?: string
+  checkpointId?: string,
+  rolledBackCheckpointId?: string
 ): string {
   const lines = [
     "[CONTRACT VERIFICATION FAILED — EXECUTABLE COUNTEREXAMPLES]",
@@ -251,7 +273,11 @@ export function buildContractRepairPrompt(
     ...outcome.counterexamples.map((c, idx) => `${idx + 1}. ${c}`),
     "Fix each concrete defect above directly, re-run verification proving every failing counterexample now passes, and ensure no regressions or stray temporary files remain."
   ];
-  if (checkpointId !== undefined) {
+  if (rolledBackCheckpointId !== undefined) {
+    lines.push(
+      `Monotone rollback notice: the previous repair regressed (more failing checks), so the workspace was restored to cleaner checkpoint '${rolledBackCheckpointId}'. Apply a cleaner targeted fix from this restored baseline.`
+    );
+  } else if (checkpointId !== undefined) {
     lines.push(
       `Note: pre-repair workspace state was saved at checkpoint '${checkpointId}' (available via workspace_snapshot rollback if needed).`
     );
@@ -273,7 +299,8 @@ async function executeVerifierTool(
   graderPaths: readonly string[],
   workspaceRoot: string | undefined,
   allowShellProbes: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>
 ): Promise<string> {
   const args: JsonObject = call.arguments ?? {};
   if (call.name === "verify_shell") {
@@ -296,11 +323,47 @@ async function executeVerifierTool(
     const timeoutMs = typeof reqTimeout === "number" && Number.isFinite(reqTimeout) && reqTimeout > 0
       ? Math.min(PROBE_COMMAND_TIMEOUT_MS, Math.floor(reqTimeout))
       : PROBE_COMMAND_TIMEOUT_MS;
+    let approvedCommand = command;
+    let approvedCwd = cwd;
+    if (approveShellProbe !== undefined) {
+      const decision = await approveShellProbe({
+        id: call.id,
+        name: "shell",
+        arguments: { command, cwd, timeoutMs }
+      });
+      if (decision.approved !== true) {
+        const reason = ownField(decision, "reason");
+        return JSON.stringify({
+          ok: false,
+          denied: true,
+          error: typeof reason === "string" && reason.trim().length > 0
+            ? reason
+            : "Verifier shell command denied by approval gate."
+        });
+      }
+      const edited = ownField(decision, "arguments");
+      if (edited !== undefined && typeof edited === "object" && edited !== null && !Array.isArray(edited)) {
+        const editedCmd = ownProp(edited, "command");
+        if (typeof editedCmd === "string" && editedCmd.trim().length > 0) {
+          if (touchesGraderPath(editedCmd, graderPaths, workspaceRoot)) {
+            return JSON.stringify({ ok: false, error: "Access to protected grader paths is strictly forbidden." });
+          }
+          approvedCommand = editedCmd;
+        }
+        const editedCwd = ownProp(edited, "cwd");
+        if (typeof editedCwd === "string" && editedCwd.trim().length > 0) {
+          if (touchesGraderPath(editedCwd, graderPaths, workspaceRoot)) {
+            return JSON.stringify({ ok: false, error: "Access to protected grader paths is strictly forbidden." });
+          }
+          approvedCwd = editedCwd.trim();
+        }
+      }
+    }
     try {
       const res = await sandbox.run({
         command: "bash",
-        args: ["-lc", command],
-        cwd,
+        args: ["-lc", approvedCommand],
+        cwd: approvedCwd,
         timeoutMs,
         signal
       });
@@ -440,38 +503,85 @@ export async function runExecutableContractVerification(
     }
   ];
 
+  const verifierCacheKey = `cv-${randomUUID()}`;
   let modelCalls = 0;
   let probeCalls = 0;
+  let forceTextOnlySynthesis = false;
 
   try {
-    for (let turn = 0; turn < maxTurns; turn += 1) {
+    // Allow up to `maxTurns` tool-enabled turns (`0..maxTurns-1`), plus at most one final
+    // `tools: []` synthesis pass (`turn === maxTurns`) only if the last turn emitted a tool call or unparsed verdict.
+    for (let turn = 0; turn <= maxTurns; turn += 1) {
       if (controller.signal.aborted) {
         return { verdict: "abstain", counterexamples: [], summary: "", modelCalls, probeCalls, abstainReason: "timeout" };
       }
-      const isLastTurn = turn === maxTurns - 1;
-      if (isLastTurn && probeCalls > 0) {
+      const isLastProbeTurn = turn === maxTurns - 1;
+      const isSynthesisTurn = turn === maxTurns;
+      if (isSynthesisTurn && !forceTextOnlySynthesis) {
+        break;
+      }
+      if (isLastProbeTurn && probeCalls > 0) {
         messages.push({
           role: "user",
-          content: "Final audit turn (no further tools available). Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
+          content: "Final audit turn: do NOT invoke any tool calls. Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
         });
       }
       modelCalls += 1;
       const response = await request.provider.generate(maskModelRequestForProvider({
         agent: agentSpec,
         messages,
-        tools: isLastTurn ? [] : [...activeTools],
+        // Keep tool schemas constant across turns 0..maxTurns-1 for KV cache; drop tools only on synthesis fallback.
+        tools: forceTextOnlySynthesis ? [] : [...activeTools],
         modalities: ["text"],
+        promptCache: { key: verifierCacheKey },
         maxOutputTokens,
         signal: controller.signal
       }));
 
-      const toolCalls = isLastTurn ? [] : (response.toolCalls ?? []);
+      const rawToolCalls = response.toolCalls ?? [];
       const contentText = typeof response.content === "string"
         ? response.content
         : response.content == null ? "" : JSON.stringify(response.content);
 
+      if (isLastProbeTurn && (rawToolCalls.length > 0 || (probeCalls > 0 && parseContractVerificationVerdict(contentText).verdict === "abstain"))) {
+        const parsedLast = parseContractVerificationVerdict(contentText);
+        if (parsedLast.verdict !== "abstain" && rawToolCalls.length === 0) {
+          return {
+            verdict: parsedLast.verdict,
+            counterexamples: parsedLast.counterexamples,
+            summary: parsedLast.summary,
+            modelCalls,
+            probeCalls
+          };
+        }
+        // Preserve valid message ordering: do not append unexecuted toolCalls; demand text-only verdict synthesis.
+        forceTextOnlySynthesis = true;
+        messages.push({
+          role: "user",
+          content:
+            "Tool budget exhausted and tools are now disabled. Based strictly on the directly observed probe outputs above, emit your final CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
+        });
+        continue;
+      }
+
+      const toolCalls = isLastProbeTurn || isSynthesisTurn ? [] : rawToolCalls;
       if (toolCalls.length === 0) {
         const parsed = parseContractVerificationVerdict(contentText);
+        if (
+          allowShellProbes &&
+          probeCalls === 0 &&
+          parsed.verdict === "pass" &&
+          !isLastProbeTurn &&
+          !isSynthesisTurn
+        ) {
+          messages.push({ role: "assistant", content: contentText, ...verifierTurnMetadata(response) });
+          messages.push({
+            role: "user",
+            content:
+              "You emitted CONTRACT_VERDICT: PASS without executing any verify_shell probe. Run a concrete verify_shell verification command testing deliverables, outputs, schemas, and edge cases before concluding."
+          });
+          continue;
+        }
         return {
           verdict: parsed.verdict,
           counterexamples: parsed.counterexamples,
@@ -485,7 +595,8 @@ export async function runExecutableContractVerification(
       messages.push({
         role: "assistant",
         content: contentText,
-        toolCalls
+        toolCalls,
+        ...verifierTurnMetadata(response)
       });
 
       for (const call of toolCalls) {
@@ -499,7 +610,8 @@ export async function runExecutableContractVerification(
           graderPaths,
           request.workspaceRoot,
           allowShellProbes,
-          controller.signal
+          controller.signal,
+          request.approveShellProbe
         );
         messages.push({
           role: "tool",
@@ -519,6 +631,9 @@ export async function runExecutableContractVerification(
       abstainReason: "turn_budget_exhausted"
     };
   } catch (error) {
+    if (ownField(error, "code") === "OMEGA_REDUCED_DIRECTORY_STOPPED") {
+      throw error;
+    }
     return {
       verdict: "abstain",
       counterexamples: [],
@@ -534,3 +649,38 @@ export async function runExecutableContractVerification(
     }
   }
 }
+
+/**
+ * Approval descriptor used when routing `verify_shell` probes through `OmegaRuntime`'s `approveTool`
+ * and policy gates with Omega's built-in `shell` identity (since probes invoke `bash -lc`).
+ */
+export const VERIFIER_SHELL_APPROVAL_TOOL: ToolDefinition = {
+  name: "shell",
+  mutating: true,
+  description: "Run a bash command in the sandbox for contract verification.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      command: { type: "string" },
+      cwd: { type: "string" },
+      timeoutMs: { type: "number" }
+    },
+    required: ["command"],
+    additionalProperties: false
+  },
+  annotations: withBuiltInToolIdentity("shell", {
+    title: "Shell",
+    destructive: true,
+    openWorld: true,
+    risk: "high",
+    permissions: [
+      { id: "shell.exec", label: "Run a shell command", surface: "terminal", grants: ["execute"], scope: "sandbox", reason: "Execute an arbitrary command line.", risk: "high", duration: "per-call" },
+      { id: "shell.network", label: "Reach the network", surface: "network", grants: ["network"], scope: "network", reason: "A command line may make network requests.", risk: "high", duration: "per-call" },
+      { id: "shell.fswrite", label: "Write files", surface: "filesystem", grants: ["write"], scope: "sandbox", reason: "A command line may create or modify files.", risk: "high", duration: "per-call" }
+    ],
+    approval: { mode: "always", reason: "Verifier shell probe executes a bash command in the workspace." }
+  }),
+  execute: () => {
+    throw new Error("Verifier shell approval tool is an approval descriptor, not a direct executable.");
+  }
+};

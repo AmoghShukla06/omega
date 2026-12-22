@@ -1,5 +1,0 @@
----
-"@omega/cli": patch
----
-
-Fixed: `omega update` updates a Homebrew or a global npm install instead of only printing advice. For Homebrew it runs `brew update`, then `brew upgrade future-agi/tap/omega`, with the `brew` of the prefix that installed omega; for a global npm install it runs `npm i -g --prefix <prefix> @future-agi/omega@latest`. It prints each command, streams its output, and ends with the old and the new version. A copy in a project's `node_modules` still gets the npm command to run in that project. Once a day, at `omega chat` launch in a terminal outside CI, a global npm install updates itself in the background after that session exits, and the next launch says which version it moved to. It changes nothing while another omega process runs from the same install. Homebrew installs get a notice with the command, not a background upgrade. `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, `OMEGA_OFFLINE=1` and `"autoUpdate": false` turn the background update off; `OMEGA_OFFLINE=1` also skips the check.

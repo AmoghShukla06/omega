@@ -198,7 +198,7 @@ async function expectRead(args: readonly string[], child: Child, name: string, s
     expect(call.argv.join("\n")).not.toContain(secretValue);
     expect(JSON.stringify(call.envFiles)).not.toContain(secretValue);
     // A value goes only by passthrough: when docker is told about the name it is the bare name (`-e NAME`), never `NAME=value`.
-    for (const [index, word] of call.argv.entries()) if (word.includes(name) && ["-e", "--env"].includes(call.argv[index - 1]!)) expect(word).toBe(name);
+    for (const [index, word] of call.argv.entries()) if (word.includes(name) && !word.startsWith("OMEGA_BRIDGE_DEPLOY_DECLARED_ENV=") && ["-e", "--env"].includes(call.argv[index - 1]!)) expect(word).toBe(name);
   }
   const omegaHome = child.env.OMEGA_HOME ?? path.join(child.home, ".omega");
   const scope = { projectRoot: child.project, prefix: PREFIX, name: NAME, env: { OMEGA_HOME: omegaHome } };

@@ -33,7 +33,7 @@ async function polluted(
   mode: Mode,
   run: () => readonly boolean[] | Promise<readonly boolean[]>,
 ): Promise<{ checks: readonly boolean[]; lateCalls: number }> {
-  const probe = /rl1906-chat-positive-control/g;
+  const probe = /ref1906-chat-positive-control/g;
   const selected = new Set([keyOf(pattern), keyOf(probe)]);
   const matches = (value: unknown): boolean =>
     value instanceof RegExp && selected.has(keyOf(value));
@@ -117,7 +117,7 @@ async function invariant(
 let root: string;
 let synthetic: string;
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), "omega-rl1906-chat-"));
+  root = mkdtempSync(path.join(tmpdir(), "omega-ref1906-chat-"));
   synthetic = `synthetic-${randomBytes(16).toString("hex")}`;
 });
 afterEach(() => {
@@ -141,7 +141,7 @@ const importSites = [
   },
 ];
 
-describe.sequential("RL1906 owned chat regular-expression boundaries", () => {
+describe.sequential("owned chat regular-expression boundaries", () => {
   for (const site of assignmentSites) {
     it(`preserves assignment masking and prose at the ${site.label} site`, async () => {
       const cases = [
@@ -298,8 +298,8 @@ describe.sequential("RL1906 owned chat regular-expression boundaries", () => {
             () => [],
           );
           const request = {
-            id: "rl1906-approval",
-            callId: "rl1906-call",
+            id: "ref1906-approval",
+            callId: "ref1906-call",
             toolName: "fixture_tool",
             arguments: { [key]: synthetic, note: "ordinary text", count: 2 },
             reason: "fixture approval",

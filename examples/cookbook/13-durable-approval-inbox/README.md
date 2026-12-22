@@ -92,7 +92,7 @@ The first run uses the live model with one tool turn (`maxTurns: 1`) and at most
 
 <details><summary>Source</summary>
 
-The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6106-6118`).
+The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6134-6146`).
 
 </details>
 
@@ -165,7 +165,7 @@ In every case the call must also be to the same tool, from the same agent id, fo
 
 <details><summary>Source</summary>
 
-`ToolPermissionRequirement`: `packages/core/src/types.ts:1932`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1136`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1070`.
+`ToolPermissionRequirement`: `packages/core/src/types.ts:1932`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1232`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`.
 
 </details>
 
@@ -191,7 +191,7 @@ export function openInbox(storePath) {
 
 <details><summary>Source</summary>
 
-The handler: `packages/core/src/permissions.ts:730`. Grant first, then queue and deny: `PermissionController.resolveToolApproval`, `packages/core/src/permissions.ts:670`. The file store: `packages/core/src/permissions.ts:385`.
+The handler: `packages/core/src/permissions.ts:826`. Grant first, then queue and deny: `PermissionController.resolveToolApproval`, `packages/core/src/permissions.ts:766`. The file store: `packages/core/src/permissions.ts:441`.
 
 </details>
 
@@ -252,7 +252,7 @@ The agent gets an explicit `id` because grants match on it. Without one, `agent(
 
 <details><summary>Source</summary>
 
-An agent's id defaults from its name: `packages/core/src/framework.ts:3264`.
+An agent's id defaults from its name: `packages/core/src/framework.ts:3292`.
 
 </details>
 
@@ -289,7 +289,7 @@ These `omega permissions` commands work on the file directly and need no server.
 
 <details><summary>Source</summary>
 
-The command lines: `packages/cli/src/family-command-lines.ts:82`. The controller's decision methods: `packages/core/src/permissions.ts:581`.
+The command lines: `packages/cli/src/family-command-lines.ts:82`. The controller's decision methods: `packages/core/src/permissions.ts:677`.
 
 </details>
 
@@ -315,7 +315,7 @@ The command lines: `packages/cli/src/family-command-lines.ts:82`. The controller
 
 <details><summary>Source</summary>
 
-Coverage compares the grant's arguments with the call's: `grantCoversApproval`, `packages/core/src/permissions.ts:1070`. A pending request is reused only when its grant would cover the new call: `PermissionController.requestFromToolApproval`, `packages/core/src/permissions.ts:553`. `revokeGrant`: `packages/core/src/permissions.ts:623`. The store's atomic replace and in-process write queue: `packages/core/src/permissions.ts:508-532`.
+Coverage compares the grant's arguments with the call's: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`. A pending request is reused only when its grant would cover the new call: `PermissionController.requestFromToolApproval`, `packages/core/src/permissions.ts:649`. `revokeGrant`: `packages/core/src/permissions.ts:719`. The store's atomic replace and in-process write queue: `packages/core/src/permissions.ts:604-628`.
 
 </details>
 

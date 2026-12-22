@@ -1420,7 +1420,7 @@ describe("chat tool runtime", () => {
       provider: new EchoModelProvider(),
       config: {},
       workspaceRoot,
-      io: { fetch: fetchImpl as typeof fetch },
+      io: { fetch: fetchImpl as typeof fetch, confirm: async () => true },
       json: true,
       isTty: false,
       buildBaseTools: () => [],

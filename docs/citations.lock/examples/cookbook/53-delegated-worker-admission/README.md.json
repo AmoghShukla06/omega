@@ -37,7 +37,7 @@
       "packages/core/src/delegated-work.ts:6393-6413": [{ "text": "function mergeStatusFromEvidence(input: {", "sha": "23fdcacb529c" }],
       "packages/core/src/delegated-work.ts:6415-6431": [{ "text": "function restStatusFromEvidence(input: {", "sha": "69621ef051ea" }],
       "packages/core/src/delegated-worker-adapters.ts:187-200": [{ "text": "", "sha": "769b431ac11b" }],
-      "packages/core/src/sandbox.ts:596": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
+      "packages/core/src/sandbox.ts:610": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
     }
   }
 }

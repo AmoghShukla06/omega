@@ -386,10 +386,11 @@ describe("runtime automatic memory source time", () => {
       ]);
       // Pinned against the unmodified runtime in the RED commit, not just another OFF run.
       // ki6: one Date.now read fewer than the unmodified runtime (8): the run's recall now reads the run's one clock; stored and trace bytes are unchanged.
-      // The first automatic sweep of a file store claims its interval under the file lock (the stamp lives in the store), which reads the clock twice more: 9.
+      // The first automatic sweep of a file store claims its interval under the file lock (the stamp lives in the store), which reads the clock twice more: 9,
+      // and automaticConversationWriteHeld now reads Date.now() once per automatic conversation write (user + assistant): 11.
       expect({ stored: digest(actual.bytes), trace: digest(actual.traceBytes), nowCalls: actual.nowCalls }).toEqual({
         stored: "ee2e0a585e0785531d6ba87e6d63f1732ae9dbd12e6db9698ffe5d6e50e7b53b",
-        trace: "374e6492305c5342f281210fdb9ee5e2d4b6644ae12a61c41dd41d1334dd60ce", nowCalls: 9
+        trace: "374e6492305c5342f281210fdb9ee5e2d4b6644ae12a61c41dd41d1334dd60ce", nowCalls: 11
       });
     }
   );

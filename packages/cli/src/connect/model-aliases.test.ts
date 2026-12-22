@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RuntimeContextManager, modelContextWindow, type ContextReviewInput } from "@omega/core";
-import { CONNECT_VENDORS, resolveConnectBackend } from "./backend.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS, resolveConnectBackend } from "./backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "./model-aliases.js";
 import { OmegaConnectStore, type ConnectVendor } from "./store.js";
 
@@ -92,6 +92,16 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   it("passes canonical ids through unchanged", () => {
     expect(canonicalizeModelAlias("anthropic", "claude-opus-5-5")).toBe("claude-opus-5-5");
     expect(canonicalizeModelAlias("google", "gemini-2.5-pro")).toBe("gemini-2.5-pro");
+  });
+
+  it("keeps the Google default and the gemini shorthands off gemini-2.5-flash, which Google refuses to new users", () => {
+    // The Gemini API answers 404 "no longer available to new users" for gemini-2.5-flash and names
+    // gemini-3.5-flash-lite as the replacement, so a default or shorthand on the old id fails every turn.
+    expect(DEFAULT_MODELS.google).toBe("gemini-3.5-flash-lite");
+    expect(canonicalizeModelAlias("google", "gemini")).toBe(DEFAULT_MODELS.google);
+    expect(canonicalizeModelAlias("google", "gemini-flash")).toBe(DEFAULT_MODELS.google);
+    // An explicit id is still the caller's choice and passes through.
+    expect(canonicalizeModelAlias("google", "gemini-2.5-flash")).toBe("gemini-2.5-flash");
   });
 
   it("passes unknown ids through unchanged (never guesses)", () => {

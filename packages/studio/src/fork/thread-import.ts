@@ -12,7 +12,7 @@ import {
 } from "@omega/studio-protocol";
 import { BRIDGE_ENTRY_KIND, isBridgeWorkflow } from "@omega/studio-adapter-bridge";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
-import { toolWaitingRunIds } from "../calls/tool-waits.js";
+import { readToolWaitingRunIds } from "../calls/tool-waits.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { loadedEntry } from "../routes/entry-lookup.js";
 import type { StudioRouteContext } from "../routes/route.js";
@@ -57,7 +57,7 @@ export async function importStudioThread(context: StudioRouteContext): Promise<v
     const stored = await threads.get(threadId);
     if (stored === undefined) throw new Error("The imported thread was not stored");
     reply.json(201, threadView(stored, await threads.runsOf(threadId), await runSummaries(state),
-      toolWaitingRunIds(state.controls.interrupts.store), await state.devStore.lineageRecords.all()),
+      await readToolWaitingRunIds(state.controls?.interrupts), await state.devStore.lineageRecords.all()),
     { location: `/studio/v1/threads/${encodeURIComponent(threadId)}` });
     return;
   }
@@ -69,7 +69,7 @@ export async function importStudioThread(context: StudioRouteContext): Promise<v
   });
   const thread = state.devStore.threads.get(threadId)!;
   reply.json(201, threadView(thread, state.devStore.threads.runsOf(threadId), await runSummaries(state),
-    toolWaitingRunIds(state.controls.interrupts.store), await state.devStore.lineageRecords.all()),
+    await readToolWaitingRunIds(state.controls?.interrupts), await state.devStore.lineageRecords.all()),
   { location: `/studio/v1/threads/${encodeURIComponent(threadId)}` });
 }
 

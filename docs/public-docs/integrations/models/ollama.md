@@ -41,7 +41,7 @@ Run agents on a model your Ollama server runs, through Ollama's own chat API, `/
 
 <details><summary>Source</summary>
 
-What the provider supports and how it bills: `packages/core/src/ollama-chat.ts:151-179`. The request body: `packages/core/src/ollama-chat.ts:331-365`. Messages, images and `tool_name`: `packages/core/src/ollama-chat.ts:374-417`. Tool calls and usage: `packages/core/src/ollama-chat.ts:419-444`. The stream: `packages/core/src/ollama-chat.ts:265-312`, `packages/core/src/native-provider-support.ts:159-190`. The default id: `packages/core/src/ollama-chat.ts:182-184`. The matrix is asserted by `packages/core/src/ollama-chat.test.ts` and `examples/docs/integrations/models/im3/ollama.test.ts`.
+What the provider supports and how it bills: `packages/core/src/ollama-chat.ts:156-184`. The request body: `packages/core/src/ollama-chat.ts:339-373`. Messages, images and `tool_name`: `packages/core/src/ollama-chat.ts:382-425`. Tool calls and usage: `packages/core/src/ollama-chat.ts:427-452`. The stream: `packages/core/src/ollama-chat.ts:270-320`, `packages/core/src/native-provider-support.ts:159-190`. The default id: `packages/core/src/ollama-chat.ts:187-189`. The matrix is asserted by `packages/core/src/ollama-chat.test.ts` and `examples/docs/integrations/models/im3/ollama.test.ts`.
 
 </details>
 
@@ -155,7 +155,7 @@ The date comes from the tool, so the model called it. With `qwen2.5:0.5b` the sa
 
 <details><summary>Source</summary>
 
-The replayed call and `tool_name`: `packages/core/src/ollama-chat.ts:374-395`. The stand-in server: `examples/docs/integrations/models/im3/ollama-server.ts`. The live test runs the command above on a real Ollama: `OMEGA_LIVE_OLLAMA=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/models/local/ollama-minimal.live.test.ts`.
+The replayed call and `tool_name`: `packages/core/src/ollama-chat.ts:382-403`. The stand-in server: `examples/docs/integrations/models/im3/ollama-server.ts`. The live test runs the command above on a real Ollama: `OMEGA_LIVE_OLLAMA=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/models/local/ollama-minimal.live.test.ts`.
 
 </details>
 
@@ -330,6 +330,8 @@ Recorded on 2026-10-06 (Ollama 0.32.0, `qwen2.5:0.5b`):
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when Ollama has sent nothing for this long (no response headers yet, or no new part of the answer); an answer that keeps arriving is never cut. A value of 0 or less turns it off. The first request to a model also loads it, which can take minutes before the first byte. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local Ollama defaults to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local Ollama defaults to 300 seconds. |
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation, captured when the provider is built. When absent, the global `fetch` as it is then, sent through the undici global dispatcher with no 300 s limit (`globalModelFetch()`). You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `toolResultImages` | `boolean` \| `"auto"` | No | — | Whether an image a tool returns (a browser screenshot) reaches the model. `true` sends it, on one user message after the tool results; `"auto"` asks Ollama once (`/api/show`, on the first request that offers tools) and sends it when the model lists `vision`. Unset, nothing is looked up and the image is a text placeholder. |
 
@@ -352,7 +354,7 @@ Recorded on 2026-10-06 (Ollama 0.32.0, `qwen2.5:0.5b`):
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/ollama-chat.ts:70-145`. Billing: `packages/core/src/ollama-chat.ts:174`. Thinking: `packages/core/src/ollama-chat.ts:345-347`.
+The options: `packages/core/src/ollama-chat.ts:71-150`. Billing: `packages/core/src/ollama-chat.ts:179`. Thinking: `packages/core/src/ollama-chat.ts:353-355`.
 
 </details>
 
@@ -368,7 +370,7 @@ The options: `packages/core/src/ollama-chat.ts:70-145`. Billing: `packages/core/
 
 <details><summary>Source</summary>
 
-`packages/core/src/ollama-chat.ts:280`, `packages/core/src/ollama-chat.ts:328-335`, `packages/core/src/ollama-chat.ts:412-417`, `packages/core/src/native-provider-support.ts:80-83`.
+`packages/core/src/ollama-chat.ts:288`, `packages/core/src/ollama-chat.ts:336-343`, `packages/core/src/ollama-chat.ts:420-425`, `packages/core/src/native-provider-support.ts:80-83`.
 
 </details>
 

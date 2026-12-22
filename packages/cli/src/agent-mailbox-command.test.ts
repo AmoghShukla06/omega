@@ -171,6 +171,47 @@ describe("agent-mailbox CLI commands", () => {
       await rm(tmp, { recursive: true, force: true });
     }
   }, 10_000);
+  it("enforces caller-authenticated peer edges for send, claim and ack", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "omega-agent-mailbox-peer-policy-"));
+    try {
+      const storePath = path.join(tmp, "agent-mailboxes.json");
+      const store = ["--store", storePath, "--json"];
+      const opened = await runAgentMailboxCommand([
+        "open", "--session-id", "peer-policy-session", "--objective", "Least privilege mailbox",
+        "--participant", "main:agent:main", "--participant", "worker:agent:worker",
+        "--peer-edge", "agent:main->agent:worker", ...store
+      ]);
+      const sid = opened.session.id;
+
+      await expect(runAgentMailboxCommand([
+        "send", sid, "--from", "agent:main", "--to", "agent:observer", "--caller", "agent:main", "--content", "blocked", ...store
+      ])).rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+      await expect(runAgentMailboxCommand([
+        "send", sid, "--from", "agent:main", "--to", "agent:worker", "--content", "missing caller", ...store
+      ])).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+      await runAgentMailboxCommand([
+        "send", sid, "--from", "agent:main", "--to", "agent:worker", "--caller", "agent:main", "--content", "work", ...store
+      ]);
+      await expect(runAgentMailboxCommand([
+        "claim", sid, "--to", "agent:worker", "--claimer", "agent:worker", "--caller", "agent:main", ...store
+      ])).rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+      const claimed = await runAgentMailboxCommand([
+        "claim", sid, "--to", "agent:worker", "--claimer", "agent:worker", "--caller", "agent:worker", ...store
+      ]);
+      await expect(runAgentMailboxCommand([
+        "ack", claimed.delivery.id, "--by", "agent:worker", "--caller", "agent:main", ...store
+      ])).rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+      await expect(runAgentMailboxCommand([
+        "ack", claimed.delivery.id, "--by", "agent:observer", "--caller", "agent:observer", ...store
+      ])).rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+      await expect(runAgentMailboxCommand([
+        "ack", claimed.delivery.id, "--by", "agent:worker", "--caller", "agent:worker", ...store
+      ])).resolves.toMatchObject({ delivery: { status: "acknowledged" } });
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   it("reports the true delivery counts on every status transition (OMEGA-QA-031)", async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-agent-mailbox-transitions-"));
     try {

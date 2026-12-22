@@ -68,7 +68,7 @@ describe("the full-screen omega chat sends the project's memory blocks each turn
   });
 
   async function tui(memory: InMemoryMemoryStore, provider: CaptureProvider, extra: readonly string[] = []) {
-    ws = await mkdtemp(path.join(tmpdir(), "omega-ome1160-tui-blocks-"));
+    ws = await mkdtemp(path.join(tmpdir(), "omega-ref1160-tui-blocks-"));
     const workspace = ws;
     const messages: string[] = [];
     const settled: number[] = [];
@@ -167,7 +167,7 @@ describe("the full-screen omega chat sends the project's memory blocks each turn
   }, 90_000);
 });
 
-/** sha256 of the normalized TUI request bytes of a two-turn chat with no block, taken at BASE (lane/omega-memory/ome1160-block-use 59665a1a). */
+/** sha256 of the normalized TUI request bytes of a two-turn chat with no block, taken at BASE (lane/omega-memory/block-use 59665a1a). */
 // rebase brief: "APPLY, in order, onto BASE" (L4i FINAL 6e6bbcd5) "... the not-in-memory section"; re-recorded on
 // L4i FINAL plus the not-in-memory commits with no block feature (tree 1882627c), whose TUI requests hash the same.
 // r2 brief: "Shorten the chat not-in-memory instruction ... one short line"; re-recorded (was 40293583) with the

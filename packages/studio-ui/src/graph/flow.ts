@@ -14,6 +14,7 @@ import { cardLook } from "./card-look.js";
 import type { ForwardRoute } from "./forward-routes.js";
 import type { GraphLayout } from "./layout.js";
 import type { LoopRoute } from "./loop-routes.js";
+import { toolCallWords, type MapToolCall } from "./map-tool-calls.js";
 import { edgeText, type EdgeText } from "./model.js";
 import type { PreviewText } from "./node-preview.js";
 import type { NodeRuns } from "./node-runs.js";
@@ -40,6 +41,8 @@ export interface CardFacts {
    * "Approved"): the outline says it after the step's status.
    */
   readonly decision?: string | undefined;
+  /** An agent step's tool calls in the run shown, one per tool (map-tool-calls.ts): drawn under its card, said in its name. */
+  readonly tools?: readonly MapToolCall[] | undefined;
 }
 
 export interface CanvasOverlay {
@@ -112,6 +115,8 @@ export interface StudioNodeData extends Record<string, unknown> {
   /** A failed step's whole error is shown (the person opened it), and how to open or close it. */
   readonly errorOpen?: boolean;
   readonly onError?: (nodeId: string) => void;
+  /** Opens the step's Calls (its tool calls drawn under the card lead there). */
+  readonly onOpenCalls?: (nodeId: string) => void;
 }
 
 export interface StudioEdgeData extends Record<string, unknown> {
@@ -154,7 +159,7 @@ export interface CardErrors {
 
 export function flowNodes(
   doc: StudioGraphDocument, layout: GraphLayout, overlay: CanvasOverlay, onXray: (depth: number) => void, mode: MapMode = "aggregated",
-  errors?: CardErrors, onOpenSubgraph?: (node: StudioGraphNode) => void
+  errors?: CardErrors, onOpenSubgraph?: (node: StudioGraphNode) => void, onOpenCalls?: (nodeId: string) => void
 ): StudioFlowNode[] {
   const byId = new Map(doc.nodes.map((node) => [node.id, node]));
   return layout.nodes.map((laid) => {
@@ -178,7 +183,8 @@ export function flowNodes(
       ...(pause === undefined || dimmed ? {} : { pause }),
       ...(top && overlay.plan?.willRun.has(node.id) === true ? { plan: "will-run" as const } : top && overlay.plan?.wontRun.has(node.id) === true ? { plan: "wont-run" as const } : {}),
       ...(mode === "expanded" && facts?.runs !== undefined ? { expanded: true } : {}),
-      ...(facts?.error === undefined || errors === undefined ? {} : { errorOpen: errors.open.has(node.id), onError: errors.toggle })
+      ...(facts?.error === undefined || errors === undefined ? {} : { errorOpen: errors.open.has(node.id), onError: errors.toggle }),
+      ...(facts?.tools === undefined || onOpenCalls === undefined ? {} : { onOpenCalls })
     };
     return {
       id: node.id,
@@ -253,5 +259,6 @@ function nodeAriaLabel(data: StudioNodeData): string {
     : node.kind === "node" && opensSubgraph(node) ? "subgraph" : `${node.kind} node`;
   const look = cardLook(data).look;
   const word = look === undefined ? "" : data.dimmed === true ? ", not run by the step shown" : `, ${look.word.toLowerCase()}`;
-  return `${nodeName(node)}, ${kind}${word}`;
+  const tools = data.dimmed === true || data.facts?.tools === undefined || data.facts.tools.length === 0 ? "" : `, ${toolCallWords(data.facts.tools)}`;
+  return `${nodeName(node)}, ${kind}${word}${tools}`;
 }

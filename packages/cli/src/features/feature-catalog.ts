@@ -5,6 +5,7 @@
  * `~/.omega/config.json`, `<workspace>/.omega/chat.config.json`, or `~/.omega/tui-preferences.json`
  * without editing source code or rebuilding.
  */
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
@@ -284,7 +285,7 @@ function readJsonStrictForWrite(file: string): Record<string, unknown> {
 function writeJsonAtomically(file: string, raw: Record<string, unknown>): void {
   ensurePrivateOmegaDir(path.dirname(file));
   ensureOmegaDirGitignoreFor(file);
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
   writeFileSync(
     tmp,
     `${JSON.stringify(raw, null, 2)}

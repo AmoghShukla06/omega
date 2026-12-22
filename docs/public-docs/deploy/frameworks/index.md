@@ -26,6 +26,34 @@ Use this page to check what each adapter runs. The LangGraph.js deploy path uses
 - **In progress** identifies an adapter without adapter-specific verification recorded on this page. **Not established** leaves its state tier unspecified; it is not a claim that the framework lacks state support.
 - **Live Docker fixture** runs a real container with a deterministic LangGraph.js project, not a live model provider. The standalone Node tests and simulated HTTP tests are separate from this run.
 
+## Runnable deploy starters
+
+Twelve runnable starters live under `examples/deploy-matrix/`. Each starter ships a pinned dependency manifest (`package.json` or `requirements.txt`), invokes its framework API against an OpenAI-compatible `/v1/chat/completions` or Anthropic `/v1/messages` endpoint, declares `bridge.env` for provider credentials, accepts `--secret OPENAI_API_KEY` or `--secret ANTHROPIC_API_KEY` (with optional base URL and model env overrides), and answers `/studio/v1/runs` through `@omega/agent-server`.
+
+The automated starter harness runs against a deterministic local mock HTTP provider and checks deploy preflight, `--secret` argument parsing, secret forwarding, `/studio/v1/entries`, `/studio/v1/runs`, multi-turn thread replay, and fail-closed errors when the required provider secret (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is omitted. Because the harness uses a local mock HTTP provider rather than a live cloud provider over `--local-docker`, `Deployment-verified (live)` remains `Not yet` for every starter and framework until a live Docker provider run is recorded.
+
+| Starter | Framework | Directory | Secret forwarded | Starter harness | Deployment-verified (live) |
+| --- | --- | --- | --- | --- | --- |
+| `omega-ts` | Omega TypeScript | `examples/deploy-matrix/omega-ts` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `langgraph-python` | LangGraph Python | `examples/deploy-matrix/langgraph-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `mastra-ts` | Mastra | `examples/deploy-matrix/mastra-ts` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `crewai-python` | CrewAI | `examples/deploy-matrix/crewai-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `openai-agents-python` | OpenAI Agents | `examples/deploy-matrix/openai-agents-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `adk-python` | Google ADK | `examples/deploy-matrix/adk-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `claude-agent-sdk` | Claude Agent SDK | `examples/deploy-matrix/claude-agent-sdk` | `--secret ANTHROPIC_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `pydantic-ai` | Pydantic AI | `examples/deploy-matrix/pydantic-ai` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `autogen` | AutoGen | `examples/deploy-matrix/autogen` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `langgraph-js` | LangGraph.js | `examples/deploy-matrix/langgraph-js` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `strands` | Strands | `examples/deploy-matrix/strands` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `vercel-ai` | Vercel AI SDK | `examples/deploy-matrix/vercel-ai` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+
+From a built checkout, run the starter harness:
+
+<!-- verified-by: scripts/deploy/starter-harness.test.mjs -->
+```sh
+node --test scripts/deploy/starter-harness.test.mjs
+```
+
 ## LangGraph.js: local Docker verification
 
 From a built checkout with a running Docker engine, run the opt-in test:

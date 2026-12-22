@@ -174,7 +174,7 @@ describe("line-mode chat output", () => {
     lines: readonly string[],
     extraEnv: Record<string, string> = {},
   ): Promise<string> {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-ome2613-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-ref2613-"));
     const home = path.join(dir, "home");
     const workspace = path.join(dir, "project");
     try {
@@ -241,7 +241,7 @@ describe("approval prompts are never filtered", () => {
   async function stepGateCard(
     command: string,
   ): Promise<{ readonly card: string; readonly text: string }> {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-ome2613-gate-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-ref2613-gate-"));
     const home = path.join(dir, "home");
     const workspace = path.join(dir, "project");
     try {
@@ -381,7 +381,7 @@ describe("approval prompts are never filtered", () => {
         {
           io,
           promptIo,
-          workspaceRoot: "/tmp/omega-ome2613-none",
+          workspaceRoot: "/tmp/omega-ref2613-none",
           projectId: "p",
           sessionId: "s",
           json: false,

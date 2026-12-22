@@ -282,8 +282,8 @@ describe("omega store get", () => {
     ["a namespace of nine segments", ["get", "prefs", "--namespace", JSON.stringify(Array.from({ length: 9 }, (_, index) => `s${index}`))]],
     ["--refresh-ttl (a read never changes the item)", ["get", "prefs", "--namespace", "[\"users\"]", "--refresh-ttl"]],
     ["a listing option", ["get", "prefs", "--namespace", "[\"users\"]", "--limit", "1"]],
-    ["an unknown action", ["put", "prefs", "--namespace", "[\"users\"]"]],
-    ["a delete", ["delete", "prefs", "--namespace", "[\"users\"]"]]
+    ["an unknown action", ["remove", "prefs", "--namespace", "[\"users\"]"]],
+    ["put without --value", ["put", "prefs", "--namespace", "[\"users\"]"]]
   ])("refuses %s with exit 2 before any request", async (_kind, args) => {
     const f = await fixture();
     const result = await f.run(...args);
