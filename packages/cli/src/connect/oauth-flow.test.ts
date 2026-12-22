@@ -6,6 +6,7 @@ import {
   generatePkce,
   parseChatGptAccountId,
   refreshTokens,
+  runDeviceCodeLogin,
   runOAuthLogin,
   safeStateEqual,
   OAuthError
@@ -41,6 +42,17 @@ function tokenFetchStub(
 }
 
 describe("PKCE + authorize URL", () => {
+  it("configures the Anthropic Claude Code OAuth endpoints and code-paste redirect", () => {
+    const provider = CONNECT_OAUTH_PROVIDERS.anthropic;
+    expect(provider?.clientId).toBe("9d1c250a-e61b-44d9-88ed-5944d1962f5e");
+    expect(provider?.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
+    expect(provider?.tokenUrl).toBe("https://platform.claude.com/v1/oauth/token");
+    expect(provider?.tokenUrlFallback).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(provider?.headlessRedirectUri).toBe("https://console.anthropic.com/oauth/code/callback");
+    expect(provider?.headlessExtraAuthorizeParams).toEqual({ code: "true" });
+    expect(provider?.headlessMode).toBe("code-paste");
+  });
+
   it("generates an S256 challenge from the verifier and a distinct state", () => {
     const a = generatePkce();
     const b = generatePkce();
@@ -107,6 +119,41 @@ describe("token exchange + refresh", () => {
     expect(result.refreshToken?.reveal()).toBe("sk-ant-ort01-NEWrefresh");
     expect(result.expiresAt).toBe(1_000_000 + 3_600_000);
     expect(JSON.stringify(result)).not.toContain("NEWaccess");
+  });
+
+  it("falls back to the provider's legacy token endpoint when the primary endpoint is unavailable", async () => {
+    const urls: string[] = [];
+    const provider = { ...TEST_PROVIDER, tokenUrl: "https://primary.example.test/token", tokenUrlFallback: "https://fallback.example.test/token" };
+    const fetchImpl = (async (url: string) => {
+      urls.push(url);
+      if (url === provider.tokenUrl) return new Response("missing", { status: 404 });
+      return new Response(JSON.stringify({ access_token: "fallback-access", expires_in: 60 }), { status: 200 });
+    }) as typeof fetch;
+    const result = await exchangeCodeForTokens({ provider, code: "code", verifier: "verifier", redirectUri: "http://127.0.0.1/callback", fetch: fetchImpl, now: () => 0 });
+    expect(urls).toEqual([provider.tokenUrl, provider.tokenUrlFallback]);
+    expect(result.accessToken.reveal()).toBe("fallback-access");
+  });
+
+  it("sends an installed-app client secret on exchange and refresh", async () => {
+    const provider = { ...TEST_PROVIDER, clientSecret: "installed-app-secret" };
+    let exchange: URLSearchParams | undefined;
+    await exchangeCodeForTokens({
+      provider,
+      code: "code",
+      verifier: "verifier",
+      redirectUri: "http://127.0.0.1:1/callback",
+      fetch: tokenFetchStub((p) => { exchange = p; }, { access_token: "access", expires_in: 60 }),
+      now: () => 0
+    });
+    expect(exchange?.get("client_secret")).toBe("installed-app-secret");
+    let refresh: URLSearchParams | undefined;
+    await refreshTokens({
+      provider,
+      refreshToken: "refresh",
+      fetch: tokenFetchStub((p) => { refresh = p; }, { access_token: "access", expires_in: 60 }),
+      now: () => 0
+    });
+    expect(refresh?.get("client_secret")).toBe("installed-app-secret");
   });
 
   it("refresh uses grant_type=refresh_token; a non-OK response throws (session dead, no silent retry)", async () => {
@@ -311,5 +358,122 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
       preconnect?.destroy();
       callbackSock?.destroy();
     }
+  });
+
+  it("rejects non-loopback redirectUri, host, and redirectHost before binding", async () => {
+    for (const badRedirect of [
+      "https://attacker.example/steal",
+      "http://attacker.example:1455/callback",
+      "http://0.0.0.0:1455/callback",
+      "https://127.0.0.1:1455/callback",
+      "file:///etc/passwd"
+    ]) {
+      await expect(
+        runOAuthLogin({
+          provider: { ...TEST_PROVIDER, redirectUri: badRedirect },
+          openBrowser: () => {
+            throw new Error("browser must not open for invalid redirectUri");
+          }
+        })
+      ).rejects.toThrow(/loopback/i);
+    }
+
+    for (const badHost of ["0.0.0.0", "attacker.example", "::"]) {
+      await expect(
+        runOAuthLogin({
+          provider: TEST_PROVIDER,
+          host: badHost,
+          openBrowser: () => {
+            throw new Error("browser must not open for invalid host");
+          }
+        })
+      ).rejects.toThrow(/loopback/i);
+    }
+
+    await expect(
+      runOAuthLogin({
+        provider: { ...TEST_PROVIDER, redirectHost: "attacker.example" as "localhost" },
+        openBrowser: () => {
+          throw new Error("browser must not open for invalid redirectHost");
+        }
+      })
+    ).rejects.toThrow(/loopback/i);
+  });
+
+  it("redacts provider.clientSecret in exchangeCodeForTokens and refreshTokens error bodies", async () => {
+    const clientSecret = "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7654";
+    const providerWithSecret = { ...TEST_PROVIDER, clientSecret };
+    const echoSecretFetch = (async () =>
+      new Response(`invalid_client: rejected client_secret=${clientSecret}`, { status: 401 })) as unknown as typeof fetch;
+
+    await expect(
+      exchangeCodeForTokens({
+        provider: providerWithSecret,
+        code: "auth-code-123",
+        verifier: "pkce-verifier-456",
+        redirectUri: "http://127.0.0.1:1455/callback",
+        fetch: echoSecretFetch,
+        now: () => 1_700_000_000_000
+      })
+    ).rejects.toSatisfy((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg.includes("401") && !msg.includes(clientSecret);
+    });
+
+    await expect(
+      refreshTokens({
+        provider: providerWithSecret,
+        refreshToken: "rt-secret-789",
+        fetch: echoSecretFetch,
+        now: () => 1_700_000_000_000
+      })
+    ).rejects.toSatisfy((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg.includes("401") && !msg.includes(clientSecret);
+    });
+  });
+
+  it("redacts devicePkce.verifier in runDeviceCodeLogin poll error bodies", async () => {
+    let capturedVerifier = "";
+    const deviceProvider = {
+      ...TEST_PROVIDER,
+      deviceAuthorizationUrl: "https://example.test/oauth/device/code",
+      devicePkce: true,
+      headlessMode: "device-code" as const
+    };
+    const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/device/code")) {
+        return new Response(
+          JSON.stringify({
+            device_code: "dev-code-abc",
+            user_code: "USER-1234",
+            verification_uri: "https://example.test/device",
+            expires_in: 600,
+            interval: 1
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      const rawBody = String(init?.body ?? "");
+      capturedVerifier = rawBody.startsWith("{")
+        ? String((JSON.parse(rawBody) as { code_verifier?: string }).code_verifier ?? "")
+        : (new URLSearchParams(rawBody).get("code_verifier") ?? "");
+      return new Response(`server echoed bad verifier: ${capturedVerifier}`, { status: 500 });
+    }) as unknown as typeof fetch;
+
+    let thrown: unknown;
+    try {
+      await runDeviceCodeLogin({
+        provider: deviceProvider,
+        fetch: fetchImpl,
+        pollIntervalMs: 1
+      });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(capturedVerifier.length).toBeGreaterThan(20);
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).not.toContain(capturedVerifier);
   });
 });

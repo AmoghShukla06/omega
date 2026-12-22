@@ -424,7 +424,7 @@ test("checkout workspace-resolve preload resolves published @future-agi/omega* n
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
 
-test("login docs list exactly the registered OAuth vendors and send Claude sign-in through the local Claude Code CLI", () => {
+test("login docs list exactly the registered OAuth vendors and both Claude subscription routes", () => {
   const text = page("chat/setup-and-login");
   const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
   assert.ok(row, "the `omega login <vendor> --oauth` row exists");
@@ -437,9 +437,9 @@ test("login docs list exactly the registered OAuth vendors and send Claude sign-
   const registered = [...registry.matchAll(/^ {2}(?:"([a-z0-9-]+)"|([a-z0-9-]+)): \{$/gmu)].map((match) => match[1] ?? match[2]);
   assert.ok(registered.includes("openai"), "the registry parse found the OpenAI entry");
   assert.deepEqual([...listed].sort(), [...registered].sort());
-  // Claude Pro/Max sign-in runs the user's own Claude Code CLI; Omega keeps no Claude OAuth token.
-  assert.match(row, /`claude --oauth` delegates to your local Claude Code CLI/);
-  assert.match(text, /Omega never reads or stores a Claude OAuth token/);
+  // Claude Pro/Max signs in through Anthropic's native subscription OAuth or the user's own local Claude Code CLI.
+  assert.match(text, /Anthropic Claude Pro\/Max \(native subscription OAuth\)/);
+  assert.match(text, /Claude Pro\/Max \(via local Claude Code\)/);
 });
 
 test("the coding-agents page calls Omega generally available and names its npm packages", () => {

@@ -50,6 +50,11 @@ function captureIo(env: NodeJS.ProcessEnv): { io: { env: NodeJS.ProcessEnv; stdo
   };
 }
 
+const noRunningBundleSessions = {
+  waitForLauncherExit: async () => true,
+  otherBundleProcesses: () => []
+};
+
 function versionOf(dir: string): string | undefined {
   try {
     return (JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { version?: string }).version;
@@ -248,7 +253,7 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
 
     await asEntry(bundle.entry, async () => {
       const bg = captureIo(env);
-      const code = await runUpdateCommand(["--auto", "--background"], bg.io, { kind: "npm-bundle", version: "0.1.0" });
+      const code = await runUpdateCommand(["--auto", "--background"], bg.io, { kind: "npm-bundle", version: "0.1.0" }, noRunningBundleSessions);
       expect(code).toBe(0);
       expect(bg.text()).toBe("");
       expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
@@ -290,7 +295,7 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
 
     await asEntry(bundle.entry, async () => {
       const bg = captureIo(env);
-      const code = await runUpdateCommand(["--auto", "--background"], bg.io, { kind: "npm-bundle", version: "1.0.0" });
+      const code = await runUpdateCommand(["--auto", "--background"], bg.io, { kind: "npm-bundle", version: "1.0.0" }, noRunningBundleSessions);
       expect(code).toBe(0);
       expect(bg.text()).toBe("");
       expect(versionOf(bundle.pkgDir)).toBe("1.1.0");
@@ -311,7 +316,7 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
 
     await asEntry(bundle.entry, async () => {
       const bg = captureIo(env);
-      const code = await runUpdateCommand(["--auto", "--background"], bg.io, { kind: "npm-bundle", version: "0.1.0" });
+      const code = await runUpdateCommand(["--auto", "--background"], bg.io, { kind: "npm-bundle", version: "0.1.0" }, noRunningBundleSessions);
       expect(code).toBe(0);
       expect(bg.text()).toBe("");
       expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
@@ -332,14 +337,14 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
       await asEntry(bundle.entry, async () => {
         // Explicit --auto --background makes ZERO network requests and swaps nothing.
         const autoOut = captureIo(env);
-        expect(await runUpdateCommand(["--auto", "--background"], autoOut.io, { kind: "npm-bundle", version: "0.1.0" })).toBe(0);
+        expect(await runUpdateCommand(["--auto", "--background"], autoOut.io, { kind: "npm-bundle", version: "0.1.0" }, noRunningBundleSessions)).toBe(0);
         expect(autoOut.text()).toBe("");
         expect(fetchSpy).not.toHaveBeenCalled();
         expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
 
         // Detached --check --background stays strictly read-only: fetches latest.json only (no tarball) and updates notice cache.
         const checkOut = captureIo(env);
-        expect(await runUpdateCommand(["--check", "--background"], checkOut.io, { kind: "npm-bundle", version: "0.1.0" })).toBe(0);
+        expect(await runUpdateCommand(["--check", "--background"], checkOut.io, { kind: "npm-bundle", version: "0.1.0" }, noRunningBundleSessions)).toBe(0);
         expect(checkOut.text()).toBe("");
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
@@ -355,10 +360,41 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
 
     await asEntry(bundle.entry, async () => {
       const out = captureIo(env);
-      expect(await runUpdateCommand(["--check", "--background"], out.io, { kind: "npm-bundle", version: "0.1.0" })).toBe(0);
+      expect(await runUpdateCommand(["--check", "--background"], out.io, { kind: "npm-bundle", version: "0.1.0" }, noRunningBundleSessions)).toBe(0);
       expect(out.text()).toBe("");
       expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
       expect(versionOf(bundle.keptDir)).toBe("0.1.0");
+    });
+  });
+
+  it("does not download or swap while the launching chat or another bundle session is alive", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-auto-drain-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const fetchSpy = vi.fn(serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    vi.stubGlobal("fetch", fetchSpy as unknown as typeof fetch);
+
+    await asEntry(bundle.entry, async () => {
+      expect(
+        await runUpdateCommand(
+          ["--auto", "--background"],
+          captureIo(env).io,
+          { kind: "npm-bundle", version: "0.1.0" },
+          { waitForLauncherExit: async () => false, otherBundleProcesses: () => [] }
+        )
+      ).toBe(0);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
+
+      expect(
+        await runUpdateCommand(
+          ["--auto", "--background"],
+          captureIo(env).io,
+          { kind: "npm-bundle", version: "0.1.0" },
+          { ...noRunningBundleSessions, otherBundleProcesses: () => [4242] }
+        )
+      ).toBe(0);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
     });
   });
 

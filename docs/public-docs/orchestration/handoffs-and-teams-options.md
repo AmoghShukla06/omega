@@ -143,7 +143,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`defineTeam` (`packages/core/src/framework.ts:3775-3833`), the default preset by agent count (`packages/core/src/framework.ts:5028-5030`), and how a protocol input is resolved and stored (`packages/core/src/framework.ts:5032-5044`, `:7456-7469`).
+`defineTeam` (`packages/core/src/framework.ts:3803-3861`), the default preset by agent count (`packages/core/src/framework.ts:5056-5058`), and how a protocol input is resolved and stored (`packages/core/src/framework.ts:5060-5072`, `:7456-7469`).
 
 </details>
 
@@ -317,7 +317,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`teamProtocol` (`packages/core/src/framework.ts:3193-3204`) and the three presets (`packages/core/src/framework.ts:4948-5026`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
+`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4976-5054`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
 
 </details>
 
@@ -1442,7 +1442,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Resolving the source and `maxEvents` (`packages/core/src/framework.ts:3147-3177`); the review, its defaults and its status (`packages/core/src/communication-trace-summary.ts:466-632`). The summary it scores holds every item, and `limitItems` trims only the returned copy (`packages/core/src/communication-trace-summary.ts:479-480`, `packages/core/src/communication-trace-summary.ts:633-642`).
+Resolving the source and `maxEvents` (`packages/core/src/framework.ts:3175-3205`); the review, its defaults and its status (`packages/core/src/communication-trace-summary.ts:466-632`). The summary it scores holds every item, and `limitItems` trims only the returned copy (`packages/core/src/communication-trace-summary.ts:479-480`, `packages/core/src/communication-trace-summary.ts:633-642`).
 
 </details>
 

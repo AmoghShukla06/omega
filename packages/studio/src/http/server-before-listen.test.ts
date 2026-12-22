@@ -117,7 +117,8 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the optional telemetry option (OSS product analytics): its field, the controller built before the server state, the
     // handleRequest telemetry parameter and its route dispatch, the server started and stopped hooks, and the routes import.
     // Plus bounded HTTP headersTimeout/requestTimeout/connectionsCheckingInterval defaults (and optional headersTimeoutMs/requestTimeoutMs) on createServer. The previous pin was 28ead551.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("ef59ddef8dc11f22c57bf198c23d4688a06ec16f0ec2ff06bcfce2a2ffda135c");
+    // Re-pinned for comment-only wording in server.ts (an internal reference dropped from the projectMemory doc comment); the previous pin was ef59ddef.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("371dbf681e04ff8ed5f934fd5f209ae70a8aad81f6f76a15fd99c7b67b63b8a7");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

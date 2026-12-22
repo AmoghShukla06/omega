@@ -534,7 +534,7 @@ registry: dev:primary=up, dev:backup=up
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/device/failover.ts:78-105`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/failover.ts:333-389`, `packages/core/src/model-retry.ts:323-341`.
+`packages/core/src/harness-os/device/failover.ts:78-105`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/failover.ts:333-389`, `packages/core/src/model-retry.ts:334-356`.
 
 </details>
 

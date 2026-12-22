@@ -6,7 +6,7 @@
       "examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:104-116": [{ "text": "test(\"a long answer is split into Slack-sized messages on line boundaries\", async () => {", "sha": "25068f10d708" }],
       "examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:118-135": [{ "text": "test(\"a send the platform rejects is answered 202 first, then logged with the platform and the error, never the text\", async (t) => {", "sha": "3b4ef9718b11" }],
       "packages/cli/src/gateway/gateway-config.ts:41-43": [{ "text": "if (platform !== \"telegram\") {", "sha": "6aa1dc5121e6" }],
-      "packages/cli/src/gateway/gateway-manage.ts:117-122": [{ "text": "`  ✓ ${platform} connected (${mode}). Saved to ${gatewayHomeDir(env)}/gateway.json for the hosted gateway server.`,", "sha": "e7eb303bc3b1" }],
+      "packages/cli/src/gateway/gateway-manage.ts:124-129": [{ "text": "`  ✓ ${platform} connected (${mode}). Saved to ${gatewayHomeDir(env)}/gateway.json for the hosted gateway server.`,", "sha": "e7eb303bc3b1" }],
       "packages/gateway/src/adapters/slack.ts:225-241": [{ "text": "async send(chatId, content, _replyTo, sendOptions): Promise<SendResult> {", "sha": "63d0d6659d5a" }],
       "packages/gateway/src/adapters/slack.ts:24": [{ "text": "export const SLACK_REPLAY_WINDOW_SEC = 300;", "sha": "f37fe5c61bf9" }],
       "packages/gateway/src/adapters/slack.ts:25": [{ "text": "const SLACK_MAX_MESSAGE_LENGTH = 3900;", "sha": "72004a63c0c3" }],

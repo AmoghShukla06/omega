@@ -459,9 +459,12 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
  * could not read it back. Reporting that as a refusal would tell the user nothing was ever claimed to
  * be saved, when in fact the product's own write path claimed success and then lost the fact.
  */
-function rememberFailureReason(failure: "empty" | "rejected" | "not-durable" | undefined): string {
+function rememberFailureReason(failure: "empty" | "rejected" | "not-durable" | "poison-blocked" | undefined): string {
   if (failure === "not-durable") return "write reported success but the fact is not in the store";
   if (failure === "empty") return "there was nothing to remember";
+  if (failure === "poison-blocked") {
+    return "memory store refused instruction-shaped content; state it as a fact instead (for example, \"prefers pnpm\")";
+  }
   return "memory store rejected the write";
 }
 

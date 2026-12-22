@@ -45,7 +45,7 @@ const settle = () =>
 describe("ConnectionProvider first-paint 401 guard", () => {
   it("does not fire an unauthenticated GET /studio/v1/info (401) on first paint when no token is held", async () => {
     const fetchMock = vi.fn(
-      async () =>
+      async (_input: RequestInfo | URL) =>
         new Response(JSON.stringify({ error: { code: "unauthorized", message: "no token" } }), {
           status: 401,
         }),

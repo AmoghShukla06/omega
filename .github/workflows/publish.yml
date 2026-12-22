@@ -784,15 +784,22 @@ jobs:
           fi
 
   # Homebrew users install the tap's formula, not the release asset, so a release that does not reach the tap
-  # reaches none of them. This job opens the tap's pull request with the release's own omega.rb, checked against
-  # its SHA256SUMS.txt. It writes with a GitHub App token scoped to future-agi/homebrew-tap: the app id is the
-  # repository variable HOMEBREW_TAP_APP_ID and the key the homebrew-tap environment's secret
-  # HOMEBREW_TAP_APP_PRIVATE_KEY (owner step 8 in docs/maintainers/CI-SECURITY.md). A job-level `if:` cannot
-  # read a secret, so the variable is the switch: unset, the job is skipped and no environment is created.
+  # reaches none of them. This job publishes the release's own omega.rb, checked against its SHA256SUMS.txt,
+  # onto future-agi/homebrew-tap branch bump-omega-<version> (main requires a PR under org ruleset 2289447).
+  # Two scoped auth paths are supported (owner step 8 in docs/maintainers/CI-SECURITY.md):
+  #   1. GitHub App (preferred when configured): vars.HOMEBREW_TAP_APP_CLIENT_ID + secrets.HOMEBREW_TAP_APP_PRIVATE_KEY
+  #      mints a short-lived installation token and opens/updates the tap PR automatically.
+  #   2. Write SSH deploy key: vars.HOMEBREW_TAP_DEPLOY_KEY_ENABLED == 'true' + secrets.HOMEBREW_TAP_DEPLOY_KEY
+  #      pushes branch bump-omega-<version> over SSH with a pinned GitHub host key, ready for PR creation/merge.
+  # A job-level `if:` cannot read a secret, so the repository variables are the switch: unset, the job is
+  # skipped and no unprotected homebrew-tap environment is auto-created.
   publish-homebrew-tap:
     name: open the Homebrew tap pull request for this release
     needs: [guard, reserve-tag, publish-github-release]
-    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_github_release == 'true' && vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
+    if: >-
+      needs.guard.outputs.should_release == 'true' &&
+      needs.guard.outputs.publish_github_release == 'true' &&
+      (vars.HOMEBREW_TAP_APP_CLIENT_ID != '' || vars.HOMEBREW_TAP_DEPLOY_KEY_ENABLED == 'true')
     runs-on: ubuntu-24.04
     environment: homebrew-tap
     permissions:
@@ -829,6 +836,7 @@ jobs:
 
       - name: Mint a token for future-agi/homebrew-tap
         id: tap-token
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
@@ -839,10 +847,18 @@ jobs:
           permission-pull-requests: write
 
       - name: Open or update the tap pull request
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           GH_TOKEN: ${{ steps.tap-token.outputs.token }}
         run: node scripts/ci/publish/homebrew-tap.mjs --version "$VERSION" --formula "$RUNNER_TEMP/formula/omega.rb"
+
+      - name: Push tap bump branch with deploy key
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID == ''
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: node scripts/ci/publish/homebrew-tap.mjs --mode deploy-key --version "$VERSION" --formula "$RUNNER_TEMP/formula/omega.rb"
 
   publish-vscode:
     name: publish VS Code extension to Marketplace (protected environment)

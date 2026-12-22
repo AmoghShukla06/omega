@@ -23,7 +23,7 @@ const PROMPT = "What did we talk about last time?";
 const WORKSPACE = "recall-line";
 const SKEPTIC = { content: 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}' };
 const RECAP = "Last time we planned the kiln schedule, the glaze order, the shelf repair and the open-studio date.";
-const MEMORY_CHIP = "\u{1F4AD} recalled 1 thing I remember about you";
+const MEMORY_CHIP = "◇ recalled 1 thing I remember about you";
 
 class ScriptedProvider implements ModelProvider {
   readonly id = "fixture";
@@ -132,7 +132,7 @@ describe("chat S6: the TUI recall line counts memories and session-search hits",
 
   it("a recap turn with 1 recalled memory and session_search over 2 earlier sessions names both counts", async () => {
     expect(await runTurn({ fact: true, search: { recent: true } }))
-      .toEqual([MEMORY_CHIP, "\u{1F4AD} recalled 1 memory · session search found 2 earlier sessions"]);
+      .toEqual([MEMORY_CHIP, "◇ recalled 1 memory · session search found 2 earlier sessions"]);
   }, 40_000);
 
   it("a turn with memory recall only shows the memory chip byte for byte", async () => {
@@ -141,6 +141,6 @@ describe("chat S6: the TUI recall line counts memories and session-search hits",
 
   it("a turn with session_search and no recalled memory names session search alone", async () => {
     expect(await runTurn({ fact: false, search: { query: "kiln" } }))
-      .toEqual(["\u{1F4AD} session search found 2 earlier sessions"]);
+      .toEqual(["◇ session search found 2 earlier sessions"]);
   }, 40_000);
 });

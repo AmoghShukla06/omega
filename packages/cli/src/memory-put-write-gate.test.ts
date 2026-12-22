@@ -43,8 +43,11 @@ describe("omega memory put and the write gate", () => {
     expect(file).toContain("[REDACTED:");
   });
 
-  it("--no-write-gate stores the content as given", async () => {
-    await put(`deploy token is ${TOKEN}`, "--no-write-gate");
+  it("--no-write-gate stores the content as given with a clear warning", async () => {
+    const out = io();
+    await memoryCommand(["put", "--store", store, "--workspace-id", "ws_1", "--importance", "0.5", "--content", `deploy token is ${TOKEN}`, "--no-write-gate"], out);
+    expect(out.out()).toContain("WARNING: --no-write-gate bypasses secret, personal-data, and poison screening; content is stored as given.");
+    expect(out.out()).toContain("gate=ungated");
     const search = io();
     await memoryCommand(["search", "--store", store, "--workspace-id", "ws_1", "--query", "deploy token", "--json"], search);
     expect(search.out()).toContain(TOKEN);

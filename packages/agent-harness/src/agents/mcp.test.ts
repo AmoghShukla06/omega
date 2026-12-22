@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { functionModel } from "@omega/core/testing";
 import type { ModelResponse } from "@omega/core";
 import { createOmegaAgent } from "./create.js";
+import { mountMcp, resolveMcpOptions } from "./mcp.js";
 import type { OmegaAgentEvent, OmegaAgentMcpServer } from "./types.js";
 import { agentId, call, cleanup, SECRET, toolText, within, workspace } from "./phase3.fixture.js";
 
@@ -111,5 +112,99 @@ describe("Omega Agents Phase 3 MCP", () => {
     for (const pid of pids) expect(await gone(pid)).toBe(true);
     await bad.close();
     await expect(createOmegaAgent({ provider: unknown, workspaceRoot: root, mcp: { servers: [{ ...fx.server, command: "node" }] } })).rejects.toThrow(/absolute path/);
+  });
+});
+
+const SLOW = fileURLToPath(new URL("./fixtures/mcp-slow-server.mjs", import.meta.url));
+interface SlowStart { readonly name: string; readonly pid: number; readonly at: number }
+const strays: number[] = [];
+async function starts(log: string): Promise<SlowStart[]> {
+  const text = await readFile(log, "utf8").catch(() => "");
+  const found = text.trim().split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as SlowStart);
+  strays.push(...found.map((start) => start.pid));
+  return found;
+}
+function slow(log: string, name: string, tools: readonly string[], extra: { delayMs?: number; ignoreTerm?: boolean; readOnlyTools?: string[] } = {}): OmegaAgentMcpServer {
+  return { name, command: process.execPath, args: [SLOW, log], readOnlyTools: extra.readOnlyTools ?? [],
+    env: { FIXTURE_NAME: name, FIXTURE_TOOLS: tools.join(","), FIXTURE_DELAY_MS: String(extra.delayMs ?? 0), ...(extra.ignoreTerm ? { FIXTURE_IGNORE_TERM: "1" } : {}) } };
+}
+const resolved = (servers: OmegaAgentMcpServer[]) => resolveMcpOptions({ servers }, () => undefined)!;
+
+describe("mountMcp starts its servers together", () => {
+  afterEach(() => { for (const pid of strays.splice(0)) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } } });
+
+  it("mounts tools in config order with the same classes as one server at a time, though the first server answers last", async () => {
+    const root = await workspace(dirs);
+    const log = path.join(root, "slow.jsonl");
+    const config = resolved([slow(log, "a", ["alpha_one", "alpha_two"], { delayMs: 1_000, readOnlyTools: ["alpha_two"] }),
+      slow(log, "b", ["beta_one"]), slow(log, "c", ["gamma_one", "gamma_two"], { delayMs: 60, readOnlyTools: ["gamma_one"] })]);
+    const mount = await mountMcp(config, root, new AbortController().signal);
+    try {
+      expect(mount.tools.map((tool) => [tool.name, tool.annotations?.approval?.mode, tool.annotations?.risk])).toEqual([
+        ["mcp_a_alpha_one", "always", "high"], ["mcp_a_alpha_two", "never", "low"], ["mcp_b_beta_one", "always", "high"],
+        ["mcp_c_gamma_one", "never", "low"], ["mcp_c_gamma_two", "always", "high"]]);
+      expect([...mount.reads].sort()).toEqual(["mcp_a_alpha_two", "mcp_c_gamma_one"]);
+      expect([...mount.writes].sort()).toEqual(["mcp_a_alpha_one", "mcp_b_beta_one", "mcp_c_gamma_two"]);
+      const byName = new Map((await starts(log)).map((start) => [start.name, start]));
+      expect(byName.size).toBe(3);
+      expect(mount.pids.slice().sort()).toEqual([...byName.values()].map((start) => start.pid).sort());
+      // Every server was started before the first one could finish its handshake and list (1 s per reply, so at least 2 s).
+      for (const name of ["b", "c"]) expect(byName.get(name)!.at - byName.get("a")!.at).toBeLessThan(1_500);
+    } finally { await mount.close(); }
+    for (const pid of mount.pids) expect(await gone(pid)).toBe(true);
+  }, 15_000);
+
+  it("an abort mid-mount stops every server it started, even one that ignores SIGTERM", async () => {
+    const root = await workspace(dirs);
+    const log = path.join(root, "slow.jsonl");
+    const config = resolved(["a", "b", "c"].map((name) => slow(log, name, ["held"], { delayMs: 30_000, ignoreTerm: true })));
+    const stop = new AbortController();
+    const mounting = mountMcp(config, root, stop.signal);
+    mounting.catch(() => undefined);
+    for (let i = 0; i < 200 && (await starts(log)).length < 3; i++) await new Promise((r) => setTimeout(r, 25));
+    const pids = (await starts(log)).map((start) => start.pid);
+    expect(pids).toHaveLength(3);
+    stop.abort(new Error("stop"));
+    await expect(within(mounting, 5_000, "aborted mount")).rejects.toThrow();
+    for (const pid of pids) expect(await gone(pid, 1_000)).toBe(true);
+    // An already-aborted signal starts nothing.
+    const before = (await starts(log)).length;
+    await expect(mountMcp(config, root, AbortSignal.abort(new Error("early")))).rejects.toThrow("early");
+    expect((await starts(log)).length).toBe(before);
+    // An abort while the servers' working directories are still being checked starts none of them afterwards.
+    const quick = resolved(["d", "e", "f"].map((name) => slow(log, name, ["fast"])));
+    const late = new AbortController();
+    const checking = mountMcp(quick, root, late.signal);
+    late.abort(new Error("late"));
+    await expect(checking).rejects.toThrow("late");
+    await new Promise((r) => setTimeout(r, 1_500)); // time for a late spawn to log its start line, even on a slow runner
+    expect((await starts(log)).length).toBe(before);
+  }, 15_000);
+
+  it("a bad cwd starts no server after it, so its error comes back without waiting for them", async () => {
+    const root = await workspace(dirs);
+    const log = path.join(root, "slow.jsonl"), file = path.join(root, "not-a-dir.txt");
+    await writeFile(file, "x");
+    const first = resolved([{ ...slow(log, "a", ["alpha_one"]), cwd: file }, slow(log, "b", ["beta_one"], { delayMs: 1_500 }), { ...slow(log, "c", ["gamma_one"]), cwd: path.join(root, "missing") }]);
+    const t0 = Date.now();
+    await expect(mountMcp(first, root, new AbortController().signal)).rejects.toThrow('mcp server "a": cwd is not a directory');
+    expect(Date.now() - t0).toBeLessThan(1_500);
+    // A server before the bad cwd still starts and its own failure wins, as one-at-a-time mounting would report it.
+    const later = resolved([slow(log, "d", ["delta_one"], { delayMs: 200, readOnlyTools: ["nope"] }), { ...slow(log, "e", ["eps_one"]), cwd: file }, slow(log, "f", ["phi_one"])]);
+    await expect(mountMcp(later, root, new AbortController().signal)).rejects.toThrow('mcp server "d" does not offer the declared read-only tool "nope"');
+    await new Promise((r) => setTimeout(r, 1_500)); // time for any wrongly started server to log its start line
+    const found = await starts(log);
+    expect(found.map((start) => start.name)).toEqual(["d"]);
+    for (const { pid } of found) expect(await gone(pid)).toBe(true);
+  }, 15_000);
+
+  it("a bad readOnlyTools declaration fails with the first server's error in config order and stops every server", async () => {
+    const root = await workspace(dirs);
+    const log = path.join(root, "slow.jsonl");
+    const config = resolved([slow(log, "a", ["alpha_one"], { delayMs: 200, readOnlyTools: ["nope"] }), slow(log, "b", ["beta_one"], { readOnlyTools: ["missing"] })]);
+    await expect(mountMcp(config, root, new AbortController().signal)).rejects.toThrow('mcp server "a" does not offer the declared read-only tool "nope"');
+    const pids = (await starts(log)).map((start) => start.pid);
+    expect(pids).toHaveLength(2);
+    for (const pid of pids) expect(await gone(pid)).toBe(true);
   });
 });

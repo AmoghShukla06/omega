@@ -139,7 +139,8 @@ const ALIASES: Readonly<Record<string, string>> = {
   "--conversation-id": "--workspace-conversation", "--workspace-api-key-env": "--workspace-api-key",
   "--server": "--url", "--server-url": "--url", "--tui-workspace-transport": "--workspace-transport",
   "--workspace-server-url": "--workspace-server", "--workspace-server-api-key-env": "--workspace-api-key",
-  "--server-api-key-env": "--workspace-api-key", "--api-key": "--workspace-api-key", "--user-id": "--user"
+  "--server-api-key-env": "--workspace-api-key", "--api-key": "--workspace-api-key", "--user-id": "--user",
+  "--reasoning-effort": "--effort"
 };
 /** Accepted by the launch check, then refused before any session starts by chat/spend-cap-guard.ts (exit 1, naming code-worker). */
 const REFUSED = ["--spend-default-ceiling", "--spend-max-tokens", "--spend-max-usd", "--spend-warn"];
