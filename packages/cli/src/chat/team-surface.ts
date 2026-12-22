@@ -265,7 +265,16 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
   if (!parsed.json) {
     writeOut(input.io, `\n  \u2192 delegating to ${descriptor.name}; carrying ${carried.length} turn(s) of context\u2026\n`);
   }
-  const delegated = await input.runSubAgent(sub.spec, parsed.task, carried);
+  let delegated: RunOutput;
+  try {
+    delegated = await input.runSubAgent(sub.spec, parsed.task, carried);
+  } catch (error) {
+    if (!(error instanceof RemoteAgentRefusedError)) throw error;
+    writeOut(input.io, parsed.json
+      ? formatDelegateReceipt({ protocol: DELEGATE_PROTOCOL, ok: false, status: "remote-agent-refused", targetId: descriptor.id, reason: error.message, mainModelTurn: false })
+      : `\n  \u26a0 Not delegated to ${descriptor.id}: ${error.message}\n`);
+    return;
+  }
   const resultText = contentToText(delegated.content);
   const history = input.getHistory();
   (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
@@ -1637,4 +1646,5 @@ function formatDelegateMissingArgumentError(
 }
 
 // ---- (creation-time turn author): appended so no line above moves ----
+import { RemoteAgentRefusedError } from "./remote-agent-files.js";
 import { withChatTurnAuthor } from "./session-controls.js";

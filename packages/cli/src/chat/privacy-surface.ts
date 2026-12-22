@@ -19,6 +19,8 @@ import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { isLocalOnlyMode, LOCAL_ONLY_ENV } from "../local-only.js";
 import { formatChatProcessingLocation, type ChatProcessingLocation } from "./processing-location.js";
 import type { ChatOperatorState } from "./operator-state.js";
+import { remoteAgentsBlockedBy } from "./remote-agent-files.js";
+import type { ChatSubAgentDescriptor } from "./subagents.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -84,6 +86,8 @@ export interface PrivacySlashCommandInput {
   readonly getActiveRoute?: () => { readonly backend: string; readonly provider: string };
   /** Live configured MCP inventory; disabled entries are omitted from the egress inventory. */
   readonly getMcpServers?: () => readonly PrivacyMcpServer[];
+  /** The remote agents of the user's own config (workspace-subagents.ts). */
+  readonly getRemoteAgents?: () => readonly ChatSubAgentDescriptor[];
   /** Hosts contacted by web_fetch in this session, when the session has recorded any. */
   readonly getEgressHosts?: () => readonly string[];
   /** The configured TrajectDB URL, if present in chat config (env still wins at render time). */
@@ -174,13 +178,15 @@ function renderConsentChange(snapshot: LocalDiagnosticsSnapshot, value: "on" | "
 }
 
 interface PrivacyDestination {
-  readonly kind: "model" | "mcp" | "web_search" | "web_fetch" | "trajectdb";
+  readonly kind: "model" | "mcp" | "web_search" | "web_fetch" | "trajectdb" | "remote_agent";
   readonly name: string;
   readonly contacts: string;
   readonly sends: string;
   readonly credentials?: readonly string[];
   readonly off: string;
   readonly approval?: string;
+  /** The switch that stops this destination in this session; set for a remote agent only. */
+  readonly blockedBy?: string;
 }
 
 const SEARCH_ENDPOINT_HOSTS: Readonly<Record<string, string>> = {
@@ -269,6 +275,20 @@ function mcpDestinations(input: PrivacySlashCommandInput): readonly PrivacyDesti
     }));
 }
 
+function remoteAgentDestinations(input: PrivacySlashCommandInput): readonly PrivacyDestination[] {
+  const blockedBy = remoteAgentsBlockedBy(input.env ?? process.env);
+  return (input.getRemoteAgents?.() ?? []).flatMap((agent) => agent.remoteA2a === undefined ? [] : [{
+    kind: "remote_agent" as const,
+    name: agent.name,
+    contacts: hostFromUrl(agent.remoteA2a.endpointUrl ?? agent.remoteA2a.agentCardUrl) ?? "unparseable remote agent URL",
+    sends: "the task you give this agent; not the conversation or your files",
+    ...(agent.remoteA2a.auth !== undefined ? { credentials: [agent.remoteA2a.auth.bearerTokenEnv] } : {}),
+    off: `remove ${agent.path ?? "its file"}, or set ${LOCAL_ONLY_ENV}=1 or OMEGA_OFFLINE=1`,
+    approval: "a task you send with /delegate or /background goes without a prompt; a lane the model starts follows the active approval rules",
+    ...(blockedBy !== undefined ? { blockedBy } : {})
+  }]);
+}
+
 function webFetchDestination(input: PrivacySlashCommandInput): PrivacyDestination {
   const env = input.env ?? process.env;
   const hosts = [...new Set((input.getEgressHosts?.() ?? []).map((host) => host.trim()).filter((host) => host.length > 0))];
@@ -298,12 +318,13 @@ function trajectDbDestination(input: PrivacySlashCommandInput): PrivacyDestinati
 }
 
 function privacyDestinations(input: PrivacySlashCommandInput): readonly PrivacyDestination[] {
-  return [modelDestination(input), ...mcpDestinations(input), searchDestination(input), webFetchDestination(input), trajectDbDestination(input)];
+  return [modelDestination(input), ...mcpDestinations(input), ...remoteAgentDestinations(input), searchDestination(input), webFetchDestination(input), trajectDbDestination(input)];
 }
 
 function renderDestinationLines(destinations: readonly PrivacyDestination[]): readonly string[] {
   return destinations.flatMap((destination) => [
     `    · ${destination.name} [${destination.kind}]  contacts: ${destination.contacts}`,
+    ...(destination.blockedBy !== undefined ? [`      blocked: ${destination.blockedBy} is set, so nothing is sent`] : []),
     `      sends: ${destination.sends}`,
     ...(destination.credentials !== undefined ? [`      credential names: ${destination.credentials.join(", ")} (values are never shown)`] : []),
     ...(destination.approval !== undefined ? [`      approval: ${destination.approval}`] : []),
@@ -444,7 +465,8 @@ function renderJson(
         sends: destination.sends,
         ...(destination.credentials !== undefined ? { credentials: destination.credentials } : {}),
         ...(destination.approval !== undefined ? { approval: destination.approval } : {}),
-        off: destination.off
+        off: destination.off,
+        ...(destination.kind === "remote_agent" ? { blocked: destination.blockedBy !== undefined } : {})
       })),
       networkChecks: AUTOMATIC_NETWORK_CHECKS.map((check) => ({
         what: check.what,

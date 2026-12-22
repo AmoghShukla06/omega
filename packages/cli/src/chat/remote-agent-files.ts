@@ -4,7 +4,9 @@ import { isProviderCredentialEnvName } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";
 import { VENDOR_PROFILES, vendorApiKeyEnvNames } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
+import { isLocalOnlyMode, LOCAL_ONLY_ENV } from "../local-only.js";
 import type { ChatConfigDiagnostic } from "./config.js";
+import { isOmegaOffline } from "./offline-network-tools.js";
 
 /**
  * Where a REMOTE agent (an agent file that names a host or a key variable) may come from: the user's own config,
@@ -41,6 +43,17 @@ export function isReservedCredentialEnvName(name: string): boolean {
   const upper = name.toUpperCase();
   return upper.startsWith("OMEGA_") || isProviderCredentialEnvName(upper) ||
     (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).some((vendor) => vendorApiKeyEnvNames(vendor).includes(upper));
+}
+
+/** A remote agent's turn that was refused before any request left this machine. */
+export class RemoteAgentRefusedError extends Error {
+  override readonly name = "RemoteAgentRefusedError";
+}
+
+/** The switch that keeps this session from contacting a remote agent, when one is set. */
+export function remoteAgentsBlockedBy(env: NodeJS.ProcessEnv): string | undefined {
+  if (isLocalOnlyMode(env)) return LOCAL_ONLY_ENV;
+  return isOmegaOffline(env) ? "OMEGA_OFFLINE" : undefined;
 }
 
 /** The lines a session starts with when an agent file was left out: a repository's remote agent, or the user's own that cannot load. */

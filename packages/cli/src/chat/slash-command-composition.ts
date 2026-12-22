@@ -145,7 +145,7 @@ import type {
 } from "./task-tree-surface.js";
 import type { ChatActiveTurnQueueMutationReceipt, ChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { emptyChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
-import { chatSubagentsFor } from "./workspace-subagents.js";
+import { chatSubagentsFor, loadUserRemoteAgents } from "./workspace-subagents.js";
 import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS } from "./sandbox-policy.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import type { ChatPinnedContext } from "./context-files.js";
@@ -880,6 +880,8 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     ...(input.getActiveRoute !== undefined ? { getActiveRoute: input.getActiveRoute } : {}),
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
+    getRemoteAgents: () => loadUserRemoteAgents(input.workspaceRoot, { env: io.env ?? process.env }),
+    env: io.env ?? process.env,
     ...(input.getEgressHosts !== undefined ? { getEgressHosts: input.getEgressHosts } : {}),
     ...(input.config.trajectdb?.url !== undefined ? { trajectDbUrl: input.config.trajectdb.url } : {}),
     getProcessingLocation: liveProcessingLocation,

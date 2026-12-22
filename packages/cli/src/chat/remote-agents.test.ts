@@ -200,3 +200,70 @@ describe("remote agents load only from the user's own config", () => {
     expect(asked.filter((url) => url.includes("peer.example.test"))).toEqual([]);
   });
 });
+
+describe("OMEGA_LOCAL_ONLY and OMEGA_OFFLINE stop remote agents", () => {
+  const SWITCHES = [["OMEGA_LOCAL_ONLY", "1"], ["OMEGA_LOCAL_ONLY", "true"], ["OMEGA_OFFLINE", "1"]] as const;
+
+  it.each(SWITCHES)("%s=%s: /delegate and /background send nothing and say why", async (name, value) => {
+    writeAgent("home", "peer.json", remoteAgent({ keyEnv: "PEER_TOKEN" }));
+    writeAgent("home", "open.json", remoteAgent({ id: "open" }));
+    const text = await chat([...START, "/delegate open look it up", "/exit"], { env: { [name]: value } });
+    expect(requests).toEqual([]);
+    expect(text.split(`${name} is set`).length - 1).toBeGreaterThanOrEqual(3);
+    expect(text).not.toContain("peer answer");
+  });
+
+  it.each(SWITCHES)("%s=%s: a lane the model starts sends nothing", async (name, value) => {
+    writeAgent("home", "peer.json", remoteAgent());
+    const lines = ["ask the peer", "/task bg-1", "/exit"];
+    await chat(lines, { provider: new AnsweringProvider("ask the peer"), env: { [name]: value } });
+    expect(requests).toEqual([]);
+    await chat(lines, { provider: new AnsweringProvider("ask the peer") });
+    expect(requests.filter((request) => request.url === "/rpc")).toHaveLength(1);
+  });
+
+  it.each(SWITCHES)("%s=%s: a lane a scheduled prompt starts sends nothing", async (name, value) => {
+    writeAgent("home", "peer.json", remoteAgent());
+    const provider = () => new AnsweringProvider("ask the peer");
+    const fire = async (env?: Record<string, string>) => {
+      await chat(["/schedule in 1s ask the peer", "/exit"]);
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      return chat(["tick", "tock", 300, "/task bg-1", "/exit"], { provider: provider(), ...(env !== undefined ? { env } : {}) });
+    };
+    expect(await fire({ [name]: value })).toContain("scheduled task firing: ask the peer");
+    expect(requests).toEqual([]);
+    await fire();
+    expect(requests.filter((request) => request.url === "/rpc")).toHaveLength(1);
+  }, 30_000);
+
+  it.each(SWITCHES)("%s=%s: resuming a lane left running sends nothing more", async (name, value) => {
+    writeAgent("home", "peer.json", remoteAgent());
+    const sessionStore = new InMemoryDurableRunStore();
+    holdAnswers = true;
+    await chat(["/background peer look it up", 500, "/exit"], { sessionStore });
+    const before = requests.length;
+    expect(before).toBeGreaterThan(0);
+    holdAnswers = false;
+    const text = await chat(["/resume-task bg-1", "/task bg-1", "/exit"], { sessionStore, env: { [name]: value } });
+    expect(requests).toHaveLength(before);
+    expect(text).toContain(`${name} is set`);
+  });
+
+  it("/privacy lists each remote agent, its host and its key variable, and says when it is blocked", async () => {
+    writeAgent("home", "peer.json", remoteAgent({ keyEnv: "PEER_TOKEN" }));
+    const host = new URL(origin).host;
+    const text = await chat(["/privacy", "/exit"]);
+    expect(text).toContain(`Peer [remote_agent]  contacts: ${host}`);
+    expect(text).toContain("credential names: PEER_TOKEN (values are never shown)");
+    expect(text).not.toContain("fixture-peer-token");
+
+    const destinationsOf = (out: string) => (JSON.parse(out.split("\n").find((line) => line.startsWith("{\"privacy\""))!) as {
+      privacy: { destinations: { kind: string; contacts: string; credentials?: string[]; blocked?: boolean }[] };
+    }).privacy.destinations.filter((row) => row.kind === "remote_agent");
+    expect(destinationsOf(await chat(["/privacy --json", "/exit"]))).toMatchObject([{ contacts: host, credentials: ["PEER_TOKEN"], blocked: false }]);
+    for (const [name, value] of SWITCHES) {
+      expect(destinationsOf(await chat(["/privacy --json", "/exit"], { env: { [name]: value } }))).toMatchObject([{ contacts: host, blocked: true }]);
+    }
+    expect(requests).toEqual([]);
+  });
+});

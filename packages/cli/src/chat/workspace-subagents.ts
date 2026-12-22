@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { remoteA2aAgent, parseAgentSpec, type A2AHttpClientOptions } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { definesRemoteAgent, isReservedCredentialEnvName, PROJECT_AGENTS_DIR, userAgentsDir, workspaceAgentsAreTheUsers } from "./remote-agent-files.js";
+import { definesRemoteAgent, isReservedCredentialEnvName, PROJECT_AGENTS_DIR, RemoteAgentRefusedError, remoteAgentsBlockedBy, userAgentsDir, workspaceAgentsAreTheUsers } from "./remote-agent-files.js";
 import { CHAT_SUBAGENTS, type ChatRemoteA2aConfig, type ChatSubAgentDescriptor } from "./subagents.js";
 
 /**
@@ -147,13 +147,15 @@ function readRemoteA2aSubagent(value: unknown, env: NodeJS.ProcessEnv): ChatSubA
     name,
     description: instructions,
     clientOptions,
-    ...(config.auth === undefined ? {} : {
-      requestOptions: () => {
-        const token = env[config.auth!.bearerTokenEnv]?.trim();
-        if (token === undefined || token.length === 0) throw new Error("Remote A2A credential unavailable.");
-        return { headers: { Authorization: `Bearer ${token}` } };
-      }
-    })
+    // Asked before the first request of every run (the card fetch included), however the run was started.
+    requestOptions: () => {
+      const blockedBy = remoteAgentsBlockedBy(env);
+      if (blockedBy !== undefined) throw new RemoteAgentRefusedError(`${blockedBy} is set, so remote agent ${id} was not contacted. Unset it to use remote agents.`);
+      if (config.auth === undefined) return {};
+      const token = env[config.auth.bearerTokenEnv]?.trim();
+      if (token === undefined || token.length === 0) throw new RemoteAgentRefusedError("Remote A2A credential unavailable.");
+      return { headers: { Authorization: `Bearer ${token}` } };
+    }
   });
   return {
     id,
