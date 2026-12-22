@@ -2,7 +2,7 @@
 "@omega/core": minor
 ---
 
-Added: a model's context window and capability limits can come from the active provider account or server (`ModelContextWindowSource` and `ModelCapabilitySource` gain `"provider"`), a `RuntimeModelResponseHandler` is told which provider (`providerId`) and route answered each model response, an MCP token callback can be asked again for more scopes (`McpHttpAuthTokenContext.reason` gains `"insufficient_scope"`, with `scopes`), and `ModelProviderHttpError` takes optional rate-limit metadata as its last constructor argument.
+Added: a model's context window and capability limits can come from the active provider account or server (`ModelContextWindowSource` and `ModelCapabilitySource` gain `"provider"`), a `RuntimeModelResponseHandler` is told which provider (`providerId`) and route answered each model response, an MCP token callback can be asked again for more scopes (`McpHttpAuthTokenContext.reason` gains `"insufficient_scope"`, with `scopes`), and `ModelProviderHttpError` takes optional rate-limit metadata as its last constructor argument. The OpenAI-compatible Chat Completions and Responses providers take options for strict endpoints: `supportsToolChoice: false` leaves `tool_choice` out, `outputTokenParameter` names the output-token field and `reasoningField` names the reasoning field (`"none"` leaves it out). Chat Completions also takes `supportsToolChoiceNone` and `supportsTemperature`; `supportsTemperature: false` leaves `temperature` out.
 
 Upgrade: nothing to change for most code. Code that switches over every `ModelContextWindowSource`, `ModelCapabilitySource` or `McpHttpAuthTokenContext.reason` value should also handle `"provider"` and `"insufficient_scope"`.
 
