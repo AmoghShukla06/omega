@@ -58,7 +58,8 @@ function ext4Directory(): { readonly directory?: string; readonly why: string } 
 }
 
 const disk = ext4Directory();
-if (disk.directory === undefined) console.warn(`store-directory-replaced tests skipped: ${disk.why}`);
+if (disk.directory === undefined)
+  console.warn(`store-directory-replaced tests skipped: ${disk.why}`);
 afterAll(() => {
   if (disk.directory !== undefined) rmSync(disk.directory, { recursive: true, force: true });
 });
