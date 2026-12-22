@@ -287,26 +287,27 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
 
   it("never renders wider than a 16-column terminal", () => {
     const columns = 16;
-    const { lastFrame } = render(
-      <ApprovalOverlay
-        theme={defaultTuiTheme}
-        request={baseRequest}
-        columns={columns}
-        rows={16}
-        onDecide={() => {}}
-      />
-    );
-    const frame = lastFrame() ?? "";
-    const widest = Math.max(
-      0,
-      ...frame
-        .split("\n")
-        .map((line) => line.replace(/\x1b\[[0-9;]*m/g, "").length)
-    );
+    const frameAt = (rows: number): string => {
+      const { lastFrame } = render(
+        <ApprovalOverlay
+          theme={defaultTuiTheme}
+          request={baseRequest}
+          columns={columns}
+          rows={rows}
+          onDecide={() => {}}
+        />
+      );
+      const frame = lastFrame() ?? "";
+      const lines = frame.split("\n").map((line) => line.replace(/\x1b\[[0-9;]*m/g, ""));
+      expect(Math.max(0, ...lines.map((line) => line.length))).toBeLessThanOrEqual(columns);
+      expect(lines.length).toBeLessThanOrEqual(rows - 2);
+      return lines.join(" ").replace(/\s+/g, " ");
+    };
 
-    expect(widest).toBeLessThanOrEqual(columns);
-    expect(frame).toContain(" once ");
-    expect(frame).toContain(" deny ");
+    for (const rows of [16, 40]) {
+      expect(frameAt(rows)).toMatch(/ once /u);
+      expect(frameAt(rows)).toContain(" deny ");
+    }
   });
 
   it("redacts login query and fragment text from the terminal destination", () => {

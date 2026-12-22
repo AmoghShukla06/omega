@@ -473,7 +473,7 @@ const ApprovalOverlayWithDraft = memo(function ApprovalOverlayWithDraft({
   readonly baseRows: number;
 }) {
   const hasDraft = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
-  return <ApprovalOverlay {...rest} draftKept={draftStore.hasNonWhitespace} rows={Math.max(8, baseRows - (hasDraft ? 1 : 0))} />;
+  return <ApprovalOverlay {...rest} draftKept={draftStore.hasNonWhitespace} rows={Math.max(1, baseRows - (hasDraft ? 1 : 0))} />;
 });
 
 const LiveStreamingRegion = memo(function LiveStreamingRegion({

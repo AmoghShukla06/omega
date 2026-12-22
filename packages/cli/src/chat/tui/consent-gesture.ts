@@ -157,6 +157,11 @@ export function consentConfirmNotice(label: string, viaShortcut = false): string
   return `“${label}” would be saved and outlive this run — ${ask}, or any other key to skip saving it (nothing is saved yet)`;
 }
 
+/** {@link consentConfirmNotice} for a card with one or two rows to spare. */
+export function consentConfirmMiniNotice(label: string): string {
+  return `⏎ again saves “${label}” · other keys skip`;
+}
+
 /**
  * Rule 9 — how long a prompt must have been ON SCREEN before a digit may decide. It is measured from
  * when the prompt appeared (never from when the request was raised: a queued card's request is old, and
