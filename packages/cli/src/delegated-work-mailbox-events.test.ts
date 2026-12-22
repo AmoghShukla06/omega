@@ -93,8 +93,8 @@ describe("delegated-work mailbox worker event parser", () => {
   });
 
   it("counts a failed delivery as undelivered, but not one that was confirmed before a later step failed", async () => {
-    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (event, _signal, confirmed) => {
-      if (event.kind === "question") confirmed();
+    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (event, _signal, reached) => {
+      if (event.kind === "question") reached("stored");
       if (event.content !== "fine") throw new Error("refused");
     });
     void parser.onChunk("stdout", ["question", "progress", "result"].map((kind, i) =>
@@ -108,9 +108,9 @@ describe("delegated-work mailbox worker event parser", () => {
   });
 
   it("keeps waiting while deliveries finish, also past the limit in total, and stops on silence after a confirmed one", async () => {
-    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (event, _signal, confirmed) => {
+    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (event, _signal, reached) => {
       await new Promise((resolve) => setTimeout(resolve, 150));
-      confirmed();
+      reached("stored");
       if (event.kind === "question") await new Promise(() => {});
     }, 600);
     const line = (kind: string) => `OMEGA_TURN {"kind":"${kind}","content":"x"}\n`;
@@ -119,7 +119,41 @@ describe("delegated-work mailbox worker event parser", () => {
     expect(parser.gaveUp).toBe(true);
     expect(parser.undelivered).toEqual([]);
     expect(parser.errors.map((error) => [error.lineNumber, error.reason])).toEqual([
-      [9, "worker event delivered, but what follows it had not finished after 0.6 s"]
+      [9, "worker event delivered, but getting an answer to it had not finished after 0.6 s"]
+    ]);
+  });
+
+  it("gives a step its own time, also one that began before the worker ended, and only that step", async () => {
+    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (event, _signal, reached) => {
+      if (event.kind !== "question") return;
+      reached("stored", 60_000);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      reached("answering");
+      if (event.content === "silent") await new Promise(() => {});
+      reached("stored");
+    }, 300);
+    const line = (kind: string, content: string) => `OMEGA_TURN {"kind":"${kind}","content":"${content}"}\n`;
+    void parser.onChunk("stdout", line("question", "answered") + line("question", "silent") + line("result", "x"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const startedAt = Date.now();
+    await parser.close();
+    expect(Date.now() - startedAt).toBeLessThan(10_000);
+    expect(parser.errors.map((error) => [error.lineNumber, error.reason])).toEqual([
+      [2, "worker event delivered, but the answer to it is not confirmed: no answer for 0.3 s"],
+      [3, "worker event not sent: the one before it had no answer for 0.3 s"]
+    ]);
+  });
+
+  it("does not say that a server gave no answer when it was the answer that took too long", async () => {
+    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (_event, _signal, reached) => {
+      reached("stored", 100);
+      await new Promise(() => {});
+    }, 100);
+    void parser.onChunk("stdout", ["question", "result"].map((kind) => `OMEGA_TURN {"kind":"${kind}","content":"x"}\n`).join(""));
+    await parser.close();
+    expect(parser.errors.map((error) => error.reason)).toEqual([
+      "worker event delivered, but getting an answer to it had not finished after 0.2 s",
+      "worker event not sent: getting an answer to the one before it had not finished after 0.2 s"
     ]);
   });
 });

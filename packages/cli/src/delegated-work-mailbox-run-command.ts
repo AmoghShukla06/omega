@@ -33,10 +33,10 @@ import {
 import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 import {
   createDelegatedWorkMailboxWorkerEventStreamParser,
-  type DelegatedWorkMailboxWorkerEvent, type DelegatedWorkMailboxWorkerEventParseError
+  type DelegatedWorkMailboxWorkerEvent, type DelegatedWorkMailboxWorkerEventParseError, type DelegatedWorkMailboxWorkerEventProgress
 } from "./delegated-work-mailbox-events.js";
 import {
-  delegatedWorkMailboxWorkerControlEnv,
+  delegatedWorkMailboxWorkerControlAnswerCommandMs, delegatedWorkMailboxWorkerControlEnv,
   delegatedWorkMailboxWorkerControlFilePath,
   delegatedWorkMailboxWorkerControlResponderProfile,
   delegatedWorkMailboxWorkerEventSettleMs,
@@ -260,10 +260,10 @@ export async function delegatedWorkMailboxRunCommand(
     const workerControlResponder = await delegatedWorkMailboxWorkerControlResponderProfile(args, cwd);
     const workerControlFilePath = delegatedWorkMailboxWorkerControlFilePath(args, cwd, delivery, workerControlResponder);
     const workerControlEnv = delegatedWorkMailboxWorkerControlEnv(workerControlFilePath);
-    let liveSubagentSessionId: string | undefined;
+    let liveSubagentSessionId: string | undefined; const workerControlAnswerMs = delegatedWorkMailboxWorkerControlAnswerCommandMs(args, workerControlResponder);
     const interactiveWorkerEventDeliveries: AgentMailboxDelivery[] = [];
     const workerEventParser = delegatedWorkMailboxShouldParseWorkerEvents(args)
-      ? createDelegatedWorkMailboxWorkerEventStreamParser(args, async (workerEvent, signal, confirmed) => {
+      ? createDelegatedWorkMailboxWorkerEventStreamParser(args, async (workerEvent, signal, reached) => {
           const workerEventDelivery = await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
             args,
             session,
@@ -295,7 +295,7 @@ export async function delegatedWorkMailboxRunCommand(
               ...(recordId !== undefined ? { delegatedWorkRecordId: recordId } : {})
             }
           }));
-          interactiveWorkerEventDeliveries.push(workerEventDelivery); confirmed();
+          interactiveWorkerEventDeliveries.push(workerEventDelivery); reached("stored", workerControlAnswerMs);
           const answerDelivery = await delegatedWorkMailboxMaybeAnswerWorkerQuestion({
             args,
             session,
@@ -309,7 +309,7 @@ export async function delegatedWorkMailboxRunCommand(
             ...(recordId !== undefined ? { recordId } : {}),
             ...(liveSubagentSessionId !== undefined ? { liveSubagentSessionId } : {}),
             cwd,
-            appendDelivery: (input) => { signal.throwIfAborted(); return mailboxStore.appendDelivery(input); }
+            appendDelivery: reachingAnswer(reached, (input) => { signal.throwIfAborted(); return mailboxStore.appendDelivery(input); })
           });
           if (answerDelivery !== undefined) {
             interactiveWorkerEventDeliveries.push(answerDelivery);
@@ -622,10 +622,10 @@ async function delegatedWorkMailboxRunRemote(
     const workerControlResponder = await delegatedWorkMailboxWorkerControlResponderProfile(args, cwd);
     const workerControlFilePath = delegatedWorkMailboxWorkerControlFilePath(args, cwd, delivery, workerControlResponder);
     const workerControlEnv = delegatedWorkMailboxWorkerControlEnv(workerControlFilePath);
-    let liveSubagentSessionId: string | undefined;
+    let liveSubagentSessionId: string | undefined; const workerControlAnswerMs = delegatedWorkMailboxWorkerControlAnswerCommandMs(args, workerControlResponder);
     const interactiveWorkerEventDeliveries: AgentMailboxDelivery[] = [];
     const workerEventParser = delegatedWorkMailboxShouldParseWorkerEvents(args)
-      ? createDelegatedWorkMailboxWorkerEventStreamParser(args, underOmegaServerSignal(async (workerEvent, confirmed) => {
+      ? createDelegatedWorkMailboxWorkerEventStreamParser(args, underOmegaServerSignal(async (workerEvent, reached) => {
           const workerEventDelivery = await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
             args,
             session,
@@ -658,7 +658,7 @@ async function delegatedWorkMailboxRunRemote(
               ...(recordId !== undefined ? { delegatedWorkRecordId: recordId } : {})
             }
           }) as unknown as JsonObject);
-          interactiveWorkerEventDeliveries.push(workerEventDelivery); confirmed();
+          interactiveWorkerEventDeliveries.push(workerEventDelivery); reached("stored", workerControlAnswerMs);
           const answerDelivery = await delegatedWorkMailboxMaybeAnswerWorkerQuestion({
             args,
             session,
@@ -673,7 +673,7 @@ async function delegatedWorkMailboxRunRemote(
             ...(liveSubagentSessionId !== undefined ? { liveSubagentSessionId } : {}),
             transport: "server",
             cwd,
-            appendDelivery: (input) => appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, input as unknown as JsonObject)
+            appendDelivery: reachingAnswer(reached, (input) => appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, input as unknown as JsonObject))
           });
           if (answerDelivery !== undefined) {
             interactiveWorkerEventDeliveries.push(answerDelivery);
@@ -932,9 +932,22 @@ async function delegatedWorkMailboxRunRemote(
 
 /** Binds the server requests made while one event is delivered to the parser's signal, so that giving up on the event stops them. */
 function underOmegaServerSignal(
-  deliver: (event: DelegatedWorkMailboxWorkerEvent, confirmed: () => void) => Promise<void>
-): (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, confirmed: () => void) => Promise<void> {
-  return (event, signal, confirmed) => withOmegaServerSignal(signal, () => deliver(event, confirmed));
+  deliver: (event: DelegatedWorkMailboxWorkerEvent, reached: DelegatedWorkMailboxWorkerEventProgress) => Promise<void>
+): (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, reached: DelegatedWorkMailboxWorkerEventProgress) => Promise<void> {
+  return (event, signal, reached) => withOmegaServerSignal(signal, () => deliver(event, reached));
+}
+
+/** Reports when the answer to a worker's question is sent and when it is stored: the command that made it has then finished. */
+function reachingAnswer(
+  reached: DelegatedWorkMailboxWorkerEventProgress,
+  append: (input: CreateAgentMailboxDeliveryInput) => Promise<AgentMailboxDelivery>
+): (input: CreateAgentMailboxDeliveryInput) => Promise<AgentMailboxDelivery> {
+  return async (input) => {
+    reached("answering");
+    const answer = await append(input);
+    reached("stored");
+    return answer;
+  };
 }
 
 function undeliveredWorkerEventsNote(count: number): string {

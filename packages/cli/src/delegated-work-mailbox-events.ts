@@ -32,7 +32,7 @@ export interface DelegatedWorkMailboxWorkerEventStreamParser {
   readonly errors: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /** The entries of `errors` for events that nothing confirmed as delivered: the delivery failed, or `close` stopped waiting. */
   readonly undelivered: readonly DelegatedWorkMailboxWorkerEventParseError[];
-  /** Whether `close` stopped waiting because nothing was confirmed for `settleMs`. */
+  /** Whether `close` stopped waiting because nothing made progress within the limit. */
   readonly gaveUp: boolean;
   /**
    * Reads the chunk at once and queues the events in it. The promise settles when they are delivered. Do not return it to a
@@ -47,6 +47,8 @@ export const OMEGA_WORKER_EVENT_LINE_PROTOCOL = "omega-worker-event-line/v0" as 
 const DEFAULT_DELEGATED_WORK_MAILBOX_WORKER_EVENT_PREFIXES = ["OMEGA_TURN", "OMEGA_EVENT"] as const;
 /** How long the command waits for the next confirmation of a finished worker's events. Each one starts the wait again. */
 export const DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS = 60_000;
+/** Says that an event is `stored`, or that the answer to it is being sent. The next step may take `extraMs` longer than usual. */
+export type DelegatedWorkMailboxWorkerEventProgress = (step: "stored" | "answering", extraMs?: number) => void;
 
 export function delegatedWorkMailboxWorkerEventsFromSubagentSession(
   args: string[],
@@ -107,8 +109,8 @@ export function delegatedWorkMailboxWorkerEventsFromSubagentSession(
 
 export function createDelegatedWorkMailboxWorkerEventStreamParser(
   args: string[],
-  /** Delivers one event. It calls `confirmed` once the event is stored, if it has more to do then, such as fetching an answer. */
-  onEvent: (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, confirmed: () => void) => Promise<void>,
+  /** Delivers one event. If it has more to do once the event is stored, such as getting an answer, it reports each step to `reached`. */
+  onEvent: (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, reached: DelegatedWorkMailboxWorkerEventProgress) => Promise<void>,
   settleMs: number = DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS
 ): DelegatedWorkMailboxWorkerEventStreamParser {
   const prefixes = delegatedWorkMailboxWorkerEventPrefixes(args);
@@ -117,10 +119,15 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const errors: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const buffers: Record<DelegatedWorkMailboxWorkerEventSource, string> = { stdout: "", stderr: "" };
   const lineNumbers: Record<DelegatedWorkMailboxWorkerEventSource, number> = { stdout: 0, stderr: 0 };
-  const waiting = new Map<Omit<DelegatedWorkMailboxWorkerEventParseError, "reason">, "queued" | "sent" | "confirmed">();
+  const waiting = new Map<Omit<DelegatedWorkMailboxWorkerEventParseError, "reason">, "queued" | "sent" | "stored" | "answering">();
   const undelivered: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const giveUp = new AbortController();
-  let progressed = (): void => {};
+  let limitMs = settleMs;
+  let restart = (): void => {};
+  const progressed = (extraMs = 0): void => {
+    limitMs = settleMs + extraMs;
+    restart();
+  };
   let deliveries: Promise<void> = Promise.resolve();
 
   const deliver = (event: DelegatedWorkMailboxWorkerEvent, line: string): void => {
@@ -130,9 +137,9 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
       if (giveUp.signal.aborted) return;
       waiting.set(place, "sent");
       try {
-        await onEvent(event, giveUp.signal, () => {
-          waiting.set(place, "confirmed");
-          progressed();
+        await onEvent(event, giveUp.signal, (step, extraMs) => {
+          waiting.set(place, step);
+          progressed(extraMs);
         });
       } catch (error) {
         if (giveUp.signal.aborted) return; // already listed by close
@@ -141,7 +148,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
           reason: maskCaughtErrorText(error, `worker event delivery failed: ${error instanceof Error ? error.message : String(error)}`)
         };
         errors.push(failed);
-        if (waiting.get(place) !== "confirmed") undelivered.push(failed);
+        if (waiting.get(place) === "sent") undelivered.push(failed);
       }
       waiting.delete(place);
       progressed();
@@ -213,28 +220,33 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       const silence = new Promise<true>((resolve) => {
-        progressed = () => {
+        restart = () => {
           clearTimeout(timer);
-          timer = setTimeout(() => { resolve(true); }, Math.min(settleMs, 2_147_483_647));
+          timer = setTimeout(() => { resolve(true); }, Math.min(limitMs, 2_147_483_647));
         };
-        progressed();
+        restart();
       });
       const silent = await Promise.race([deliveries.then(() => false), silence]);
-      progressed = () => {};
+      restart = () => {};
       clearTimeout(timer);
       if (!silent) return;
-      const seconds = settleMs / 1000;
+      const seconds = limitMs / 1000;
+      let before = "";
       for (const [place, state] of waiting) {
-        const reason = state === "confirmed"
-          ? `worker event delivered, but what follows it had not finished after ${seconds} s`
+        const reason = state === "queued"
+          ? `worker event not sent: ${before}`
           : state === "sent"
             ? `worker event not confirmed: no answer for ${seconds} s, so it may or may not have arrived`
-            : `worker event not sent: the one before it had no answer for ${seconds} s`;
+            : state === "answering"
+              ? `worker event delivered, but the answer to it is not confirmed: no answer for ${seconds} s`
+              : `worker event delivered, but getting an answer to it had not finished after ${seconds} s`;
+        // Only the first is under way; the others wait for it.
+        if (before === "") before = state === "stored" ? `getting an answer to the one before it had not finished after ${seconds} s` : `the one before it had no answer for ${seconds} s`;
         const left = { ...place, reason };
         errors.push(left);
-        if (state !== "confirmed") undelivered.push(left);
+        if (state === "queued" || state === "sent") undelivered.push(left);
       }
-      giveUp.abort(new Error(`No worker event was confirmed for ${seconds} s after the worker ended; gave up.`));
+      giveUp.abort(new Error(`The worker events made no progress for ${seconds} s after the worker ended; gave up.`));
     }
   };
 }

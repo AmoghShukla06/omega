@@ -141,9 +141,13 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  async function run(
+  async function run(script: string, ...extra: string[]): ReturnType<typeof runIn> {
+    return runIn(["--server", serverUrl], script, extra);
+  }
+  async function runIn(
+    where: string[],
     script: string,
-    ...extra: string[]
+    extra: string[],
   ): Promise<{ code: number; out: string; err: string; ms: number }> {
     let out = "",
       err = "";
@@ -161,8 +165,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       const code = await delegatedWork([
         "mailbox-run",
         SESSION,
-        "--server",
-        serverUrl,
+        ...where,
         "--to",
         "agent:worker",
         "--claimer",
@@ -246,6 +249,46 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(delivered).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((i) => `event ${i}`));
     expect(code).toBe(0);
     expect(err).toBe("");
+  }, 30_000);
+
+  /** The worker asks, prints its final answer at once and ends; the command that answers it takes `ms`. */
+  const askAndEnd = `process.stdout.write(['question','result'].map((kind,i)=>'OMEGA_TURN '+JSON.stringify({kind,content:i?'the final answer':'which one?'})+'\\n').join(''));`;
+  const answerAfter = (ms: number): string[] => [
+    "--worker-control-answer-timeout-ms",
+    "20000",
+    "--worker-control-answer-command",
+    process.execPath,
+    "--worker-control-answer-arg",
+    "-e",
+    "--worker-control-answer-arg",
+    `setTimeout(()=>console.log('this one'),${ms})`,
+    "--json",
+  ];
+
+  it("waits for a slow answer command: the server answers at once and gets the final answer", async () => {
+    limit.settleMs = 600;
+    const { code, err } = await run(askAndEnd, ...answerAfter(1_500));
+    expect(delivered).toEqual(["which one?", "this one", "the final answer"]);
+    expect(err).toBe("");
+    expect(code).toBe(0);
+  }, 30_000);
+
+  it("waits for a slow answer command with a local mailbox too", async () => {
+    limit.settleMs = 600;
+    const mailboxFile = path.join(dir, "mailbox.json");
+    const { code, err } = await runIn(
+      ["--mailbox-store", mailboxFile, "--store", path.join(dir, "work.json")],
+      askAndEnd,
+      answerAfter(1_500),
+    );
+    const { deliveries } = await new FileAgentMailboxStore(mailboxFile).snapshot(SESSION);
+    expect(deliveries.slice(1).map((delivery) => delivery.message.content)).toEqual([
+      "which one?",
+      "this one",
+      "the final answer",
+    ]);
+    expect(err).toBe("");
+    expect(code).toBe(0);
   }, 30_000);
 
   it("gives up on a silent server, names what was not confirmed and does not report success", async () => {
