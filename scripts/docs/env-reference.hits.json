@@ -5082,12 +5082,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/project-data-gate.ts:104",
+        "packages/cli/src/project-data-gate.ts:105",
         "packages/cli/src/user-data-migration.ts:236",
         "packages/cli/src/user-data-migration.ts:468"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:103",
+        "packages/cli/src/project-data-gate.ts:104",
         "packages/cli/src/user-data-migration-probe.ts:54"
       ],
       "literals": []

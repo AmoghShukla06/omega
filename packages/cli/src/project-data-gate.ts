@@ -77,7 +77,8 @@ function trackedByGit(filePath: string, env: NodeJS.ProcessEnv): boolean {
     );
     return true;
   } catch (error) {
-    return (error as { readonly status?: unknown }).status !== 1; // 1: git answered, and the file is not in the index
+    const answered = error as { readonly status?: unknown };
+    return !(Object.hasOwn(answered, "status") && answered.status === 1); // 1: git answered, and the file is not in the index
   }
 }
 
