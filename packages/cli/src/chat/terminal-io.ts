@@ -1,5 +1,6 @@
 import { lineSource } from "./input-source.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+import { writeOut } from "./utils.js";
 
 export interface ControlPromptOptions {
   readonly origin?: string | undefined;
@@ -474,4 +475,12 @@ export function isRichChatMode(io: ChatCommandIo, json: boolean): boolean {
 
 export function indentSubsequentLines(text: string, prefix: string): string {
   return text.split("\n").join(`\n${prefix}`);
+}
+
+/** Says that reading the piped input failed, on stderr and, with `--json`, in a record on stdout. */
+export function reportUnreadableInput(io: ChatCommandIo, json: boolean, failure: unknown): void {
+  const reason = failure instanceof Error ? failure.message : String(failure);
+  const message = `omega chat stopped reading its input: ${reason}\nThat line and everything after it were not run.`;
+  (io.stderr ?? process.stderr).write(`${message}\n`);
+  if (json) writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_INPUT_UNREADABLE", error: message })}\n`);
 }

@@ -21,8 +21,11 @@ export class StdinInputTooLargeError extends Error {
   readonly limit: number;
 
   constructor(bytes: number, limit: number) {
+    const inBytes = limit < BYTES_PER_MEGABYTE || megabytes(bytes) === megabytes(limit);
+    const size = (value: number): string =>
+      inBytes ? `${value.toLocaleString("en-US")} bytes` : `${megabytes(value)} MB`;
     super(
-      `input too large (${megabytes(bytes)} MB, limit ${megabytes(limit)} MB); ` +
+      `input too large (${size(bytes)}, limit ${size(limit)}); ` +
         `pass a file path or set ${STDIN_MAX_BYTES_ENV} to raise it.`,
     );
     this.name = "StdinInputTooLargeError";
@@ -148,5 +151,5 @@ function assertLimit(maxBytes: number): void {
 }
 
 function megabytes(bytes: number): number {
-  return Math.max(1, Math.ceil(bytes / BYTES_PER_MEGABYTE));
+  return Math.ceil(bytes / BYTES_PER_MEGABYTE);
 }

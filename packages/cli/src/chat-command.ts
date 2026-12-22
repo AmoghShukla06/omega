@@ -158,7 +158,7 @@ import {
 } from "./chat/session-runtime.js";
 import {
   chatOutputColumns,
-  createChatInputCoordinator,
+  createChatInputCoordinator, reportUnreadableInput,
   installInterruptTrigger,
   isChatOutputTty,
   isInteractiveChatIo
@@ -2075,7 +2075,6 @@ async function runChatCommand(
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
   let oneShotFailed = false;
-  let inputFailed = false; // reading the input failed, so part of it never ran
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
@@ -3469,8 +3468,8 @@ async function runChatCommand(
   if (operatorInputEnded && !stopping) {
     const failure = inputCoordinator.inputError();
     if (failure !== undefined) {
-      inputFailed = true;
-      process.stderr.write(`omega chat stopped reading its input: ${failure instanceof Error ? failure.message : String(failure)}\nThat line and everything after it were not run.\n`);
+      structuredIoExitCode ??= 2;
+      reportUnreadableInput(io, json, failure);
     }
     await settleLanesAfterInputEnded();
   }
@@ -3545,7 +3544,7 @@ async function runChatCommand(
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed || inputFailed ? 1 : 0;
+  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed ? 1 : 0;
 }
 
 /**

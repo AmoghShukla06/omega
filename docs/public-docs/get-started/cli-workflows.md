@@ -30,7 +30,7 @@ command -v omega
 | `--model <model>` | A model name for that backend |
 | `--session <id>`, `--continue` | Resume a saved session and its memory |
 | `--workspace <dir>` | The sandbox root for file, shell and search tools, by default the current directory |
-| `--json` | One JSON record per turn instead of the terminal interface (`omega chat`). With prompts piped in, every line runs; if any turn fails (its record has `error` and `recovery.status: "failed"`), the command exits 1 after the last line, and 0 when every turn answered. See [Exit codes](../reference/exit-codes.md). |
+| `--json` | One JSON record per turn instead of the terminal interface (`omega chat`). With prompts piped in, every line runs; if any turn fails (its record has `error` and `recovery.status: "failed"`), the command exits 1 after the last line, and 0 when every turn answered. A line over `OMEGA_MAX_STDIN_BYTES` (32 MB by default) stops the run there with exit 2. See [Exit codes](../reference/exit-codes.md). |
 | `--orchestration-scripts` | Opt in to experimental orchestration scripts in `omega chat`. [Turn it on and check it](../chat/orchestration-script-runs.md#turn-it-on-and-check-it) gives the launch commands, expected output and recovery steps. |
 | `--port <n>`, `--host <h>` | Where `omega web` listens: a free port on `127.0.0.1` by default |
 
