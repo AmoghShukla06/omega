@@ -97,7 +97,7 @@ export interface ShellLineGuardPolicy {
 
 export interface ShellLineVerdict {
   readonly denied?: { readonly program: string; readonly via?: string };
-  readonly protectedPath?: { readonly matched: string };
+  readonly protectedPath?: { readonly matched: string; readonly inWord?: boolean };
   readonly unresolved: readonly ShellLineUnresolved[];
   /** True when the argv is a shell running a command line (`bash -lc <line>`). */
   readonly shellLine: boolean;

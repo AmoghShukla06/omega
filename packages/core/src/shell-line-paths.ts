@@ -8,7 +8,7 @@
  *   each static `cd`/`pushd` target earlier in the line (both branches of `&&`/`||` count) — both
  *   lexically and the way the kernel resolves `..` through a symlink; each result goes through the
  *   sandbox's own protected-path matcher (which realpaths it). A path glued to an option counts too:
- *   `--file=.env`, `-f.env`.
+ *   `--file=.env`, `-f.env`; so does one after `@` or `:`, and the source of a volume mapping.
  * - A glob is expanded against the disk with bash's rules and every match is checked like a literal;
  *   independently, a pattern that could name a protected path by its spelling is
  *   treated as naming it (`.en?` names `.env`; `s?crets` names `secrets`).
@@ -63,8 +63,8 @@ export class ShellPathTracker {
   private cwdUnknown = false;
   /** bash's leading-dot rule is off (`shopt -s dotglob`, `GLOBIGNORE`): `*` may match `.env`. */
   globRelaxed = false;
-  /** The first protected path found. */
-  hit: { readonly matched: string } | undefined;
+  /** The first protected path found; `inWord`: read out of a longer word ({@link namedPlaces}). */
+  hit: { readonly matched: string; readonly inWord?: boolean } | undefined;
   private readonly budget: GlobBudget;
 
   constructor(private readonly policy: ShellPathPolicy, private readonly report: Report) {
@@ -91,7 +91,7 @@ export class ShellPathTracker {
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
-      for (const candidate of candidates.filter((entry) => entry.length > 0)) {
+      for (const candidate of new Set(candidates.flatMap(namedPlaces).filter((entry) => entry.length > 0))) {
         for (const absolute of await this.resolve(candidate)) {
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
@@ -99,7 +99,7 @@ export class ShellPathTracker {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
           }
-          this.hit = { matched };
+          this.hit = { matched, inWord: !candidates.includes(candidate) };
           return;
         }
       }
@@ -217,6 +217,20 @@ export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellF
     }
   }
   return out;
+}
+
+/**
+ * A word, and the paths a tool reads out of it: after an `@` (curl's `@FILE`) or a `:` (git's `HEAD:FILE`, `file:///FILE`), and
+ * before the `:/` of a volume mapping (`FILE:/in/container`). What follows `user@host:` is on another machine,
+ * and git skips what follows `:!` or `:(exclude)`.
+ */
+export function namedPlaces(word: string): string[] {
+  const out = [word];
+  if (!/^(?:[^@/\s]+@[^@:{/\s]+:|:[!^]|:\([^)]*exclude)/.test(word))
+    for (const { index } of word.matchAll(/[@:]/g)) out.push(word.slice(index + 1));
+  const mapped = word.indexOf(":/");
+  if (mapped > 0) out.push(word.slice(0, mapped));
+  return out.filter((place) => place === word || (place.length <= 4_096 && !/[^/]{256}/.test(place))); // no file has a longer path or name
 }
 
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;

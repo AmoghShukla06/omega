@@ -88747,6 +88747,7 @@ export interface ShellLineVerdict {
     // (undocumented)
     readonly protectedPath?: {
         readonly matched: string;
+        readonly inWord?: boolean;
     };
     readonly shellLine: boolean;
     // (undocumented)

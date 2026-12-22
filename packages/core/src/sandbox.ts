@@ -962,7 +962,7 @@ export class LocalSandbox implements Sandbox {
         rule: "forbidden-path",
         requested: [command.command, ...(command.args ?? [])].join(" "),
         matched: verdict.protectedPath.matched,
-        message: `Sandbox anti-leak policy forbids command referencing protected path: ${verdict.protectedPath.matched}`
+        message: protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord)
       }, notify);
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
@@ -1760,19 +1760,19 @@ export class LocalSandbox implements Sandbox {
         }, notify);
       }
     }
-    for (const candidate of commandPathTokenCandidates(command)) {
+    // One matcher for the whole command, so each path is looked up on disk once.
+    const protectedPathOf = commandPathMatcher(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], forbiddenNamesOf(this.antiLeak));
+    for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
       const resolved = this.resolveCommandPathToken(candidate, cwd);
-      if (resolved === undefined) {
-        continue;
-      }
-      const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths")) ?? await forbiddenNameInFolder(this.root, resolved, forbiddenNamesOf(this.antiLeak));
+      if (resolved === undefined) continue;
+      const forbidden = await protectedPathOf(resolved);
       if (forbidden !== undefined) {
         this.raiseAntiLeakViolation({
           operation: "exec",
           rule: "forbidden-path",
           requested: haystack,
           matched: forbidden,
-          message: `Sandbox anti-leak policy forbids command referencing protected path: ${forbidden}`
+          message: protectedPathRefusal(forbidden, inWord)
         }, notify);
       }
     }
@@ -6635,7 +6635,7 @@ async function assertDockerCommandLineNotDenied(
     }
   }
   if (verdict.protectedPath !== undefined) {
-    const message = `Sandbox anti-leak policy forbids command referencing protected path: ${verdict.protectedPath.matched}`;
+    const message = protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord);
     try {
       if (report) reportAntiLeakViolation(ownField(policy, "antiLeak"), { // nothing ran for an inspection: no violation to report
         operation: "exec",
@@ -6975,18 +6975,19 @@ function isRemoteGitRepositoryUrl(value: string): boolean {
   return /^[^@\s/]+@[^\s:]+:[^\s]+\.git$/.test(value);
 }
 
-function commandPathTokenCandidates(command: SandboxRunCommand): string[] {
+function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boolean> {
   const values = [command.command, ...(command.args ?? []), ...Object.values(command.env ?? {})];
-  const candidates = new Set<string>();
+  const candidates = new Map<string, boolean>(); // whether the path was found only inside a longer word
   for (const value of values) {
     for (const rawToken of value.split(/[\s;&|<>(){}\[\]]+/g)) {
       const token = normalizeCommandPathToken(rawToken);
       if (token !== undefined) {
-        candidates.add(token);
+        candidates.set(token, false);
       }
+      for (const piece of quotedPathPieces(rawToken)) if (!candidates.has(piece)) candidates.set(piece, true);
     }
   }
-  return [...candidates];
+  return candidates;
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {
@@ -7847,6 +7848,7 @@ async function assertCommandEndedAndSnapshotsUnchanged(
 }
 
 // Declared last (imports are hoisted) so the line numbers cited above stay where they are.
+import { namedPlaces } from "./shell-line-paths.js";
 import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";
 
 /**
@@ -7900,14 +7902,34 @@ function protectedNameOf(roots: readonly string[], candidates: readonly string[]
   return undefined;
 }
 
-/** A forbidden name in a word of a command, when the folder it would be in exists: the end of a URL or the middle of a sed script is not a path. */
-async function forbiddenNameInFolder(root: string, resolved: string, names: readonly string[]): Promise<string | undefined> {
-  const matched = names.length === 0 ? undefined : await matchAntiLeakPath(root, resolved, undefined, false, names);
-  return matched !== undefined && await lstat(path.dirname(path.join(root, matched))).then(() => true, () => false) ? matched : undefined;
+/**
+ * The paths in a word that holds code, such as `'.env','utf8'`: a name ends at a quote, a backtick or a comma too, and starts
+ * where {@link namedPlaces} says. A bare `.git` is not one of them, because lists of folders to skip name it
+ * (`['.git','node_modules']`); a path inside it is.
+ */
+function quotedPathPieces(rawToken: string): string[] {
+  return rawToken.split(/(?:\\*["'`]|,)+/).flatMap(namedPlaces).flatMap((piece) => {
+    const token = normalizeCommandPathToken(piece);
+    return token === undefined || token === ".git" ? [] : [token];
+  });
 }
 
-/** {@link antiLeakPathMatcher} for the words of a command, with {@link forbiddenNameInFolder}. */
+/** The refusal of a command that names a protected path. `inWord`: the path was read out of a longer word (`HEAD:.env`), so the message says why. */
+function protectedPathRefusal(matched: string, inWord = false): string {
+  return `Sandbox anti-leak policy forbids command referencing protected path: ${matched}${inWord ? " (a name inside a longer word of the command looks like this protected path)" : ""}`;
+}
+
+/**
+ * {@link antiLeakPathMatcher} for the words of a command: a forbidden name counts when the folder it would be in exists, since
+ * the end of a URL or the middle of a sed script is not a path.
+ */
 function commandPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[]): (resolved: string) => Promise<string | undefined> {
-  const matches = antiLeakPathMatcher(root, protectedPaths);
-  return names.length === 0 ? matches : async (resolved) => await matches(resolved) ?? forbiddenNameInFolder(root, resolved, names);
+  const listed = antiLeakPathMatcher(root, protectedPaths);
+  if (names.length === 0) return listed;
+  const any = antiLeakPathMatcher(root, protectedPaths, names);
+  return async (resolved) => {
+    const matched = await any(resolved);
+    if (matched === undefined) return undefined; // almost every word, after one look at the disk
+    return await listed(resolved) ?? (await lstat(path.dirname(path.join(root, matched))).then(() => true, () => false) ? matched : undefined);
+  };
 }
