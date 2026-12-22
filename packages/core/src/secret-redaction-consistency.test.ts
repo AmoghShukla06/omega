@@ -882,6 +882,138 @@ describe("free text: a credential that holds quotes is masked to the end of its 
   });
 });
 
+describe("JSON strings: a rule that reads to the next white space stops where the string ends", () => {
+  const VALUE = fake("hunter", "2xx");
+  const PHRASE = "correct horse battery staple";
+  // Each holds a credential that a rule reads to the next white space.
+  const COMMANDS = [
+    `mysql -uroot -p${VALUE}`,
+    `curl -u ada:${VALUE}`,
+    `sshpass -p ${VALUE}`,
+    `redis-cli -a ${VALUE}`,
+    `Authorization: Token ${VALUE}`,
+    `Authorization: Bearer ${VALUE}`,
+  ];
+  const egress: ReadonlyArray<(text: string) => string> = [
+    redactSecretsInTextAndJson,
+    (text) => new ContentEncoder({ captureContent: true }).text(text),
+  ];
+  const expectMasked = (text: string, words = [VALUE, ...PHRASE.split(" ")]): void => {
+    for (const mask of egress) {
+      const masked = mask(text);
+      for (const word of words) expect(masked, text).not.toContain(word);
+    }
+  };
+
+  it("reads a document whose first string follows numbers, literals and closed lists", () => {
+    const starts: readonly (readonly JsonValue[])[] = [
+      [1_700_000_000],
+      [-1.5e-7, 0],
+      [null],
+      [true, false],
+      [[]],
+      [[1, [2, 3]], {}],
+      Array.from({ length: 200 }, (_, index) => index),
+    ];
+    for (const start of starts) {
+      for (const cmd of COMMANDS) {
+        for (const json of [
+          JSON.stringify([...start, { cmd, password: PHRASE }]),
+          JSON.stringify([...start, cmd, { password: PHRASE }]),
+          JSON.stringify([...start, { cmd, password: PHRASE }], null, 2),
+        ]) {
+          expect(JSON.parse(redactSecretsInText(json)), json).toBeInstanceOf(Array);
+          expect(JSON.parse(redactSecretsInTextAndJson(json)), json).toBeInstanceOf(Array);
+          expectMasked(json);
+        }
+      }
+    }
+    expect(
+      redactSecretsInTextAndJson(`[[1,"${COMMANDS[0]}","row one"],[2,"plain","row two"]]`),
+    ).toBe(`[[1,"mysql -uroot -p${R}","row one"],[2,"plain","row two"]]`);
+  });
+
+  it("reads the next field's name through its escaped quotes and backslashes", () => {
+    for (const name of ['say "hi"', "path\\", '\\"', "long ".repeat(400)]) {
+      const row = { cmd: COMMANDS[0]!, [name]: 1, password: PHRASE };
+      const masked = { cmd: `mysql -uroot -p${R}`, [name]: 1, password: R };
+      expect(JSON.parse(redactSecretsInTextAndJson(JSON.stringify(row))), name).toEqual(masked);
+      expectMasked(JSON.stringify({ body: JSON.stringify(row) }));
+    }
+  });
+
+  it("reads a document attached to a word, one after another, and one held in a string", () => {
+    for (const cmd of COMMANDS) {
+      const json = JSON.stringify({ cmd, password: PHRASE });
+      const list = JSON.stringify([7, cmd, { password: PHRASE }]);
+      for (const text of [
+        `data:${json}`,
+        `data:${list}`,
+        `<pre>${json}</pre>`,
+        `${JSON.stringify({ cmd })}${json}`,
+        JSON.stringify([1, JSON.stringify(JSON.parse(list), null, "\t")]),
+      ]) {
+        expectMasked(text);
+      }
+      // JSON may also spell a quote as a unicode escape.
+      expectMasked(JSON.stringify([1, json]).replaceAll('\\"', "\\u0022"), PHRASE.split(" "));
+    }
+  });
+
+  it("opens no document at a bracket inside the credential a rule masks", () => {
+    for (const odd of [
+      `["x","${VALUE}`,
+      `a["x","${VALUE}`,
+      `[1,"x","${VALUE}`,
+      `"["x","${VALUE}`,
+    ]) {
+      for (const text of [
+        `postgres://u:${odd}@h/db`,
+        `curl -u ada:${odd} https://h.test`,
+        `mysql -u root -p${odd} app`,
+        `Authorization: Bearer a${odd} sent`,
+      ]) {
+        expect(redactSecretsInText(text), text).not.toContain(VALUE);
+        expect(redactSecretsInText(`say "hi", ${text}`), text).not.toContain(VALUE);
+      }
+    }
+    // `\\n` is white space only in a document that a string holds.
+    expect(redactSecretsInText(`{"a": 1} redis-cli -a a"\\n${VALUE} ping`)).not.toContain(VALUE);
+  });
+
+  it("keeps generated JSON parseable, with every value under a secret name masked", () => {
+    let seed = 11;
+    const next = (count: number): number => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+      return (seed >>> 8) % count;
+    };
+    const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
+    const texts = [...COMMANDS, "row one", "", 'a "b"', "x, y", "[1", '","', "}{", "two\nlines"];
+    const names = ["cmd", "note", 'say "hi"', "path\\", "a:b", "", "[", "a,b"];
+    const write = (item: JsonValue): string =>
+      JSON.stringify(item, null, pick([undefined, undefined, 2, "\t"]));
+    const value = (depth: number): JsonValue => {
+      const kind = next(depth > 3 ? 6 : 10);
+      if (kind < 3) return pick(texts);
+      if (kind < 6) return pick<JsonValue>([0, -1.5e-7, 1_700_000_000, null, true, [], {}]);
+      if (kind < 8) return Array.from({ length: next(4) }, () => value(depth + 1));
+      return kind === 8 ? write(value(depth + 1)) : record(depth);
+    };
+    const record = (depth: number): JsonValue => {
+      const entries = Array.from({ length: next(4) }, () => [pick(names), value(depth + 1)]);
+      entries.splice(next(entries.length + 1), 0, [pick(["password", "client_secret"]), PHRASE]);
+      return Object.fromEntries(entries) as JsonValue;
+    };
+    for (let round = 0; round < 4_000; round += 1) {
+      const json = write(Array.from({ length: 1 + next(4) }, () => value(1)));
+      const masked = redactSecretsInTextAndJson(json);
+      expect(() => JSON.parse(redactSecretsInText(json)), json).not.toThrow();
+      expect(() => JSON.parse(masked), json).not.toThrow();
+      for (const word of PHRASE.split(" ")) expect(masked, json).not.toContain(word);
+    }
+  });
+});
+
 describe("JSON that does not parse where it stands is masked member by member", () => {
   const PHRASE = "correct horse battery";
   const body = {
@@ -1053,6 +1185,15 @@ describe("time: a megabyte of any repeated text", () => {
       'mysql -p"',
       '[ [ [ "x" ',
       ', "',
+      "[1,",
+      "null,",
+      "],[",
+      ',"a\\"',
+      'a["x',
+      'a{"',
+      '"\\n',
+      "1+",
+      "\\u0022,",
       fake("LS0tLS1CRUd", "JTi"),
     ];
     // JSON is read only in text that holds a credential, so each text ends with one.

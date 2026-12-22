@@ -875,83 +875,194 @@ function betweenJsonStrings(text: string, rule: RegExp, mask: (part: string) => 
   if (whole === text || rule.source.includes("PRIVATE KEY")) return whole;
   let out = "";
   let from = 0;
-  for (const end of jsonStringEnds(text)) {
+  for (const end of jsonStringEnds(text, rule === URL_USERINFO_RULE ? userinfoReader(text) : valueReader(text, rule))) {
     out += mask(text.slice(from, end));
     from = end;
   }
   return out + mask(text.slice(from));
 }
 
-/** The brackets before the first string of a JSON document, not attached to a word (`u:["` is a password). */
-const JSON_START = /(?:^|[\s("'`=\\])((?:[{[]\s*)+)$/;
-/** How far before a string its document may start. */
-const JSON_START_MAX_CHARS = 64;
-const JSON_LITERALS = /true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-/** What stands between two strings of one JSON document, its literals and white space dropped. */
-const JSON_BETWEEN = /^[{}[\],:]*[{[,:]$/;
-const JSON_GAPS = /\s+/g;
-/** How a JSON value starts, and what ends an object or list after its last string: the end of the word, the call or quote it stands in, or the next value. */
-const JSON_VALUE = String.raw`(?:\\{0,7}"|[{[]|(?:-?\d[\d.eE+-]{0,32}|true|false|null)(?=[\s,}\]]|$)|\s|$)`;
-const JSON_CLOSE = String.raw`[}\]]+(?:(?=\s|$|['${"`"})](?:[\s,;.)}\]]|$))|(?=\\{0,7}")(?<=\\"[}\]]+)|,(?=${JSON_VALUE}))`;
-/** What follows each kind of JSON string: a member's name, a member's value (then the next name) and an item of a list. */
-const AFTER_JSON_NAME = new RegExp(String.raw`\s*(?::(?=${JSON_VALUE})|$)`, "y");
-const AFTER_JSON_VALUE = new RegExp(String.raw`,?(?=\s|$)|,(?=(\\{0,7})"(?:[^"\\]|\\+[^"\\]){0,1024}(?:\1"\s*:${JSON_VALUE}|$))|(?=\})${JSON_CLOSE}`, "y");
-const AFTER_JSON_ITEM = new RegExp(String.raw`(?=\s|$)|,(?=${JSON_VALUE})|(?=\])${JSON_CLOSE}`, "y");
+const JSON_LITERAL = String.raw`(?:-?\d[\d.eE+-]*|true|false|null|NaN|-?Infinity)`;
+const JSON_LITERALS = new RegExp(String.raw`(?<![\w.+-])${JSON_LITERAL}(?![\w.])`, "g");
+/** What {@link jsonMarks} leaves of the text between two strings of one document: a literal reads `0`, white space a space. */
+const JSON_MARKS = "{}[],: 0";
+/** What stands before the first bracket of a document. A bracket after anything else may be part of a word (`u:["`). */
+const BEFORE_JSON = " (\"'`=\\";
+/** The credentials of a URL, up to the end of the text. */
+const OPEN_USERINFO = /:\/\/[^/@\s]*$/;
+const OPEN_USERINFO_MAX_CHARS = 256;
+
+/** Whether the character at `at` is in a value that a rule masks and that starts at `from` or later. Asked for `at` in ascending order. */
+type InMaskedValue = (from: number, at: number) => boolean;
+const userinfoReader = (text: string): InMaskedValue => (from, at) =>
+  regExpTest(OPEN_USERINFO, text.slice(Math.max(from, at - OPEN_USERINFO_MAX_CHARS), at));
+
+/** {@link InMaskedValue} for a rule that keeps its first group and masks the rest. */
+function valueReader(text: string, rule: RegExp): InMaskedValue {
+  const values = regExpMatchAll(text, rule).map(({ 0: whole, 1: kept = "", index }) => ({ start: index + kept.length, end: index + whole.length }));
+  let next = 0;
+  return (from, at) => {
+    while (next < values.length && values[next]!.end <= at) next += 1;
+    return next < values.length && from <= values[next]!.start && values[next]!.start <= at;
+  };
+}
+
+/** White space in a JSON document, and what follows each kind of its strings: a member's name, a member's value (then the next name, whose quote is captured) and an item of a list. */
+interface JsonGrammar { readonly spaces: RegExp; readonly name: RegExp; readonly value: RegExp; readonly item: RegExp }
+function jsonGrammar(space: string): JsonGrammar {
+  // How a value starts, and what ends an object or list after its last string: the end of the word, the call or quote it stands in, or the next value.
+  const start = String.raw`(?:\\*"|[{[]|${JSON_LITERAL}(?=[\s,}\]\\]|$)|${space}|$)`;
+  const close = String.raw`[}\]]+(?:(?=${space}|$|['${"`"})](?:[\s,;.)}\]]|$)|[{[](?:\\*"|[{[\]}]))|(?=\\*")(?<=\\"[}\]]+)|,(?=${start}))`;
+  return {
+    spaces: new RegExp(`${space}+`, "g"),
+    name: new RegExp(`${space}*(?::(?=${start})|$)`, "y"),
+    value: new RegExp(String.raw`,?(?=${space}|$)|,(\\*")|(?=\})${close}`, "y"),
+    item: new RegExp(String.raw`(?=${space}|$)|,(?=${start})|(?=\])${close}`, "y")
+  };
+}
+const JSON_GRAMMAR = jsonGrammar(String.raw`\s`);
+/** The same for a document held in a string, which may write its line breaks and tabs `\n`. */
+const HELD_JSON_GRAMMAR = jsonGrammar(String.raw`(?:\s|(?<!\\)\\+[nrt])`);
 
 /**
- * The strings of the JSON held in one string (or in the text itself): where the last one closed (-1: no document is being
- * read), the brackets open there, and, inside a string, how far its quotes are escaped (-1: outside) and what follows it.
+ * The strings of the JSON held in one string (or in the text itself): the brackets open where the last one closed (none:
+ * no document is being read), and, inside a string, how far its quotes are escaped (-1: outside) and what follows it.
  */
-interface JsonLevel { closed: number; brackets: string[]; escapes: number; after: RegExp }
-const jsonLevel = (): JsonLevel => ({ closed: -1, brackets: [], escapes: -1, after: AFTER_JSON_NAME });
+interface JsonLevel { brackets: string[]; escapes: number; after: RegExp }
+const jsonLevel = (): JsonLevel => ({ brackets: [], escapes: -1, after: JSON_GRAMMAR.name });
 
 /**
- * Where the JSON strings in `text` end: the index of each closing quote, or of the backslashes that escape it. JSON held in
- * a JSON string is read too, by how far its quotes are escaped. A quote that is not where JSON has one closes nothing.
+ * Where the JSON strings in `written` end: the index of each closing quote, or of the backslashes that escape it. JSON held
+ * in a JSON string is read too, by how far its quotes are escaped. A quote that is not where JSON has one closes nothing.
  */
-function jsonStringEnds(text: string): number[] {
+function jsonStringEnds(written: string, inValue: InMaskedValue): number[] {
+  const { text, padding } = withPlainQuotes(written);
   const ends: number[] = [];
   const levels = [jsonLevel()]; // one for each string held in another; only the last is outside a string
-  let before = -1;
-  for (let quote = text.indexOf("\""); quote !== -1; quote = text.indexOf("\"", quote + 1)) {
-    let slashes = 0;
-    while (quote - slashes - 1 > before && text[quote - slashes - 1] === "\\") slashes += 1;
-    before = quote;
-    const depth = levels.findIndex(({ escapes }) => escapes === -1 || slashes % (2 * (escapes + 1)) <= escapes);
+  let from = 0; // after the last quote
+  for (let quote = text.indexOf("\""); quote !== -1; quote = text.indexOf("\"", from)) {
+    const slashes = slashesBefore(text, quote, from);
+    const depth = levels.findIndex(({ escapes }) => escapes === -1 || closesAt(escapes, slashes));
     const level = levels[depth]!;
     if (level.escapes === -1) {
-      if (!openJsonString(level, text, quote - slashes)) continue;
-      level.escapes = slashes;
-      levels.push(jsonLevel());
-      continue;
+      if (openJsonString(level, text, from, quote - slashes, (at) => inValue(ends[ends.length - 1] ?? 0, at))) levels.push(jsonLevel());
+    } else if (closesJsonString(level, text, quote)) {
+      ends.push(quote - slashes % (2 * (level.escapes + 1)) - (padding.get(quote) ?? 0));
+      level.escapes = -1;
+      levels.length = depth + 1;
     }
-    level.after.lastIndex = quote + 1;
-    if (regExpExec(level.after, text) === null) continue;
-    ends.push(quote - slashes % (2 * (level.escapes + 1)));
-    level.closed = quote + 1;
-    level.escapes = -1;
-    levels.length = depth + 1;
+    from = quote + 1;
   }
   return ends;
 }
 
-/** Reads what stands before the quote at `at`: whether a string of `level`'s document, or the first of a new one, opens there. */
-function openJsonString(level: JsonLevel, text: string, at: number): boolean {
-  let between = level.closed === -1 ? "" : regExpReplace(regExpReplace(text.slice(level.closed, at), JSON_LITERALS, ""), JSON_GAPS, "");
-  if (!regExpTest(JSON_BETWEEN, between)) {
-    const start = regExpExec(JSON_START, text.slice(Math.max(0, at - JSON_START_MAX_CHARS), at));
-    level.closed = -1;
-    if (start === null) return false;
-    level.brackets = [];
-    between = regExpReplace(start[1]!, JSON_GAPS, "");
+/** `written` with every quote that JSON spells `\u0022` written `\"`, after spaces so that each index stays; `padding` counts them. */
+function withPlainQuotes(written: string): { text: string; padding: ReadonlyMap<number, number> } {
+  const padding = new Map<number, number>();
+  const text = !written.includes("u0022") ? written : regExpReplace(written, /(?<!\\)(\\{1,7})u0022/g, (spelled: string, { length }: string, at: number) => {
+    const quote = `${"\\".repeat(length % 2 === 1 ? length : 2 * length - 1)}"`;
+    if (quote.length > spelled.length) return spelled;
+    padding.set(at + spelled.length - 1, spelled.length - quote.length);
+    return quote.padStart(spelled.length);
+  });
+  return { text, padding };
+}
+
+function slashesBefore(text: string, quote: number, from: number): number {
+  let start = quote;
+  while (start > from && text[start - 1] === "\\") start -= 1;
+  return quote - start;
+}
+
+/** Whether a quote after `slashes` backslashes can close a string whose opening quote had `escapes`: the rest are escaped backslashes. */
+function closesAt(escapes: number, slashes: number): boolean {
+  return slashes % (2 * (escapes + 1)) <= escapes;
+}
+
+/** The first quote from `from` on that can close a string opened with `escapes` backslashes, -1 when there is none. */
+function closingQuote(text: string, from: number, escapes: number): number {
+  let start = from;
+  for (let quote = text.indexOf("\"", start); quote !== -1; quote = text.indexOf("\"", start)) {
+    if (closesAt(escapes, slashesBefore(text, quote, start))) return quote;
+    start = quote + 1;
   }
-  for (const char of between) {
-    if (char === "{" || char === "[") level.brackets.push(char);
-    else if (char === "}" || char === "]") level.brackets.pop();
+  return -1;
+}
+
+/** Whether the quote at `quote` closes the string open at `level`: what follows it is what JSON has there, the next member's whole name included. */
+function closesJsonString(level: JsonLevel, text: string, quote: number): boolean {
+  level.after.lastIndex = quote + 1;
+  const next = regExpExec(level.after, text);
+  if (next?.[1] === undefined) return next !== null;
+  const nameEnd = closingQuote(text, quote + 1 + next[0].length, next[1].length - 1);
+  const { name } = grammarOf(level.escapes);
+  name.lastIndex = nameEnd + 1;
+  return nameEnd === -1 || regExpExec(name, text) !== null;
+}
+
+function grammarOf(escapes: number): JsonGrammar {
+  return escapes === 0 ? JSON_GRAMMAR : HELD_JSON_GRAMMAR;
+}
+
+/** `text` with its white space and literals blanked, character by character ({@link JSON_MARKS}). */
+function jsonMarks(text: string, { spaces }: JsonGrammar): string {
+  const spaced = regExpReplace(text, spaces, (space: string) => " ".repeat(space.length));
+  return regExpReplace(spaced, JSON_LITERALS, (literal: string) => "0".repeat(literal.length));
+}
+
+/**
+ * Reads what stands between the last quote, before `from`, and the one whose backslashes start at `at`: whether a string of
+ * `level`'s document opens there, or the first string of a new document, which may hold any brackets and literals before it.
+ */
+function openJsonString(level: JsonLevel, text: string, from: number, at: number, inValue: (at: number) => boolean): boolean {
+  const written = text.slice(from, at);
+  if (level.brackets.length === 0 && !written.includes("{") && !written.includes("[")) return false;
+  const escapes = text.indexOf("\"", at) - at;
+  const grammar = grammarOf(escapes);
+  const gap = jsonMarks(written, grammar);
+  let start = gap.length;
+  while (start > 0 && JSON_MARKS.includes(gap[start - 1]!)) start -= 1;
+  const last = gap.slice(start).trimEnd().slice(-1);
+  const goesOn = start === 0 && level.brackets.length > 0;
+  const brackets = openBrackets(gap.slice(start), goesOn ? level.brackets : []);
+  level.brackets = [];
+  if (brackets.length === 0 || last === "" || !"{[,:".includes(last)) return false;
+  level.after = brackets[brackets.length - 1] === "[" ? grammar.item : last === ":" ? grammar.value : grammar.name;
+  level.escapes = escapes;
+  if (goesOn) {
+    level.brackets = brackets;
+    return true;
   }
-  const last = between[between.length - 1];
-  level.after = level.brackets[level.brackets.length - 1] === "[" ? AFTER_JSON_ITEM : last === ":" ? AFTER_JSON_VALUE : AFTER_JSON_NAME;
-  return true;
+  // Brackets alone, after a space or a mark, open a document; any other start does when its first string also ends in place.
+  // A bracket in a value the rule masks is part of the value, unless white space stands before it.
+  let bare = gap.length;
+  while (bare > start && "{[ ".includes(gap[bare - 1]!)) bare -= 1;
+  let endsInPlace: boolean | undefined;
+  for (; start < gap.length; start += 1) {
+    if (gap[start] !== "{" && gap[start] !== "[") continue;
+    const before = start === 0 ? "\"" : gap[start - 1]!;
+    if ((start < bare || !BEFORE_JSON.includes(before)) && !(endsInPlace ??= closesInPlace(level, text, at))) continue;
+    if (before !== " " && inValue(from + start)) continue;
+    level.brackets = openBrackets(gap.slice(start), []);
+    return true;
+  }
+  level.escapes = -1;
+  return false;
+}
+
+/** Whether the string that opens at `at` ends at the first quote that can close it. */
+function closesInPlace(level: JsonLevel, text: string, at: number): boolean {
+  const end = closingQuote(text, at + level.escapes + 1, level.escapes);
+  return end !== -1 && closesJsonString(level, text, end);
+}
+
+/** `brackets`, brought up to date with the brackets in `marks`. */
+function openBrackets(marks: string, brackets: string[]): string[] {
+  for (const mark of marks) {
+    if (mark === "{" || mark === "[") brackets.push(mark);
+    else if (mark === "}" || mark === "]") brackets.pop();
+  }
+  return brackets;
 }
 
 /** Where the JSON Web Token shape sits in the shape table: it is read by {@link jsonWebTokenSpans}, in linear time. */
