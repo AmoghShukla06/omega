@@ -90,3 +90,66 @@ describe("a project's entry is removed while your own models.json cannot be read
     },
   );
 });
+
+describe("the entry's key was stored for another models.json", () => {
+  const states: [string, (file: string, key: string) => void, string, boolean][] = [
+    ["still uses it", (file, key) => writeFileSync(file, naming(key)), "still uses it", false],
+    [
+      "names another key",
+      (file) => writeFileSync(file, naming("other")),
+      "no longer uses it",
+      true,
+    ],
+    ["is gone", () => undefined, "is not there any more", true],
+    [
+      "has a syntax error",
+      (file) => writeFileSync(file, "{ not json"),
+      "could not be read, so it may still be in use",
+      false,
+    ],
+    [
+      "became models.yaml",
+      (file, key) =>
+        writeFileSync(
+          path.join(path.dirname(file), "models.yaml"),
+          `providers:\n  one:\n    baseUrl: ${BASE_URL}\n    auth:\n      credential: ${JSON.stringify(key)}\n`,
+        ),
+      "still uses it",
+      false,
+    ],
+  ];
+
+  for (const flag of ["--global", "--project"]) {
+    it.each(states)(`${flag}: the line says that the file %s`, async (_, write, says, command) => {
+      const other = path.join(root, "other", "models.json");
+      mkdirSync(path.dirname(other));
+      const key = await storedFor(other);
+      write(other, key);
+      writeFileSync(flag === "--global" ? ownFile() : projectFile(), naming(key));
+      const { code, out } = await providers(["remove", "one", flag]);
+      expect(code).toBe(0);
+      const how = command ? `; omega providers remove ${key} deletes it` : "";
+      expect(out).toContain(`(account ${key}): it was stored for ${other}, which ${says}${how}.`);
+      expect(await accounts()).toEqual([key]);
+    });
+  }
+
+  it.skipIf(process.getuid?.() === 0)("does not call a folder it may not open empty", async () => {
+    const folder = path.join(root, "other");
+    mkdirSync(folder);
+    const key = await storedFor(path.join(folder, "models.json"));
+    writeFileSync(path.join(folder, "models.json"), naming(key));
+    writeFileSync(ownFile(), naming(key));
+    chmodSync(folder, 0o000);
+    const { out } = await providers(["remove", "one"]);
+    chmodSync(folder, 0o700);
+    expect(out).toContain("could not be read, so it may still be in use.");
+  });
+
+  it("prints a path with control characters as plain text", async () => {
+    const key = await storedFor(path.join(root, "a\u001b[31m\u202eb\nc", "models.json"));
+    writeFileSync(ownFile(), naming(key));
+    const { out } = await providers(["remove", "one"]);
+    expect(out).toContain(`${path.join(root, "a [31m b c", "models.json")}, which is not there`);
+  });
+});

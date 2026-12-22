@@ -1156,11 +1156,19 @@ async function settleStoredKey(
       return kept(
         `your own ${printedText(own)} could not be read, so your own provider ${id} may still use it (omega models validate)`,
       );
-    return kept(`a project's entry only names a key; ${howToDelete}`);
   }
   const owner = account.meta?.overlayPath;
-  if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath))
-    return kept(`it was stored for ${owner}; ${howToDelete}`);
+  if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath)) {
+    const use = overlayUseOfStoredKey(path.dirname(owner), id, account.id);
+    const storedFor = `it was stored for ${printedText(owner)}, which`;
+    // Only a key that nothing names any more comes with the command that deletes it.
+    if (use === "used") return kept(`${storedFor} still uses it`);
+    if (use === "unreadable") return kept(`${storedFor} could not be read, so it may still be in use`);
+    return kept(
+      `${storedFor} ${use === "missing" ? "is not there any more" : "no longer uses it"}; ${howToDelete}`,
+    );
+  }
+  if (layer === "project") return kept(`a project's entry only names a key; ${howToDelete}`);
   return { removed: await store.removeAccount(account.id) };
 }
 
