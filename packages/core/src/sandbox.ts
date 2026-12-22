@@ -7001,10 +7001,13 @@ function isRemoteGitRepositoryUrl(value: string): boolean {
 }
 
 function commandPathTokenCandidates(command: SandboxRunCommand): string[] {
-  const values = [command.command, ...(command.args ?? []), ...Object.values(command.env ?? {})];
+  const argv = [command.command, ...(command.args ?? [])];
+  // Only the line a shell runs with `-c` can hold a here-document; every other value is scanned as it is.
+  const script = SHELL_PROGRAMS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
+  const values = [...argv.map((value, index) => (index === script ? withoutCopiedHeredocBodies(value) : value)), ...Object.values(command.env ?? {})];
   const candidates = new Set<string>();
   for (const value of values) {
-    for (const rawToken of withoutCopiedHeredocBodies(value).split(/[\s;&|<>(){}\[\]]+/g)) {
+    for (const rawToken of value.split(/[\s;&|<>(){}\[\]]+/g)) {
       const token = normalizeCommandPathToken(rawToken);
       if (token !== undefined) {
         candidates.add(token);
@@ -7018,40 +7021,38 @@ function commandPathTokenCandidates(command: SandboxRunCommand): string[] {
 const HEREDOC_COPY_PROGRAMS = new Set(["cat", "tee"]);
 
 /**
- * `value` without the bodies of here-documents that `cat` or `tee` only copies, as in
- * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the
- * command opens. A body that a shell or an interpreter could read stays in: none is cut from a line
- * with a pipe, a process substitution or anything the lexer cannot read with certainty, and the
- * shell-line guard still judges every path the command really names.
+ * `line` without its here-document bodies when the whole line is one bare `cat` or `tee` copying them, as in
+ * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the command
+ * opens. Any other line is scanned whole: a second command, a function, a program named by a path, a process
+ * substitution, a body that runs a command substitution, or anything the lexer cannot read with certainty.
+ * The shell-line guard still judges every path the command really names.
  */
-function withoutCopiedHeredocBodies(value: string): string {
-  if (!value.includes("<<")) return value;
-  const { tokens, anomalies } = lexShellLine(value);
-  if (anomalies.length > 0 || tokens.some(feedsAnotherProgram)) return value;
-  const spans: (readonly [number, number])[] = [];
-  let program: string | undefined;
-  let pending: (readonly [number, number])[] = [];
-  for (const token of [...tokens, { kind: "op", op: "\n" } as const]) {
-    if (token.kind === "op") {
-      if (program !== undefined && HEREDOC_COPY_PROGRAMS.has(path.basename(program))) spans.push(...pending);
-      program = undefined;
-      pending = [];
-    } else if (token.kind === "word") {
-      program ??= plainText(token) ?? "";
-    } else if (token.kind === "redirect" && token.heredocSpan !== undefined) {
-      pending.push(token.heredocSpan);
-    }
+function withoutCopiedHeredocBodies(line: string): string {
+  if (!line.includes("<<")) return line;
+  const { tokens, anomalies } = lexShellLine(line);
+  const end = tokens.findIndex((token) => token.kind !== "word" && token.kind !== "redirect");
+  const command = tokens.slice(0, end < 0 ? tokens.length : end);
+  const first = command.find((token) => token.kind === "word");
+  if (
+    anomalies.length > 0 ||
+    tokens.slice(command.length).some((token) => token.kind !== "op" || token.op !== "\n") ||
+    first?.kind !== "word" ||
+    !HEREDOC_COPY_PROGRAMS.has(plainText(first) ?? "") ||
+    !command.every(onlyCopiesText)
+  ) {
+    return line;
   }
-  let text = value;
-  for (const [start, end] of spans.sort((a, b) => b[0] - a[0])) text = `${text.slice(0, start)}${text.slice(end)}`;
+  const spans = command.flatMap((token) => (token.kind === "redirect" && token.heredocSpan !== undefined ? [token.heredocSpan] : []));
+  let text = line;
+  for (const [start, stop] of spans.sort((a, b) => b[0] - a[0])) text = `${text.slice(0, start)}${text.slice(stop)}`;
   return text;
 }
 
-/** A pipe, or a word or redirect target holding a process substitution: output that can reach another program. */
-function feedsAnotherProgram(token: ShellToken): boolean {
-  if (token.kind === "op") return token.op === "|" || token.op === "|&";
+/** A word or redirect that hands nothing to another program: no process substitution, and a body without `$(…)`. */
+function onlyCopiesText(token: ShellToken): boolean {
   const word = token.kind === "word" ? token : token.kind === "redirect" ? token.target : undefined;
-  return word?.parts.some((part) => part.kind === "process-sub") === true;
+  if (word?.parts.some((part) => part.kind === "process-sub") === true) return false;
+  return token.kind !== "redirect" || (token.heredoc ?? []).every((part) => part.kind === "text" || part.kind === "param");
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {

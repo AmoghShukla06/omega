@@ -259,9 +259,20 @@ describe("chatSandboxPolicy here-document text", () => {
       "cat > out.txt < .omega/state.json",
       "bash <<'EOF'\ncat .omega/state.json\nEOF",
       "cat <<'EOF' | bash\ncat .omega/state.json\nEOF",
-      "python3 - <<'EOF'\nprint(open('.omega/state.json').read())\nEOF"
+      "python3 - <<'EOF'\nprint(open('.omega/state.json').read())\nEOF",
+      // A copy that the same line then runs, and a `cat` that is not the real one.
+      "cat > x.sh <<'EOF'\ncat .omega/state.json\nEOF\nbash x.sh",
+      "cat > x.py <<'EOF'\nprint(open('.omega/state.json').read())\nEOF\npython3 x.py",
+      "cat() { bash; }; cat <<'EOF'\nhead .omega/state.json\nEOF",
+      "./cat <<'EOF'\nhead .omega/state.json\nEOF",
+      "cat > x.txt <<EOF\n$(cat .omega/state.json)\nEOF"
     ]) {
       expect((await sandbox.inspectCommand(shell(line))).refusal, line).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
+    }
+    // Text an interpreter reads from its arguments is never cut, whatever shell syntax it holds.
+    const heredocShaped = "cat=EOF=1\ncat <<EOF\nprint(open('.omega/state.json').read())\nEOF\n";
+    for (const command of [{ command: "python3", args: ["-c", heredocShaped] }, { command: "node", args: ["-e", heredocShaped] }]) {
+      expect((await sandbox.inspectCommand(command)).refusal, command.command).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
     }
     expect((await sandbox.inspectCommand(shell("cat ~/.omega/providers.json"))).refusal).toMatch(/anti-leak policy forbids command referencing protected path: .*\.omega/);
   });
