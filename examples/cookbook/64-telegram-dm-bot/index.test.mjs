@@ -121,7 +121,7 @@ test("a message Telegram sends again after a restart is skipped, not run twice",
   const args = ["--platform", "telegram", "--allow", "42", "--backend", "echo"];
   const updates = [{ from: 42, text: "run this once" }];
   // The same message id in both runs: Telegram re-sends an update the stopped bot had not confirmed.
-  const extraEnv = { FAKE_TELEGRAM_MESSAGE_ID_START: "7000" };
+  const extraEnv = { FAKE_TELEGRAM_FIRST_MESSAGE_ID: "7000" };
   const first = await runTelegramBot({ args, updates, extraEnv });
   const restarted = await runTelegramBot({ args, updates, extraEnv, root: first.root });
 

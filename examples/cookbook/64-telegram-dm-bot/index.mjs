@@ -35,15 +35,7 @@ let runs = 0;
 export function gatewayEnv({ home, log, updates, extra = {} }) {
   const env = { ...process.env, HOME: home, OMEGA_NO_UPDATE_CHECK: "1", TELEGRAM_BOT_TOKEN: "123456:FAKE-TOKEN" };
   for (const name of ["GOOGLE_APPLICATION_CREDENTIALS", "OMEGA_VERTEX_SA", "OMEGA_VERTEX_CREDS", "TELEGRAM_ALLOWED_USERS", "OMEGA_LIVE_VERTEX", "OMEGA_HOME", "OMEGA_PROFILE", "OMEGA_BRAIN_DIR"]) delete env[name];
-  // Telegram message ids are unique across fixture processes, just like provider ids are for a real bot.
-  // Keeping the first run at 10 preserves the transcript examples while restarts cannot collide in the ledger.
-  return {
-    ...env,
-    FAKE_TELEGRAM_LOG: log,
-    FAKE_TELEGRAM_UPDATES: JSON.stringify(updates),
-    FAKE_TELEGRAM_MESSAGE_ID_START: String(10 + (runs - 1) * 100),
-    ...extra
-  };
+  return { ...env, FAKE_TELEGRAM_LOG: log, FAKE_TELEGRAM_UPDATES: JSON.stringify(updates), FAKE_TELEGRAM_FIRST_MESSAGE_ID: String(runs * 100 - 90), ...extra };
 }
 
 // 2. Start the bot, wait until it has handled every queued message (the CLI prints one line per

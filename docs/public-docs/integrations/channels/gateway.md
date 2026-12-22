@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-146`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:23-26`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-148`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
 
 </details>
 
@@ -190,7 +190,7 @@ flowchart LR
 
 <details><summary>Source</summary>
 
-`createGatewayRunner` is `packages/gateway/src/runner.ts:99-203`: the dedupe key and check (`packages/gateway/src/runner.ts:148-159`), the gate and `authorize` branches (`packages/gateway/src/runner.ts:165-182`), the per-session queue (`packages/gateway/src/runner.ts:193-200`) and the caught brain error (`packages/gateway/src/runner.ts:119-136`). `ERROR_REPLY` is `packages/gateway/src/runner.ts:18`.
+`createGatewayRunner` is `packages/gateway/src/runner.ts:114-238`: the dedupe key and check (`packages/gateway/src/runner.ts:183-194`), the gate and `authorize` branches (`packages/gateway/src/runner.ts:200-217`), the per-session queue (`packages/gateway/src/runner.ts:228-235`) and the caught brain error (`packages/gateway/src/runner.ts:137-171`). `ERROR_REPLY` is `packages/gateway/src/runner.ts:18`.
 
 </details>
 
@@ -317,7 +317,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 
 <details><summary>Source</summary>
 
-`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:54-63`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:114-127`, `packages/gateway/src/fs-stores.ts:143-145`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
+`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:56-65`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:187-200`, `packages/gateway/src/fs-stores.ts:216-218`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -335,7 +335,7 @@ Each file is written to a temporary name and renamed, with mode 0600, in a 0700 
 
 <details><summary>Source</summary>
 
-The files are `packages/gateway/src/fs-stores.ts:67`, `packages/gateway/src/fs-stores.ts:105`, `packages/gateway/src/fs-stores.ts:115` and `packages/gateway/src/fs-stores.ts:173`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:45-51` and, for the salt, `packages/gateway/src/fs-stores.ts:121-125`, each with its modes at `packages/gateway/src/fs-stores.ts:19-20` and `packages/gateway/src/fs-stores.ts:28-31`.
+The files are `packages/gateway/src/fs-stores.ts:69`, `packages/gateway/src/fs-stores.ts:111`, `packages/gateway/src/fs-stores.ts:188` and `packages/gateway/src/fs-stores.ts:246`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:47-53` and, for the salt, `packages/gateway/src/fs-stores.ts:194-198`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
 
 </details>
 
@@ -605,7 +605,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults are `packages/gateway/src/runner.ts:100-103` (deny everyone, `buildSessionKey`, at least 1, a swallowed `onEvent`) and `packages/gateway/src/runner.ts:21`. The brain's input is `packages/gateway/src/types.ts:158-178`, and the events are `packages/gateway/src/types.ts:219-224`. A challenge returns before any event after `received` (`packages/gateway/src/runner.ts:171-174`). The ring drops its oldest id at `packages/gateway/src/runner.ts:107-114`.
+The defaults are `packages/gateway/src/runner.ts:115-118` (deny everyone, `buildSessionKey`, at least 1, a swallowed `onEvent`) and `packages/gateway/src/runner.ts:21`. The brain's input is `packages/gateway/src/types.ts:158-188`, and the events are `packages/gateway/src/types.ts:229-234`. A challenge returns before any event after `received` (`packages/gateway/src/runner.ts:206-209`). The ring drops its oldest id at `packages/gateway/src/runner.ts:122-129`.
 
 </details>
 
@@ -690,7 +690,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:122-129`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
+The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:152-160`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
 
 </details>
 
@@ -857,7 +857,7 @@ export function main(home: string) {
 
 <details><summary>Source</summary>
 
-`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:143-145`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:134-136`).
+`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:216-218`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:207-209`).
 
 </details>
 
@@ -972,7 +972,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/fs-stores.ts:155-218`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
+`packages/gateway/src/fs-stores.ts:228-291`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
 
 </details>
 
@@ -1054,7 +1054,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/delivery.ts:62-153`: typing once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/delivery.ts:112`), the coalescing pump (`packages/gateway/src/delivery.ts:85-106`), the final edit and its fallback (`packages/gateway/src/delivery.ts:137-151`), and the checked sends (`packages/gateway/src/delivery.ts:122-136`). The final reply is cut by `formatChunks` at `packages/gateway/src/delivery.ts:121`; `formatChunks` is `packages/gateway/src/format/markdown.ts:473-488` and calls `chunkMessage`, which is `packages/gateway/src/chunk.ts:7-33`. `PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `runner.handle` takes `onProgress` as a field of its second argument, the `GatewayHandleOptions` object, and hands it to the brain (`packages/gateway/src/runner.ts:139`, `packages/gateway/src/runner.ts:142`, `packages/gateway/src/runner.ts:122-129`).
+`packages/gateway/src/delivery.ts:62-153`: typing once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/delivery.ts:112`), the coalescing pump (`packages/gateway/src/delivery.ts:85-106`), the final edit and its fallback (`packages/gateway/src/delivery.ts:137-151`), and the checked sends (`packages/gateway/src/delivery.ts:122-136`). The final reply is cut by `formatChunks` at `packages/gateway/src/delivery.ts:121`; `formatChunks` is `packages/gateway/src/format/markdown.ts:473-488` and calls `chunkMessage`, which is `packages/gateway/src/chunk.ts:7-33`. `PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `runner.handle` takes `onProgress` as a field of its second argument, the `GatewayHandleOptions` object, and hands it to the brain (`packages/gateway/src/runner.ts:174`, `packages/gateway/src/runner.ts:177`, `packages/gateway/src/runner.ts:152-160`).
 
 </details>
 
@@ -1170,7 +1170,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The default dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:118-137`); the local CLI injects the filesystem-backed claim store (`packages/cli/src/gateway/gateway-command.ts:147-152`).
+The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:122-132`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:142-150`); `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:152`).
 
 </details>
 

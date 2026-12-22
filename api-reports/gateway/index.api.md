@@ -229,6 +229,7 @@ export const GATEWAY_TIMESTAMP_HEADER = "x-omega-gateway-timestamp";
 
 // @public
 export interface GatewayBrain {
+    readonly queuesTurns?: boolean;
     runTurn(input: {
         readonly sessionKey: string;
         readonly source: MessageSource;
@@ -236,6 +237,7 @@ export interface GatewayBrain {
         readonly accountId?: string;
         readonly dedupeKey?: string;
         readonly onProgress?: (partial: string) => void;
+        readonly onStart?: () => boolean;
     }): Promise<string>;
 }
 
@@ -247,7 +249,6 @@ export interface GatewayConfig {
 // @public
 export interface GatewayDedupeStore {
     claim(key: string): boolean;
-    release(key: string): void;
 }
 
 // @public

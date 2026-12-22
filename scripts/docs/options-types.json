@@ -12722,13 +12722,13 @@
       "reachedFrom": "createGatewayRunner(options) (@omega/gateway API imported by a docs example)",
       "fields": [
         "brain",
-        "dedupeStore",
         "authorize",
         "gate",
         "sessionKey",
         "resolveAccount",
         "onEvent",
-        "dedupeCap"
+        "dedupeCap",
+        "dedupeStore"
       ]
     },
     {
