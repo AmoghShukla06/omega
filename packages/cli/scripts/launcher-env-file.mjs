@@ -49,8 +49,10 @@ const sessionDir = path.join(__dirname, '.omega-sessions');
 const sessionMarker = path.join(sessionDir, String(process.pid));
 let sessionMarkerMade = false;
 try {
-  // Accounts that share this install must see that it is in use. The names are process ids, nothing more.
-  fs.mkdirSync(sessionDir, { recursive: true, mode: 0o755 });
+  // As open as the package itself: accounts that share this install must see that it is in use, and those that may
+  // write it leave their own markers. The names are process ids, nothing more.
+  if (fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 }) !== undefined)
+    fs.chmodSync(sessionDir, fs.statSync(__dirname).mode & 0o777);
   // A marker already here is not ours: a killed process that had this pid left it, or another container that shares
   // this folder made it. Remove it, then create a new one ('wx'), so that a link at this path is never followed.
   // An empty marker counts as a running session, so taking another container's place only makes an update wait.
