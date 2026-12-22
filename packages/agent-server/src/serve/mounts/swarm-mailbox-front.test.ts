@@ -14,7 +14,14 @@ afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close();
 });
 
-async function front(): Promise<(user: string, method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>> {
+async function front(): Promise<
+  (
+    user: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => Promise<{ status: number; body: any }>
+> {
   const upstream = createServer((_req, res) => {
     res.writeHead(404, { "content-type": "application/json" });
     res.end("{}");
@@ -39,7 +46,9 @@ async function front(): Promise<(user: string, method: string, path: string, bod
     health: () => ({ status: 200, body: { status: "ok", worker: "ready", deployment: null } }),
     draining: () => false,
     authenticate: ({ headers }) =>
-      typeof headers["x-fixture-user"] === "string" ? { kind: "user", id: headers["x-fixture-user"] } : null,
+      typeof headers["x-fixture-user"] === "string"
+        ? { kind: "user", id: headers["x-fixture-user"] }
+        : null,
     mounts: [swarm.mount],
     env: {},
   });
@@ -74,26 +83,53 @@ describe("agent mailbox routes behind the front server", () => {
     });
     expect(sent).toMatchObject({
       status: 201,
-      body: { delivery: { message: { from: { id: "alice" }, metadata: { sender: { id: "alice", principal: "user" } } } } },
+      body: {
+        delivery: {
+          message: {
+            from: { id: "alice" },
+            metadata: { sender: { id: "alice", principal: "user" } },
+          },
+        },
+      },
     });
     const deliveryId = sent.body.delivery.id as string;
 
     // Carol is listed but is not the recipient: she can neither claim nor acknowledge Bob's mail.
     expect(
-      await as("carol", "POST", "/agent-mailboxes/front-session/claim", { to: "bob", claimer: { id: "bob" } }),
+      await as("carol", "POST", "/agent-mailboxes/front-session/claim", {
+        to: "bob",
+        claimer: { id: "bob" },
+      }),
     ).toMatchObject({ status: 200, body: { claimed: false } });
     expect(
-      await as("carol", "POST", `/agent-mailbox-deliveries/${deliveryId}/ack`, { status: "handled", by: { id: "bob" } }),
+      await as("carol", "POST", `/agent-mailbox-deliveries/${deliveryId}/ack`, {
+        status: "handled",
+        by: { id: "bob" },
+      }),
     ).toMatchObject({ status: 403, body: { error: { code: "agent_mailbox_peer_not_allowed" } } });
 
     expect(
-      await as("bob", "POST", "/agent-mailboxes/front-session/claim", { to: "alice", claimer: { id: "carol" } }),
-    ).toMatchObject({ status: 200, body: { claimed: true, delivery: { id: deliveryId, claimedBy: { id: "bob" } } } });
+      await as("bob", "POST", "/agent-mailboxes/front-session/claim", {
+        to: "alice",
+        claimer: { id: "carol" },
+      }),
+    ).toMatchObject({
+      status: 200,
+      body: { claimed: true, delivery: { id: deliveryId, claimedBy: { id: "bob" } } },
+    });
     expect(
-      await as("bob", "POST", `/agent-mailbox-deliveries/${deliveryId}/ack`, { status: "handled", by: { id: "carol" } }),
-    ).toMatchObject({ status: 200, body: { delivery: { status: "acknowledged", acknowledgement: { by: { id: "bob" } } } } });
+      await as("bob", "POST", `/agent-mailbox-deliveries/${deliveryId}/ack`, {
+        status: "handled",
+        by: { id: "carol" },
+      }),
+    ).toMatchObject({
+      status: 200,
+      body: { delivery: { status: "acknowledged", acknowledgement: { by: { id: "bob" } } } },
+    });
 
     // Someone the session does not list cannot read it.
-    expect(await as("mallory", "GET", "/agent-mailboxes/front-session")).toMatchObject({ status: 404 });
+    expect(await as("mallory", "GET", "/agent-mailboxes/front-session")).toMatchObject({
+      status: 404,
+    });
   });
 });

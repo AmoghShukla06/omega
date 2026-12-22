@@ -488,7 +488,9 @@ export function createAgentMailboxRoutes(
       const { method, pathname } = context;
       if (pathname === "/agent-mailboxes" && method === "POST") {
         const body = await readBody(context.req);
-        const created = await store().saveSession(body as unknown as CreateAgentMailboxSessionInput);
+        const created = await store().saveSession(
+          body as unknown as CreateAgentMailboxSessionInput,
+        );
         context.sendJson(201, { agentMailbox: created }, false, headersOf(context));
         return;
       }

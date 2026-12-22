@@ -39,32 +39,55 @@ async function call(
 
 describe.skipIf(CONNECTION.length === 0)("swarm mailbox routes on a real PostgreSQL log", () => {
   afterAll(() => {
-    execFileSync(PSQL, ["--no-psqlrc", "--set", "ON_ERROR_STOP=1", "--dbname", CONNECTION, "--command", `DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`]);
+    execFileSync(PSQL, [
+      "--no-psqlrc",
+      "--set",
+      "ON_ERROR_STOP=1",
+      "--dbname",
+      CONNECTION,
+      "--command",
+      `DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`,
+    ]);
   });
 
   it("claims each message once across two replicas", async () => {
     const postgres = { connectionString: CONNECTION, schema: SCHEMA, psqlCommand: PSQL };
-    const replicas = ["replica-a", "replica-b"].map((ownerId) => createSwarmMount({ ownerId, mailbox: { postgres } }));
+    const replicas = ["replica-a", "replica-b"].map((ownerId) =>
+      createSwarmMount({ ownerId, mailbox: { postgres } }),
+    );
     try {
       const [a, b] = replicas as [(typeof replicas)[number], (typeof replicas)[number]];
       expect(
-        await call(a.mount, "/agent-mailboxes", { kind: "token" }, {
-          id: "pg-session",
-          objective: "route work",
-          participants: [
-            { endpoint: { id: "sender", kind: "agent" }, role: "main" },
-            { endpoint: { id: "worker", kind: "subagent" }, role: "worker" },
-          ],
-        }),
+        await call(
+          a.mount,
+          "/agent-mailboxes",
+          { kind: "token" },
+          {
+            id: "pg-session",
+            objective: "route work",
+            participants: [
+              { endpoint: { id: "sender", kind: "agent" }, role: "main" },
+              { endpoint: { id: "worker", kind: "subagent" }, role: "worker" },
+            ],
+          },
+        ),
       ).toMatchObject({ status: 201 });
       for (const content of ["one", "two", "three", "four"])
         expect(
-          await call(b.mount, "/agent-mailboxes/pg-session/deliveries", { kind: "user", id: "sender" }, { to: "worker", content }),
+          await call(
+            b.mount,
+            "/agent-mailboxes/pg-session/deliveries",
+            { kind: "user", id: "sender" },
+            { to: "worker", content },
+          ),
         ).toMatchObject({ status: 201 });
       const claimed: string[] = [];
       for (let round = 0; round < 3; round += 1)
         for (const replica of [a, b]) {
-          const answer = await call(replica.mount, "/agent-mailboxes/pg-session/claim", { kind: "user", id: "worker" });
+          const answer = await call(replica.mount, "/agent-mailboxes/pg-session/claim", {
+            kind: "user",
+            id: "worker",
+          });
           expect(answer.status).toBe(200);
           if (answer.value.claimed === true) claimed.push(answer.value.delivery.id);
         }
