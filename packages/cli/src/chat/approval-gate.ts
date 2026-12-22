@@ -689,9 +689,9 @@ function makeChatApproveToolBase(
       };
     }
     if (mode === "full-access") {
-      // `rm` under kernel confinement asks every time someone can answer; headless, the operator's full access approves it (confinement keeps it in the workspace).
+      // `rm` under kernel confinement asks every time a person is there (refused where the gate cannot ask them); headless, full access approves it (confinement keeps it in the workspace).
       if (builtIn === "" && await runsConfinedDelete(sandbox, request)) return approveNonShellTool(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
-      if (SHELL_LIKE_TOOL_NAMES.has(builtIn) && (io.confirm !== undefined || hasInteractiveApprovalInput(io, isTty)) && await runsConfinedDelete(sandbox, request)) {
+      if (SHELL_LIKE_TOOL_NAMES.has(builtIn) && (foregroundIo.operatorOutOfReach === true || foregroundIo.confirm !== undefined || hasInteractiveApprovalInput(foregroundIo, foregroundIsTty)) && await runsConfinedDelete(sandbox, request)) {
         return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
           honorRememberedApprovals: false,
           ...SHELL_LINE_ESCALATIONS

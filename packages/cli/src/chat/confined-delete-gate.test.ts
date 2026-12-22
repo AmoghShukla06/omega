@@ -171,6 +171,18 @@ describe("full access with nobody to ask (a headless run) — rm runs, as the fl
     expect(prompts[0]).toMatchObject({ command: chain, risk: "high", grants: [] });
   });
 
+  it("full-access refuses it when a person is at the terminal but this gate cannot ask them", async () => {
+    // `--json` typed at a terminal, and a background lane's own gate in a line-mode session.
+    const jsonAtTerminal = makeChatApproveTool({ stdout: { write: () => true }, stdinIsTty: true }, true, confined, true, () => [], undefined, undefined, () => "full-access");
+    const lane = makeChatApproveTool({ stdout: { write: () => true }, stdinIsTty: true, operatorOutOfReach: true }, false, confined, false, () => [], undefined, undefined, () => "full-access");
+    for (const approve of [jsonAtTerminal, lane]) {
+      const decision = await approve(call("shell", { command: chain }));
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toMatch(/^no_interactive_channel: /u);
+      expect((await approve(call("shell", { command: "npm test" }))).approved).toBe(true);
+    }
+  });
+
   it("the default mode headless still refuses it, and says nobody could approve it", async () => {
     const approve = makeChatApproveTool({ stdout: { write: () => true }, stdinIsTty: false }, true, confined, false, () => [], undefined, undefined, () => "default");
     const decision = await approve(call("shell", { command: chain }));

@@ -1768,7 +1768,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const interactive = input.isTty && input.io.confirm !== undefined;
   const backgroundApproveTool = enforceDeclinedWrites({
     approveTool: makeChatApproveTool(
-      input.io,
+      !interactive && chatNobodyCanAnswer(input.io, input.isTty) === undefined ? { ...input.io, operatorOutOfReach: true } : input.io,
       interactive,
       backgroundSandbox,
       input.json,

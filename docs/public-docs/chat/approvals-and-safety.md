@@ -150,7 +150,7 @@ A tool call that needs a decision reaches the gate before its code runs.
 
 | Step | Check |
 | --- | --- |
-| 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell and someone can answer, which asks every time. A headless run, with nobody to ask, runs it; confinement keeps it inside the workspace. |
+| 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell and someone can answer, which asks every time. A headless run, with nobody to ask, runs it; confinement keeps it inside the workspace. Where a person is at the terminal but chat cannot ask them (a background lane in line mode, or `--json`), it is refused. |
 | 2 | **Read-only browser steps** run under `/browser auto`, the default, outside a reduced directory. The steps that change a page ask. |
 | 3 | **`plan`** refuses every tool that does not declare itself read-only, and every MCP, forged, team-written or composite tool or tool with no known source, whatever it declares. |
 | 4 | **`file_delete`** asks every time. |
