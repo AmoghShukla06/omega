@@ -890,6 +890,18 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  // Refuse an invalid OMEGA_PROFILE before any command reads or writes credentials, config, or state.
+  if (!requestsHelp(args.slice(1))) {
+    const { validateOmegaProfileEnv } = await import("./connect/store.js");
+    try {
+      validateOmegaProfileEnv(process.env);
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 2;
+      return;
+    }
+  }
+
   await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first. Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
@@ -935,6 +947,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "mcp" ||
     command === "first-run" ||
     command === "firstrun" ||
+    command === "logout" ||
+    (command === "auth" && args[1] === "logout") ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
     const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);

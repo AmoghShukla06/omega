@@ -1,5 +1,5 @@
-import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
+import { constants, readFileSync } from "node:fs";
+import { chmod, lstat, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -133,6 +133,46 @@ const FILE_MODE = 0o600;
 const LOCK_FILE = "connect.lock";
 const LOCK_RETRY_MS = 10;
 const LOCK_RETRY_COUNT = 500;
+const STALE_LOCK_MS = 15_000;
+
+export class InvalidOmegaProfileError extends Error {
+  readonly rawValue: string;
+  constructor(rawValue: string) {
+    super(
+      `Invalid ${OMEGA_PROFILE_ENV} value "${rawValue}": profile names must start with a letter or digit and use only lower-case letters, digits, "-" or "_" (max 64 characters). Fix or unset ${OMEGA_PROFILE_ENV}.`
+    );
+    this.name = "InvalidOmegaProfileError";
+    this.rawValue = rawValue;
+  }
+}
+
+/** Validate `$OMEGA_PROFILE` when set; returns canonical slug or undefined when unset. Throws on invalid values. */
+export function validateOmegaProfileEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = env[OMEGA_PROFILE_ENV]?.trim();
+  if (raw === undefined || raw.length === 0) return undefined;
+  const slug = profileSlug(raw);
+  if (slug === undefined) {
+    throw new InvalidOmegaProfileError(raw);
+  }
+  return slug;
+}
+
+function readPersistedActiveProfileName(base: string): string {
+  try {
+    const raw = readFileSync(path.join(base, "profiles.json"), "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const active = (parsed as Record<string, unknown>)["activeName"];
+      if (typeof active === "string") {
+        const slug = profileSlug(active);
+        if (slug !== undefined) return slug;
+      }
+    }
+  } catch {
+    // Missing or unreadable profiles.json falls back to default.
+  }
+  return DEFAULT_PROFILE_NAME;
+}
 
 /**
  * The stable OAuth identity used to guard a refresh write. These values are redacted in memory and
@@ -175,31 +215,34 @@ export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string
   if (override) {
     return path.resolve(override);
   }
-  return path.join(homedir(), STORE_DIR);
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
+  return path.join(path.resolve(home), STORE_DIR);
 }
 
 /**
- * The scoped home for a profile: the base home for `default` (or an unsafe name — fail-safe, never a
- * traversal), else `<base>/profiles/<slug>`. Pure; both {@link connectHomeDir} and the profile
- * registry derive scoped paths through it so they always agree.
+ * The scoped home for a profile: the base home for `default`, else `<base>/profiles/<slug>`.
+ * Rejects invalid profile names rather than silently routing to the default profile.
  */
 export function profileHomeDir(base: string, name: string): string {
   const slug = profileSlug(name);
-  if (slug === undefined || slug === DEFAULT_PROFILE_NAME) {
+  if (slug === undefined) {
+    throw new InvalidOmegaProfileError(name);
+  }
+  if (slug === DEFAULT_PROFILE_NAME) {
     return base;
   }
   return path.join(base, "profiles", slug);
 }
 
 /**
- * Resolve the machine-global Connect home, SCOPED to the active profile named by `$OMEGA_PROFILE`.
- * With no active profile this is exactly {@link connectBaseHomeDir} (unchanged legacy behavior); with
- * one, it is that profile's isolated subtree.
+ * Resolve the machine-global Connect home, SCOPED to `$OMEGA_PROFILE` (validated strictly) or,
+ * when unset, to the persisted active profile written by `omega profiles use`.
  */
 export function connectHomeDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = connectBaseHomeDir(env);
-  const active = env[OMEGA_PROFILE_ENV]?.trim();
-  return active ? profileHomeDir(base, active) : base;
+  const envSlug = validateOmegaProfileEnv(env);
+  const active = envSlug ?? readPersistedActiveProfileName(base);
+  return active === DEFAULT_PROFILE_NAME ? base : path.join(base, "profiles", active);
 }
 
 /** Absolute path to `connect.json` under the Connect home. */
@@ -367,13 +410,22 @@ export class OmegaConnectStore {
     for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
       try {
         handle = await open(this.lockFile, "wx", FILE_MODE);
+        await handle.writeFile(
+          `${JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() })}\n`,
+          "utf8"
+        );
         break;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (await reclaimStaleLock(this.lockFile)) continue;
         await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
       }
     }
-    if (handle === undefined) throw new Error(`Timed out acquiring Connect store lock: ${this.lockFile}`);
+    if (handle === undefined) {
+      throw new Error(
+        `Timed out acquiring Connect store lock: ${this.lockFile}. If no other omega process is running, remove ${this.lockFile} and retry.`
+      );
+    }
     try {
       return await operation();
     } finally {
@@ -432,6 +484,46 @@ export class OmegaConnectStore {
       await handle.close();
     }
   }
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function reclaimStaleLock(lockFile: string): Promise<boolean> {
+  try {
+    const info = await stat(lockFile);
+    const raw = await readFile(lockFile, "utf8").catch(() => "");
+    let pid: number | undefined;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const rawPid = (parsed as Record<string, unknown>)["pid"];
+        if (typeof rawPid === "number" && Number.isInteger(rawPid) && rawPid > 0) pid = rawPid;
+      }
+    } catch {
+      pid = undefined;
+    }
+    const ageMs = Date.now() - info.mtimeMs;
+    if (pid !== undefined) {
+      if (pid === process.pid || isPidAlive(pid)) return false;
+      await unlink(lockFile).catch(() => undefined);
+      return true;
+    }
+    if (ageMs >= STALE_LOCK_MS) {
+      await unlink(lockFile).catch(() => undefined);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 function oauthBindingMatches(

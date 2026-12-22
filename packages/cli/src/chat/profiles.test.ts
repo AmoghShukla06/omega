@@ -129,8 +129,8 @@ describe("namespace scoping (connect home is profile-aware, backward-compatible)
     expect(connectHomeDir(env)).toBe(home);
     const scoped = { ...env, OMEGA_PROFILE: "work" } as NodeJS.ProcessEnv;
     expect(connectHomeDir(scoped)).toBe(path.join(home, "profiles", "work"));
-    // an unsafe/traversal name never escapes the base home (fail-safe)
-    expect(connectHomeDir({ ...env, OMEGA_PROFILE: "../../etc" } as NodeJS.ProcessEnv)).toBe(home);
+    // an unsafe/traversal name is refused instead of silently routing to the default profile
+    expect(() => connectHomeDir({ ...env, OMEGA_PROFILE: "../../etc" } as NodeJS.ProcessEnv)).toThrow(/OMEGA_PROFILE/);
     expect(profileSlug("../../etc")).toBeUndefined();
   });
 

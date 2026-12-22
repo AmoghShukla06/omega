@@ -37,6 +37,7 @@ const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const LOCK_RETRY_MS = 10;
 const LOCK_RETRY_COUNT = 500;
+const STALE_LOCK_MS = 15_000;
 
 export const PROVIDER_STORE_VERSION = 2;
 
@@ -248,7 +249,15 @@ export class OmegaProviderStore {
       }
       throw error;
     }
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(raw) as Record<string, unknown>;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Could not read ${this.file}: invalid JSON (${detail}). Fix or remove ${this.file} to recover.`
+      );
+    }
     const extraFields: Record<string, unknown> = {};
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       for (const [key, value] of Object.entries(parsed)) {
@@ -270,22 +279,37 @@ export class OmegaProviderStore {
   private async writeNative(config: OnDiskConfig): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    // Keep a mode-0600 backup before overwriting an existing file so custom endpoints are never lost.
+    // Never write stored secrets to providers.json.bak: removed or replaced keys must not linger on
+    // disk. Only non-secret extra fields (such as custom endpoint metadata) are kept in the backup;
+    // when none exist, remove any stale .bak file.
     try {
       const existing = await readFile(this.file, "utf8");
+      let backupExtra: Record<string, unknown> | undefined;
       if (existing.trim().length > 0) {
+        const prior = JSON.parse(existing) as unknown;
+        if (prior !== null && typeof prior === "object" && !Array.isArray(prior)) {
+          const extras: Record<string, unknown> = {};
+          for (const [key, value] of Object.entries(prior as Record<string, unknown>)) {
+            if (!KNOWN_NATIVE_KEYS.has(key)) extras[key] = value;
+          }
+          if (Object.keys(extras).length > 0) backupExtra = extras;
+        }
+      }
+      if (backupExtra !== undefined) {
         const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
         const bakHandle = await open(bakTmp, "wx", FILE_MODE);
         try {
-          await bakHandle.writeFile(existing, "utf8");
+          await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8");
         } finally {
           await bakHandle.close();
         }
         await rename(bakTmp, `${this.file}.bak`);
         await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
+      } else {
+        await unlink(`${this.file}.bak`).catch(() => undefined);
       }
     } catch {
-      // No prior file or best-effort backup skipped.
+      await unlink(`${this.file}.bak`).catch(() => undefined);
     }
     const serialized: Record<string, unknown> = {
       ...config.extraFields,
@@ -324,13 +348,22 @@ export class OmegaProviderStore {
     for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
       try {
         handle = await open(this.lockFile, "wx", FILE_MODE);
+        await handle.writeFile(
+          `${JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() })}\n`,
+          "utf8"
+        );
         break;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (await reclaimStaleProviderLock(this.lockFile)) continue;
         await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
       }
     }
-    if (handle === undefined) throw new Error(`Timed out acquiring provider store lock: ${this.lockFile}`);
+    if (handle === undefined) {
+      throw new Error(
+        `Timed out acquiring provider store lock: ${this.lockFile}. If no other omega process is running, remove ${this.lockFile} and retry.`
+      );
+    }
     try {
       return await operation();
     } finally {
@@ -386,6 +419,46 @@ function withCurrentHints(accounts: readonly ProviderAccount[], secrets: Readonl
   });
 }
 
+
+function isProviderLockPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function reclaimStaleProviderLock(lockFile: string): Promise<boolean> {
+  try {
+    const info = await stat(lockFile);
+    const raw = await readFile(lockFile, "utf8").catch(() => "");
+    let pid: number | undefined;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const rawPid = (parsed as Record<string, unknown>)["pid"];
+        if (typeof rawPid === "number" && Number.isInteger(rawPid) && rawPid > 0) pid = rawPid;
+      }
+    } catch {
+      pid = undefined;
+    }
+    const ageMs = Date.now() - info.mtimeMs;
+    if (pid !== undefined) {
+      if (pid === process.pid || isProviderLockPidAlive(pid)) return false;
+      await unlink(lockFile).catch(() => undefined);
+      return true;
+    }
+    if (ageMs >= STALE_LOCK_MS) {
+      await unlink(lockFile).catch(() => undefined);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
 
 // Allocation is distinct from an explicitly authorized replacement. Check every occupied key under providers.lock.
 function unusedProviderAccountId(input: AddAccountInput, current: OnDiskConfig, legacy: LiftedLegacyAccounts): string {
