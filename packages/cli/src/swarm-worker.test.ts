@@ -202,7 +202,9 @@ describe("omega worker --swarm against a local hub", () => {
     expect(local.hub.results("alpha")).toMatchObject([
       { status: "failed", error: "the build broke at step two" },
     ]);
-    expect(await local.hub.lease({ swarmId: "alpha", workerId: "worker-b", waitMs: 0 })).toBeUndefined();
+    expect(
+      await local.hub.lease({ swarmId: "alpha", workerId: "worker-b", waitMs: 0 }),
+    ).toBeUndefined();
     expect(local.hub.progressOf("alpha")).toMatchObject([
       { status: "failed", lastLine: "the build broke at step two" },
     ]);
@@ -314,12 +316,18 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
       enqueueMembers(local, 1);
       const worker = startWorker(local, []);
       expect(await worker.exited).toBe(0);
-      expect(JSON.parse(worker.stdout())).toMatchObject({ worker: { dispatched: 1 }, exit: { code: 0 } });
+      expect(JSON.parse(worker.stdout())).toMatchObject({
+        worker: { dispatched: 1 },
+        exit: { code: 0 },
+      });
       const [result] = local.hub.results("alpha");
-      expect(result).toMatchObject({ status: "done", result: { artifact: expect.stringContaining("task 1") } });
-      expect(
-        await local.hub.readTranscript("alpha", String(result?.result?.transcript)),
-      ).toContain('"kind":"run.output"');
+      expect(result).toMatchObject({
+        status: "done",
+        result: { artifact: expect.stringContaining("task 1") },
+      });
+      expect(await local.hub.readTranscript("alpha", String(result?.result?.transcript))).toContain(
+        '"kind":"run.output"',
+      );
       expect(local.hub.progressOf("alpha")).toMatchObject([{ status: "completed" }]);
     }, 60_000);
 

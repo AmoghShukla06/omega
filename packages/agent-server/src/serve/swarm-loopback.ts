@@ -24,7 +24,10 @@ export async function startLoopbackSwarmHub(
 ): Promise<LoopbackSwarmHub> {
   // Swarms are created with `hub.createSwarm` by the embedder; over HTTP only a caller holding this token may create
   // one, so no other local process can mint or replace a swarm's token.
-  const swarm = createSwarmMount({ ...options, operatorToken: options.operatorToken ?? randomBytes(24).toString("base64url") });
+  const swarm = createSwarmMount({
+    ...options,
+    operatorToken: options.operatorToken ?? randomBytes(24).toString("base64url"),
+  });
   const server = createServer((req, res) => {
     const send = (status: number, value: unknown, headers: Record<string, string> = {}): void => {
       if (!res.headersSent)
