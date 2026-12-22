@@ -46,22 +46,25 @@ export function SocietyPanel({ memberId, fold, board, boardMembers, position, ta
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
         {current === "cost" && <CostTab member={member} boardMember={boardMember} />}
       </PanelTabs>
-      <SocietyControls {...(runId === undefined ? {} : { runId })} memberId={memberId} ended={fold.ended} />
+      <SocietyControls {...(runId === undefined ? {} : { runId })} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
     </PanelFrame>
   );
 }
 
-function SocietyControls({ runId, memberId, ended }: { readonly runId?: string; readonly memberId: string; readonly ended: boolean }): ReactElement | null {
+/** The member buttons name the member by its task id, the id the run takes: a member with no task yet has none to act on. */
+function SocietyControls({ runId, taskId, ended }: { readonly runId?: string; readonly taskId: string | null; readonly ended: boolean }): ReactElement | null {
   const session = useOptionalConnection();
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<string | undefined>();
   if (runId === undefined || ended || session === undefined) return null;
   const send = async (action: StudioSocietyControlAction, swarm = false): Promise<void> => {
+    if (!swarm && taskId === null) return;
     setStatus("Sending…");
     try {
-      const result = swarm
-        ? await session.connection.api.societyControl(runId, { action, ...(note.trim() === "" ? {} : { note: note.trim() }) })
-        : await session.connection.api.societyMemberControl(runId, memberId, { action, ...(note.trim() === "" ? {} : { note: note.trim() }) });
+      const request = { action, ...(note.trim() === "" ? {} : { note: note.trim() }) };
+      const result = swarm || taskId === null
+        ? await session.connection.api.societyControl(runId, request)
+        : await session.connection.api.societyMemberControl(runId, taskId, request);
       setStatus(result.status);
       if (action === "steer") setNote("");
     } catch (error) {
@@ -72,14 +75,17 @@ function SocietyControls({ runId, memberId, ended }: { readonly runId?: string; 
     <section className="society-controls" data-testid="society-controls" aria-label="Society controls">
       <h3 className="society-subhead">Control</h3>
       <div className="society-control-buttons">
-        <button type="button" data-testid="society-pause" onClick={() => void send("pause")}>Pause</button>
-        <button type="button" data-testid="society-resume" onClick={() => void send("resume")}>Resume</button>
-        <button type="button" data-testid="society-stop" onClick={() => void send("stop")}>Stop</button>
+        <button type="button" data-testid="society-pause" disabled={taskId === null} onClick={() => void send("pause")}>Pause</button>
+        <button type="button" data-testid="society-resume" disabled={taskId === null} onClick={() => void send("resume")}>Resume</button>
+        <button type="button" data-testid="society-stop" disabled={taskId === null} onClick={() => void send("stop")}>Stop</button>
         <button type="button" data-testid="society-hold" onClick={() => void send("hold", true)}>Hold swarm</button>
         <button type="button" data-testid="society-release" onClick={() => void send("release", true)}>Release swarm</button>
       </div>
       <label>Steer note<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={2_000} /></label>
-      <button type="button" data-testid="society-steer" disabled={note.trim() === ""} onClick={() => void send("steer")}>Steer</button>
+      <button type="button" data-testid="society-steer" disabled={taskId === null || note.trim() === ""} onClick={() => void send("steer")}>Steer</button>
+      {taskId === null && (
+        <p className="muted" data-testid="society-control-reason">This member has no task yet, so it cannot be paused, resumed, stopped or steered.</p>
+      )}
       {status !== undefined && <p role="status" data-testid="society-control-status">{status}</p>}
     </section>
   );
