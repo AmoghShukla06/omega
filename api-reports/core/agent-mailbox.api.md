@@ -504,6 +504,8 @@ export interface AgentMailboxStore {
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
+    close?(): void;
+    // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
     getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;

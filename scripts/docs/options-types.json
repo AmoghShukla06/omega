@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13834
+    "types": 1725,
+    "fields": 13845
   },
   "types": [
     {
@@ -37751,6 +37751,7 @@
         "queueFilePath",
         "inMemory",
         "resume",
+        "replan",
         "workerId",
         "recordMessages",
         "defaultPriority"
@@ -41451,6 +41452,21 @@
       ]
     },
     {
+      "id": "WorkQueueCheckpointOptions",
+      "name": "WorkQueueCheckpointOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/harness-os/process-queue/types.ts",
+      "reachedFrom": "createWorkQueue().checkpoint(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "settledEventRetentionMs",
+        {
+          "name": "now",
+          "from": "WorkQueueTimeOptions",
+          "in": "packages/core/src/harness-os/process-queue/types.ts"
+        }
+      ]
+    },
+    {
       "id": "WorkQueueLeaseOptions",
       "name": "WorkQueueLeaseOptions",
       "module": "@omega/core",
@@ -41476,6 +41492,12 @@
       "reachedFrom": "createWorkQueue(options) (@omega/core API imported by a docs example)",
       "fields": [
         "filePath",
+        "streamId",
+        "shardEpoch",
+        "leaseHistorySize",
+        "groupCommitSize",
+        "settledEventRetentionMs",
+        "takeoverGrace",
         "eventStore",
         "now",
         "pressureOf",
@@ -41501,6 +41523,7 @@
         "schema",
         "table",
         "psqlCommand",
+        "streamId",
         "queryTimeoutMs"
       ]
     },
@@ -41512,7 +41535,8 @@
       "reachedFrom": "createWorkQueueSqliteEventStore(options) (@omega/core API imported by a docs example)",
       "fields": [
         "databasePath",
-        "timeoutMs"
+        "timeoutMs",
+        "streamId"
       ]
     },
     {

@@ -1602,6 +1602,9 @@ export type SpeculativeToolExecutor<TResult = unknown> = (op: SpeculativeToolOp,
 }) => Promise<TResult>;
 
 // @public
+export function swarmWorkerEgressAllowlist(hubUrl: string, mirrors?: readonly string[]): readonly string[];
+
+// @public
 export function toLangChainSandboxBackend(sandbox: ManagedHostedSandbox): LangChainSandboxBackendProtocol;
 
 // @public

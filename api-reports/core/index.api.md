@@ -3892,6 +3892,13 @@ export interface AgentMailboxPeerEdge {
 }
 
 // @public (undocumented)
+export interface AgentMailboxPostgresStoreOptions extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
+    readonly eventStore?: WorkQueueEventStore;
+    readonly now?: () => number;
+    readonly streamId?: string;
+}
+
+// @public (undocumented)
 export interface AgentMailboxSession {
     // (undocumented)
     readonly conversationId?: string;
@@ -4023,6 +4030,8 @@ export interface AgentMailboxStore {
     appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
+    // (undocumented)
+    close?(): void;
     // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
@@ -21599,6 +21608,9 @@ export interface CreateAgentMailboxParticipantInput {
 }
 
 // @public (undocumented)
+export function createAgentMailboxPostgresStore(options: AgentMailboxPostgresStoreOptions): PostgresAgentMailboxStore;
+
+// @public (undocumented)
 export function createAgentMailboxSession(input: CreateAgentMailboxSessionInput): AgentMailboxSession;
 
 // @public (undocumented)
@@ -25765,6 +25777,7 @@ export function createSocietyTopicRouter(options?: SocietyTopicRouterOptions): S
 // @public
 export function createSocietyTreeControl(options?: {
     readonly actor?: string;
+    readonly remote?: SocietyRemoteControl;
 }): SocietyTreeControl;
 
 // @public
@@ -25863,10 +25876,33 @@ export interface CreateSurfaceParityAttestationInput {
 export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm;
 
 // @public
+export function createSwarmDispatchExecutor(hubClient: SwarmDispatchHubClient, options?: SwarmDispatchExecutorOptions): (input: SwarmDispatchExecutorInput) => Promise<string>;
+
+// @public (undocumented)
+export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyRemoteControl;
+
+// @public
+export function createSwarmHubDispatchClient(hub: SwarmHubPort, options?: {
+    readonly pollMs?: number;
+}): SwarmHubDispatchClient;
+
+// @public
+export function createSwarmPoolReconciler(options: {
+    readonly pools: readonly SwarmWorkerPool[];
+    readonly demand: () => readonly SwarmDemand[] | Promise<readonly SwarmDemand[]>;
+}): SwarmPoolReconciler;
+
+// @public
 export function createSwarmRouter(options: SwarmRouterOptions): SwarmRouter;
 
 // @public
 export function createSwarmSession(input: SwarmSessionOptions): SwarmSession;
+
+// @public
+export function createSwarmWorkerPool(options: {
+    readonly pool: SwarmPool;
+    readonly driver?: SwarmPoolDriver;
+}): SwarmWorkerPool;
 
 // @public
 export function createSyscallSandboxBroker(table: SyscallTable, principal: OmegaPrincipal): SandboxEffectBroker;
@@ -29293,6 +29329,9 @@ interface DesignSwatch {
     // (undocumented)
     readonly name: string;
 }
+
+// @public
+export function desiredSwarmPoolSize(pool: SwarmPool, workload: SwarmPoolWorkload): number;
 
 // @public
 export const DESKTOP_CONTROL_DOCKER_REFUSAL = "Docker is needed for Desktop Control";
@@ -43757,6 +43796,14 @@ export const KV_MAX_KEYS_PER_CALL = 1000;
 // @public
 export const KV_MAX_LISTED_KEYS = 100000;
 
+// @public (undocumented)
+export interface LabelledPool {
+    // (undocumented)
+    readonly labels: PlacementLabels;
+    // (undocumented)
+    readonly poolId: string;
+}
+
 // @public
 export function lastN<T>(items: readonly T[], limit: number | undefined): T[];
 
@@ -56143,11 +56190,20 @@ export const OMEGA_REMOTE_CAPABILITY_PROTOCOL: "omega-remote-capability/v0";
 // @public (undocumented)
 export const OMEGA_REMOTE_CONTROL_PROTOCOL = "omega-remote-control/v1alpha";
 
+// @public
+export const OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY = 256;
+
+// @public
+export const OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY = 10000;
+
 // @public (undocumented)
 export const OMEGA_REMOTE_LEDGER_PROTOCOL: "omega-remote-ledger/v0";
 
 // @public (undocumented)
 export const OMEGA_REMOTE_MODEL_POOL_PROTOCOL: "omega-remote-model-pool/v0";
+
+// @public
+export const OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV: "OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY";
 
 // @public (undocumented)
 export const OMEGA_REST_CYCLE_CONSOLIDATION_PROTOCOL: "omega-rest-cycle-consolidation/v0";
@@ -72403,6 +72459,9 @@ export function parseSimulationScenario(value: unknown): SimulationScenario;
 export function parseSocietyCapabilityMarkers(artifact: string, marker?: string): readonly SocietyCapabilityMarker[];
 
 // @public
+export function parseSwarmPools(spec: unknown): readonly SwarmPool[];
+
+// @public
 export function parseTraceparent(value: string | readonly string[] | undefined): TraceParent | undefined;
 
 // @public
@@ -73788,6 +73847,9 @@ export interface PlacementDecision {
 }
 
 // @public
+export type PlacementLabels = Readonly<Record<string, string>>;
+
+// @public
 export interface PlacementScore {
     readonly leastLoaded: number;
     readonly regionMatch: number;
@@ -73803,6 +73865,12 @@ export interface PlacementWant {
     // (undocumented)
     readonly templateId: string;
 }
+
+// @public
+export function placeSwarmDemand(pools: readonly SwarmPool[], demand: readonly SwarmDemand[]): {
+    readonly workloads: ReadonlyMap<string, SwarmPoolWorkload>;
+    readonly unplaced: SwarmPoolWorkload;
+};
 
 // @public
 export interface PlanAlignment {
@@ -74032,6 +74100,25 @@ export interface PolicySupersessionPlan<T extends VersionedPolicyRecordLike> {
 // @public (undocumented)
 export function pollOmegaRuntimeAdapterInvocationStatus(manifest: OmegaRuntimeAdapterManifest, invocation: OmegaRuntimeAdapterInvocation, options?: OmegaRuntimeAdapterBridgeStatusPollOptions): Promise<OmegaRuntimeAdapterBridgeStatusPollResult>;
 
+// @public (undocumented)
+export interface PoolPlacementCandidate {
+    // (undocumented)
+    readonly eligible: boolean;
+    // (undocumented)
+    readonly pool: LabelledPool;
+    readonly reasons: readonly string[];
+}
+
+// @public (undocumented)
+export interface PoolPlacementDecision {
+    // (undocumented)
+    readonly candidates: readonly PoolPlacementCandidate[];
+    // (undocumented)
+    readonly explanation: string;
+    // (undocumented)
+    readonly selected?: LabelledPool;
+}
+
 // @public
 export function portableWorkflowEvalSuiteResult(result: WorkflowEvalSuiteResult): JsonObject;
 
@@ -74049,6 +74136,33 @@ export interface PortfolioResult {
     readonly id: string;
     // (undocumented)
     readonly result: RunRsiGoalResult;
+}
+
+// @public
+export class PostgresAgentMailboxStore implements AgentMailboxStore {
+    constructor(options: AgentMailboxPostgresStoreOptions);
+    // (undocumented)
+    acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
+    // (undocumented)
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
+    // (undocumented)
+    claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
+    // (undocumented)
+    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+    // (undocumented)
+    getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    // (undocumented)
+    listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
+    // (undocumented)
+    listSessions(filter?: AgentMailboxSessionFilter): Promise<AgentMailboxSession[]>;
+    // (undocumented)
+    saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession>;
+    // (undocumented)
+    snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
 }
 
 // @public
@@ -81476,6 +81590,12 @@ export function resolveReleaseRemediationPriority(action: string, declared: Rele
 export function resolveReliabilityDisposition(toolName: string, policy?: OmegaReliabilityPolicy): OmegaReliabilityDisposition;
 
 // @public
+export function resolveRemoteFanOutConcurrency(value: string | number | undefined, source: string): number;
+
+// @public
+export function resolveRemoteSocietyFanOutConcurrency(env?: Readonly<Record<string, string | undefined>>): number;
+
+// @public
 export function resolveRoutedProvider(primary: ModelProvider, fallbacks: readonly ModelProvider[] | undefined, options?: {
     registry?: DeviceRegistry;
     onFailover?: (event: RouteFailoverEvent) => void;
@@ -81569,6 +81689,9 @@ export interface ResolveSurfaceOrganPostureInput {
     readonly surfaceDefault: SurfaceOrganPosture;
     readonly surfaceDefaultReason: string;
 }
+
+// @public
+export function resolveSwarmPoolDriver(pool: SwarmPool, context: SwarmPoolDriverContext): SwarmPoolDriver | undefined;
 
 // @public
 export function resolveTracesUrl(endpoint: string): string;
@@ -87070,6 +87193,9 @@ type SelectorStamp = {
 export function selectPolicyVersionsToSupersede<T extends VersionedPolicyRecordLike>(input: PolicySupersessionInput<T>): T[];
 
 // @public
+export function selectPoolForRequirements(pools: readonly LabelledPool[], requires?: PlacementLabels): PoolPlacementDecision;
+
+// @public
 export function selectPreemption(running: readonly PreemptibleRunningSlot[], queued: readonly WorkQueueItem[], now: number, thresholds: PreemptionThresholds): PreemptionDecision | null;
 
 // @public
@@ -90407,6 +90533,9 @@ export interface SocietyControlEventMetadata {
 }
 
 // @public
+export type SocietyControlVerb = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+
+// @public
 export interface SocietyCriterionCheck {
     readonly assignee: string;
     readonly attempt: number;
@@ -90757,6 +90886,7 @@ export interface SocietyDurableDispatchReceipt {
     readonly leased: number;
     readonly ledgerEvents: number;
     readonly messagesRecorded: number;
+    readonly planHash?: string;
     readonly queueFilePath?: string;
     readonly rerunSubtasks: readonly SocietyDurableRerun[];
     readonly resumed: number;
@@ -90772,6 +90902,7 @@ export interface SocietyDurableDispatchRuntimeOptions {
     readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
+    readonly replan?: boolean;
     readonly resume?: boolean;
     readonly workerId?: string;
 }
@@ -91662,6 +91793,37 @@ export interface SocietyReceiptCarryLedger {
 export function societyReceiptCarryToJson(value: SocietyReceiptCarry): JsonObject;
 
 // @public
+export interface SocietyRemoteControl {
+    // (undocumented)
+    readonly control: (request: SocietyRemoteControlRequest) => Promise<SocietyRemoteControlStatus>;
+}
+
+// @public
+export interface SocietyRemoteControlRequest {
+    // (undocumented)
+    readonly action: SocietyControlVerb;
+    readonly memberId?: string;
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: "member" | "swarm";
+}
+
+// @public
+export type SocietyRemoteControlStatus = "delivered" | "queued" | "not_running";
+
+// @public
+export interface SocietyRemoteSteerOutcome {
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly status: "queued";
+}
+
+// @public
 export function societyRequiredOutputsVerifier(requiredOutputs: readonly string[]): SocietyIntegrationVerifier;
 
 // @public
@@ -91900,6 +92062,7 @@ export interface SocietyRuntimeOptions {
         readonly subtaskId: string;
         readonly objective: string;
         readonly assignee: string;
+        readonly nodeId?: string;
         readonly societyId: string;
         readonly meshInbox: string;
         readonly context: SocietyWorkerExecutorContext;
@@ -92328,7 +92491,8 @@ export interface SocietyTreeControl {
     readonly pause: (taskId: string, reason?: string) => boolean;
     readonly release: (reason?: string) => void;
     readonly resume: (taskId: string, reason?: string) => boolean;
-    readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
+    readonly retry: (taskId: string, reason?: string) => Promise<SocietyRemoteControlStatus>;
+    readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome | SocietyRemoteSteerOutcome>;
     readonly stop: (taskId: string, reason?: string) => boolean;
     readonly stopAll: (reason?: string) => void;
 }
@@ -96624,6 +96788,21 @@ export type SurvivalStatus = "thriving" | "viable" | "at_risk" | "culled";
 // @public
 export function suspendableTool<T extends object>(tool: T): T;
 
+// @public (undocumented)
+export const SWARM_HOSTED_POOL_DRIVERS: readonly ["e2b", "daytona", "modal", "omega"];
+
+// @public
+export const SWARM_POOL_TOKEN_ENV = "OMEGA_SWARM_TOKEN";
+
+// @public
+export const SWARM_RESULT_POLL_MS = 200;
+
+// @public
+export const SWARM_SUBTASK_KIND: "society.subtask";
+
+// @public
+export const SWARM_SUBTASK_MAX_ATTEMPTS = 3;
+
 // @public
 export class SwarmActiveAgentConflictError<TOutput = unknown> extends Error {
     constructor(expectedVersion: number, actualVersion: number, outcome?: SwarmActiveAgentConflictOutcome<TOutput>);
@@ -96656,6 +96835,259 @@ export interface SwarmActiveAgentRecord {
 // @public
 export interface SwarmActiveAgentSetOptions {
     readonly expectedVersion?: number;
+}
+
+// @public
+export function swarmControlPath(swarmId: string, request: SocietyRemoteControlRequest): string;
+
+// @public
+export interface SwarmDemand extends SwarmPoolWorkload {
+    // (undocumented)
+    readonly requires: PlacementLabels;
+}
+
+// @public
+export interface SwarmDispatchExecutorInput {
+    // (undocumented)
+    readonly assignee: string;
+    // (undocumented)
+    readonly context: SocietyWorkerExecutorContext;
+    // (undocumented)
+    readonly meshInbox: string;
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly objective: string;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly societyId: string;
+    // (undocumented)
+    readonly subtaskId: string;
+}
+
+// @public (undocumented)
+export interface SwarmDispatchExecutorOptions {
+    readonly maxInFlight?: number;
+    readonly requires?: (input: SwarmDispatchExecutorInput) => Readonly<Record<string, string>>;
+    readonly swarmId?: string;
+}
+
+// @public
+export interface SwarmDispatchHubClient {
+    enqueue(request: SwarmDispatchRequest): unknown;
+    serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
+    waitForResult(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal">): Promise<SwarmDispatchResult | string>;
+}
+
+// @public
+export interface SwarmDispatchRequest {
+    readonly idempotencyKey: string;
+    // (undocumented)
+    readonly kind: typeof SWARM_SUBTASK_KIND;
+    // (undocumented)
+    readonly maxAttempts: number;
+    // (undocumented)
+    readonly nodeId: string;
+    readonly payload: JsonObject;
+    readonly requires: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    readonly subtaskId: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
+
+// @public
+export interface SwarmDispatchResult {
+    // (undocumented)
+    readonly artifact: string;
+}
+
+// @public (undocumented)
+export interface SwarmHubControlOptions {
+    // (undocumented)
+    readonly fetchImpl?: typeof fetch;
+    readonly serverUrl: string;
+    // (undocumented)
+    readonly swarmId: string;
+    readonly token: string;
+}
+
+// @public
+export interface SwarmHubDispatchClient extends SwarmDispatchHubClient {
+    // (undocumented)
+    relay(idempotencyKey: string, request: SwarmMemberRelayRequest): Promise<SocietyMemberAskReply>;
+}
+
+// @public
+export interface SwarmHubPort {
+    // (undocumented)
+    enqueue(input: {
+        readonly swarmId: string;
+        readonly nodeId: string;
+        readonly subtaskId: string;
+        readonly kind: string;
+        readonly payload: JsonObject;
+        readonly labels?: Readonly<Record<string, string>>;
+        readonly maxAttempts?: number;
+    }): unknown;
+    results(swarmId: string, after?: number): readonly SwarmHubResult[];
+}
+
+// @public
+export interface SwarmHubResult {
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly result?: JsonObject;
+    // (undocumented)
+    readonly sequence: number;
+    // (undocumented)
+    readonly status: "done" | "failed" | "dead";
+    readonly taskId: string;
+}
+
+// @public (undocumented)
+export type SwarmMemberRelayHandler = (request: SwarmMemberRelayRequest) => Promise<SocietyMemberAskReply>;
+
+// @public
+export interface SwarmMemberRelayRequest {
+    // (undocumented)
+    readonly context?: string;
+    // (undocumented)
+    readonly kind: "ask" | "delegate";
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly question: string;
+}
+
+// @public
+export interface SwarmPool {
+    // (undocumented)
+    readonly driver: SwarmPoolDriverName;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly labels: PlacementLabels;
+    // (undocumented)
+    readonly max: number;
+    // (undocumented)
+    readonly min: number;
+    // (undocumented)
+    readonly region: string;
+    // (undocumented)
+    readonly slots: number;
+    // (undocumented)
+    readonly template: string;
+}
+
+// @public (undocumented)
+export interface SwarmPoolAction {
+    // (undocumented)
+    readonly action: "provision" | "terminate";
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly outcome: "ok" | "failed";
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+export interface SwarmPoolDriver {
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    provision(workerId: string, pool: SwarmPool): Promise<SwarmPoolWorker>;
+    // (undocumented)
+    terminate(worker: SwarmPoolWorker): Promise<void>;
+}
+
+// @public
+export interface SwarmPoolDriverContext {
+    readonly command?: Pick<CommandMachineDriverOptions, "cwd" | "timeoutMs" | "envPassthrough">;
+    readonly docker?: (args: readonly string[], env: NodeJS.ProcessEnv) => Promise<string>;
+    readonly drivers?: Readonly<Record<string, SwarmPoolDriver>>;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly swarmUrl: string;
+    readonly tokenEnv?: string;
+}
+
+// @public (undocumented)
+export type SwarmPoolDriverName = (typeof SWARM_HOSTED_POOL_DRIVERS)[number] | "docker" | "byo" | `command:${string}`;
+
+// @public (undocumented)
+export interface SwarmPoolReconciler {
+    // (undocumented)
+    reconcile(): Promise<SwarmPoolReconcilerReport>;
+    start(intervalMs: number, onReport?: (report: SwarmPoolReconcilerReport) => void, onError?: (error: unknown) => void): void;
+    // (undocumented)
+    stop(): Promise<void>;
+}
+
+// @public (undocumented)
+export interface SwarmPoolReconcilerReport {
+    // (undocumented)
+    readonly pools: readonly SwarmPoolReport[];
+    readonly skippedOverlap: boolean;
+    // (undocumented)
+    readonly unplaced: SwarmPoolWorkload;
+}
+
+// @public (undocumented)
+export interface SwarmPoolReport extends SwarmPoolWorkload {
+    // (undocumented)
+    readonly actions: readonly SwarmPoolAction[];
+    // (undocumented)
+    readonly current: number;
+    // (undocumented)
+    readonly desired: number;
+    // (undocumented)
+    readonly driver: SwarmPoolDriverName;
+    // (undocumented)
+    readonly poolId: string;
+}
+
+// @public
+export interface SwarmPoolSpec {
+    // (undocumented)
+    readonly driver: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly labels?: PlacementLabels;
+    // (undocumented)
+    readonly max: number;
+    // (undocumented)
+    readonly min: number;
+    // (undocumented)
+    readonly region?: string;
+    readonly slots?: number;
+    // (undocumented)
+    readonly template?: string;
+}
+
+// @public (undocumented)
+export interface SwarmPoolWorker {
+    // (undocumented)
+    readonly handle?: MachineHandle;
+    // (undocumented)
+    readonly providerRef: string;
+    // (undocumented)
+    readonly startedAtMs: number;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+export interface SwarmPoolWorkload {
+    // (undocumented)
+    readonly leased: number;
+    // (undocumented)
+    readonly queued: number;
 }
 
 // @public
@@ -96761,6 +97193,25 @@ export interface SwarmSessionStore {
     get(sessionId: string): AgentId | null | undefined | Promise<AgentId | null | undefined>;
     getRecord?(sessionId: string): SwarmActiveAgentRecord | undefined | Promise<SwarmActiveAgentRecord | undefined>;
     set(sessionId: string, agentId: AgentId, options?: SwarmActiveAgentSetOptions): void | Promise<void>;
+}
+
+// @public
+export function swarmWorkerCommand(options: {
+    readonly swarmUrl: string;
+    readonly swarmId: string;
+    readonly slots: number;
+    readonly labels?: PlacementLabels;
+    readonly tokenEnv?: string;
+}): string;
+
+// @public (undocumented)
+export interface SwarmWorkerPool {
+    // (undocumented)
+    readonly pool: SwarmPool;
+    reconcile(workload: SwarmPoolWorkload): Promise<SwarmPoolReport>;
+    shutdown(): Promise<SwarmPoolReport>;
+    // (undocumented)
+    workers(): readonly SwarmPoolWorker[];
 }
 
 // @public
@@ -101856,6 +102307,9 @@ export function validateOmegaVisualProofReceipt(value: unknown): {
 export function validateOrganHook(hook: OrganHook): readonly string[];
 
 // @public
+export function validatePlacementLabels(value: PlacementLabels | undefined, field: string): PlacementLabels;
+
+// @public
 export function validateSeccompProfile(profile: unknown): string;
 
 // @public
@@ -106551,7 +107005,9 @@ export interface WorkPressureSignal {
 
 // @public
 export interface WorkQueue {
+    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
+    compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
@@ -106559,6 +107015,7 @@ export interface WorkQueue {
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
+    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
@@ -106577,6 +107034,33 @@ export type WorkQueueAppendIfCurrentResult = {
 };
 
 // @public
+export interface WorkQueueCheckpointEvent {
+    // (undocumented)
+    readonly at: number;
+    readonly fairness?: readonly {
+        readonly tenant: string;
+        readonly count: number;
+        readonly lastServedAt: number;
+    }[];
+    // (undocumented)
+    readonly items: readonly WorkQueueItem[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly recentLeaseIds?: readonly string[];
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: "checkpoint";
+}
+
+// @public
+export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+    readonly settledEventRetentionMs?: number;
+}
+
+// @public
 export class WorkQueueError extends Error {
     constructor(code: WorkQueueErrorCode, message: string, details?: JsonObject);
     // (undocumented)
@@ -106588,33 +107072,22 @@ export class WorkQueueError extends Error {
 // @public
 export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
 
-// @public
-export interface WorkQueueEvent {
-    readonly at: number;
-    readonly error?: string;
-    readonly item: WorkQueueItem;
-    readonly itemId: string;
-    readonly leaseId?: string;
-    // (undocumented)
-    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-    readonly reason?: string;
-    readonly seq: number;
-    // (undocumented)
-    readonly type: WorkQueueEventType;
-    readonly workerId?: string;
-}
+// @public (undocumented)
+export type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
 
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendBatch?(events: readonly WorkQueueEvent[]): void;
     appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
+    replace?(events: readonly WorkQueueEvent[]): void;
 }
 
 // @public
-export type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered";
+export type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered" | "checkpoint";
 
 // @public
 export interface WorkQueueItem {
@@ -106661,6 +107134,23 @@ export interface WorkQueueLeaseOptions extends WorkQueueTimeOptions {
 }
 
 // @public
+export interface WorkQueueMutationEvent {
+    readonly at: number;
+    readonly error?: string;
+    readonly item: WorkQueueItem;
+    readonly itemId: string;
+    readonly leaseId?: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly reason?: string;
+    readonly seq: number;
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: Exclude<WorkQueueEventType, "checkpoint">;
+    readonly workerId?: string;
+}
+
+// @public
 export interface WorkQueueOptions {
     readonly ageUpMs?: number;
     readonly defaultThrottleRetryMs?: number;
@@ -106668,11 +107158,17 @@ export interface WorkQueueOptions {
     readonly eventStore?: WorkQueueEventStore;
     readonly fairnessWindowMs?: number;
     readonly filePath?: string;
+    readonly groupCommitSize?: number;
+    readonly leaseHistorySize?: number;
     readonly leaseVisibilityMs?: number;
     readonly mintItemId?: () => string;
     readonly mintLeaseId?: () => string;
     readonly now?: () => number;
     readonly pressureOf?: WorkPressurePort;
+    readonly settledEventRetentionMs?: number;
+    readonly shardEpoch?: string;
+    readonly streamId?: string;
+    readonly takeoverGrace?: boolean;
     readonly tenantWeights?: Readonly<Record<string, number>>;
 }
 
@@ -106683,6 +107179,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly psqlCommand?: string;
     readonly queryTimeoutMs?: number;
     readonly schema?: string;
+    readonly streamId?: string;
     readonly table?: string;
 }
 
@@ -106698,6 +107195,7 @@ export interface WorkQueuePostgresQueryClient {
 export interface WorkQueueSqliteEventStoreOptions {
     // (undocumented)
     readonly databasePath: string;
+    readonly streamId?: string;
     // (undocumented)
     readonly timeoutMs?: number;
 }

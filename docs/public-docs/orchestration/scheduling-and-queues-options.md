@@ -397,6 +397,7 @@ export async function main() {
 | --- | --- | --- | --- | --- |
 | `databasePath` | `string` | Yes | — | — |
 | `timeoutMs` | `number` | No | — | — |
+| `streamId` | `string` | No | — | Logical shard stream filtered within the shared event table. |
 
 <!-- /fields -->
 
@@ -416,6 +417,7 @@ export async function main() {
 | `schema` | `string` | No | `public` | Schema for the event table. Defaults to `public`. |
 | `table` | `string` | No | `omega_work_queue_events` | Table name for the event table. Defaults to `omega_work_queue_events`. |
 | `psqlCommand` | `string` | No | `psql` | `psql` binary path/name. Defaults to `psql`. |
+| `streamId` | `string` | No | — | Logical shard stream filtered within the shared event table. |
 | `queryTimeoutMs` | `number` | No | `10000` | How long the default client waits for one statement. The queue's caller waits that long, so a stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`. |
 
 <!-- /fields -->

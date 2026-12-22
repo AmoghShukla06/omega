@@ -16,7 +16,7 @@ npm install @future-agi/omega-sandbox-hosted-provider@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/sandbox-hosted-provider` | Hosted sandbox providers for Omega. Each one implements the same `SandboxProvider` contract as the local and container providers, so `runSandboxConformance` measures them with the same kit. | `packages/sandbox-hosted-provider/src/index.ts` | `packages/sandbox-hosted-provider/dist/index.js` | 69 |
+| `@omega/sandbox-hosted-provider` | Hosted sandbox providers for Omega. Each one implements the same `SandboxProvider` contract as the local and container providers, so `runSandboxConformance` measures them with the same kit. | `packages/sandbox-hosted-provider/src/index.ts` | `packages/sandbox-hosted-provider/dist/index.js` | 70 |
 | `@omega/sandbox-hosted-provider/testing` | Keyless stand-ins for Daytona and E2B, for testing your own agent code without an account. | `packages/sandbox-hosted-provider/src/testing.ts` | `packages/sandbox-hosted-provider/dist/testing.js` | 2 |
 
 ## `@omega/sandbox-hosted-provider` value exports
@@ -89,6 +89,7 @@ npm install @future-agi/omega-sandbox-hosted-provider@1.8.2
 | `registerHostedSandboxProviders` | function | Registers the `e2b` and `daytona` remote sandbox providers. | `packages/sandbox-hosted-provider/src/register.ts` |
 | `registerModalSandboxProvider` | function | Register the `modal` remote sandbox provider with `@omega/core`. | `packages/sandbox-hosted-provider/src/register-extended.ts` |
 | `registerOmegaHostedSandboxProvider` | function | Register the `omega` remote sandbox provider with `@omega/core`. | `packages/sandbox-hosted-provider/src/register-extended.ts` |
+| `swarmWorkerEgressAllowlist` | function | The default egress allowlist for a swarm worker in a hosted sandbox: the hub's host plus any package or model mirrors the operator configured (hosts or URLs), and nothing else. | `packages/sandbox-hosted-provider/src/egress-guard.ts` |
 | `toLangChainSandboxBackend` | function | Wrap any `ManagedHostedSandbox` (Omega, Modal, E2B, Daytona, Docker) as a 100% compatible LangChain DeepAgents `SandboxBackendProtocol`. | `packages/sandbox-hosted-provider/src/langchain-adapter.ts` |
 | `truncateUtf8Bytes` | function | Truncate a string to at most `maxBytes` UTF-8 bytes without splitting any multi-byte UTF-8 character or UTF-16 surrogate pair. | `packages/sandbox-hosted-provider/src/shell.ts` |
 | `uploadFileVerified` | function | Upload arbitrary binary or text bytes in bounded chunks with end-to-end SHA-256 verification and atomic rename on the sandbox. | `packages/sandbox-hosted-provider/src/chunked-transfer.ts` |

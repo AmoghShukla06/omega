@@ -4431,7 +4431,9 @@ interface WorkPressureSignal {
 
 // @public
 interface WorkQueue {
+    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
+    compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
@@ -4439,6 +4441,7 @@ interface WorkQueue {
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
+    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
@@ -4449,23 +4452,37 @@ interface WorkQueue {
 }
 
 // @public
-interface WorkQueueEvent {
+interface WorkQueueCheckpointEvent {
+    // (undocumented)
     readonly at: number;
-    readonly error?: string;
-    readonly item: WorkQueueItem;
-    readonly itemId: string;
-    readonly leaseId?: string;
+    readonly fairness?: readonly {
+        readonly tenant: string;
+        readonly count: number;
+        readonly lastServedAt: number;
+    }[];
+    // (undocumented)
+    readonly items: readonly WorkQueueItem[];
     // (undocumented)
     readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-    readonly reason?: string;
+    readonly recentLeaseIds?: readonly string[];
+    // (undocumented)
     readonly seq: number;
     // (undocumented)
-    readonly type: WorkQueueEventType;
-    readonly workerId?: string;
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: "checkpoint";
 }
 
 // @public
-type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered";
+interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+    readonly settledEventRetentionMs?: number;
+}
+
+// @public (undocumented)
+type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
+
+// @public
+type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered" | "checkpoint";
 
 // @public
 interface WorkQueueItem {
@@ -4500,6 +4517,23 @@ interface WorkQueueLeaseOptions extends WorkQueueTimeOptions {
     readonly idempotencyKey?: string;
     readonly kind?: string;
     readonly tenantId?: string;
+}
+
+// @public
+interface WorkQueueMutationEvent {
+    readonly at: number;
+    readonly error?: string;
+    readonly item: WorkQueueItem;
+    readonly itemId: string;
+    readonly leaseId?: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly reason?: string;
+    readonly seq: number;
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: Exclude<WorkQueueEventType, "checkpoint">;
+    readonly workerId?: string;
 }
 
 // @public (undocumented)

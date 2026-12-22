@@ -4,6 +4,8 @@
 
 ```ts
 
+import { AgentMailboxPostgresStoreOptions } from '@omega/core';
+import { AgentMailboxStore } from '@omega/core';
 import { ArtifactFS } from '@omega/core';
 import { ContentPart } from '@omega/core';
 import { DreamReceipt } from '@omega/core';
@@ -25,6 +27,11 @@ import { OutboundFile } from '@omega/gateway';
 import { RevisionDrainState } from '@omega/studio';
 import { RunControlRecord } from '@omega/studio-protocol';
 import type { ServerResponse } from 'node:http';
+import { SocietyBoardMember } from '@omega/studio-protocol';
+import { SocietyBoardSnapshot } from '@omega/studio-protocol';
+import { SocietyBoardStatus } from '@omega/studio-protocol';
+import { SocietyControlVerb } from '@omega/core';
+import { SocietyTreeStreamEvent } from '@omega/core';
 import { Stats } from 'node:fs';
 import { StudioDeployPhase } from '@omega/studio-protocol';
 import { StudioDevStore } from '@omega/studio';
@@ -57,6 +64,20 @@ interface ActivationRequest {
     readonly operationId: string;
     // (undocumented)
     readonly runtime: ControlRuntime;
+}
+
+// @public (undocumented)
+interface AgentMailboxRoutesOptions {
+    readonly databasePath?: string;
+    readonly maxInboxSize?: number;
+    // (undocumented)
+    readonly now?: () => number;
+    readonly postgres?: AgentMailboxPostgresStoreOptions;
+    readonly rateLimit?: {
+        readonly max: number;
+        readonly windowMs?: number;
+    };
+    readonly store?: AgentMailboxStore;
 }
 
 // @public (undocumented)
@@ -4442,6 +4463,177 @@ export const STORE_IN_IMAGE = "/data/studio.sqlite";
 // @public
 export const SUPPORTED_NODE_MAJORS: readonly [22, 24];
 
+// @public
+interface SwarmBoardFrame {
+    // (undocumented)
+    readonly data: unknown;
+    // (undocumented)
+    readonly event: string;
+    // (undocumented)
+    readonly id?: string;
+}
+
+// @public (undocumented)
+interface SwarmBoardMemberPage {
+    // (undocumented)
+    readonly members: readonly SocietyBoardMember[];
+    // (undocumented)
+    readonly nextCursor: string | null;
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public (undocumented)
+interface SwarmBoardMemberQuery {
+    // (undocumented)
+    readonly cursor?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly q?: string;
+    // (undocumented)
+    readonly squad?: string;
+    // (undocumented)
+    readonly status?: SocietyBoardStatus;
+}
+
+// @public (undocumented)
+interface SwarmBoardStore {
+    // (undocumented)
+    append(swarmId: string, event: SocietyTreeStreamEvent): boolean;
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    createEvent(input: {
+        readonly swarmId: string;
+        readonly runId?: string;
+        readonly kind: SocietyTreeStreamEvent["kind"];
+        readonly nodeId: string;
+        readonly metadata?: SocietyTreeStreamEvent["metadata"];
+        readonly timestamp?: string;
+    }): SocietyTreeStreamEvent;
+    // (undocumented)
+    ensure(swarmId: string): void;
+    // (undocumented)
+    members(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
+    // (undocumented)
+    snapshot(swarmId: string): SocietyBoardSnapshot;
+    // (undocumented)
+    subscribe(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
+}
+
+// @public (undocumented)
+interface SwarmBoardSubscription {
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    next(): Promise<SwarmBoardFrame | undefined>;
+}
+
+// @public (undocumented)
+type SwarmBoardView = {
+    readonly kind: "summary";
+} | {
+    readonly kind: "squad";
+    readonly id: string;
+} | {
+    readonly kind: "member";
+    readonly id: string;
+};
+
+// @public (undocumented)
+type SwarmControlAction = SocietyControlVerb;
+
+// @public
+interface SwarmControlInput {
+    // (undocumented)
+    readonly action: SwarmControlAction;
+    // (undocumented)
+    readonly actor: string;
+    readonly labels?: Readonly<Record<string, string>>;
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: SwarmControlScope;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly targetId?: string;
+}
+
+// @public (undocumented)
+interface SwarmControlReceipt {
+    // (undocumented)
+    readonly action: SwarmControlAction;
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly hash: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly members: readonly string[];
+    // (undocumented)
+    readonly noteLength?: number;
+    // (undocumented)
+    readonly noteSha256?: string;
+    // (undocumented)
+    readonly previousHash: string | null;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: SwarmControlScope;
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly status: SwarmControlStatus;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly targetId?: string;
+}
+
+// @public (undocumented)
+interface SwarmControlResult {
+    // (undocumented)
+    readonly action: SwarmControlAction;
+    // (undocumented)
+    readonly events: readonly SocietyTreeStreamEvent[];
+    // (undocumented)
+    readonly members: readonly string[];
+    // (undocumented)
+    readonly receipt: SwarmControlReceipt;
+    // (undocumented)
+    readonly scope: SwarmControlScope;
+    // (undocumented)
+    readonly status: SwarmControlStatus;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly targetId?: string;
+}
+
+// @public (undocumented)
+type SwarmControlScope = "member" | "squad" | "swarm";
+
+// @public
+type SwarmControlStatus = "delivered" | "queued" | "not_running";
+
+// @public (undocumented)
+interface SwarmDemandEntry {
+    // (undocumented)
+    readonly leased: number;
+    // (undocumented)
+    readonly queued: number;
+    // (undocumented)
+    readonly requires: Readonly<Record<string, string>>;
+}
+
 // @public (undocumented)
 export interface SwarmDispatchInput {
     // (undocumented)
@@ -4462,6 +4654,16 @@ export interface SwarmDispatchInput {
     readonly swarmId: string;
 }
 
+// @public (undocumented)
+interface SwarmHeartbeat {
+    // (undocumented)
+    readonly lost: number;
+    readonly lostLeases?: readonly string[];
+    // (undocumented)
+    readonly renewed: number;
+    readonly steer?: Readonly<Record<string, readonly string[]>>;
+}
+
 // @public
 export interface SwarmHeldLease {
     // (undocumented)
@@ -4477,6 +4679,8 @@ export interface SwarmHeldLease {
 // @public (undocumented)
 export interface SwarmHub {
     // (undocumented)
+    appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
+    // (undocumented)
     authorize(swarmId: string, token: string | undefined): boolean;
     // (undocumented)
     close(): void;
@@ -4487,11 +4691,16 @@ export interface SwarmHub {
         readonly fence: number;
         readonly result?: JsonObject;
     }): WorkQueueItem;
+    control(input: SwarmControlInput): SwarmControlResult;
+    controlEvents(swarmId: string, after?: number): readonly SocietyTreeStreamEvent[];
+    // (undocumented)
+    createEvent(input: Parameters<SwarmBoardStore["createEvent"]>[0]): SocietyTreeStreamEvent;
     // (undocumented)
     createSwarm(swarmId: string, token?: string): {
         readonly swarmId: string;
         readonly token: string;
     };
+    demand(swarmId: string): readonly SwarmDemandEntry[];
     // (undocumented)
     enqueue(input: SwarmDispatchInput): {
         readonly item: SwarmWorkItem;
@@ -4515,19 +4724,23 @@ export interface SwarmHub {
             readonly leaseId: string;
             readonly fence: number;
         }[];
-    }): {
-        readonly renewed: number;
-        readonly lost: number;
-    };
+    }): SwarmHeartbeat;
     // (undocumented)
     lease(request: SwarmLeaseRequest): Promise<SwarmLease | undefined>;
     // (undocumented)
     readonly ownerId: string;
     // (undocumented)
     owns(swarmId: string, shard: number, fence?: number): boolean;
-    progress(input: SwarmHeldLease & Omit<SwarmProgress, "swarmId" | "taskId" | "workerId" | "at">): SwarmProgress;
+    progress(input: SwarmHeldLease & Omit<SwarmProgress, "swarmId" | "taskId" | "workerId" | "at">): {
+        readonly accepted: boolean;
+        readonly progress: SwarmProgress;
+    };
     progressOf(swarmId: string): readonly SwarmProgress[];
+    // (undocumented)
+    queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
     readTranscript(swarmId: string, artifactId: string): Promise<string | undefined>;
+    // (undocumented)
+    receipts(swarmId: string): readonly SwarmControlReceipt[];
     // (undocumented)
     renew(input: {
         readonly swarmId: string;
@@ -4545,11 +4758,19 @@ export interface SwarmHub {
         readonly sha256: string;
         readonly sizeBytes: number;
     }>;
+    // (undocumented)
+    subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
 }
 
 // @public (undocumented)
 export interface SwarmHubOptions {
     readonly artifacts?: ArtifactFS;
+    // (undocumented)
+    readonly board?: {
+        readonly ringSize?: number;
+        readonly queueSize?: number;
+        readonly databasePath?: string;
+    };
     // (undocumented)
     readonly databasePath?: string;
     // (undocumented)
@@ -4598,6 +4819,8 @@ export interface SwarmLeaseRequest {
 
 // @public (undocumented)
 export interface SwarmMountOptions extends SwarmHubOptions {
+    readonly approvers?: readonly string[];
+    readonly mailbox?: AgentMailboxRoutesOptions;
     // (undocumented)
     readonly operatorToken?: string;
 }
@@ -4663,6 +4886,7 @@ export interface SwarmWorkItem {
     readonly payload: JsonObject;
     // (undocumented)
     readonly state: WorkQueueItem["state"];
+    readonly steerNotes?: readonly string[];
     // (undocumented)
     readonly subtaskId: string;
     // (undocumented)

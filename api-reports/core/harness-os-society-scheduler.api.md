@@ -1457,6 +1457,9 @@ export interface SocietyCollaborationHubOptions {
 }
 
 // @public
+export type SocietyControlVerb = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+
+// @public
 export interface SocietyEvent extends Required<Pick<SocietyEventInput, "protocol" | "schemaVersion" | "id" | "kind" | "societyId" | "summary" | "at">> {
     // (undocumented)
     readonly causedByEventId?: string;

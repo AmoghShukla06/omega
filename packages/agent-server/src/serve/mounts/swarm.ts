@@ -1281,14 +1281,16 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       // Token counts are running totals for this lease; the board adds only their growth, so a retry adds its own spend.
       const leaseId = text(input.leaseId, "leaseId");
       const reported = progressByLease.get(leaseId) ?? 0;
-      const total = tokens === undefined ? reported : Math.max(reported, tokens.input + tokens.output);
+      const total =
+        tokens === undefined ? reported : Math.max(reported, tokens.input + tokens.output);
       progressByLease.delete(leaseId);
       progressByLease.set(leaseId, total);
       // A lease that expires never completes; keep the map bounded by the live leases it can describe.
       if (progressByLease.size > MAX_PROGRESS_MEMBERS)
         progressByLease.delete(progressByLease.keys().next().value!);
       const line =
-        progress.lastLine ?? (progress.toolName === undefined ? undefined : `using ${progress.toolName}`);
+        progress.lastLine ??
+        (progress.toolName === undefined ? undefined : `using ${progress.toolName}`);
       boardEvent(meta.swarmId, "agent.task.progress", meta.nodeId, {
         memberId: memberOf(meta),
         taskId: item.idempotencyKey,

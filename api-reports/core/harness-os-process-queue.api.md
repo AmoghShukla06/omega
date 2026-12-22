@@ -170,7 +170,9 @@ export interface WorkPressureSignal {
 
 // @public
 export interface WorkQueue {
+    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
+    compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
@@ -178,6 +180,7 @@ export interface WorkQueue {
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
+    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
@@ -196,6 +199,33 @@ export type WorkQueueAppendIfCurrentResult = {
 };
 
 // @public
+export interface WorkQueueCheckpointEvent {
+    // (undocumented)
+    readonly at: number;
+    readonly fairness?: readonly {
+        readonly tenant: string;
+        readonly count: number;
+        readonly lastServedAt: number;
+    }[];
+    // (undocumented)
+    readonly items: readonly WorkQueueItem[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly recentLeaseIds?: readonly string[];
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: "checkpoint";
+}
+
+// @public
+export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+    readonly settledEventRetentionMs?: number;
+}
+
+// @public
 export class WorkQueueError extends Error {
     constructor(code: WorkQueueErrorCode, message: string, details?: JsonObject);
     // (undocumented)
@@ -207,33 +237,22 @@ export class WorkQueueError extends Error {
 // @public
 export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
 
-// @public
-export interface WorkQueueEvent {
-    readonly at: number;
-    readonly error?: string;
-    readonly item: WorkQueueItem;
-    readonly itemId: string;
-    readonly leaseId?: string;
-    // (undocumented)
-    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-    readonly reason?: string;
-    readonly seq: number;
-    // (undocumented)
-    readonly type: WorkQueueEventType;
-    readonly workerId?: string;
-}
+// @public (undocumented)
+export type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
 
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendBatch?(events: readonly WorkQueueEvent[]): void;
     appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
+    replace?(events: readonly WorkQueueEvent[]): void;
 }
 
 // @public
-export type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered";
+export type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered" | "checkpoint";
 
 // @public
 export interface WorkQueueItem {
@@ -280,6 +299,23 @@ export interface WorkQueueLeaseOptions extends WorkQueueTimeOptions {
 }
 
 // @public
+export interface WorkQueueMutationEvent {
+    readonly at: number;
+    readonly error?: string;
+    readonly item: WorkQueueItem;
+    readonly itemId: string;
+    readonly leaseId?: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly reason?: string;
+    readonly seq: number;
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: Exclude<WorkQueueEventType, "checkpoint">;
+    readonly workerId?: string;
+}
+
+// @public
 export interface WorkQueueOptions {
     readonly ageUpMs?: number;
     readonly defaultThrottleRetryMs?: number;
@@ -287,11 +323,17 @@ export interface WorkQueueOptions {
     readonly eventStore?: WorkQueueEventStore;
     readonly fairnessWindowMs?: number;
     readonly filePath?: string;
+    readonly groupCommitSize?: number;
+    readonly leaseHistorySize?: number;
     readonly leaseVisibilityMs?: number;
     readonly mintItemId?: () => string;
     readonly mintLeaseId?: () => string;
     readonly now?: () => number;
     readonly pressureOf?: WorkPressurePort;
+    readonly settledEventRetentionMs?: number;
+    readonly shardEpoch?: string;
+    readonly streamId?: string;
+    readonly takeoverGrace?: boolean;
     readonly tenantWeights?: Readonly<Record<string, number>>;
 }
 
@@ -302,6 +344,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly psqlCommand?: string;
     readonly queryTimeoutMs?: number;
     readonly schema?: string;
+    readonly streamId?: string;
     readonly table?: string;
 }
 
@@ -317,6 +360,7 @@ export interface WorkQueuePostgresQueryClient {
 export interface WorkQueueSqliteEventStoreOptions {
     // (undocumented)
     readonly databasePath: string;
+    readonly streamId?: string;
     // (undocumented)
     readonly timeoutMs?: number;
 }

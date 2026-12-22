@@ -368,8 +368,7 @@ describe("swarm board stream", () => {
     expect(status("task-a")).toMatchObject({ status: "running", placement: "remote" });
     const held = { swarmId: "alpha", workerId: "worker-1", leaseId: a.leaseId, fence: a.fence };
     const report = (lastLine: string, input: number) =>
-      hub.progress({ ...held, status: "running", lastLine, tokens: { input, output: 0 } })
-        .accepted;
+      hub.progress({ ...held, status: "running", lastLine, tokens: { input, output: 0 } }).accepted;
     expect(report("x", 10)).toBe(true);
     now += 200;
     expect(report("y", 25)).toBe(false);

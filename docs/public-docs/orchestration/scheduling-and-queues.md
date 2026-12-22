@@ -166,6 +166,12 @@ At 01:45 the schedule was not due. At 02:00:07 it was, and its epoch, named afte
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `filePath` | `string` | No | — | JSONL event log to append to and rehydrate from. Absent = in-memory fixture (Article XI). |
+| `streamId` | `string` | No | — | Logical shard stream. Stores sharing a table filter by this value. |
+| `shardEpoch` | `string` | No | — | Epoch encoded into generated lease ids. A takeover should use a new epoch. |
+| `leaseHistorySize` | `number` | No | — | Maximum number of recently issued lease ids retained for stale/unknown diagnostics. |
+| `groupCommitSize` | `number` | No | — | Append events in groups no larger than this value when a mutation produces a batch. |
+| `settledEventRetentionMs` | `number` | No | — | Optional settled-item retention used by `WorkQueue.checkpoint`. |
+| `takeoverGrace` | `boolean` | No | — | Treat opening as a shard takeover: a lease already past its deadline gets a fresh visibility window, because its holder may have kept it alive with in-memory heartbeats. Defaults to true when `shardEpoch` is given (a handoff) and false otherwise, so a plain reopen reclaims a crashed holder's expired lease at once. |
 | `eventStore` | `WorkQueueEventStore` | No | — | Optional event-store backend. Mutually exclusive with `filePath`; JSONL remains the default. |
 | `now` | `() => number` | No | `Date.now` | Epoch-ms clock; injected for deterministic tests. Defaults to `Date.now`. |
 | `pressureOf` | `WorkPressurePort` | No | — | Budget-pressure port consulted before every lease grant (3C.5). Absent = never throttled. |

@@ -918,7 +918,7 @@ Source: `omega help --all`.
 ### `omega society`
 
 ```text
-omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]
+omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]] [--swarm]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 ```
@@ -1950,3 +1950,9 @@ omega runtime-session get <sessionId|recordId> --server http://127.0.0.1:8787 [-
 ```
 
 Source: `omega help --all`.
+
+## Internal and experimental commands
+
+The CLI also dispatches these families. They are benchmark, research and operator tooling that Omega's own development uses, and they are not part of the public command set: their flags, output and exit codes can change without notice. `omega <family> --help` prints one of them; `omega help --internal` lists them all.
+
+### `omega swarm`

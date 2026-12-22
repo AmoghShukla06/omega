@@ -8533,6 +8533,7 @@ interface SocietyDurableDispatchRuntimeOptions {
     readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
+    readonly replan?: boolean;
     readonly resume?: boolean;
     readonly workerId?: string;
 }
@@ -8881,6 +8882,7 @@ interface SocietyRuntimeOptions {
         readonly subtaskId: string;
         readonly objective: string;
         readonly assignee: string;
+        readonly nodeId?: string;
         readonly societyId: string;
         readonly meshInbox: string;
         readonly context: SocietyWorkerExecutorContext;
