@@ -729,8 +729,8 @@ export function chatStartupFailureExitCode(context: Pick<ChatStartupFailureConte
 
 /**
  * A backend name as a startup card or its `--json` record shows it: `shown(name)` when the name is
- * a word within a typo of a known backend (one the user added counts when `from` has the environment), else
- * `notShown("the backend name given (not shown)")`, so a key or a passphrase given as `--backend`, or saved as the backend, is never repeated.
+ * within a typo of a known backend (one the user added counts when `from` has the environment), else `notShown(...)`, so
+ * a key or a passphrase given as `--backend`, or saved as the backend, is never repeated.
  */
 export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string, from: { readonly env?: NodeJS.ProcessEnv; readonly savedIn?: string } = {}): string {
   const { savedIn } = from, name = shownProviderName(backend, knownBackends(from.env));

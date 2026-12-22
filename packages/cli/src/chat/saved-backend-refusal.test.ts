@@ -6,7 +6,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { formatOneShotStartupFailure, oneShotSetupRequiredRecord } from "../chat-command/startup.js";
+import {
+  formatOneShotStartupFailure,
+  oneShotSetupRequiredRecord,
+} from "../chat-command/startup.js";
 import { chatUnknownBackendText } from "../chat-command/unknown-backend-refusal.js";
 import { chatStartupFailureExitCode, resolveChatStartupRuntime } from "./startup-runtime.js";
 
@@ -23,26 +26,55 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const saveProject = (config: Record<string, unknown>) => writeFileSync(path.join(project, ".omega", "chat.config.json"), JSON.stringify(config));
-const saveUser = (config: Record<string, unknown>) => writeFileSync(path.join(root, ".omega", "config.json"), JSON.stringify(config));
+const saveProject = (config: Record<string, unknown>) =>
+  writeFileSync(path.join(project, ".omega", "chat.config.json"), JSON.stringify(config));
+const saveUser = (config: Record<string, unknown>) =>
+  writeFileSync(path.join(root, ".omega", "config.json"), JSON.stringify(config));
 
 async function refused(args: readonly string[]) {
   const session = chatUnknownBackendText(args, { env, workspace: project, isTty: false });
-  const started = await resolveChatStartupRuntime(args, { env, workspace: project, isTty: false, oneShot: true });
+  const started = await resolveChatStartupRuntime(args, {
+    env,
+    workspace: project,
+    isTty: false,
+    oneShot: true,
+  });
   if (started.ok) throw new Error("expected a refusal");
   expect(chatStartupFailureExitCode(started.context)).toBe(2);
-  return { session, card: formatOneShotStartupFailure(started.context, started.actionable), record: oneShotSetupRequiredRecord(started.context).setupRequired };
+  return {
+    session,
+    card: formatOneShotStartupFailure(started.context, started.actionable),
+    record: oneShotSetupRequiredRecord(started.context).setupRequired,
+  };
 }
 
 describe("a saved backend that no longer exists", () => {
   it.each([
-    ["the project file", () => { saveProject({ backend: "holefx", model: "m" }); saveUser({ backend: "goneuser" }); }, ".omega/chat.config.json"],
-    ["the user file, with a project file that names none", () => { saveProject({ model: "m" }); saveUser({ chat: { backend: "goneuser" } }); }, "~/.omega/config.json"]
+    [
+      "the project file",
+      () => {
+        saveProject({ backend: "holefx", model: "m" });
+        saveUser({ backend: "goneuser" });
+      },
+      ".omega/chat.config.json",
+    ],
+    [
+      "the user file, with a project file that names none",
+      () => {
+        saveProject({ model: "m" });
+        saveUser({ chat: { backend: "goneuser" } });
+      },
+      "~/.omega/config.json",
+    ],
   ])("%s is named, with the two ways on", async (_name, save, file) => {
     save();
     const { session, card, record } = await refused([]);
-    expect(session).toContain(`it has no backend: the backend name saved in ${file} (not shown), so nothing was run.`);
-    expect(session).toContain(`Pass --backend <name> for this launch, or change "backend" in ${file}.`);
+    expect(session).toContain(
+      `it has no backend: the backend name saved in ${file} (not shown), so nothing was run.`,
+    );
+    expect(session).toContain(
+      `Pass --backend <name> for this launch, or change "backend" in ${file}.`,
+    );
     expect(card).toContain(`no backend: the backend name saved in ${file} (not shown)`);
     expect(card).toContain(`saved in  ${file}   (change "backend" there)`);
     expect(record).toMatchObject({ backend: `the backend name saved in ${file} (not shown)` });
@@ -52,7 +84,9 @@ describe("a saved backend that no longer exists", () => {
   it("a name near a known backend is shown with the file", async () => {
     saveProject({ backend: "opneai" });
     const { session, card } = await refused([]);
-    expect(session).toContain('no backend "opneai" (the backend saved in .omega/chat.config.json), so nothing was run. Closest: openai.');
+    expect(session).toContain(
+      'no backend "opneai" (the backend saved in .omega/chat.config.json), so nothing was run. Closest: openai.',
+    );
     expect(card).toContain("saved in  .omega/chat.config.json");
   });
 

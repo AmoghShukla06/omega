@@ -32,20 +32,23 @@ describe("a config file's backend and model hold no terminal control characters"
     "clear screen": "m\u001b[2J",
     "a C1 control": "m\u009b2J",
     "a newline": "m\nsecond line",
-    "a bidirectional override": "m\u202egnp"
+    "a bidirectional override": "m\u202egnp",
   };
 
-  it.each(Object.entries(unsafe))("%s: ignored in the project file, and reported without the value", (_name, value) => {
-    saveUser({ backend: "ollama", model: "qwen3" });
-    saveProject({ backend: value, model: value, maxRetries: 2 });
-    const { config, diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
-    expect(config).toMatchObject({ backend: "ollama", model: "qwen3", maxRetries: 2 });
-    expect(diagnostics.map(({ code, source, path: key }) => ({ code, source, key }))).toEqual([
-      { code: "invalid-shape", source: "project", key: "backend" },
-      { code: "invalid-shape", source: "project", key: "model" }
-    ]);
-    expect(JSON.stringify(diagnostics)).not.toContain(JSON.stringify(value).slice(1, -1));
-  });
+  it.each(Object.entries(unsafe))(
+    "%s: ignored in the project file, and reported without the value",
+    (_name, value) => {
+      saveUser({ backend: "ollama", model: "qwen3" });
+      saveProject({ backend: value, model: value, maxRetries: 2 });
+      const { config, diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
+      expect(config).toMatchObject({ backend: "ollama", model: "qwen3", maxRetries: 2 });
+      expect(diagnostics.map(({ code, source, path: key }) => ({ code, source, key }))).toEqual([
+        { code: "invalid-shape", source: "project", key: "backend" },
+        { code: "invalid-shape", source: "project", key: "model" },
+      ]);
+      expect(JSON.stringify(diagnostics)).not.toContain(JSON.stringify(value).slice(1, -1));
+    },
+  );
 
   it("also in the user file, and under `chat`", () => {
     saveUser({ chat: { backend: "ollama", model: unsafe["clear screen"] } });
@@ -66,13 +69,24 @@ describe("a config file's backend and model hold no terminal control characters"
 });
 
 describe("a saved model stays with the backend it was saved for", () => {
-  const launch = (args: readonly string[]) => augmentArgsWithConfig(args, loadChatConfigWithDiagnostics(workspace, env).config);
+  const launch = (args: readonly string[]) =>
+    augmentArgsWithConfig(args, loadChatConfigWithDiagnostics(workspace, env).config);
 
   it("--backend over the project's backend uses the model the user saved for that backend", () => {
     saveUser({ backend: "my-proxy", model: "my-model" });
     saveProject({ backend: "another", model: "its-model" });
-    expect(launch(["--backend", "my-proxy"])).toEqual(["--backend", "my-proxy", "--model", "my-model"]);
-    expect(launch(["--backend", "my-proxy", "--model", "other"])).toEqual(["--backend", "my-proxy", "--model", "other"]);
+    expect(launch(["--backend", "my-proxy"])).toEqual([
+      "--backend",
+      "my-proxy",
+      "--model",
+      "my-model",
+    ]);
+    expect(launch(["--backend", "my-proxy", "--model", "other"])).toEqual([
+      "--backend",
+      "my-proxy",
+      "--model",
+      "other",
+    ]);
     // A backend neither file names gets no saved model, and without a flag the project's pair is used.
     expect(launch(["--backend", "third"])).toEqual(["--backend", "third"]);
     expect(launch([])).toEqual(["--backend", "another", "--model", "its-model"]);

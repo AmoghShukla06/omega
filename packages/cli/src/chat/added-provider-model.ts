@@ -7,7 +7,10 @@
  * was saved. {@link addedProviderModelArgs} turns such a launch into the `--backend <provider> --model <model>` it
  * means, the one form every surface already reads, as `/model <provider>/<model>` does inside a chat.
  */
-import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
+import {
+  chatProviderBackendId,
+  chatProviderCatalogEntryForBackend,
+} from "./provider-catalog-data.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { loadModelRegistry } from "../connect/model-registry-overlay.js";
 import { valueAfter } from "./utils.js";
@@ -40,7 +43,9 @@ function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider
   const usable = addedProviders(env).find((provider) => provider.id.toLowerCase() === wanted);
   if (usable !== undefined) return usable;
   try {
-    const declared = loadModelRegistry({ env }).providers.find((provider) => provider.layer === "global" && provider.id === wanted);
+    const declared = loadModelRegistry({ env }).providers.find(
+      (provider) => provider.layer === "global" && provider.id === wanted,
+    );
     return declared !== undefined ? { id: declared.id, models: [] } : undefined;
   } catch {
     return undefined;
@@ -58,7 +63,11 @@ function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider
  *
  * Otherwise the provider named in `--model` is used over a saved backend, as `--model openai:<model>` is.
  */
-export function addedProviderModelArgs(args: readonly string[], env: NodeJS.ProcessEnv, savedBackend?: string): readonly string[] {
+export function addedProviderModelArgs(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  savedBackend?: string,
+): readonly string[] {
   const model = valueAfter(args, "--model")?.trim();
   const match = model === undefined ? null : /^([^/:\s]+)([/:])(\S.*)$/u.exec(model);
   if (match === null) return args;
@@ -68,8 +77,15 @@ export function addedProviderModelArgs(args: readonly string[], env: NodeJS.Proc
   const inForce = (flagged ? valueAfter(args, "--backend") : savedBackend)?.trim();
   const inForceIsNamed = inForce?.toLowerCase() === provider.id.toLowerCase();
   if (flagged && !inForceIsNamed) return args;
-  if (inForce !== undefined && !flagged && match[2] === "/" && VENDOR_SLASH_MODEL_BACKENDS.has(chatProviderBackendId(inForce))) return args;
-  if (inForce !== undefined && addedProviderNamed(inForce, env)?.models.includes(model!) === true) return args;
+  if (
+    inForce !== undefined &&
+    !flagged &&
+    match[2] === "/" &&
+    VENDOR_SLASH_MODEL_BACKENDS.has(chatProviderBackendId(inForce))
+  )
+    return args;
+  if (inForce !== undefined && addedProviderNamed(inForce, env)?.models.includes(model!) === true)
+    return args;
   const out = [...args];
   out[args.indexOf("--model") + 1] = match[3]!;
   return flagged ? out : [...out, "--backend", provider.id];
@@ -79,11 +95,18 @@ export function addedProviderModelArgs(args: readonly string[], env: NodeJS.Proc
  * How to run `model` on a provider the user added, for a launch that named no backend: the providers that list it when
  * there are any, else every one. Undefined when none was added.
  */
-export function addedProviderChoices(model: string | undefined, env: NodeJS.ProcessEnv): { readonly ids: readonly string[]; readonly listsModel: boolean } | undefined {
+export function addedProviderChoices(
+  model: string | undefined,
+  env: NodeJS.ProcessEnv,
+): { readonly ids: readonly string[]; readonly listsModel: boolean } | undefined {
   const providers = addedProviders(env);
   if (providers.length === 0) return undefined;
-  const listing = model === undefined ? [] : providers.filter((provider) => provider.models.includes(model));
-  return { ids: (listing.length > 0 ? listing : providers).map((provider) => provider.id), listsModel: listing.length > 0 };
+  const listing =
+    model === undefined ? [] : providers.filter((provider) => provider.models.includes(model));
+  return {
+    ids: (listing.length > 0 ? listing : providers).map((provider) => provider.id),
+    listsModel: listing.length > 0,
+  };
 }
 
 /**
@@ -99,5 +122,7 @@ export function addedProviderHint(flags: string, env: NodeJS.ProcessEnv): string
 }
 
 function shortList(ids: readonly string[]): string {
-  return ids.length <= 5 ? ids.join(", ") : `${ids.slice(0, 5).join(", ")} and ${ids.length - 5} more`;
+  return ids.length <= 5
+    ? ids.join(", ")
+    : `${ids.slice(0, 5).join(", ")} and ${ids.length - 5} more`;
 }

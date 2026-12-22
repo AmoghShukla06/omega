@@ -15,17 +15,25 @@ import type { ChatConfig, ChatConfigDiagnostic, ChatConfigDiagnosticSource } fro
 
 /** True for one line of text with no control character, escape sequence or bidirectional mark. */
 export function isPlainConfigName(value: unknown): value is string {
-  return typeof value === "string" && !value.includes("\n") && !value.includes("\t") && sanitizeExternalTerminalText(value) === value;
+  return (
+    typeof value === "string" &&
+    !value.includes("\n") &&
+    !value.includes("\t") &&
+    sanitizeExternalTerminalText(value) === value
+  );
 }
 
 /** One warning for each of `backend` and `model` that {@link isPlainConfigName} refuses. `raw` is the file as parsed. */
 export function configNameDiagnostics(
   raw: Record<string, unknown> | undefined,
   source: ChatConfigDiagnosticSource,
-  file: string
+  file: string,
 ): ChatConfigDiagnostic[] {
   if (raw === undefined) return [];
-  const chat = raw["chat"] !== null && typeof raw["chat"] === "object" ? (raw["chat"] as Record<string, unknown>) : raw;
+  const chat =
+    raw["chat"] !== null && typeof raw["chat"] === "object"
+      ? (raw["chat"] as Record<string, unknown>)
+      : raw;
   return (["backend", "model"] as const)
     .filter((key) => typeof chat[key] === "string" && !isPlainConfigName(chat[key]))
     .map((key) => ({
@@ -33,7 +41,7 @@ export function configNameDiagnostics(
       source,
       file,
       path: key,
-      message: `${source} chat config "${key}" ignored because it holds control characters.`
+      message: `${source} chat config "${key}" ignored because it holds control characters.`,
     }));
 }
 
@@ -42,7 +50,12 @@ export function configNameDiagnostics(
  * user file's model is left out of the merge, so the project's backend is not asked for a model it may not have.
  */
 export function withoutModelOfAnotherBackend(user: ChatConfig, project: ChatConfig): ChatConfig {
-  if (user.backend === undefined || project.backend === undefined || sameBackend(user.backend, project.backend)) return user;
+  if (
+    user.backend === undefined ||
+    project.backend === undefined ||
+    sameBackend(user.backend, project.backend)
+  )
+    return user;
   const { model: _otherBackendsModel, ...rest } = user;
   return rest;
 }
@@ -51,7 +64,11 @@ export function withoutModelOfAnotherBackend(user: ChatConfig, project: ChatConf
 const userModelChoices = new WeakMap<ChatConfig, Pick<ChatConfig, "backend" | "model">>();
 
 /** Keep the user file's own pair with the merged config, for {@link userModelForBackend}, and the file of its backend. */
-export function recordUserModelChoice(merged: ChatConfig, user: ChatConfig, backendFile?: string): void {
+export function recordUserModelChoice(
+  merged: ChatConfig,
+  user: ChatConfig,
+  backendFile?: string,
+): void {
   userModelChoices.set(merged, user);
   if (backendFile !== undefined) backendFiles.set(merged, backendFile);
 }
@@ -67,14 +84,23 @@ export function savedBackendFile(
   args: readonly string[],
   cfgArgs: readonly string[],
   config: ChatConfig,
-  where: { readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv }
+  where: { readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv },
 ): string | undefined {
   const file = backendFiles.get(config);
-  if (file === undefined || args.includes("--backend") || valueAfter(cfgArgs, "--backend") !== config.backend) return undefined;
+  if (
+    file === undefined ||
+    args.includes("--backend") ||
+    valueAfter(cfgArgs, "--backend") !== config.backend
+  )
+    return undefined;
   const inProject = path.relative(where.workspaceRoot, file);
   const home = where.env["HOME"] ?? homedir();
-  const shown = !inProject.startsWith("..") && !path.isAbsolute(inProject) ? inProject
-    : home.length > 1 && file.startsWith(`${home}${path.sep}`) ? `~${file.slice(home.length)}` : file;
+  const shown =
+    !inProject.startsWith("..") && !path.isAbsolute(inProject)
+      ? inProject
+      : home.length > 1 && file.startsWith(`${home}${path.sep}`)
+        ? `~${file.slice(home.length)}`
+        : file;
   return sanitizeExternalTerminalText(shown).replace(/[\t\n]+/gu, " ");
 }
 
@@ -83,9 +109,14 @@ export function savedBackendFile(
  * the user's pair out of the merged config; a `--backend` that goes back to the user's backend gets its model back,
  * instead of the first model that provider lists.
  */
-export function userModelForBackend(merged: ChatConfig, backend: string | undefined): string | undefined {
+export function userModelForBackend(
+  merged: ChatConfig,
+  backend: string | undefined,
+): string | undefined {
   const user = userModelChoices.get(merged);
-  return backend !== undefined && user?.backend !== undefined && sameBackend(user.backend, backend) ? user.model : undefined;
+  return backend !== undefined && user?.backend !== undefined && sameBackend(user.backend, backend)
+    ? user.model
+    : undefined;
 }
 
 function sameBackend(a: string, b: string): boolean {

@@ -3,9 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatOneShotStartupFailure, oneShotSetupRequiredRecord } from "../chat-command/startup.js";
+import {
+  formatOneShotStartupFailure,
+  oneShotSetupRequiredRecord,
+} from "../chat-command/startup.js";
 import { chatUnknownBackendText } from "../chat-command/unknown-backend-refusal.js";
-import { resetModelRegistryCache, setModelRegistryProjectRoot } from "../connect/model-registry-overlay.js";
+import {
+  resetModelRegistryCache,
+  setModelRegistryProjectRoot,
+} from "../connect/model-registry-overlay.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 
 let home: string;
@@ -17,11 +23,14 @@ beforeEach(() => {
   env = { OMEGA_HOME: home, HOME: home };
   vi.stubEnv("OMEGA_HOME", home);
   setModelRegistryProjectRoot(path.join(home, "project"));
-  writeFileSync(path.join(home, "models.json"), JSON.stringify({
-    version: 1,
-    providers: { myproxy: { baseUrl: "https://proxy.test/v1", auth: { none: true } } },
-    models: [{ id: "small", provider: "myproxy" }]
-  }));
+  writeFileSync(
+    path.join(home, "models.json"),
+    JSON.stringify({
+      version: 1,
+      providers: { myproxy: { baseUrl: "https://proxy.test/v1", auth: { none: true } } },
+      models: [{ id: "small", provider: "myproxy" }],
+    }),
+  );
   resetModelRegistryCache();
 });
 afterEach(() => {
@@ -38,7 +47,7 @@ async function refused(args: readonly string[]) {
   return {
     card: formatOneShotStartupFailure(started.context, started.actionable),
     record: oneShotSetupRequiredRecord(started.context, env).setupRequired,
-    session: chatUnknownBackendText(args, io)
+    session: chatUnknownBackendText(args, io),
   };
 }
 
@@ -47,11 +56,20 @@ describe("a one-shot with an unknown --backend, when a provider was added", () =
     const { card, record } = await refused(["--backend", "myprxy"]);
     expect(card).toContain('no backend named "myprxy"');
     expect(card).toContain("start again with --backend myproxy   (closest match)");
-    expect(record).toMatchObject({ backend: "myprxy", model: null, detail: "unknown custom provider: myprxy" });
+    expect(record).toMatchObject({
+      backend: "myprxy",
+      model: null,
+      detail: "unknown custom provider: myprxy",
+    });
   });
 
   it("a name that is far from every known one is not repeated, and the added provider leads the list", async () => {
-    const { card, record, session } = await refused(["--backend", "somewhere-else", "--model", "m1"]);
+    const { card, record, session } = await refused([
+      "--backend",
+      "somewhere-else",
+      "--model",
+      "m1",
+    ]);
     expect(card).toMatch(/backends  myproxy, echo, /);
     expect(record).toMatchObject({ backend: "the backend name given (not shown)", model: "m1" });
     expect(`${card}${session}${JSON.stringify(record)}`).not.toContain("somewhere-else");

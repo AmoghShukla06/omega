@@ -765,15 +765,14 @@ export function augmentArgsWithConfig(launchArgs: readonly string[], config: Cha
   //
   // So the saved model is injected only while the caller is still on the saved backend. Override the
   // backend and the model falls through to that backend's own default, which the provider catalog already
-  // knows, unless the user's own config saves a model for it. An explicit `--model` always wins, as before.
+  // knows, unless the user's own config saves a model for it.
+  // An explicit `--model` always wins, as before.
   const savedBackendStillInForce =
     config.backend === undefined
     || valueAfter(args, "--backend") === undefined
     || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
   const savedModel = savedBackendStillInForce ? config.model : userModelForBackend(config, valueAfter(args, "--backend"));
-  if (savedModel !== undefined && valueAfter(args, "--model") === undefined) {
-    out.push("--model", savedModel);
-  }
+  if (savedModel !== undefined && valueAfter(args, "--model") === undefined) out.push("--model", savedModel);
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
   }
