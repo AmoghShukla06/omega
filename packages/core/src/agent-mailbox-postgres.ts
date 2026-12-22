@@ -222,7 +222,8 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
         now,
         availableOnly: true,
       }).filter(
-        (delivery) => isClaimableAgentMailboxDelivery(delivery, now) && !superseded.has(delivery.id),
+        (delivery) =>
+          isClaimableAgentMailboxDelivery(delivery, now) && !superseded.has(delivery.id),
       );
       const changed: AgentMailboxDelivery[] = [];
       let claimed: AgentMailboxDelivery | undefined;

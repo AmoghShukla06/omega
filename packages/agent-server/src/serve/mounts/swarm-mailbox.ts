@@ -126,9 +126,14 @@ function referenceOf(value: unknown, field: string): AgentReference {
 }
 
 /** `{ [key]: the strings in value }` when value is an array, `{}` otherwise. */
-function listOf<K extends string>(key: K, value: unknown): { readonly [P in K]?: readonly string[] } {
+function listOf<K extends string>(
+  key: K,
+  value: unknown,
+): { readonly [P in K]?: readonly string[] } {
   return Array.isArray(value)
-    ? ({ [key]: value.filter((entry): entry is string => typeof entry === "string") } as unknown as {
+    ? ({
+        [key]: value.filter((entry): entry is string => typeof entry === "string"),
+      } as unknown as {
         readonly [P in K]: readonly string[];
       })
     : {};
@@ -198,7 +203,9 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}): AgentMailboxRoutes {
+export function createAgentMailboxRoutes(
+  options: AgentMailboxRoutesOptions = {},
+): AgentMailboxRoutes {
   const now = options.now ?? Date.now;
   const store: AgentMailboxStore =
     options.store ??
@@ -241,7 +248,11 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
       return;
     }
     if (current.count >= rate.max)
-      throw new MailboxHttpError("rate_limited", 429, "The sender's mailbox rate limit is reached.");
+      throw new MailboxHttpError(
+        "rate_limited",
+        429,
+        "The sender's mailbox rate limit is reached.",
+      );
     current.count += 1;
   };
 
@@ -279,7 +290,8 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
     const input = objectOf(body.message) ?? body;
     if (!Object.hasOwn(input, "content"))
       throw new MailboxHttpError("invalid_request", 400, "A mailbox message requires content.");
-    const from = caller.self ?? (input.from === undefined ? OPERATOR : referenceOf(input.from, "from"));
+    const from =
+      caller.self ?? (input.from === undefined ? OPERATOR : referenceOf(input.from, "from"));
     const to = referenceOf(input.to, "to");
     const metadata = objectOf(input.metadata) ?? {};
     const content = input.content as CreateAgentMessageInput["content"];
@@ -319,7 +331,11 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
       },
     });
     if (Buffer.byteLength(JSON.stringify(message), "utf8") > AGENT_MAILBOX_MAX_MESSAGE_BYTES)
-      throw new MailboxHttpError("message_too_large", 413, "A mailbox message is limited to 64 KiB.");
+      throw new MailboxHttpError(
+        "message_too_large",
+        413,
+        "A mailbox message is limited to 64 KiB.",
+      );
     const deliveryId = typeof body.id === "string" ? body.id : undefined;
     // A resend (same id, sender, recipient and content) gets the stored delivery back, spending no rate or inbox room.
     const stored = deliveryId === undefined ? undefined : await store.getDelivery(deliveryId);
@@ -370,7 +386,9 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
     const body = await readBody(context.req);
     await session(caller, sessionId);
     const recipient = caller.self ?? referenceOf(body.to ?? body.toId, "to");
-    const claimer = caller.self ?? (body.claimer === undefined ? recipient : referenceOf(body.claimer, "claimer"));
+    const claimer =
+      caller.self ??
+      (body.claimer === undefined ? recipient : referenceOf(body.claimer, "claimer"));
     const delivery = await store.claimNextDelivery(
       {
         sessionId,
@@ -390,7 +408,9 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
     if (delivery !== undefined) publish(delivery);
     context.sendJson(
       200,
-      delivery === undefined ? { claimed: false, sessionId, toId: recipient.id } : { claimed: true, delivery },
+      delivery === undefined
+        ? { claimed: false, sessionId, toId: recipient.id }
+        : { claimed: true, delivery },
       false,
       headersOf(context),
     );
@@ -399,7 +419,8 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
   const acknowledge = async (context: ServeMountContext, caller: Caller, deliveryId: string) => {
     const body = await readBody(context.req);
     const current = await store.getDelivery(deliveryId);
-    if (current === undefined) throw new MailboxHttpError("not_found", 404, "Agent mailbox delivery not found.");
+    if (current === undefined)
+      throw new MailboxHttpError("not_found", 404, "Agent mailbox delivery not found.");
     await session(caller, current.sessionId);
     const by =
       caller.self ??
@@ -434,13 +455,15 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
     });
     if (after < 0) context.res.write(frame("snapshot", snapshot));
     for (const delivery of snapshot.deliveries)
-      if (delivery.sequence > after) context.res.write(frame("delivery", delivery, delivery.sequence));
+      if (delivery.sequence > after)
+        context.res.write(frame("delivery", delivery, delivery.sequence));
     const listeners = subscribers.get(sessionId) ?? new Set<ServerResponse>();
     listeners.add(context.res);
     subscribers.set(sessionId, listeners);
     context.res.once("close", () => {
       listeners.delete(context.res);
-      if (listeners.size === 0 && subscribers.get(sessionId) === listeners) subscribers.delete(sessionId);
+      if (listeners.size === 0 && subscribers.get(sessionId) === listeners)
+        subscribers.delete(sessionId);
     });
   };
 
@@ -459,20 +482,29 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
       const claimId = pathId(/^\/agent-mailboxes\/([^/]+)\/claim$/u.exec(pathname));
       if (claimId !== undefined && method === "POST") return await claim(context, caller, claimId);
       const eventsId = pathId(/^\/agent-mailboxes\/([^/]+)\/events$/u.exec(pathname));
-      if (eventsId !== undefined && method === "GET") return await events(context, caller, eventsId);
+      if (eventsId !== undefined && method === "GET")
+        return await events(context, caller, eventsId);
       const snapshotId = pathId(/^\/agent-mailboxes\/([^/]+)$/u.exec(pathname));
       if (snapshotId !== undefined && method === "GET") {
         context.req.resume();
         await session(caller, snapshotId);
-        context.sendJson(200, { snapshot: await store.snapshot(snapshotId) }, false, headersOf(context));
+        context.sendJson(
+          200,
+          { snapshot: await store.snapshot(snapshotId) },
+          false,
+          headersOf(context),
+        );
         return;
       }
       const ackId = pathId(/^\/agent-mailbox-deliveries\/([^/]+)\/ack$/u.exec(pathname));
-      if (ackId !== undefined && method === "POST") return await acknowledge(context, caller, ackId);
+      if (ackId !== undefined && method === "POST")
+        return await acknowledge(context, caller, ackId);
       throw new MailboxHttpError("not_found", 404, "Agent mailbox route not found.");
     } catch (error) {
       context.req.resume();
-      const answer = httpErrorOf(error) ?? new MailboxHttpError("server_error", 500, "Agent mailbox operation failed.");
+      const answer =
+        httpErrorOf(error) ??
+        new MailboxHttpError("server_error", 500, "Agent mailbox operation failed.");
       if (context.res.headersSent) {
         context.res.end();
         return;
@@ -489,7 +521,8 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
       pathname.startsWith("/agent-mailbox-deliveries/"),
     handle,
     close: () => {
-      for (const listeners of subscribers.values()) for (const response of listeners) response.end();
+      for (const listeners of subscribers.values())
+        for (const response of listeners) response.end();
       subscribers.clear();
       if (options.store === undefined) store.close?.();
     },

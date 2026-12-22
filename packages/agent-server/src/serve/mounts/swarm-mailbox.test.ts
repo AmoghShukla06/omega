@@ -144,7 +144,9 @@ describe("swarm agent mailbox routes", () => {
     const claimed = await call(mount, "POST", "/agent-mailboxes/session-1/claim", OPERATOR, {
       to: "worker",
     });
-    expect(claimed).toMatchObject({ value: { claimed: true, delivery: { claimedBy: { id: "worker" } } } });
+    expect(claimed).toMatchObject({
+      value: { claimed: true, delivery: { claimedBy: { id: "worker" } } },
+    });
   });
 
   it("hides a session from a principal it does not list", async () => {
@@ -165,7 +167,9 @@ describe("swarm agent mailbox routes", () => {
   it("answers an oversized message and a full inbox with typed errors, and a resend spends neither", async () => {
     const { mount } = swarm({ mailbox: { maxInboxSize: 1 } });
     await open(mount);
-    expect(await send(mount, SENDER, { to: "worker", content: "x".repeat(65 * 1024) })).toMatchObject({
+    expect(
+      await send(mount, SENDER, { to: "worker", content: "x".repeat(65 * 1024) }),
+    ).toMatchObject({
       status: 413,
       error: { code: "message_too_large" },
     });
@@ -197,13 +201,17 @@ describe("swarm agent mailbox routes", () => {
   it("rate limits each authenticated sender", async () => {
     const { mount } = swarm({ mailbox: { rateLimit: { max: 1, windowMs: 60_000 } } });
     await open(mount);
-    expect(await send(mount, SENDER, { to: "worker", content: "one" })).toMatchObject({ status: 201 });
+    expect(await send(mount, SENDER, { to: "worker", content: "one" })).toMatchObject({
+      status: 201,
+    });
     expect(await send(mount, SENDER, { to: "worker", content: "two" })).toMatchObject({
       status: 429,
       error: { code: "rate_limited" },
     });
     // Another sender has its own bucket.
-    expect(await send(mount, WORKER, { to: "sender", content: "three" })).toMatchObject({ status: 201 });
+    expect(await send(mount, WORKER, { to: "sender", content: "three" })).toMatchObject({
+      status: 201,
+    });
   });
 
   it("streams the mailbox as server-sent events that resume after Last-Event-ID", async () => {
@@ -215,7 +223,13 @@ describe("swarm agent mailbox routes", () => {
       text
         .split("\n\n")
         .filter((block) => block.length > 0)
-        .map((block) => Object.fromEntries(block.split("\n").map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 2)])));
+        .map((block) =>
+          Object.fromEntries(
+            block
+              .split("\n")
+              .map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 2)]),
+          ),
+        );
 
     const all = await call(mount, "GET", "/agent-mailboxes/session-1/events", WORKER);
     expect(all.status).toBe(200);
@@ -226,8 +240,17 @@ describe("swarm agent mailbox routes", () => {
     ]);
     expect(JSON.parse(parse(all.frames)[1]!.data!).message.content).toBe("hello");
 
-    const resumed = await call(mount, "GET", "/agent-mailboxes/session-1/events", WORKER, {}, { "last-event-id": "1" });
-    expect(parse(resumed.frames).map((event) => [event.event, event.id])).toEqual([["delivery", "2"]]);
+    const resumed = await call(
+      mount,
+      "GET",
+      "/agent-mailboxes/session-1/events",
+      WORKER,
+      {},
+      { "last-event-id": "1" },
+    );
+    expect(parse(resumed.frames).map((event) => [event.event, event.id])).toEqual([
+      ["delivery", "2"],
+    ]);
   });
 
   it("never hands one message to two replicas that share the mailbox log", async () => {
@@ -237,11 +260,17 @@ describe("swarm agent mailbox routes", () => {
     const a = swarm({ ownerId: "replica-a", databasePath });
     const b = swarm({ ownerId: "replica-b", databasePath });
     await open(a.mount);
-    for (const content of ["one", "two", "three"]) await send(b.mount, SENDER, { to: "worker", content });
+    for (const content of ["one", "two", "three"])
+      await send(b.mount, SENDER, { to: "worker", content });
     const claimed: string[] = [];
     for (let round = 0; round < 4; round += 1)
       for (const replica of [a, b]) {
-        const answer = await call(replica.mount, "POST", "/agent-mailboxes/session-1/claim", WORKER);
+        const answer = await call(
+          replica.mount,
+          "POST",
+          "/agent-mailboxes/session-1/claim",
+          WORKER,
+        );
         if (answer.value?.claimed === true) claimed.push(answer.value.delivery.id);
       }
     expect(claimed).toHaveLength(3);
