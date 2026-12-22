@@ -112,9 +112,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * What KIND of action this card is about, for surfaces that render one (the TUI headline and body).
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
-   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped).
+   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
   /** A gate refusal to display instead of the reviewable body, with no approval option. */

@@ -600,7 +600,7 @@ import {
   formatFailoverRollbackReceipt,
   isModelFamilyFailure,
   isVendorBrownout,
-  meteredFailoverPermission,
+  meteredFailoverPermission, modelSwitchCommand, paidRouteCardDetail,
   OMEGA_BENCH_FAILOVER_ENV,
   parseProviderFailoverChain,
   pickFailoverChainCandidate,
@@ -10902,9 +10902,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     }
                     if (meteredPermission === "ask") {
                       const approved = await confirmMeteredFailover!({
-                        command: `Allow metered failover to ${decision.provider.label}?`,
-                        detail: "The subscription route reached its usage limit. Continuing will send this turn to a metered API-key route and may incur provider charges.",
-                        risk: "high",
+                        command: `Move this chat to ${decision.provider.label}?`,
+                        detail: paidRouteCardDetail(decision.provider.label, modelSwitchCommand(activeProvider, model)),
+                        risk: "high", kind: "paid-route",
                         factor: "metered billing",
                         grants: [],
                         signal,
@@ -10926,7 +10926,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     } else {
                       failoverTriedVendors.add(decision.provider.vendor);
                     }
-                    const fromModel = model;
+                    const fromModel = model, switchBack = billingBoundary ? modelSwitchCommand(activeProvider, model) : undefined;
                     const transaction: ActiveAutomaticFailover = {
                       id: ++automaticFailoverSequence,
                       ownerEpoch: epoch,
@@ -11007,7 +11007,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       role: "system",
                       text: formatFailoverReceipt({
                         from: fromModel,
-                        to: decision.provider.label,
+                        to: decision.provider.label, ...(switchBack !== undefined ? { switchBack } : {}),
                         reason: decision.reason,
                         targetContextWindow: failoverContextWindow(decision.provider),
                         currentContextWindow: contextLedger.snapshot().max,

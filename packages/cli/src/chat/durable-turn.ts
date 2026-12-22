@@ -454,7 +454,7 @@ export function formatFailoverReceipt(input: {
   readonly reason: string;
   /** Target window, shown when it is smaller than the active model's window. */
   readonly targetContextWindow?: number;
-  readonly currentContextWindow?: number;
+  readonly currentContextWindow?: number; readonly switchBack?: string;
 }): string {
   const targetWindow = input.targetContextWindow;
   const currentWindow = input.currentContextWindow;
@@ -464,7 +464,7 @@ export function formatFailoverReceipt(input: {
     && (currentWindow === undefined || targetWindow < currentWindow)
     ? ` (${Math.round(targetWindow / 1000)}k context window)`
     : "";
-  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}${windowNote}, re-running this turn`;
+  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}${windowNote}, re-running this turn${input.switchBack === undefined ? "" : ` · ${paidRouteStays(input.to, input.switchBack)}`}`;
 }
 
 /**
@@ -591,3 +591,21 @@ import {
   isStreamStallError,
   isUsageLimitError,
 } from "./auth-error-hint.js";
+
+/** What to type to put the chat back on `vendor`'s `model`: `/model` reads a vendor id, then a model id. */
+export function modelSwitchCommand(vendor: string, model: string): string {
+  return `/model ${vendor} ${model}`;
+}
+
+/** The body of the card that asks before a chat leaves a subscription at its limit for a route billed per token. */
+export function paidRouteCardDetail(target: string, switchBack: string): string {
+  return (
+    "The subscription route reached its usage limit. "
+    + `If you switch, this message and every later one in this chat go to ${target}, an API-key route its provider may charge for. `
+    + `The chat stays there until you type ${switchBack} to go back to the subscription.`
+  );
+}
+
+function paidRouteStays(target: string, switchBack: string): string {
+  return `every later message also goes to ${target}, which may charge for it; type ${switchBack} to go back to the subscription`;
+}

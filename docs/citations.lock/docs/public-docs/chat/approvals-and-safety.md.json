@@ -56,7 +56,7 @@
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:25-33": [{ "text": "*/", "sha": "69c6eefc9cc3" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:223-231": [{ "text": "used = 0;", "sha": "f73d6b96011c" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:255-326": [{ "text": "* change is longer than what anyone can review here).", "sha": "f156ecee4df5" }],
-      "packages/cli/src/chat/tui/components/approval-card-text.ts:377-393": [{ "text": "export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {", "sha": "0e7bd6b5742d" }],
+      "packages/cli/src/chat/tui/components/approval-card-text.ts:377-393": [{ "text": "export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {", "sha": "a3c782e00a4d" }],
       "packages/cli/src/chat/tui/components/approval-keys.ts:273-278": [{ "text": "}", "sha": "a2228e17e470" }],
       "packages/cli/src/chat/tui/live-controller.ts:13862-13867": [{ "text": "// X07 — \"allow edits this session\" on a file-edit card IS the session's auto-edit posture: the same", "sha": "e97548508ffa" }],
       "packages/cli/src/chat/tui/live-controller.ts:9199-9238": [{ "text": "if (completion.kind === \"verified\") {", "sha": "cbf41387a47d" }],

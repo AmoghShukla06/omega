@@ -14,6 +14,8 @@ import {
   isModelFamilyFailure,
   isVendorBrownout,
   meteredFailoverPermission,
+  modelSwitchCommand,
+  paidRouteCardDetail,
   pickFailoverChainCandidate,
   pickFailoverProvider,
   parseProviderFailoverChain,
@@ -412,6 +414,15 @@ describe("receipts", () => {
   it("names the outgoing model, the honest cause, and the provider switched to", () => {
     expect(formatFailoverReceipt({ from: "gemini-2.5-flash", to: "Anthropic (Claude)", reason: "rate limiting us" }))
       .toBe("⇄ failover — gemini-2.5-flash was rate limiting us; switched to Anthropic (Claude), re-running this turn");
+  });
+  it("says the chat stays on a paid route, and what to type to go back", () => {
+    const switchBack = modelSwitchCommand("openai", "gpt-5.4");
+    expect(switchBack).toBe("/model openai gpt-5.4");
+    expect(formatFailoverReceipt({ from: "gpt-5.4", to: "OpenRouter", reason: "at its limit", switchBack }))
+      .toBe("⇄ failover — gpt-5.4 was at its limit; switched to OpenRouter, re-running this turn · every later message also goes to OpenRouter, which may charge for it; type /model openai gpt-5.4 to go back to the subscription");
+    const detail = paidRouteCardDetail("OpenRouter", switchBack);
+    expect(detail).toContain("this message and every later one in this chat go to OpenRouter");
+    expect(detail).toContain("until you type /model openai gpt-5.4 to go back to the subscription");
   });
   it("names a smaller target context window so the switch is explicit", () => {
     expect(formatFailoverReceipt({
