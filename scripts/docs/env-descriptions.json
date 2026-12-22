@@ -329,7 +329,7 @@
     },
     "OMEGA_MODEL_RETRY": {
       "group": "Model endpoints",
-      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7206-7214`, `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-provider-http-error.ts:18-19`)."
+      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7212-7220`, `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-provider-http-error.ts:18-19`)."
     },
     "OMEGA_OPENROUTER_APP_ATTRIBUTION": {
       "group": "Model endpoints",
@@ -733,7 +733,7 @@
     },
     "OMEGA_PROFILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Named profile. A valid name other than `default` moves everything under the Omega home (credentials, keys, config, memory, sessions, MCP secrets) into `<Omega home>/profiles/<name>`, so two profiles are isolated (`packages/cli/src/connect/store.ts:186-202`)."
+      "description": "Named profile. A valid name other than `default` moves everything under the Omega home (credentials, keys, config, memory, sessions, MCP secrets) into `<Omega home>/profiles/<name>`, so two profiles are isolated (`packages/cli/src/connect/store.ts:209-225`)."
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
@@ -989,7 +989,7 @@
     },
     "OMEGA_CODE_WORKER_LLM_TIMEOUT_MS": {
       "group": "Code worker",
-      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10373`)."
+      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10379`)."
     },
     "OMEGA_CODE_WORKER_MAX_TOKENS": {
       "group": "Code worker",
@@ -1521,7 +1521,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10144-10150`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10150-10156`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",
@@ -2061,7 +2061,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1019`, `packages/cli/src/cli-main.ts:1649`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1020`, `packages/cli/src/cli-main.ts:1664`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",

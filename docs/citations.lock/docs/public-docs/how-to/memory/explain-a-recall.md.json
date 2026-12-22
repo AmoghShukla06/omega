@@ -3,12 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/explain-a-recall.md": {
-      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:333-338": [{ "text": "const built = buildContextPack(results, {", "sha": "84f6f25be2a0" }],
-      "packages/core/src/contexts.ts:340-345": [{ "text": "const built = buildContextPack(results, {", "sha": "47ec130ce33d" }],
-      "packages/core/src/contexts.ts:4220-4252": [{ "text": "export async function assembleRunContextPack(", "sha": "6cf1a7b28f46" }],
-      "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
-      "packages/core/src/runtime.ts:11044-11065": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:332-337": [{ "text": "const built = buildContextPack(results, {", "sha": "47ec130ce33d" }],
+      "packages/core/src/contexts.ts:4219-4251": [{ "text": "export async function assembleRunContextPack(", "sha": "6cf1a7b28f46" }],
+      "packages/core/src/runtime.ts:10232-10234": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11046-11067": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
       "packages/memory/src/memory-explain-arithmetic.ts:65-72": [{ "text": "} else if (mode === \"exact\") {", "sha": "f9a8d4373287" }],
       "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "c673c5836c8c" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],

@@ -6,7 +6,7 @@
       "packages/cli/src/chat/agent-runtime.ts:965": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
       "packages/cli/src/memory-command.ts:1208-1220": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
       "packages/cli/src/memory-command.ts:148-150": [{ "text": "/**", "sha": "c35fd13a1e40" }],
-      "packages/core/src/sqlite.ts:2548-2550": [{ "text": "if (databasePath !== \":memory:\") {", "sha": "fbceb059b83a" }],
+      "packages/core/src/sqlite.ts:2554-2556": [{ "text": "if (databasePath !== \":memory:\") {", "sha": "fbceb059b83a" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "00d47203069e" }],
       "packages/memory/src/event-log/event-log.ts:373": [{ "text": "return this.promotionIdFor(eventId) !== undefined ? \"durable\" : \"unverified\";", "sha": "e3428451d52c" }],
       "packages/memory/src/event-log/hash-chain.ts:29-58": [{ "text": "readonly reason?:", "sha": "5e8a21ff0347" }],
