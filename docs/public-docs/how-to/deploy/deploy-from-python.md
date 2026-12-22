@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer, with the source package `sdks/python/omega_client` on your path. It uses only the standard library.
+- Python 3.10 or newer with the client installed: `pip install omega-client`, or `pip install ./sdks/python/omega_client` from a checkout.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 
@@ -44,7 +44,7 @@ def control_plane(region=None):
     return DeploymentClient(None, token, region=region)
 ```
 
-The URL is `https`, or plain `http` to this machine only. Each call is one request under a total deadline (`timeout=`, 30 seconds by default), with no redirects, proxies, cookies or retries.
+The URL is `https`, or plain `http` to this machine only. Each call is one request under a total deadline (`timeout=`, 30 seconds by default), with no redirects, proxies or cookies.
 
 ### Deploy a folder
 
@@ -170,7 +170,7 @@ The client's constructor and region selection: `sdks/python/omega_client/src/ome
 
 ## Check that it works
 
-The test runs these functions, with no key, against a local stand-in control plane: every step above, a refused rollback, and `wrong_region` and 429 refusals, each sent once. It also checks that `content_sha256` matches the JavaScript bundler's.
+The test runs these functions, with no key, against a local stand-in control plane: every step above, a refused rollback, and `wrong_region` and 429 refusals, each sent once. It also compares `content_sha256` with the JavaScript bundler's.
 
 <!-- verified-by: examples/docs/how-to/deploy/deploy-from-python/deploy.test.ts -->
 ```bash
@@ -183,10 +183,10 @@ On your control plane, `show_deployments` lists the deployment as `live` once `d
 
 > [!WARNING]
 > **Limits.**
-> - Source only: not a published Python package.
+> - A published `omega-client` can be older than this page; the checkout matches it.
 > - Archive bytes can differ from the JavaScript bundler's; `content_sha256` matches, and keys use it.
 > - Nothing is retried, including after a timeout, `Retry-After` or `wrong_region`.
-> - Endpoints come only from `OMEGA_DEPLOY_REGION_ENDPOINTS`, never from an answer; views do not show a deployment's region.
+> - Endpoints come only from `OMEGA_DEPLOY_REGION_ENDPOINTS`; views do not show a deployment's region.
 > - Synchronous; no health or token rotation.
 
 ## If something goes wrong
