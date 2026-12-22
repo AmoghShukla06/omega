@@ -318,7 +318,8 @@ describe("chat startup with MCP servers that do not answer", () => {
       await vi.waitFor(() => expect(chat.turnsFor(message)).toHaveLength(1), { timeout: 20_000 });
       return chat.turnsFor(message)[0]!.tools;
     };
-    const mcp = (names: readonly string[]) => names.filter((name) => /^(?:fast|slow)_ping/u.test(name));
+    const mcp = (names: readonly string[]) =>
+      names.filter((name) => /^(?:fast|slow)_ping/u.test(name));
     const before = await offered("list the files before it joins");
     expect(mcp(before)).toHaveLength(8);
     await vi.waitFor(() => expect(chat.text()).toContain("+ 8 tools from MCP server 'slow'"), {

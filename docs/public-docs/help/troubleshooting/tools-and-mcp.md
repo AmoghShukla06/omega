@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3283`, `packages/cli/src/chat/tui/live-controller.ts:6425-6436`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15775-15789`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:829-841`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:514`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3281`, `packages/cli/src/chat/tui/live-controller.ts:3285-3296`, `packages/cli/src/chat/tui/live-controller.ts:6400-6416`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2080`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3283`, `packages/cli/src/chat/tui/live-controller.ts:6434-6445`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15800-15814`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:829-841`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:514`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3281`, `packages/cli/src/chat/tui/live-controller.ts:3285-3296`, `packages/cli/src/chat/tui/live-controller.ts:6409-6425`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2078`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7686-7693`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7958-7975`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7686-7693`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7983-8000`.
 
 </details>
 

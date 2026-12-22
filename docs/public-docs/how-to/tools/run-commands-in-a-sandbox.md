@@ -175,7 +175,7 @@ CI builds this sandbox and checks its file rules. The Docker test under [When to
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2200-2244`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6909-6911`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2934-2942`). The field is optional (`packages/core/src/sandbox.ts:2001-2002`); without it, the constructor resolves `docker`, or `podman` when Docker is missing, from `PATH` (`packages/core/src/sandbox.ts:2918-2933`, `packages/core/src/sandbox.ts:3017-3020`, `packages/core/src/container-runtime.ts:51-98`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2200-2244`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6909-6911`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2934-2942`). The field is optional (`packages/core/src/sandbox.ts:2001-2002`); without it, the constructor resolves `docker`, or `podman` when Docker is missing, from `PATH` (`packages/core/src/sandbox.ts:2918-2933`, `packages/core/src/sandbox.ts:3017-3020`, `packages/core/src/container-runtime.ts:55-102`).
 
 </details>
 
