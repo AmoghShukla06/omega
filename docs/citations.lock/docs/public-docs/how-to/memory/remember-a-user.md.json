@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/memory/remember-a-user.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:346": [{ "text": "return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built;", "sha": "ef2c8b74d912" }],
-      "packages/core/src/contexts.ts:4104": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "b5be3297eb6f" }],
-      "packages/core/src/contexts.ts:702-715": [{ "text": "async function sharedMemoryBlocksForRequest(request: ContextAssemblyRequest, sharedBlockIds: readonly string[]): Promise<ContextPackBlockEntry[]> {", "sha": "fd3882042a37" }],
-      "packages/core/src/contexts.ts:716-723": [{ "text": "// Fail closed on identity. The store's block filter skips the owner (and workspace) check when the", "sha": "1cb9ec0c990a" }],
+      "packages/core/src/contexts.ts:353": [{ "text": "return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built;", "sha": "ef2c8b74d912" }],
+      "packages/core/src/contexts.ts:4111": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "b5be3297eb6f" }],
+      "packages/core/src/contexts.ts:709-722": [{ "text": "async function sharedMemoryBlocksForRequest(request: ContextAssemblyRequest, sharedBlockIds: readonly string[]): Promise<ContextPackBlockEntry[]> {", "sha": "fd3882042a37" }],
+      "packages/core/src/contexts.ts:723-730": [{ "text": "// Fail closed on identity. The store's block filter skips the owner (and workspace) check when the", "sha": "1cb9ec0c990a" }],
       "packages/core/src/runtime.ts:9715-9729": [{ "text": "turn,", "sha": "64b0423d5ae6" }],
       "packages/core/src/runtime.ts:9750-9765": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
       "packages/core/src/types.ts:1505": [{ "text": "readonly userId?: string;", "sha": "00ba8e43acb9" }],

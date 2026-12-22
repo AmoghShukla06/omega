@@ -12,7 +12,7 @@
       "packages/core/src/models.ts:1061-1063": [{ "text": "for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {", "sha": "a6597049e68d" }],
       "packages/core/src/models.ts:1125-1126": [{ "text": "// The portable Chat Completions shape supports text plus image_url. There is no proven generic", "sha": "7265cdc37adb" }],
       "packages/core/src/models.ts:1242-1247": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],
-      "packages/core/src/models.ts:1674-1684": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "cda404f1cb73" }],
+      "packages/core/src/models.ts:1680-1690": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "cda404f1cb73" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6946-6956": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }, { "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7202-7238": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }],

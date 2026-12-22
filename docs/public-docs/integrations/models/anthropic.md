@@ -185,7 +185,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 <details><summary>Source</summary>
 
-`maxTokens` and its default: `packages/core/src/models.ts:3385-3391`. The token is resolved before every request: `packages/core/src/models.ts:5116-5117`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5333-5348`. No temperature while thinking: `packages/core/src/models.ts:5451`.
+`maxTokens` and its default: `packages/core/src/models.ts:3391-3397`. The token is resolved before every request: `packages/core/src/models.ts:5122-5123`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5339-5354`. No temperature while thinking: `packages/core/src/models.ts:5457`.
 
 </details>
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:370-481`, `packages/cli/src/auth-command.ts:579-606`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:70-175`, `packages/cli/src/auth-command.ts:441-567`, `packages/cli/src/auth-command.ts:712-775`. The API-key path: `packages/cli/src/auth-command.ts:832-888`. `omega auth status`: `packages/cli/src/auth-command.ts:614-633`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1417-1480`, `packages/cli/src/connect/backend.ts:1486-1491`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5252-5259`, `packages/core/src/models.ts:5123-5135`, `packages/core/src/models.ts:3379-3384`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:370-481`, `packages/cli/src/auth-command.ts:579-606`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:70-175`, `packages/cli/src/auth-command.ts:441-567`, `packages/cli/src/auth-command.ts:712-775`. The API-key path: `packages/cli/src/auth-command.ts:832-888`. `omega auth status`: `packages/cli/src/auth-command.ts:614-633`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1417-1480`, `packages/cli/src/connect/backend.ts:1486-1491`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5258-5265`, `packages/core/src/models.ts:5129-5141`, `packages/core/src/models.ts:3385-3390`.
 
 </details>
 
@@ -419,7 +419,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5856-5889`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5891-5917`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5375-5381`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5862-5895`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5897-5923`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5381-5387`.
 
 </details>
 

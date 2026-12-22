@@ -705,7 +705,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:1119-1122`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5856-5889`.
+`packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:1119-1122`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5862-5895`.
 
 </details>
 

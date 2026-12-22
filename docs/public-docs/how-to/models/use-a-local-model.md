@@ -177,7 +177,7 @@ The local servers in the CLI's catalog: `packages/core/src/model-registry/builti
 
 <details><summary>Source</summary>
 
-The provider's options hold no output length, and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:937-948`; `max_tokens` is sent only from the request: `packages/core/src/models.ts:1673`. `billing: "paid"`: `packages/core/src/models.ts:1126`.
+The provider's options hold no output length, and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:937-948`; `max_tokens` is sent only from the request: `packages/core/src/models.ts:1679`. `billing: "paid"`: `packages/core/src/models.ts:1126`.
 
 </details>
 

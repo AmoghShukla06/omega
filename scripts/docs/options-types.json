@@ -18577,6 +18577,16 @@
           "name": "extractionModel",
           "from": "MemoryPolicy",
           "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "recallPlacement",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "alwaysKinds",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
         }
       ]
     },
@@ -20990,6 +21000,7 @@
         "loadTeam",
         "executeMember",
         "integrator",
+        "maxConcurrentSubtasks",
         "workerExecutorSpendLedgerId",
         "planner",
         "signal",

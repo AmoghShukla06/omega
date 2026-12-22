@@ -10,6 +10,7 @@
  * A file that cannot be read throws an Error that says why. Nothing here ever returns decoded bytes.
  */
 
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { pdfConnector, PDF_DOCUMENT_MAX_SOURCE_BYTES } from "@omega/memory/ingest";
 import { openOfficePackage } from "./ooxml-package.js";
@@ -39,6 +40,15 @@ const BY_EXTENSION: Readonly<Record<string, { readonly format: DocumentTextForma
 };
 
 const PDF_READER = pdfConnector({ maxSourceBytes: PDF_DOCUMENT_MAX_SOURCE_BYTES });
+const DOCUMENT_CACHE_MAX_BYTES = 64 * 1024 * 1024;
+const DOCUMENT_CACHE_MAX_ENTRIES = 32;
+
+interface CachedDocumentText extends DocumentText {
+  readonly sourceBytes: number;
+}
+
+const DOCUMENT_TEXT_CACHE = new Map<string, CachedDocumentText>();
+let documentCacheBytes = 0;
 
 export interface DocumentText {
   readonly format: DocumentTextFormat;
@@ -66,11 +76,28 @@ export function documentFormatForPath(filePath: string, bytes: Uint8Array): Docu
 }
 
 export function extractDocumentText(bytes: Uint8Array, filePath: string): DocumentText {
+  const key = `${extensionOf(filePath)}:${createHash("sha256").update(bytes).digest("hex")}`;
+  const cached = DOCUMENT_TEXT_CACHE.get(key);
+  if (cached !== undefined) {
+    DOCUMENT_TEXT_CACHE.delete(key);
+    DOCUMENT_TEXT_CACHE.set(key, cached);
+    return cached;
+  }
+
   const raw = startsWith(bytes, PDF_MAGIC) ? pdfText(bytes, filePath) : officeText(bytes, filePath);
   if (raw.text.length > DOCUMENT_TEXT_MAX_CHARS * 2) throw tooMuchText(filePath);
   const text = normalizeDocumentText(raw.text);
   if (text.length > DOCUMENT_TEXT_MAX_CHARS) throw tooMuchText(filePath);
-  return { ...raw, text };
+  const result: CachedDocumentText = { ...raw, text, sourceBytes: bytes.byteLength };
+  DOCUMENT_TEXT_CACHE.set(key, result);
+  documentCacheBytes += result.sourceBytes;
+  while (DOCUMENT_TEXT_CACHE.size > DOCUMENT_CACHE_MAX_ENTRIES || documentCacheBytes > DOCUMENT_CACHE_MAX_BYTES) {
+    const oldest = DOCUMENT_TEXT_CACHE.entries().next().value as [string, CachedDocumentText] | undefined;
+    if (oldest === undefined) break;
+    DOCUMENT_TEXT_CACHE.delete(oldest[0]);
+    documentCacheBytes -= oldest[1].sourceBytes;
+  }
+  return result;
 }
 
 function officeText(bytes: Uint8Array, filePath: string): DocumentText {

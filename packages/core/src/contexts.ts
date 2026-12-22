@@ -1,5 +1,5 @@
 import { blockOrganization } from "./memory-block-tenancy.js";
-import { listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+import { listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
 import { effectiveWorkingMemory, isManagedWorkingBlock, resolveWorkingMemory } from "./memory-block-tools.js";
 import { createHash } from "node:crypto"; import { contextRepairPolicyScope } from "./context-repair-policy-scope.js";
 import { readFileSync, statSync } from "node:fs";
@@ -317,6 +317,13 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       signal?.throwIfAborted();
     }
   }
+  // Policy-selected always kinds are loaded without query scoring, then placed ahead of ordinary
+  // recall. They remain subject to tenant/admission gates and the pack's own budget/entry limits.
+  const always = await alwaysKindResults(request, memoryPolicy.scopes, query), withAlwaysRoom = (limit: number | undefined) => limit === undefined ? undefined : limit + always.length; // additive: an always-row never takes a ranked row's entry slot
+  if (always.length > 0) {
+    const alwaysIds = new Set(always.map(({ record }) => record.id));
+    results = [...always, ...results.filter(({ record }) => !alwaysIds.has(record.id))];
+  }
   // Recaps fill spare slots after ranked evidence, including evidence merged from upstream sessions.
   if (recapSwitchOn(plannedRetrieval ?? retrieval) && results.some(isRecapRow)) { // F1: only with the switch on; off, a port's rows keep their order and count
     const pool = boundSelectionPool(plannedRetrieval ?? retrieval);
@@ -328,12 +335,12 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
   }
   const recallLatencyMs = Math.max(0, Date.now() - recallStartedAt); const standing = await standingDirectivesForRequest(request, memoryPolicy.scopes, query); const factResolvePool = resolveExtractor !== undefined && results.length > 0 ? await prepareFactResolveSection(request, results, query, resolveExtractor, resolveCandidateLimit, packEntryLimit(), requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY, signal, primaryQuery, retrieval?.mode ?? "hybrid") : undefined, preResolved = factResolvePool?.preResolved, sectionPlan = factResolvePool?.plan; if (factResolvePool !== undefined) results = factResolvePool.results; // with factResolve on, resolve before the pack is budgeted (multi-hop when factResolveMaxHops >= 2) and plan the resolved-facts section's share of the budget
 
-  let confirmedEmpty = false; const buildRows = (blocks: ContextPackBlockEntry[], rows: typeof results, rowBudget: number): ContextPack => { const built = buildContextPack(rows, { query, blocks, maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? explicitMax ?? rows.length : request.options?.maxEntries ?? memoryPolicy.topK ?? rows.length) : packEntryLimit() ?? rows.length, tokenBudget: rowBudget, ...(budgetFirst ? { budgetFirstRecall: true } : {}), ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }), ...(memoryAnswerArmOn(request) ? { answerFromRecalledEvidence: true } : {}), ...(sessionGroupedContextOn(request) ? { sessionGroupedContext: true } : {}), ...assemblyPackForms(request) }); confirmedEmpty = onlyZeroHitSearches && recallError === undefined && blocks.length === 0; return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built; }; // build() below over the given rows and row budget; only a planned resolved-facts section uses it
+  let confirmedEmpty = false; const buildRows = (blocks: ContextPackBlockEntry[], rows: typeof results, rowBudget: number): ContextPack => { const built = buildContextPack(rows, { query, blocks, maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? withAlwaysRoom(explicitMax) ?? rows.length : withAlwaysRoom(request.options?.maxEntries ?? memoryPolicy.topK) ?? rows.length) : withAlwaysRoom(packEntryLimit()) ?? rows.length, tokenBudget: rowBudget, ...(budgetFirst ? { budgetFirstRecall: true } : {}), ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }), ...(memoryAnswerArmOn(request) ? { answerFromRecalledEvidence: true } : {}), ...(sessionGroupedContextOn(request) ? { sessionGroupedContext: true } : {}), ...assemblyPackForms(request) }); confirmedEmpty = onlyZeroHitSearches && recallError === undefined && blocks.length === 0; return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built; }; // build() below over the given rows and row budget; only a planned resolved-facts section uses it
   const build = (blocks: ContextPackBlockEntry[]) => {
     const built = buildContextPack(results, {
       query,
       blocks,
-      maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? explicitMax ?? results.length : request.options?.maxEntries ?? memoryPolicy.topK ?? results.length) : packEntryLimit() ?? results.length,
+      maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? withAlwaysRoom(explicitMax) ?? results.length : withAlwaysRoom(request.options?.maxEntries ?? memoryPolicy.topK) ?? results.length) : withAlwaysRoom(packEntryLimit()) ?? results.length,
       tokenBudget: requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY,
       ...(budgetFirst ? { budgetFirstRecall: true } : {}),
       ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }),
@@ -5220,6 +5227,31 @@ export interface StandingDirectivesAssemblyOptions {
   readonly autoConsolidate?: AutoConsolidateOptions;
 }
 
+/** Load policy-selected kinds without keyword overlap, keeping ordinary recall separate. */
+async function alwaysKindResults(request: ContextAssemblyRequest, scopes: readonly MemoryRecord["scope"][], query: string): Promise<MemorySearchResult[]> {
+  const policy = request.agent.memory;
+  const value = policy === undefined ? undefined : ownDataValue(policy, "alwaysKinds");
+  if (!Array.isArray(value)) return [];
+  const kinds = value.filter((kind): kind is MemoryKind => typeof kind === "string");
+  if (kinds.length === 0) return [];
+  const ownerId = ownField(request.input, "userId");
+  const identity = {
+    ...(typeof ownerId === "string" && ownerId.length > 0 ? { ownerId } : {}),
+    ...(ownField(request.input, "orgId") !== undefined ? { orgId: ownField(request.input, "orgId")! } : {}),
+    ...(ownField(request.input, "workspaceId") !== undefined ? { workspaceId: ownField(request.input, "workspaceId")! } : {}),
+    agentId: request.agent.id,
+    ...(request.context.sessionId !== undefined ? { sessionId: request.context.sessionId } : {})
+  };
+  try {
+    const records = await listAlwaysKindRecords(request.memory, scopes, kinds, identity, query);
+    return records.map((record) => ({ record, score: Number.POSITIVE_INFINITY, reason: "always included by memory.alwaysKinds" }));
+  } catch {
+    return [];
+  } finally {
+    ownField(request.input, "signal")?.throwIfAborted();
+  }
+}
+
 /**
  * The run owner's live standing directives, or undefined when the option is off (own data true only, an
  * accessor is not invoked) or the run names no user. Read as the run's own identity, then held to the
@@ -6893,4 +6925,4 @@ function shouldSkipOpenBookNoSupportContract(
   return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
 }
 
-export { listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+export { listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
