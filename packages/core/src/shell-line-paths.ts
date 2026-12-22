@@ -62,6 +62,11 @@ const CHDIR_PROGRAMS = new Set(["env", "git", "make", "gmake", "bmake", "tar", "
 const CHDIR_LONG = ["directory", "chdir", "dir"];
 /** Builtins that can move the shell, or run code in it, where no plain `cd DIR` shows. */
 const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command", "source", ".", "eval", "exec", "trap", "mapfile", "readarray", "enable"]);
+/**
+ * The most directories the guard follows at once, for the line (`cd`) or for one command (`-C` hops). Each hop is
+ * followed from every directory before it, so the set can double per hop; past this the line is asked about.
+ */
+const MAX_DIRECTORIES = 64;
 
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
@@ -75,13 +80,26 @@ export class ShellPathTracker {
   globRelaxed = false;
   /** The first protected path found. */
   hit: { readonly matched: string } | undefined;
+  /**
+   * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
+   * it nothing more is looked at and the line is asked about (`unresolvable_path_shape`).
+   */
   private readonly budget: GlobBudget;
 
   constructor(private readonly policy: ShellPathPolicy, private readonly report: Report) {
     this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}) };
   }
 
+  /** Spend `count` steps of the budget; false, and the line is reported, once it is spent. */
+  private spend(count: number): boolean {
+    this.budget.entries += count;
+    if (this.budget.entries <= this.budget.maxEntries) return true;
+    this.report("unresolvable_path_shape", "more paths than the guard reads for one line");
+    return false;
+  }
+
   async addCwd(directory: string): Promise<void> {
+    if (!this.spend(1) || this.cwds.size >= MAX_DIRECTORIES) { this.cwdUnknown = true; return; } // not followed: relative paths are asked about
     this.cwds.add(directory);
     const real = await realpath(directory).catch(() => undefined);
     if (real !== undefined) this.cwds.add(real);
@@ -93,7 +111,7 @@ export class ShellPathTracker {
    */
   async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
-    if (protectedPathOf === undefined || this.hit !== undefined) return;
+    if (protectedPathOf === undefined || this.hit !== undefined || !this.spend(0)) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
       const equals = field.literal.indexOf("=");
@@ -102,6 +120,7 @@ export class ShellPathTracker {
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
       for (const candidate of candidates.filter((entry) => entry.length > 0)) {
         for (const absolute of await this.resolve(candidate)) {
+          if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
           if (pattern && !(await lstat(absolute).then(() => true, () => false))) {
@@ -121,6 +140,7 @@ export class ShellPathTracker {
       const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
       if (matches === "overflow") this.report("unresolvable_path_shape", "a glob too large to expand in advance");
       else for (const match of matches) {
+        if (!this.spend(1)) return;
         const matched = await protectedPathOf(path.resolve(match));
         if (matched !== undefined) { this.hit = { matched }; return; }
       }
@@ -155,7 +175,8 @@ export class ShellPathTracker {
   /**
    * Before one command's words are checked: the directories its program moves to (`env -C config cat master.key`
    * reads `config/master.key`). Each `-C` hop is followed from every directory the line may be in, and from the hops
-   * before it (`git -C a -C b`, `tar -C a … -C b`). True when the command has one.
+   * before it (`git -C a -C b`, `tar -C a … -C b`). Past {@link MAX_DIRECTORIES}, or the budget, the rest is not
+   * followed and the line is asked about. True when the command has one.
    */
   async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
     this.commandCwds = [];
@@ -173,6 +194,10 @@ export class ShellPathTracker {
         value = short[1]!.length > 0 ? literalShellField(short[1]!) : fields[++i];
       } else continue;
       if (value?.literal === undefined) continue; // a word known only when the line runs is reported when it is checked
+      if (bases.length * 3 > MAX_DIRECTORIES || !this.spend(bases.length)) { // a hop can add two directories per base
+        this.report("unresolvable_path_shape", "more directory changes in one command than the guard follows");
+        break;
+      }
       const next = new Set(bases);
       for (const base of bases) {
         const directory = path.resolve(base, value.literal);
@@ -226,9 +251,10 @@ export class ShellPathTracker {
   private async resolve(candidate: string): Promise<string[]> {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
+    const parents = candidate.split("/").filter((segment) => segment === "..").length; // `physical` reads one real path per `..`
     for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds, ...this.commandCwds]) {
       out.add(path.resolve(base, candidate));
-      if (candidate.split("/").includes("..")) out.add(await physical(base, candidate));
+      if (parents > 0 && this.spend(parents)) out.add(await physical(base, candidate));
     }
     return [...out];
   }

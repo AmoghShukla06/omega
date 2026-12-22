@@ -12,7 +12,7 @@
       "packages/cli/src/chat/approval-gate.ts:804-808": [{ "text": "if (ownFileTool && builtIn === \"edit_file\") {", "sha": "5b575be09e38" }],
       "packages/cli/src/chat/approval-gate.ts:815-821": [{ "text": "if (isTaskTreeOrchestrationRequest(request)) {", "sha": "a06bf1acac24" }],
       "packages/cli/src/chat/approval-gate.ts:822-888": [{ "text": "// B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)", "sha": "f1469a3c80ba" }],
-      "packages/cli/src/chat/approval-orchestration.ts:164-175": [{ "text": "/**", "sha": "af8dbdb4e939" }],
+      "packages/cli/src/chat/approval-orchestration.ts:189-200": [{ "text": "/**", "sha": "af8dbdb4e939" }],
       "packages/cli/src/chat/backend-resolution.ts:116-119": [{ "text": "", "sha": "92147c5520bc" }],
       "packages/cli/src/chat/backend-resolution.ts:375-388": [{ "text": "// and nothing else.", "sha": "69a4c9be9569" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],

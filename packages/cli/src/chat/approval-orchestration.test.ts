@@ -189,3 +189,26 @@ describe("orchestrationVocabularyRequested — a negation rules out every later 
     }
   });
 });
+
+describe("orchestrationVocabularyRequested — a break never cuts a negation off from what it rules out", () => {
+  const ask = "use a task tree";
+  it("a break the sentence goes on after, or a negation the break leaves with nothing to rule out", () => {
+    for (const text of [
+      ["Don't", ask].join("\n"),
+      ["Do not.", ask].join("\n"),
+      `Don't, e.g. ${ask}`,
+      `Do not, i.e. ${ask}`,
+      `Don't. ${ask.replace("use", "Use")}`,
+      `Never;\n\n${ask}`
+    ]) {
+      expect(orchestrationVocabularyRequested(text), text).toBe(false);
+      expect(taskTreeOrchestrationRequested({ route: { routeMode: "organism", source: "classifier" }, text }), text).toBe(false);
+    }
+  });
+
+  it("a negation that ended with what it ruled out leaves the next sentence's ask standing", () => {
+    for (const text of [`No rush. ${ask.replace("use", "Use")}`, `Never mind that. ${ask.replace("use", "Use")}`, `Don't wait.\n${ask.replace("use", "Use")}`]) {
+      expect(orchestrationVocabularyRequested(text), text).toBe(true);
+    }
+  });
+});

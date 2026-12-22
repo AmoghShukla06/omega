@@ -128,6 +128,7 @@ interface Into {
 
 /** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
 function tokensOf(text: string, into: Into): readonly ShellToken[] {
+  spendShellReading(text.length);
   const lexed = lexShellLine(text);
   if (lexed.anomalies.includes("nesting too deep")) tooDeep(into);
   return lexed.tokens;
@@ -170,34 +171,47 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     const command = { words: event.words.map(renderWord), exact: event.words.map(isExactWord) };
     into.reading?.commands.push(command.words);
     into.all?.push(command);
-    if (!collectInvocation(command, event.words.map(literalText), 0, depth, into)) into.leaves.push(command);
+    if (!collectInvocation(command, event.words.map(literalText), depth, into)) into.leaves.push(command);
   }
 }
 
 /**
- * Follow a shell or wrapper at `start`. Returns true when a shell's literal script replaced the
- * segment for the allow list.
+ * Follow a shell or a chain of wrappers from the command's program. Returns true when a shell's literal script replaced
+ * the segment for the allow list. A chain is followed in one pass (`env env … true` reads each word once); only the
+ * texts it hands the rules cost more, and each is spent from the judgement's reading budget.
  */
-function collectInvocation(command: OmegaShellCommandWords, literals: readonly (string | undefined)[], start: number, depth: number, into: Into): boolean {
-  const program = baseName(literals[start]);
-  if (program === undefined) return false;
-  if (isShellProgram(program)) {
-    const scan = scanShellInvocation(literals, start + 1);
-    const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
-    if (script === undefined) return false;
-    collect(tokensOf(script, into), depth + 1, into);
-    return true;
-  }
-  const wrapper = COMMAND_WRAPPERS[program];
-  if (wrapper !== undefined) {
-    const scan = scanWrapper(wrapper, literals, start + 1);
-    if (scan.program > start) {
-      into.all?.push({ words: command.words.slice(scan.program), exact: command.exact.slice(scan.program) });
-      collectInvocation(command, literals, scan.program, depth, { ...into, leaves: [] });
+function collectInvocation(command: OmegaShellCommandWords, literals: readonly (string | undefined)[], depth: number, into: Into): boolean {
+  const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
+  let start = 0;
+  let replaced = false;
+  for (;;) {
+    const program = baseName(literals[start]);
+    if (program === undefined) break;
+    if (isShellProgram(program)) {
+      const scan = scanShellInvocation(literals, start + 1);
+      const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
+      if (script !== undefined) {
+        const inner = start === 0 ? into : { ...into, leaves: [] };
+        collect(tokensOf(script, inner), depth + 1, inner);
+        replaced = start === 0;
+      }
+      break;
     }
-    if (scan.split !== undefined) collect(tokensOf(scan.split, into), depth + 1, { ...into, leaves: [] });
+    const wrapper = COMMAND_WRAPPERS[program];
+    if (wrapper === undefined) break;
+    const scan = scanWrapper(wrapper, literals, start + 1);
+    if (scan.split !== undefined) splits.push([scan.split, start === 0 ? into.leaves : []]);
+    if (scan.program <= start) break;
+    if (into.all !== undefined) {
+      const words = command.words.slice(scan.program);
+      spendShellReading(words.length + words.reduce((sum, word) => sum + word.length, 0));
+      into.all.push({ words, exact: command.exact.slice(scan.program) });
+    }
+    start = scan.program;
   }
-  return false;
+  // Each wrapper's `-S` string, innermost first, as the wrappers were read before.
+  for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }), depth + 1, { ...into, leaves: [] });
+  return replaced;
 }
 
 function collectSubstitutions(words: readonly ShellWord[], depth: number, into: Into): void {
@@ -260,4 +274,74 @@ function joinWords(command: OmegaShellCommandWords): string {
 
 function unique(values: readonly string[]): string[] {
   return [...new Set(values.filter((value) => value.trim() !== ""))];
+}
+
+/**
+ * The reading one judgement of a line may do. Each reader of the line is linear in the text it reads, but a line can
+ * hand the rules far more text than it holds (`env env … true` gives a command per wrapper, each nearly the whole line),
+ * so every text a judgement lexes or matches is charged, in characters, to ONE allowance the judgement opens; past it
+ * {@link ShellReadingTooLarge} ends the reading and the judgement asks (fail closed). Internal.
+ */
+export class ShellReadBudget {
+  /**
+   * Characters a judgement may read: a floor for short lines, then this many per character of the line (a plain line
+   * reads about a dozen times its length), and never more than the ceiling, so no line holds the event loop for long.
+   */
+  static readonly PER_CHARACTER = 32;
+  static readonly FLOOR = 1_048_576;
+  static readonly CEILING = 8_388_608;
+  private spentCharacters = 0;
+  readonly limit: number;
+
+  /** `characters`: the length of what the judgement was given to read (the line, and its standard input). */
+  constructor(characters: number) {
+    this.limit = Math.min(ShellReadBudget.CEILING, ShellReadBudget.FLOOR + ShellReadBudget.PER_CHARACTER * characters);
+  }
+
+  get spent(): number {
+    return this.spentCharacters;
+  }
+
+  spend(characters: number): void {
+    this.spentCharacters += characters;
+    if (this.spentCharacters > this.limit) throw new ShellReadingTooLarge();
+  }
+
+  /** Spend the rest: what this judgement reads next is past the budget (a reader upstream already gave up). */
+  exhaust(): void {
+    this.spentCharacters = Math.max(this.spentCharacters, this.limit + 1);
+  }
+}
+
+/** The risk factor of a line a judgement stopped reading at its {@link ShellReadBudget}: it is asked about. Internal. */
+export const TOO_LARGE_TO_GRADE = "too_large_to_grade";
+
+/** Thrown when a judgement's {@link ShellReadBudget} runs out. Internal. */
+export class ShellReadingTooLarge extends Error {
+  constructor() {
+    super("the command is too large or too deeply chained to read within its budget");
+    this.name = "ShellReadingTooLarge";
+  }
+}
+
+/** The budget of the judgement running now: readers are synchronous, so one judgement runs at a time. */
+let activeBudget: ShellReadBudget | undefined;
+
+/**
+ * Run one judgement within `budget`, or within the budget of the judgement that encloses it (a judgement made while
+ * grading a line spends from that line's allowance). Internal.
+ */
+export function withinShellReadBudget<T>(budget: ShellReadBudget, judge: () => T): T {
+  if (activeBudget !== undefined) return judge();
+  activeBudget = budget;
+  try {
+    return judge();
+  } finally {
+    activeBudget = undefined;
+  }
+}
+
+/** Charge `characters` of reading to the judgement running now; nothing outside one. Internal. */
+export function spendShellReading(characters: number): void {
+  activeBudget?.spend(characters);
 }

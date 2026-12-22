@@ -273,24 +273,39 @@ async function find(host: ShellProgramHost, fields: readonly ShellFieldInfo[], s
  * A launcher whose grammar is not modelled (`strace -f`, `flock FILE`, `unbuffer`): any later word may be the program
  * it starts. Each word is checked against the denylist, and a word naming a program with structure of its own (git,
  * find, a shell, eval, a wrapper) is followed as that program too, so `flock /tmp/l git commit` is the git commit it
- * runs. Each word of a command is examined once however many launchers precede it, so chains stay linear.
+ * runs. Each word of a command is examined once however many launchers precede it, and one command follows at most
+ * {@link MAX_PROGRAM_HOPS} such words (a launcher among them nests another loop like this one), so chains stay linear;
+ * a command with more is asked about.
  */
 async function generic(host: ShellProgramHost, fields: readonly ShellFieldInfo[], start: number): Promise<void> {
-  const examined = examinedByLaunchers.get(fields) ?? new Set<number>();
-  examinedByLaunchers.set(fields, examined);
+  const seen = examinedByLaunchers.get(fields) ?? { examined: new Set<number>(), followed: 0 };
+  examinedByLaunchers.set(fields, seen);
   for (let j = start; j < fields.length && !host.isDenied(); j += 1) {
-    if (examined.has(j)) continue;
-    examined.add(j);
+    if (seen.examined.has(j)) continue;
+    seen.examined.add(j);
     const field = fields[j]!;
     if (field.literal === undefined) { host.unresolve("unresolvable_shell_construct", "a launcher whose program is decided only when the line runs"); continue; }
     denyIfNamed(host, field);
     if (HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, "a launcher runs a command line");
-    if (startsProgramsOfItsOwn(host, field.literal)) await checkShellPrograms(host, fields, j, undefined, false, true);
+    if (!startsProgramsOfItsOwn(host, field.literal)) continue;
+    seen.followed += 1;
+    if (seen.followed <= MAX_PROGRAM_HOPS) await checkShellPrograms(host, fields, j, undefined, false, true);
+    else if (seen.followed === MAX_PROGRAM_HOPS + 1) {
+      host.unresolve("unresolvable_shell_construct", "wrappers nested too deeply to follow to the program they run");
+      host.program?.(UNFOLLOWED_PROGRAMS, true);
+    }
   }
 }
 
-/** The words of a command some launcher already examined (see {@link generic}). */
-const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], Set<number>>();
+/**
+ * Stands for the programs a command starts past the words {@link generic} follows. It is listed as a program, so a
+ * sandbox's command approval treats the line as one it could not read to the end (it asks, or refuses with a deny
+ * rule) and an allowlist refuses it: nobody graded what those programs are.
+ */
+export const UNFOLLOWED_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past the guard's limit>"]);
+
+/** The words of a command some launcher already examined, and how many it followed as programs (see {@link generic}). */
+const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly examined: Set<number>; followed: number }>();
 
 /**
  * Programs whose own words start or change other programs, read by {@link checkShellPrograms}. Launchers are left out:

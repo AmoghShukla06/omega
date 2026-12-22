@@ -148,17 +148,42 @@ const ORCHESTRATION_VERB_PATTERN =
 /**
  * Whether one sentence asks: it names the orchestration after the verb that asks for it, before any negation. A mention
  * ahead of the verb, in another sentence or in a question is not an ask ("A task tree is not what I want. Just do it").
- * A sentence this misreads asks the person on the card instead, which is the safe side.
+ * A sentence this misreads asks the person on the card instead, which is the safe side. `negated`: a negation an earlier
+ * sentence left open rules this whole sentence out. `negationOpen`: this sentence leaves one open for the next.
  */
-function sentenceAsks(sentence: string): boolean {
-  const negation = NEGATION_PATTERN.exec(sentence);
-  const asked = negation === null ? sentence : sentence.slice(0, negation.index);
+function sentenceAsks(sentence: string, negated: boolean): { readonly asks: boolean; readonly negationOpen: boolean } {
+  const negation = negated ? null : NEGATION_PATTERN.exec(sentence);
+  const asked = negated ? "" : negation === null ? sentence : sentence.slice(0, negation.index);
   const verb = ORCHESTRATION_VERB_PATTERN.exec(asked);
-  return verb !== null && ORCHESTRATION_OBJECT_PATTERN.test(asked.slice(verb.index + verb[0].length));
+  const asks = !sentence.includes("?") && verb !== null && ORCHESTRATION_OBJECT_PATTERN.test(asked.slice(verb.index + verb[0].length));
+  // A negation with no word after it before its sentence ends ("Do not.", "Don't, e.") has what it rules out after the
+  // break, so it rules out the next sentence too; "No rush." ends with what it ruled out.
+  const ruledOut = negated ? sentence : negation === null ? undefined : sentence.slice(negation.index + negation[0].length);
+  return { asks, negationOpen: ruledOut !== undefined && !/\p{L}{3}/u.test(ruledOut) };
 }
+
+/**
+ * The text's sentences. A break followed by a lowercase letter goes on with the same sentence (the `.` of `e.g. use`, a
+ * line broken mid-sentence), so it never cuts a negation off from what it rules out.
+ */
+function sentencesOf(text: string): string[] {
+  const sentences: string[] = [];
+  for (const piece of text.match(/[^.!?;\n]+[.!?;\n]*/gu) ?? []) {
+    if (sentences.length > 0 && /^\s*\p{Ll}/u.test(piece)) sentences[sentences.length - 1] += piece;
+    else sentences.push(piece);
+  }
+  return sentences;
+}
+
 /** True only when the text asks for orchestration in orchestration words (see {@link ORCHESTRATION_OBJECT}). */
 export function orchestrationVocabularyRequested(text: string): boolean {
-  return (text.match(/[^.!?;\n]+[.!?;\n]*/gu) ?? []).some((sentence) => !sentence.includes("?") && sentenceAsks(sentence));
+  let negated = false;
+  for (const sentence of sentencesOf(text)) {
+    const read = sentenceAsks(sentence, negated);
+    if (read.asks) return true;
+    negated = read.negationOpen;
+  }
+  return false;
 }
 
 /**
