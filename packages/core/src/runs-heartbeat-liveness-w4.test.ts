@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { mkdtemp, rm } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import { InMemoryTraceSink } from "./tracing.js";
 import type { OmegaRuntime } from "./runtime.js";
 import type { AgentSpec, RunInput, RunOutput } from "./types.js";
 
+const require = createRequire(import.meta.url);
 const START = Date.parse("2026-11-09T00:00:00.000Z");
 const agent: AgentSpec = { id: "w4-live", name: "Liveness fixture", instructions: "Synthetic work.", model: "synthetic" };
 const directories: string[] = [];
@@ -95,6 +97,37 @@ afterEach(async () => {
   for (const store of opened) store.close();
   opened.clear();
   for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true });
+});
+
+describe("SQLite durable run heartbeat persistence", () => {
+  it("updates the liveness column without rewriting the durable payload", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "omega-w4-sqlite-heartbeat-"));
+    directories.push(directory);
+    const file = join(directory, "runs.sqlite");
+    const store = await SqliteDurableRunStore.open(file);
+    opened.add(store);
+    const owner = controller(store).runs;
+    const queued = await owner.submit(agent, { input: "heartbeat payload" });
+    const claimed = await owner.claim(queued.id);
+    const sqlite = require("node:sqlite") as {
+      DatabaseSync: new (databasePath: string) => {
+        prepare(sql: string): { get(...params: unknown[]): Record<string, unknown> };
+        close(): void;
+      };
+    };
+    const raw = new sqlite.DatabaseSync(file);
+    try {
+      const before = raw.prepare("SELECT payload_json, updated_at FROM omega_durable_runs WHERE id = ?").get(queued.id);
+      vi.setSystemTime(START + 200);
+      const saved = await store.heartbeat(queued.id, claimed.startedAt);
+      const after = raw.prepare("SELECT payload_json, updated_at FROM omega_durable_runs WHERE id = ?").get(queued.id);
+      expect(after.payload_json).toBe(before.payload_json);
+      expect(after.updated_at).toBe(saved.updatedAt);
+      expect(saved.updatedAt).toBe(new Date(START + 200).toISOString());
+    } finally {
+      raw.close();
+    }
+  });
 });
 
 for (const backend of ["memory", "file", "sqlite"] as const) {

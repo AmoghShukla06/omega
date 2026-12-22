@@ -158,7 +158,7 @@ import { credentialSafeUrlOriginAndPath, type CredentialSafeUrlProjection } from
 import {
   OMEGA_BROWSER_SECRET_FIELD_ACTION_ERROR, OMEGA_BROWSER_SECRET_FIELD_DISABLED_ERROR, OMEGA_BROWSER_SECRET_FIELD_HIDDEN_ERROR, OMEGA_BROWSER_SECRET_FIELD_KIND_ERROR,
   OMEGA_BROWSER_SECRET_FIELD_ORIGIN_ERROR, OMEGA_BROWSER_SECRET_FILL_ERROR, OMEGA_BROWSER_SECRET_MOVED_ERROR, OMEGA_BROWSER_SECRETS_UNAVAILABLE_ERROR,
-  SecretShownElsewhereError, checkedSecretName, clearSecrets, configureSecrets, maskCutEnd, rememberSecret, resolveSecretValue, scrubSecrets, scrubbedError, secretMarker, secretsEnabled, withSecretMask,
+  PageChangedWhileMaskedError, SecretShownElsewhereError, checkedSecretName, clearSecrets, configureSecrets, maskCutEnd, rememberSecret, resolveSecretValue, scrubSecrets, scrubbedError, secretMarker, secretsEnabled, withSecretMask,
   type OmegaBrowserSecretResolver, type OmegaBrowserTotpOptions, type OmegaBrowserTypeSecretInput
 } from "./secret-by-name.js";
 export type { OmegaBrowserSecretRequest, OmegaBrowserSecretResolver, OmegaBrowserTotpOptions, OmegaBrowserTypeSecretInput } from "./secret-by-name.js";
@@ -1083,8 +1083,8 @@ export interface OmegaBrowserToolResult extends JsonObject {
     | "invalid_media_type"
     /** A host (the agent harness's default browser) withheld the screenshot because a frame of the page is outside its reach. */
     | "frame_outside_default_reach"
-    /** The provider withheld the screenshot because a frame shows a secret it typed, outside the origin it was typed on. */
-    | "secret_outside_origin";
+    /** The provider withheld the screenshot: a frame shows a secret it typed, outside the origin it was typed on (`secret_outside_origin`), or a frame of the page kept changing, or could not be masked, while a typed secret was masked (`page_changed`). */
+    | "secret_outside_origin" | "page_changed";
   /** Why the host withheld the screenshot, in words the model can read. */
   readonly screenshotMediaOmissionDetail?: string;
   readonly evidence: JsonObject;
@@ -6042,8 +6042,8 @@ export class OmegaPlaywrightBrowserToolsProvider {
     readonly context?: { readonly base64: string; readonly bytes: number };
     readonly contextOmitted?: "capture_too_large" | "capture_failed";
     readonly contextBytes?: number;
-    /** Set, with no image, when a frame shows a typed secret outside the origin it was typed on. */
-    readonly withheld?: "secret_outside_origin";
+    /** Set, with no image, when a frame shows a typed secret outside the origin it was typed on, or the page kept changing while a typed secret was masked. */
+    readonly withheld?: "secret_outside_origin" | "page_changed";
   }> {
     const generation = this.admitModelObservation();
     // The full-page context is captured first and the viewport shot last, so the viewport image the x/y
@@ -6069,9 +6069,9 @@ export class OmegaPlaywrightBrowserToolsProvider {
     try {
       bytes = await withSecretMask(this, page, (extra) => page.screenshot({ ...viewportOptions, ...extra }));
     } catch (error) {
-      if (!(error instanceof SecretShownElsewhereError)) throw error;
+      if (!(error instanceof SecretShownElsewhereError) && !(error instanceof PageChangedWhileMaskedError)) throw error;
       this.assertModelPixelPublication(generation);
-      return { bytes: 0, truncated: false, withheld: "secret_outside_origin" };
+      return { bytes: 0, truncated: false, withheld: error instanceof PageChangedWhileMaskedError ? "page_changed" : "secret_outside_origin" };
     }
     this.assertModelPixelPublication(generation);
     const truncated = bytes.byteLength > this.maxScreenshotBytes;

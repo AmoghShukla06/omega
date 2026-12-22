@@ -14,12 +14,13 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 const inject = vi.hoisted(() => ({ watch: "", count: 0, linkAt: 0, linkName: "", failAt: 0 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const fs = await import("node:fs");
   return {
     ...actual,
     // The publish of the watched document: counted; a link to it is made before the `linkAt`-th one, and the `failAt`-th one fails with EIO.
     rename: async (from: Parameters<typeof actual.rename>[0], to: Parameters<typeof actual.rename>[1]) => {
-      if (inject.watch !== "" && String(to) === inject.watch && /\.\d+\.\d+\.[0-9a-f]+\.tmp$/.test(String(from))) {
+      if (inject.watch !== "" && storePathOf(to) === inject.watch && /\.\d+\.\d+\.[0-9a-f]+\.tmp$/.test(String(from))) {
         inject.count += 1;
         if (inject.count === inject.linkAt) fs.linkSync(inject.watch, inject.linkName);
         if (inject.count === inject.failAt) throw Object.assign(new Error("injected EIO on the document rename"), { code: "EIO" });
