@@ -67,7 +67,7 @@ for (const columns of [50, 60, 80]) {
           output: { write: (text: string) => { bytes.push(text); return true; } },
           input: {}, alternateScreen: true,
           freezeRenderer: () => { rendererActive = false; bytes.push("renderer stopped\r\n"); },
-          process: { once: () => {}, removeListener: () => {} },
+          process: { on: () => {}, once: () => {}, removeListener: () => {} },
           terminate: () => {},
         };
         const lifecycle = installTuiLifecycleCleanup(options);

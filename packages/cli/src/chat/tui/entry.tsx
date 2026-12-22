@@ -268,7 +268,7 @@ type TuiTerminationSignal = "SIGTERM" | "SIGHUP" | "disconnect";
 type TuiLifecycleEvent = TuiTerminationSignal | "exit";
 
 interface TuiLifecycleProcess {
-  once(event: TuiLifecycleEvent, listener: () => void): unknown;
+  on(event: TuiTerminationSignal, listener: () => void): unknown; once(event: "exit", listener: () => void): unknown;
   removeListener(event: TuiLifecycleEvent, listener: () => void): unknown;
 }
 
@@ -474,7 +474,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     disconnect: () => terminate(1)
   };
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
-    processRef.once(signal, listener);
+    processRef.on(signal, listener); // `once` is gone before the next listener runs, and Ink's exit hook then kills the process mid-save
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
