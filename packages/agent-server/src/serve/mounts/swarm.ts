@@ -619,7 +619,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
     const found = [...latest.values()];
     if (scope === "member" && found.length > 1)
-      throw new SwarmHubError("ambiguous_member", 409, "Several nodes have this member; name its node.");
+      throw new SwarmHubError(
+        "ambiguous_member",
+        409,
+        "Several nodes have this member; name its node.",
+      );
     return found;
   };
   // Settle a live item as failed, never retryable: a leased one loses its lease (its worker sees that on its next
@@ -664,7 +668,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   ): { readonly status: SwarmControlStatus; readonly reached: readonly Located[] } => {
     const live = entries.filter(({ item }) => item.state === "queued" || item.state === "leased");
     const reached = (status: SwarmControlStatus, members: readonly Located[]) =>
-      members.length === 0 ? { status: "not_running" as const, reached: [] } : { status, reached: members };
+      members.length === 0
+        ? { status: "not_running" as const, reached: [] }
+        : { status, reached: members };
     switch (input.action) {
       case "hold":
       case "release":

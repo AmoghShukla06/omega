@@ -250,7 +250,10 @@ describe("swarm hub member controls", () => {
     enqueue("member-b", { labels: { squad: "red" } });
     enqueue("member-c", { labels: { squad: "blue" } });
     const paused = await call(mount, "POST", "/swarm/v1/swarms/alpha/squads/red/pause");
-    expect(paused.body).toMatchObject({ status: "delivered", members: [key("member-a"), key("member-b")] });
+    expect(paused.body).toMatchObject({
+      status: "delivered",
+      members: [key("member-a"), key("member-b")],
+    });
     const held = await call(mount, "POST", "/swarm/v1/swarms/alpha/hold");
     expect(held.body).toMatchObject({ scope: "swarm", status: "delivered" });
     expect(await lease(hub)).toBeUndefined();
