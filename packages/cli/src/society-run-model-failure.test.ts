@@ -52,7 +52,12 @@ const failing = (error: () => Error): ModelProvider => ({
   },
 });
 
-async function run(route: string, provider: ModelProvider, json = true) {
+async function run(
+  route: string,
+  provider: ModelProvider,
+  json = true,
+  more: readonly string[] = [],
+) {
   let out = "";
   let err = "";
   const code = await runSocietyRunSubcommand(
@@ -64,6 +69,7 @@ async function run(route: string, provider: ModelProvider, json = true) {
       "--model",
       "openai:nosuch-model",
       ...(json ? ["--json"] : []),
+      ...more,
     ],
     {
       stdout: {
@@ -127,6 +133,62 @@ describe("omega society run: no member got an answer from the model", { timeout:
     );
   });
 
+  const answer = (content: string): ModelResponse => ({
+    content,
+    usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+  });
+  const isMember = (request: ModelRequest): boolean =>
+    request.agent.name.startsWith("worker-") || request.metadata?.society !== undefined;
+
+  it.each(["fixed", "tree", "elastic"])(
+    "--route %s does not blame an early failed call when the members failed for another reason",
+    async (route) => {
+      let calls = 0;
+      const { code, out } = await run(route, {
+        ...failing(unknownModel),
+        generate: async () => {
+          calls += 1;
+          if (calls === 1) throw new Error("Model provider m failed: 400 first call malformed");
+          return answer("");
+        },
+      });
+      expect(code).toBe(1);
+      const report = JSON.parse(out) as SocietyRunReport;
+      expect(report.members.length).toBeGreaterThan(0);
+      expect(report.members.every((member) => member.status === "failed")).toBe(true);
+      expect(report.usage.inputTokens).toBeGreaterThan(0);
+      expect(report).not.toHaveProperty("error");
+      expect(out).not.toMatch(/first call malformed|got an answer from the model/u);
+    },
+  );
+
+  it.each([
+    ["fixed", []],
+    ["tree", []],
+    ["elastic", []],
+    ["fixed", ["--member-copies"]],
+  ])(
+    "--route %s %j names the members' failure when the run's other calls are answered",
+    async (route, more) => {
+      const { code, out } = await run(
+        route,
+        {
+          ...failing(unknownModel),
+          generate: async (request) => {
+            if (isMember(request)) throw unknownModel();
+            return answer("not a plan");
+          },
+        },
+        true,
+        more,
+      );
+      expect(code).toBe(1);
+      expect((JSON.parse(out) as SocietyRunReport).error).toContain(
+        "404 The model nosuch-model does not exist.",
+      );
+    },
+  );
+
   it("control: a run whose members answer has no error", async () => {
     const provider: ModelProvider = {
       ...failing(unreachable),
@@ -142,14 +204,18 @@ describe("omega society run: no member got an answer from the model", { timeout:
 });
 
 describe("watchSocietyModel", () => {
-  const request = (signal?: AbortSignal) =>
+  const request = (name: string, signal?: AbortSignal) =>
     ({
+      agent: { name },
       messages: [],
       tools: [],
       ...(signal !== undefined ? { signal } : {}),
     }) as unknown as ModelRequest;
+  const drain = async (events: AsyncIterable<ModelStreamEvent>): Promise<void> => {
+    for await (const _ of events);
+  };
 
-  it("keeps the error of a failed stream, and exposes a stream only when the model has one", async () => {
+  it("keeps the error of a member's failed stream, and exposes a stream only when the model has one", async () => {
     const inner: ModelProvider = {
       ...failing(unknownModel),
       // biome-ignore lint/correctness/useYield: the stream fails before its first event
@@ -158,20 +224,42 @@ describe("watchSocietyModel", () => {
       },
     };
     const watched = watchSocietyModel(inner);
-    await expect(
-      (async () => {
-        for await (const _ of watched.provider.stream!(request()));
-      })(),
-    ).rejects.toThrow("fetch failed");
-    expect(watched.lastFailure()?.error).toBeInstanceOf(TypeError);
+    await expect(drain(watched.provider.stream!(request("worker-a")))).rejects.toThrow(
+      "fetch failed",
+    );
+    expect(watched.memberFailure()?.error).toBeInstanceOf(TypeError);
     expect(watchSocietyModel(failing(unreachable)).provider.stream).toBeUndefined();
   });
 
   it("does not count a call the run itself stopped", async () => {
     const watched = watchSocietyModel(failing(unreachable));
-    await expect(watched.provider.generate(request(AbortSignal.abort()))).rejects.toThrow(
-      "fetch failed",
-    );
-    expect(watched.lastFailure()).toBeUndefined();
+    await expect(
+      watched.provider.generate(request("worker-a", AbortSignal.abort())),
+    ).rejects.toThrow("fetch failed");
+    expect(watched.memberFailure()).toBeUndefined();
+  });
+
+  it("drops a member's failure once a later call of that member is answered, streamed or not", async () => {
+    let fail = true;
+    const response: ModelResponse = { content: "ok" };
+    const inner: ModelProvider = {
+      ...failing(unreachable),
+      generate: async () => {
+        if (fail) throw unreachable();
+        return response;
+      },
+      stream: async function* (): AsyncIterable<ModelStreamEvent> {
+        yield { kind: "model.stream.completed", response } as ModelStreamEvent;
+      },
+    };
+    const { provider, memberFailure } = watchSocietyModel(inner);
+    for (const name of ["worker-a", "worker-b", "Society Planner"])
+      await expect(provider.generate(request(name))).rejects.toThrow("fetch failed");
+    fail = false;
+    await provider.generate(request("Society Planner"));
+    await provider.generate(request("worker-a"));
+    expect(memberFailure()).toBeDefined();
+    await drain(provider.stream!(request("worker-b")));
+    expect(memberFailure()).toBeUndefined();
   });
 });

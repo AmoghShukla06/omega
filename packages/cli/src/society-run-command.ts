@@ -348,8 +348,8 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     : outcome.deliverable ? undefined
     : atTimeLimit ? societyRunTimeLimitStop(limitSeconds) : runnerReason ?? "no deliverable";
   const members = membersOf(outcome.tree);
-  // No member finished and a model call failed: that failure is the reason, whatever the runner made of it.
-  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.lastFailure();
+  // No member finished and a member's last call failed: that failure is the reason, whatever the runner made of it.
+  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.memberFailure();
   const error = failure !== undefined ? await societyModelFailureText(failure.error, { spec, model: modelId, env: io.env }) : undefined;
   const report: SocietyRunReport = {
     route,
