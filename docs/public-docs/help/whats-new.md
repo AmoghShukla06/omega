@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
-- `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
-- `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
-- `packages/cli/src/chat/browser-upload-attachments.ts:122-148`
+- `packages/cli/src/agent-platform-tools.ts:273-312`
+- `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
+- `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
+- `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
 
 </details>
 

@@ -8,13 +8,14 @@ import {
   type EgressHostSource
 } from "./chat/status-formatters.js";
 import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
+import { ensureChatPlanContext, saveChatPlanProposal } from "./chat/plan-file.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
 } from "./chat/auto-compaction.js";
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
+import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
@@ -183,6 +184,7 @@ import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEf
 import { createRequire } from "node:module";
 import { CHAT_ALPHA_PARITY_COST_OPTIONS, createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
+import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { createChatMemoryTools } from "./chat/memory-tools.js";
 import { createChatMemoryStore, withChatMemoryWritePolicy } from "./chat/chat-memory-policy.js";
 import { createMemoryStatusTool } from "./chat/memory-status-tool.js";
@@ -492,10 +494,13 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
+  let worktreeRelease: (() => void) | undefined;
   let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    worktreeRelease = launch.release;
     exitCode = await runChatCommand(launch.args, launch.io, setup);
   } finally {
     await setup.release?.();
+    worktreeRelease?.();
   } return finishChatRelaunch(io, exitCode); // /cd restarts the chat in its new folder
 }
 
@@ -659,6 +664,8 @@ async function runChatCommand(
     }
   }
 
+  warnAboutConcurrentChatSessions(args, io);
+
   // Full-screen Ink TUI (the premium chat surface). DEFAULT for a real interactive human launch; opt out
   // with --classic / --no-tui. Never auto-selected when io is injected (tests/automation), when --json is
   // set, or when stdin is not a real TTY — those keep the line-based path. Dynamically imported so the
@@ -763,6 +770,17 @@ async function runChatCommand(
     getControlPromptSignal
   });
   const chatEnv = io.env ?? process.env;
+  // Notification hooks are runtime events, not terminal-only effects. Keep line mode and headless
+  // sessions observable by invoking the same declarative hook runner used by the TUI router.
+  const emitLineModeNotification = async (reason: string, message: string): Promise<void> => {
+    await runWorkspaceLifecycleHooks({
+      workspaceRoot,
+      env: chatEnv,
+      event: "Notification",
+      reason,
+      message
+    }).catch(() => undefined);
+  };
   const emitManagedStartupRefusal = (reason: string): number => {
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: reason })}\n`);
@@ -880,7 +898,10 @@ async function runChatCommand(
       getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route })
     });
   }
-  const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
+  const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = {
+    ...launchPolicy.sandboxPolicyOptions,
+    ...(config.sandbox?.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
+  };
   // The route the session's model is served on, for the model-aware effort and speed tier: the same route the
   // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
   // The OpenAI auth route (an API key, or the subscription backend) is read off the provider in use, the route
@@ -957,7 +978,9 @@ async function runChatCommand(
   const toolRuntime = await (async () => {
     try {
       return await createChatToolRuntime({
-        provider: reasoningProvider, browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
+        provider: reasoningProvider,
+        browserDismissConsent: ["1", "true", "yes", "on"].includes((io.env ?? process.env).OMEGA_BROWSER_DISMISS_CONSENT?.trim().toLowerCase() ?? ""),
+        browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
         config,
         workspaceRoot,
         io,
@@ -967,6 +990,7 @@ async function runChatCommand(
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
         getExtraReadDirs: () => operatorState.extraReadDirs,
+        getExtraWritableDirs: () => operatorState.extraWritableDirs ?? [],
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
@@ -1345,7 +1369,7 @@ async function runChatCommand(
     ...realtimeTools,
     ...safetyTools,
     ...componentTools,
-  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const oneShotWorkspaceTransactions = oneShot ? createSafeWorkspaceTransactions(workspaceRoot) : undefined; if (oneShotWorkspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(oneShotWorkspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
+  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const workspaceTransactions = createSafeWorkspaceTransactions(workspaceRoot); if (workspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(workspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
 
   // Phase 3C protection: an interactive confirmation gate for destructive/irreversible commands,
   // wired through the runtime's DESIGNED tool-approval seam (`approveTool` on `createOmega`). The
@@ -1923,6 +1947,13 @@ async function runChatCommand(
     activityIndicatorEnabled,
     workspaceRoot,
     projectId,
+    pr: {
+      io,
+      json,
+      workspaceRoot,
+      getSignal: getControlPromptSignal,
+      confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request)
+    },
     ...(userId !== undefined ? { userId } : {}),
     sessionId,
     config,
@@ -2097,8 +2128,10 @@ async function runChatCommand(
       stopActiveTurnActivity?.();
       try {
         slashCtx.pendingTurnInput = undefined;
+        slashCtx.replaceLatestTurn = undefined;
         const handled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(activeLine), reducedRunStop); // a stop is held for the turn to end on
         slashCtx.pendingTurnInput = undefined;
+        slashCtx.replaceLatestTurn = undefined;
         if (!handled && activeLine.startsWith("/") && detectCorrection(activeLine) === undefined) {
           writeOut(io, renderUnknownSlashCommand(activeLine, slashRegistry.palette(), { json }));
         }
@@ -2293,12 +2326,14 @@ async function runChatCommand(
     await tickLineModeSchedules(); // W2-08 — tick only after checking for operator quit
     if (stopping) break;
     let slashTurnInput: string | undefined;
+    let slashTurnReplacesLatestTurn = false;
     if (operatorInput && !jsonlTypedMessage) {
       if (line.length === 0) {
         // A bare Enter advances an in-flight /getstarted wizard instead of doing nothing.
         const wizardAdvance = emptyLineWizardCommand();
         if (wizardAdvance !== undefined) {
           slashCtx.pendingTurnInput = undefined;
+          slashCtx.replaceLatestTurn = undefined;
           await dispatchHoldingReducedRunStop(() => dispatchLineCommand(wizardAdvance), reducedRunStop); if (endsOnReducedStop(wizardAdvance)) break;
         }
         continue;
@@ -2336,6 +2371,7 @@ async function runChatCommand(
         }
         writeOut(io, `\nshortcut ${line} -> ${homeShortcutCommand}\n`);
         slashCtx.pendingTurnInput = undefined;
+        slashCtx.replaceLatestTurn = undefined;
         const handled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(homeShortcutCommand), reducedRunStop); if (endsOnReducedStop(line)) break;
         if (handled && slashCtx.pendingTurnInput === undefined) {
           continue;
@@ -2352,6 +2388,7 @@ async function runChatCommand(
       // that no command claims falls through to the correction/turn logic below — behavior-identical.
       const armsHomeShortcut = !json && isTty && isHomeControlCenterCommand(line);
       slashCtx.pendingTurnInput = undefined;
+      slashCtx.replaceLatestTurn = undefined;
       // Direct commands can run a tree before beginTurn binds the model turn's plan sink.
       const restoreTaskTreePlan = memberToolBridge.bindTaskTreePlan({
         io, json: json || hasFlag(line.split(/\s+/u), "--json"),
@@ -2386,6 +2423,8 @@ async function runChatCommand(
       }
       // For an extension command, the model sees the injected prompt; the rendered `you` line stays `line`.
       slashTurnInput = slashCtx.pendingTurnInput;
+      slashTurnReplacesLatestTurn = slashCtx.replaceLatestTurn === true;
+      slashCtx.replaceLatestTurn = undefined;
     }
     if (line.length === 0) continue;
 
@@ -2602,7 +2641,9 @@ async function runChatCommand(
       // only when the query carries the matching workspaceId (memory.ts matchesScopedIdentity).
       workspaceId: projectId,
       ...(userId !== undefined ? { userId } : {}),
-      history, workspaceRoot,
+      // /retry --replace keeps the prompt row for durable history but must not send it twice to the model.
+      history: slashTurnReplacesLatestTurn && history.at(-1)?.role === "user" ? history.slice(0, -1) : history,
+      workspaceRoot,
     });
     const { runInput } = workflowRun;
 
@@ -2698,6 +2739,9 @@ async function runChatCommand(
       }
       atifRecorder?.beginTurn(line);
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
+      // Core runs a contract verifier only when no other completion gate is set, so the claimed-file
+      // check below steps aside for a one-shot run that opted into the verifier.
+      const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) : {};
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
@@ -2711,8 +2755,13 @@ async function runChatCommand(
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
           rawStringToolResults: true,
+          // Core performs the deterministic claimed-file check in every posture, including --lean.
+          // No declared outputs are needed: the contract inspects files the final answer names.
+          ...(headlessContractVerifier.contractVerifier === undefined
+            ? { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } }
+            : {}),
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
-          ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
+          ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
           ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
@@ -2912,7 +2961,9 @@ async function runChatCommand(
         sessionStore,
         sessionRecordId: sessionRecord.id,
         userContent: line,
-        assistantContent: streamed, ...(userId !== undefined ? { userId } : {})
+        assistantContent: streamed,
+        reuseExistingUser: slashTurnReplacesLatestTurn,
+        ...(userId !== undefined ? { userId } : {})
       });
       renderChatTurnStatusline({
         io,
@@ -2991,6 +3042,7 @@ async function runChatCommand(
         sessionStore,
         sessionRecordId: sessionRecord.id,
         userContent: prompt,
+        reuseExistingUser: slashTurnReplacesLatestTurn,
         assistantContent: streamed.length > 0 ? streamed : completedContent,
         error: runError,
         cause: reducedStop?.message ?? message,
@@ -3036,6 +3088,7 @@ async function runChatCommand(
         readiness: "blocked"
       });
       lastTurnFailed = true;
+      await emitLineModeNotification("turn-failed", reducedStop?.message ?? message);
       oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
@@ -3073,6 +3126,10 @@ async function runChatCommand(
     );
     if (content.length > 0) {
       lastAssistantMessage = content;
+    }
+    if (operatorState.permissionMode === "plan" && content.length > 0) {
+      const planFile = await saveChatPlanProposal(content, line, liveSessionId, workspaceRoot);
+      if (planFile !== undefined) ensureChatPlanContext(history, liveSessionId, workspaceRoot);
     }
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
@@ -3137,10 +3194,12 @@ async function runChatCommand(
       transcriptUserContent: prompt,
       userInputForMemory: line,
       assistantContent: content,
+      reuseExistingUser: slashTurnReplacesLatestTurn,
       skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
     const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
+    const completionFileReceipt = chatCompletionFileCheck(run, workspaceRoot, turnFilesChanged);
     const verifyTreeReceipt = verifyTreeController.getMode() !== "off" && !(hardBudget?.isExceeded() ?? false)
       ? await verifyTreeController.evaluateTurn({
           workspaceRoot,
@@ -3258,6 +3317,7 @@ async function runChatCommand(
       events,
       run,
       content,
+      ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
       toolCalls,
       ...(learned !== undefined ? { learned } : {}),
       ...(checkpoint.record !== undefined ? { chatMemoryWrites: [checkpoint.record] } : {}),
@@ -3277,6 +3337,7 @@ async function runChatCommand(
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
         : {})
     });
+    await emitLineModeNotification("turn-complete", content);
     legacyTurnAwaitingRecord = undefined;
     {
       const inTok = settledTurn.usage?.inputTokens ?? 0;
@@ -3529,7 +3590,7 @@ async function runChatCommand(
     atifRecorder?.flush();
     atifRecorder?.dispose();
     await closeScriptApprovals();
-    oneShotWorkspaceTransactions?.dispose();
+    workspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
@@ -3637,9 +3698,19 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { listConcurrentLiveSessions, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
-import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+import { chatWorktreeOptions, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+
+function warnAboutConcurrentChatSessions(args: readonly string[], io: ChatCommandIo): void {
+  const workspace = chatWorkspaceRoot(args, io);
+  const conflicts = listConcurrentLiveSessions(workspace, { env: io.env ?? process.env });
+  if (conflicts.length === 0) return;
+  const pids = conflicts.map((entry) => String(entry.pid)).join(", ");
+  const warning = `another Omega chat session is already running in this checkout (PID${conflicts.length === 1 ? "" : "s"} ${pids}); shared settings and files can conflict — use a separate worktree or close the other session.`;
+  if (hasFlag(args, "--json")) process.stderr.write(`omega chat: warning: ${warning}\n`);
+  else writeOut(io, `\nwarning: ${warning}\n`);
+}
 
 /**
  * After a chat ended for `/cd`: when this process owns the terminal (the bin, no injected io), run the chat again in
@@ -3659,26 +3730,55 @@ function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
 async function applyChatWorktreeLaunch(
   args: readonly string[],
   io: ChatCommandIo
-): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number }> {
-  const flag = chatWorktreeArg(args);
-  if (!flag.present || chatHelpRequested(args)) return { args, io };
+): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number; readonly release?: () => void }> {
+  const options = chatWorktreeOptions(args);
+  if (chatHelpRequested(args)) return { args, io };
   const json = hasFlag(args, "--json");
   const fail = (message: string): { readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode: number } => {
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
     else process.stderr.write(`omega chat did not start: ${message}\n`);
     return { args, io, exitCode: 2 };
   };
-  if (flag.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
   const base = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const worktree = loadChatConfigWithDiagnostics(base, io.env ?? process.env, { migrate: false }).config.worktree;
+  const shared = hasFlag(args, "--shared");
+  if (!options.worktree.present) {
+    if (options.from.present) return fail("--from requires --worktree, for example omega chat --worktree fix-login --from origin/main");
+    if (options.branch.present) return fail("--branch requires --worktree, for example omega chat --worktree fix-login --branch feature/login");
+    if (!shared) {
+      const active = await liveSessionsUsingCheckout({ workspaceRoot: base, ...(io.env !== undefined ? { env: io.env } : {}) });
+      if (active.length > 0) {
+        const holder = active[0]!;
+        return fail(
+          `another Omega chat session (process ${holder.pid}) is using ${base}. Start this session in a fresh worktree with ` +
+          `--worktree ${suggestWorktreeName()} or pass --shared to intentionally use the same checkout`
+        );
+      }
+    }
+    return { args, io };
+  }
+  if (options.worktree.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
+  if (options.from.present && options.from.value === undefined) return fail("--from needs a ref, for example --from origin/main");
+  if (options.branch.present && options.branch.value === undefined) return fail("--branch needs a name, for example --branch feature/login");
+  const location = loadChatConfigWithDiagnostics(base, io.env ?? process.env, { migrate: false }).config.worktree;
   const prepared = await prepareChatWorktree({
     workspaceRoot: base,
-    name: flag.value,
-    ...(worktree !== undefined ? { location: worktree } : {})
+    name: options.worktree.value,
+    shared,
+    ...(location !== undefined ? { location } : {}),
+    ...(options.from.value !== undefined ? { from: options.from.value } : {}),
+    ...(options.branch.value !== undefined ? { branch: options.branch.value } : {})
   });
   if (!prepared.ok) return fail(prepared.reason);
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
-  return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
+  return {
+    args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path],
+    io: { ...io, workspace: prepared.path },
+    release: prepared.release
+  };
+}
+
+function suggestWorktreeName(): string {
+  return `chat-${process.pid.toString(36)}`;
 }
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */

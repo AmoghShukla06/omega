@@ -785,7 +785,7 @@ The rules and their order are in `decideContextAction` (`packages/core/src/conte
 
 <details><summary>Source</summary>
 
-The deep working-set path runs only with a relevance judge (`packages/core/src/working-memory.ts:594-619`), and the chunker is used only there; with no chunker, messages rated `summarize` are evicted (`packages/core/src/working-memory.ts:417-432`). The executor gets the handles, with `executorHandles.briefSynthesizer` ahead of the top-level option, and forgetting runs on every review (`packages/core/src/runtime-context-manager.ts:1264-1274`). With no `brain` forgetting returns an empty receipt (`packages/core/src/context-effect-executor.ts:236-243`), and with no `embodiment` consolidation returns a no-op receipt (`packages/core/src/context-effect-executor.ts:279-289`).
+The deep working-set path runs only with a relevance judge (`packages/core/src/working-memory.ts:594-619`), and the chunker is used only there; with no chunker, messages rated `summarize` are evicted (`packages/core/src/working-memory.ts:417-432`). The executor gets the handles, with `executorHandles.briefSynthesizer` ahead of the top-level option, and forgetting runs on every review (`packages/core/src/runtime-context-manager.ts:1268-1278`). With no `brain` forgetting returns an empty receipt (`packages/core/src/context-effect-executor.ts:236-243`), and with no `embodiment` consolidation returns a no-op receipt (`packages/core/src/context-effect-executor.ts:279-289`).
 
 </details>
 

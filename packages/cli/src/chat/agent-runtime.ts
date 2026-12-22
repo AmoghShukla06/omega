@@ -42,6 +42,7 @@ import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import { createChatVisualizationTool } from "./viz-tool.js";
 
 export const CHAT_AGENT_ID = "omega-chat";
 export { chatCapabilityOperatingInstructions };
@@ -104,6 +105,7 @@ export function chatTools(
       : Math.min(options.defaultTimeoutMs ?? 60_000, CHAT_FIND_FILES_TIMEOUT_MS));
   const coreTools = createCoreAgentToolkit({
     enableViewImage: chatProviderCanViewImages(provider),
+    pdfVisionModel: provider,
     salienceCompression: true,
     maxOutputChars: 18_000,
     ...(options.defaultTimeoutMs !== undefined ? { defaultTimeoutMs: options.defaultTimeoutMs } : {}),
@@ -121,6 +123,7 @@ export function chatTools(
   return [
     ...coreTools,
     chatSearchTool(),
+    createChatVisualizationTool(provider),
     workspaceSearchTool(),
     createTaskTreePlannerTool(provider),
     // Wide research: the governed "do X for each of these N things" primitive. Per-item calls run through

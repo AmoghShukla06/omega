@@ -32,6 +32,7 @@ describe("keybindings reference (K1a)", () => {
     expect(card).toMatch(/second Enter/i);
     expect(card.toLowerCase()).toContain("deny");
     expect(card).toContain("history");
+    expect(card).toContain("⏎");
   });
 
   // Finding 34 — a user who saw the queue-panel footer once must be able to recall the chord from
@@ -80,6 +81,12 @@ describe("keybindings reference (K1a)", () => {
     // untouched actions keep their defaults
     expect(card).toMatch(/⌃G\s+edit draft/u);
     expect(card).toMatch(/⌃V\s+paste clipboard/u);
+  });
+
+  it("shows custom Enter/newline chords in the reference card", () => {
+    const card = renderKeybindings(keymapWith({ submit: "ctrl+enter", newline: "enter" }));
+    expect(card).toMatch(/⌃⏎.*send/u);
+    expect(card).toMatch(/⏎.*newline/u);
   });
 
   it("with the default keymap the card is the one it always was", () => {

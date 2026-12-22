@@ -885,6 +885,7 @@ The field (`packages/core/src/sandbox.ts:464-485`); where a command gets the var
 | --- | --- | --- | --- | --- |
 | `forbiddenPaths` | `string[]` | No | — | Paths (relative to the sandbox root, or absolute inside it) that may not be read, written, executed against, or used as a working directory. Use this for solution files, hidden canary/task-private data, and test fixtures the worker must never see. |
 | `readOnlyPaths` | `string[]` | No | — | Paths that may be read and executed but never written. Use this for the grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker cannot rewrite the validator before grading. |
+| `protectIgnoredPaths` | `boolean` | No | — | Add the paths Git currently reports as ignored to `readOnlyPaths`, so neither file tools nor shell commands can write them. This is opt-in because the ignored set can include ordinary build output and dependency caches. |
 | `forbiddenCommandTokens` | `string[]` | No | — | Best-effort substring tokens scanned in `run` command strings/args (defense in depth on top of the path guards). A match denies execution. Optional. |
 | `commandMutationExemptPaths` | `string[]` | No | — | Protected-path entries (and their subtrees) to omit from the before/after command mutation fingerprint. Direct sandbox operations, command-token checks, and resolved command-path checks still deny these paths. |
 | `commandMutationMetadataOnlyPaths` | `string[]` | No | — | Protected subtrees whose post-command fingerprint should use filesystem identity metadata rather than reading every file body. This is intended for content-addressed stores where filenames already bind content (for example `.git/objects`) and full byte hashing would make each command proportional to repository history size. |
@@ -897,6 +898,7 @@ The field (`packages/core/src/sandbox.ts:464-485`); where a command gets the var
 - `grep` and `find_files` leave forbidden paths out of the search, check every result again by its resolved path, and name what they left out in `protectedPathsSkipped`. A search path that is itself forbidden is refused.
 - Forbidden paths block direct file operations and references the command guard resolves. They are not unconditional command-read isolation. Use supported required kernel confinement for untracked secret-class paths, noting toolchain-config, git-tracked and operator-downgraded read exceptions.
 - `readOnlyPaths` may be read and run, but at no point written or deleted through the file tools, and a command may not start inside one. Under shell confinement the kernel refuses a command's write, rename or removal, whatever program asks. A `DockerSandbox` mounts each one that exists read-only. Anywhere else the sandbox copies them before the command and puts them back after it, described next.
+- `protectIgnoredPaths` (default off) adds every path Git currently reports as ignored to the read-only set, so neither the file tools nor a command may write it. It is opt-in because the ignored set often holds build output and dependency caches that a build writes. In chat it is `sandbox.protectIgnoredPaths`, and a project chat config cannot turn off a user config's `true`.
 
 Forbidden paths block direct file operations and references the command guard resolves. They are not unconditional command-read isolation. Use supported required kernel confinement for untracked secret-class paths, noting toolchain-config, git-tracked and operator-downgraded read exceptions. Use `readOnlyPaths` for files it needs but must not change, such as its test harness.
 
@@ -1205,7 +1207,7 @@ make release                   denied             no allow rule matched; default
 
 <details><summary>Source</summary>
 
-The precedence (`packages/core/src/worker-command-approval.ts:310-333`) and the rule syntax (`packages/core/src/worker-command-approval.ts:511-531`). `omega code-worker` reads `forgedToolCalls` (`packages/cli/src/code-worker-forged-tool-approval.ts:62-70`) and applies it (`packages/cli/src/code-worker-forged-tool-approval.ts:122-135`).
+The precedence (`packages/core/src/worker-command-approval.ts:609-632`) and the rule syntax (`packages/core/src/worker-command-approval.ts:810-830`). `omega code-worker` reads `forgedToolCalls` (`packages/cli/src/code-worker-forged-tool-approval.ts:62-70`) and applies it (`packages/cli/src/code-worker-forged-tool-approval.ts:122-135`).
 
 </details>
 
@@ -1291,7 +1293,7 @@ The test also checks that a different `workerId` or `metadata` gives a different
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/worker-command-approval.ts:258-283`) and the default cap (`packages/core/src/worker-command-approval.ts:27`); the grading, the record and its id (`packages/core/src/worker-command-approval.ts:291-362`); the byte cut (`packages/core/src/worker-command-approval.ts:534-540`).
+The input (`packages/core/src/worker-command-approval.ts:557-582`) and the default cap (`packages/core/src/worker-command-approval.ts:27`); the grading, the record and its id (`packages/core/src/worker-command-approval.ts:590-661`); the byte cut (`packages/core/src/worker-command-approval.ts:833-839`).
 
 </details>
 

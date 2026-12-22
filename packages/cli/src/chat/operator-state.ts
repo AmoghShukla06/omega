@@ -166,6 +166,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
    */
   declinedWritePaths: string[];
   extraReadDirs: string[];
+  /** Session-scoped repository roots explicitly granted file-tool writes by `/add-dir --write`. */
+  extraWritableDirs?: string[];
   archivedAt: string | undefined;
   /** Named permission posture (Phase Y). Drives the approval-gate policy + the HUD mode tag. */
   permissionMode: ChatPermissionMode;
@@ -211,6 +213,7 @@ export interface ChatOperatorSnapshot {
   readonly feedbackCount: number;
   readonly approvedCommands: readonly string[];
   readonly extraReadDirs: readonly string[];
+  readonly extraWritableDirs?: readonly string[];
   readonly archivedAt: string | undefined;
   // Optional on the snapshot VIEW (real `operatorSnapshot()` always sets it); kept optional so the many
   // hand-built test/status fixtures of this view don't all have to specify it.
@@ -247,6 +250,7 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     approvedCommandPrefixes: [],
     declinedWritePaths: [],
     extraReadDirs: [],
+    extraWritableDirs: [],
     archivedAt: undefined,
     permissionMode: "default",
     browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
@@ -304,6 +308,9 @@ export function operatorSnapshot(state: ChatOperatorState): ChatOperatorSnapshot
     feedbackCount: state.feedbackItems.length,
     approvedCommands: [...state.approvedCommandPrefixes],
     extraReadDirs: [...state.extraReadDirs],
+    ...(state.extraWritableDirs !== undefined && state.extraWritableDirs.length > 0
+      ? { extraWritableDirs: [...state.extraWritableDirs] }
+      : {}),
     archivedAt: state.archivedAt,
     permissionMode: state.permissionMode
   };

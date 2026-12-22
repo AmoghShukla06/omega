@@ -125,7 +125,7 @@ import type { ChatSessionSummary } from "../session-controls.js"; import { forma
 import { currentLiveChatSessionRef } from "../session-switch.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
-import { readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
+import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
 import {
   applyKeymapCommand,
   bindingMatches,
@@ -453,6 +453,12 @@ function modelKeptLine(status: TuiStatus, modelId: string): string {
   return status.keylessFallback === true
     ? "offline echo — /login or /model <vendor> <model> to choose one"
     : `model unchanged — kept ${modelId}`;
+}
+
+/** A remote session's HUD never shows this machine's checkout: its path and branch are local facts. */
+function withoutLocalWorkspace(status: TuiStatus): TuiStatus {
+  const { branch: _branch, workspacePath: _workspacePath, ...rest } = status;
+  return rest;
 }
 
 /** Resolved once the launch trust card is answered; the controller starts after it (the card blocks repo content). */
@@ -2502,9 +2508,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ? sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
         : "";
       if (text.length === 0) {
-        dispatch({ type: "system", text: content.kind === "empty" && content.reason === "ssh_remote_clipboard"
-          ? "/paste — remote clipboard is unavailable; use your terminal's paste"
-          : "/paste — the clipboard is empty or unreadable here; nothing to paste" });
+        dispatch({
+          type: "system",
+          text: `/paste — ${content.kind === "empty" ? clipboardEmptyMessage(content) : "nothing to paste (the clipboard is empty or unreadable here)"}`
+        });
         return;
       }
       const collapsed = collapsePaste(text, liveInput());
@@ -5799,6 +5806,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           source={pagerSource}
           raw={rawMode}
           rows={Math.max(6, rows - 8)}
+          columns={cols}
           onClose={() => setPagerSource(undefined)}
           onToggleRaw={() => setRawSourceMode((v) => !v)}
           onEdit={editTranscriptEntry}
@@ -5871,6 +5879,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           vimEnabled={vimEnabled}
           {...(historySearchBinding !== undefined ? { historySearchBinding } : {})}
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
+          newlineBinding={resolvedKeymap.get("newline")}
+          submitBinding={resolvedKeymap.get("submit")}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
           busy={composerBusy}
@@ -5920,7 +5930,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       />
       <StatusBar
         theme={theme}
-        status={effectiveStatus}
+        status={remoteIdentity === undefined ? effectiveStatus : withoutLocalWorkspace(effectiveStatus)}
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}

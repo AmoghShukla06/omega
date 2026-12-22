@@ -1711,12 +1711,14 @@ The order for click and hover (`packages/browser-tools-provider/src/index.ts:819
 | `waitUntil` | `"commit"` \| `"domcontentloaded"` \| `"load"` \| `"networkidle"` | No | — | — |
 | `timeoutMs` | `number` | No | — | — |
 | `includeScreenshot` | `boolean` | No | — | — |
+| `dismissConsent` | `boolean` | No | — | Opt in to choosing a non-tracking consent option when a common cookie wall is present. |
 | `[key: string]` | `JsonValue` | No | — | — |
 
 <!-- /fields -->
 
 - **`url`** (required) is the page to open, in the current tab. A URL outside the provider's `allowedOrigins` throws `BrowserOriginPolicyError` before any request. While the loop guard is set, the URL the browser is already on is refused; see [`snapshot` options](#snapshot-options). The governed agent's gate also checks the host.
 - **`waitUntil`**, **`timeoutMs`** and **`includeScreenshot`** are shown with a tested example in [Provider methods](#provider-methods).
+- **`dismissConsent`** (default off) picks a non-tracking option when the page shows a common cookie-consent wall, after the page loads and before the snapshot. Leave it off to see the page as the site serves it.
 
 <details><summary>Source</summary>
 

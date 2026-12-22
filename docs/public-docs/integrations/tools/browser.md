@@ -171,7 +171,7 @@ Links keep only origin and path; page text is sent as rendered.
 
 <details><summary>Source</summary>
 
-The result fields and what each keeps (`packages/browser-tools-provider/src/index.ts:954-1065`); the agent offers exactly the governed tool names (`packages/browser-tools-provider/src/governed-agent.ts:42-47`, `packages/browser-tools-provider/src/governed-agent.ts:297-305`).
+The result fields and what each keeps (`packages/browser-tools-provider/src/index.ts:956-1079`); the agent offers exactly the governed tool names (`packages/browser-tools-provider/src/governed-agent.ts:42-47`, `packages/browser-tools-provider/src/governed-agent.ts:297-305`).
 
 </details>
 

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
@@ -13,6 +16,7 @@ import {
   type AdversarialVerifyInput
 } from "./adversarial-verify.js";
 import { ADVERSARIAL_VERIFY_FLAW_PLACEHOLDER } from "./adversarial-verify-judgement.js";
+import { WorkspaceTransactionManager } from "./workspace-transactions.js";
 import type { AgentSpec, ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent } from "./index.js";
 
 // The interactive verifier posture: an exhausted refutation DELIVERS the answer with a `refuted`
@@ -315,6 +319,59 @@ describe("runtime adversarial verify — interactive delivery", () => {
     expect(reread.skepticCalls).toBe(2);
     expect(reread.output.metadata.adversarialVerification).toMatchObject({ status: "refuted", retries: 1, refutation: flaw });
     expect(reread.exhausted[0]).toMatchObject({ resolution: "refuted", delivery: "delivered_refuted", refutation: flaw });
+  });
+
+  it("rolls back a failed interactive repair to its pre-repair workspace checkpoint", async () => {
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-interactive-repair-"));
+    const file = path.join(workspace, "src", "range.ts");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "original");
+    const transactions = new WorkspaceTransactionManager({ workspaceRoot: workspace });
+    const writeFile = defineTool({
+      name: "write_file",
+      description: "Write a file.",
+      inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+      async execute(args: { path: string; content: string }) {
+        const target = path.join(workspace, args.path);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, args.content);
+        return { ok: true };
+      }
+    });
+    class RepairingProvider implements ModelProvider {
+      readonly id = "done-model";
+      readonly supports = ["text"] as const;
+      calls = 0;
+      async generate(): Promise<ModelResponse> {
+        this.calls += 1;
+        if (this.calls === 1) return { content: "", toolCalls: [{ id: "w1", name: "write_file", arguments: { path: "src/range.ts", content: "first edit" } }] };
+        if (this.calls === 3) return { content: "", toolCalls: [{ id: "w2", name: "write_file", arguments: { path: "src/range.ts", content: "failed repair" } }] };
+        return { content: "Done, but the verifier will reject this." };
+      }
+    }
+    const trace = new InMemoryTraceSink();
+    try {
+      const output = await new OmegaRuntime({
+        providers: new ProviderRegistry().register(new RepairingProvider()),
+        tools: new ToolRegistry().register(writeFile),
+        trace,
+        maxTurns: 8,
+        adversarialVerify: {
+          verifier: alwaysRefute("the repair is still incomplete", { n: 0 }),
+          maxRetries: 1,
+          exhaustion: "deliver_refuted",
+          continueOnRefutation: false
+        }
+      }).run({ ...agent, tools: [writeFile.name] }, { input: "fix the range", sessionId: "interactive-repair-rollback" }, { workspaceTransactions: transactions });
+
+      expect(readFileSync(file, "utf8")).toBe("first edit");
+      expect(output.metadata.adversarialVerification).toMatchObject({ status: "refuted", retries: 1 });
+      const exhausted = (await trace.list()).filter((event) => event.kind === "model.adversarial_verify.exhausted");
+      expect(exhausted[0]?.data).toMatchObject({ resolution: "refuted", delivery: "delivered_refuted", rolledBackCheckpointId: "cp-1" });
+    } finally {
+      transactions.dispose();
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it("reads a skeptic reply with no text as no judgement, never as a refutation", async () => {

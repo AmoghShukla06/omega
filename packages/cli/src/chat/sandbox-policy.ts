@@ -146,6 +146,8 @@ export interface ChatSandboxPolicyOptions {
   readonly extraWritablePaths?: readonly string[];
   /** Secret protected paths to downgrade to write-only (reads restored). */
   readonly kernelReadableProtectedPaths?: readonly string[];
+  /** Treat Git's current ignored paths as protected from writes. */
+  readonly protectIgnoredPaths?: boolean;
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
@@ -181,7 +183,10 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     commandDenylist: containerFullAccess ? [] : [...CHAT_DENIED_COMMANDS],
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
-    antiLeak,
+    antiLeak: {
+      ...antiLeak,
+      ...(options.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
+    },
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
     ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
     kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
@@ -386,12 +391,28 @@ export function chatOwnShell(
   runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean },
   io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {}
 ): ChatOwnShell {
+  let cachedReport: ReturnType<ChatReceiptSandbox["describeConfinement"]> | undefined;
+  const report = (): ReturnType<ChatReceiptSandbox["describeConfinement"]> => {
+    if (cachedReport !== undefined) return cachedReport;
+    const root = path.resolve(workspaceRoot);
+    cachedReport = new ChatReceiptSandbox(chatSandboxPolicy(root), [root]).describeConfinement();
+    return cachedReport;
+  };
   return {
     onHost: chatOwnShellOnHost(runtime),
-    mountNamespace: () => {
-      if (io.sandboxShellMountNamespace !== undefined) return io.sandboxShellMountNamespace();
-      const root = path.resolve(workspaceRoot);
-      return new ChatReceiptSandbox(chatSandboxPolicy(root), [root]).describeConfinement().shell.mountNamespace;
+    mountNamespace: () => io.sandboxShellMountNamespace !== undefined
+      ? io.sandboxShellMountNamespace()
+      : report().shell.mountNamespace,
+    confinement: () => {
+      const current = report();
+      const shell = {
+        writeConfinement: current.shell.writeConfinement,
+        ...(current.shell.mountNamespace === undefined ? {} : { mountNamespace: current.shell.mountNamespace })
+      };
+      const mountNamespace = io.sandboxShellMountNamespace?.();
+      return mountNamespace === undefined
+        ? { shell }
+        : { shell: { ...shell, mountNamespace } };
     }
   };
 }

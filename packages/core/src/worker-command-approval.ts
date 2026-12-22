@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { splitOmegaShellCommandSegments } from "./worker-command-segments.js";
+import { formatOmegaShellArgv, omegaShellCommandWordDetails, splitOmegaShellCommandSegments, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -64,6 +64,301 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
   { pattern: /\b(apt-get|apt|yum|apk|pip3?|npm|pnpm|yarn|brew)\s+(install|add|i)\b/i, level: "moderate", factor: "package_install" },
   { pattern: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, level: "moderate", factor: "git_destructive_local" }
 ];
+
+// `--yes` is a CLI convenience, not operator consent when an agent proposes the command. Read-only
+// deploy subcommands stay low-risk; every form that can create or change a deployment must reach chat's
+// approval gate before the CLI can consume its confirmation flag. The launcher is `omega`, its `omega.mjs`
+// bin, a package spec such as `@future-agi/omega@latest`, or the workspace build's `cli/dist/index.js` (any
+// `index.js`, and under `node`, `tsx` or `bun` also `dist/index`, `dist` or `src`), and it strips leading `--env-file`
+// flags before it reads the subcommand (bin/env-file.mjs). A runner hands on the words after its `--`:
+// `npm run omega --silent -- deploy`.
+const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bindex\.[cm]?[jt]s)(?:\s+(?:--env-file(?:-if-exists)?\s+(?!-|deploy\b)\S+|-\S*))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
+const READ_ONLY_DEPLOY_SUBCOMMANDS = new Set([
+  "status", "list", "logs", "revisions", "metrics", "events", "run-history", "sbom", "vulnerabilities", "open", "build",
+  "bundle", "dockerfile", "frameworks"
+]);
+const READ_ONLY_DEPLOY_PAIRS: Readonly<Record<string, readonly string[]>> = {
+  env: ["list"],
+  target: ["list", "show", "current"],
+  alerts: ["list", "targets"]
+};
+
+function readOnlyDeploy(rest: readonly (string | undefined)[]): boolean {
+  const sub = rest[0];
+  if (sub === undefined) return false;
+  if (READ_ONLY_DEPLOY_SUBCOMMANDS.has(sub)) return true;
+  const second = rest[1];
+  return Object.hasOwn(READ_ONLY_DEPLOY_PAIRS, sub) && second !== undefined && READ_ONLY_DEPLOY_PAIRS[sub]!.includes(second);
+}
+
+/** A word's last path part, lowercase: `packages/cli/dist/` is `dist`. */
+function baseName(word: string): string {
+  const lower = word.toLowerCase().replace(/\/+$/, "");
+  return lower.slice(lower.lastIndexOf("/") + 1);
+}
+
+/** Script runners whose script may be the CLI's own entry, named as the runtime resolves it. */
+const RUNTIMES = new Set(["node", "nodejs", "bun", "deno", "tsx", "ts-node"]);
+const RUNTIME_ENTRIES = ["index", "dist", "src"];
+
+/** `runtime`: the word follows a runtime (`node dist deploy`). */
+function isOmegaLauncher(word: string | undefined, runtime: boolean): boolean {
+  if (word === undefined) return false;
+  const base = baseName(word);
+  return /^omega(?:@.*)?(?:\.[cm]?js)?$/.test(base) || /^index\.[cm]?[jt]s$/.test(base) || (runtime && RUNTIME_ENTRIES.includes(base));
+}
+
+/**
+ * Programs that only read their words, so an `omega` among them is text: `grep -rn omega $DIR`,
+ * `echo $X deploy`, `cp dist/* deploy`. Any other program may run a later word (`pnpm -s omega`,
+ * `direnv exec . omega`, `node --no-warnings omega.mjs`), whatever stands between them.
+ */
+const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch", "cd"]);
+
+/** Programs that add words read from their input to the command they run: `echo deploy | xargs omega`. */
+const INPUT_RUNNERS = new Set(["xargs", "parallel"]);
+
+const EXPANSION = /[$`{]|<\(/;
+
+/**
+ * A glob with every bracket expression as `*`. A bracket may hold `]` itself (`[[:alpha:]]`, `[[=e=]]`, `[[.e.]]`,
+ * `[e\]]`), so the span from the word's first `[` to its last `]` (or to its end) becomes `*`: it matches at least what
+ * bash matches, never less.
+ */
+function withoutBrackets(text: string): string {
+  const open = text.indexOf("[");
+  if (open < 0) return text;
+  const close = text.lastIndexOf("]");
+  return `${text.slice(0, open)}*${close > open ? text.slice(close + 1) : ""}`;
+}
+
+/** Whether a word the shell decides may become one of `words`: an expansion may be anything, a glob what it matches. */
+function mayBecome(text: string, words: readonly string[]): boolean {
+  if (EXPANSION.test(text)) return true;
+  const source = withoutBrackets(text).replace(/[\\^$.|+()[\]{}]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  const glob = new RegExp(`^${source}$`, "is");
+  return words.some((word) => glob.test(word));
+}
+
+/** An unknown word that may name the launcher: its last path part, before a version (`om?ga@latest`). */
+function mayBeLauncher(text: string, runtime: boolean): boolean {
+  const glob = withoutBrackets(text);
+  const base = glob.slice(glob.lastIndexOf("/") + 1);
+  const at = base.indexOf("@", 1);
+  const names = ["omega", "omega.js", "omega.mjs", "omega.cjs", "index.js", "index.mjs", "index.cjs", "index.ts", ...(runtime ? RUNTIME_ENTRIES : [])];
+  return EXPANSION.test(text) || mayBecome(at > 0 ? base.slice(0, at) : base, names);
+}
+
+/**
+ * An unknown word in the subcommand's place: `deploy`, or a flag (an env file) that moves the subcommand on to a later
+ * word that may be `deploy`. `"$EDITOR" *.md` and `rg omega *.md` have no such later word.
+ */
+function mayBeSubcommand(words: OmegaShellCommandWordDetails, sub: number): boolean {
+  const deploy = (index: number): boolean => words.literals[index] === undefined
+    ? mayBecome(words.texts[index]!, ["deploy"])
+    : words.literals[index]!.toLowerCase() === "deploy";
+  return deploy(sub) || (/^[-*?[]/.test(words.texts[sub]!) && words.texts.some((_, index) => index > sub && deploy(index)));
+}
+
+/**
+ * The indexes of the words the launcher may read as its subcommand: past its leading env-file flags, and past the first
+ * `--` after it, where a runner hands on the words after its own options (`npm run omega --silent -- deploy`).
+ */
+function subcommandIndexes(literals: readonly (string | undefined)[], launcher: number): number[] {
+  const past = (start: number): number => {
+    let index = start;
+    for (;;) {
+      const word = literals[index];
+      if (word === "--env-file" || word === "--env-file-if-exists") index += 2;
+      else if (word?.startsWith("--env-file=") === true || word?.startsWith("--env-file-if-exists=") === true) index += 1;
+      else return index;
+    }
+  };
+  const separator = literals.indexOf("--", launcher + 1);
+  return separator < 0 ? [past(launcher + 1)] : [past(launcher + 1), past(separator + 1)];
+}
+
+/** `NAME=value`, `NAME+=value`, `NAME[i]=value`: an assignment word, or a declaration's operand (`export c=…`). */
+const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
+
+/** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`) or `${x:=…}`. */
+const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
+const HIDDEN_ASSIGNMENT = /\$\{[^}]*=/;
+
+/** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
+const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
+
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** A plain read of a variable, as a word's text shows it: `$a'b'` is `${a}b`. */
+const PLAIN_READ = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
+/** bash with `extglob` on reads `d@(e|x)ploy` as one glob word, where the lexer sees a subshell. */
+const EXTGLOB = /[?*+@!]\((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^()'"\\])*\)/g;
+
+/** The line with each extglob group as `*`, innermost first, or the line itself when it has none. */
+function withoutExtglobs(command: string): string {
+  let line = command;
+  for (let previous = ""; previous !== line;) [previous, line] = [line, line.replace(EXTGLOB, "*")];
+  return line;
+}
+
+/**
+ * Decided from the words each command receives, never from raw text. `omega deploy` asking for help
+ * (the exact word `--help` or `-h`, as the CLI checks, and not `deploy import`) changes nothing, but
+ * that exemption holds only for a plain line: no expansion (`$`), process substitution, backtick or
+ * here-document, nothing the lexer could not read, and no quoted word that itself spells a deploy.
+ * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`.
+ */
+function isDeploymentChange(command: string, depth = 0): boolean {
+  const globbed = withoutExtglobs(command);
+  return readsAsDeployment(command, depth) || (globbed !== command && readsAsDeployment(globbed, depth));
+}
+
+function readsAsDeployment(command: string, depth: number): boolean {
+  const { commands, anomalies } = omegaShellCommandWordDetails(command);
+  // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A word may be a script another program
+  // runs (`ssh host '…'`, `bash -c '…'`), and the shell that runs it removes its quotes and expands its braces, globs and
+  // variables: `ssh host 'omega dep""loy --yes'`, `ssh host '{omega,deploy}'`, `ssh host 'omega${IFS}deploy'`. Such a
+  // script may start after a `=` or a `!` (`npm pkg set scripts.x='…'`, tar's `--checkpoint-action=exec='…'`, vim's
+  // `-c '!…'`), so it is read again with each as a space. So is a value the line assigns (`c='omega d?ploy'; $c`).
+  const script = (text: string): boolean => {
+    if (depth >= 3 || text === command || !/[\s{$'"\\]/.test(text)) return false;
+    const spaced = text.replace(/[=!]/g, " ");
+    return isDeploymentChange(text, depth + 1) || (spaced !== text && isDeploymentChange(spaced, depth + 1));
+  };
+  const assigned = new Map<string, string[]>();
+  const assign = (name: string, value: string): void => {
+    assigned.set(name, [...(assigned.get(name) ?? []), value]);
+  };
+  const fed = new Set<string>();
+  for (const { texts, literals, assignments } of commands) {
+    for (const text of [...assignments, ...texts]) {
+      const match = ASSIGNMENT.exec(text);
+      if (match === null) continue;
+      const value = text.slice(match[0].length);
+      if (script(value)) return true;
+      // An element or an appended value is not the variable's whole value.
+      assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value);
+    }
+    // `printf -v c FORMAT …` (or `-vc`) sets c to text the line spells, through the format's escapes and its arguments.
+    const option = literals[0] === "printf" ? /^-v(.*)$/s.exec(literals[1] ?? "") : null;
+    if (option !== null) {
+      const target = option[1] || (texts[2] ?? "");
+      const rest = texts.slice(option[1] === "" ? 3 : 2);
+      const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(target)?.[0];
+      if (name !== undefined) assign(name, name === target && rest.length === 1 && !/[%\\]/.test(rest[0]!) ? rest[0]! : "$");
+    }
+    if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
+  }
+  // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`); an empty one splits none.
+  const hidden = HIDDEN_ASSIGNMENT.test(command) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""))
+    || fed.has("IFS") || (assigned.get("IFS") ?? []).some((value) => value !== "");
+  // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
+  // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
+  const resolve = (text: string, splits: boolean): string | undefined => {
+    const name = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(text)?.[1];
+    const values = name === undefined || hidden || fed.has(name) ? undefined : assigned.get(name);
+    const value = values?.length === 1 ? values[0]! : "$";
+    return /[$`*?[{]/.test(value) || (splits && !/^\S+$/.test(value)) ? undefined : value;
+  };
+  const reads = (text: string): string[] => [...text.matchAll(/\$\{?[#!]?([A-Za-z_][A-Za-z0-9_]*)/g)].map((read) => read[1]!);
+  // Whether a word reads a variable the line sets: what it holds is the line's to spell.
+  const fromLine = (text: string | undefined): boolean =>
+    text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name)));
+  // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
+  // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one.
+  const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => name === "IFS"
+    || (assigned.get(name) ?? []).some((value) => /[\s$`]/.test(value)));
+  // A variable's values as plain text, through a value that is another whole variable, whole or as a loop's list splits
+  // it (`for p in $PKGS`), or undefined when one is computed, read from input, a glob or IFS, or the line does not set it.
+  const plainValues = (name: string, seen = 0): string[] | undefined => {
+    const values = assigned.get(name);
+    if (values === undefined || name === "IFS" || fed.has(name) || seen > 3) return undefined;
+    const plain: string[] = [];
+    for (const value of values) {
+      const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
+      const more = whole !== undefined
+        ? plainValues(whole, seen + 1)?.flatMap((text) => [text, ...text.split(/\s+/).filter((word) => word !== "")])
+        : /[$`*?[]/.test(value) ? undefined : [value];
+      if (more === undefined) return undefined;
+      plain.push(...more);
+    }
+    return plain;
+  };
+  // The words a command runs for each value its variables may hold, when every word it does not spell is text and
+  // `${NAME}` reads of plain values; an unquoted read splits on whitespace (`FLAGS='-v -x'; pytest $FLAGS`).
+  const spelled = ({ texts, literals, splits }: OmegaShellCommandWordDetails): string[][] | undefined => {
+    if (hidden) return undefined;
+    const names = new Set<string>();
+    for (const [index, text] of texts.entries()) {
+      if (literals[index] !== undefined) continue;
+      const rest = text.replace(PLAIN_READ, "");
+      if (rest === text || /[$`*?[{]|<\(/.test(rest)) return undefined;
+      for (const name of reads(text)) names.add(name);
+    }
+    let bindings: ReadonlyMap<string, string>[] = [new Map()];
+    for (const name of names) {
+      const plain = plainValues(name);
+      if (plain === undefined || plain.length === 0) return undefined;
+      const values = [...new Set(plain)];
+      bindings = bindings.flatMap((binding) => values.map((value) => new Map([...binding, [name, value]])));
+      if (bindings.length > 64) return undefined;
+    }
+    return bindings.map((binding) => texts.flatMap((text, index) => {
+      if (literals[index] !== undefined) return [text];
+      const value = text.replace(PLAIN_READ, (_, name: string) => binding.get(name)!);
+      return splits[index] === true ? value.split(/\s+/).filter((word) => word !== "") : [value];
+    }));
+  };
+  let exemptSeen = false;
+  for (const lexed of commands) {
+    const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
+    const words = { ...lexed, literals };
+    const { texts, splits } = words;
+    // A guess about unknown words holds unless the command's words, spelled out, show no deploy.
+    let spells: boolean | undefined;
+    const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1)) !== true;
+    const program = literals[0] === undefined ? "" : baseName(literals[0]);
+    const runs = !TEXT_PROGRAMS.has(program);
+    const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
+    for (let i = 0; i < literals.length; i += 1) {
+      const runtime = firstRuntime >= 0 && firstRuntime < i;
+      // Only a word that may name the launcher has a subcommand.
+      if (literals[i] === undefined ? !runs || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
+      for (const sub of subcommandIndexes(literals, i)) {
+        const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
+        // A word the shell decides (an expansion or a glob) is unknown until it runs: `$o deploy`, `omega $sub`,
+        // `omega dep?oy`, `pnpm om{e,}ga deploy`. An unknown launcher before `deploy` is a deploy, and so is one before
+        // an unknown subcommand when either is a glob (`om?ga d?ploy`, `$o d?ploy`) or reads a variable the line sets
+        // (`o=omega; s=$o; "$s" "$x"`), where an unquoted one may split into both (`a='omega d'; b=eploy; $a$b`).
+        // The environment's own values alone stay text: `${EDITOR:-vi} "$f"`.
+        if (literals[i] === undefined) {
+          const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
+          if (literals[sub]?.toLowerCase() === "deploy") return true;
+          if (((splits[i] === true && splitsLine(texts[i]!))
+            || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) && spellsDeploy()) return true;
+          continue;
+        }
+        if (unknownSub || INPUT_RUNNERS.has(program)) return true;
+        if (literals[sub]?.toLowerCase() !== "deploy") continue;
+        const rest = literals.slice(sub + 1);
+        // Help is read from known words only: an unknown one may be `import` (`i{m..m}port`, `imp?rt`).
+        const help = rest.every((word) => word !== undefined) && rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h");
+        if (readOnlyDeploy(rest) || help) {
+          exemptSeen = true;
+          continue;
+        }
+        return true;
+      }
+    }
+    if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
+    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || script(text))) return true;
+  }
+  if (!DEPLOYMENT_CHANGE_TEXT.test(command)) return false;
+  // On a plain line every `omega deploy` in the text is one of the commands read above.
+  return !(exemptSeen && !anomalies && !/[`$]|[<>]\(|<</.test(command));
+}
 
 export interface OmegaCommandRiskAssessment {
   readonly level: OmegaCommandRiskLevel;
@@ -180,6 +475,10 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
+  if (isDeploymentChange(command)) {
+    factors.push("deployment_change");
+    level = "high";
+  }
   for (const rule of BUILTIN_RISK_RULES) {
     if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
       factors.push(rule.factor);

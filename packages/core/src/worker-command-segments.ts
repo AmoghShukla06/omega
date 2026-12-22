@@ -104,6 +104,46 @@ export function readShellLineAtAnyDepth(line: string): ShellLineReading {
   return reading;
 }
 
+/** One simple command of a line, word by word, after bash's brace expansion (`d{e,}ploy` is `deploy`). */
+export interface OmegaShellCommandWordDetails {
+  /** Each word after quote removal; an expansion is shown as written (`$(…)`), a parameter as `${NAME}` (`$a'b'` is `${a}b`). */
+  readonly texts: readonly string[];
+  /**
+   * Each word's text when it is only literal text (quoted or not), else undefined: a word with an
+   * expansion, an unquoted glob character (`*`, `?`, `[`: its files decide the words) or a brace
+   * sequence (`{a..z}`).
+   */
+  readonly literals: readonly (string | undefined)[];
+  /** Whether each word holds an unquoted expansion that bash splits into words: `c='omega deploy'; $c` runs two. */
+  readonly splits: readonly boolean[];
+  /**
+   * The command's leading `NAME=value` words, after quote removal (a line's bare `c='…'` is a command of only these). A
+   * `for NAME in …` loop is a command of one `NAME=word` per word of its list.
+   */
+  readonly assignments: readonly string[];
+}
+
+/**
+ * The same simple commands as {@link splitOmegaShellCommandSegments}, kept as words, so a rule can
+ * read an argument as the program receives it: `a' --help'` is one word, never the word `--help`.
+ *
+ * @param line - The command line as a shell would read it.
+ * @returns Every simple command (including those inside substitutions, `bash -c` scripts and after a
+ * wrapper), and whether some part of the line was not read with certainty: the lexer could not, or it nests too deeply.
+ */
+export function omegaShellCommandWordDetails(line: string): {
+  readonly commands: readonly OmegaShellCommandWordDetails[];
+  readonly anomalies: boolean;
+} {
+  const details: OmegaShellCommandWordDetails[] = [];
+  const reading: ShellLineReading = { redirects: [], tooDeep: false, commands: [] };
+  const into: Into = { leaves: [], reading, details };
+  spendShellReading(line.length);
+  const lexed = lexShellLine(line);
+  collect(lexed.tokens, 0, into);
+  return { commands: details, anomalies: lexed.anomalies.length > 0 || reading.tooDeep };
+}
+
 /** The texts of {@link OmegaShellCommandSegments.all}: every simple command of the line. */
 export function omegaShellCommandSegments(line: string): readonly string[] {
   return splitOmegaShellCommandSegments(line).all;
@@ -125,6 +165,8 @@ interface Into {
   readonly all?: OmegaShellCommandWords[];
   readonly leaves: OmegaShellCommandWords[];
   readonly reading?: ShellLineReading;
+  /** Each command's words after brace expansion ({@link omegaShellCommandWordDetails}). */
+  readonly details?: OmegaShellCommandWordDetails[];
 }
 
 /** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
@@ -151,6 +193,11 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
       for (const body of event.nested) collect(body, depth + 1, into);
       continue;
     }
+    if (event.kind === "for") {
+      // Each word of the list is a value of the loop's variable.
+      const values = into.details === undefined ? [] : commandWords(event.words ?? []).texts;
+      if (values.length > 0) into.details?.push({ texts: [], literals: [], splits: [], assignments: values.map((value) => `${event.name}=${value}`) });
+    }
     if (event.kind !== "command") {
       collectSubstitutions(event.words ?? [], depth, into);
       continue;
@@ -165,6 +212,8 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
       if (redirect.heredoc !== undefined) collectSubstitutions([{ kind: "word", parts: redirect.heredoc }], depth, into);
     }
     if (event.words.length === 0) {
+      // An assignment's value is text a later word may run (`c='omega deploy'; $c`).
+      if (event.assignments.length > 0) into.details?.push(commandWords([], event.assignments));
       into.all?.push({ words: [], exact: [] });
       continue;
     }
@@ -172,7 +221,8 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     const command = { words: event.words.map(renderWord), exact: event.words.map(isExactWord) };
     into.reading?.commands.push(command.words);
     into.all?.push(command);
-    if (!collectInvocation(command, event.words.map(literalText), depth, into)) into.leaves.push(command);
+    into.details?.push(commandWords(event.words, event.assignments));
+    if (!collectInvocation(event.words, command, depth, into)) into.leaves.push(command);
   }
 }
 
@@ -190,7 +240,8 @@ function scriptStandsForLine(shell: string): boolean {
  * (`env env … true` reads each word once); only the texts it hands the rules cost more, and each is spent from the
  * judgement's reading budget.
  */
-function collectInvocation(command: OmegaShellCommandWords, literals: readonly (string | undefined)[], depth: number, into: Into): boolean {
+function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into): boolean {
+  const literals = shellWords.map(literalText);
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
   let start = 0;
   let replaced = false;
@@ -212,10 +263,11 @@ function collectInvocation(command: OmegaShellCommandWords, literals: readonly (
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.split !== undefined) splits.push([scan.split, start === 0 ? into.leaves : []]);
     if (scan.program <= start) break;
-    if (into.all !== undefined) {
+    if (into.all !== undefined || into.details !== undefined) {
       const words = command.words.slice(scan.program);
       spendShellReading(words.length + words.reduce((sum, word) => sum + word.length, 0));
-      into.all.push({ words, exact: command.exact.slice(scan.program) });
+      into.all?.push({ words, exact: command.exact.slice(scan.program) });
+      into.details?.push(commandWords(shellWords.slice(scan.program)));
     }
     start = scan.program;
   }
@@ -252,6 +304,92 @@ function renderPart(part: ShellPart): string {
     case "process-sub":
       return "<(…)";
   }
+}
+
+/** One character of a word's literal text (`special` when unquoted), or an expansion. */
+type Atom = { readonly kind: "char"; readonly char: string; readonly special: boolean } | Exclude<ShellPart, { kind: "text" }>;
+
+/** More words than this from one word's braces leaves that word unknown rather than expanded. */
+const MAX_BRACE_WORDS = 256;
+const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/;
+
+/**
+ * The words a command receives once bash has expanded braces: `omega {deploy,}` runs `omega deploy`.
+ * A word is literal only when nothing else can change it: no expansion, no unquoted glob character
+ * and no brace sequence.
+ */
+function commandWords(words: readonly ShellWord[], assignments: readonly ShellWord[] = []): OmegaShellCommandWordDetails {
+  const texts: string[] = [];
+  const literals: (string | undefined)[] = [];
+  const splits: boolean[] = [];
+  for (const word of words) {
+    const atoms = word.parts.flatMap((part): Atom[] => part.kind !== "text" ? [part]
+      : part.text === "" ? [{ kind: "char", char: "", special: false }]
+      : [...part.text].map((char) => ({ kind: "char", char, special: !part.quoted })));
+    const expanded: Atom[][] = [];
+    const exact = expandBraces(atoms, expanded) && expanded.length <= MAX_BRACE_WORDS;
+    for (const result of exact ? expanded : [atoms]) {
+      // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
+      if (result.length === 0) continue;
+      texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : bracedPart(atom))).join(""));
+      const literal = exact && !isGlob(result) && result.every((atom) => atom.kind === "char");
+      literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
+      splits.push(result.some(splitsWord));
+    }
+  }
+  return { texts, literals, splits, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
+}
+
+/** A part as {@link renderPart} shows it, but a parameter keeps its braces: `$a'eploy'` is `${a}eploy`, not `$aeploy`. */
+function bracedPart(part: ShellPart): string {
+  return part.kind === "param" ? `\${${part.name}}` : renderPart(part);
+}
+
+/** An unquoted expansion whose text bash splits into words; `$?`, `$#`, `$$`, `$!`, `$-` and `$((…))` are never more than one. */
+function splitsWord(atom: Atom): boolean {
+  if (atom.kind === "param") return !atom.quoted && !/^[?#$!-]$/.test(atom.name);
+  return (atom.kind === "complex-param" || atom.kind === "command-sub") && !atom.quoted;
+}
+
+/** An unquoted `*` or `?`, or an unquoted `[` with a `]` after it: bash matches the word against files. */
+function isGlob(atoms: readonly Atom[]): boolean {
+  return atoms.some((atom, index) => atom.kind === "char" && atom.special && (atom.char === "*" || atom.char === "?"
+    || (atom.char === "[" && atoms.slice(index + 1).some((next) => next.kind === "char" && next.char === "]"))));
+}
+
+/** Bash brace expansion of one word into `out`; false when a sequence (`{a..z}`) or the size cap stops it. */
+function expandBraces(atoms: readonly Atom[], out: Atom[][]): boolean {
+  if (out.length > MAX_BRACE_WORDS) return false;
+  const is = (index: number, char: string): boolean => {
+    const atom = atoms[index];
+    return atom?.kind === "char" && atom.special && atom.char === char;
+  };
+  for (let open = 0; open < atoms.length; open += 1) {
+    if (!is(open, "{")) continue;
+    const bounds = [open];
+    let depth = 0;
+    let close = -1;
+    for (let index = open + 1; index < atoms.length && close < 0; index += 1) {
+      if (is(index, "{")) depth += 1;
+      else if (is(index, "}") && depth > 0) depth -= 1;
+      else if (is(index, "}")) close = index;
+      else if (depth === 0 && is(index, ",")) bounds.push(index);
+    }
+    if (close < 0) continue;
+    if (bounds.length === 1) {
+      const inner = atoms.slice(open + 1, close);
+      if (inner.every((atom) => atom.kind === "char" && atom.special) && BRACE_SEQUENCE.test(inner.map((atom) => (atom.kind === "char" ? atom.char : "")).join(""))) return false;
+      continue;
+    }
+    bounds.push(close);
+    for (let index = 0; index + 1 < bounds.length; index += 1) {
+      const word = [...atoms.slice(0, open), ...atoms.slice(bounds[index]! + 1, bounds[index + 1]), ...atoms.slice(close + 1)];
+      if (!expandBraces(word, out)) return false;
+    }
+    return true;
+  }
+  out.push([...atoms]);
+  return true;
 }
 
 /** The word's text when it is made only of literal text (quoted or not), else undefined. */

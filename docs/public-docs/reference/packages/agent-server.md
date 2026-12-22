@@ -287,6 +287,7 @@ npm install @future-agi/omega-agent-server@1.8.2
 | `createDefaultAcpBackend` | function | Default deterministic echo ACP backend used for offline unit tests or when `--echo-test` is requested. | `packages/agent-server/src/acp-server.ts` |
 | `createOmegaAcpBackend` | function | Real Omega agent ACP backend backed by a configured `ModelProvider`. | `packages/agent-server/src/acp-server.ts` |
 | `extractPromptText` | function | — | `packages/agent-server/src/acp-server.ts` |
+| `promptBlocksToContent` | function | Convert ACP prompt blocks to the multimodal content shape understood by model providers. | `packages/agent-server/src/acp-server.ts` |
 | `resolveOmegaAcpProvider` | function | Resolve a real `ModelProvider` from explicit options, environment variables (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`, `OMEGA_MODEL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `OMEGA_API_KEY`), or `~/.omega/connect.json`. | `packages/agent-server/src/acp-server.ts` |
 | `startStdioAcpServer` | function | Convenience launcher for stdio ACP usage (`node dist/acp-server.js`). | `packages/agent-server/src/acp-server.ts` |
 

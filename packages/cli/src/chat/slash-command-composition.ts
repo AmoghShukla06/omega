@@ -56,6 +56,7 @@ import { createConfigSafetySlashCommands } from "./config-surface.js";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
 import { createClearSlashCommand } from "./clear-surface.js";
 import { createDiffSlashCommand } from "./diff-surface.js";
+import { createRunSummarySlashCommand } from "./run-summary-surface.js";
 import { createCopySlashCommand } from "./copy-surface.js";
 import { createPasteSlashCommand, type ChatClipboardReader } from "./paste-surface.js";
 import { createLastResponseSlashCommand } from "./last-response-surface.js";
@@ -72,7 +73,7 @@ import {
   type OnboardingWizardInput
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
-import { createBrowserSlashCommands, type ChatBrowserTakeover } from "./browser-surface.js";
+import { createBrowserSlashCommands, type ChatBrowserProfileControl, type ChatBrowserTakeover } from "./browser-surface.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
 import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
@@ -110,10 +111,11 @@ import { createOrchestrationScriptSlashCommands } from "./orchestration-script-s
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
+import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -161,6 +163,7 @@ import {
   operatorSnapshot
 } from "./operator-state.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import type { PrSlashCommandInput } from "./pr-surface.js";
 import type { ChatProjectInstructionStatus } from "./project-instructions.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import type { ChatHealthRuntime } from "./health-runtime.js";
@@ -202,6 +205,7 @@ export interface ChatSlashCompositionInput {
    * `/help all` lists them and `/help <name>` describes them in that surface's words.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
+  readonly pr?: PrSlashCommandInput;
   readonly rich: boolean;
   readonly activityIndicatorEnabled?: boolean;
   readonly workspaceRoot: string;
@@ -250,6 +254,8 @@ export interface ChatSlashCompositionInput {
   readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
+  /** Persistent browser profile controls, when configured for this session. */
+  readonly getBrowserProfile?: () => ChatBrowserProfileControl | undefined;
   readonly mentionSandbox: LocalSandbox;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
@@ -388,6 +394,21 @@ export function createChatSlashComposition(
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
+  const refreshPlanContext = (): void => {
+    ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
+    historyCharCount.replace(input.history);
+    input.invalidateContextLedger?.();
+  };
+  // Restore the saved plan as model context on every new process/session bind. It is a synthetic
+  // history row, so it is not a user turn and is hidden from the TUI repaint. Best effort: a plan
+  // file that cannot be read never stops the chat from composing its commands.
+  // No context ledger has been measured yet at startup, so only the history needs the plan row.
+  try {
+    ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
+    historyCharCount.replace(input.history);
+  } catch {
+    // The next /plan command reports the plan file's state.
+  }
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -633,7 +654,7 @@ export function createChatSlashComposition(
     getHistory: () => input.history
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
-  const resetChatContext = async (): Promise<NewChatResetTarget> => {
+  const resetChatContext = async (carryBrief?: string): Promise<NewChatResetTarget> => {
     input.history.length = 0;
     input.invalidateContextLedger?.();
     historyCharCount.clear();
@@ -664,13 +685,18 @@ export function createChatSlashComposition(
       projectId: input.projectId,
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
       startup,
-      live: liveChatSessionRef(input.sessionStore) ?? startup
+      live: liveChatSessionRef(input.sessionStore) ?? startup,
+      ...(carryBrief !== undefined ? { carryBrief } : {})
     });
     if (target.kind === "in-memory-only") {
       return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
     switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+    if (target.kind === "carried") {
+      input.history.push({ role: "user", content: target.brief, metadata: { omegaSyntheticTurn: "new-carry" } });
+      historyCharCount.appendMany(input.history.slice(-1));
+    }
     await persistTranscript(input.sessionStore, target.recordId, input.history, input.getChatUsageAccounting?.());
     return target;
   };
@@ -686,6 +712,15 @@ export function createChatSlashComposition(
     json: input.json,
     getDeltas: () => input.editUndoStack,
     getColor: () => io.color ?? (input.isTty && process.env.NO_COLOR === undefined),
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+  });
+  const runSummarySlashCommand = createRunSummarySlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    workspaceRoot: input.workspaceRoot,
+    getDeltas: () => input.editUndoStack,
+    getBackgroundTasks: () => input.backgroundTasks,
+    getSessionStartedAt: () => input.sessionRecord.startedAt ?? input.sessionRecord.createdAt,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const copySlashCommand = createCopySlashCommand<ChatSlashContext>({
@@ -795,7 +830,9 @@ export function createChatSlashComposition(
     getToolNames: () => new Set(input.tools.map((tool) => tool.name)),
     getOriginPolicy: () => input.browserOriginPolicy,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
-    ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {})
+    ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {}),
+    ...(input.getBrowserProfile !== undefined ? { getProfile: input.getBrowserProfile } : {}),
+    getCdpEndpoint: () => input.config.browser?.cdpEndpoint
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
     input.editUndoStack.push(delta);
@@ -908,6 +945,10 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     resetChat: resetChatContext,
+    getHistory: () => input.history,
+    getSessionId: liveSessionId,
+    adoptPlan: (sourceSessionId) => adoptChatPlanFile(sourceSessionId, liveSessionId(), input.workspaceRoot),
+    refreshPlanContext,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const pruneRewoundSessionMemory = async (removedTurns: number, historyEmpty: boolean): Promise<void> => {
@@ -1061,6 +1102,34 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     getHistory: () => input.history,
+    replaceLatestTurn: async ({ historyIndex }) => {
+      const userIndex = historyIndex - 1;
+      if (userIndex < 0 || userIndex >= input.history.length || !opensTranscriptTurn(input.history[userIndex]!)) {
+        return false;
+      }
+      for (let index = input.history.length - 1; index > userIndex; index -= 1) {
+        const message = input.history[index];
+        if (message !== undefined && opensTranscriptTurn(message)) return false;
+      }
+      const removedMessages = input.history.length - userIndex - 1;
+      if (removedMessages <= 0) return false;
+      input.history.splice(userIndex + 1, removedMessages);
+      historyCharCount.removeLast(removedMessages);
+      input.editUndoStack.length = 0;
+      input.editRedoStack.length = 0;
+      input.setLastAssistantMessage(latestAssistantMessageText(input.history));
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      const remainingTurns = Math.max(0, countTurns(input.history) - 1);
+      input.setTurn(remainingTurns);
+      input.invalidateContextLedger?.();
+      input.onRewind?.({ remainingTurns, removedTurns: 1, filesRestored: false });
+      await pruneRewoundSessionMemory(1, input.history.length === 0);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
+      return true;
+    },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
@@ -1100,6 +1169,16 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
+      refreshPlanContext();
+      historyCharCount.replace(input.history);
+      input.setLastAssistantMessage(latestAssistantMessageText(input.history));
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      input.setTurn(turns);
+    },
+    afterFork: async (turns) => {
       input.invalidateContextLedger?.();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1334,7 +1413,9 @@ export function createChatSlashComposition(
         writeOut(io, "  Run the edited plan now? Steps that need approval still ask one by one. [y/N] \u203a ");
       })).catch(() => undefined);
       return /^(y|yes)$/i.test(answer?.trim() ?? "");
-    }
+    },
+    adoptPlan: (sourceSessionId) => adoptChatPlanFile(sourceSessionId, liveSessionId(), input.workspaceRoot),
+    refreshPlanContext
   });
   const whySlashCommand = createWhySlashCommand<ChatSlashContext>({
     io: io,
@@ -1644,6 +1725,13 @@ export function createChatSlashComposition(
       getHistoryMessages: () => input.history.length,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
+    pr: input.pr ?? {
+      io,
+      json: input.json,
+      workspaceRoot: input.workspaceRoot,
+      ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
+      confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request)
+    },
     prComments: {
       io: io,
       json: input.json,
@@ -1755,9 +1843,9 @@ export function createChatSlashComposition(
           const receipt = foldedNothing("refused", reason);
           return { ...receipt, safety: { ...receipt.safety, modelSummaryCall: false } };
         };
-        // The text compaction renderer cannot represent image/audio/file parts. Do not replace them
-        // with a summary of the surrounding text as if the helper had seen the whole prefix.
-        if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event"))) {
+        // The text compaction renderer represents images with bounded attachment placeholders. Keep
+        // refusing audio/files until their transcript representation can preserve what the helper saw.
+        if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event" && p.type !== "image"))) {
           return refuseBeforeCall("the selected messages contain content the text summarizer cannot represent");
         }
         const compactionSettings = effectiveCompactionSettings(input.getModel(), overlayVendor());
@@ -1862,8 +1950,8 @@ export function createChatSlashComposition(
         if (adoption === "stale") {
           return foldedNothing("refused", "the conversation changed while the summary was being written — run /compact again");
         }
+        refreshPlanContext();
         const messagesAfter = input.history.length;
-        input.invalidateContextLedger?.();
         const { estTokensBefore, estTokensAfter } = adoption;
         await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
         // Telemetry is best effort: an exporter failure cannot turn an adopted fold into a refusal.
@@ -1934,7 +2022,10 @@ export function createChatSlashComposition(
             };
           })() : {}),
           ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
-          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
+          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {}),
+          ...(typeof input.mentionSandbox.describeConfinement === "function"
+            ? { sandbox: input.mentionSandbox.describeConfinement() }
+            : {})
         };
       },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),
@@ -2036,6 +2127,7 @@ export function createChatSlashComposition(
     localWorkflow: localWorkflowSlashCommands,
     promptWorkflow: promptWorkflowSlashCommands,
     diff: diffSlashCommand,
+    runSummary: runSummarySlashCommand,
     copy: copySlashCommand,
     paste: pasteSlashCommand,
     lastResponse: lastResponseSlashCommand,

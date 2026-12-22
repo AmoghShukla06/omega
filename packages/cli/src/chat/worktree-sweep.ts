@@ -35,6 +35,8 @@ export type WorktreeSweepLaneStatus = "running" | "done" | "failed" | "stale" | 
 export interface WorktreeSweepLaneRecord {
   readonly status: WorktreeSweepLaneStatus;
   readonly worktreePath?: string;
+  /** Set after the lane's checkout diff was durably exported (or proven clean). */
+  readonly recoveryPatchPath?: string;
 }
 
 /** Resolve the orphan age threshold: `OMEGA_WORKTREE_SWEEP_MAX_AGE_H` (positive hours, fractions ok), default 24h. */
@@ -65,8 +67,8 @@ export function selectOrphanedWorktrees(input: {
     if (record.worktreePath === undefined) {
       continue;
     }
-    if (record.status !== "running" && record.status !== "stale") {
-      continue; // settled lanes (done/failed/cancelled) no longer hold their checkout
+    if (record.status !== "running" && record.status !== "stale" && record.recoveryPatchPath !== undefined) {
+      continue; // terminal lanes release only after their diff was exported (or proven clean)
     }
     heldPaths.push(path.resolve(record.worktreePath));
   }

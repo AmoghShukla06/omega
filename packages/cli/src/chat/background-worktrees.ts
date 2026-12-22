@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
+import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
+import { containedWorkspaceDir } from "./contained-workspace-dir.js";
+import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
@@ -37,6 +40,63 @@ export type ChatBackgroundWorktreeResult =
   | { readonly ok: true; readonly worktree: ChatBackgroundWorktree }
   | { readonly ok: false; readonly reason: string };
 
+export interface ChatBackgroundRecoveryPatch {
+  readonly path: string;
+  readonly createdAt: string;
+  readonly files: number;
+  readonly bytes: number;
+}
+
+/** Save a lane's complete tracked and untracked diff before its checkout is reclaimed. */
+export async function exportBackgroundWorktreePatch(input: {
+  readonly workspaceRoot: string;
+  readonly taskId: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path">;
+}): Promise<ChatBackgroundRecoveryPatch | undefined> {
+  try {
+    // A path read back from a session record may name any folder: no git runs in one this module did not make.
+    if (!isBackgroundWorktreePath(input.worktree.path) || !existsSync(input.worktree.path)) {
+      return undefined;
+    }
+    // Patch text is kept byte for byte (a trimmed trailing blank context line corrupts the hunk), and any
+    // git read that fails means no patch at all: the caller then keeps the checkout instead of deleting it.
+    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
+    const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS, [], false);
+    if (tracked === undefined || untrackedList === undefined) {
+      return undefined;
+    }
+    const untracked = untrackedList.split("\0").filter((file) => file.length > 0);
+    const untrackedPatches = await Promise.all(untracked.map((file) =>
+      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
+    ));
+    if (untrackedPatches.some((patch) => patch === undefined)) {
+      return undefined;
+    }
+    const parts = [tracked, ...(untrackedPatches as string[])].filter((patch) => patch.length > 0);
+    if (parts.length === 0) {
+      return { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
+    }
+    const content = parts.join("");
+    // The patch holds the lane's file contents: a repository that commits either folder as a link elsewhere gets
+    // no patch, and the caller keeps the checkout.
+    const recoveryDir = containedWorkspaceDir(input.workspaceRoot, [".omega", "background-recovery"]);
+    if (recoveryDir === undefined) {
+      return undefined;
+    }
+    const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
+    const patchPath = path.join(recoveryDir, filename);
+    await writeFile(patchPath, content, { encoding: "utf8", mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
+    return {
+      path: patchPath,
+      createdAt: new Date().toISOString(),
+      files: parts.length,
+      bytes: Buffer.byteLength(content)
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function prepareBackgroundWorktree(input: {
   readonly workspaceRoot: string;
   readonly sessionId: string;
@@ -48,6 +108,8 @@ export async function prepareBackgroundWorktree(input: {
    * `commitTaskTreeLaneBase`) instead of `HEAD`; `from` names the work it holds.
    */
   readonly base?: { readonly commit: string; readonly from: string };
+  /** Operator-selected base ref. It may be local or remote and is fetched when it is not cached. */
+  readonly baseRef?: string;
 }): Promise<ChatBackgroundWorktreeResult> {
   if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u.test(input.taskId)) {
     return { ok: false, reason: "invalid_task_id" };
@@ -56,8 +118,14 @@ export async function prepareBackgroundWorktree(input: {
   if (topLevel === undefined) {
     return { ok: false, reason: "not_git_workspace" };
   }
-  const startPoint = input.base?.commit ?? "HEAD";
-  const baseRef = (await gitOutput(topLevel, ["rev-parse", "--short", startPoint])) ?? startPoint;
+  let startPoint = input.base?.commit ?? "HEAD";
+  let baseRef = (await gitOutput(topLevel, ["rev-parse", "--short", startPoint])) ?? startPoint;
+  if (input.baseRef !== undefined) {
+    const resolved = await resolveGitStartPoint(topLevel, input.baseRef);
+    if (!resolved.ok) return { ok: false, reason: resolved.reason };
+    startPoint = resolved.commit;
+    baseRef = resolved.display;
+  }
   const safeSession = sanitizeRefPart(input.sessionId);
   const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;
   const root = path.join(
@@ -80,6 +148,16 @@ export async function prepareBackgroundWorktree(input: {
     // so the lane degrades cleanly and a retry is not refused with `worktree_path_exists`.
     await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
     return { ok: false, reason: errorSummary(error) };
+  }
+  const setup = await setupCreatedWorktree({
+    sourceRoot: topLevel,
+    worktreeRoot: root,
+    branch,
+    created: true
+  });
+  if (!setup.ok) {
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    return { ok: false, reason: formatWorktreeSetupFailure(setup) };
   }
   return {
     ok: true,
@@ -212,10 +290,18 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
 async function gitOutput(
   cwd: string,
   args: readonly string[],
-  timeoutMs: number = GIT_METADATA_TIMEOUT_MS
+  timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
+  allowedExitCodes: readonly number[] = [],
+  trim = true
 ): Promise<string | undefined> {
   try {
-    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).trim();
+    const output = await execGit(["-C", cwd, ...args], {
+      cwd,
+      timeoutMs,
+      maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES,
+      ...(allowedExitCodes.length > 0 ? { allowedExitCodes } : {})
+    });
+    return trim ? output.trim() : output;
   } catch {
     return undefined;
   }

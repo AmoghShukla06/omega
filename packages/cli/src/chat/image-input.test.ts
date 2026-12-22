@@ -8,9 +8,11 @@ import {
   buildMultimodalInput,
   CHAT_IMAGE_INPUT_MAX_COUNT,
   CHAT_IMAGE_INPUT_MAX_RAW_BYTES,
+  detectAttachmentRefs,
   detectImageRefs,
   detectLocalImageAttachmentRefs,
   hasImageRefs,
+  loadAttachmentPart,
   loadImagePart,
   type ImagePart
 } from "./image-input.js";
@@ -155,6 +157,42 @@ describe("detectImageRefs", () => {
   });
 });
 
+describe("detectAttachmentRefs", () => {
+  it("detects audio, video, and files alongside images", () => {
+    const result = detectAttachmentRefs("review @recording.mp3, @clip.mp4 and @brief.pdf");
+    expect(result.refs).toEqual([
+      { kind: "file", value: "recording.mp3", modality: "audio" },
+      { kind: "file", value: "clip.mp4", modality: "video" },
+      { kind: "file", value: "brief.pdf", modality: "file" },
+    ]);
+    expect(result.cleanedText).toBe("review and");
+  });
+
+  it("leaves non-image links in the prompt for web_fetch and video_transcript", () => {
+    for (const text of [
+      "read https://example.com/docs/index.html",
+      "summarize https://github.com/org/repo/blob/main/README.md please",
+      "transcribe https://example.com/ep1.mp3",
+    ]) {
+      expect(detectAttachmentRefs(text)).toEqual({ refs: [], cleanedText: text });
+    }
+    expect(detectAttachmentRefs("see https://cdn.example.com/chart.png").refs).toEqual([
+      { kind: "url", value: "https://cdn.example.com/chart.png" },
+    ]);
+  });
+
+  it("keeps text and config file mentions for the file-mention reader", () => {
+    for (const text of ["check @package.json", "read @notes.md and @schema.xml", "open @data.xlsx or @bundle.zip"]) {
+      expect(detectAttachmentRefs(text)).toEqual({ refs: [], cleanedText: text });
+    }
+  });
+
+  it("does not attach ordinary unrooted filenames in prose", () => {
+    const text = "please summarize report.pdf and meeting.mp4";
+    expect(detectAttachmentRefs(text)).toEqual({ refs: [], cleanedText: text });
+  });
+});
+
 describe("hasImageRefs", () => {
   it("is true when an image ref is present and false otherwise", () => {
     expect(hasImageRefs("here is @pic.png")).toBe(true);
@@ -205,6 +243,20 @@ describe("loadImagePart", () => {
     expect(part.data).toBeUndefined();
   });
 
+  it("loads local audio and PDF parts with MIME and filename metadata", async () => {
+    const audioPath = join(tmpDir, "recording.mp3");
+    const pdfPath = join(tmpDir, "brief.pdf");
+    await writeFile(audioPath, Buffer.from("audio bytes"));
+    await writeFile(pdfPath, Buffer.from("%PDF-1.7 fixture"));
+
+    await expect(loadAttachmentPart({ kind: "file", value: audioPath })).resolves.toMatchObject({
+      type: "audio", mimeType: "audio/mpeg", data: Buffer.from("audio bytes").toString("base64")
+    });
+    await expect(loadAttachmentPart({ kind: "file", value: pdfPath })).resolves.toMatchObject({
+      type: "file", mimeType: "application/pdf", filename: "brief.pdf", data: Buffer.from("%PDF-1.7 fixture").toString("base64")
+    });
+  });
+
   it("accepts a valid static GIF through the shared byte validator", async () => {
     const gifPath = join(tmpDir, "still.gif");
     await writeFile(gifPath, Buffer.from(STATIC_GIF_B64, "base64"));
@@ -249,7 +301,7 @@ describe("loadImagePart", () => {
 
   it("throws on an unknown extension", async () => {
     await expect(loadImagePart({ kind: "file", value: "data.bin" })).rejects.toThrow(
-      /unsupported image extension/
+      /unsupported attachment extension/
     );
   });
 });
