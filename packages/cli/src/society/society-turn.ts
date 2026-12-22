@@ -72,6 +72,8 @@ export interface SocietyChatTurnInput {
   readonly verifyNode?: SocietyRunOptions["verifyNode"];
   /** Optional governed member executor. The chat runtime uses this to let fixed-society members call read-only tools. */
   readonly workerExecutor?: SocietyRunOptions["workerExecutor"];
+  /** `--swarm`: the hub whose workers run the members (`SocietyRunOptions.swarmHub`). */
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
   /** Phase L2 — cap-only budget (max agents/depth). The society self-configures within it. */
   readonly budget?: SocietyRunOptions["budget"];
   /**
@@ -474,7 +476,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),
       ...(input.verifyNode !== undefined ? { verifyNode: input.verifyNode } : {}),
-      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}),
+      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.swarmHub !== undefined ? { swarmHub: input.swarmHub } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),

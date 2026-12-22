@@ -91,3 +91,40 @@ export function resolveSocietyFanOutConcurrency(
 ): number {
   return resolveFanOutConcurrency(env?.[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV], OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV);
 }
+
+/**
+ * THE REMOTE PROFILE: the width of a society whose members run on a swarm hub's workers (`--swarm`), not in this
+ * process. Nothing above changes: the in-process ceiling stays 32. Here the default is 256 in flight per swarm and
+ * the hard maximum 10,000; work above the width waits for a free slot (`createSwarmDispatchExecutor`), it is never
+ * refused. The knob is its own variable so widening a swarm never widens interactive chat.
+ */
+export const OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY = 256;
+/** Highest remote in-flight width any surface accepts. */
+export const OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY = 10_000;
+/** The remote profile's override, read only for `--swarm` societies. */
+export const OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV = "OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY" as const;
+
+/**
+ * Parse and bound a remote width, failing closed like {@link resolveFanOutConcurrency}.
+ *
+ * @returns The width: `OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY` when `value` is `undefined`.
+ * @throws RangeError - When `value` is not an integer from 1 to `OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY`.
+ */
+export function resolveRemoteFanOutConcurrency(value: string | number | undefined, source: string): number {
+  if (value === undefined) return OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY;
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY) {
+    throw new RangeError(
+      `${source} must be an integer between 1 and ${OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY}, got ${String(value)}.`
+    );
+  }
+  return parsed;
+}
+
+/** The `--swarm` society's width: `OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY` when set, else 256. */
+export function resolveRemoteSocietyFanOutConcurrency(env?: Readonly<Record<string, string | undefined>>): number {
+  return resolveRemoteFanOutConcurrency(
+    env?.[OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV],
+    OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV
+  );
+}

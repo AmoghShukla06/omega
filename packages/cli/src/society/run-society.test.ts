@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EchoModelProvider, createMockDecompositionProvider, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
+import { EchoModelProvider, createMockDecompositionProvider, type ModelProvider, type ModelRequest, type ModelStreamEvent, type SwarmDispatchHubClient, type SwarmDispatchRequest } from "@omega/core";
 import { createMockEmergenceProvider } from "@omega/core/testing";
 import { runSociety, resolveSocietyDepth, resolveSocietyBudget, resolveSocietyBudgetFromArgs, DEFAULT_MAX_DEPTH, DEFAULT_MAX_AGENTS } from "./run-society.js";
 import type { SocietyEvent } from "./contract.js";
@@ -67,6 +67,34 @@ describe("runSociety adapter (Phase B)", () => {
     expect(result.tree.totalAgents).toBeGreaterThanOrEqual(1);
     // the final on the tree matches the returned text
     expect(result.tree.final).toBe(result.text);
+  });
+
+  it("--swarm dispatches each society subtask once through a fake hub", async () => {
+    const requests: SwarmDispatchRequest[] = [];
+    const client: SwarmDispatchHubClient = {
+      enqueue: (request) => void requests.push(request),
+      waitForResult: async (request) => ({ artifact: `remote:${request.subtaskId}` }),
+    };
+    const result = await runSociety(
+      { text: "dispatch this remotely" },
+      {
+        provider: new EchoModelProvider(),
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider: createMockDecompositionProvider([
+          { id: "subtask-1", objective: "one", role: "researcher", dependsOn: [], successCriterion: "one" },
+          { id: "subtask-2", objective: "two", role: "implementer", dependsOn: [], successCriterion: "two" },
+        ]),
+        depth: 0,
+        swarmHub: { client, swarmId: "swarm-test" },
+      },
+      () => {},
+    );
+    expect(result.text).toContain("remote:");
+    expect(requests.map((request) => request.kind)).toEqual(["society.subtask", "society.subtask"]);
+    const keys = requests.map((request) => request.idempotencyKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(requests.map((request) => `swarm-test/${request.nodeId}/${request.subtaskId}`));
+    expect(requests.map((request) => request.payload["objective"]).sort()).toEqual(["one", "two"]);
   });
 
   it("threads prior conversation turns into the society goal (multi-turn follow-up has context)", async () => {

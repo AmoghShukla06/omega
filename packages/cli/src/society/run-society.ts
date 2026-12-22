@@ -5,6 +5,8 @@
  * NOT the UI — the `SocietyEvent` contract is the only thing the UI sees.
  */
 import {
+  createSwarmDispatchExecutor,
+  resolveRemoteSocietyFanOutConcurrency,
   resolveSocietyFanOutConcurrency,
   runSocietyTree,
   type Charter,
@@ -16,6 +18,7 @@ import {
   type SocietyTreeResult,
   type SocietyTreeStreamEvent,
   type JsonObject,
+  type SwarmDispatchHubClient,
 } from "@omega/core";
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
 import { foldSocietyTree, reportSocietyCheck } from "./fold-tree.js";
@@ -120,7 +123,8 @@ export interface SocietyRunOptions {
   readonly memberApproval?: SocietyRuntimeOptions["memberApproval"];
   /** Use the durable swarm dispatch path instead of the chat-only in-memory queue. */
   readonly swarm?: boolean;
-  /** Optional hub-backed dispatch configuration supplied by the caller. */
+  /** `--swarm`: members run on this hub's workers at the remote width (default 256, at most 10,000), not in this process. */
+  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId: string; readonly maxInFlight?: number };
   readonly durableDispatch?: SocietyRuntimeOptions["durableDispatch"];
 }
 
@@ -338,6 +342,8 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const teamTitles = new Map(teamCharters?.map((team) => [team.goal, team.goal.split("\n")[0]!]));
   const seededCandidates = deriveCandidates(roles);
   const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;
+  const hub = opts.swarmHub; const width = opts.maxConcurrentSubtasks ?? (hub !== undefined ? resolveRemoteSocietyFanOutConcurrency(process.env) : resolveSocietyFanOutConcurrency(process.env));
+  const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { swarmId: hub.swarmId, maxInFlight: hub.maxInFlight ?? width });
   const runtimeOptions: RunSocietyTreeOptions["runtimeOptions"] = {
     workerProvider: opts.provider,
     // DETERMINISTIC emergence by default (Phase L1, the real "stuck on forming" cure): chat previously fell back
@@ -363,7 +369,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Bounded parallel waves — the shared core fan-out contract (same source as the direct delegate
     // tool): low enough that a rate-limited member path is not amplified, high enough that
     // independent subtasks overlap; an explicit caller value always wins.
-    maxConcurrentSubtasks: opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env),
+    maxConcurrentSubtasks: width, // the in-process profile (default 4, at most 32), or the remote one with a swarm hub
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
@@ -388,7 +394,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
             ].filter((part) => part.trim().length > 0).join("\n\n"),
           }),
         }
-      : {}),
+      : swarmExecutor !== undefined ? { workerExecutor: swarmExecutor } : {}),
   };
 
   const seen = new Set<string>();
@@ -476,7 +482,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   };
 
   const treeOptions: RunSocietyTreeOptions = {
-    runtimeOptions,
+    runtimeOptions, ...(hub !== undefined ? { maxFlatRoleSlots: Math.max(cap.maxAgents, roleDefs.length) } : {}), // a hub seats past the in-process span
     ...(opts.maxWallClockMs !== undefined ? { maxWallClockMs: opts.maxWallClockMs } : {}),
     onEvent,
     // Any→any cross-node member messaging. A flat single-node society has no cross-node peers, so

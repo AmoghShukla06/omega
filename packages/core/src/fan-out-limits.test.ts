@@ -10,8 +10,12 @@ import {
   OMEGA_FAN_OUT_DEFAULT_CONCURRENCY,
   OMEGA_FAN_OUT_MAX_ADMITTED_CHILDREN,
   OMEGA_FAN_OUT_MAX_CONCURRENCY,
+  OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY,
+  OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
   OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV,
   resolveFanOutConcurrency,
+  resolveRemoteFanOutConcurrency,
+  resolveRemoteSocietyFanOutConcurrency,
   resolveSocietyFanOutConcurrency
 } from "./fan-out-limits.js";
 
@@ -72,5 +76,25 @@ describe("resolveSocietyFanOutConcurrency", () => {
     expect(() =>
       resolveSocietyFanOutConcurrency({ [OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV]: "wide" })
     ).toThrowError(RangeError);
+  });
+});
+
+describe("the remote (--swarm) profile", () => {
+  it("defaults to 256, accepts up to 10,000, and leaves the in-process numbers alone", () => {
+    expect(OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY).toBe(256);
+    expect(OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY).toBe(10_000);
+    expect(resolveRemoteSocietyFanOutConcurrency({})).toBe(256);
+    expect(resolveRemoteSocietyFanOutConcurrency({ OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY: "10000" })).toBe(10_000);
+    // The remote knob never widens an in-process lane, and the in-process ceiling still throws above 32.
+    expect(resolveSocietyFanOutConcurrency({ OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY: "512" })).toBe(OMEGA_FAN_OUT_DEFAULT_CONCURRENCY);
+    expect(OMEGA_FAN_OUT_MAX_CONCURRENCY).toBe(32);
+    expect(() => resolveFanOutConcurrency(33, "in-process")).toThrowError(RangeError);
+  });
+
+  it("fails closed above 10,000 and on a value that is not a whole number, naming the knob", () => {
+    expect(() => resolveRemoteSocietyFanOutConcurrency({ OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY: "10001" })).toThrowError(
+      /OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 10000/u
+    );
+    expect(() => resolveRemoteFanOutConcurrency("wide", "swarm width")).toThrowError(RangeError);
   });
 });
