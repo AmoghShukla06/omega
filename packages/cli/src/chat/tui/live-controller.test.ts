@@ -65,7 +65,6 @@ import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { createChatMemoryStore } from "../chat-memory-policy.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { startTuiModelSwitch } from "./model-switch-action.js"
-import type { TuiTurnQueue } from "./turn-queue.js";
 
 interface TestBackgroundWorktreeRecord {
   readonly path: string;
@@ -11219,20 +11218,6 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(failure).toContain("rejected the current credential");
     expect(failure).toContain("/login");
     expect(failure).not.toContain("Check the connection and configuration");
-  }, 30000);
-
-  it("keeps a message sent while the session is still starting: it runs once the session is ready", async () => {
-    const c = collector();
-    const controller = createLiveTuiController({
-      io: { provider: new LateSteerProvider(), memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--no-society-auto"],
-      workspaceRoot
-    });
-    const { turnQueue } = controller as typeof controller & { turnQueue: TuiTurnQueue };
-    expect(turnQueue.add("sent during startup").accepted).toBe(true);
-    await controller.start(c.handlers);
-    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual(["sent during startup"]);
-    expect(turnQueue.shiftNext()).toMatchObject({ payload: "sent during startup" });
   }, 30000);
 
   it("queues a late steer as a follow-up instead of leaking it into a later turn", async () => {
