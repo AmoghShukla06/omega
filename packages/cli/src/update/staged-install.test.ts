@@ -66,8 +66,10 @@ function install(
   npm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined | void,
   seams: StagedInstallSeams = {},
   env: NodeJS.ProcessEnv = process.env,
+  options: { readonly acceptMissing?: boolean } = {},
 ): ReturnType<typeof installStagedNpm> {
   return installStagedNpm({
+    ...options,
     prefix,
     packageName: PACKAGE,
     env,
@@ -182,34 +184,28 @@ describe("installing a new version beside the installed one", () => {
     expectOldCopy(at);
   });
 
-  it("keeps the installed copy when npm left out an optional package that it has, and not one it never had", async () => {
+  it("keeps the installed copy when npm left out an optional package that it has, unless a person asked for the version", async () => {
     const at = installed();
-    const has = (prefix: string, name: string): void => {
-      const dir = path.join(npmPackageDir(prefix, PACKAGE), "node_modules", name);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name }));
-    };
+    writeNpmInstall(at.prefix, "1.0.0", { optional: ["browsers"] });
     const npm =
-      (...names: string[]) =>
-      (staging: string): void => {
-        writeNpmInstall(staging, "1.1.0");
-        writeFileSync(
-          path.join(npmPackageDir(staging, PACKAGE), "package.json"),
-          JSON.stringify({
-            name: PACKAGE,
-            version: "1.1.0",
-            optionalDependencies: { browsers: "1.0.0", other: "1.0.0" },
-          }),
-        );
-        for (const name of names) has(staging, name);
-      };
-    has(at.prefix, "browsers");
-    const refused = await install(at.prefix, npm());
-    expect(refused.ok ? "" : refused.reason).toMatch(
-      /^npm left out browsers, which the installed copy has;/u,
-    );
+      (...installs: string[]) =>
+      (staging: string): void =>
+        writeNpmInstall(staging, "1.1.0", { optional: ["browsers", "other"], installs });
+    expect(await install(at.prefix, npm())).toEqual({
+      ok: false,
+      reason: "npm left out browsers, which the installed copy has",
+      oldCopyKept: true,
+      npmFailed: false,
+      missing: "browsers",
+    });
     expectOldCopy(at);
-    expect((await install(at.prefix, npm("browsers"))).ok).toBe(true);
+    const asked = await install(at.prefix, npm(), {}, process.env, { acceptMissing: true });
+    expect(asked).toEqual({ ok: true, version: "1.1.0", replaced: true, missing: "browsers" });
+    // Without it installed there is nothing left to lose, so nobody has to ask again.
+    const next = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.2.0", { optional: ["browsers"], installs: [] }),
+    );
+    expect(next).toEqual({ ok: true, version: "1.2.0", replaced: true });
   });
 
   it("asks the registry for the published size of a scoped package at one address", async () => {

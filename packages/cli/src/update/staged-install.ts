@@ -35,6 +35,7 @@ import path from "node:path";
 import { pathSegment } from "../path-segment.js";
 import { regExpExec } from "../own-fields.js";
 import { autoUpdateLockPath, isPidAlive } from "./auto-update.js";
+import { lossWithout } from "./start-notice.js";
 
 /** What the registry says a published version holds, without its dependencies. */
 export interface PublishedSize {
@@ -55,7 +56,13 @@ export interface StagedInstallSeams {
 
 export type StagedInstallResult =
   /** `version` is installed. `replaced` is false when npm offered the version that was already there. */
-  | { readonly ok: true; readonly version: string; readonly replaced: boolean }
+  | {
+      readonly ok: true;
+      readonly version: string;
+      readonly replaced: boolean;
+      /** An optional package the old copy had and this one lacks: npm left it out. */
+      readonly missing?: string;
+    }
   | {
       readonly ok: false;
       readonly reason: string;
@@ -63,6 +70,8 @@ export type StagedInstallResult =
       readonly oldCopyKept: boolean;
       /** npm itself failed, so running its command by hand shows the reason. */
       readonly npmFailed: boolean;
+      /** The optional package npm left out, when that is the reason. */
+      readonly missing?: string;
     };
 
 const STAGING_NAME = /^\.omega-update-(\d+)-[A-Za-z0-9]{6}$/u;
@@ -402,6 +411,11 @@ function droppedPackage(live: string, staged: string): string | undefined {
   );
 }
 
+/** What to print when an update went on without `missing`; `npmLine` is the npm command that installs it again. */
+export function missingPackageNote(missing: string, npmLine: string): string {
+  return `npm left out ${missing}, so ${lossWithout(missing)}. When npm can install it again, this puts it back:\n    ${npmLine}\n`;
+}
+
 /** Why the staged copy may not replace the installed one, or undefined when it may. */
 async function stagedCopyProblem(
   stagedDir: string,
@@ -516,6 +530,8 @@ export async function installStagedNpm(input: {
   readonly runNpm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined;
   /** Asked once the new copy is ready, just before it takes the old one's place: why it may not, or undefined. */
   readonly beforeSwap?: () => string | undefined;
+  /** Go on when npm left out an optional package the installed copy has: a person asked for this version. */
+  readonly acceptMissing?: boolean;
   readonly seams?: StagedInstallSeams;
 }): Promise<StagedInstallResult> {
   const { prefix, packageName, env, runNpm } = input;
@@ -557,11 +573,9 @@ export async function installStagedNpm(input: {
         : !path.resolve(path.dirname(bin), oldTarget).startsWith(live + path.sep)
     )
       return refuse(`${bin} is not the link npm made for this install`);
-    const dropped = droppedPackage(live, staged);
-    if (dropped !== undefined)
-      return refuse(
-        `npm left out ${dropped}, which the installed copy has; it does that when its cache disk is full or the download fails`,
-      );
+    const missing = droppedPackage(live, staged);
+    if (missing !== undefined && input.acceptMissing !== true)
+      return { ...refuse(`npm left out ${missing}, which the installed copy has`), missing };
     const problem = await stagedCopyProblem(
       staged,
       stagedBin,
@@ -585,7 +599,8 @@ export async function installStagedNpm(input: {
       env,
       freeBytes: seams.freeBytes ?? defaultFreeBytes,
     });
-    if (failure === undefined) return { ok: true, version, replaced: true };
+    if (failure === undefined)
+      return { ok: true, version, replaced: true, ...(missing === undefined ? {} : { missing }) };
     keepStaging = failure.keepStaging;
     return refuse(failure.reason);
   } catch (error) {

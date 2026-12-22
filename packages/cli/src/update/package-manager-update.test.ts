@@ -572,6 +572,52 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
+  it("when npm leaves out a package: the background run names it and the way on, `omega update` goes on, then it updates again", async () => {
+    const { prefix, method, env } = npmInstall();
+    writeNpmInstall(prefix, "1.0.1", { optional: ["playwright"] });
+    const release = (version: string): PackageManagerSeams =>
+      seams([], {
+        fetchLatestVersion: async () => version,
+        otherInstallProcesses: () => [],
+        runStep: (step) => {
+          if (step.tool === "npm")
+            writeNpmInstall(step.prefix, version, { optional: ["playwright"], installs: [] });
+          return { status: 0 };
+        },
+      });
+    const update = async (args: string[], from: string, to: string): Promise<string> => {
+      const out = capture(env);
+      const code = await runPackageManagerUpdate({
+        args,
+        io: out.io,
+        env,
+        method: { ...method, version: from },
+        seams: release(to),
+      });
+      expect(code, out.text()).toBe(0);
+      return out.text();
+    };
+    const background = ["--check", "--background"];
+    const notice =
+      "↑ omega 1.4.0 is available, but npm left out playwright — run `omega update` to update without it (the browser tools do not work then)";
+    await update(background, "1.0.1", "1.4.0");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), env)).toBe("1.0.1");
+    expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
+      / omega 1\.0\.1 was not updated to 1\.4\.0: npm left out playwright, which the installed copy has\. Run `omega update` to update without it: the browser tools do not work then\. omega 1\.0\.1 is still installed\.\n$/u,
+    );
+    expect(cachedUpdateNotice(readUpdateCheckState(env))).toBe(notice);
+    await update(["--check"], "1.0.1", "1.4.0"); // a check that installs nothing does not forget it
+    expect(cachedUpdateNotice(readUpdateCheckState(env))).toBe(notice);
+    const text = await update([], "1.0.1", "1.4.0");
+    expect(text).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+    expect(text).toContain(
+      `! npm left out playwright, so the browser tools do not work. When npm can install it again, this puts it back:\n    npm i -g --prefix ${prefix} @future-agi/omega@latest\n`,
+    );
+    expect(readUpdateCheckState(env)?.missingPackage).toBeUndefined();
+    await update(background, "1.4.0", "1.5.0");
+    expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedTo: "1.5.0" });
+  });
+
   it("does not replace the package under an omega that was started while npm ran", async () => {
     const { prefix, method, env } = npmInstall();
     const steps: PackageManagerStep[] = [];

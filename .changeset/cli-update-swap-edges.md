@@ -6,7 +6,7 @@ Fixed: `omega update rollback` no longer runs at the same time as an update. Whi
 
 Fixed: a power cut soon after an update of an npm install no longer leaves an omega of empty files. The new copy is written through to the disk before it replaces the old one.
 
-Fixed: an update of an npm install keeps the installed copy when npm leaves out an optional package it has, such as the browser tools, and says which one.
+Fixed: an update of an npm install no longer loses an optional package without a word when npm leaves it out, such as the one behind the browser tools. `omega update` and `omega update rollback` go on, say what does not work without it and print the npm command that puts it back. The background update keeps the installed version; its log line and the launch notice name the package and `omega update`.
 
 Fixed: the free space check looks at the disk npm really uses for its downloads when `cache` is set in an npmrc file.
 

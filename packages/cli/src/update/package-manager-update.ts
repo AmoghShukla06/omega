@@ -63,12 +63,14 @@ import {
   installStagedNpm,
   lockRefusal,
   lowSpaceReason,
+  missingPackageNote,
   npmLowSpaceReason,
   npmPackageDir,
   type StagedInstallResult,
   type StagedInstallSeams,
 } from "./staged-install.js";
 import {
+  lossWithout,
   persistUpdateCheckState,
   readUpdateCheckState,
   type UpdateCheckState,
@@ -491,6 +493,7 @@ function installWithNpm(
     readonly timeoutMs?: number;
     readonly beforeStep?: (step: PackageManagerStep) => void;
     readonly beforeSwap?: () => string | undefined;
+    readonly acceptMissing?: boolean;
   },
 ): Promise<StagedInstallResult> {
   return installStagedNpm({
@@ -499,6 +502,7 @@ function installWithNpm(
     env,
     seams,
     ...(options.beforeSwap === undefined ? {} : { beforeSwap: options.beforeSwap }),
+    ...(options.acceptMissing === undefined ? {} : { acceptMissing: options.acceptMissing }),
     runNpm: (stagingPrefix, npmEnv) => {
       const step = { tool: "npm", prefix: stagingPrefix, packageName: method.packageName } as const;
       options.beforeStep?.(step);
@@ -660,16 +664,21 @@ async function runUpdate(
           seams.freeBytes,
         )
       : npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes);
+  let missing: string | undefined;
   // The background update takes the same lock, so the two never run the package manager on one install at once.
   const locked = await withAutoUpdateLock(env, async (): Promise<string | undefined> => {
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
       const result = await installWithNpm(method, method.prefix, env, seams, "inherit", {
+        acceptMissing: true,
         beforeStep: (step) => {
           announce(step);
           writeOut(io, "    (a new copy beside the installed one, which it replaces once it starts)\n");
         },
       });
-      if (result.ok) return result.version;
+      if (result.ok) {
+        missing = result.missing;
+        return result.version;
+      }
       const after = result.oldCopyKept ? `\n    ${kept}; nothing about it changed.` : "";
       writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}\n`);
       return undefined;
@@ -741,13 +750,24 @@ async function runUpdate(
   } else if (current !== undefined) {
     writeOut(io, `  \`omega update rollback --yes\` puts ${current} back.\n`);
   }
+  if (missing !== undefined && steps[0] !== undefined)
+    writeOut(io, `  ! ${missingPackageNote(missing, stepLine(steps[0], platform))}`);
   return 0;
 }
 
-/** Keep the version the user rolled back from, so a later check does not forget it. */
+/**
+ * Keep what a later check must not forget: the version the user rolled back from, and the package npm left out of
+ * the version that is still the latest.
+ */
 function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
-  const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
-  return skippedVersion === undefined ? state : { ...state, skippedVersion };
+  const prior = readUpdateCheckState(env);
+  return {
+    ...state,
+    ...(prior?.skippedVersion === undefined ? {} : { skippedVersion: prior.skippedVersion }),
+    ...(prior?.missingPackage === undefined || prior.latestVersion !== state.latestVersion
+      ? {}
+      : { missingPackage: prior.missingPackage }),
+  };
 }
 
 const NOT_WRITABLE = "the npm prefix is not writable";
@@ -793,13 +813,15 @@ async function runBackgroundRefresh(
   const current = method.version;
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
   const skippedVersion = prior?.skippedVersion;
-  const checked: UpdateCheckState = {
-    lastCheck: Date.now(),
-    latestVersion: latest,
-    updateAvailable,
-    installedBy: installedBy(method),
-    ...(skippedVersion !== undefined ? { skippedVersion } : {}),
-  };
+  const checked = withSkipped(
+    {
+      lastCheck: Date.now(),
+      latestVersion: latest,
+      updateAvailable,
+      installedBy: installedBy(method),
+    },
+    env,
+  );
   persistUpdateCheckState(checked, env);
   if (!updateAvailable || current === undefined) return 0;
   const platform = seams.platform ?? process.platform;
@@ -879,7 +901,16 @@ async function runBackgroundRefresh(
         beforeSwap: () => (othersRunning() ? OTHERS : undefined),
       });
       if (result.ok) return { from: before, to: result.version };
-      writeSync(fd, notUpdated(result.reason, result.oldCopyKept));
+      if (result.missing !== undefined)
+        persistUpdateCheckState(
+          { ...withSkipped(checked, env), missingPackage: result.missing },
+          env,
+        );
+      const wayOut =
+        result.missing === undefined
+          ? ""
+          : `. Run \`omega update\` to update without it: ${lossWithout(result.missing)} then`;
+      writeSync(fd, notUpdated(`${result.reason}${wayOut}`, result.oldCopyKept));
     } catch {
       // the log cannot be written: a refused or failed install changed nothing, and the notice stays
     } finally {

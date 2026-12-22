@@ -53,7 +53,7 @@ function fixture(prefixName = "prefix"): Fixture {
       'ASKED="${LAST##*@}"; [ "$ASKED" = latest ] && ASKED="$VERSION"',
       'NAME="${LAST%@*}"; PACKAGE="$PREFIX/lib/node_modules/$NAME"',
       'mkdir -p "$PREFIX/bin" "$PACKAGE"',
-      'printf \'{"name":"%s","version":"%s"}\' "$NAME" "$ASKED" > "$PACKAGE/package.json"',
+      'printf \'{"name":"%s","version":"%s"%s}\' "$NAME" "$ASKED" "$FAKE_MANIFEST_MORE" > "$PACKAGE/package.json"',
       'printf "#!/bin/sh\\necho %s\\n" "$VERSION" > "$PACKAGE/omega.sh"',
       'chmod +x "$PACKAGE/omega.sh"',
       'ln -sf "../lib/node_modules/$NAME/omega.sh" "$PREFIX/bin/omega"',
@@ -179,6 +179,19 @@ describe("registry install: omega update rollback", () => {
     expect(existsSync(f.log)).toBe(false);
     expect(readFileSync(path.join(f.packageRoot, "package.json"), "utf8")).toContain("2.0.0");
   });
+  it("goes back without an optional package npm leaves out, and says what does not work and how to put it back", async () => {
+    const f = await updated();
+    mkdirSync(path.join(f.packageRoot, "node_modules", "playwright"), { recursive: true });
+    writeFileSync(path.join(f.packageRoot, "node_modules", "playwright", "package.json"), "{}");
+    const { code, text } = await run(["rollback", "--yes"], f, "2.0.0", { FAKE_MANIFEST_MORE: ',"optionalDependencies":{"playwright":"1.0.0"}' });
+    expect(text).toBe(
+      "omega update rollback — rolled back to 1.0.0 (omega --version confirms it).\n" +
+        "  ! npm left out playwright, so the browser tools do not work. When npm can install it again, this puts it back:\n" +
+        `    npm i -g --prefix ${f.prefix} ${PACKAGE}@1.0.0\n`
+    );
+    expect(code).toBe(0);
+  });
+
   it("waits its turn: while an update holds the lock it runs no npm, and it holds the lock itself while npm runs", async () => {
     const f = await updated();
     const lock = autoUpdateLockPath(f.env);
