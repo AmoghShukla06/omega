@@ -68,7 +68,8 @@ const HOME_PATH_REDACTION_RULES: readonly RedactionRule[] = [
     pattern: /(?:\/Users\/|\/home\/(?!(?:config\.json|local-diagnostics\.key)(?![^\s:"'])))[^/\s:"']+/g,
     replace: "~",
   },
-  { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" },
+  // One or more backslashes, so a JSON-escaped path (`C:\\Users\\<name>`) is caught too.
+  { name: "home-path-windows", pattern: /[A-Za-z]:\\+Users\\+[^\\/\s:"']+/g, replace: "~" },
 ];
 
 /**

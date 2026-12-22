@@ -164,6 +164,10 @@ describe("local diagnostics — redaction", () => {
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).toContain("~\\creds");
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).not.toContain("alice");
   });
+
+  it("collapses a JSON-escaped Windows home path", () => {
+    expect(redactSensitiveText('{"p":"C:\\\\Users\\\\alice\\\\x"}')).toBe('{"p":"~\\\\x"}');
+  });
 });
 
 describe("local diagnostics — opt-in ledger", () => {
