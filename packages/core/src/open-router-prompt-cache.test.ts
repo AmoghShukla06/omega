@@ -30,17 +30,17 @@ async function wire(request: ModelRequest, selected = model, baseUrl = router, s
   return bytes;
 }
 // Direct OpenRouter requests with tools also ask for providers that support every parameter.
-function expected(selected: string, at?: Breakpoint, direct = true) {
+function expected(selected: string, at?: Breakpoint, direct = true, defaultBreakpoints: readonly Breakpoint[] = []) {
   return JSON.stringify({ model: selected,
-    messages: prompts.map(({ role, content }, i) => ({ role, content: (at === "system" && i === 1) || (at === "lastMessage" && i === 4)
+    messages: prompts.map(({ role, content }, i) => ({ role, content: (defaultBreakpoints.includes("system") && i === 1) || (at === "system" && i === 1) || (defaultBreakpoints.includes("lastMessage") && i === 4) || (at === "lastMessage" && i === 4)
       ? [{ type: "text", text: content, ...marker }] : content })),
     tools: tools.map(({ name, description, inputSchema }, i) => ({ type: "function", function: { name, description, parameters: inputSchema },
-      ...(at === "tools" && i === 1 ? marker : {}) })),
+      ...((defaultBreakpoints.includes("tools") || at === "tools") && i === 1 ? marker : {}) })),
     ...(direct ? { provider: { require_parameters: true } } : {}) });
 }
 
 it.each(["system", "lastMessage", "tools"] as const)("marks only the requested %s breakpoint on routed Anthropic requests", async (at) => {
-  expect(await wire(input())).toBe(await wire(input(["system", "tools", "lastMessage"]))); // the Anthropic default
+  expect(await wire(input())).toBe(expected(model, undefined, true, ["system", "tools", "lastMessage"]));
   expect(await wire(input([]))).toBe(expected(model));
   const request = input([at, at]), before = JSON.stringify(request);
   expect(await wire(request, model, `${router}/`)).toBe(expected(model, at));
@@ -101,7 +101,7 @@ it("gates routed cache markers on the final POST origin and path without broaden
   const equivalent = "https://OPENROUTER.AI:443/api/v1";
   const attribution = { openRouterAttribution: { user: "fixture-only" } };
   const marked = { ...input(["system"]), ...attribution };
-  const unmarked = { ...input([]), ...attribution };
+  const unmarked = { ...input(), ...attribution };
   for (const stream of [false, true]) {
     const suffix = stream ? { stream: true, stream_options: { include_usage: true } } : {};
     const bytes = (at?: Breakpoint, direct = true) => JSON.stringify({ ...JSON.parse(expected(model, at, direct)), ...suffix });
@@ -119,13 +119,20 @@ it("keeps the system breakpoint off the wire when an OpenRouter fallback is inel
     for (const fallback of ["openai/gpt-4o-mini", "anthropic/claude-opus-4", "google/gemini-2.5-pro"]) {
       const models = [model, fallback];
       const send = (request: ModelRequest) => wire(request, model, router, stream, models);
-      const unmarked = await send(input([]));
-      expect(JSON.parse(unmarked)).toMatchObject({ model, models, messages: prompts });
+      const unmarked = await send(input());
+      const defaultBreakpoints = fallback.startsWith("anthropic/")
+        ? ["system", "tools", "lastMessage"] as const
+        : fallback.startsWith("google/") ? ["lastMessage"] as const : [] as const;
+      const unmarkedBody = JSON.parse(unmarked) as Record<string, unknown>;
+      delete unmarkedBody.stream;
+      delete unmarkedBody.stream_options;
+      expect(unmarkedBody).toEqual({ ...JSON.parse(expected(model, undefined, true, defaultBreakpoints)), models });
+      const noCache = await send(input([]));
       const requested = await send(input(["system"]));
       if (fallback.startsWith("anthropic/")) {
         expect(JSON.parse(requested)).toEqual({ ...JSON.parse(unmarked), ...JSON.parse(expected(model, "system")) });
       } else {
-        expect(requested).toBe(unmarked);
+        expect(requested).toBe(noCache);
       }
       if (fallback.startsWith("google/")) {
         expect(JSON.parse(await send(input(["system", "tools", "lastMessage"])))).toEqual({
@@ -141,10 +148,12 @@ it("restricts routed Gemini to the last-message breakpoint in generate and strea
   for (const stream of [false, true]) {
     const send = (request: ModelRequest) => wire(request, selected, router, stream);
     const unmarked = await send(input());
+    expect(JSON.parse(unmarked).messages).toEqual(JSON.parse(expected(selected, undefined, true, ["lastMessage"])).messages);
     const all = await send(input(["system", "lastMessage", "tools"]));
     expect(JSON.parse(all)).toEqual({ ...JSON.parse(unmarked), ...JSON.parse(expected(selected, "lastMessage")) });
-    expect(await send(input(["system", "tools"]))).toBe(unmarked);
+    const noCache = await send(input([]));
+    expect(await send(input(["system", "tools"]))).toBe(noCache);
     const off = input(["lastMessage"]);
-    expect(await send({ ...off, agent: { ...off.agent, promptCaching: false } })).toBe(unmarked);
+    expect(await send({ ...off, agent: { ...off.agent, promptCaching: false } })).toBe(noCache);
   }
 });
