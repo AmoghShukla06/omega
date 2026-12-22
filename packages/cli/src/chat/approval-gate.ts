@@ -1620,8 +1620,8 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\bosascript\b/i, // AppleScript (system automation escape)
   // a vi-family editor named where a command starts (also behind a launcher or `find -exec`) whose argv is not all plain
   // words, so vim may be handed its own commands (`-c`, `--cmd`, `+cmd`, `-S`/`-s`/`-u` files, Ex mode) or the shell may
-  // expand a word into one (`-$1c`, `{-c,cmd}`, `$'--'`): fails closed. `vim a.ts`, `vim -R a.md`, `vim +42 a.ts` run.
-  new RegExp(String.raw`${VI_COMMAND}(?!(?:[^\S\n]+${VI_PLAIN_WORD})*[^\S\n]*(?:$|[;&|)\n]))`),
+  // expand a word into one (`-$1c`, `{-c,cmd}`, `$'--'`): fails closed; `&>` is a redirect, not the command's end.
+  new RegExp(String.raw`${VI_COMMAND}(?!(?:[^\S\n]+${VI_PLAIN_WORD})*[^\S\n]*(?:$|[;|)\n]|&(?!>)))`),
   // a vi-family editor run by `find -exec` on a line that feeds stdin (`echo ':!id' | find . -exec ex \;`).
   new RegExp(String.raw`^(?=[\s\S]*[|<])[\s\S]*?-(?:exec|execdir|ok|okdir)\s+["']?(?:[\w.~-]*\/)*${VI_NAME}(?=[\s"'\x60;&|)]|$)`)
 ];

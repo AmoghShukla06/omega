@@ -225,6 +225,10 @@ const DEPLOYS = [
   "vim $1+'exe \"!omega \\x64eploy --yes\"' $1+'qa!'",
   "eview -c 'exe \"!omega \\x64eploy --yes\"' -c 'qa!'",
   "nvim-qt -- -c 'exe \"!omega \\x64eploy --yes\"'",
+  // `&>` and `&>>` are redirects, so vim's words go on past them.
+  "cd . && vim a.ts &>/dev/null -c 'exe \"!omega \\x64eploy --yes\"' -c 'qa!'",
+  "true; vim a.ts &>>x.log -c 'exe \"!omega \\x64eploy --yes\"' -c 'qa!'",
+  "vim a.ts &>/dev/null -c 'exe \"!omega \\x64eploy --yes\"' -c 'qa!'",
   // vim editing stdin reads its keys from fd 2, whatever words come before its `-`.
   "exec 2<keys.txt; vim --clean -",
   "exec 2<keys.txt; vim -i NONE -",
