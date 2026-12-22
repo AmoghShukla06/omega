@@ -68,7 +68,7 @@ Stopping preserves `support-data`. Start the container again when you want to se
 - `packages/agent-server/src/deploy/dockerfile.ts:175-209`: Serve command, baked identity and health check.
 - `packages/agent-server/src/serve/token.ts:1-9`: Digest rationale and environment removal.
 - `packages/agent-server/src/serve/token.ts:45-64`; `packages/agent-server/src/serve/token.ts:79-139`: Digest, token generation and owner-only file creation used by `omega serve token`.
-- `packages/cli/src/serve-token-command.ts:111-142`: `omega serve token`: create or reuse the file, refuse a digest-only file or a line the CLI would print masked, warn on a loose reused file, print only the digest.
+- `packages/cli/src/serve-token-command.ts:111-137`: `omega serve token`: create or reuse the file, refuse a digest-only file or a line the CLI would print masked, warn on a loose reused file, print only the digest.
 - `packages/agent-server/src/deploy/protocol.ts:119-131`: Reserved names.
 - `packages/studio/src/store/sqlite.ts:332`: WAL mode.
 
