@@ -41,6 +41,7 @@ import {
   type SwarmControlScope,
   type SwarmControlStatus,
 } from "./swarm-control.js";
+import { createAgentMailboxRoutes, type AgentMailboxRoutesOptions } from "./swarm-mailbox.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 export type {
@@ -1563,23 +1564,44 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
   /** Signed-in users who may control a swarm, besides the operator credential. */
   readonly approvers?: readonly string[];
+  /** The /agent-mailboxes routes; their log defaults to the hub's SQLite file. */
+  readonly mailbox?: AgentMailboxRoutesOptions;
 }
 
 export function createSwarmMount(options: SwarmMountOptions = {}): {
   readonly mount: ServeMount;
   readonly hub: SwarmHub;
+  readonly mailbox: ReturnType<typeof createAgentMailboxRoutes>;
   close(): void;
 } {
   const hub = createSwarmHub(options);
+  const mailbox = createAgentMailboxRoutes({
+    ...(options.databasePath === undefined ? {} : { databasePath: options.databasePath }),
+    ...options.mailbox,
+  });
   const mount: ServeMount = {
     name: "swarm",
     matches: ({ method, pathname }) =>
       pathname.startsWith(`${SWARM_PREFIX}/`) ||
+      mailbox.matches(pathname) ||
       (method === "POST" && pathname === "/runs/claim-next"),
-    access: ({ pathname }) => (pathname === "/runs/claim-next" ? "token" : "open"),
-    handle: (context) => handleSwarm(context, hub, options.operatorToken, options.approvers),
+    // The mailbox routes and the compatibility run poll take the serve credential; the hub routes a swarm bearer.
+    access: ({ pathname }) =>
+      pathname === "/runs/claim-next" || mailbox.matches(pathname) ? "token" : "open",
+    handle: (context) =>
+      mailbox.matches(context.pathname)
+        ? mailbox.handle(context)
+        : handleSwarm(context, hub, options.operatorToken, options.approvers),
   };
-  return { mount, hub, close: () => hub.close() };
+  return {
+    mount,
+    hub,
+    mailbox,
+    close: () => {
+      mailbox.close();
+      hub.close();
+    },
+  };
 }
 
 export const swarmMount: ServeMount = createSwarmMount().mount;

@@ -412,6 +412,7 @@ export * from "./durable-task.js";
 export * from "./agent-communication.js";
 export * from "./agent-mailbox.js";
 export * from "./agent-mailbox-guards.js";
+export * from "./agent-mailbox-postgres.js";
 export * from "./agent-orchestration.js";
 export * from "./society-ledger.js";
 export * from "./acceptance-verifier.js";
