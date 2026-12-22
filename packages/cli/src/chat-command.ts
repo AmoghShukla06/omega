@@ -890,8 +890,7 @@ async function runChatCommand(
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
-  let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
@@ -2367,8 +2366,7 @@ async function runChatCommand(
     // next attempt at those paths prompts again; inside a turn a decline still binds every tool.
     if (operatorInput) liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths);
     const turnBackgroundMerge = pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined;
-    mergeReadRoot = turnBackgroundMerge?.readRoot;
+    pendingBackgroundMerge = undefined; mergeReadRoot = turnBackgroundMerge?.readRoot;
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
@@ -3223,8 +3221,7 @@ async function runChatCommand(
     }
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined;
-    mergeReadRoot = undefined;
+    pendingBackgroundMerge = undefined; mergeReadRoot = undefined;
     if (completedBackgroundMerge !== undefined) {
       const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
         taskId: completedBackgroundMerge.taskId,

@@ -997,13 +997,13 @@ function recordedDiffGaps(worktree: ChatBackgroundWorktreeArtifact): string | un
     ...(diff.endsWith("\n... truncated ...") ? ["the diff is cut"] : []),
     ...(/^Binary files .* differ$/mu.test(diff) ? ["binary files have no content"] : []),
     // Git quotes a path with unusual characters the same way in both.
-    ...((worktree.status ?? "").split("\n").some((line) => line.startsWith("?? ") && !diff.includes(line.slice(3).replaceAll("\"", ""))) ? ["some new files are only named"] : [])
+    ...((ownField(worktree, "status") ?? "").split("\n").some((line) => line.startsWith("?? ") && !diff.includes(line.slice(3).replaceAll("\"", ""))) ? ["some new files are only named"] : [])
   ];
   return gaps.length > 0 ? gaps.join(", ") : undefined;
 }
 
 function worktreeHasChanges(worktree: ChatBackgroundWorktreeArtifact): boolean {
-  return [worktree.status, worktree.diffStat, worktree.diffSummary].some((value) => value !== undefined && value.trim().length > 0);
+  return [ownField(worktree, "status"), worktree.diffStat, worktree.diffSummary].some((value) => value !== undefined && value.trim().length > 0);
 }
 
 /** For `/merge-task` on a lane whose checkout is gone: what the merge turn has to work from. */

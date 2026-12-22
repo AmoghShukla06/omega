@@ -199,6 +199,7 @@ Title matching: `packages/cli/src/chat-command.ts:587-597`. Quarantine and index
 > [!WARNING]
 > **Limits.**
 > - `/rewind` removes turns from the conversation, not their effects: use `/undo` to revert the agent's last file edit.
+> - `/rewind --files` and `--both` put whole files back. When that also removes a change this chat did not make, such as your own edit or another chat's, the preview, the approval card and the receipt name the file; `/redo` brings it back.
 > - Turn numbers restart at 1 in a resumed process; the session id and the restored turn count identify the session.
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
 > - For a preview without a summary call, run `/compact --dry-run` in either interactive surface.

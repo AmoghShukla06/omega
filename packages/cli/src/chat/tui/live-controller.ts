@@ -4950,8 +4950,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let structuredEditUndoTrimmed = 0;
   const structuredEditUndoCursor = (): number => structuredEditUndoTrimmed + structuredEditUndoStack.length;
   let lastForgottenRecords: MemoryRecord[] = [];
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
-  let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
   let pendingSubmittedTurnRouteText: string | undefined;
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
@@ -6054,8 +6053,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           mergeCoordinator: {
             getEditStackSize: structuredEditUndoCursor,
             setPendingBackgroundMerge: (next) => {
-              pendingBackgroundMerge = next;
-              mergeReadRoot = next?.readRoot;
+              pendingBackgroundMerge = next; mergeReadRoot = next?.readRoot;
             },
           },
           createElasticMemberRunner: (hooks) => createElasticMemberRunner?.(hooks),
@@ -9261,8 +9259,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const previousCandidateResolutionToolCalls = activeCandidateResolutionToolCalls;
       activeCandidateResolutionToolCalls = candidateResolutionToolCalls;
       const turnBackgroundMerge = pendingBackgroundMerge;
-      pendingBackgroundMerge = undefined;
-      mergeReadRoot = turnBackgroundMerge?.readRoot;
+      pendingBackgroundMerge = undefined; mergeReadRoot = turnBackgroundMerge?.readRoot;
       const showEvidence = (answer: string, results: ToolResult[]) => {
         const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results, options.workspaceRoot));
         if (text) h.onMessage({ id: `evidence-${epoch}`, role: "system", text });
@@ -12285,8 +12282,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             activeMemberToolResults = previousMemberToolResults;
             activeCandidateResolutionToolCalls = previousCandidateResolutionToolCalls;
             const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-            pendingBackgroundMerge = undefined;
-            mergeReadRoot = undefined;
+            pendingBackgroundMerge = undefined; mergeReadRoot = undefined;
             // Post-turn inputs are captured NOW (the next turn may start the moment the frame lands
             // and would otherwise move `turn`, the edit stack, history, or the trace under them).
             if (turnCompleted && completedBackgroundMerge !== undefined) {

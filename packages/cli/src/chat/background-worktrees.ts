@@ -242,18 +242,16 @@ async function newFilesDiff(checkout: string): Promise<{ readonly stat: string |
 
 /**
  * Which files the lane changed since it started, committed or not, and which of them the workspace's repository does
- * not hold yet. A file counts as merged when both sides are the same, or when merging the lane's version in would
- * change nothing. Undefined when git cannot tell. Paths are from the repository root.
+ * not hold yet. A file counts as merged when both sides are the same, when merging the lane's version in would change
+ * nothing, or when the two conflict and the merge turn wrote the file: it then chose the result. `edited` says whether
+ * the turn wrote any of the lane's files. Undefined when git cannot tell. Paths are from the repository root.
  */
 export async function compareLaneWithWorkspace(input: {
   readonly workspaceRoot: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path" | "baseRef">;
-}): Promise<{
-  readonly changed: readonly string[];
-  readonly pending: readonly string[];
-  /** Whether a path, as this workspace's file tools name it, is one the lane changed. */
-  readonly edited: (file: string) => boolean;
-} | undefined> {
+  /** The files the merge turn wrote, as this workspace's file tools name them. */
+  readonly written: readonly string[];
+}): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
   const { path: checkout, baseRef } = input.worktree;
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) return undefined;
@@ -265,32 +263,34 @@ export async function compareLaneWithWorkspace(input: {
       lines(["ls-files", "--others", "--exclude-standard", "-z"])
     ]);
     const changed = [...new Set([...tracked, ...added])].sort();
-    const pending: string[] = [];
-    for (const file of changed) {
-      if (!(await workspaceHoldsLaneFile(checkout, baseRef, topLevel, file))) pending.push(file);
-    }
     const workspace = realpathSync(input.workspaceRoot);
     const top = realpathSync(topLevel);
-    return { changed, pending, edited: (file) => changed.includes(path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")) };
+    const written = new Set(input.written.map((file) => path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")));
+    const pending: string[] = [];
+    for (const file of changed) {
+      const state = await laneFileInWorkspace(checkout, baseRef, topLevel, file);
+      if (state === "missing" || (state === "conflict" && !written.has(file))) pending.push(file);
+    }
+    return { changed, pending, edited: changed.some((file) => written.has(file)) };
   } catch {
     return undefined;
   }
 }
 
-async function workspaceHoldsLaneFile(checkout: string, baseRef: string, topLevel: string, file: string): Promise<boolean> {
+async function laneFileInWorkspace(checkout: string, baseRef: string, topLevel: string, file: string): Promise<"merged" | "conflict" | "missing"> {
   const [lane, own] = await Promise.all([fileState(path.join(checkout, file)), fileState(path.join(topLevel, file))]);
-  if (lane === undefined || own === undefined) return lane === own;
-  if (lane.mode !== own.mode || lane.content === undefined || own.content === undefined) return false;
-  if (lane.content.equals(own.content)) return true;
-  if (lane.mode === "link" || lane.content.includes(0) || own.content.includes(0)) return false;
+  if (lane === undefined || own === undefined) return lane === own ? "merged" : "missing";
+  if (lane.mode !== own.mode || lane.content === undefined || own.content === undefined) return "missing";
+  if (lane.content.equals(own.content)) return "merged";
+  if (lane.mode === "link" || lane.content.includes(0) || own.content.includes(0)) return "conflict";
   const scratch = path.join(tmpdir(), `omega-lane-merge-${createIdentifierSuffix()}`);
   try {
     await writeFile(scratch, await execGit(["-C", checkout, "show", `${baseRef}:${file}`], { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES }));
-    // It fails on a conflict, and `show` fails on a file that is new in the lane: neither is merged.
+    // It fails on a conflict, and `show` fails on a file that is new in the lane, so the two versions have no base.
     const merged = await execGit(["merge-file", "-p", path.join(topLevel, file), scratch, path.join(checkout, file)], { cwd: topLevel, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES });
-    return merged === own.content.toString("utf8");
+    return merged === own.content.toString("utf8") ? "merged" : "missing";
   } catch {
-    return false;
+    return "conflict";
   } finally {
     await rm(scratch, { force: true }).catch(() => undefined);
   }

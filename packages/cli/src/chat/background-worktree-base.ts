@@ -59,7 +59,7 @@ export interface TaskTreeLaneNewFiles {
   readonly nodeId: string;
   /**
    * The `??` paths of the lane's recorded `git status --short`, relative to the repository root, git's quoting
-   * undone. A new folder is one path ending in `/`, as git lists it.
+   * undone. A path ending in `/` is a whole new folder: git lists it so when the lane made too many files to name.
    */
   readonly paths: readonly string[];
 }

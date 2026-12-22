@@ -97,6 +97,16 @@ describe("a merge releases the lane's checkout only once all of its work is in t
     expect(existsSync(checkout)).toBe(false);
   });
 
+  it("takes the merge turn's own version of a file whose changes conflict", async () => {
+    const { workspace, checkout, merge } = await mergedLane((checkout) => writeFiles(checkout, { "b.txt": "lane\n" }));
+    writeFiles(workspace, { "b.txt": "mine\n" });
+    expect((await merge(1, { "a.txt": LINES("a", "z") }))?.mergeReceipts?.at(-1)?.pending).toEqual(["b.txt"]);
+    const resolved = await merge(2, { "b.txt": "mine and lane\n" });
+    expect(resolved?.mergeReceipts?.at(-1)).toMatchObject({ status: "applied" });
+    expect(resolved?.mergeReceipts?.at(-1)?.pending).toBeUndefined();
+    expect(existsSync(checkout)).toBe(false);
+  });
+
   it("compares what the lane committed as well", async () => {
     const { checkout, merge } = await mergedLane((checkout) => {
       writeFiles(checkout, { "b.txt": "lane\n", "committed.txt": "in a commit\n" });

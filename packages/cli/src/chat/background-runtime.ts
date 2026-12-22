@@ -491,7 +491,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const laneRecords: WorktreeSweepLaneRecord[] = [];
       const sessions = new Set([backgroundWorktreeSessionDirName(input.sessionId)]);
       for (const record of await input.sessionStore.list()) {
-        for (const sessionId of [record.metadata?.[CHAT_SESSION_METADATA_KEY], record.input?.sessionId]) {
+        for (const sessionId of [record.metadata?.[CHAT_SESSION_METADATA_KEY], backgroundObjectField(record, "input")?.sessionId]) {
           if (typeof sessionId === "string") sessions.add(backgroundWorktreeSessionDirName(sessionId));
         }
         for (const lane of restoreBackgroundTaskRecords(record)) {
@@ -619,7 +619,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       for (const task of backgroundTasks) {
         // A completed/failed task can still hold a registered checkout. Shutdown is terminal for this
         // runtime, so no task it ran retains a branch or worktree. A restored task keeps its checkout:
-        // another window may be running it, and the age sweep reclaims it otherwise.
+        // another window may be running it, and the age sweep reclaims a settled one.
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
@@ -1411,13 +1411,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // What the turn edited does not say what it merged: compare the lane's files with the workspace. A checkout that is
     // already gone has nothing to compare or to keep.
     const lane = task.worktree !== undefined && existsSync(task.worktree.path)
-      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree })
+      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written: receiptInput.deltas.map((delta) => delta.path) })
       : undefined;
     const keepCheckout = task.worktree !== undefined && existsSync(task.worktree.path) && lane?.pending.length !== 0;
     const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, receiptInput.deltas, lane === undefined || lane.changed.length === 0 ? undefined : {
       applied: lane.pending.length === 0 || (receiptInput.deltas.length > 0 && (
-        lane.pending.length < lane.changed.length ||
-        receiptInput.deltas.some((delta) => lane.edited(delta.path))
+        lane.pending.length < lane.changed.length || lane.edited
       )),
       pending: lane.pending
     });

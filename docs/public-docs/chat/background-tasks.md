@@ -217,7 +217,7 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 `/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact, which names every changed and new file and holds the first 6,000 characters of the diff, and can read the files in the lane's checkout until that turn ends. It inspects the workspace and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
 
-The merge receipt compares the lane's files with your workspace. While some are not merged yet, it names them (`2 files not merged yet (a.ts, b.png)`) and chat keeps the lane's checkout, so `/merge-task <id>` can finish the job. The checkout goes once every change is in your workspace.
+The merge receipt compares the lane's files with your workspace. A file whose changes conflict with yours counts as merged once the merge turn wrote it. While some are not merged yet, the receipt names them (`2 files not merged yet (a.ts, b.png)`) and chat keeps the lane's checkout, so `/merge-task <id>` can finish the job. The checkout goes once every change is in your workspace.
 
 If the checkout is already gone, `/merge-task <id>` works from the recorded diff and says so, and says when that diff is incomplete.
 
@@ -448,6 +448,8 @@ In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or wh
 - `when <command> then <prompt>` fires once the command first exits 0. The sandbox checks the command when you create the schedule: a refused command is not scheduled, and a risky one asks you first. Each run checks it again, and a refusal stops the schedule.
 - `on-event <name>` fires on `/schedule fire-event <name>`.
 - `list` shows the schedules, and `cancel <id>` removes one.
+
+Chats open on one project share these schedules. A due prompt runs once, in the chat that created it, or in another open one when that chat has not run it within 5 seconds.
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 
