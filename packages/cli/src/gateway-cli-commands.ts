@@ -6,11 +6,13 @@ import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCr
 import {
   DEFAULT_GATEWAY_URL,
   loadGatewayAuth,
+  loadGatewayAuthStrict,
   normalizeGatewayUrl,
   redactGatewayAuth,
   resolveGatewayAuthPath,
   saveGatewayAuth,
-  updateStoredGatewayBalance
+  updateStoredGatewayBalance,
+  type StoredGatewayAuth
 } from "./gateway-auth-store.js";
 import {
   fetchGatewayCredits,
@@ -329,7 +331,19 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
   }
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
-  const existing = loadGatewayAuth(env);
+  let existing: StoredGatewayAuth | undefined;
+  try {
+    existing = loadGatewayAuthStrict(env);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    const msg = `Could not read auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
 
   if (!existing) {
     if (json) {

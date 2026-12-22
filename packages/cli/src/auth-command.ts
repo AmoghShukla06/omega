@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
-import { gatewayCompletionsBaseUrl, loadGatewayAuth, resolveGatewayAuthPath } from "./gateway-auth-store.js";
+import { gatewayCompletionsBaseUrl, loadGatewayAuth, loadGatewayAuthStrict, resolveGatewayAuthPath, type StoredGatewayAuth } from "./gateway-auth-store.js";
 import { logoutGatewaySession } from "./gateway-client.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser } from "./open-browser.js";
@@ -19,7 +19,7 @@ import {
   repairDefaultUserChatBackendOnLogout
 } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { ALL_AUTH_PROVIDERS, getProviderCredential, normalizeProviderId, removeGatewayCredentialOnly, removeProviderCredential } from "./auth/keyring.js";
+import { ALL_AUTH_PROVIDERS, getProviderCredential, loadAuthKeyringStrict, normalizeProviderId, removeGatewayCredentialOnly, removeProviderCredential, type MultiProviderKeyring } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
@@ -847,6 +847,14 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } catch (error) {
       storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
     }
+    let authKeyring: MultiProviderKeyring | undefined;
+    let storedGateway: StoredGatewayAuth | undefined;
+    try {
+      authKeyring = loadAuthKeyringStrict(env);
+      storedGateway = loadGatewayAuthStrict(env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error));
+    }
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
@@ -891,7 +899,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
           storeErrors.push(formatStoreError("update", "providers store", providerStore.file, error));
         }
       }
-      if (authProviderId !== undefined) {
+      if (authProviderId !== undefined && authKeyring !== undefined && authKeyring.providers[authProviderId] !== undefined) {
         try {
           if (removeProviderCredential(authProviderId, env).removed) {
             removedAny = true;
@@ -905,10 +913,9 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         repairDefaultUserChatBackendOnLogout(store.dir, candidate, undefined);
       }
     }
-    const storedGateway = loadGatewayAuth(env);
     let gatewayRemoteRevoked = true;
     let removedGateway = false;
-    if (storedGateway !== undefined) {
+    if (authKeyring !== undefined && storedGateway !== undefined) {
       gatewayRemoteRevoked = await logoutGatewaySession({
         gatewayUrl: storedGateway.gatewayUrl,
         accessToken: storedGateway.accessToken,
@@ -962,6 +969,14 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } catch (error) {
       storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
     }
+    let authKeyring: MultiProviderKeyring | undefined;
+    let storedGateway: StoredGatewayAuth | undefined;
+    try {
+      authKeyring = loadAuthKeyringStrict(env);
+      storedGateway = loadGatewayAuthStrict(env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error));
+    }
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
@@ -973,12 +988,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       const hasConnect = credentialsById[candidate] !== undefined;
       const accounts = allProviderAccounts.filter((a) => a.providerId === candidate);
       const authProviderId = normalizeProviderId(candidate);
-      const hasKeyring = authProviderId !== undefined && getProviderCredential(authProviderId, env) !== undefined;
+      const hasKeyring = authProviderId !== undefined && authKeyring?.providers[authProviderId] !== undefined;
       if (hasConnect || accounts.length > 0 || hasKeyring) {
         storedNames.push(candidate);
       }
     }
-    if (loadGatewayAuth(env) !== undefined) {
+    if (storedGateway !== undefined) {
       storedNames.push("gateway");
     }
     if (storedNames.length > 0) {
@@ -998,7 +1013,13 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (resolvedVendor.kind === "unknown") {
     const tokenLower = resolvedVendor.token.trim().toLowerCase();
     if (tokenLower === "gateway") {
-      const storedGateway = loadGatewayAuth(env);
+      let storedGateway: StoredGatewayAuth | undefined;
+      try {
+        storedGateway = loadGatewayAuthStrict(env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
       if (storedGateway === undefined) {
         writeOut(io, "No gateway credential stored; nothing removed.\n");
         return 0;
@@ -1029,6 +1050,17 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       return 0;
     }
     if (tokenLower === "custom") {
+      let authKeyring: MultiProviderKeyring;
+      try {
+        authKeyring = loadAuthKeyringStrict(env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      if (authKeyring.providers["custom"] === undefined) {
+        writeOut(io, "No custom credential stored; nothing removed.\n");
+        return 0;
+      }
       let removedCustom = false;
       try {
         removedCustom = removeProviderCredential("custom", env).removed;

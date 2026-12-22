@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -831,5 +831,122 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     });
     expect(revoked).toBe(false);
     expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("surfaces damaged or unreadable auth.json on logout --all, bare logout, logout gateway, and omega logout", async () => {
+    const scenarios = ["malformed-json", "unreadable-000"] as const;
+    for (const scenario of scenarios) {
+      const subHome = path.join(home, `bad-auth-${scenario}`);
+      mkdirSync(subHome, { recursive: true, mode: 0o700 });
+      const subEnv = { OMEGA_HOME: subHome } as NodeJS.ProcessEnv;
+      const subStore = new OmegaConnectStore({ dir: subHome });
+      const authPath = path.join(subHome, "auth.json");
+
+      // Plant a gateway session and an OpenAI key in auth.json.
+      saveGatewayAuth(
+        {
+          gatewayUrl: "https://gateway.example.com",
+          authMode: "device",
+          accessToken: fakeKey("gw", scenario, "tok", "1111"),
+          savedAt: new Date().toISOString(),
+          user: { id: "u1", email: "user@example.com", name: "User" },
+          org: { id: "o1", name: "Org", plan: "pro" },
+        },
+        subEnv,
+      );
+      saveProviderCredential(
+        {
+          provider: "openai",
+          label: "OpenAI",
+          authMethod: "api_key",
+          accessToken: fakeKey("openai", scenario, "tok", "2222"),
+        },
+        subEnv,
+      );
+
+      if (scenario === "malformed-json") {
+        // Cut off the trailing bytes so the file is damaged JSON while keys remain inside.
+        const raw = readFileSync(authPath, "utf8");
+        writeFileSync(authPath, raw.slice(0, Math.max(10, raw.length - 12)), { encoding: "utf8", mode: 0o600 });
+      } else {
+        chmodSync(authPath, 0o000);
+      }
+
+      try {
+        // Non-logout quiet readers must preserve their existing fallback behavior.
+        expect(loadGatewayAuth(subEnv)).toBeUndefined();
+        expect(getProviderCredential("openai", subEnv)).toBeUndefined();
+
+        // 1. `omega auth logout --all` (no other stores populated) must report auth.json and exit 1.
+        const allOut = capture();
+        const allErr = capture();
+        const allCode = await authCommand(
+          ["logout", "--all"],
+          makeIo({ stdout: allOut.stdout, stderr: allErr.stdout, env: subEnv, store: subStore }),
+        );
+        expect(allCode).toBe(1);
+        expect(allOut.text()).not.toContain("No stored credentials; nothing removed.");
+        expect(allErr.text()).toContain("Could not read auth store");
+        expect(allErr.text()).toContain("auth.json");
+
+        // 2. Bare `omega auth logout` must report auth.json and exit 1 without saying none found.
+        const bareErr = capture();
+        const bareCode = await authCommand(
+          ["logout"],
+          makeIo({ stderr: bareErr.stdout, env: subEnv, store: subStore }),
+        );
+        expect(bareCode).toBe(1);
+        expect(bareErr.text()).not.toContain("No stored vendor credentials found.");
+        expect(bareErr.text()).toContain("Could not read auth store");
+        expect(bareErr.text()).toContain("auth.json");
+
+        // 3. `omega auth logout gateway` must report auth.json and exit 1.
+        const gwOut = capture();
+        const gwErr = capture();
+        const gwCode = await authCommand(
+          ["logout", "gateway"],
+          makeIo({ stdout: gwOut.stdout, stderr: gwErr.stdout, env: subEnv, store: subStore }),
+        );
+        expect(gwCode).toBe(1);
+        expect(gwOut.text()).not.toContain("No gateway credential stored; nothing removed.");
+        expect(gwErr.text()).toContain("Could not read auth store");
+        expect(gwErr.text()).toContain("auth.json");
+
+        // 4. `omega logout` and `omega logout --json` must also report auth.json and exit 1.
+        const topOut = capture();
+        const topErr = capture();
+        const topCode = await gatewayLogoutCommand([], { stdout: topOut.stdout, stderr: topErr.stdout, env: subEnv });
+        expect(topCode).toBe(1);
+        expect(topOut.text()).not.toContain("Not currently logged in");
+        expect(topErr.text()).toContain("Could not read auth store");
+        expect(topErr.text()).toContain("auth.json");
+
+        const topJsonOut = capture();
+        const topJsonCode = await gatewayLogoutCommand(["--json"], { stdout: topJsonOut.stdout, env: subEnv });
+        expect(topJsonCode).toBe(1);
+        expect(JSON.parse(topJsonOut.text())).toMatchObject({ ok: false, loggedOut: false });
+        expect(topJsonOut.text()).toContain("auth.json");
+
+        // 5. `omega auth logout --all` with a Groq key in connect.json removes Groq AND still reports auth.json + exits 1.
+        await subStore.setCredential({
+          vendor: "groq",
+          authMode: "apiKey",
+          secret: new RedactedSecret(fakeKey("groq", scenario, "tok", "3333"), "groq-apiKey"),
+        });
+        const mixedOut = capture();
+        const mixedErr = capture();
+        const mixedCode = await authCommand(
+          ["logout", "--all"],
+          makeIo({ stdout: mixedOut.stdout, stderr: mixedErr.stdout, env: subEnv, store: subStore }),
+        );
+        expect(mixedCode).toBe(1);
+        expect(mixedOut.text()).toContain("Removed stored credentials for: groq.");
+        expect(mixedErr.text()).toContain("Could not read auth store");
+        expect(mixedErr.text()).toContain("auth.json");
+        expect((await subStore.load()).credentials.groq).toBeUndefined();
+      } finally {
+        chmodSync(authPath, 0o600);
+      }
+    }
   });
 });
