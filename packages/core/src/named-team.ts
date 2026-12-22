@@ -56,6 +56,8 @@ export interface NamedTeamRunOptions {
   readonly executeMember: (memberId: string, input: NamedTeamMemberInput) => Promise<string | { readonly output: string; readonly status: "completed" | "failed" | "cancelled" }>;
   /** Optional roster-member assertion: integration fails if the runtime chooses a different member. */
   readonly integrator?: string;
+  /** Maximum number of independent subtasks the society may execute at once. */
+  readonly maxConcurrentSubtasks?: number;
   /** The host executor's shared spend-ledger proof, forwarded unchanged to runSociety. */
   readonly workerExecutorSpendLedgerId?: string;
   /** Decomposition provider (required) and optional roles passed to the society runtime. */
@@ -274,6 +276,7 @@ export async function runNamedTeam(teamId: string, task: string, options: NamedT
   const society = withTeamStreamForward(options.onModelStreamEvent, () => runSociety(task, candidates, { societyId }, {
     decompositionProvider: options.planner.decompositionProvider,
     ...(options.planner.roles !== undefined ? { roles: options.planner.roles } : {}),
+    ...(options.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: options.maxConcurrentSubtasks } : {}),
     ...(options.limits !== undefined ? { termination: options.limits } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
     ...(recordTo !== undefined ? { recordTo } : {}),

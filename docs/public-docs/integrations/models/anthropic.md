@@ -185,7 +185,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 <details><summary>Source</summary>
 
-`maxTokens` and its default: `packages/core/src/models.ts:3385-3391`. The token is resolved before every request: `packages/core/src/models.ts:5116-5117`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5333-5348`. No temperature while thinking: `packages/core/src/models.ts:5451`.
+`maxTokens` and its default: `packages/core/src/models.ts:3391-3397`. The token is resolved before every request: `packages/core/src/models.ts:5122-5123`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5339-5354`. No temperature while thinking: `packages/core/src/models.ts:5457`.
 
 </details>
 
@@ -419,7 +419,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5856-5889`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5891-5917`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5375-5381`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5862-5895`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5897-5923`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5381-5387`.
 
 </details>
 

@@ -551,7 +551,7 @@ These have no route in Omega today:
 | --- | --- |
 | Batch APIs | No provider submits batch jobs; every call is a live request |
 | Response caching and client-side rate limits | None built in. Providers built with `createProviderFromModel` retry refused requests by default; `retry` changes or disables that policy ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)) |
-| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter, when a request sets `promptCache.breakpoints` and every model it names is an `anthropic/` or `google/gemini` model |
+| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter, when every model a request names is an `anthropic/` or `google/gemini` model (Gemini takes only the last-message marker): by default on a request with tools or an earlier assistant turn, otherwise when the request sets `promptCache.breakpoints`. `promptCache.breakpoints: []` or `agent.promptCaching: false` turns them off |
 | Audio and video input | No built-in provider takes `video` parts, and only `createVertexGeminiStreamingProvider` takes `audio`; a request with a part its provider does not take is refused before the call |
 | Generated images or audio | Providers return text and tool calls only |
 | Vendor server-side tools, such as web search | No built-in provider turns them on |

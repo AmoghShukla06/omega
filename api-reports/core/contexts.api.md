@@ -1767,13 +1767,10 @@ interface LimitValue {
 }
 
 // @public
-export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: {
-    readonly agentId?: string;
-    readonly ownerId?: string;
-    readonly orgId?: string;
-    readonly workspaceId?: string;
-    readonly sessionId?: string;
-}, queryText: string): Promise<MemoryRecord[]>;
+export function listAlwaysKindRecords(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], kinds: readonly MemoryKind[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
+
+// @public
+export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
 
 // @public
 interface LoadedArtifact {
@@ -1785,6 +1782,15 @@ interface LoadedArtifact {
 
 // @public
 export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
+
+// @public
+type MemoryIdentity = {
+    readonly agentId?: string;
+    readonly ownerId?: string;
+    readonly orgId?: string;
+    readonly workspaceId?: string;
+    readonly sessionId?: string;
+};
 
 // @public
 export function memoryImperativeTurn(query: string): boolean;

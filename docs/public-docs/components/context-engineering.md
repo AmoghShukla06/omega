@@ -369,7 +369,7 @@ Each recalled string is one JSON string under an untrusted-data note.
 <!-- annotations -->
 1. Backed here by a memory store search. The request gets `[RECALLED]`, its untrusted-data note and `1. "The revenue table is on page 3 of the report."`
 
-This recall is separate from the agent's memory policy, which recalls once per run into the system prompt ([Recalled memory](#recalled-memory)). Use `recall` for material to look up again as the run progresses.
+This recall is separate from the agent's memory policy, which recalls once per run into the system prompt or, with `recallPlacement: "turn"`, into the run's input message ([Recalled memory](#recalled-memory)). Use `recall` for material to look up again as the run progresses.
 
 #### Starting fresh: `briefSynthesizer`, `executorHandles`
 

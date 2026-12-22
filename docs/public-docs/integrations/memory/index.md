@@ -959,7 +959,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3324`, `packages/core/src/models.ts:5120`).
+Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3330`, `packages/core/src/models.ts:5126`).
 
 </details>
 

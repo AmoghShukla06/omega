@@ -95,6 +95,25 @@ describe("runNamedTeam", () => {
     expect(JSON.stringify(result)).not.toContain("integratorMode");
   });
 
+  it("forwards maxConcurrentSubtasks so independent named-team members run together", async () => {
+    const { runNamedTeam } = await api();
+    const f = fixture(PLAN.map((part) => ({ ...part, dependsOn: [] })));
+    let active = 0;
+    let peak = 0;
+    f.executeMember.mockImplementation(async (_memberId, input) => {
+      if (input.kind === "integration") return "One integrated answer";
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      active -= 1;
+      return `artifact-${input.subtaskId}`;
+    });
+    const result = await runNamedTeam(f.team.id, TASK, { ...f.options, maxConcurrentSubtasks: 2 });
+    expect(result.status).toBe("completed");
+    expect(peak).toBe(2);
+    expect(f.executeMember.mock.calls.filter(([, input]) => input.kind === "subtask")).toHaveLength(2);
+  });
+
   it("forwards each assignee's objective, dependency context and AbortSignal to its executor", async () => {
     const { runNamedTeam } = await api();
     const f = fixture();

@@ -71,7 +71,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1287` and `packages/core/src/models.ts:1410`, the Responses API `packages/core/src/models.ts:2648` and `packages/core/src/models.ts:2670`, Anthropic `packages/core/src/models.ts:4963`.
+Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1287` and `packages/core/src/models.ts:1410`, the Responses API `packages/core/src/models.ts:2654` and `packages/core/src/models.ts:2676`, Anthropic `packages/core/src/models.ts:4969`.
 
 </details>
 
