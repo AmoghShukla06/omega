@@ -71,7 +71,7 @@
       "packages/core/src/iterative-codegen-from-provider.ts:138-287": [{ "text": "/**", "sha": "a7fa6ba455b8" }],
       "packages/core/src/iterative-codegen-from-provider.ts:299-385": [{ "text": "function failSoftDiagnose(attempt: ForgeAttempt): DiagnoseOutput {", "sha": "e996bd776faf" }],
       "packages/core/src/iterative-codegen-from-provider.ts:70-87": [{ "text": "const SCHEMA_OBJECT_KEYWORDS = new Set([\"type\", \"properties\", \"required\", \"additionalProperties\", \"description\", \"title\", \"$schema\"]);", "sha": "13c417eb16d9" }],
-      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "6e2b2c5bf074" }],
+      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "b7b1af37d3a9" }],
       "packages/core/src/nested-tool-call.ts:82-97": [{ "text": "export async function runNestedToolCall(", "sha": "096cd10523e2" }],
       "packages/core/src/runtime-tool-forge.ts:1006-1007": [{ "text": "this.forgedToolApproval = declaredField(options, \"forgedToolApproval\") ?? (this.governedAdmission !== undefined ? GOVERNED_FORGE_APPROVAL : undefined);", "sha": "0b687c1776a2" }],
       "packages/core/src/runtime-tool-forge.ts:1010": [{ "text": "this.skillLibrary = createSkillLibrary(this.embedder);", "sha": "8aed1f24cb4a" }],
