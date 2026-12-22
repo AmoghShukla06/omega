@@ -111,6 +111,8 @@ Each session is a file under `.omega/chat-sessions.v2/records/`, with a derived 
 
 Sessions belong to the workspace: two directories keep two separate histories, and `/sessions` lists only this project's.
 
+For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps the newest 600 of these copies per project, about 200 turns, and removes older ones. Facts you asked it to remember do not count toward the 600 and stay until you delete them.
+
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
 The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.

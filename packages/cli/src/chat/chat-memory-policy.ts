@@ -10,6 +10,9 @@ import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memor
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
+  // The turns and task episodes a chat writes by itself, about 200 turns: the file is sealed and rewritten as a whole on every
+  // write. Facts, standing directives and everything else someone asked to keep do not count and are never removed.
+  automaticRecordLimit: 600,
   writeGate: { blockOn: { poison: true } },
 } as const;
 

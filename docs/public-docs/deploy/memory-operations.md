@@ -162,7 +162,7 @@ an event edited and every hash recomputed: verifyChain ok; seq 3 has another has
 
 ### Sizing
 
-No memory file shrinks. Deleting half a store's records makes its document larger, and a retention sweep makes a log larger:
+No memory file shrinks, except one with an [`automaticRecordLimit`](../memory/stores.md#bound-the-records-a-chat-writes-automaticrecordlimit), as `omega chat` sets on its own. Deleting half a store's records makes its document larger, and a retention sweep makes a log larger:
 
 <!-- verified-by: examples/docs/deploy/memory-operations/growth.test.ts -->
 ```bash
@@ -181,7 +181,7 @@ after retention removes all 6: 6554 bytes, 12 events (6 tombstones), chain ok: t
 | --- | --- | --- |
 | Recall time | The records in the queried scopes | Every record a query admits is scored before the limit applies, however selective the text is |
 | A file-store write | The document | Each write rewrites the whole document |
-| A file, deletes included | Every write | The operation log keeps every change; a log keeps tombstones |
+| A file, deletes included | Every write | The operation log keeps every change, except those of the chat turns an `automaticRecordLimit` removed; a log keeps tombstones |
 | Process memory, with an embedder | Records × dimensions | In-memory and file stores hold each vector as a `number[]`: 6 KB per record at the default 768 dimensions. Divide your heap limit by 6 KB for the most records whose vectors fit, before the records and their operation log take their share. `node -p "v8.getHeapStatistics().heap_size_limit"` prints the limit; `NODE_OPTIONS=--max-old-space-size=<MB>` raises it |
 | Queries after a restart, with a local embedder | Uncached records admitted by each query | In-memory and file stores keep vectors only in the process and fill that cache lazily during search, not at restart. Exact lookups skip embedding |
 | The first query after a start, with the BM25 or graph leg | Every record | Those indexes are built in the process, during that query |
