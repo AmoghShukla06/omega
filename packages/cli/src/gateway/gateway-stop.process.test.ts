@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createFsGatewayDedupeStore } from "@omega/gateway";
 import { afterEach, describe, expect, it } from "vitest";
 
 /** The built command, a Bot API stub and a model stub, each its own server on 127.0.0.1, with real sockets and signals. */
@@ -167,6 +168,12 @@ async function startWorld() {
     holdSends,
     model,
     until: signal.until,
+    /** What a second copy of this bot does when it runs message `id`: it records it in the store both copies use. */
+    claimAsSecondCopy: (id: number) =>
+      createFsGatewayDedupeStore(
+        { OMEGA_HOME: join(root, "home", ".omega") },
+        { scope: "telegram:1" },
+      ).claim(`telegram:42:${id * 10}`),
     message: (id: number, text: string) => {
       pending.push({ id, text });
       for (const res of held.splice(0)) json(res, { ok: true, result: [] });
@@ -339,12 +346,20 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     await w.until("the model call", () => w.asked.length === 1);
     bot.kill("SIGINT");
     await w.until("the stopping line", () =>
-      bot.output().includes("Signal again to stop at once."),
+      bot.output().includes("Signal again to stop at once and lose that message."),
     );
     bot.kill("SIGINT");
     expect(await bot.exit()).toEqual({ code: null, signal: "SIGINT" });
     expect(bot.output()).not.toContain("omega gateway — stopped.");
     expect(w.pending.map(({ id }) => id)).toEqual([1]);
+
+    // As the stopping line said: the message was being answered, so it is recorded and does not run again.
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("the skipped message", () => next.output().includes("already handled"));
+    expect(w.sent).toEqual([]);
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
 
   it("does not confirm a reply Telegram never accepted, and does not wait for it", {
@@ -362,5 +377,37 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
       "✗ messages left without a reply: 1 answered but not delivered\n",
     );
     expect(w.pending.map(({ id }) => id)).toEqual([1]);
+
+    w.holdSends.on = false;
+    const next = await w.start();
+    await w.until(
+      "the reply after the restart",
+      () => w.sent.length === 2 && w.pending.length === 0,
+    );
+    expect(next.output()).not.toContain("already handled");
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it("leaves a message alone that a second copy of the bot already ran", {
+    timeout: 180_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.message(1, "one");
+    w.message(2, "two");
+    const bot = await w.start();
+    await w.until("the first model call", () => w.asked.length === 1);
+    expect(w.claimAsSecondCopy(2)).toBe(true); // while it waits here behind the first
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(bot.output()).toContain("1 cut off, 1 not run");
+
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("both messages settled", () => w.pending.length === 0);
+    expect(next.output()).toContain("skipped a message from 42 that was already handled");
+    expect(w.sent).toEqual(["re:one"]);
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
 });

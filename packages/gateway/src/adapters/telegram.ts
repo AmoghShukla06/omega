@@ -361,7 +361,7 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
   };
 
   const concurrent = options.concurrentDispatch === true
-    ? concurrentPollCycle({ fetch: calls.poll, confirm: doFetch, stopped: () => !running, botToken: options.botToken, timeoutSec, sleep, deliver: dispatch, ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) })
+    ? concurrentPollCycle({ fetch: calls.poll, confirm: doFetch, stopped: () => !running, botToken: options.botToken, timeoutSec, sleep, deliver: dispatch, release: (event) => options.runner.release?.(event), ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) })
     : undefined;
 
   const loop = async (): Promise<void> => {
@@ -422,7 +422,7 @@ const CONCURRENT_IDLE_MS = 1000;
  * After a crash or restart Telegram re-sends every unconfirmed update: each unsettled one, and any later one that
  * settled after it, may run again. That is the same at-least-once the one-at-a-time mode gives, where a crash
  * re-sends the whole unfinished batch. With a `dedupeStore` in the runner (`omega gateway`), an update whose turn
- * had started does not run again. A delivery that throws is reported through `onDispatchError` and not
+ * had started runs again only if a stop with `graceMs` gave it up. A delivery that throws is reported through `onDispatchError` and not
  * fetched again (at-most-once for a throw, as in the one-at-a-time mode). While any delivery runs Telegram answers
  * at once with the unconfirmed updates, so a cycle that brought nothing new waits for a delivery to settle (or a
  * short pause) instead of asking again at once. Telegram returns at most 100 updates a call, counted from the oldest
@@ -433,10 +433,10 @@ function concurrentPollCycle(deps: {
   readonly botToken: string;
   readonly timeoutSec: number;
   readonly sleep: (ms: number) => Promise<void>;
-  readonly deliver: (event: MessageEvent) => Promise<void>;
+  readonly deliver: (event: MessageEvent) => Promise<void>; readonly release: (event: MessageEvent) => void;
   readonly onDispatchError?: (event: MessageEvent, error: unknown) => void;
 }): { cycle(): Promise<void>; finish(graceMs?: number): Promise<number> } {
-  const inFlight = new Map<number, Promise<void>>();
+  const inFlight = new Map<number, Promise<void>>(), undelivered = new Map<number, MessageEvent>();
   const started = new Set<number>();
   let next = 0, confirmed = 0; const unconfirmed = (): number => inFlight.size > 0 ? Math.min(...inFlight.keys()) : next;
   const cycle = async (): Promise<void> => {
@@ -461,8 +461,8 @@ function concurrentPollCycle(deps: {
       if (event === undefined) { continue; } // nothing to deliver: settled at once
       const delivery = deps.deliver(event)
         .catch((error: unknown) => { try { deps.onDispatchError?.(event, error); } catch { /* a failing hook must not stall the queue */ } })
-        .finally(() => { inFlight.delete(id); });
-      inFlight.set(id, delivery);
+        .finally(() => { inFlight.delete(id); undelivered.delete(id); });
+      inFlight.set(id, delivery); undelivered.set(id, event);
     }
     if (fresh === 0 && inFlight.size > 0) {
       await Promise.race([...inFlight.values(), deps.sleep(CONCURRENT_IDLE_MS)]);
@@ -473,7 +473,7 @@ function concurrentPollCycle(deps: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(inFlight.values()), new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
     clearTimeout(timer);
-    const unsettled = inFlight.size, offset = unconfirmed();
+    const unsettled = inFlight.size, offset = unconfirmed(); for (const event of undelivered.values()) deps.release(event); // Telegram sends these again
     if (offset > confirmed) {
       // Only the next getUpdates confirms a settled message. Without this last one, Telegram sends an answered message again.
       const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&limit=1&timeout=0&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;

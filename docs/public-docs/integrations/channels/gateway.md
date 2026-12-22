@@ -1155,7 +1155,7 @@ export async function main() {
 | The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
-| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one (`omega gateway`), a message whose turn had started is `duplicate`, even when the stop cut that turn off: send it again. One still waiting runs |
+| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one (`omega gateway`), a message whose turn had started is `duplicate` after a kill: send it again. One still waiting, or left without a reply by a normal stop, runs |
 | The `dedupeStore` throws (the disk is full, a lock was left behind) | An `error` event, and the message runs |
 
 ## Limits

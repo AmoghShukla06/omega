@@ -42,7 +42,7 @@ export function createGatewayStop(sessions: GatewaySessionBrain): GatewayStop {
       void poller.stop();
       if (running > 0)
         print(
-          `  · stopping: the message being answered has up to ${GATEWAY_STOP_TURN_MS / 1000} s to finish. Signal again to stop at once.\n`,
+          `  · stopping: the message being answered has up to ${GATEWAY_STOP_TURN_MS / 1000} s to finish. Signal again to stop at once and lose that message.\n`,
         );
       const cutOff = (await sessions.stop(GATEWAY_STOP_TURN_MS)) ? 1 : 0;
       const unsettled = await poller.stop(GATEWAY_STOP_SEND_MS);
