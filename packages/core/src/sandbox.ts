@@ -101,7 +101,7 @@ import {
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { guardShellCommand, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
 import { GENERIC_LAUNCHERS, isShellProgram, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
   ALLOWLIST_FREE_BUILTINS,
@@ -1241,7 +1241,7 @@ export class LocalSandbox implements Sandbox {
       if (real !== absolute) protectedTargets.push({ path: real, matched });
     }
     const stdin = ownField(command, "stdin");
-    return guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
+    return guardShellCommandReading([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
       root: this.root,
       cwd,
       env,
@@ -1258,11 +1258,11 @@ export class LocalSandbox implements Sandbox {
       ...(stdin !== undefined ? { stdin } : {}),
       ...(forbidden.length > 0
         ? {
-            protectedPathOf: antiLeakPathMatcher(this.root, forbidden),
-            protectedTargets, ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
+            protectedTargets,
+            ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
           }
         : {})
-    }));
+    }), ({ realPath }) => (forbidden.length > 0 ? { protectedPathOf: antiLeakPathMatcher(this.root, forbidden, realPath) } : {}));
   }
 
   /** Reads a UTF-8 file inside the root (or an allowed read-only root). Throws for a path outside allowed roots or one `antiLeak` forbids. */
@@ -1743,7 +1743,7 @@ export class LocalSandbox implements Sandbox {
   }
 
   private async assertCommandAntiLeakAllowed(command: SandboxRunCommand, cwd: string, notify = true): Promise<void> {
-    const tokens = ownFieldOf(this.antiLeak, "forbiddenCommandTokens"), realPath = pathLookup((absolute) => realpath(absolute));
+    const tokens = ownFieldOf(this.antiLeak, "forbiddenCommandTokens");
     if (!this.antiLeak) {
       return;
     }
@@ -1761,7 +1761,7 @@ export class LocalSandbox implements Sandbox {
         }, notify);
       }
     }
-    for (const candidate of commandPathTokenCandidates(command)) {
+    await checkReadingOnce(async ({ realPath }) => { for (const candidate of commandPathTokenCandidates(command)) {
       const resolved = this.resolveCommandPathToken(candidate, cwd);
       if (resolved === undefined) {
         continue;
@@ -1776,7 +1776,7 @@ export class LocalSandbox implements Sandbox {
           message: `Sandbox anti-leak policy forbids command referencing protected path: ${forbidden}`
         }, notify);
       }
-    }
+    } });
   }
 
   private resolveCommandPathToken(candidate: string, cwd: string): string | undefined {
@@ -6565,7 +6565,7 @@ async function assertDockerCommandLineNotDenied(
   const constructs: string[] = [];
   let requiresApproval: string | undefined;
   const stdin = ownField(command, "stdin");
-  const verdict = await guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
+  const verdict = await guardShellCommandReading([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
     root,
     cwd: path.resolve(root, command.cwd ?? "."),
     env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
@@ -6573,10 +6573,10 @@ async function assertDockerCommandLineNotDenied(
     deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
-    ...(forbidden.length > 0 ? { ...containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot), protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot) } : {}),
+    ...(forbidden.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot) } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
-  }));
+  }), (reads) => (forbidden.length > 0 ? containerPathsOnHost(antiLeakPathMatcher(root, forbidden, reads.realPath), root, containerRoot, reads) : {}));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
     throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -7648,13 +7648,10 @@ function dockerCandidateInsideRoot(root: string | undefined, directory: string, 
 function containerPathsOnHost(
   matcher: (resolved: string) => Promise<string | undefined>,
   root: string,
-  containerRoot: string | undefined
+  containerRoot: string | undefined, reads: PathReads
 ): Pick<ShellLineGuardPolicy, "protectedPathOf" | "directoryOnHost"> {
   if (containerRoot === undefined) return { protectedPathOf: matcher };
-  const linkTarget = pathLookup((link) => readlink(link).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return MISSING;
-    throw error;
-  }));
+  const linkTarget = reads.lookup((link) => readlink(link), MISSING);
   const directoryOnHost = (directory: string) => containerPathOnHost(directory, root, containerRoot, linkTarget);
   const protectedPathOf = async (resolved: string) => {
     const asWritten = await matcher(resolved);
@@ -7779,7 +7776,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 }
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { LONGEST_PATH, pathLookup, type PathLookup } from "./path-lookups.js";
+import { checkReadingOnce, LONGEST_PATH, pathLookup, type PathLookup, type PathReads } from "./path-lookups.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {

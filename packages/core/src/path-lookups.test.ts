@@ -13,23 +13,37 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { LONGEST_PATH, pathLookup } from "./path-lookups.js";
+import { checkReadingOnce, LONGEST_PATH, type PathReads, pathLookup } from "./path-lookups.js";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
+import { guardShellCommand } from "./shell-line-guard.js";
 
-const reads = vi.hoisted(() => ({ count: 0 }));
+const reads = vi.hoisted(() => ({
+  count: 0,
+  /** Runs once, right after `call` found that `at` does not exist: the disk changing while a line is checked. */
+  whenMissed: undefined as { call: string; at: string; then: () => Promise<void> } | undefined,
+}));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   const counted =
-    <A extends unknown[], R>(call: (...args: A) => R) =>
-    (...args: A): R => {
+    <A extends unknown[], R>(name: string, call: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
       reads.count += 1;
-      return call(...args);
+      try {
+        return await call(...args);
+      } catch (error) {
+        const next = reads.whenMissed;
+        if (next?.call === name && next.at === args[0]) {
+          reads.whenMissed = undefined;
+          await next.then();
+        }
+        throw error;
+      }
     };
   return {
     ...real,
-    realpath: counted(real.realpath),
-    readlink: counted(real.readlink),
-    stat: counted(real.stat),
+    realpath: counted("realpath", real.realpath),
+    readlink: counted("readlink", real.readlink),
+    stat: counted("stat", real.stat),
   };
 });
 
@@ -75,6 +89,60 @@ describe("pathLookup", () => {
   });
 });
 
+describe("checkReadingOnce", () => {
+  const failure = (code: string): Error => Object.assign(new Error(code), { code });
+  const at = (...parts: string[]): string => path.join(path.sep, ...parts);
+  /** A check that looks `paths` up in order; `disk` answers, and rejects for what is not there. */
+  const lookingUp =
+    (paths: readonly string[], ask: (absolute: string) => Promise<string>) =>
+    async (reading: PathReads): Promise<(string | undefined)[]> => {
+      const lookup = reading.lookup(ask);
+      const found: (string | undefined)[] = [];
+      for (const each of paths) found.push(await lookup(each));
+      return found;
+    };
+
+  it("reads only the topmost missing paths once more, and keeps the result while they are still missing", async () => {
+    const ask = vi.fn(async (absolute: string) => {
+      if (absolute === at("here")) return "real";
+      throw failure("ENOENT");
+    });
+    const paths = [at("here"), at("gone", "a", "b"), at("gone", "a"), at("gone"), at("gone", "c")];
+    expect(await checkReadingOnce(lookingUp(paths, ask))).toEqual([
+      "real",
+      ...paths.slice(1).map(() => undefined),
+    ]);
+    expect(ask.mock.calls.map(([absolute]) => absolute)).toEqual([
+      ...paths.slice(0, 4),
+      at("gone"),
+    ]);
+  });
+
+  it("checks again and asks every time when one is there now, or can no longer be told", async () => {
+    for (const now of ["there", "unreadable"]) {
+      let asked = 0;
+      const ask = async (): Promise<string> => {
+        asked += 1;
+        if (asked === 1) throw failure("ENOENT");
+        if (now === "there") return "real";
+        throw failure("EACCES");
+      };
+      const answer = now === "there" ? "real" : undefined;
+      const paths = [at("late"), at("late"), at("late", "a")];
+      expect(await checkReadingOnce(lookingUp(paths, ask))).toEqual([answer, answer, answer]);
+      expect(asked).toBe(1 + 1 + 3);
+    }
+  });
+
+  it("does not read again for a result that refuses", async () => {
+    const ask = vi.fn(async () => {
+      throw failure("ENOENT");
+    });
+    await checkReadingOnce(lookingUp([at("gone")], ask), () => true);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the guard reads each path once for a command", () => {
   const deep = Array.from({ length: 12 }, (_, k) => `d${k}`);
   const long = Array.from({ length: 12 }, () =>
@@ -95,28 +163,37 @@ describe("the guard reads each path once for a command", () => {
   });
   beforeEach(() => {
     reads.count = 0;
+    reads.whenMissed = undefined;
   });
 
   /** Nothing is run, so the Docker program only has to be named: these pass on a machine without one. */
   const noDocker = (): string => path.join(root, "..", "never-created-docker");
+  const sandboxOf = (kind: "local" | "docker", forbiddenPaths: string[]) =>
+    kind === "docker"
+      ? new DockerSandbox({
+          mode: "docker",
+          root,
+          dockerExecutable: noDocker(),
+          antiLeak: { forbiddenPaths },
+        })
+      : new LocalSandbox({
+          mode: "local",
+          root,
+          inheritEnv: false,
+          env: { HOME: root },
+          antiLeak: { forbiddenPaths },
+        });
   const inspect = async (
     kind: "local" | "docker",
     line: string,
     forbiddenPaths: string[],
-  ): Promise<string | undefined> => {
-    const antiLeak = { forbiddenPaths };
-    const sandbox =
-      kind === "docker"
-        ? new DockerSandbox({ mode: "docker", root, dockerExecutable: noDocker(), antiLeak })
-        : new LocalSandbox({
-            mode: "local",
-            root,
-            inheritEnv: false,
-            env: { HOME: root },
-            antiLeak,
-          });
-    return (await sandbox.inspectCommand({ command: "bash", args: ["-lc", line] })).refusal;
-  };
+  ): Promise<string | undefined> =>
+    (
+      await sandboxOf(kind, forbiddenPaths).inspectCommand({
+        command: "bash",
+        args: ["-lc", line],
+      })
+    ).refusal;
 
   const into = deep.map((name) => `cd ${name}`).join(" && ");
   const rounds = Array.from({ length: 20 }, () => "cd src && npm test && cd ..").join(" && ");
@@ -203,6 +280,53 @@ describe("the guard reads each path once for a command", () => {
       );
     },
   );
+
+  it.each([
+    // Named from `src`, so only the guard that follows `cd` sees it, not the sandbox's scan of the words.
+    ["local", "a shell line", "realpath", "keys"],
+    ["local", "a plain command", "realpath", "keys"],
+    // A link that leads somewhere only inside the container.
+    ["docker", "a shell line", "readlink", "/workspace/keys"],
+  ] as const)(
+    "%s, %s, a link that appears during the check: refused",
+    async (kind, form, call, target) => {
+      const name = `later-${kind}-${form.length}`;
+      const link = path.join(root, name);
+      const others = Array.from({ length: 20 }, (_, k) => `file${k}.ts`);
+      reads.whenMissed = { call, at: link, then: () => symlink(target, link) };
+      const { refusal } = await sandboxOf(kind, ["keys"]).inspectCommand(
+        form === "a shell line"
+          ? {
+              command: "bash",
+              args: ["-lc", `cd src; cat ../${name}/a ${others.join(" ")} ../${name}/value.txt`],
+            }
+          : { command: "cat", args: [`${name}/a`, ...others, `${name}/value.txt`] },
+      );
+      expect(reads.whenMissed).toBeUndefined(); // the link was made while the line was being checked
+      expect(refusal).toMatch(/protected path: keys/u);
+    },
+  );
+
+  it("each program of a line checked again is graded once", async () => {
+    reads.whenMissed = {
+      call: "realpath",
+      at: path.join(root, "plain"),
+      then: () => mkdir(path.join(root, "plain")).then(() => undefined),
+    };
+    const seen: string[] = [];
+    const verdict = await guardShellCommand(["bash", "-lc", "cd plain; ls a; cat b"], {
+      root,
+      cwd: root,
+      env: {},
+      denylist: [],
+      deniedProgram: () => false,
+      onProgram: (words) => seen.push(words.join(" ")),
+      protectedPathOf: async () => undefined,
+    });
+    expect(reads.whenMissed).toBeUndefined();
+    expect(verdict.protectedPath).toBeUndefined();
+    expect(seen).toEqual(["cd plain", "ls a", "cat b"]);
+  });
 
   it("a search's rule reads the disk again for each new path", async () => {
     const sandbox = new LocalSandbox({

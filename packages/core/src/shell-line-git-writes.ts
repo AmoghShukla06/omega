@@ -20,9 +20,9 @@
  * `GIT_DIR` elsewhere, `git init <dir>`) is not refused here, so it runs as it did before this guard.
  */
 import type { Stats } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { pathLookup, type PathLookup } from "./path-lookups.js";
+import type { PathLookup } from "./path-lookups.js";
 import { physical } from "./shell-line-paths.js";
 
 /** Subcommands that write `.git` whatever their options. */
@@ -148,9 +148,8 @@ export function gitWriteTarget(
  * `cd nested && git commit` is left to `nested`'s repository because that `cd` replaces where the line
  * may be (`shell-line-paths.ts`), not because one base reaching another repository clears the rest.
  */
-export async function gitTargetIsProtected(bases: readonly string[], target: GitRepositoryTarget, protectedGitDir: string, realPath: PathLookup<string>): Promise<boolean> {
+export async function gitTargetIsProtected(bases: readonly string[], target: GitRepositoryTarget, protectedGitDir: string, realPath: PathLookup<string>, read: PathLookup<Stats>): Promise<boolean> {
   const wanted = await canonicalPath(protectedGitDir, realPath);
-  const read = pathLookup((candidate) => stat(candidate));
   const seen = new Set<string>(); // many bases lead to one directory
   for (const base of bases) {
     // git moves with chdir(2) and discovers from getcwd(): through a symlink to its real place, `..` included
