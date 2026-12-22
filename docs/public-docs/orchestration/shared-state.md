@@ -933,7 +933,7 @@ Supported `vendor:model` routes work here, including `ollama:<model>` and `verte
 
 <details><summary>Source</summary>
 
-The shared-memory error codes and quarantine path are at `packages/core/src/shared-memory-plane.ts:279-308` and `packages/core/src/shared-memory-plane.ts:1048-1104`. Capability operations expose typed refusal reasons (`packages/core/src/society-capability-plane.ts:83-122`); construction can throw for a mismatched society policy, and `forMember` throws for a non-member (`packages/core/src/society-capability-plane.ts:320-355`). With durable dispatch enabled, a plane-setup failure or a refused initial lease prevents the affected subtask's member call (`packages/core/src/society-runtime.ts:6013-6034`, `packages/core/src/society-runtime.ts:6154-6225`, `packages/core/src/society-runtime.ts:6509-6524`), and dispatch errors are returned in the receipt (`packages/core/src/society-runtime.ts:7367-7390`).
+The shared-memory error codes and quarantine path are at `packages/core/src/shared-memory-plane.ts:279-308` and `packages/core/src/shared-memory-plane.ts:1048-1104`. Capability operations expose typed refusal reasons (`packages/core/src/society-capability-plane.ts:83-122`); construction can throw for a mismatched society policy, and `forMember` throws for a non-member (`packages/core/src/society-capability-plane.ts:320-355`). With durable dispatch enabled, a plane-setup failure or a refused initial lease prevents the affected subtask's member call (`packages/core/src/society-runtime.ts:6013-6034`, `packages/core/src/society-runtime.ts:6154-6225`, `packages/core/src/society-runtime.ts:6509-6524`), and dispatch errors are returned in the receipt (`packages/core/src/society-runtime.ts:7370-7393`).
 
 </details>
 

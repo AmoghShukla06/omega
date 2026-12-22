@@ -5,7 +5,6 @@
     "docs/public-docs/integrations/models/openai-mcp-responses.md": {
       "packages/core/src/models.ts:10138-10184": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
       "packages/core/src/models.ts:1684-1972": [{ "text": "? {", "sha": "b392e019de24" }],
-      "packages/core/src/models.ts:1690-1978": [{ "text": "? {", "sha": "30603e0a5ba1" }],
       "packages/core/src/models.ts:3022-3029": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
       "packages/core/src/models.ts:7156-7174": [{ "text": "}", "sha": "8e64ec36665c" }],
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],

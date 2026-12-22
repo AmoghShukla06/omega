@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/25-multi-tenant-memory/README.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9724": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/runtime.ts:9727": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
+      "packages/core/src/runtime.ts:9726": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:9729": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
       "packages/core/src/types.ts:1506-1510": [{ "text": "/**", "sha": "d30d60b6af2e" }],
       "packages/memory/src/memory-deletion.ts:120-124": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "04d63b521d7c" }],
       "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "843a6206bc8a" }],

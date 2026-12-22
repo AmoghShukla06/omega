@@ -114,7 +114,7 @@ In an [agent room](../orchestration/agent-rooms.md), agents and people address a
 
 <details><summary>Source</summary>
 
-`runSociety` runs one subtask at a time unless `maxConcurrentSubtasks` is raised: `packages/core/src/society-runtime.ts:3078`. The verified tree's decisions: `packages/core/src/verified-task-tree.ts:284-305`; its defaults, `concurrency` 4: `packages/core/src/verified-task-tree.ts:363-366`. Lineage refusal: `packages/core/src/task-tree-lifecycle.ts:352-361`. One deadline for a society tree: `packages/core/src/society-tree.ts:2529`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. One ledger for every paid society provider: `packages/core/src/society-runtime.ts:2897-2913`. The delegation tool is sequential unless you set `maxConcurrentSubtasks`: `packages/core/src/delegate-society-tool.ts:355-360`. Child teams of a society tree run at once: `packages/core/src/society-tree.ts:1785-1789`.
+`runSociety` runs one subtask at a time unless `maxConcurrentSubtasks` is raised: `packages/core/src/society-runtime.ts:3078`. The verified tree's decisions: `packages/core/src/verified-task-tree.ts:284-305`; its defaults, `concurrency` 4: `packages/core/src/verified-task-tree.ts:363-366`. Lineage refusal: `packages/core/src/task-tree-lifecycle.ts:352-361`. One deadline for a society tree: `packages/core/src/society-tree.ts:2529`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. One ledger for every paid society provider: `packages/core/src/society-runtime.ts:2897-2913`. The delegation tool is sequential unless you set `maxConcurrentSubtasks`: `packages/core/src/delegate-society-tool.ts:354-359`. Child teams of a society tree run at once: `packages/core/src/society-tree.ts:1785-1789`.
 
 </details>
 
@@ -286,7 +286,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx examples/docs/pos
 
 <details><summary>Source</summary>
 
-The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4832-4841`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1940-1958`, `packages/core/src/framework.ts:1985-2005`). The delegation tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:114`, `packages/core/src/delegate-society-tool.ts:440-484`. Its `workerExecutor` replaces the text-only member: `packages/core/src/delegate-society-tool.ts:312-320`.
+The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4832-4841`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1940-1958`, `packages/core/src/framework.ts:1985-2005`). The delegation tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:113`, `packages/core/src/delegate-society-tool.ts:439-483`. Its `workerExecutor` replaces the text-only member: `packages/core/src/delegate-society-tool.ts:311-319`.
 
 </details>
 
@@ -351,7 +351,7 @@ Child teams run at once: `packages/core/src/society-tree.ts:1785-1789`. One dead
 >
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:1785-1801`, `packages/core/src/society-runtime.ts:530-537`, `packages/core/src/society-runtime.ts:4416-4423`, `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:273-290`, `packages/core/src/society-runtime.ts:4351-4369`, `packages/core/src/delegate-society-tool.ts:598-599`, `packages/core/src/runtime.ts:2402-2403`, `packages/core/src/society-tree.ts:1729-1737`, `packages/core/src/society-tree.ts:2054-2060`. The A2A client: `packages/core/src/a2a-client.ts:982`; the A2A server mount of `omega serve`: `packages/agent-server/src/serve/mounts/a2a.ts:306-309`.
+`packages/core/src/society-runtime.ts:2043-2052`, `packages/core/src/society-runtime.ts:1861-1877`, `packages/core/src/society-runtime.ts:531-538`, `packages/core/src/society-runtime.ts:4511-4518`, `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:273-290`, `packages/core/src/society-runtime.ts:4443-4461`, `packages/core/src/delegate-society-tool.ts:597-598`, `packages/core/src/runtime.ts:2402-2403`, `packages/core/src/society-tree.ts:2147-2155`, `packages/core/src/society-tree.ts:2472-2478`. The A2A client: `packages/core/src/a2a-client.ts:982`; the A2A server mount of `omega serve`: `packages/agent-server/src/serve/mounts/a2a.ts:306-309`.
 
 </details>
 

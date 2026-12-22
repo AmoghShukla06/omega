@@ -24,7 +24,7 @@
       "packages/core/src/permissions.ts:826-832": [{ "text": "export function createPermissionApprovalHandler(", "sha": "c5ded5ba01ea" }],
       "packages/core/src/permissions.ts:879-911": [{ "text": "export async function assertToolPermissionGrant<TInput extends JsonObject = JsonObject>(", "sha": "34b56ea4e42e" }],
       "packages/core/src/permissions.ts:948-979": [{ "text": "export function summarizePermissionRequest(record: PermissionRequestRecord): JsonObject {", "sha": "c51a19fb66b7" }],
-      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
+      "packages/core/src/runtime.ts:10965-10981": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
     }
   }
 }
