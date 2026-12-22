@@ -596,7 +596,7 @@ async function resumeRun(
     const run = await execute({ attempt, input: executionInput, from, base: claim.record, history, ...breakpoints });
     return await saveClaimedWorkflowRun(completionStore(ctx, owner) ?? store, continueWorkflowRunRecord({
       record: claim.record, workflow: ctx.fixture.workflow, input, run, streamEvents: events,
-      checkpointId: checkpoint.id, source: "omega-studio"
+      checkpointId: checkpoint.id, source: "omega-studio", metadata: boundApprovalReceipts(claim.record, input)
     }), claim.claimId);
   } catch (error) {
     // After execution, a failed save has an unknown commit outcome and side effects may exist.
@@ -697,3 +697,6 @@ function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
   if (code === undefined) return undefined;
   return new StudioProtocolError("invalid_run", new WorkflowGraphChangedError(code, "", undefined, undefined).message, 409, { refusal: code });
 }
+
+// Declared last so the line numbers above are unchanged (the docs cite this file by line number).
+import { boundApprovalReceipts } from "./interrupts/bound-approvals.js";

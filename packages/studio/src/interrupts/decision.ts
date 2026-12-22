@@ -258,7 +258,7 @@ function approvalsForAlias(
 
 /**
  * True when the gate's approval ID also names other pending approvals, each by that same approval ID (parallel copies of
- * one step, as in a child workflow). No alias can decide one of them, so a decision by bound ID is saved under that ID.
+ * one step, as in a child workflow). No alias can decide one of them, so a decision by bound ID is kept by that ID.
  */
 export function approvalIdSharedByCopies(
   record: WorkflowRunRecord, approvals: readonly WorkflowApprovalRequest[], gate: WorkflowApprovalRequest

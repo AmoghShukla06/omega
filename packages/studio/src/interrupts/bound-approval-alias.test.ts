@@ -1,6 +1,9 @@
 import { afterEach, expect, it } from "vitest";
 import {
+  AgentWorkflowRunner,
+  createOmega,
   InMemoryWorkflowRunStore,
+  workflowApprovalRequest,
   workflowRunApprovalRequests,
   type AgentWorkflow,
   type JsonObject,
@@ -8,9 +11,10 @@ import {
 import { withStudioToken, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
 
-// A decision sent by bound ID is saved under that ID when copies of one step share its approval ID. Any other ambiguity is
-// refused as before: an alias or node ID whose approval ID names more than one pending approval, and a bound ID whose
-// approval ID also names another approval through its node ID fallback.
+// A decision sent by bound ID decides one of the copies of a step that share its approval ID. Core refuses a stored bound ID
+// that is no longer pending, so the decision is kept in Studio's own metadata, never in `workflowApprovals`. Any other
+// ambiguity is refused as before: an alias or node ID whose approval ID names more than one pending approval, and a bound
+// ID whose approval ID also names another approval through its node ID fallback.
 
 const sharedAlias: AgentWorkflow = {
   id: "shared-alias",
@@ -47,7 +51,7 @@ const fallbackAlias: AgentWorkflow = {
   })),
 };
 
-// Both copies lead to one more approval, so a decision saved by bound ID is still in the bag when that one is decided.
+// Both copies lead to one more approval, which is decided after the decisions kept by bound ID.
 const thirdGate: AgentWorkflow = {
   ...sharedAlias,
   id: "third-gate",
@@ -61,6 +65,36 @@ const thirdGate: AgentWorkflow = {
     { id: "right-publish", source: "right", target: "publish" },
     { id: "publish-result", source: "publish", target: "result" },
   ],
+};
+
+const DEADLINE = { expiresAfterMs: 600_000 };
+const AFTER_DEADLINE = new Date(Date.now() + 3_600_000);
+const expiring: AgentWorkflow = {
+  ...sharedAlias,
+  id: "expiring",
+  nodes: sharedAlias.nodes.map((node) =>
+    node.kind === "approval"
+      ? { ...node, config: { ...node.config, ...DEADLINE, onExpire: { value: true } } }
+      : node,
+  ),
+};
+const expiringChild: AgentWorkflow = {
+  id: "expiring-parent",
+  name: "Expiring parent",
+  outputNodeId: "review",
+  edges: [],
+  nodes: [
+    { id: "review", kind: "workflow", config: { workflow: expiring as unknown as JsonObject } },
+  ],
+};
+const thenWait: AgentWorkflow = {
+  ...thirdGate,
+  id: "then-wait",
+  nodes: thirdGate.nodes.map((node) =>
+    node.id === "publish"
+      ? { id: "publish", kind: "wait", config: { ...DEADLINE, onExpire: { value: "no answer" } } }
+      : node,
+  ),
 };
 
 let server: StudioServerHandle | undefined;
@@ -85,7 +119,9 @@ async function setup(workflow: AgentWorkflow) {
   const run = (await started.json()) as StudioRunView;
   expect(run.status).toBe("waiting");
   const pending = async () => workflowRunApprovalRequests((await store.get(run.id))!);
-  const saved = async () => (await store.get(run.id))!.input.metadata?.workflowApprovals;
+  const record = async () => (await store.get(run.id))!;
+  const saved = async () => (await record()).input.metadata?.workflowApprovals;
+  const kept = async () => (await record()).input.metadata?.studioBoundApprovals;
   const interrupts = async () =>
     (
       (await (await request(`/interrupts?runId=${run.id}&status=all`)).json()) as {
@@ -95,7 +131,16 @@ async function setup(workflow: AgentWorkflow) {
   const resume = (body: JsonObject) => post(`/runs/${run.id}/resume`, body);
   const resolve = (id: string, body: JsonObject) =>
     post(`/interrupts/${encodeURIComponent(id)}/resolve`, body);
-  return { gates: await pending(), pending, saved, interrupts, resume, resolve };
+  const approve = async (id: string) => {
+    const response = await resume({
+      checkpointId: (await pending())[0]!.checkpointId,
+      metadata: { workflowApprovals: { [id]: true } },
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+    return (await response.json()) as StudioRunView;
+  };
+  const gates = await pending();
+  return { store, gates, pending, record, saved, kept, interrupts, post, resume, resolve, approve };
 }
 
 async function refused(response: Response) {
@@ -103,11 +148,12 @@ async function refused(response: Response) {
   return (await response.json()).error as { code: string; message: string };
 }
 
-it("decides one of two approvals sharing an alias by bound ID, saves it under that ID and resolves only its interrupt", async () => {
+it("decides one of two approvals sharing an alias by bound ID and resolves only its interrupt", async () => {
   const {
     gates: [left, right],
     pending,
     saved,
+    kept,
     interrupts,
     resume,
   } = await setup(sharedAlias);
@@ -120,8 +166,8 @@ it("decides one of two approvals sharing an alias by bound ID, saves it under th
   expect(await pending()).toMatchObject([
     { nodeId: "right", approvalId: "release", input: "document B" },
   ]);
-  const bag = (await saved()) as JsonObject;
-  expect(Object.keys(bag)).toEqual([left!.id]);
+  expect(await saved()).toBeUndefined();
+  expect(await kept()).toEqual({ [left!.id]: { approvalId: "release", decision: true } });
   const rows = await interrupts();
   expect(rows.filter((row) => row.nodeId === "left")).toMatchObject([
     { status: "resolved", resolution: { decision: "approve" } },
@@ -193,13 +239,16 @@ it("after one of two shared-alias approvals is decided, the bare alias does not 
   expect((await pending()).map((item) => item.id)).toEqual([right!.id]);
 });
 
-it("resolves one interrupt of two approvals sharing an alias, saves it by bound ID and leaves the other pending", async () => {
-  const { gates, pending, saved, interrupts, resolve } = await setup(sharedAlias);
+it("resolves one interrupt of two approvals sharing an alias and leaves the other pending", async () => {
+  const { gates, pending, saved, kept, interrupts, resolve } = await setup(sharedAlias);
   const left = gates.find((item) => item.nodeId === "left")!;
   const row = (await interrupts()).find((item) => item.nodeId === "left")!;
   const rejected = await resolve(row.id, { decision: "reject", reason: "Hold document A" });
   expect(rejected.status, await rejected.clone().text()).toBe(200);
-  expect(await saved()).toEqual({ [left.id]: { approved: false, reason: "Hold document A" } });
+  expect(await saved()).toBeUndefined();
+  expect(await kept()).toEqual({
+    [left.id]: { approvalId: "release", decision: { approved: false, reason: "Hold document A" } },
+  });
   expect(await pending()).toMatchObject([{ nodeId: "right", input: "document B" }]);
   const rows = await interrupts();
   expect(rows.find((item) => item.nodeId === "left")).toMatchObject({
@@ -237,4 +286,111 @@ it("refuses a bound ID that is no longer pending, and decides a later approval a
   const third = await decide("publish");
   expect(third.status, await third.clone().text()).toBe(200);
   expect(await third.json()).toMatchObject({ status: "succeeded" });
+});
+
+it.each([
+  ["at the top level", expiring],
+  ["in a child workflow", expiringChild],
+])(
+  "sweeps the copy left after one bound decision once its deadline passes, %s",
+  async (_where, workflow) => {
+    const { store, gates, pending, record, approve } = await setup(workflow);
+    await approve(gates[0]!.id);
+    expect(await pending()).toHaveLength(1);
+    const swept = await createOmega({ autoTracing: false }).expireDueWorkflowRuns(store, {
+      at: AFTER_DEADLINE,
+    });
+    const { id, status } = await record();
+    expect(swept).toEqual({ resumed: [{ id, status: "succeeded" }], skipped: [] });
+    expect(status).toBe("succeeded");
+  },
+);
+
+it("sweeps a later wait after both copies are decided by bound ID", async () => {
+  const { store, gates, pending, record, approve } = await setup(thenWait);
+  await approve(gates[0]!.id);
+  await approve((await pending())[0]!.id);
+  expect(await pending()).toEqual([]);
+  const swept = await createOmega({ autoTracing: false }).expireDueWorkflowRuns(store, {
+    at: AFTER_DEADLINE,
+  });
+  expect(swept).toEqual({
+    resumed: [{ id: (await record()).id, status: "succeeded" }],
+    skipped: [],
+  });
+});
+
+it("leaves a stored input that Core resumes with the next decision added", async () => {
+  const { gates, pending, record, approve } = await setup(sharedAlias);
+  await approve(gates[0]!.id);
+  const [right] = await pending();
+  const { id, workflow, input, run } = await record();
+  const stored = input.metadata?.workflowApprovals as JsonObject | undefined;
+  const resumed = await new AgentWorkflowRunner({
+    runtime: createOmega({ autoTracing: false }).runtime,
+  }).resume(
+    workflow,
+    {
+      ...input,
+      metadata: { ...input.metadata, workflowApprovals: { ...stored, [right!.id]: true } },
+    },
+    {
+      checkpoint: run.checkpoints.at(-1)!,
+      previousSteps: run.steps,
+      previousCheckpoints: run.checkpoints,
+      runId: id,
+    },
+  );
+  expect(resumed.status).toBe("succeeded");
+});
+
+it("decides both copies in one batch, keeping each decision and reason", async () => {
+  const { gates, record, saved, kept, interrupts, post } = await setup(thenWait);
+  const rows = await interrupts();
+  const reasons = { left: "Hold document A", right: "Hold document B" } as Record<string, string>;
+  const decided = await post("/interrupts/resolve", {
+    resolutions: rows.map(({ id, nodeId }) => ({
+      interruptId: id,
+      decision: "reject",
+      reason: reasons[nodeId!],
+    })),
+  });
+  expect(decided.status, await decided.clone().text()).toBe(200);
+  await expect.poll(async () => (await record()).status).not.toBe("running");
+  expect(await saved()).toBeUndefined();
+  expect(await kept()).toEqual(
+    Object.fromEntries(
+      gates.map(({ id, nodeId }) => [
+        id,
+        { approvalId: "release", decision: { approved: false, reason: reasons[nodeId] } },
+      ]),
+    ),
+  );
+  for (const { nodeId } of gates) {
+    expect((await interrupts()).find((row) => row.nodeId === nodeId)).toMatchObject({
+      status: "resolved",
+      resolution: { decision: "reject", reason: reasons[nodeId] },
+    });
+  }
+});
+
+it("refuses a resume that sets the decisions Studio keeps", async () => {
+  const { gates, kept, resume } = await setup(sharedAlias);
+  const response = await resume({
+    checkpointId: gates[0]!.checkpointId,
+    metadata: { workflowApprovals: { [gates[0]!.id]: true }, studioBoundApprovals: {} },
+  });
+  expect(response.status).toBe(409);
+  expect((await response.json()).error.message).toBe("Resume cannot set studioBoundApprovals");
+  expect(await kept()).toBeUndefined();
+});
+
+it("records which copy the shared alias named, so Core's lookup refuses it for the copy left", async () => {
+  const { gates, pending, record, approve } = await setup(sharedAlias);
+  await approve(gates[0]!.id);
+  const stored = await record();
+  expect(stored.metadata?.workflowApprovalAliasReceipts).toEqual({ release: gates[0]!.id });
+  expect(workflowApprovalRequest([stored], stored.id, "release")).toBeUndefined();
+  const [right] = await pending();
+  expect(workflowApprovalRequest([stored], stored.id, right!.id)?.id).toBe(right!.id);
 });

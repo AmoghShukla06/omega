@@ -238,9 +238,9 @@ function routeResolution(row: StudioInterruptRow, record: WorkflowRunRecord, rec
     && recordedLangGraphAnswers(record.input.metadata, row.checkpointId)?.includes(row.key) === true;
   if (receipt.action !== "run.resume" && !resent) return undefined;
   const bag = record.input.metadata?.[row.kind === "approval" ? "workflowApprovals" : "workflowResumes"];
-  // An approval decided by bound ID while its alias named another approval is saved under that ID (resume-input.ts).
-  const key = row.approvalBinding !== undefined && isObject(bag) && Object.hasOwn(bag, row.approvalBinding) ? row.approvalBinding : row.key;
-  const value = isObject(bag) ? bag[key] : undefined;
+  // One of several copies that share an approval ID is decided, and kept, by its bound ID.
+  const bound = row.approvalBinding === undefined ? undefined : boundApprovals(record.input.metadata).get(row.approvalBinding);
+  const value = bound?.decision ?? (isObject(bag) ? bag[row.key] : undefined);
   if (value === undefined) return undefined;
   if (row.kind === "wait") return { ...base, decision: "answer", reason: null, answer: value };
   if (row.approvalBinding === undefined || receipt.detail?.approvalBinding !== row.approvalBinding) return undefined;
@@ -248,3 +248,6 @@ function routeResolution(row: StudioInterruptRow, record: WorkflowRunRecord, rec
   const reason = isObject(value) && typeof value.reason === "string" ? value.reason : null;
   return { ...base, decision: approved ? "approve" : "reject", reason, answer: null };
 }
+
+// Declared last so the line numbers above are unchanged (the docs cite this file by line number).
+import { boundApprovals } from "./bound-approvals.js";
