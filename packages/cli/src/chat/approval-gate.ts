@@ -59,6 +59,7 @@ import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
+  quotedCommandLineFromArgs,
   stringField,
   writeOut
 } from "./utils.js";
@@ -1131,9 +1132,11 @@ async function approveTerminalCommand(
     command,
     ...(stdin !== undefined ? { stdin } : {})
   });
+  const argvLine = quotedCommandLineFromArgs(request.arguments);
+  const argvAssessment = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
   const assessment = {
-    level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+    level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), argvAssessment?.level ?? "low"),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? [])])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
@@ -1536,7 +1539,7 @@ const SENSITIVE_ARGUMENT_PATTERN = /(?:api[_-]?key|authorization|credential|pass
  * low/moderate for these — verified). The chat safety net escalates any low/moderate command matching
  * one of these to the confirmation gate ("unknown destructive → gate"). Each pattern targets a verb +
  * flag combination that is hard to reverse (mass delete, in-place wipe, raw-device/disk write); benign
- * commands (cat/ls/echo/grep/node/npm/git status/git push without --force) match none of them. This
+ * commands (cat/ls/echo/grep/node/npm/git status) match none of them. This
  * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict.
  */
 const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
