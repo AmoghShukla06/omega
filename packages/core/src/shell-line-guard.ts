@@ -35,11 +35,13 @@
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
 import path from "node:path";
-import { ownField } from "./own-fields.js";
+import { stat } from "node:fs/promises";
+import { ownCopy, ownField } from "./own-fields.js";
+import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
+import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -180,7 +182,34 @@ function zshOnlyConstructs(text: string): readonly ZshOnlyConstruct[] {
 
 /** Guard one argv the sandbox is about to spawn. Never throws for any input. */
 export async function guardShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
-  const walk = new ShellLineWalk(policy, argv.join(" "));
+  return guardShellCommandReading(argv, policy, () => ({}));
+}
+
+/**
+ * {@link guardShellCommand} for a sandbox whose own path questions, `pathsOf`, read through the check's {@link PathReads}: they
+ * are made anew if the line is checked again ({@link checkReadingOnce}), and `policy` hears only of the check that counts.
+ */
+export async function guardShellCommandReading(
+  argv: readonly string[],
+  policy: ShellLineGuardPolicy,
+  pathsOf: (reads: PathReads) => Pick<ShellLineGuardPolicy, "protectedPathOf" | "directoryOnHost">
+): Promise<ShellLineVerdict> {
+  const { verdict, told } = await checkReadingOnce(async (reads) => {
+    const told: (() => void)[] = [];
+    const heard = ownCopy<ShellLineGuardPolicy>({
+      ...policy,
+      ...pathsOf(reads),
+      onProgram: (words, wrapped) => told.push(() => policy.onProgram?.(words, wrapped)),
+      onUnresolvableConstruct: (detail) => told.push(() => policy.onUnresolvableConstruct?.(detail))
+    });
+    return { verdict: await walkShellCommand(argv, heard, reads), told };
+  }, ({ verdict }) => verdict.denied !== undefined || verdict.protectedPath !== undefined);
+  for (const tell of told) tell();
+  return verdict;
+}
+
+async function walkShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy, reads: PathReads): Promise<ShellLineVerdict> {
+  const walk = new ShellLineWalk(policy, argv.join(" "), reads);
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
@@ -228,17 +257,17 @@ class ShellLineWalk implements ShellProgramHost {
   readonly denylist: readonly string[];
   readonly gitTargetsProtectedRepository: ShellProgramHost["gitTargetsProtectedRepository"];
 
-  constructor(private readonly policy: ShellLineGuardPolicy, private rawAll: string) {
+  constructor(private readonly policy: ShellLineGuardPolicy, private rawAll: string, reads: PathReads) {
     this.denylist = policy.denylist;
-    const protectedGit = policy.protectedGitDirectory;
+    const protectedGit = policy.protectedGitDirectory, read = reads.lookup((candidate) => stat(candidate));
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
       if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
       const bases = this.paths.possibleCwds(this.gitIsCommand);
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
-      return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, this.paths.realPath);
+      return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, read);
     };
-    this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail));
+    this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail), reads);
   }
 
   async start(): Promise<void> {
@@ -256,7 +285,9 @@ class ShellLineWalk implements ShellProgramHost {
    */
   async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
     // That scan resolves from the starting directory only; a program that moves first (`tar -C DIR`) is checked here.
-    if (await this.paths.enterCommand(fields)) for (const field of fields) await this.checkPath(field);
+    const git = readsGitObjects(fields.map((field) => field.literal)); // `git show REV:FILE` reads from the top of the repository
+    const moved = await this.paths.enterCommand(fields);
+    for (const field of fields) if (moved || (git && field.literal?.includes(":") === true)) await this.checkPath(field, { git });
     this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
   }
@@ -399,7 +430,8 @@ class ShellLineWalk implements ShellProgramHost {
     for (const body of nested) await this.body(body, frame);
     await this.paths.enterCommand(fields);
     for (const field of pathFields) await this.checkPath(field);
-    for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
+    const git = readsGitObjects(fields.map((field) => field.literal));
+    for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field), git });
     for (const field of opened) await this.checkPath(field, { opened: true });
     this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
@@ -573,7 +605,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail });
   }
 
-  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean }): Promise<void> {
+  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean }): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
 }

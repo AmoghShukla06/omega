@@ -42,6 +42,24 @@ const local = (root: string, antiLeak = NAMES): LocalSandbox =>
   new LocalSandbox({ mode: "local", root, antiLeak });
 
 describe("antiLeak.forbiddenNames", () => {
+  it("reports what a line hides, as forbiddenPaths does", async () => {
+    const root = project();
+    const dockerExecutable = path.join(root, "no-docker");
+    const unresolved = async (antiLeak: SandboxAntiLeakPolicy, text: string) => {
+      const command = { command: "bash", args: ["-c", text] };
+      const container = new DockerSandbox({ mode: "docker", root, dockerExecutable, antiLeak });
+      return [
+        (await local(root, antiLeak).inspectCommand(command)).unresolved,
+        (await container.inspectCommand(command)).unresolved,
+      ];
+    };
+    for (const text of ["cat $X/.env", 'eval "$Y"']) {
+      const byName = await unresolved({ forbiddenNames: [".env"] }, text);
+      for (const each of byName) expect(each.length, text).toBeGreaterThan(0);
+      expect(byName).toEqual(await unresolved({ forbiddenPaths: [".env"] }, text));
+    }
+  });
+
   it("refuses the name at any depth, through links, and reads every other name", async () => {
     const root = project();
     const alias = path.join(path.dirname(root), "alias");

@@ -11,9 +11,9 @@
  * - {@link patternCouldReference} asks, with no I/O, whether the pattern could name a given protected
  *   path or anything under it (case-insensitively, which only over-matches).
  */
-import { readdir, realpath } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { cannotBeResolved } from "./path-lookups.js";
+import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
 type GlobToken =
@@ -172,6 +172,8 @@ export function patternCouldReference(pattern: readonly GlobSegment[], target: s
 export interface GlobBudget {
   entries: number;
   readonly maxEntries: number;
+  /** Real paths, as the rest of the check reads them. */
+  readonly realPath: PathLookup<string>;
   /** A cancelled command stops the walk (reported as `overflow`); the sandbox then never spawns it. */
   readonly signal?: AbortSignal;
   /** Where `directory` (`..` kept) is listed when it is not the host directory of that name (a container's path, or one through a link it follows). */
@@ -200,7 +202,7 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
       try {
         names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
       } catch {
-        if (await cannotBeResolved(dir, (absolute) => realpath(absolute).catch(() => undefined))) return "overflow";
+        if (await cannotBeResolved(dir, budget.realPath)) return "overflow";
         names = [];
       }
       budget.entries += names.length;
