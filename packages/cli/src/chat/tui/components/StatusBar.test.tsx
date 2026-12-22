@@ -301,6 +301,52 @@ describe("StatusBar — which provider answers", () => {
   });
 });
 
+describe("StatusBar — a long model id", () => {
+  const model = "accounts/fireworks/models/llama-v3p1-nemotron-70b-instruct";
+  const line = (columns: number, overrides: Partial<TuiStatus>): string => {
+    const frame = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ model, contextUsed: 16_000, contextMax: 200_000, ...overrides })} columns={columns} />
+    ).lastFrame() ?? "");
+    expect(frame.split("\n")).toHaveLength(1);
+    expect(frame.length).toBeLessThanOrEqual(columns);
+    return frame;
+  };
+
+  it.each(["internal-gateway", "fw-gateway"])("keeps the whole full-access tag and the context figure at 80 columns (%s)", (vendor) => {
+    expect(line(80, { vendor, mode: "full-access" })).toContain(`${vendor}/…/llama-v3p1-nemotron-70b-instruct · ⚠ full access · ctx 8%`);
+  });
+
+  it("keeps the whole tag of a task that runs with full access for a moment", () => {
+    expect(line(80, { vendor: "internal-gateway", temporaryPermissionMode: { mode: "full-access", restoreTo: "plan" } }))
+      .toContain("⚠ full access · this task → plan (read-only)");
+  });
+
+  it("keeps the whole tag at every width, after a switch and with an id that has no parts to leave out", () => {
+    for (const columns of [120, 100, 80, 79, 60, 40, 32]) {
+      for (const overrides of [
+        {},
+        { statusLabel: "model switched" },
+        { model: `local-${"long-".repeat(30)}q4` },
+        { requestedModel: { name: "nemotron", model } },
+        { model: "echo", keylessFallback: true }
+      ]) {
+        expect(line(columns, { vendor: "internal-gateway", mode: "full-access", ...overrides })).toContain("⚠ full access");
+      }
+    }
+  });
+
+  it("keeps the whole tag beside a signed-in account with a long name", () => {
+    const gateway = { authenticated: true, userName: "A person with a long name", orgName: "An organization with a long name", balanceUsd: 24.82, sessionSpendUsd: 0.014 };
+    for (const columns of [120, 80]) {
+      expect(line(columns, { vendor: "internal-gateway", mode: "full-access", gateway })).toContain("⚠ full access");
+    }
+  });
+
+  it("shows the whole id when there is room", () => {
+    expect(line(120, { vendor: "internal-gateway", mode: "full-access" })).toContain(`internal-gateway/${model} · ⚠ full access · ctx 8% (16k / 200k)`);
+  });
+});
+
 describe("StatusBar — the permission mode in force", () => {
   const frame = (mode: string, columns = 80): string => plain(render(
     <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode, contextUsed: 18000, contextMax: 200000 })} columns={columns} />
