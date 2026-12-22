@@ -64,13 +64,13 @@ describe.each(["python", "bash"] as const)("a %s block in the docker sandbox", (
     expect(classifyVerdict(verdict)).toBe("unverifiable");
   });
 
-  it("control: a block that ran and failed is a failure, whatever it printed", async () => {
-    const verdict = await verdictOf(
-      dockerSandbox({ exitCode: 1, stderr: PULL_DENIED }, true),
-      lang,
-    );
-    expect(verdict.ok).toBe(false);
-    expect(verdict.verified).toBeUndefined();
-    expect(classifyVerdict(verdict)).toBe("failed");
-  });
+  it.each([PULL_DENIED, "Error response from daemon: permission denied"])(
+    "control: a block that ran and failed is a failure, whatever it printed",
+    async (stderr) => {
+      const verdict = await verdictOf(dockerSandbox({ exitCode: 1, stderr }, true), lang);
+      expect(verdict.ok).toBe(false);
+      expect(verdict.verified).toBeUndefined();
+      expect(classifyVerdict(verdict)).toBe("failed");
+    },
+  );
 });

@@ -412,7 +412,7 @@ const SPAWN_OBSERVER = Symbol.for("omega.sandbox.spawn-observer");
 const NO_CONTAINER = /^(?:docker: |Error response from daemon: |Unable to find image |error during connect: |Cannot connect to the Docker daemon)/mu;
 
 /** Docker's own words when it made the container but could not start the command in it: the image has no such program. */
-const NO_COMMAND = /^Error response from daemon: .*(?:executable file not found|no such file or directory|permission denied)/mu;
+const NO_COMMAND = /^Error response from daemon: .*(?:OCI runtime|failed to create task).*(?:executable file not found|no such file or directory|permission denied)/mu;
 
 type VerifierRunResult = Awaited<ReturnType<VerifierSandbox["run"]>>;
 
