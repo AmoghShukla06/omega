@@ -124,7 +124,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-433`, `packages/core/src/runtime.ts:2462`, `packages/core/src/runtime.ts:4583-4610`, `packages/core/src/runtime.ts:6064-6072`, `packages/core/src/runtime.ts:6073-6115`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/runtime-middleware.ts:264-279`, `packages/core/src/runtime-middleware.ts:420-440`, `packages/core/src/runtime.ts:2462`, `packages/core/src/runtime.ts:4583-4610`, `packages/core/src/runtime.ts:6064-6072`, `packages/core/src/runtime.ts:6073-6115`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 

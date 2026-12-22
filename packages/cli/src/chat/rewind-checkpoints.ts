@@ -224,6 +224,8 @@ type InternalSnapshot = InternalGitSnapshot | InternalManifestSnapshot;
 interface TurnSlot {
   readonly turnIndex: number;
   snapshot?: InternalSnapshot;
+  /** The capture in progress. Calls that run together share it, so none replaces the files as they were before the turn. */
+  capturing?: Promise<InternalSnapshot> | undefined;
 }
 
 interface GitRepoContext {
@@ -1326,12 +1328,14 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         return toPublicRecord(active.snapshot);
       }
       const label = ensureOptions?.label;
-      const snapshot = await captureSnapshotInternal(
+      active.capturing ??= captureSnapshotInternal(
         active.turnIndex,
         label !== undefined ? { label } : undefined
-      );
-      active.snapshot = snapshot;
-      return toPublicRecord(snapshot);
+      ).finally(() => {
+        active.capturing = undefined;
+      });
+      active.snapshot = await active.capturing;
+      return toPublicRecord(active.snapshot);
     },
     async captureCheckpoint(captureOptions?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord> {
       const explicitTurn = captureOptions?.turnNumber;

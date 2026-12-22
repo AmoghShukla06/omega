@@ -2978,7 +2978,7 @@ export function createUntrustedTurnReadTracker(
     activeToolRootRun.getStore() ?? activeRunStack[0] ?? orphanTaintedRunId;
 
   const middleware: RuntimeMiddleware = {
-    name: "chat-untrusted-turn-read-tracker",
+    name: "chat-untrusted-turn-read-tracker", editsArguments: false,
     beforeAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
       const enclosingRoot = activeToolRootRun.getStore();

@@ -729,7 +729,7 @@ These four decide whether a call needs a decision before it runs:
 - `approval` is the tool's own [approval policy](approvals-and-hitl-options.md#toolapprovalpolicy): `mode` is `never`, `on-risk` or `always`, with an optional `reason`.
 - `permissions` names what an approval grants and for how long ([`ToolPermissionRequirement`](approvals-and-hitl-options.md#toolpermissionrequirement)).
 
-A tool that needs approval also runs alone. So does every call of a runtime that sets both `approvalRequired` and a `beforeTool` [middleware](middleware-and-wrappers.md#run-middleware), because an edit can change whether a call needs approval. [Approvals and human in the loop](approvals-and-hitl.md#which-calls-need-approval) has the full rule, run for every combination.
+A tool that needs approval also runs alone. So does every call of a runtime that sets both `approvalRequired` and a `beforeTool` [middleware](middleware-and-wrappers.md#run-middleware), because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone. [Approvals and human in the loop](approvals-and-hitl.md#which-calls-need-approval) has the full rule, run for every combination.
 
 The approval rule in the runtime and the MCP tool server reads `annotations`, `risk`, `destructive` and `approval` only as the tool and its annotations hold them, and in no case from `Object.prototype`. A Proxy is read through its property descriptors. One with no descriptor for such a field is refused with a `TypeError` when only its `get` trap answers it, or when `Object.prototype` holds the field. The call is then neither asked about nor run ([Approvals and human in the loop](approvals-and-hitl-options.md#toolapprovalpolicy)).
 

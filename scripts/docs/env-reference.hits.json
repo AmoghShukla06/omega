@@ -259,8 +259,8 @@
       "packages/core/src/agent-memory-recall-base.fixture.ts:2180",
       "packages/core/src/call-limit-middleware.ts:182",
       "packages/core/src/handoff-route-budget.ts:183",
-      "packages/core/src/runtime-middleware.ts:309",
-      "packages/core/src/runtime-middleware.ts:342",
+      "packages/core/src/runtime-middleware.ts:316",
+      "packages/core/src/runtime-middleware.ts:349",
       "packages/core/src/runtime.ts:4661"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
@@ -522,8 +522,8 @@
       "packages/agent-harness/src/agents/create.ts:323",
       "packages/agent-harness/src/agents/create.ts:693",
       "packages/core/src/call-limit-middleware.ts:182",
-      "packages/core/src/runtime-middleware.ts:309",
-      "packages/core/src/runtime-middleware.ts:461"
+      "packages/core/src/runtime-middleware.ts:316",
+      "packages/core/src/runtime-middleware.ts:468"
     ],
     "OMEGA_TOOL_REPEAT_POLICY_INACTIVE": [
       "packages/core/src/tool-guards.ts:25"
@@ -535,8 +535,8 @@
     ],
     "OMEGA_TURN_LIMIT": [
       "packages/agent-harness/src/agent/create-harness-agent.ts:1018",
-      "packages/core/src/runtime-middleware.ts:309",
-      "packages/core/src/runtime-middleware.ts:340",
+      "packages/core/src/runtime-middleware.ts:316",
+      "packages/core/src/runtime-middleware.ts:347",
       "packages/core/src/runtime.ts:4600"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [

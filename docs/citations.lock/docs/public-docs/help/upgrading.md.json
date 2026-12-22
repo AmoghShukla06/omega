@@ -198,7 +198,7 @@
       "packages/core/src/models.ts:5196-5225": [{ "text": "private async buildHeaders(stream: boolean): Promise<{ headers: Record<string, string>; token: string }> {", "sha": "e3cb4bb4e82f" }],
       "packages/core/src/models.ts:7296": [{ "text": "...(apiKey !== undefined ? { apiKey } : {}),", "sha": "ea1ebfb9cf3c" }],
       "packages/core/src/multi-goal-rsi.ts:51-67": [{ "text": "/** What a capability plane's `publish` may resolve: the id it keeps the capability under, its canonical id. */", "sha": "4923d4b58f08" }],
-      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "6e2b2c5bf074" }],
+      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "b7b1af37d3a9" }],
       "packages/core/src/nested-tool-call.ts:82-97": [{ "text": "export async function runNestedToolCall(", "sha": "096cd10523e2" }],
       "packages/core/src/otel-genai-spans.ts:46": [{ "text": "const keep = eventDataFilter(options.eventDataAllowlist ?? \"all\");", "sha": "835c87fc713b" }],
       "packages/core/src/permissions.ts:1199-1203": [{ "text": "function grantArgumentScope(grant: PermissionGrantRecord): PermissionGrantArgumentScope {", "sha": "63e6855ceb52" }],

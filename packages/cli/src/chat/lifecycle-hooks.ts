@@ -6,9 +6,7 @@ import {
   redactSecretsInText,
   type JsonObject,
   type Message,
-  type RuntimeMiddleware,
-  type RuntimeMiddlewareContext,
-  type ToolCall
+  type RuntimeMiddleware
 } from "@omega/core";
 import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
@@ -1447,32 +1445,6 @@ function clampHookRefusalMessage(reason: string | undefined): string {
   return `${safe.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
 }
 
-function lifecycleBeforeToolCanEditArguments(
-  options: ChatLifecycleHooksMiddlewareOptions,
-  call: ToolCall,
-  context: RuntimeMiddlewareContext
-): boolean {
-  if (options.excludedAgentIds?.has(context.agent.id) === true) {
-    return false;
-  }
-  try {
-    const loaded = loadWorkspaceLifecycleHooks({
-      workspaceRoot: options.workspaceRoot,
-      ...(options.env !== undefined ? { env: options.env } : {}),
-      ...(options.trusted !== undefined ? { trusted: options.trusted } : {})
-    });
-    if (!loaded.trusted || loaded.hooksByEvent === undefined) {
-      return false;
-    }
-    return (loaded.hooksByEvent.get("PreToolUse") ?? []).some(
-      (hook) => hook.enabled && matchesHookPattern(hook.matchers, call.name)
-    );
-  } catch {
-    // A config/read failure is conservative: beforeTool may still run or refuse the call.
-    return true;
-  }
-}
-
 /**
  * Create a runtime middleware wiring `.omega/hooks.json` `PreToolUse`, `PostToolUse`, and `Stop`
  * events into `OmegaRuntime`.
@@ -1485,7 +1457,13 @@ export function createChatLifecycleHooksMiddleware(
 
   return {
     name: "workspace-lifecycle-hooks",
-    editsArguments: (call, context) => lifecycleBeforeToolCanEditArguments(options, call, context),
+    // Any hook on tool calls keeps them one at a time: a call can run others inside it that the hook matches and rewrites.
+    editsArguments: (_call, context) => {
+      if (excluded?.has(context.agent.id) === true) return false;
+      const { trusted, hooksByEvent } = loadWorkspaceLifecycleHooks(options);
+      return trusted && (["PreToolUse", "PostToolUse"] as const).some((event) =>
+        hooksByEvent?.get(event)?.some((hook) => hook.enabled) === true);
+    },
     async beforeTool(call, context) {
       if (excluded?.has(context.agent.id) === true) {
         return undefined;

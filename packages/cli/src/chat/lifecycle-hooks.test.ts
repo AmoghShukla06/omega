@@ -8,9 +8,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
-  type RuntimeMiddlewareContext,
   type ToolApprovalHandler,
-  type ToolCall,
   type ToolDefinition
 } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,7 +16,6 @@ import { chatAgent } from "./agent-runtime.js";
 import { directoryTrustStorePath, recordDirectoryTrustDecision } from "./directory-trust.js";
 import {
   buildScrubbedHookEnv,
-  createChatLifecycleHooksMiddleware,
   loadWorkspaceLifecycleHooks,
   matchesHookPattern,
   parseLifecycleHooksConfig,
@@ -139,30 +136,6 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(matchesHookPattern(["/^(write|edit)_file$/"], "delete_file")).toBe(false);
     expect(matchesHookPattern(["read_file", "delete_*"], "delete_file")).toBe(true);
     expect(matchesHookPattern(["*"], "anything")).toBe(true);
-  });
-});
-
-describe("lifecycle middleware dispatch declaration", () => {
-  it("only marks calls with a matching PreToolUse hook as potentially edited", () => {
-    const workspace = makeTempDir("omega-hooks-declaration-");
-    const { env } = makeIsolatedEnv();
-    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, env, trusted: true });
-    const canEdit = middleware.editsArguments;
-    expect(typeof canEdit).toBe("function");
-    if (typeof canEdit !== "function") throw new Error("expected lifecycle edit declaration");
-    const context = { agent: { id: "chat" } } as RuntimeMiddlewareContext;
-    const call = (name: string): ToolCall => ({ id: name, name, arguments: {} });
-
-    expect(canEdit(call("read_file"), context)).toBe(false);
-
-    writeHooksConfig(workspace, {
-      hooks: {
-        PreToolUse: [{ matcher: "write_file", command: [process.execPath, "-e", "process.exit(0)"] }]
-      }
-    });
-
-    expect(canEdit(call("read_file"), context)).toBe(false);
-    expect(canEdit(call("write_file"), context)).toBe(true);
   });
 });
 
@@ -857,5 +830,72 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     expect(received.event).toBe("Notification");
     expect(received.reason).toBe("approval");
     expect(received.message).toContain("npm test");
+  });
+});
+
+describe("chat reads and lifecycle hooks", () => {
+  async function mostReadsTogether(hooks?: Record<string, unknown>): Promise<number> {
+    const workspace = makeTempDir("omega-hooks-reads-");
+    if (hooks !== undefined) writeHooksConfig(workspace, { hooks });
+    const { env } = makeIsolatedEnv();
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "reads", env });
+    let running = 0;
+    let most = 0;
+    const readTool: ToolDefinition = {
+      name: "read_note",
+      description: "Read a note.",
+      inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+      annotations: { readOnly: true },
+      async execute() {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        running -= 1;
+        return { ok: true };
+      }
+    };
+    let turn = 0;
+    const provider: ModelProvider = {
+      id: "hooks-reads-provider",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        turn += 1;
+        return turn > 1 ? { content: "Read." } : {
+          content: "Reading.",
+          toolCalls: ["1", "2", "3"].map((id) => ({ id: `tc-${id}`, name: "read_note", arguments: { id } }))
+        };
+      }
+    };
+    const runtime = createChatOmegaRuntime({
+      args: ["--lean"],
+      cfgArgs: [],
+      provider,
+      model: provider.id,
+      tools: [readTool, { ...readTool, name: "remember", annotations: { readOnly: false } }],
+      alwaysVisibleToolNames: [readTool.name],
+      memory: new InMemoryMemoryStore(),
+      approveTool: () => ({ approved: true }),
+      // Chat always sets one; without it calls run together whatever the hooks declare.
+      approvalRequired: () => undefined,
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: false,
+      json: true,
+      io: { env },
+      forgeHost: { workspaceRoot: workspace }
+    });
+    const agent = chatAgent(provider.id, [readTool], undefined, { toolSurface: runtime.toolSurface });
+    runtime.app.registerAgent(agent);
+    expect((await runtime.app.run(agent.spec.id, { input: "Read my notes." })).toolResults.map((result) => result.ok)).toEqual([true, true, true]);
+    return most;
+  }
+
+  it("runs independent reads together when no hook is on tool calls", async () => {
+    expect(await mostReadsTogether()).toBe(3);
+    expect(await mostReadsTogether({ Stop: [{ command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(3);
+  });
+
+  it.each(["PreToolUse", "PostToolUse"])("runs every call alone when a %s hook is configured, also for another tool", async (event) => {
+    expect(await mostReadsTogether({ [event]: [{ matcher: "write_file", command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(1);
   });
 });

@@ -312,3 +312,17 @@ describe.each<WorkspaceKind>(["plain", "git"])(
     });
   },
 );
+
+describe("calls that run together", () => {
+  it.each<WorkspaceKind>(["git", "plain"])("share the checkpoint of their turn in a %s workspace, so none replaces it with files another call wrote", async (kind) => {
+    const dir = createWorkspace(kind);
+    const store = createRewindCheckpointStore({ workspaceRoot: dir });
+    store.beginTurn();
+    const first = store.ensureCheckpointForActiveTurn({ label: "first" });
+    const second = store.ensureCheckpointForActiveTurn({ label: "second" });
+    const kept = await first;
+    writeFileSync(path.join(dir, "palette.txt"), "coral\n");
+    expect((await second)?.id).toBe(kept?.id);
+    expect(store.listCheckpoints().map((checkpoint) => checkpoint.id)).toEqual([kept?.id]);
+  });
+});

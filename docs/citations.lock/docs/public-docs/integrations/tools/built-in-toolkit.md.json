@@ -79,7 +79,7 @@
       "packages/core/src/ip-address-policy.ts:25-68": [{ "text": "export function isPublicIpAddress(address: string): boolean {", "sha": "d2bb25411ee1" }],
       "packages/core/src/mcp-server.ts:542-546": [{ "text": "const result = await nestedRegistry.execute(", "sha": "227de1c85fbc" }],
       "packages/core/src/mcp-server.ts:566-569": [{ "text": "const decision = await options.approveTool({", "sha": "41befdc69488" }],
-      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "6e2b2c5bf074" }],
+      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "b7b1af37d3a9" }],
       "packages/core/src/nested-tool-call.ts:76-97": [{ "text": "export function runNestedToolCall(", "sha": "6de93817fd8f" }],
       "packages/core/src/own-fields.ts:76-85": [{ "text": "export function ownField(value: unknown, key: PropertyKey): unknown {", "sha": "85c1725c235d" }],
       "packages/core/src/permissions.ts:1166-1196": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],

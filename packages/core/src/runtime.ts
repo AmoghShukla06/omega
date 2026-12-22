@@ -51,7 +51,7 @@ import { isSuspendedToolCall, type OmegaDurableTaskJournalStore } from "./durabl
 import { TOOL_JOURNAL_REQUIRED_FOR_AGENT, resolveToolJournal, toolJournalRequired, type OmegaToolJournalSource } from "./tool-journal-default.js";
 import { isSuspendableTool, isToolSuspension } from "./tool-suspension.js";
 import { canonicalJson, sha256Hex } from "./canonical-json.js";
-import { OmegaRunLimitExceededError, MIDDLEWARE_MODEL_NUDGE, RuntimeToolCallLimiter, createRuntimeCallCounts, runCallCounts, applyAfterAgentMiddleware, applyAfterModelMiddleware, applyAfterToolMiddleware, applyBeforeAgentMiddleware, applyBeforeModelMiddleware, applyBeforeToolMiddleware, applyWrapModelMiddleware, applyWrapToolExecutionMiddleware, applyWrapToolMiddleware, createEditFileContainerMiddleware, hasRuntimeMiddlewareHook, journaledMiddlewareEdits, resolveRuntimeCallControls, runtimeMiddlewareCanEditArguments, withRuntimeAgentMiddleware, type RuntimeCallControls, type RuntimeMiddlewareContext, type RuntimeMiddlewareOptions } from "./runtime-middleware.js";
+import { OmegaRunLimitExceededError, MIDDLEWARE_MODEL_NUDGE, UNDECLARED_ARGUMENTS_EDIT, RuntimeToolCallLimiter, createRuntimeCallCounts, runCallCounts, applyAfterAgentMiddleware, applyAfterModelMiddleware, applyAfterToolMiddleware, applyBeforeAgentMiddleware, applyBeforeModelMiddleware, applyBeforeToolMiddleware, applyUneditedBeforeToolMiddleware, applyWrapModelMiddleware, applyWrapToolExecutionMiddleware, applyWrapToolMiddleware, createEditFileContainerMiddleware, hasRuntimeMiddlewareHook, journaledMiddlewareEdits, resolveRuntimeCallControls, runtimeMiddlewareMayEditArguments, withRuntimeAgentMiddleware, type RuntimeCallControls, type RuntimeMiddlewareContext, type RuntimeMiddlewareOptions } from "./runtime-middleware.js";
 import { runtimeToolJournalEntryForRun, runtimeToolJournalIdempotencyKey, runtimeToolJournalTenancy } from "./runtime-tool-journal-tenancy.js";
 import {
   assertAgentContractPolicy,
@@ -4610,7 +4610,7 @@ export class OmegaRuntime {
       const agentReasoningEffort = ((effort: unknown) => typeof effort === "string" && effort !== "" ? effort : undefined)(ownField(agent, "reasoningEffort"));
       let initialReasoningEffortPending = options.initialReasoningEffort !== undefined; const deadlineRun = createRunDeadline(options);
       // Answer-loop call limits stay separate from selector helper calls.
-      const hasHostBeforeToolMiddleware = hasRuntimeMiddlewareHook(this.hostMiddleware, "beforeTool");
+      const editsNeedOrder = this.approvalRequired !== undefined && hasRuntimeMiddlewareHook(this.hostMiddleware, "beforeTool");
       const hasBeforeToolMiddleware = hasRuntimeMiddlewareHook(this.callControls.middleware, "beforeTool");
       const hasAfterToolMiddleware = hasRuntimeMiddlewareHook(this.callControls.middleware, "afterTool");
       const callCounts = runCallCounts(options) ?? createRuntimeCallCounts();
@@ -7170,7 +7170,7 @@ export class OmegaRuntime {
         })
           ? oneActionDeferrals(responseToolCalls(response, capturedResponseHandoffs)!, auditIsMutating) : new Set<number>();
         const toolResponseProducedAtMs = sourceTimestamps ? new WeakMap<ToolResult, number>() : undefined;
-        let raisedToolFailure: { readonly error: unknown } | undefined; const toolTurnTranscript = runTranscriptSnapshot(messages);
+        let raisedToolFailure: { readonly error: unknown } | undefined; const toolTurnTranscript = runTranscriptSnapshot(messages); const uneditedCalls = new Set<number>(); // calls that run beside others under `approvalRequired` because every host hook declared it leaves them alone (`editsArguments`)
         const processCall = async (plannedCall: ToolCall, callIndex: number): Promise<ToolCallOutcome> => {
           actionFollowThroughToolCalled = true;
           if (actionFollowThroughProposes?.(plannedCall.name, actionFollowThroughCandidates) === true && toolIsMutating(this.tools.get(plannedCall.name))) {
@@ -7532,7 +7532,7 @@ export class OmegaRuntime {
           let beforeToolSuppliedResult: ToolResult | undefined;
           let beforeToolSuppliedBy: string | undefined;
           if (hasBeforeToolMiddleware) {
-            const applied = await applyBeforeToolMiddleware(this.callControls.middleware, { ...call }, middlewareContext(turn));
+            const applied = await (uneditedCalls.has(callIndex) ? applyUneditedBeforeToolMiddleware : applyBeforeToolMiddleware)(this.callControls.middleware, { ...call }, middlewareContext(turn));
             call = { ...call, arguments: applied.value.arguments };
             argumentsEditedBy = applied.editedBy;
             if (argumentsEditedBy.length > 0) editedCalls[callIndex] = call;
@@ -8545,7 +8545,7 @@ export class OmegaRuntime {
                 await this.trace.record(traceEvent(traceId, runId, "learning.captured", { learningItemId: item.id }));
               }
               return item;
-            }, ...withNestedToolCallRunner({ withheldToolNames, run: (nested, args, sequence, nestedContext) => runNestedRuntimeToolCall({ outerCallId: call.id, getRegistry: () => typeof nested !== "string" && (verifyBeforeFinishMax > 0 || verifyGate !== undefined) ? verificationObservingRegistry(this.tools, nested, observeVerificationExecution) : this.tools, timeoutMs: this.toolTimeoutMs, limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== "string" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).
+            }, ...withNestedToolCallRunner({ withheldToolNames, run: (nested, args, sequence, nestedContext) => runNestedRuntimeToolCall({ outerCallId: call.id, getRegistry: () => typeof nested !== "string" && (verifyBeforeFinishMax > 0 || verifyGate !== undefined) ? verificationObservingRegistry(this.tools, nested, observeVerificationExecution) : this.tools, timeoutMs: this.toolTimeoutMs, limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== "string" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).
           };
           let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);
           let resultProducedAtMs: number | undefined;
@@ -8713,7 +8713,7 @@ export class OmegaRuntime {
               const key = canonicalJson(wrapped);
               // Arguments already checked run as this copy of them.
               if (checkedWrappedArguments.has(key)) return { runArguments: wrapped };
-              const refuse = (error: string, metadata: JsonObject): { readonly refused: ToolResult } => ({ refused: { id: call.id, name: call.name, ok: false, content: { error }, error, metadata } });
+              const refuse = (error: string, metadata: JsonObject): { readonly refused: ToolResult } => ({ refused: { id: call.id, name: call.name, ok: false, content: { error }, error, metadata } }); if (uneditedCalls.has(callIndex)) return refuse(UNDECLARED_ARGUMENTS_EDIT, { wrapToolCallRefused: "undeclared_edit" });
               const problem = editedArgumentsProblem(toolDefinition, wrapped);
               if (problem !== undefined) {
                 return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace("The approver's edited arguments", "the arguments")}`, { wrapToolCallRefused: "invalid_arguments" });
@@ -9068,19 +9068,14 @@ export class OmegaRuntime {
         // browser snapshot reads the page, while open/scroll/hover/wait change what that read observes).
         // Everything else is serial (a barrier) and runs in input order. This is conservative by
         // construction: a tool that forgets the readOnly annotation simply serializes.
-        // A host beforeTool middleware may edit arguments only after this classification, so with an
-        // argument-dependent `approvalRequired` the model's call cannot say whether approval will be
-        // asked. When approval is configured, middleware without an explicit no-op declaration stays
-        // serial; declarations may be per-call so lifecycle hooks do not block unrelated read-only tools.
+        // Host hooks edit arguments only after this, so an argument-dependent `approvalRequired` cannot
+        // say here whether approval will be asked: a call is serial then, unless every such hook declares
+        // it leaves the call alone (`editsArguments`). A call that fans out on that word is refused if one edits it.
         const isSerialCall = (call: ToolCall): boolean => {
           if (agent.handoffs?.length && call.name === OMEGA_HANDOFF_TOOL_NAME) {
             return true;
           }
-          if (
-            hasHostBeforeToolMiddleware &&
-            this.approvalRequired !== undefined &&
-            this.hostMiddleware.some((middleware) => runtimeMiddlewareCanEditArguments(middleware, call, middlewareContext(turn)))
-          ) {
+          if (editsNeedOrder && this.hostMiddleware.some((entry) => runtimeMiddlewareMayEditArguments(entry, call, middlewareContext(turn)))) {
             return true;
           }
           const tool = this.tools.get(call.name);
@@ -9152,7 +9147,7 @@ export class OmegaRuntime {
             }
             return outcome;
           },
-          isSerial: isSerialCall,
+          isSerial: (call, index) => { if (uneditedCalls.has(index)) return false; const serial = isSerialCall(call); if (!serial && editsNeedOrder) uneditedCalls.add(index); return serial; },
           concurrency: turnToolConcurrency
         }).catch((error: unknown): never => {
           // Dispatch has drained every sibling; host bookkeeping must not replace a latched tool failure.
