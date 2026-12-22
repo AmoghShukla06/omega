@@ -108,7 +108,7 @@ export class ShellPathTracker {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
           }
-          this.hit = { matched, inWord: !candidates.includes(candidate) };
+          this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true };
           return;
         }
       }
