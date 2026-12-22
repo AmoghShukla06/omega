@@ -49,7 +49,6 @@ import type { ChatCommandIo } from "../chat/types.js";
 import { connectHomeDir } from "../connect/store.js";
 import { isCiEnvironment } from "../telemetry/config.js";
 import {
-  autoUpdateLockPath,
   isAutoUpdateDisabled,
   isPidAlive,
   readAutoUpdateConfig,
@@ -62,7 +61,9 @@ import {
   chatStartProblem,
   defaultProbeVersion,
   installStagedNpm,
+  lockRefusal,
   lowSpaceReason,
+  npmLowSpaceReason,
   npmPackageDir,
   type StagedInstallResult,
   type StagedInstallSeams,
@@ -646,6 +647,14 @@ async function runUpdate(
   const kept = `omega${current === undefined ? "" : ` ${current}`} is still installed`;
   const announce = (step: PackageManagerStep): void =>
     writeOut(io, `  $ ${stepLine(step, platform)}\n`);
+  const lowSpaceNow = (): string | undefined =>
+    method.kind === "homebrew"
+      ? lowSpaceReason(
+          path.join(dir ?? "", "omega", current ?? ""),
+          homebrewCacheDir(env, platform),
+          seams.freeBytes,
+        )
+      : npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes);
   // The background update takes the same lock, so the two never run the package manager on one install at once.
   const locked = await withAutoUpdateLock(env, async (): Promise<string | undefined> => {
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
@@ -660,8 +669,7 @@ async function runUpdate(
       writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}\n`);
       return undefined;
     }
-    const keg = path.join(dir ?? "", "omega", current ?? "");
-    const lowSpace = lowSpaceReason(keg, homebrewCacheDir(env, platform), seams.freeBytes);
+    const lowSpace = lowSpaceNow();
     if (lowSpace !== undefined) {
       writeOut(io, `  ✗ not updated: ${visibleText(lowSpace)}.\n    ${kept}; nothing ran.\n`);
       return undefined;
@@ -695,9 +703,12 @@ async function runUpdate(
     return undefined;
   });
   if (!locked.acquired) {
+    const why = visibleText(lockRefusal(env, locked.writeError, lowSpaceNow));
     writeOut(
       io,
-      `  ✗ another omega update is running (${visibleText(autoUpdateLockPath(env))}); nothing ran. Run \`omega update\` again when it finishes.\n`,
+      locked.writeError === undefined
+        ? `  ✗ ${why}; nothing ran. Run \`omega update\` again when it finishes.\n`
+        : `  ✗ not updated: ${why}.\n    ${kept}; nothing ran.\n`,
     );
     return 1;
   }

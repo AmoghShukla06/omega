@@ -32,7 +32,7 @@ import {
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { regExpExec } from "../own-fields.js";
-import { isPidAlive } from "./auto-update.js";
+import { autoUpdateLockPath, isPidAlive } from "./auto-update.js";
 
 /** What the registry says a published version holds, without its dependencies. */
 export interface PublishedSize {
@@ -168,6 +168,27 @@ export function lowSpaceReason(
 /** Where npm keeps its downloads, as far as the environment says. */
 function npmCacheDir(env: NodeJS.ProcessEnv): string {
   return env["npm_config_cache"] ?? env["NPM_CONFIG_CACHE"] ?? path.join(homedir(), ".npm");
+}
+
+/** {@link lowSpaceReason} for a global npm install. */
+export function npmLowSpaceReason(
+  prefix: string,
+  packageName: string,
+  env: NodeJS.ProcessEnv,
+  freeBytes?: (dir: string) => number | undefined,
+): string | undefined {
+  return lowSpaceReason(npmPackageDir(prefix, packageName), npmCacheDir(env), freeBytes);
+}
+
+/** Why the update lock was not taken. A disk too full to write it is reported as the space an update needs. */
+export function lockRefusal(
+  env: NodeJS.ProcessEnv,
+  writeError: string | undefined,
+  lowSpace: () => string | undefined,
+): string {
+  const lock = autoUpdateLockPath(env);
+  if (writeError === undefined) return `another omega update is running (${lock})`;
+  return lowSpace() ?? `omega cannot write its update lock ${lock} (${writeError})`;
 }
 
 /** The version `<bin> --version` reports, or undefined when it does not start. The exit status is the verdict. */
@@ -418,7 +439,7 @@ export async function installStagedNpm(input: {
   let staging: string | undefined;
   let keepStaging = false;
   clearLeftovers(prefix, packageName);
-  const lowSpace = lowSpaceReason(live, npmCacheDir(env), seams.freeBytes);
+  const lowSpace = npmLowSpaceReason(prefix, packageName, env, seams.freeBytes);
   if (lowSpace !== undefined) return refuse(lowSpace);
   try {
     staging = mkdtempSync(path.join(path.dirname(live), `.omega-update-${process.pid}-`));
