@@ -14,11 +14,12 @@
 // time (a lock beside a file, a moved-aside corrupt copy, a digest), are not file-name literals, so
 // they are listed by hand; the table must still show them.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { freshDir, omega } from "./omega-cli.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const PAGE = "docs/public-docs/get-started/installation.md";
@@ -308,4 +309,18 @@ test("Studio's opener is classified as a per-user reader and its project file is
   assert.ok(row.includes("`studio-open.html`"), "the forwarding page is named in the workspace row");
   assert.ok(row.includes("`omega dev` uses the selected project's directory (`--project`)"), "the selected project is distinct from the command's directory");
   assert.ok(row.includes("`--workflow` uses the command's directory"), "workflow mode uses the command's directory");
+});
+
+test("the command the table names for a leftover personal service definition removes it", { skip: process.platform === "win32" }, (t) => {
+  const row = readFileSync(path.join(REPO, PAGE), "utf8").split("\n").find((line) => line.includes("omega-personal.service"));
+  const command = row?.match(/`omega (personal [^`[]+)/)?.[1];
+  assert.ok(command, "the row names a command");
+  const home = freshDir();
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, process.platform === "darwin" ? "Library/LaunchAgents/com.omega.omega-personal.plist" : ".config/systemd/user/omega-personal.service");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  const run = omega(command.trim().split(" "), { cwd: home });
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(!existsSync(file), file);
 });
