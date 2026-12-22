@@ -92,7 +92,7 @@ import {
   utimes,
   writeFile
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
 import { isPathInsideRoot } from "./path-containment.js";
@@ -2954,7 +2954,7 @@ interface CapturedDockerCliTransport {
   readonly environment: Readonly<Record<string, string>>;
   readonly sourceConfigRoot: string | undefined;
   readonly explicitContext: string | undefined;
-  readonly dockerHostConfigured: boolean;
+  readonly dockerHostConfigured: boolean; readonly home: string | undefined;
 }
 
 interface DockerContainerIdentity {
@@ -2980,7 +2980,7 @@ function captureDockerCliTransport(): CapturedDockerCliTransport {
     environment,
     sourceConfigRoot: sourceDockerCliConfigRoot(),
     explicitContext: nonEmptyDockerContextName(hostVariable("DOCKER_CONTEXT")),
-    dockerHostConfigured: hostVariable("DOCKER_HOST") !== undefined
+    dockerHostConfigured: hostVariable("DOCKER_HOST") !== undefined, home: containerCliHome()
   };
 }
 
@@ -2989,7 +2989,7 @@ function isolatedDockerCliEnvironment(
   transport: CapturedDockerCliTransport
 ): Record<string, string> {
   const env: Record<string, string> = {
-    HOME: "/tmp",
+    HOME: transport.home ?? dockerConfigRoot,
     PATH: EXECUTED_VERIFIER_DOCKER_CLI_PATH,
     TMPDIR: "/tmp",
     TMP: "/tmp",
@@ -7860,4 +7860,19 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
     }
   }));
   return { excluded: [...excluded.values()], protectedPathOf: (found) => matches(path.resolve(root, found)) };
+}
+
+/**
+ * The HOME the container CLI runs with: the user's own. Podman reads its configuration and its images there (Docker's
+ * configuration comes from the private `DOCKER_CONFIG`), so a folder other users can write, such as `/tmp`, will not do.
+ * Undefined when the user has none; the caller then uses the private folder it made for the call.
+ */
+function containerCliHome(): string | undefined {
+  const home = hostVariable("HOME");
+  if (home !== undefined && path.isAbsolute(home)) return home;
+  try {
+    return userInfo().homedir || undefined;
+  } catch {
+    return undefined;
+  }
 }

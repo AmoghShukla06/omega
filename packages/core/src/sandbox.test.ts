@@ -1433,7 +1433,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       const result = await sandbox.run({ command: "sh", args: ["-c", "true"] });
       expect(result.exitCode).toBe(0);
       expect(capturedCliEnv).toEqual({
-        HOME: "/tmp",
+        HOME: process.env["HOME"],
         PATH: executedVerifierDockerCliPath,
         TMPDIR: "/tmp",
         TMP: "/tmp",
@@ -4159,7 +4159,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       expect(capturedRunArgs).toBeDefined();
       expect(imageInspectionCalls).toBe(1);
       expect(capturedDockerCliEnv).toEqual({
-        HOME: "/tmp",
+        HOME: process.env["HOME"],
         PATH: executedVerifierDockerCliPath,
         TMPDIR: "/tmp",
         TMP: "/tmp",

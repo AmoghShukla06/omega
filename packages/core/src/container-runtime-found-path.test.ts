@@ -214,3 +214,30 @@ describe("names that steer Podman", () => {
     expect(buildCliEnv(["CONTAINER_HOST"])["CONTAINER_HOST"]).toBeUndefined();
   });
 });
+
+describe.skipIf(process.platform === "win32")("the HOME DockerSandbox gives the runtime", () => {
+  it.each(["docker", "podman"])("is the user's own for %s, never a shared folder", async (name) => {
+    process.env["PATH"] =
+      `${path.dirname(stub(folder("bin"), name))}${path.delimiter}/usr/bin:/bin`;
+    const homes = async (home: string | undefined) => {
+      if (home === undefined) delete process.env["HOME"];
+      else process.env["HOME"] = home;
+      rmSync(path.join(outer, "calls"), { force: true });
+      const sandbox = new DockerSandbox({
+        mode: "docker",
+        image: "unused:test",
+        root: folder("w"),
+      });
+      await sandbox.run({ command: "true" }).catch(() => undefined);
+      return [...new Set(calls().map((call) => call.home))];
+    };
+    const own = folder("home");
+    expect(await homes(own)).toEqual([own]);
+    for (const home of [undefined, "", "relative"]) {
+      const [seen, ...others] = await homes(home);
+      expect(others).toEqual([]);
+      expect(path.isAbsolute(seen ?? "")).toBe(true);
+      expect(["/tmp", realpathSync("/tmp"), tmpdir()]).not.toContain(seen);
+    }
+  });
+});
