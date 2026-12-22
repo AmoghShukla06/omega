@@ -15,6 +15,8 @@ const TICK_MS = 50;
 export interface TrustEnterHold {
   /** The card was answered with Enter while `kept` waited for the composer. */
   answered(kept: string): void;
+  /** Unsent text came back to the composer and turned `before` into `after`: that is not an edit by the person. */
+  returned(before: string, after: string): void;
   /** Whether this Enter belongs to the card's answer. An edit to the text ends the hold at once. */
   holds(draft: string): boolean;
   end(): void;
@@ -23,7 +25,8 @@ export interface TrustEnterHold {
 export function createTrustEnterHold(): TrustEnterHold {
   let hold:
     | {
-        readonly kept: string;
+        /** The text at the card, and what it became when unsent messages came back. */
+        readonly kept: Set<string>;
         readonly timer: ReturnType<typeof setInterval>;
         sinceEnter: number;
         sinceClose: number;
@@ -46,19 +49,21 @@ export function createTrustEnterHold(): TrustEnterHold {
   return {
     answered(kept) {
       end();
-      if (kept.trim() === "") return;
       const timer = setInterval(tick, TICK_MS);
       timer.unref?.();
-      hold = { kept, timer, sinceEnter: 0, sinceClose: 0, tickedAt: Date.now() };
+      hold = { kept: new Set([kept]), timer, sinceEnter: 0, sinceClose: 0, tickedAt: Date.now() };
+    },
+    returned(before, after) {
+      if (hold?.kept.has(before)) hold.kept.add(after);
     },
     holds(draft) {
       if (hold === undefined) return false;
-      if (draft !== hold.kept) {
+      if (!hold.kept.has(draft)) {
         end();
         return false;
       }
       hold.sinceEnter = 0;
-      return true;
+      return draft.trim() !== "";
     },
     end,
   };

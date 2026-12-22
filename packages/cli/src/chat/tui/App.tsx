@@ -2025,7 +2025,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setTodoModel(annotateTodoChanges(todo, previous?.background === true ? undefined : previous));
         }
       },
-      onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => composerDraft.giveBack(text)),
+      onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => { const before = composerDraft.editable(); composerDraft.giveBack(text); trustEnterHold.returned(before, composerDraft.editable()); }),
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }
     })); };
     // The launch trust card blocks: the controller's start reads the directory's instruction files, `.omega/agents`
