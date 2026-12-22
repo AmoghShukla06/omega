@@ -8,6 +8,7 @@
       "packages/core/src/runtime.ts:10145": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
       "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
       "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
       "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
       "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],

@@ -110,6 +110,64 @@ export interface PasteExpansion {
   readonly expanded: number;
 }
 
+export interface PasteEdit {
+  readonly text: string;
+  readonly cursor: number;
+}
+
+/** Expand the paste token adjacent to the cursor into its recorded, editable payload. */
+export function expandPasteAtCursor(
+  text: string,
+  cursor: number,
+  ledger: readonly CollapsedPaste[],
+): PasteEdit | undefined {
+  const clampedCursor = Math.max(0, Math.min(text.length, cursor));
+  const span = placeholderSpanBefore(text, clampedCursor) ?? placeholderSpanAfter(text, clampedCursor);
+  if (span === undefined) {
+    return undefined;
+  }
+  const entry = [...ledger].reverse().find((candidate) => candidate.placeholder === span.token);
+  if (entry === undefined) {
+    return undefined;
+  }
+  const nextText = text.slice(0, span.start) + entry.payload + text.slice(span.end);
+  return {
+    text: nextText,
+    cursor: clampedCursor <= span.start ? span.start : span.start + entry.payload.length,
+  };
+}
+
+/** Collapse an unchanged expanded paste payload when the cursor is inside that payload. */
+export function collapsePasteAtCursor(
+  text: string,
+  cursor: number,
+  ledger: readonly CollapsedPaste[],
+): PasteEdit | undefined {
+  const clampedCursor = Math.max(0, Math.min(text.length, cursor));
+  for (let index = ledger.length - 1; index >= 0; index -= 1) {
+    const entry = ledger[index]!;
+    if (entry.payload.length === 0) {
+      continue;
+    }
+    let from = 0;
+    while (from <= text.length - entry.payload.length) {
+      const start = text.indexOf(entry.payload, from);
+      if (start < 0) {
+        break;
+      }
+      const end = start + entry.payload.length;
+      if (start <= clampedCursor && clampedCursor <= end) {
+        return {
+          text: text.slice(0, start) + entry.placeholder + text.slice(end),
+          cursor: clampedCursor <= start ? start : start + entry.placeholder.length,
+        };
+      }
+      from = start + 1;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Swap each token occurrence back to its recorded payload (submit-time). Occurrences match ledger
  * entries carrying the SAME token string; when the draft holds fewer occurrences than the ledger

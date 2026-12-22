@@ -66,10 +66,10 @@ test("fix-delegate: in-range values build the tool; each bound refuses the value
     name: "TypeError",
     message: "defaultDepth must be an integer from 0 to 3"
   });
-  assert.throws(() => createDelegateSocietyTool({ workerProvider, maxConcurrentSubtasks: 33 }), {
+  assert.throws(() => createDelegateSocietyTool({ workerProvider, maxConcurrentSubtasks: 0 }), {
     name: "TypeError",
-    message: "maxConcurrentSubtasks must be an integer from 1 to 32"
-  });
+    message: "maxConcurrentSubtasks must be a whole number of at least 1"
+  }); assert.equal(createDelegateSocietyTool({ workerProvider, maxConcurrentSubtasks: 33 }).name, "delegate_to_society"); // no upper bound
 });
 
 test("fix-subagent: a program found by its full path succeeds and its output is returned", async (t) => {

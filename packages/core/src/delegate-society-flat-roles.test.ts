@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDelegateSocietyTool } from "./delegate-society-tool.js";
+import { createDelegateSocietyTool, type DelegateSocietyOptions } from "./delegate-society-tool.js";
 import { createMockEmergenceProvider } from "./testing/mock-emergence.js";
 import { createMockDecompositionProvider, createRecordedWorkerProvider } from "./society-runtime.js";
 import { runSocietyTree, type Charter, type RunSocietyTreeOptions } from "./society-tree.js";
@@ -37,20 +37,26 @@ function runtimeOptions(): NonNullable<RunSocietyTreeOptions["runtimeOptions"]> 
 }
 
 /** Observe the real engine receipt; the tool's public replay stream omits learning decisions. */
-async function runAdaptiveTool(input: JsonObject): Promise<{ result: JsonObject; capacities: number[] }> {
+async function runAdaptiveTool(input: JsonObject, host: Partial<DelegateSocietyOptions> = {}): Promise<{ result: JsonObject; capacities: number[]; seats: number[]; tree: RunSocietyTreeOptions | undefined }> {
   const actualRun = societyTree.runSocietyTree;
   const capacities: number[] = [];
+  const seats: number[] = [];
+  let tree: RunSocietyTreeOptions | undefined;
   const observation = vi.spyOn(societyTree, "runSocietyTree").mockImplementation(async (...args) => {
+    tree ??= args[3];
     const actual = await actualRun(...args);
-    capacities.push(...(actual.rootResult.runResult.societyEvolutionApplications ?? [])
-      .flatMap((application) => application.survivalSelectionApplied
-        ? [application.survivalSelectionApplied.carryingCapacity] : []));
+    for (const application of actual.rootResult.runResult.societyEvolutionApplications ?? []) {
+      const selection = application.survivalSelectionApplied;
+      if (selection === undefined) continue;
+      capacities.push(selection.carryingCapacity);
+      seats.push(selection.survivors.length + selection.offspring.length);
+    }
     return actual;
   });
   try {
-    const result = await createDelegateSocietyTool({ ...runtimeOptions(), workerProvider })
+    const result = await createDelegateSocietyTool({ ...runtimeOptions(), workerProvider, ...host })
       .execute(input, context) as JsonObject;
-    return { result, capacities };
+    return { result, capacities, seats, tree };
   } finally {
     observation.mockRestore();
   }
@@ -150,5 +156,31 @@ describe("explicit delegate flat roles remain separate from child-team width", (
       maxFlatRoleSlots: limit,
       runtimeOptions: runtimeOptions(),
     })).rejects.toThrow(/maxFlatRoleSlots must be a positive safe integer/);
+  });
+});
+
+describe("a host's maxAgents is also how many members a delegated team seats: no hard limit of 5", () => {
+  const threeRoles = roles.slice(0, 3).map((role) => role.name);
+
+  it("host maxAgents 50, a call with 3 roles asking for 50: the team seats 50 and may run 50 child teams", async () => {
+    const { result, capacities, seats, tree } = await runAdaptiveTool({ task: charter.goal, roles: threeRoles, maxAgents: 50 }, { maxAgents: 50 });
+    expect(result["ok"]).toBe(true);
+    expect(new Set(capacities)).toEqual(new Set([50]));
+    expect(Math.max(...seats)).toBe(50);
+    expect(tree).toMatchObject({ spanOfControl: 50, maxFlatRoleSlots: 50 });
+  });
+
+  it("host maxAgents Infinity: a call's maxAgents is not capped and child teams are unbounded", async () => {
+    const { result, capacities, seats, tree } = await runAdaptiveTool({ task: charter.goal, roles: threeRoles, maxAgents: 200 }, { maxAgents: Number.POSITIVE_INFINITY });
+    expect(result["ok"]).toBe(true);
+    expect(new Set(capacities)).toEqual(new Set([200]));
+    expect(Math.max(...seats)).toBe(200);
+    expect(tree).toMatchObject({ spanOfControl: Number.POSITIVE_INFINITY, maxFlatRoleSlots: 200 });
+  });
+
+  it("unset, the defaults hold: 3 roles asking for 12 seat 5, and at most 5 child teams", async () => {
+    const { capacities, tree } = await runAdaptiveTool({ task: charter.goal, roles: threeRoles, maxAgents: 12 });
+    expect(new Set(capacities)).toEqual(new Set([5]));
+    expect(tree).toMatchObject({ spanOfControl: 5, maxFlatRoleSlots: 5 });
   });
 });

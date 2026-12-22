@@ -88,7 +88,7 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 
 <details><summary>Source</summary>
 
-The refusal (`packages/cli/src/gateway/gateway-command.ts:57-59`), the merged allowlist (`packages/cli/src/gateway/gateway-config.ts:38`), the options (`packages/cli/src/gateway/gateway-command.ts:35-36`), and the single user's DM session (`packages/cli/src/gateway/gateway-command.ts:122-123`).
+The refusal (`packages/cli/src/gateway/gateway-command.ts:58-60`), the merged allowlist (`packages/cli/src/gateway/gateway-config.ts:38`), the options (`packages/cli/src/gateway/gateway-command.ts:36-37`), and the single user's DM session (`packages/cli/src/gateway/gateway-command.ts:125-126`).
 
 </details>
 
@@ -116,7 +116,7 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 
 <details><summary>Source</summary>
 
-`accessErrors` (`packages/cli/src/gateway/gateway-command.ts:53-56`), the allowlist (`packages/cli/src/gateway/gateway-config.ts:38`), the per-user stores (`packages/cli/src/gateway/gateway-command.ts:124-128`), and the slash refusal (`packages/cli/src/gateway/gateway-command.ts:135-136`).
+`accessErrors` (`packages/cli/src/gateway/gateway-command.ts:54-57`), the allowlist (`packages/cli/src/gateway/gateway-config.ts:38`), the per-user stores (`packages/cli/src/gateway/gateway-command.ts:127-131`), and the slash refusal (`packages/cli/src/gateway/gateway-command.ts:139-140`).
 
 </details>
 
@@ -132,7 +132,7 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 
 <details><summary>Source</summary>
 
-The reply (`packages/cli/src/gateway/gateway-turn-policy.ts:137-138`), the check (`packages/cli/src/gateway/gateway-sessions.ts:100-102`), and the two-or-more-ids switch (`packages/cli/src/gateway/gateway-command.ts:135-136`).
+The reply (`packages/cli/src/gateway/gateway-turn-policy.ts:147-148`), the check (`packages/cli/src/gateway/gateway-sessions.ts:205-207`), and the two-or-more-ids switch (`packages/cli/src/gateway/gateway-command.ts:139-140`).
 
 </details>
 
@@ -189,7 +189,7 @@ The bot starts only when this answers `"ok":true`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-command.ts:163-168` and the token check (`packages/gateway/src/adapters/telegram.ts:388-399`).
+`packages/cli/src/gateway/gateway-command.ts:167-172` and the token check (`packages/gateway/src/adapters/telegram.ts:388-399`).
 
 </details>
 <a id="the-bot-is-live-but-never-answers"></a>
@@ -237,7 +237,7 @@ export function supportRunner(brain: GatewayBrain, log: (line: string) => void =
 
 <details><summary>Source</summary>
 
-The bot's log line (`packages/cli/src/gateway/gateway-command.ts:154`) and the default deny (`packages/gateway/src/runner.ts:100`).
+The bot's log line (`packages/cli/src/gateway/gateway-command.ts:158`) and the default deny (`packages/gateway/src/runner.ts:100`).
 
 </details>
 

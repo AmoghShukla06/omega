@@ -36,20 +36,29 @@ describe("container seccomp and AppArmor hardening", () => {
     }
   });
 
-  it("generates a deterministic strict OCI seccomp profile denying container-escape syscalls", () => {
+  it("generates a deterministic strict OCI seccomp profile that denies by default and never allows a denied call", () => {
     const doc = buildStrictSeccompProfile();
-    expect(doc.defaultAction).toBe("SCMP_ACT_ALLOW");
+    expect(doc.defaultAction).toBe("SCMP_ACT_ERRNO");
+    expect(doc.defaultErrnoRet).toBe(1);
     expect(doc.architectures).toEqual(["SCMP_ARCH_X86_64", "SCMP_ARCH_AARCH64"]);
-    expect(doc.syscalls).toHaveLength(1);
-    expect(doc.syscalls[0]!.action).toBe("SCMP_ACT_ERRNO");
-    expect(doc.syscalls[0]!.errnoRet).toBe(1);
-    for (const dangerous of ["ptrace", "bpf", "mount", "unshare", "setns", "kexec_load", "io_uring_setup", "userfaultfd"]) {
-      expect(doc.syscalls[0]!.names).toContain(dangerous);
+    const allowed = doc.syscalls.filter((rule) => rule.action === "SCMP_ACT_ALLOW" && rule.args === undefined).flatMap((rule) => rule.names);
+    for (const needed of ["read", "write", "openat", "execve", "futex", "mmap", "exit_group", "rt_sigaction", "arch_prctl"]) {
+      expect(allowed).toContain(needed);
     }
-    expect(doc.syscalls[0]!.names).toEqual([...OMEGA_STRICT_SECCOMP_DENIED_SYSCALLS].sort());
+    for (const dangerous of [...OMEGA_STRICT_SECCOMP_DENIED_SYSCALLS, "clone", "clone3", "fsopen", "fsmount", "fsconfig", "fspick", "move_mount", "open_tree", "mount_setattr", "syslog", "acct", "quotactl", "personality", "socket", "vhangup", "lookup_dcookie", "uselib"]) {
+      expect(allowed, dangerous).not.toContain(dangerous);
+    }
+    // clone only without a namespace flag; clone3 is refused with ENOSYS so libc falls back to clone.
+    expect(doc.syscalls).toContainEqual({ names: ["clone"], action: "SCMP_ACT_ALLOW", args: [{ index: 0, value: 0x7e02_0000, valueTwo: 0, op: "SCMP_CMP_MASKED_EQ" }] });
+    expect(doc.syscalls).toContainEqual({ names: ["clone3"], action: "SCMP_ACT_ERRNO", errnoRet: 38 });
+    expect(doc.syscalls).toContainEqual({ names: ["socket"], action: "SCMP_ACT_ALLOW", args: [{ index: 0, value: 40, op: "SCMP_CMP_NE" }] });
 
-    const withExtra = buildStrictSeccompProfile({ extraDeniedSyscalls: ["clone3", "ptrace"] });
-    expect(withExtra.syscalls[0]!.names).toContain("clone3");
+    const withExtra = buildStrictSeccompProfile({ extraDeniedSyscalls: ["splice", "clone", "clone3", "ptrace"] });
+    const extraAllowed = withExtra.syscalls.filter((rule) => rule.action === "SCMP_ACT_ALLOW").flatMap((rule) => rule.names);
+    expect(allowed).toContain("splice");
+    expect(extraAllowed).not.toContain("splice");
+    expect(extraAllowed).not.toContain("clone");
+    expect(withExtra.syscalls).toContainEqual({ names: ["clone3"], action: "SCMP_ACT_ERRNO", errnoRet: 38 });
     expect(JSON.parse(buildStrictSeccompProfileJson())).toEqual(doc);
   });
 

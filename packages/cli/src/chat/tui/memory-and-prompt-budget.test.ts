@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createToolSearchTool,
@@ -51,6 +53,9 @@ function stubTool(name: string): ToolDefinition {
     execute: async () => "ok"
   };
 }
+
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
 
 describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isolation", () => {
   it("caps trace sinks across 200 turns at CHAT_TRACE_SINK_MAX_EVENTS and preserves current turn /why events after eviction", () => {
@@ -356,13 +361,18 @@ describe("live chat assembly regressions", () => {
     createdHomes.push(home);
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
 
-    const seen: ModelRequest[] = [];
+    // What each request held, not the requests: 200 of them kept alive by this fixture would count as the chat's growth.
+    const seen: { system: string; tools: string[]; tokens: number }[] = [];
     const provider: ModelProvider = {
       id: "fixture",
       supports: ["text"],
       async generate(request) {
         if (request.agent.id !== CHAT_AGENT_ID) return { content: "VERDICT: CORRECT\n{}" };
-        seen.push(request);
+        seen.push({
+          system: String(request.messages.find((m) => m.role === "system")?.content),
+          tools: request.tools.map((tool) => tool.name),
+          tokens: Math.ceil(wireSizeChars(request) / 4),
+        });
         return { content: "42" };
       },
       async *stream(request): AsyncIterable<ModelStreamEvent> {
@@ -421,6 +431,9 @@ describe("live chat assembly regressions", () => {
       const before = settledCount;
       controller.submit(`Turn ${i}: what is ${i} + 1?`);
       await vi.waitFor(() => expect(settledCount).toBeGreaterThan(before), { timeout: 10_000 });
+      // Collect garbage as the run goes, so a sample holds what the chat keeps and not what V8 has yet to free: without it, resident memory grew
+      // by 37 to 60 MB on the same code, depending on when V8 chose to collect.
+      if (i === 1 || i % 10 === 0) collectGarbage();
       if (i === 1 || i === 100 || i === 200) {
         const mem = process.memoryUsage();
         samples.set(i, { rss: mem.rss, heapUsed: mem.heapUsed });
@@ -429,15 +442,15 @@ describe("live chat assembly regressions", () => {
 
     expect(seen).toHaveLength(200);
     expect(searchSpy).not.toHaveBeenCalled();
-    const sys10 = String(seen[9]!.messages.find((m) => m.role === "system")?.content);
-    const sys200 = String(seen[199]!.messages.find((m) => m.role === "system")?.content);
+    const sys10 = seen[9]!.system;
+    const sys200 = seen[199]!.system;
     expect(sys200.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")).toBe(
       sys10.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")
     );
     expect(sys200.length).toBeLessThan(4_500);
     for (const idx of [0, 99, 199]) {
-      expect(seen[idx]!.tools.map((tool) => tool.name)).toEqual(["tool_search"]);
-      expect(Math.ceil(wireSizeChars(seen[idx]!) / 4)).toBeLessThan(8_000);
+      expect(seen[idx]!.tools).toEqual(["tool_search"]);
+      expect(seen[idx]!.tokens).toBeLessThan(8_000);
     }
 
     const sample1 = samples.get(1)!;
@@ -449,7 +462,7 @@ describe("live chat assembly regressions", () => {
     const beforeCoding = settledCount;
     controller.submit("Fix the off-by-one bug in src/range.ts");
     await vi.waitFor(() => expect(settledCount).toBeGreaterThan(beforeCoding), { timeout: 10_000 });
-    expect(seen[200]!.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(seen[200]!.tools).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
     expect(tuiState.streaming).toBe("");
     expect(tuiState.messages.length).toBeGreaterThan(0);
   }, 120_000);

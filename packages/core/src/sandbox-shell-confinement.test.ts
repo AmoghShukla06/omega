@@ -13,7 +13,8 @@ import {
   applySandboxShellConfinement,
   buildMacosSeatbeltProfile,
   describeSandboxConfinement,
-  resolveSandboxShellConfinement
+  resolveSandboxShellConfinement,
+  type SandboxShellConfinement
 } from "./index.js";
 
 const createdRoots: string[] = [];
@@ -171,6 +172,34 @@ describe("applySandboxShellConfinement", () => {
     const twice = applySandboxShellConfinement(confinement, wrapped.command, wrapped.args);
     expect(twice.command).toBe(MACOS_SEATBELT_EXECUTABLE);
     expect(twice.args).toEqual(wrapped.args);
+  });
+
+  it("wraps the seatbelt driver itself when it carries any other profile, so the policy's profile always applies", () => {
+    const confinement = resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "darwin", hasExecutable: () => true });
+    for (const args of [
+      ["-p", "(version 1)(allow default)", "/bin/sh", "-c", "id"],
+      ["-f", "/tmp/ws/own.sb", "/bin/sh", "-c", "id"],
+      ["-p", `${confinement.profile!}\n(allow default)`, "/bin/sh", "-c", "id"],
+      ["-n", "no-network", "/bin/sh"],
+      // The policy's own profile first, then a second profile, a profile file or a parameter that sandbox-exec would also read.
+      ["-p", confinement.profile!, "-p", "(version 1)(allow default)", "/bin/sh"],
+      ["-p", confinement.profile!, "-f", "/tmp/ws/own.sb", "/bin/sh"],
+      ["-p", confinement.profile!, "-D", "HOME=/", "/bin/sh"],
+      ["-p", confinement.profile!, "--", "/bin/sh"],
+      ["-p", confinement.profile!]
+    ]) {
+      const wrapped = applySandboxShellConfinement(confinement, MACOS_SEATBELT_EXECUTABLE, args);
+      expect(wrapped.command).toBe(MACOS_SEATBELT_EXECUTABLE);
+      expect(wrapped.args).toEqual(["-p", confinement.profile, MACOS_SEATBELT_EXECUTABLE, ...args]);
+    }
+  });
+
+  it("refuses an active plan it cannot apply instead of running the command unconfined", () => {
+    const confinement = resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "darwin", hasExecutable: () => true });
+    const unknown = { ...confinement, mechanism: "future-mechanism" } as unknown as SandboxShellConfinement;
+    expect(() => applySandboxShellConfinement(unknown, "bash", ["-lc", "echo hi"])).toThrow("cannot be applied");
+    const noProfile = { ...confinement, profile: undefined } as SandboxShellConfinement;
+    expect(() => applySandboxShellConfinement(noProfile, MACOS_SEATBELT_EXECUTABLE, ["-p"])).toThrow("cannot be applied");
   });
 });
 

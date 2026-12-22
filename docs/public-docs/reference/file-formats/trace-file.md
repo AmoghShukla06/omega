@@ -16,7 +16,7 @@ The file and its parent directories are created on the first write. Each run add
 
 <details><summary>Source</summary>
 
-`OMEGA_TRACE_FILE` selects a `FileTraceSink`: `packages/core/src/default-trace-sink.ts:281`. The sink, its layout and its lock: `packages/core/src/file-trace-sink.ts:29-45`.
+`OMEGA_TRACE_FILE` selects a `FileTraceSink`: `packages/core/src/default-trace-sink.ts:281`. The sink, its layout and its lock: `packages/core/src/file-trace-sink.ts:31-47`.
 
 </details>
 
@@ -44,7 +44,7 @@ Two `data` fields are read by every command: `parentId` (or `parent_id`) places 
 
 <details><summary>Source</summary>
 
-The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2686-2693`.
+The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2687-2694`.
 
 </details>
 
@@ -91,7 +91,7 @@ Some kinds carry text, such as a memory query, so read a file before you share i
 
 <details><summary>Source</summary>
 
-The execution duration and trace details: `packages/core/src/tools.ts:900-911`, `packages/core/src/runtime.ts:8549-8559`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
+The execution duration and trace details: `packages/core/src/tools.ts:900-911`, `packages/core/src/runtime.ts:8551-8561`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
 
 </details>
 
