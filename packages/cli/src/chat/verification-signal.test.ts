@@ -153,6 +153,38 @@ describe("what counts as a passing check after the last edit", () => {
     }
   });
 
+  it("doubts an exit code of 0 when the run's own summary counts a failed test", async () => {
+    const node = "not ok 2 - empty cart\n1..2\n# tests 2\n# pass 1\n# fail 1\n# cancelled 0\n";
+    for (const [command, output] of [
+      ["npm test", node],
+      ["npm test", " Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n"],
+      ["npm test", "Tests:       1 failed, 2 passed, 3 total\n"],
+      ["pytest -q", "1 failed, 2 passed in 0.12s\n"],
+      ["make test", "test result: FAILED. 1 passed; 1 failed; 0 ignored\n"],
+    ] as const) {
+      expect([command, output, await verdictAfterEdit(shell(command, 0, output))]).toEqual([
+        command,
+        output,
+        "warn check-output-counts-failure",
+      ]);
+    }
+  });
+
+  it("does not take other text for the run's own failed summary", async () => {
+    const passed = "# tests 2\n# pass 2\n# fail 0\n";
+    for (const output of [
+      passed,
+      `not ok 1 - later # TODO\n${passed}`,
+      `retried after 2 errors\n1 failed login is refused\n${passed}`,
+      `# fail 1\n${"log line\n".repeat(60)}${passed}`,
+    ]) {
+      expect([output, await verdictAfterEdit(shell("npm test", 0, output))]).toEqual([
+        output,
+        "pass",
+      ]);
+    }
+  });
+
   it("knows node --test and a script in a test folder", async () => {
     for (const command of [
       "node --test test/*.test.js",

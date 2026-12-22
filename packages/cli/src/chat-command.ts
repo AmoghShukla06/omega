@@ -7,7 +7,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { changedTestFilesLine, debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
+import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { changedTestFilesLine, debugReceiptLinesEnabled, misleadingCheckLine, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
@@ -3306,7 +3306,7 @@ async function runChatCommand(
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
-    if (!json && contractFailure !== undefined) writeOut(io, `\n${contractFailure}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+    if (!json && contractFailure !== undefined) writeOut(io, `\n${contractFailure}\n`); const misleading = !json && oneShot ? misleadingCheckLine(verifyTreeReceipt) : undefined; if (misleading !== undefined) writeOut(io, `  ${misleading}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
       const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const testFilesLine = changedTestFilesLine(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (testFilesLine !== undefined) writeOut(io, `  ${testFilesLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {

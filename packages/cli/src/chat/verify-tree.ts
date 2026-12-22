@@ -107,7 +107,7 @@ export type VerifyTreeFindingCode =
   | "diff-budget-exceeded"
   | "single-file-diff-oversized"
   | "missing-changed-file"
-  | "missing-verification-signal"
+  | "missing-verification-signal" | "check-output-counts-failure"
   | "recheck-declined"
   | "verification-command-failed"
   | "acceptance-check-failed"
@@ -973,7 +973,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
     } else if (signal.state !== "passed") {
       const inconclusive = signal.state === "inconclusive";
       const notice = inconclusive
-        ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) did not show a passing result`
+        ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) ${signal.countsFailure === true ? "exited 0, but its output counts a failed test" : "did not show a passing result"}`
         : checkWasDeclined(afterLastEdit)
           ? "a command was declined, and no test, lint or typecheck ran after the last change"
           : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
@@ -984,15 +984,15 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         description: "workspace test/lint/typecheck signal observed after last edit",
         passed: false,
         detail: inconclusive
-          ? `showed no result: ${signal.command}`
+          ? `${signal.countsFailure === true ? "exited 0 but counts a failure" : "showed no result"}: ${signal.command}`
           : "no test/lint/typecheck command observed after last code edit",
         durationMs: 0
       });
       findings.push({
-        code: "missing-verification-signal",
+        code: signal.countsFailure === true ? "check-output-counts-failure" : "missing-verification-signal",
         severity: "warn",
         message: inconclusive
-          ? `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
+          ? signal.countsFailure === true ? `The last check (${signal.command}) exited 0, but its output counts a failed test.` : `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
           : "Code files were modified with no passing test, lint, or typecheck command observed after the last edit.",
         ...(notice !== undefined ? { notice: `Couldn't verify this answer: ${notice} (/verify status shows the checks).` } : {})
       });

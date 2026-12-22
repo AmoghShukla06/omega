@@ -133,7 +133,7 @@ interface VerifyTreeReceiptView {
   readonly checksTotal: number;
   readonly checksPassed: number;
   readonly summaryLine: string;
-  readonly findings?: readonly { readonly notice?: string; readonly fact?: string }[];
+  readonly findings?: readonly { readonly code?: string; readonly notice?: string; readonly fact?: string }[];
 }
 
 /**
@@ -154,6 +154,16 @@ export function verifyTreeReceiptLineForChat(
   besideCaveat = false,
 ): string | undefined {
   return showDebug ? receipt.summaryLine : verificationSentence(receipt, besideCaveat);
+}
+
+/** Findings that a passing check misled: a one-shot run prints these, since nobody can ask it for `/verify status`. */
+const MISLEADING_CHECK: ReadonlySet<string> = new Set(["check-output-counts-failure", "test-files-changed"]);
+
+/** One-shot: the sentence that says a passing check does not back this answer, or `undefined`. */
+export function misleadingCheckLine(receipt: VerifyTreeReceiptView | undefined): string | undefined {
+  return receipt?.findings
+    ?.find((finding) => finding.notice !== undefined && MISLEADING_CHECK.has(finding.code ?? ""))
+    ?.notice?.replace(" (/verify status shows the checks)", "");
 }
 
 /**

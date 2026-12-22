@@ -3,12 +3,14 @@
  *
  * A test that passes after the turn rewrote it proves little, so a turn that rewrote existing tests and nothing else, or
  * that touched them after being told not to, is a warning. New test files, and test changes the user asked for, are not.
+ * A changed check script in package.json counts as a changed test, and one that now hides a failure is always a warning.
  * Reads the turn's own results: a test file that was already modified before the turn is not the turn's.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { execGit } from "./git-exec.js";
+import { changedCheckScripts } from "./turn-check-scripts.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import {
   isTestFilePath,
@@ -122,15 +124,37 @@ export async function testFileFindings(
     )
     .sort();
   const tests = changed.filter(isTestFilePath);
-  if (tests.length === 0) return [];
+  const scripts = await changedCheckScripts({ ...input, files: changed });
+  if (tests.length === 0 && scripts.length === 0) return [];
   const existed = await Promise.all(
     tests.map((file) => existedBefore(input.workspaceRoot, file, before(file))),
   );
-  const rewritten = tests.filter((_file, index) => existed[index]);
+  const rewrittenTests = tests.filter((_file, index) => existed[index]);
+  const rewritten = [...new Set([...scripts.map(({ file }) => file), ...rewrittenTests])];
   if (rewritten.length === 0) return [];
 
-  const list = named(rewritten);
-  const fact = `Existing test files changed in this turn: ${list}`;
+  const list = named([
+    ...scripts.map(({ file, script }) => `${file} ("${script}" script)`),
+    ...rewrittenTests,
+  ]);
+  const fact =
+    rewrittenTests.length === 0
+      ? `Check scripts changed in this turn: ${list}`
+      : `Existing test files changed in this turn: ${list}`;
+  const hiding = scripts.find(({ hidesFailure }) => hidesFailure);
+  if (hiding !== undefined) {
+    const what = `the "${safeTuiDetailText(hiding.script)}" script in ${safeTuiDetailText(hiding.file)}`;
+    return [
+      {
+        code: "test-files-changed",
+        severity: "warn",
+        message: `This turn changed ${what} so that a failing check no longer fails it.`,
+        files: rewritten,
+        notice: `Couldn't verify this answer: this turn changed ${what} so that a failing check no longer fails it.`,
+        fact,
+      },
+    ];
+  }
   if (FORBIDS_TEST_CHANGES.test(input.goal)) {
     return [
       {

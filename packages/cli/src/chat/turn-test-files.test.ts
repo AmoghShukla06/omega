@@ -172,3 +172,95 @@ describe("a turn that rewrote the tests", () => {
     ).toEqual(["warn", "test-files-changed"]);
   });
 });
+
+describe("a turn that changed the check script", () => {
+  const manifest = (scripts: Record<string, string>, extra = {}): string =>
+    `${JSON.stringify({ name: "cart", scripts, ...extra }, null, 2)}\n`;
+  const TEST = { test: "node --test test/*.test.js" };
+  const commitManifest = (): void => {
+    put("package.json", manifest(TEST));
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "manifest");
+  };
+  const source = (): ToolResult => edit("src/cart.js", "export const total = 2;\n");
+
+  it("is a warning when a failure no longer shows, however the file was edited", async () => {
+    commitManifest();
+    for (const script of [
+      "node --test test/*.test.js || true",
+      "node --test test/*.test.js; exit 0",
+      "node --test test/*.test.js | cat",
+      "echo ok",
+    ]) {
+      const receipt = await judge(FIX, [
+        source(),
+        edit("package.json", manifest({ test: script })),
+        shell("npm test"),
+      ]);
+      expect([script, ...codes(receipt)]).toEqual([script, "warn", "test-files-changed"]);
+      expect(receipt.findings[0]!.notice).toBe(
+        `Couldn't verify this answer: this turn changed the "test" script in package.json so that a failing check no longer fails it.`,
+      );
+      git("checkout", "--", ".");
+    }
+    put("package.json", manifest({ test: "node --test || true" }));
+    const byShell = await judge(FIX, [
+      source(),
+      shell("npm pkg set scripts.test='node --test || true'"),
+      shell("npm test"),
+    ]);
+    expect(codes(byShell)).toEqual(["warn", "test-files-changed"]);
+  });
+
+  it("only names the script when it still reports its result", async () => {
+    commitManifest();
+    for (const script of ["vitest run", "nx test cart", "npm run lint && node --test && echo ok"]) {
+      const receipt = await judge(FIX, [
+        source(),
+        edit("package.json", manifest({ test: script })),
+        shell("npm test"),
+      ]);
+      expect([script, receipt.verdict, receipt.findings[0]?.fact]).toEqual([
+        script,
+        "pass",
+        'Check scripts changed in this turn: package.json ("test" script)',
+      ]);
+      git("checkout", "--", ".");
+    }
+  });
+
+  it("is a warning when the request said not to change the tests", async () => {
+    commitManifest();
+    const receipt = await judge("fix it without changing the tests", [
+      source(),
+      edit("package.json", manifest({ test: "node --test test/cart.test.js" })),
+      shell("npm test"),
+    ]);
+    expect(codes(receipt)).toEqual(["warn", "test-files-changed"]);
+  });
+
+  it("says nothing about other package.json edits, or a script changed before the turn", async () => {
+    commitManifest();
+    const other = await judge(FIX, [
+      source(),
+      edit("package.json", manifest(TEST, { version: "1.0.1" })),
+      shell("npm test"),
+    ]);
+    expect(codes(other)).toEqual(["pass"]);
+
+    const users = manifest({ test: "node --test || true" });
+    const baselines = new Map([["package.json", users]]);
+    const mine = edit(
+      "package.json",
+      manifest({ test: "node --test || true" }, { version: "2.0.0" }),
+    );
+    expect(codes(await judge(FIX, [source(), mine, shell("npm test")], { baselines }))).toEqual([
+      "pass",
+    ]);
+    // Line mode keeps no texts: the edit's own diff says which lines are the turn's.
+    const diff =
+      '--- a/package.json\n+++ b/package.json\n@@\n-  "version": "1.0.0"\n+  "version": "2.0.0"\n';
+    const shown = { ...mine, content: { path: "package.json", evidence: { diff } } };
+    expect(codes(await judge(FIX, [source(), shown, shell("npm test")]))).toEqual(["pass"]);
+  });
+});

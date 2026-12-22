@@ -32,7 +32,7 @@ import { deriveToolResultState } from "./tui/tool-result-status.js";
 
 /**
  * `none`: no check ran. `inconclusive`: one ran but did not show a result (no tests ran, or its exit code was hidden and
- * its output names no result).
+ * its output names no result), or it exited 0 while its own summary counts a failed test.
  */
 export type TurnVerificationState = "none" | "passed" | "failed" | "inconclusive";
 
@@ -40,12 +40,15 @@ export interface TurnVerificationSignal {
   readonly state: TurnVerificationState;
   /** The check that decided the state, cut to 80 characters. */
   readonly command?: string;
+  /** The test run exited 0 although its own summary counts a failure. */
+  readonly countsFailure?: true;
 }
 
 interface CheckRun {
   readonly outcome: Exclude<TurnVerificationState, "none">;
   readonly isTest: boolean;
   readonly command: string;
+  readonly countsFailure: boolean;
 }
 
 /** A check tool named as a whole word (`npx vitest`, `uv run mypy`), not part of a file name (`jest.config.js`). */
@@ -65,6 +68,12 @@ const REPORTS_FAILURE =
 /** A check's summary that counts at least one pass, or a linter's or type checker's clean line. */
 const REPORTS_PASS =
   /(?<![\d.])[1-9]\d*\s+(?:passed|passing)\b|^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*ok\s+\S|^\s*(?:OK|PASS)\b|^test result: ok\.\s+[1-9]|\bAll checks passed\b|\bSuccess: no issues found\b/mu;
+/** A test runner's own closing line that counts a failed test, strict enough to doubt an exit code of 0. */
+const SUMMARY_COUNTS_FAILURE =
+  /^(?:#|\u2139)\s*fail\s+[1-9]|^\s*Tests:?\s+(?:.*\s)?[1-9]\d*\s+failed\b|^=*\s*(?:.*\s)?[1-9]\d*\s+(?:failed|errors?)\b.*\sin\s+[\d.]+m?s|^\s*[1-9]\d*\s+failing\s*$|^FAILED \((?:failures|errors)=|^test result: FAILED|^(?:--- FAIL:|FAIL(?:\t|$))|^\d+ examples?, [1-9]\d* failures?|^Tests: \d+.*(?:Failures|Errors): [1-9]/mu;
+/** A run that prints other programs' summaries puts its own last. */
+const SUMMARY_TAIL_LINES = 40;
+const SUMMARY_TAIL_CHARS = 8_000;
 
 const MAX_COMMAND_CHARS = 80;
 
@@ -137,11 +146,34 @@ function exitIsHidden(pieces: readonly ShellPiece[], index: number): boolean {
   });
 }
 
-function outputText(content: unknown): string {
-  if (!isRecord(content)) return "";
-  return [ownField(content, "stdout"), ownField(content, "stderr")]
-    .filter((part): part is string => typeof part === "string")
-    .join("\n");
+function outputStreams(content: unknown): string[] {
+  if (!isRecord(content)) return [];
+  return [ownField(content, "stdout"), ownField(content, "stderr")].filter(
+    (part): part is string => typeof part === "string",
+  );
+}
+
+const summaryCountsFailure = (streams: readonly string[]): boolean =>
+  streams.some((text) =>
+    SUMMARY_COUNTS_FAILURE.test(
+      text.trimEnd().slice(-SUMMARY_TAIL_CHARS).split("\n").slice(-SUMMARY_TAIL_LINES).join("\n"),
+    ),
+  );
+
+/** Does this command line end well whatever its check found: `vitest || true`, `pytest | cat`, `echo ok`? */
+export function commandHidesCheckResult(command: string): boolean {
+  const pieces = flattenPieces(command);
+  const last = pieces.at(-1);
+  const endsWell =
+    last !== undefined &&
+    /^(?:true|:|exit(?:\s+0)?|echo\b.*|printf\b.*)$/u.test(last.text.trim()) &&
+    pieces.at(-2)?.next !== "&&";
+  return (
+    endsWell ||
+    pieces.some(
+      (piece, index) => checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index),
+    )
+  );
 }
 
 function readCheckRun(result: ToolResult): CheckRun | undefined {
@@ -168,28 +200,31 @@ function readCheckRun(result: ToolResult): CheckRun | undefined {
         index <= last && checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index),
     );
   }
-  const text = outputText(result.content);
+  const streams = outputStreams(result.content);
+  const text = streams.join("\n");
   // A summary the command itself spells out (`; echo "3 passed"`) is not the check's.
   const reportsPass = REPORTS_PASS.test(text) && !REPORTS_PASS.test(line.replace(/["']/gu, "\n"));
   const record = isRecord(result.content) ? result.content : undefined;
   // No exit code yet: a check started in the background.
   if (isShell && (record === undefined || typeof ownField(record, "exitCode") !== "number"))
     hidden = true;
+  const exitFailed =
+    deriveToolResultState({ name: result.name, ok: result.ok, content: result.content }) ===
+    "failed";
+  const countsFailure = isTest && !hidden && !exitFailed && summaryCountsFailure(streams);
   const outcome = ((): CheckRun["outcome"] => {
-    const exitFailed =
-      deriveToolResultState({ name: result.name, ok: result.ok, content: result.content }) ===
-      "failed";
     if (!hidden && exitFailed) return "failed";
     if (record !== undefined && ownField(record, "timedOut") === true) return "inconclusive";
     if (LAUNCHER_ERROR.test(text) || (NOTHING_RAN.test(text) && !reportsPass))
       return "inconclusive";
+    if (countsFailure) return "inconclusive";
     if (!hidden) return "passed";
     if (REPORTS_FAILURE.test(text)) return "failed";
     if (reportsPass) return "passed";
     // A linter or type checker with nothing to say prints nothing.
     return !isTest && !exitFailed && text.trim().length === 0 ? "passed" : "inconclusive";
   })();
-  return { outcome, isTest, command };
+  return { outcome, isTest, command, countsFailure: countsFailure && outcome === "inconclusive" };
 }
 
 /** A shell or test tool call the user, or the rule their earlier decline set, refused: it never ran. */
@@ -217,12 +252,17 @@ export function readVerificationSignal(results: readonly ToolResult[]): TurnVeri
     const run = readCheckRun(result);
     if (run === undefined) continue;
     // A run that showed nothing leaves an earlier result standing, and a clean lint does not undo a failed test.
-    if (last !== undefined && last.outcome !== "inconclusive") {
-      if (run.outcome === "inconclusive") continue;
-      if (last.outcome === "failed" && last.isTest && run.outcome === "passed" && !run.isTest)
-        continue;
+    if (last !== undefined && (last.outcome !== "inconclusive" || last.countsFailure)) {
+      if (run.outcome === "inconclusive" && !run.countsFailure) continue;
+      const testFailed = last.isTest && (last.outcome === "failed" || last.countsFailure);
+      if (testFailed && run.outcome === "passed" && !run.isTest) continue;
     }
     last = run;
   }
-  return last === undefined ? { state: "none" } : { state: last.outcome, command: last.command };
+  if (last === undefined) return { state: "none" };
+  return {
+    state: last.outcome,
+    command: last.command,
+    ...(last.countsFailure ? { countsFailure: true as const } : {}),
+  };
 }
