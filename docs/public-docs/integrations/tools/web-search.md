@@ -61,7 +61,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 
 <details><summary>Source</summary>
 
-The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:519-667`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:664`). The `count` bounds are in each port: `packages/core/src/web-research.ts:254`, `packages/core/src/web-research.ts:305`, `packages/core/src/web-search-providers.ts:216` and, for Google, `packages/core/src/web-search-providers.ts:289-290`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:256`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:1171-1182`.
+The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:519-667`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:676`). The `count` bounds are in each port: `packages/core/src/web-research.ts:254`, `packages/core/src/web-research.ts:305`, `packages/core/src/web-search-providers.ts:216` and, for Google, `packages/core/src/web-search-providers.ts:289-290`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:256`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:1171-1182`.
 
 </details>
 

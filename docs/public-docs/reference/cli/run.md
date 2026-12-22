@@ -42,7 +42,7 @@ A signal during startup, before `omega run --events` or chat takes over SIGINT a
 
 With `omega chat --json --events "prompt"`, the turn's stream exists from the takeover, so a signal from then to the turn's terminal record writes `run.started` and an interrupted `run.finished` (`packages/cli/src/chat-command.ts:1188-1194`).
 
-Line-mode chat starts no queued turn or slash command once shutdown begins. In an interactive line-mode session, the first Ctrl-C during a turn stops the turn, not the session. This exception does not apply to a prompt argument (`packages/cli/src/chat-command.ts:2251`, `packages/cli/src/chat-command.ts:2633-2634`).
+Line-mode chat starts no queued turn or slash command once shutdown begins. In an interactive line-mode session, the first Ctrl-C during a turn stops the turn, not the session. This exception does not apply to a prompt argument (`packages/cli/src/chat-command.ts:2364`, `packages/cli/src/chat-command.ts:2754-2756`).
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 
