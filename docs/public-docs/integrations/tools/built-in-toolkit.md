@@ -194,12 +194,12 @@ tool_search          query*, limit
 ```
 
 - `file_read` returns a window of lines: `offset` is the first line (1-based) and `limit` the number of lines, 2,000 by default. A cut result gives the `nextOffset` to continue from, and `lineNumbers: true` prefixes each line with its number.
-- `file_write` writes [binary files](#binary-writes-maxbinarywritebytes). `mode: "append"` adds the content to the end of the file instead of replacing it.
+- `file_write` writes [binary files](#binary-writes-maxbinarywritebytes); `mode: "append"` appends.
 - `terminal_exec` takes the program in `command` and its arguments in `args`. `shell` takes a bash command line in `command`. Both accept a `cwd`, a `timeoutMs` for this call and text to send on `stdin`.
 - `grep` returns matching lines by default; `mode: "files"` returns only the paths and `mode: "count"` the matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches for the pattern as plain text.
 - `edit_file` replaces `oldString` with `newString`, which must match exactly once unless `replaceAll` is set. To change several places in one call, pass `edits`: all of them apply, or none does.
-- `fetch_url` takes a `url` and a `timeoutSec`, 30 by default.
-- `tool_search` returns the 10 best matches unless the call sets `limit`.
+- `fetch_url` takes a `url` and `timeoutSec`, 30 by default.
+- `tool_search` returns the 10 best matches unless `limit` is set.
 
 <details><summary>Source</summary>
 
