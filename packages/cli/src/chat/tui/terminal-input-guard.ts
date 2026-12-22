@@ -224,6 +224,9 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
     disarm() {
       lastCtrlCAt = undefined;
     },
+    isPasting() {
+      return pasting && now() - lastEventAt <= PASTE_STALE_MS;
+    },
   };
 }
 
@@ -261,7 +264,7 @@ export function installTerminalInputGuard(
     }
     return listeners.length > 0;
   };
-  const deliver = (raw: string): boolean => {
+  const deliverKey = (raw: string): boolean => {
     const filtered = guard.filter(raw);
     if (filtered === undefined) {
       return false;
@@ -274,9 +277,14 @@ export function installTerminalInputGuard(
     held = { queue, timer: setTimeout(() => release(filtered.char, queue), ESC_SPLIT_CHAR_DELAY_MS) };
     return sent;
   };
+  const deliver = (raw: string): boolean => {
+    // Ink hands over a run of plain bytes as ONE event; outside a paste, each key in it is its own event.
+    const keys = guard.isPasting() ? [raw] : splitKeyBurst(raw);
+    return keys.length === 1 ? deliverKey(raw) : asSharedReadKey(() => deliverBurst(keys, deliverKey));
+  };
   const release = (char: string, queue: string[]): void => {
     held = undefined;
-    asHeldSplitKey(() => broadcast(char)); // a consent surface reads it as the Alt+key it arrived as
+    asSharedReadKey(() => broadcast(char)); // a consent surface reads it as the Alt+key it arrived as
     while (queue.length > 0) {
       deliver(queue.shift()!);
       const next = currentHold();
@@ -408,22 +416,25 @@ export interface TerminalInputGuardOptions {
  * (the approval card, the trust prompt) read it through {@link asConsentKey}: still Alt+key, which
  * every consent rule treats as stray text that never decides. Listeners run synchronously inside the
  * broadcast, so the flag never reaches any other key.
+ *
+ * The keys of one shared read ({@link splitKeyBurst}) get the same treatment: an Enter that came in the
+ * same read as a Backspace was aimed at the draft, so at a card it is text, never the answer.
  */
-let deliveringHeldSplitKey = false;
+let deliveringSharedReadKey = false;
 
-function asHeldSplitKey(send: () => void): void {
-  const outer = deliveringHeldSplitKey;
-  deliveringHeldSplitKey = true;
+function asSharedReadKey<T>(send: () => T): T {
+  const outer = deliveringSharedReadKey;
+  deliveringSharedReadKey = true;
   try {
-    send();
+    return send();
   } finally {
-    deliveringHeldSplitKey = outer;
+    deliveringSharedReadKey = outer;
   }
 }
 
-/** The key as a consent surface must judge it: the held key of a split Esc keeps its Alt (meta) flag. */
-export function asConsentKey<K extends { readonly meta?: boolean }>(key: K): K {
-  return deliveringHeldSplitKey ? { ...key, meta: true } : key;
+/** The key as a consent surface must judge it: a key split out of a shared read is Alt+key, never Enter or Tab. */
+export function asConsentKey<K extends { readonly meta?: boolean; readonly return?: boolean; readonly tab?: boolean }>(key: K): K {
+  return deliveringSharedReadKey ? { ...key, meta: true, return: false, tab: false } : key;
 }
 
 /** How long a split character waits behind its Esc: past the App's Esc deferral, tied to it. */
@@ -447,6 +458,57 @@ export function splitCoalescedEscape(event: string): string | undefined {
     return undefined;
   }
   return match[1];
+}
+
+// ── Several keys in one read ─────────────────────────────────────────────────────────────────────
+
+export interface TerminalInputGuard {
+  /** True while a bracketed paste is open (and not stale): its events are clipboard content, never keys. */
+  isPasting(): boolean;
+}
+
+/** C0 controls other than TAB, LF and CR, plus DEL: each one is a key of its own. */
+function isLoneControlKey(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return code === 0x7f || (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d);
+}
+
+/**
+ * Split one Ink event into the keys it holds. A held key, SSH or tmux can put several keys in one read,
+ * and Ink's parser emits a run of plain bytes as one event: no handler knew `xyz` + Backspace, or Ctrl-C
+ * twice, so all of it was dropped. Each control byte becomes its own event and the text between them
+ * stays one run. TAB, LF and CR stay inside the run: the composer's decoder reads them as part of the
+ * text (a coalesced Enter, or a paste without markers, which must never submit). An event that holds an
+ * escape sequence is left whole. Pure.
+ */
+export function splitKeyBurst(event: string): readonly string[] {
+  if (event.length < 2 || event.includes(ESC) || ![...event].some(isLoneControlKey)) {
+    return [event];
+  }
+  const keys: string[] = [];
+  let run = "";
+  for (const char of event) {
+    if (!isLoneControlKey(char)) {
+      run += char;
+      continue;
+    }
+    if (run.length > 0) { keys.push(run); }
+    run = "";
+    keys.push(char);
+  }
+  if (run.length > 0) { keys.push(run); }
+  return keys;
+}
+
+/** Deliver the keys of one read in order. The second Ctrl-C exits: nothing after it is delivered. */
+function deliverBurst(keys: readonly string[], deliverKey: (key: string) => boolean): boolean {
+  let delivered = false;
+  for (const key of keys) {
+    const sent = deliverKey(key);
+    if (!sent && isCtrlCEvent(key)) { break; }
+    delivered ||= sent;
+  }
+  return delivered;
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

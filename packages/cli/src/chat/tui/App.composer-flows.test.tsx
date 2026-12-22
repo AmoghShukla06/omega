@@ -393,3 +393,31 @@ describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("keys that arrive together in one read", () => {
+  it("Backspace and typing in one read edit the draft, and Enter behind a Backspace sends the edited text", async () => {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("fix teh discount bgu");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("fix teh discount bgu"));
+    stdin.write("\u007f\u007f\u007f");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("fix teh discount"));
+    stdin.write("bg\u007fug in cart\u007f");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("fix teh discount bug in car"));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\u007f\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["fix teh discount bug in ca"]));
+  });
+
+  it("two Ctrl-C bytes in one read exit an empty prompt", async () => {
+    const { controller } = recordingController();
+    const stop = vi.fn();
+    const originalStop = controller.stop.bind(controller);
+    controller.stop = () => { stop(); originalStop(); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(CTRL_C + CTRL_C);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalled());
+  });
+});
