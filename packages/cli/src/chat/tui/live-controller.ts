@@ -80,10 +80,12 @@ import { hasFlag, numericValueAfter, valueAfter } from "../utils.js"; import { m
 import { createIdentifierSuffix } from "../../identifiers.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, ChatTurnRequests, TurnUsageTokens } from "../turn-cost.js";
-import { addChatTurnCost, chatCacheStatus, chatModelPrice, chatRouteListPriced, countTurnRequest, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
+import { addModelCallsCost, addUnsettledTurn, chatCacheStatus, chatModelPrice, countTurnRequest, modelCallChild, priceChatTurn, recordChatCacheUsage, type ModelCallsCost } from "../turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "../input-cost-preview.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
-import { mergeGatewayRunTallies } from "../gateway-billed-cost.js";
+import { ModelCallAccount } from "../model-call-account.js";
+import { priceModelCalls } from "../model-call-cost.js";
+import { createModelCallMeter } from "../model-call-meter.js";
 import { routeBilling } from "../../providers/resolve-selection.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
 import { chatPromptCacheOptions } from "../prompt-cache-options.js";
@@ -699,7 +701,7 @@ import {
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
-import { requestLedgerFromTrace } from "../request-ledger.js";
+import { requestLedgerFromCalls, type ChatLedgerCall } from "../request-ledger.js";
 import { formatContextRecoveryNotices } from "./context-recovery-notice.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
@@ -2831,56 +2833,6 @@ export function mergeRecoveredToolResults(
   return [...continuationResults];
 }
 
-type ReportedTurnUsage = NonNullable<RunOutput["usage"]>;
-
-const REPORTED_USAGE_FIELDS = [
-  "inputTokens",
-  "outputTokens",
-  "reasoningTokens",
-  "totalTokens",
-  "cacheReadInputTokens",
-  "cacheWriteInputTokens",
-  "cacheWrite1hInputTokens",
-  "compactionOutputTokens",
-  "providerReportedCost",
-  "costUsd",
-] as const;
-
-function mergeReportedTurnUsage(
-  first: ReportedTurnUsage | undefined,
-  second: ReportedTurnUsage | undefined,
-): ReportedTurnUsage | undefined {
-  if (first === undefined) return second;
-  if (second === undefined) return first;
-  const merged: Record<string, number> = {};
-  for (const field of REPORTED_USAGE_FIELDS) {
-    const left = first[field];
-    const right = second[field];
-    if (typeof left === "number" || typeof right === "number") {
-      merged[field] = (typeof left === "number" ? left : 0) + (typeof right === "number" ? right : 0);
-    }
-  }
-  // A gateway turn is priced by its runs' billed calls, looked up by usage object: keep them on the merge.
-  mergeGatewayRunTallies(merged, first, second);
-  return merged as ReportedTurnUsage;
-}
-
-function reportedTurnUsageFromUnknown(value: unknown): ReportedTurnUsage | undefined {
-  if (value === null || typeof value !== "object") return undefined;
-  const record = value as Record<string, unknown>;
-  const usage: Record<string, number> = {};
-  for (const field of REPORTED_USAGE_FIELDS) {
-    const candidate = record[field];
-    if (typeof candidate === "number" && Number.isFinite(candidate)) usage[field] = candidate;
-  }
-  return Object.keys(usage).length > 0 ? usage as ReportedTurnUsage : undefined;
-}
-
-function sameReportedTurnUsage(first: ReportedTurnUsage | undefined, second: ReportedTurnUsage | undefined): boolean {
-  if (first === undefined || second === undefined) return first === second;
-  return REPORTED_USAGE_FIELDS.every((field) => first[field] === second[field]);
-}
-
 function runOutputWithRecoveredToolTrace(out: RunOutput, _toolResults: readonly ToolResult[]): RunOutput {
   return out;
 }
@@ -3350,17 +3302,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveSessionCost: ChatSessionCost | undefined;
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
-  // The active provider pass is sequential, but its runtime callbacks are created by runTurn
-  // while pass accounting is owned by the submitted-turn recovery loop below.
-  let activePassObservedUsage: ReportedTurnUsage | undefined;
-  let activePassStreamUsage: ReportedTurnUsage | undefined;
-  let activePassResponseObserved = false;
-  // Each submitted turn's physical requests, by the work each was made for: the lead's own tool loop until a retry
-  // resumes it (recovery) or a route failover rebinds it (failover). One tally per turn, keyed by the turn's epoch
-  // and taken once per provider pass, so a superseded run's late responses and its settle never touch its
-  // successor's tally.
-  type TurnUsageTally = { readonly requests: ChatTurnRequests; source: "recovery" | "failover" | undefined };
-  const turnUsageByEpoch = new Map<number, TurnUsageTally>();
   let runTurn: ((
     input: RunInput,
     signal: AbortSignal,
@@ -4439,7 +4380,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liftDeclinedWritesFn: () => void = () => {};
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
-  let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
+  let refreshSessionCostFn: (usage?: TurnUsageTokens, cost?: ModelCallsCost) => void = () => {};
   let checkpointUsageFn: () => void = () => {};
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   let cacheStatusFn: () => ReturnType<typeof chatCacheStatus> = () => undefined;
@@ -4456,6 +4397,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let observeSentinelTurnFn: (input: {
     readonly turn: number;
     readonly usage: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number } | undefined;
+    /** The price of the turn's own calls; without it the usage is priced on the active route. */
+    readonly cost?: ModelCallsCost;
     readonly actionSignature: string;
     readonly progressed: boolean;
   }) => string | undefined = () => undefined;
@@ -5692,8 +5635,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   let tuiHardBudget: ChatHardBudgetController | undefined;
   const tuiHardBudgetFlag = parseMaxBudgetUsdFlag(options.args);
+  // Every model call this session makes is counted here, once. `/cost`, the session budgets and the hard cap read the
+  // same records; a call sent outside every turn and side task still reaches the session.
+  const modelCalls = createModelCallMeter({
+    getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route }),
+    beforeCall: (pricing) => tuiHardBudget?.beforeCall(pricing),
+    onCall: (call, pricing) => tuiHardBudget?.recordCall(call, pricing),
+    onUnowned: (call) => sessionSpendFn()?.add(call.usage, "side", modelCallChild(call.agentId, call)),
+  });
   const decorateReasoningProvider = (provider: ModelProvider): ModelProvider =>
-    createChatReasoningEffortProvider(tuiHardBudget !== undefined ? tuiHardBudget.wrapProvider(provider) : provider, {
+    createChatReasoningEffortProvider(modelCalls.wrapProvider(provider), {
       getEffort: () => effortFn(),
       getModel: () => model,
       getProviderId: () => activeProviderId,
@@ -7696,14 +7647,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // No dollar figure is ever fabricated: a session none of whose turns had a price keeps
         // priced:false, and /cost reports its tokens with "(price unknown for this model)". The rates
         // themselves live in `@omega/core`'s OMEGA_MODEL_LIST_PRICES, each with its vendor page and date.
-        const refreshSessionCost = (usage?: TurnUsageTokens): void => {
+        const refreshSessionCost = (usage?: TurnUsageTokens, cost?: ModelCallsCost): void => {
           sessionCost.inputTokens = sessionInputTokens;
           sessionCost.outputTokens = sessionOutputTokens;
           // MA-N6-b: priced by how the route is billed (a subscription login unpriced, `--backend gateway` at the cost
           // the gateway reported), and an unpriced turn is counted with the reason it has none, so `/cost` prints
           // "(N turns unpriced)" beside the dollars and its record carries `unpricedTurns` and `reason`.
-          const turnCost = priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route });
-          addChatTurnCost(sessionCost, turnCost);
+          const turnCost: ModelCallsCost | undefined = cost ?? priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route });
+          if (turnCost !== undefined) addModelCallsCost(sessionCost, turnCost);
           recordChatCacheUsage(sessionCost, usage, {
             model,
             ...(turnCost?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: turnCost.cacheSavingsUsd } : {})
@@ -7851,7 +7802,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // constructed a sentinel but called `observe` nowhere, so its status stayed the boot snapshot
         // ("on track · 0 tok · $0.00") for the whole session. Prices the turn with the SAME rate table
         // `refreshSessionCost` above uses, so the cap engages against the number `/cost` shows.
-        observeSentinelTurnFn = ({ turn: settledTurn, usage: runUsage, actionSignature, progressed }) => {
+        observeSentinelTurnFn = ({ turn: settledTurn, usage: runUsage, cost, actionSignature, progressed }) => {
           // SOC-S2 — the turn's reading also carries the lanes that finished since the last one.
           let sidePrice: { readonly usd?: number; readonly unpricedReason?: string } = {};
           const lanes = sessionSpend.takePending((price) => { sidePrice = price; });
@@ -7868,7 +7819,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           //
           // GATE-CMP-018 residual — the pricing lives in ONE place (`chat/turn-cost.ts`); F-L03-04 made it read the
           // provider id (a regional Vertex AI rate) and its declared route (that vendor's own price, never another's).
-          const turnCost = priceChatTurn({ providerId: activeProviderId, usage: runUsage, model, route: liveProvider?.route });
+          const turnCost: ModelCallsCost | undefined = cost ?? priceChatTurn({ providerId: activeProviderId, usage: runUsage, model, route: liveProvider?.route });
           const turnCostUsd = turnCost?.usd !== undefined || sidePrice.usd !== undefined ? (turnCost?.usd ?? 0) + (sidePrice.usd ?? 0) : undefined;
           const unpricedReason = turnCost?.unpricedReason ?? sidePrice.unpricedReason;
           const turnTokens = usageTokenCount(usage);
@@ -8412,8 +8363,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           initialReasoningEffort,
         ) => {
           assertControllerHeldAdmission();
-          // This pass counts its model responses into its own turn's tally, even if a newer turn starts meanwhile.
-          const passUsage: TurnUsageTally = turnUsageByEpoch.get(ownerId) ?? { requests: {}, source: undefined };
           const instructionSessionId = currentSessionId();
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
@@ -8667,11 +8616,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             strictToolAllowlist:
               recoveryReadOnly || toolCallBudgetExhaustedForRun || allowedToolNames !== undefined,
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
-              if (response.usage !== undefined) {
-                activePassResponseObserved = true;
-                activePassObservedUsage = mergeReportedTurnUsage(activePassObservedUsage, response.usage);
-                countTurnRequest(passUsage.requests, passUsage.source ?? "lead", response.usage);
-              }
               // A completed provider request refreshes the prompt cache. Record the route/session pair
               // here rather than at submit time so a failed or still-running turn never starts the idle clock.
               if (!signal.aborted && liveProvider?.cacheWriteTtl !== undefined) {
@@ -8715,10 +8659,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean; readonly turn?: number }) => {
-              const streamUsage = event.response?.usage ?? reportedTurnUsageFromUnknown(event.raw);
-              if (streamUsage !== undefined) {
-                activePassStreamUsage = mergeReportedTurnUsage(activePassStreamUsage, streamUsage);
-              }
               if (signal.aborted || ownerId !== turnEpoch) { return; }
               if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
@@ -9469,16 +9409,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         h.onStatus({ busy: false, statusLabel: "offline echo — /login" });
         return;
       }
-      const sessionBudgetStop = sessionSpendFn()?.blockReason();
-      if (sessionBudgetStop !== undefined) {
-        h.onMessage({
-          id: `budget-stop-${createIdentifierSuffix()}`,
-          role: "system",
-          text: `Stopped before this turn at the ${sessionBudgetStop}; the configured session budget has been reached.`
-        });
-        h.onStatus({ busy: false, statusLabel: "session budget reached" });
-        return;
-      }
       // Settle lane — the 90% "compact now?" prompt no longer captures this input: its answer is
       // `/compact`, so an ordinary message (a "yes" to the assistant's own question, a queued or
       // scheduled prompt) always runs as the turn it is. What DOES hold input is a context fold
@@ -9718,19 +9648,53 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnUsageRecorded = false;
       // An image attachment failed to load, so the turn stopped before any provider and its message is held.
       let attachmentHeld = false;
-      const turnUsage: TurnUsageTally = { requests: {}, source: undefined };
-      turnUsageByEpoch.clear();
-      turnUsageByEpoch.set(epoch, turnUsage);
-      // A provider pass can fail before Core creates a RunOutput. Keep usage observed from
-      // completed model responses (and from a provider error/stream snapshot) so a recovered
-      // continuation cannot erase the failed pass from the session ledger.
-      let physicalPassUsage: ReportedTurnUsage | undefined;
+      // The turn's own model calls, counted as they are made, by the work each was made for: the lead's tool loop until a
+      // retry resumes it (recovery) or a route failover rebinds it (failover). A failed pass, a recovered one and the
+      // verifier's check are all in it, whatever each run's output or error reports again.
+      const turnUsage: { readonly requests: ChatTurnRequests; source: "recovery" | "failover" | undefined } = { requests: {}, source: undefined };
+      const turnLedgerCalls: ChatLedgerCall[] = [];
+      const turnCalls = new ModelCallAccount(
+        (call) => {
+          const source = turnUsage.source ?? "lead";
+          countTurnRequest(turnUsage.requests, source, call.usage);
+          turnLedgerCalls.push({ call, source });
+        },
+        (call) => { turnLedgerCalls.push({ call }); },
+      );
+      const publishTurnRequests = (): void => {
+        if (liveSessionCost !== undefined) liveSessionCost.requests = requestLedgerFromCalls(turnLedgerCalls);
+      };
+      // Adds the turn to the session once. A call that finishes after this goes to the session on its own.
+      const settleTurnCalls = (): { readonly usage: NonNullable<RunOutput["usage"]>; readonly cost: ModelCallsCost } | undefined => {
+        const usage = turnCalls.usage();
+        if (turnUsageRecorded || usage === undefined) return undefined;
+        turnUsageRecorded = true;
+        turnCalls.close();
+        const cost = priceModelCalls(turnCalls.calls);
+        sessionInputTokens += usage.inputTokens ?? 0;
+        sessionOutputTokens += usage.outputTokens ?? 0;
+        sessionSpendFn()?.recordTurn(usage, turnUsage.requests, turnUsage.source ?? "lead");
+        refreshSessionCostFn(usage, cost);
+        publishTurnRequests();
+        const cache = cacheStatusFn();
+        h.onStatus({
+          inputTokens: sessionInputTokens,
+          outputTokens: sessionOutputTokens,
+          ...(cache !== undefined ? {
+            cacheReadInputTokens: cache.cacheReadInputTokens,
+            cacheWriteInputTokens: cache.cacheWriteInputTokens,
+            ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
+            ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
+          } : {})
+        });
+        return { usage, cost };
+      };
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
       // worked-for separator cites it. Set from the folded tree when a society run completes below.
       let turnAgentCount = 0;
-      void (async () => {
+      void turnCalls.run(async () => {
         try {
           if (autoModelMode && !signal.aborted && ownsTurn()) {
             const explicitBackend = valueAfter(options.args, "--backend")?.trim();
@@ -11026,48 +10990,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return passOut;
           };
 
-          // Keep one accounting boundary around each provider pass. Core only creates a RunOutput
-          // after a pass settles; when it throws, the response callback and the provider error are
-          // the only billing evidence still available to the TUI.
-          const runTrackedProviderPass = async (
-            ...args: Parameters<typeof runProviderPass>
-          ): Promise<RunOutput | void> => {
-            activePassObservedUsage = undefined;
-            activePassStreamUsage = undefined;
-            activePassResponseObserved = false;
-            try {
-              const passOut = await runProviderPass(...args);
-              const passUsage = passOut?.usage
-                ?? activePassObservedUsage
-                ?? (!activePassResponseObserved ? activePassStreamUsage : undefined);
-              physicalPassUsage = mergeReportedTurnUsage(physicalPassUsage, passUsage);
-              return passOut;
-            } catch (error) {
-              const errorRecord = error !== null && typeof error === "object"
-                ? error as Record<string, unknown>
-                : undefined;
-              const errorUsage = reportedTurnUsageFromUnknown(errorRecord?.usage);
-              const observedUsage = activePassObservedUsage
-                ?? (!activePassResponseObserved ? activePassStreamUsage : undefined);
-              // Core attaches the aggregate of completed responses to a failure when the provider
-              // did not attach its own snapshot. Do not count that aggregate twice; a distinct
-              // provider snapshot is the failed physical call and is added to completed responses.
-              const passUsage = errorUsage === undefined
-                ? observedUsage
-                : sameReportedTurnUsage(errorUsage, observedUsage)
-                  ? errorUsage
-                  : mergeReportedTurnUsage(observedUsage, errorUsage);
-              // The failed run's billed gateway calls are keyed by its error; price this pass by them.
-              if (passUsage !== undefined) mergeGatewayRunTallies(passUsage, error);
-              physicalPassUsage = mergeReportedTurnUsage(physicalPassUsage, passUsage);
-              throw error;
-            } finally {
-              activePassObservedUsage = undefined;
-              activePassStreamUsage = undefined;
-              activePassResponseObserved = false;
-            }
-          };
-
           let providerRecoveryFailed = false;
           let suppressAutomaticContinuations = false;
           const toolCallCapReached = (): boolean => {
@@ -11097,7 +11019,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : undefined;
           emitLifecycle("runtime.run.start");
           try {
-            out = await runTrackedProviderPass(
+            out = await runProviderPass(
               runInput,
               plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route),
               0,
@@ -11151,7 +11073,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               });
               h.onStatus({ statusLabel: "recovering after provider error" });
               try {
-                const continuationOut = await runTrackedProviderPass({
+                const continuationOut = await runProviderPass({
                   input: [
                     toolTraceFailureContinuationPrompt(routeText, recoveryError, recoveryVisibleText, recoveredToolResults),
                     ...(candidateResolutionRequired ? [candidateResolutionInstruction({
@@ -11375,7 +11297,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(userId !== undefined ? { userId } : {}),
                 history: continuationContext.history,
               }, routeText);
-              const continuationOut = await runTrackedProviderPass(
+              const continuationOut = await runProviderPass(
                 continuationRunInput,
                 options.statusLabel,
                 continuationStartAcc,
@@ -12578,13 +12500,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             anchor: turnTraceAnchor,
             ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
           });
-          if (liveSessionCost !== undefined) {
-            const settledUsage = out?.usage;
-            liveSessionCost.requests = requestLedgerFromTrace(lastTraceSink.events, {
-              inputTokens: settledUsage?.inputTokens ?? 0,
-              outputTokens: settledUsage?.outputTokens ?? 0
-            }, { listPriced: chatRouteListPriced(activeProviderId, liveProvider?.route) });
-          }
+          publishTurnRequests();
           if (!signal.aborted && ownsTurn()) {
             for (const [index, text] of formatContextRecoveryNotices(lastTraceSink.events).entries()) {
               h.onMessage({
@@ -12624,44 +12540,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               taskTreeReceiptOrigin,
             );
           }
-          // A recovered continuation's RunOutput contains only its own pass. Replace it with the
-          // aggregate of every physical pass before any session, sentinel, or trajectory consumer
-          // reads it, including a failed pass that never produced a RunOutput.
-          if (out !== undefined && physicalPassUsage !== undefined) {
-            out = { ...out, usage: physicalPassUsage };
-          }
-          const recordTurnUsageOnce = (
-            usage: ReportedTurnUsage | undefined,
-            toolResultCount: number,
-          ): void => {
-            if (turnUsageRecorded || usage === undefined) return;
-            turnUsageRecorded = true;
-            sessionInputTokens += usage.inputTokens ?? 0;
-            sessionOutputTokens += usage.outputTokens ?? 0;
+          // B4: emit REAL token usage, the sum of the turn's own calls. No fabrication: with none reported, nothing moves.
+          const settledCalls = settleTurnCalls();
+          if (settledCalls !== undefined) {
+            const { usage } = settledCalls;
+            // A recovered continuation's RunOutput covers only its own pass, and a verified one leaves out the check. Give
+            // every later reader the whole turn.
+            if (out !== undefined) out = { ...out, usage };
             contextLedger.reconcile(
               (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-              toolResultCount + 1
+              Math.max(turnCalls.calls.length, (out?.toolResults.length ?? turnToolTraceResults.length) + 1)
             );
-            sessionSpendFn()?.recordTurn(usage, turnUsage.requests, turnUsage.source ?? "lead");
-            refreshSessionCostFn(usage);
-            const cache = cacheStatusFn();
-            h.onStatus({
-              inputTokens: sessionInputTokens,
-              outputTokens: sessionOutputTokens,
-              ...(cache !== undefined ? {
-                cacheReadInputTokens: cache.cacheReadInputTokens,
-                cacheWriteInputTokens: cache.cacheWriteInputTokens,
-                ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
-                ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
-              } : {})
-            });
-          };
-          // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
-          // if the provider reports no usage, the totals simply don't move.
-          recordTurnUsageOnce(
-            physicalPassUsage ?? out?.usage,
-            out?.toolResults.length ?? turnToolTraceResults.length,
-          );
+          }
           // GATE-CMP-008 — feed the settled turn to the spend sentinel so a launch budget engages on
           // THIS surface, and TELL the user the turn their cap was crossed. Posted every turn the
           // session is over budget (line mode renders the same card per turn) — a cap that announces
@@ -12670,7 +12560,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const settledRun = out as RunOutput;
             const sentinelBudgetCard = observeSentinelTurnFn({
               turn,
-              usage: settledRun.usage,
+              usage: settledCalls?.usage,
+              ...(settledCalls !== undefined ? { cost: settledCalls.cost } : {}),
               // RunOutput carries settled results, not the stream's call records: derive the
               // signature from the results (the same helper's documented fallback).
               actionSignature: turnActionSignature([], settledRun.toolResults),
@@ -12709,12 +12600,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
             const recordedModel = model || activeProviderId;
-            const trajTurnCost = priceChatTurn({
-              providerId: activeProviderId,
-              usage: settledRun.usage,
-              model: recordedModel,
-              route: liveProvider?.route
-            });
+            const trajTurnCost = settledCalls?.cost;
             const recordedTraj = liveTrajectDb !== undefined
               ? await liveTrajectDb.recordTurn({
                   workspace: options.workspaceRoot,
@@ -12788,44 +12674,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               surface: "tui"
             });
           }
-          const failedUsage = physicalPassUsage ?? out?.usage;
-          if (!turnUsageRecorded && failedUsage !== undefined) {
-            turnUsageRecorded = true;
-            sessionInputTokens += failedUsage.inputTokens ?? 0;
-            sessionOutputTokens += failedUsage.outputTokens ?? 0;
-            sessionSpendFn()?.recordTurn(failedUsage, turnUsage.requests, turnUsage.source ?? "lead");
-            refreshSessionCostFn(failedUsage);
-            const cache = cacheStatusFn();
-            h.onStatus({
-              inputTokens: sessionInputTokens,
-              outputTokens: sessionOutputTokens,
-              ...(cache !== undefined ? {
-                cacheReadInputTokens: cache.cacheReadInputTokens,
-                cacheWriteInputTokens: cache.cacheWriteInputTokens,
-                ...(cache.hitRate !== undefined ? { cacheHitRate: cache.hitRate } : {}),
-                ...(cache.cacheMissNotice !== undefined ? { cacheMissNotice: cache.cacheMissNotice } : {})
-              } : {})
-            });
-            // A provider can fail after returning a usage-bearing RunOutput, or before one exists.
-            // It is still billed, so route this settlement through the same sentinel exactly once
-            // as the success path.
+          // A turn that failed or was stopped is billed for the calls it made: settle those, unless the turn settled first.
+          const failedCalls = settleTurnCalls();
+          if (failedCalls !== undefined) {
+            // Route this settlement through the same sentinel exactly once, as the success path does.
             observeSentinelTurnFn({
               turn,
-              usage: failedUsage,
+              usage: failedCalls.usage,
+              cost: failedCalls.cost,
               actionSignature: turnActionSignature([], out?.toolResults ?? []),
               progressed: out !== undefined ? turnMadeProgress(out, turnAcc) : turnAcc.trim().length > 0,
             });
           }
+          const failedUsage = turnCalls.usage();
           if (liveTrajectDb !== undefined && !signal.aborted) {
             const failedModel = model || activeProviderId;
-            const failedCost = failedUsage !== undefined
-              ? priceChatTurn({
-                  providerId: activeProviderId,
-                  usage: failedUsage,
-                  model: failedModel,
-                  route: liveProvider?.route
-                })
-              : undefined;
+            const failedCost = failedUsage !== undefined ? priceModelCalls(turnCalls.calls) : undefined;
             void liveTrajectDb.recordTurn({
               workspace: options.workspaceRoot,
               goal: routeText,
@@ -12880,6 +12744,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             appendHistory(failedTurnHistoryMessage);
           }
         } finally {
+          // Calls of a turn that ended before it could settle them (superseded, interrupted, or answered by a society).
+          if (!turnUsageRecorded) {
+            turnUsageRecorded = true;
+            addUnsettledTurn(sessionSpendFn(), turnCalls, turnUsage.source);
+            if (turnCalls.calls.length > 0) publishTurnRequests();
+          }
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
           // claimed the shared state — must NOT finalize the successor's stream, flip the HUD to
           // ready, or emit the settle frame that drains the queue. The catch above swallowed any
@@ -13238,7 +13108,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (foldTicket !== undefined && postTurnFold.end(foldTicket) !== undefined) { emitOwnerFinished(h); }
           }
         }
-      })();
+      });
     },
 
     async editTranscriptTurn(requestedTurn: number): Promise<TuiTranscriptEditResult> {

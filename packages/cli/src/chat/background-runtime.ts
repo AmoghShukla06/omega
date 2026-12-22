@@ -115,6 +115,8 @@ import { dependencyBlocker, taskTreeEvidenceForRoot } from "./task-tree-society/
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { captureLaneTranscript, laneTranscriptToHistory, legacyLaneTranscript } from "./lane-transcript.js";
+import { ModelCallAccount } from "./model-call-account.js";
+import { modelCallChild } from "./turn-cost.js";
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
@@ -904,10 +906,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         // Automatic approval can lapse in the model gate queue, even with the same roster.
         if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError();
         const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; }; // charged once a model request is sent
-        return backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
+        const { onLaneUsage } = input;
+        // The lane's calls are its own spend, not the turn's that started it. A runtime whose provider is not metered has
+        // no calls to count, and its responses are then the only reading.
+        const laneCalls = new ModelCallAccount((call) => onLaneUsage?.(call.usage, modelCallChild(record.id, call)));
+        return laneCalls.run(() => backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
           onModelResponse: (response, context) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
-            input.onLaneUsage?.(response.usage, {
+            if (laneCalls.calls.length === 0) onLaneUsage?.(response.usage, {
               id: record.id,
               model: context.model,
               providerId: context.providerId,
@@ -943,7 +949,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           onTurnCommitted: ({ messages }) => {
             lastCommitted = messages;
           },
-        });
+        }));
       }))),
       maxRetries: input.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
       signal: laneSignal,

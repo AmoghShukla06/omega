@@ -118,7 +118,7 @@ function formatRequestLedgerLine(request: ChatRequestLedgerRow, index: number): 
   const provider = request.provider === undefined ? "" : ` · ${request.provider}`;
   const cost = request.costUsd === undefined ? "" : ` · ${approximateChatCostUsd(request.costUsd)}`;
   const extra = request.reasoningTokens === undefined ? "" : ` · ${request.reasoningTokens} reasoning`;
-  return `    ${index + 1}. ${request.kind} · ${request.model}${provider} · ${request.inputTokens} tok in · ${request.outputTokens} out${extra}${cost}`;
+  return `    ${index + 1}. ${request.kind} · ${request.model}${provider} · ${request.inputTokens} tok in · ${request.outputTokens} out${extra}${cost}${request.completed === false ? " · not completed" : ""}`;
 }
 
 /** Dollars as the `/cost` line prints them: `~$0.0139` below $1, `<$0.0001` below $0.00005 (not zero), `~$1.27` from $1. */

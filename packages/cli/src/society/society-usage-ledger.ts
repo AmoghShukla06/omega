@@ -13,9 +13,13 @@
  * `--token-budget` or `--cost-budget-usd`, keeping the work its members finished.
  */
 import type { ModelProvider, ModelRequest, ModelResponse, ModelUsage } from "@omega/core";
+import { ModelCallAccount } from "../chat/model-call-account.js";
 import { createUsageCountingProvider, type UsageCountingProvider, type UsageTotals } from "./usage-counter.js";
-import type { ElasticMemberRunner } from "./elastic-turn.js";
+import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import type { FixedSocietyMemberRunner } from "./tool-member-runner.js";
+
+/** How a member runner reports each model response of its run. */
+type MemberUsageReport = NonNullable<ElasticMemberRunnerInput["onUsage"]>;
 
 /** Which kind of call a ledger entry counts. */
 export type SocietyUsageRole = "planner" | "member" | "peer" | "synthesizer";
@@ -163,6 +167,19 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     const reason = blockReason();
     if (reason !== undefined) throw new SocietySpendBudgetError(reason);
   };
+  // A member's run is counted call by call where the chat meters them, so an attempt that was sent again counts too. The
+  // runner's own reports repeat those calls; they are the reading only for a runner whose provider is not metered.
+  const countedMemberRun = async <T>(member: string, forward: MemberUsageReport | undefined, run: (onUsage: MemberUsageReport) => Promise<T>): Promise<T> => {
+    const report: MemberUsageReport = (usage, route) => {
+      runnerReported = true;
+      record(member, "member", usage, { ...route, id: member, model: route?.model ?? "unknown" });
+      forward?.(usage, route);
+    };
+    const calls = new ModelCallAccount((call) => report(call.usage, {
+      providerId: call.providerId, model: call.model, ...(call.route !== undefined ? { route: call.route } : {})
+    }));
+    return await calls.run(() => run((usage, route) => { if (calls.calls.length === 0) report(usage, route); }));
+  };
   let runnerReported = false; const memberOutputs = new Map<string, string>();
   const ledger: SocietyUsageLedger = { memberOutputs: () => memberOutputs,
     provider(inner) {
@@ -179,27 +196,13 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     fixedMemberRunner(runner) {
       return async (input) => {
         refuseMemberPastBudget("member");
-        return await runner({
-          ...input,
-          onUsage: (usage, route) => {
-            runnerReported = true;
-            record(input.assignee, "member", usage, { ...route, id: input.assignee, model: route?.model ?? "unknown" });
-            input.onUsage?.(usage, route);
-          },
-        });
+        return await countedMemberRun(input.assignee, input.onUsage, (onUsage) => runner({ ...input, onUsage }));
       };
     },
     elasticMemberRunner(runner, participant) {
       return async (input) => {
         refuseMemberPastBudget("member");
-        return await runner({
-          ...input,
-          onUsage: (usage, route) => {
-            runnerReported = true;
-            record(participant, "member", usage, { ...route, id: participant, model: route?.model ?? "unknown" });
-            input.onUsage?.(usage, route);
-          },
-        });
+        return await countedMemberRun(participant, input.onUsage, (onUsage) => runner({ ...input, onUsage }));
       };
     },
     totals,

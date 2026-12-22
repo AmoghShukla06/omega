@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/models/index.md": {
       "packages/cli/src/chat/tui/model-catalog.ts:118-134": [{ "text": "export function ratesForVendor(vendor: string): ModelRateTable {", "sha": "11b3b70816dc" }],
-      "packages/cli/src/chat/turn-cost.ts:153-219": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
-      "packages/cli/src/chat/turn-cost.ts:234-281": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "3128540507d9" }],
+      "packages/cli/src/chat/turn-cost.ts:154-220": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
+      "packages/cli/src/chat/turn-cost.ts:235-282": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "3128540507d9" }],
       "packages/cli/src/os-serve-provider.ts:191-204": [{ "text": "const rate = catalogRatesForVendor(vendor)[resolved.model];", "sha": "7ee1f3785c0b" }],
       "packages/core/src/azure-openai-provider.ts:205-230": [{ "text": "export function createAzureOpenAIProviderFromModelSpec(", "sha": "312e6d46d727" }],
       "packages/core/src/bedrock-converse.ts:145-157": [{ "text": "/** The cache points a request carries: the agent's off switch, then the request's own list, then the provider default. */", "sha": "4959fd159d75" }],

@@ -1,3 +1,4 @@
+import { runAsSessionSpend } from "./turn-cost.js";
 import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
 import { ownField } from "../own-fields.js";
@@ -845,7 +846,8 @@ export function createChatSlashComposition(
     mcpToolNames: input.mcpToolNames,
     runSideQuestion: async (request) => {
       const signal = input.getSignal?.();
-      const answer = await runSideQuestionTurn({
+      // The side turn is session spend: /cost and the session token and cost budgets count it.
+      return runAsSessionSpend(input.getSessionSpend?.(), "side", { id: "btw", model: input.getModel() }, () => runSideQuestionTurn({
         runtime: input.app.runtime,
         agent: input.getAgent().spec,
         request,
@@ -853,10 +855,7 @@ export function createChatSlashComposition(
         workspaceId: input.projectId,
         ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
         ...(signal !== undefined ? { signal } : {})
-      });
-      // The side turn is session spend: /cost and the session token and cost budgets count it.
-      input.getSessionSpend?.()?.add(answer.usage, "side", { id: "btw", model: input.getModel() });
-      return answer;
+      }), (answer) => answer.usage);
     }
   });
   const terminalPreferenceSlashCommands = createTerminalPreferenceSlashCommands<ChatSlashContext>({
@@ -1253,14 +1252,14 @@ export function createChatSlashComposition(
     },
     runSubAgent: async (spec, task, carriedHistory) => {
       const signal = input.getSignal?.();
-      return input.app.runtime.run(spec, {
+      return runAsSessionSpend(input.getSessionSpend?.(), "side", { id: spec.id, model: input.getModel() }, () => input.app.runtime.run(spec, {
         input: task,
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
-        ...(input.userId !== undefined ? { userId: input.userId } : {}),
+        ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
         history: carriedHistory,
         ...(signal !== undefined ? { signal } : {})
-      });
+      }), (run) => run.usage);
     },
     persistTranscript: async (nextHistory) => {
       await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
@@ -1312,14 +1311,14 @@ export function createChatSlashComposition(
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
     runModel: async (modelInput, carriedHistory) => {
       const signal = input.getSignal?.();
-      return input.app.runtime.run(input.getAgent().spec, {
+      return runAsSessionSpend(input.getSessionSpend?.(), "side", { id: "plan", model: input.getModel() }, () => input.app.runtime.run(input.getAgent().spec, {
         input: modelInput,
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
-        ...(input.userId !== undefined ? { userId: input.userId } : {}),
+        ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
         ...(carriedHistory.length > 0 ? { history: [...carriedHistory] } : {}),
         ...(signal !== undefined ? { signal } : {})
-      });
+      }), (run) => run.usage);
     },
     confirmStep: async (request, planJson) => {
       const signal = input.getSignal?.();
@@ -1833,15 +1832,14 @@ export function createChatSlashComposition(
             // A normal agent turn admits a working view of history, not necessarily the messages
             // it was given. Dispatch the helper request without that view or a tool loop.
             const dispatchProvider = input.app.runtime.providers.get(provider.id);
-            const response = await generateViaStream(dispatchProvider, {
+            // The helper call is session spend: /cost and the session token and cost budgets count it.
+            const response = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model: input.getModel() }, () => generateViaStream(dispatchProvider, {
               agent: { id: "chat-compaction", name: "Chat compaction", model: provider.id, instructions },
               messages: request.messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
               ...(signal !== undefined ? { signal } : {})
-            }, { stream: spendBudgetLedgerForProvider(provider) === undefined });
+            }, { stream: spendBudgetLedgerForProvider(provider) === undefined }), reportedUsageForSpendResponse);
             const usage = reportedUsageForSpendResponse(response);
             summaryUsage = usageTotal(summaryUsage, usage);
-            // The helper call is session spend: /cost and the session token and cost budgets count it.
-            if (usage !== undefined) input.getSessionSpend?.()?.add(usage, "compaction");
             if (response.truncation || response.decline || response.toolCalls?.length || response.handoff) return undefined;
             const id = randomUUID();
             return { id, traceId: id, content: response.content };
@@ -1849,11 +1847,11 @@ export function createChatSlashComposition(
           // Keep manual compaction's memory selection and metering, but pin the complete rendered
           // transcript outside its context manager's evictable working set.
           const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
-          const run = await input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
+          const run = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model: input.getModel() }, () => input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
             ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage);
           summaryUsage = usageTotal(summaryUsage, run.usage);
           return run;
         };

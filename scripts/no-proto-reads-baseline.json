@@ -6520,42 +6520,6 @@
     },
     {
       "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runSubAgent",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runSubAgent",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runModel",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runModel",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
       "fn": "executeTaskTreeOperatorTool",
       "category": "proto-read",
       "field": "userId",

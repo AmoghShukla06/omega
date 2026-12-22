@@ -305,9 +305,9 @@ describe("S2-spend-b — after a spend stop a full-screen society turn makes no 
 describe("S2-spend-b — the society budget check counts billed tokens, as the sentinel does", () => {
   // The lead's direct turn reports 120 in / 40 out / 410 total (250 thinking tokens, as Vertex Gemini reports them).
   const thinkingLead = { inputTokens: IN, outputTokens: OUT, totalTokens: 410 } as const;
-  const enters: readonly { readonly name: string; readonly enter: (controller: ChatTuiController) => void }[] = [
-    { name: "an elastic society", enter: (controller) => controller.setSocietyElastic?.(true) },
-    { name: "a fixed society", enter: (controller) => controller.setSocietyMode?.(true) },
+  const enters: readonly { readonly name: string; readonly enter: (controller: ChatTuiController) => void; readonly answer: RegExp }[] = [
+    { name: "an elastic society", enter: (controller) => controller.setSocietyElastic?.(true), answer: /elastic society stopped at the session token budget/ },
+    { name: "a fixed society", enter: (controller) => controller.setSocietyMode?.(true), answer: /the team stopped early \(terminated: session token budget\)/ },
   ];
   for (const entry of enters) {
     it(`a lead turn of 410 billed tokens passes --token-budget 400 in the sentinel; ${entry.name} started after it makes no model call`, async () => {
@@ -318,10 +318,10 @@ describe("S2-spend-b — the society budget check counts billed tokens, as the s
       const before = model.requests.length;
       entry.enter(controller);
       controller.submit(TASK);
-      // A session already past its budget stops before the turn, so neither the society nor the lead is asked.
-      await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/Stopped before this turn at the session token budget/), { timeout: 30_000 });
+      await vi.waitFor(() => expect(systemText(c.messages)).toContain(STOP_LINE), { timeout: 30_000 });
       await quiet(model);
       expect(model.requests.slice(before).map(callKind), "the society starts no call and the lead makes none").toEqual([]);
+      expect(assistantTexts(c.messages).at(-1)).toMatch(entry.answer);
     }, 90_000);
   }
 

@@ -86,7 +86,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:18-75`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:191-301` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:275-287`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1702-1706` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:9318-9323`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:334-351`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:771-780`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:18-75`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:191-301` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:275-287`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1710-1714` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:9258-9263`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:334-351`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:771-780`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -118,7 +118,7 @@ A society checks them before each member call.
 
 Past a budget, it starts no further member and returns its members' finished work with the budget named (`session token budget`).
 
-`/cost` and `/usage` report spend so far, with society, task-tree and lane calls included; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are not counted, and the budgets do not stop them.
+`/cost` and `/usage` report spend so far, with society, task-tree, lane and delegated calls included.
 
 See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat).
 
@@ -162,7 +162,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 > - Shell lines are rated by patterns, so a line that matches none, such as `npm test`, counts as low risk and runs in every mode except `plan`.
 >
-> - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead’s turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped by them.
+> - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead’s turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped by them.
 >
 > - In line mode, a trust log that fails verification withholds session approvals and saved rules without printing why.
 >

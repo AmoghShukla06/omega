@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelUsage } from "@omega/core";
-import { ChatSessionSpendBudgetError, chatModelPrice, countTurnRequest, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./turn-cost.js";
+import { SESSION_TOKEN_BUDGET_REASON, chatModelPrice, countTurnRequest, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./turn-cost.js";
 import { createSocietyUsageLedger } from "../society/society-usage-ledger.js";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
@@ -251,11 +251,11 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(cost.unpricedReasons).toEqual(["price unknown for this model"]);
   });
 
-  it("reserves concurrent side calls before dispatch and releases the estimate on settlement", () => {
+  it("holds concurrent side calls against the budget a society checks, and releases the estimate on settlement", () => {
     const cost = freshCost();
     const spend = createChatSessionSpend({ cost, getModel: () => "fixture", tokenBudget: 100 });
     const first = spend.reserve({ inputTokens: 60, outputTokens: 40 });
-    expect(() => spend.reserve({ inputTokens: 1, outputTokens: 1 })).toThrow(ChatSessionSpendBudgetError);
+    expect(spend.blockReason({ inputTokens: 1, outputTokens: 1 })).toBe(SESSION_TOKEN_BUDGET_REASON);
     first.settle({ inputTokens: 10, outputTokens: 5 });
     expect(spend.blockReason()).toBeUndefined();
     const second = spend.reserve({ inputTokens: 40, outputTokens: 40 });
@@ -268,11 +268,11 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     const spend = createChatSessionSpend({ cost: freshCost(), getModel: () => "fixture", tokenBudget: 10 });
     const reservation = spend.reserve({ inputTokens: 5, outputTokens: 5 });
     reservation.release();
-    expect(() => spend.reserve({ inputTokens: 5, outputTokens: 5 })).not.toThrow();
+    expect(spend.blockReason({ inputTokens: 5, outputTokens: 4 })).toBeUndefined();
   });
 
-  it("blocks a side provider before dispatch and settles its real usage", async () => {
-    const spend = createChatSessionSpend({ cost: freshCost(), getModel: () => "fixture", tokenBudget: 1_050 });
+  it("answers a side call past the session budget, which only warns, and counts its real usage", async () => {
+    const spend = createChatSessionSpend({ cost: freshCost(), getModel: () => "fixture", tokenBudget: 4 });
     let calls = 0;
     const provider: ModelProvider = {
       id: "fixture",
@@ -291,13 +291,15 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     });
     expect(calls).toBe(1);
     expect(spend.cost).toMatchObject({ inputTokens: 2, outputTokens: 3 });
-    await expect(budgeted.generate({
+    expect(spend.blockReason()).toBe(SESSION_TOKEN_BUDGET_REASON);
+    await budgeted.generate({
       agent: { id: "fixture-agent", name: "Fixture", model: "fixture", instructions: "test" },
       messages: [{ role: "user", content: "x".repeat(120) }],
       tools: [],
       modalities: ["text"],
-    })).rejects.toThrow(ChatSessionSpendBudgetError);
-    expect(calls).toBe(1);
+    });
+    expect(calls).toBe(2);
+    expect(spend.cost).toMatchObject({ inputTokens: 4, outputTokens: 6 });
   });
 
   it("the counting wrapper retains its provider's exact route object", () => {

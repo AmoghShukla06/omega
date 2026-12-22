@@ -220,9 +220,9 @@ describe("omega chat line mode (S2-spend-b, lead ruling 312 (3b)): a society che
   it("a plain turn of 120 in / 40 out / 25000 total (thinking) passes --token-budget 20000: the next turn's society starts no call", async () => {
     const { text, later } = await afterFirstTurn({ inputTokens: IN, outputTokens: OUT, totalTokens: 25_000 });
     expect(text, "the sentinel counts the billed total").toMatch(/sentinel alert[^\n]*25\.0k tok/);
-    expect(later, "a session already past its budget starts no call, not even the task tree's planner").toEqual([]);
+    expect(later.length, "the task tree's planner and lanes ran").toBeGreaterThan(0);
     expect(later.filter(isSocietyCall).map((request) => request.agent?.id), "the society sends no roster, plan, member or synthesis call").toEqual([]);
-    expect(text).toMatch(/stopped before this turn at the session token budget/);
+    expect(text).toMatch(/1 society stopped at the session token budget; their finished work was kept/);
   }, 120_000);
 
   it("control: the same turn with no reported total counts 160 of 20000, and the society runs", async () => {
@@ -236,8 +236,38 @@ describe("omega chat line mode (S2-spend-b, lead ruling 312 (3b)): a society che
   it("/new resets /cost but not the budget check: after a turn of 15000 in / 6000 out past --token-budget 20000, /new, then the society starts no call", async () => {
     const { text, later } = await afterFirstTurn({ inputTokens: 15_000, outputTokens: 6_000 }, ["/new", "/tokens"]);
     expect(tokensLine(text), "/new reset /cost; the sentinel kept the first turn").toEqual({ input: 0, output: 0, sentinel: "21.0k tok" });
-    expect(later, "a session already past its budget starts no call, not even the task tree's planner").toEqual([]);
+    expect(later.length, "the task tree's planner and lanes ran").toBeGreaterThan(0);
     expect(later.filter(isSocietyCall).map((request) => request.agent?.id), "the society sends no roster, plan, member or synthesis call").toEqual([]);
-    expect(text).toMatch(/stopped before this turn at the session token budget/);
+    expect(text).toMatch(/1 society stopped at the session token budget; their finished work was kept/);
+  }, 120_000);
+});
+
+describe("omega chat line mode: a failed turn", () => {
+  it("counts the requests that were answered before it failed, once", async () => {
+    const usage = { inputTokens: IN, outputTokens: OUT };
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "scripted-model",
+      supports: ["text"],
+      async generate() {
+        calls += 1;
+        if (calls > 2) throw Object.assign(new Error("bad field"), { status: 400 });
+        return { content: "", toolCalls: [{ id: `t${calls}`, name: "file_read", arguments: { path: "README.md" } }], usage };
+      },
+    };
+    const { workspace, env } = freshSession();
+    const buffer: string[] = [];
+    await chatCommand(["--model", "scripted-model", "--session", "failed-turn", "--dangerously-allow-all-tools"], {
+      stdout: { write: (value: string) => { buffer.push(value); return true; } },
+      isTty: false,
+      provider,
+      workspace,
+      env,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: lines(["read README.md", "/tokens", "/exit"]),
+    });
+    expect(calls).toBeGreaterThan(2);
+    expect(tokensLine(buffer.join(""))).toMatchObject({ input: 2 * IN, output: 2 * OUT });
   }, 120_000);
 });

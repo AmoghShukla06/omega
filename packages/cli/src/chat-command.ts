@@ -179,7 +179,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { chatModelPrice, chatRouteListPriced, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
+import { addUnsettledTurn, chatModelPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js";
 import { createRequire } from "node:module";
@@ -913,10 +913,18 @@ async function runChatCommand(
       env: io.env ?? process.env
     });
   };
+  // Every model call this session makes is counted here, once. `/cost`, the session budgets and the hard cap read the
+  // same records; a call sent outside every turn and side task still reaches the session.
+  let countUnownedCall: ((call: ModelCallRecord) => void) | undefined;
+  const modelCalls = createModelCallMeter({
+    getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }),
+    beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
+    onCall: (call, pricing) => hardBudget?.recordCall(call, pricing),
+    onUnowned: (call) => countUnownedCall?.(call),
+  });
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
-    const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
-    return createChatReasoningEffortProvider(budgeted, {
+    return createChatReasoningEffortProvider(modelCalls.wrapProvider(nextProvider), {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -1847,6 +1855,8 @@ async function runChatCommand(
     ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
   });
 
+  countUnownedCall = (call) => sessionSpend.add(call.usage, "side", modelCallChild(call.agentId, call));
+
   // S5 Glass Mind — per-turn state for /why attribution and pre-turn cognition header:
   //   lastRunOutput: the RunOutput from the MOST RECENT completed turn (undefined before any turn runs).
   //   lastTraceSink: a per-turn InMemoryTraceSink sliced from sharedTraceSink after each run, holding
@@ -2416,11 +2426,6 @@ async function runChatCommand(
       slashTurnInput = slashCtx.pendingTurnInput;
     }
     if (line.length === 0) continue;
-    const sessionBudgetStop = sessionSpend.blockReason();
-    if (sessionBudgetStop !== undefined) {
-      writeOut(io, `\n  stopped before this turn at the ${sessionBudgetStop}; the configured session budget has been reached.\n`);
-      continue;
-    }
 
     // Phase 2B capture: detect a correction/convention signal on this turn. A `/correct`·`/learn`
     // command or a natural lead-in (`always …`/`from now on …`/`remember: …`) yields the convention
@@ -2670,7 +2675,13 @@ async function runChatCommand(
     io.onTurnStart?.(turn, () => controller.abort());
 
     let lastCallContextTokens = 0;
+    // The turn's own model calls, failed attempts and the verifier's check included; its price is the sum of theirs.
     const turnRequests: ChatTurnRequests = {};
+    const turnLedgerCalls: ChatLedgerCall[] = [];
+    const turnCalls = new ModelCallAccount(
+      (call) => { countTurnRequest(turnRequests, "lead", call.usage); turnLedgerCalls.push({ call, source: "lead" }); },
+      (call) => { turnLedgerCalls.push({ call }); },
+    );
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
@@ -2736,7 +2747,7 @@ async function runChatCommand(
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
-            const output = await turnActivityTrace.run((event) => {
+            const output = await turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
@@ -2752,7 +2763,6 @@ async function runChatCommand(
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
-            if (response.usage !== undefined) countTurnRequest(turnRequests, "lead", response.usage);
           },
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
@@ -2768,7 +2778,7 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             });
           },
-            }));
+            })));
             if (outputSchemaFlag.schema === undefined) return output;
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
             if (check.ok || structuredOutputRepairs >= 1) return withEarlierAttemptUsage(output, earlierAttempts);
@@ -2833,8 +2843,9 @@ async function runChatCommand(
           ? chooseAssistantContent(contentToText(output.content), completedContent)
           : streamed;
       try {
-        const fusionPhase2 = await executeClthFusionPhase2({
+        const fusionPhase2 = await turnCalls.run(() => executeClthFusionPhase2({
           oneShot,
+          meterProvider: modelCalls.wrapProvider,
           env: io.env ?? process.env,
           sessionId: liveSessionId,
           workspaceRoot,
@@ -2852,7 +2863,7 @@ async function runChatCommand(
           phase1ElapsedMs,
           ...(oneShotPidController !== undefined ? { phase1PidSnapshot: oneShotPidController.snapshot() } : {}),
           ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
-        });
+        }));
         if (fusionPhase2 !== undefined) {
           clthFusionTelemetry = fusionPhase2.telemetry;
           if (fusionPhase2.output !== undefined) {
@@ -2893,9 +2904,7 @@ async function runChatCommand(
         perTurnSink.record(ev);
       }
       lastTraceSink = perTurnSink;
-      sessionCost.requests = requestLedgerFromTrace(perTurnSink.events, undefined, {
-        listPriced: chatRouteListPriced(activeProviderId, activeProvider.route)
-      });
+      sessionCost.requests = requestLedgerFromCalls(turnLedgerCalls);
       // Keep the shared session trace bounded across long multi-hundred-turn sessions once this turn is sliced.
       if (sharedTraceSink.events.length > CHAT_TRACE_SINK_MAX_EVENTS) {
         sharedTraceSink.events.splice(0, sharedTraceSink.events.length - CHAT_TRACE_SINK_MAX_EVENTS);
@@ -2903,6 +2912,9 @@ async function runChatCommand(
       // lastRunOutput is updated below on success; on interrupt/error the old value is preserved
       // (a previous good run stays attributable, consistent with /why's "last run" semantics).
     }
+
+    // A turn that failed or was interrupted is billed for the calls it made, and has no settlement below.
+    if (controller.signal.aborted || runError !== undefined) addUnsettledTurn(sessionSpend, turnCalls);
 
     // An interrupt is detected by OUR controller being aborted (not by parsing the error string):
     // the chat loop owns the controller, so a barge-in is unambiguous regardless of which core
@@ -3134,12 +3146,9 @@ async function runChatCommand(
     // Keep an unpriced-call notice even when other calls contributed known dollars.
     // SOC-S2 — the turn's whole usage: the lead's run plus every society, task-tree and background-lane call
     // added since the last turn (already in `sessionCost`); the sentinel and the cost card read this.
-    const settledTurn = sessionSpend.settleTurn(run.usage, turnRequests);
-    sessionCost.requests = requestLedgerFromTrace(turnTraceEvents, {
-      inputTokens: settledTurn.usage?.inputTokens ?? 0,
-      outputTokens: settledTurn.usage?.outputTokens ?? 0,
-      ...(settledTurn.costUsd !== undefined ? { costUsd: settledTurn.costUsd } : {})
-    }, { listPriced: chatRouteListPriced(activeProviderId, activeProvider.route) });
+    turnCalls.close();
+    const settledTurn = sessionSpend.settleTurn(turnCalls.usage(), turnRequests, priceModelCalls(turnCalls.calls));
+    sessionCost.requests = requestLedgerFromCalls(turnLedgerCalls);
     const turnCostUsd = settledTurn.costUsd;
     atifRecorder?.endTurn({
       ...(settledTurn.usage !== undefined ? { usage: settledTurn.usage } : {}),
@@ -3627,7 +3636,10 @@ import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
-import { requestLedgerFromTrace } from "./chat/request-ledger.js";
+import { requestLedgerFromCalls, type ChatLedgerCall } from "./chat/request-ledger.js";
+import { ModelCallAccount, type ModelCallRecord } from "./chat/model-call-account.js";
+import { priceModelCalls } from "./chat/model-call-cost.js";
+import { createModelCallMeter } from "./chat/model-call-meter.js";
 import { ownField } from "./own-fields.js";
 import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {

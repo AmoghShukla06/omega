@@ -5,8 +5,8 @@
     "docs/public-docs/reference/cli/society.md": {
       "packages/cli/src/chat/config.ts:808-828": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "557f4991192b" }],
       "packages/cli/src/chat/startup-runtime.ts:440-451": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "8f02b301cc0d" }],
-      "packages/cli/src/chat/turn-cost.ts:247-281": [{ "text": "/**", "sha": "c6496ae7c450" }],
-      "packages/cli/src/chat/turn-cost.ts:820-830": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "0c43f7f91e04" }],
+      "packages/cli/src/chat/turn-cost.ts:248-282": [{ "text": "/**", "sha": "c6496ae7c450" }],
+      "packages/cli/src/chat/turn-cost.ts:866-876": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "0c43f7f91e04" }],
       "packages/cli/src/cli-subcommand-help.ts:29-41": [{ "text": "/**", "sha": "e0d6df871800" }],
       "packages/cli/src/society-command.ts:141-260": [{ "text": "const RUN_SECTION = [", "sha": "c51ba069625b" }],
       "packages/cli/src/society-command.ts:436-538": [{ "text": "const unformedReason = (plan: FormedSocietyPlan): string => `best fit 0: no candidate fits any role; ${!plan.providerId.startsWith(\"model-bidder:\") ? \"name the roles in the candidates' words, or bid with --model\" : plan.assignments.some((assignment) => assignment.rationale.startsWith(\"capability scorer used (\")) ? \"the model's bids failed, so the capability scorer scored them (see each rationale)\" : \"the model scored every candidate 0\"}`;", "sha": "9dfbb6a33b80" }],

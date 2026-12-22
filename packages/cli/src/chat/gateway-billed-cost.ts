@@ -229,6 +229,8 @@ interface GatewayCallCost {
 /** One run's answered gateway calls, in the order they were answered. */
 interface GatewayRunTally {
   readonly calls: GatewayCallCost[];
+  /** The run a single model call was sent in: its cost counts there too. */
+  readonly run?: GatewayRunTally | undefined;
 }
 
 const runTallies = new AsyncLocalStorage<GatewayRunTally>();
@@ -252,6 +254,27 @@ export async function withGatewayRunBilling<T>(run: () => Promise<T>): Promise<T
   const usage = (output as { readonly usage?: unknown } | undefined)?.usage;
   if (usage !== null && typeof usage === "object") tallyByRunUsage.set(usage, tally);
   return output;
+}
+
+/**
+ * One model call's own tally: the gateway costs answered inside {@link run} are kept for that call (and still counted in
+ * its run). `attach` keys them by the call's usage object, so {@link gatewayTurnCost} can price the call by itself.
+ */
+export function openGatewayCallBilling(): {
+  readonly run: <T>(work: () => T) => T;
+  readonly billed: () => boolean;
+  readonly attach: (usage: object) => void;
+} {
+  const tally: GatewayRunTally = { calls: [], run: runTallies.getStore() };
+  return {
+    run: (work) => runTallies.run(tally, work),
+    billed: () => tally.calls.length > 0,
+    attach: (usage) => { if (tally.calls.length > 0) tallyByRunUsage.set(usage, tally); },
+  };
+}
+
+function countGatewayCall(tally: GatewayRunTally | undefined, call: GatewayCallCost): void {
+  for (let scope = tally; scope !== undefined; scope = scope.run) scope.calls.push(call);
 }
 
 /**
@@ -321,9 +344,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
     const headerCreditsRemaining = parseGatewayCost(response.headers.get(GATEWAY_FI_CREDITS_REMAINING_HEADER));
 
     if (!isEventStream(response)) {
-      if (tally !== undefined) {
-        tally.calls.push({ usd: headerCost });
-      }
+      countGatewayCall(tally, { usd: headerCost });
       if (headerCost !== undefined || headerCreditsRemaining !== undefined) {
         recordGatewayBillingObservation({
           ...(headerCost !== undefined ? { costUsd: headerCost } : {}),
@@ -338,7 +359,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
     }
     if (tally === undefined) return response;
     const call: GatewayCallCost = { usd: undefined };
-    tally.calls.push(call);
+    countGatewayCall(tally, call);
     if (response.body === null) return response;
     return new Response(readingFinalChunkCost(response.body, call), {
       status: response.status,

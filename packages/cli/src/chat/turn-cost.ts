@@ -33,6 +33,7 @@ import {
   type OmegaModelPrice
 } from "@omega/core";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
+import { ModelCallAccount, type ModelCallRecord } from "./model-call-account.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 import { gatewayTurnCost } from "./gateway-billed-cost.js";
 import type { ChatRequestLedgerRow } from "./request-ledger.js";
@@ -405,10 +406,32 @@ export function addChatTurnCost(session: ChatSessionCost, turn: ChatTurnCost | u
     }
     return;
   }
+  addUnpricedTurn(session, turn.unpricedReason);
+}
+
+/** Adds a turn's calls, priced by {@link priceModelCalls}: the dollars of the priced ones, and one unpriced turn when any had none. */
+export function addModelCallsCost(session: ChatSessionCost, cost: ModelCallsCost): void {
+  if (cost.usd !== undefined) {
+    addChatTurnCost(session, {
+      usd: cost.usd,
+      ...(cost.cacheSavingsUsd !== undefined ? { cacheSavingsUsd: cost.cacheSavingsUsd } : {})
+    });
+  }
+  if (cost.unpricedReason !== undefined) addUnpricedTurn(session, cost.unpricedReason);
+}
+
+/** What a set of model calls cost: the priced ones' dollars, and why the others have none. */
+export interface ModelCallsCost {
+  readonly usd?: number | undefined;
+  readonly cacheSavingsUsd?: number | undefined;
+  readonly unpricedReason?: string | undefined;
+}
+
+function addUnpricedTurn(session: ChatSessionCost, reason: string): void {
   session.unpricedTurns = (session.unpricedTurns ?? 0) + 1;
   const reasons = session.unpricedReasons ?? (session.unpricedReasons = []);
-  if (!reasons.includes(turn.unpricedReason)) {
-    reasons.push(turn.unpricedReason);
+  if (!reasons.includes(reason)) {
+    reasons.push(reason);
   }
 }
 
@@ -459,30 +482,50 @@ export function createChatSessionBudgetedProvider(
       const spend = getSpend();
       if (spend === undefined) return;
       const estimate = estimateRequestTokens(request.messages, request.maxOutputTokens ?? 1024, request.tools);
-      try {
-        reservations.set(request, spend.reserve({
-          inputTokens: estimate.inputTokens,
-          outputTokens: estimate.reservedOutputTokens,
-        }));
-      } catch (error) {
-        // A society's ledger refuses its members past the budget and reports the stop; its calls only hold budget.
-        if (options.countUsage === false && error instanceof ChatSessionSpendBudgetError) return;
-        throw error;
-      }
+      reservations.set(request, spend.reserve({
+        inputTokens: estimate.inputTokens,
+        outputTokens: estimate.reservedOutputTokens,
+      }));
     },
     (request) => reservations.get(request)?.release(),
+    // A society's ledger, around this wrapper, counts these calls; this one only holds budget for them.
+    { countsCalls: options.countUsage !== false },
   );
 }
 
-/** Raised before a side-call provider is invoked when its reservation cannot fit the session budget. */
-export class ChatSessionSpendBudgetError extends Error {
-  readonly reason: string;
+/**
+ * Closes a turn that never settled (it failed, was stopped or was superseded) and adds each call it made to the session
+ * as the lead's, so the budgets and `/cost` still see money that was spent. A call that finishes later adds itself.
+ */
+export function addUnsettledTurn(spend: Pick<ChatSessionSpend, "add"> | undefined, turn: ModelCallAccount, source: ChatTurnRequestSource = "lead"): void {
+  turn.close();
+  for (const call of turn.calls) spend?.add(call.usage, source, modelCallChild("foreground", call));
+}
 
-  constructor(reason: string) {
-    super(`The chat ${reason} would exceed the configured session budget; no model call was started.`);
-    this.name = "ChatSessionSpendBudgetError";
-    this.reason = reason;
-  }
+/** The cost child of one metered call: `id`, on the model and route that served it. */
+export function modelCallChild(id: string, call: ModelCallRecord): ChatSpendChild {
+  return { id, model: call.model, providerId: call.providerId, ...(call.route !== undefined ? { route: call.route } : {}) };
+}
+
+/**
+ * Runs `work` outside the lead's turn (`/btw`, `/plan`, a compaction): each model call it makes is added to the session
+ * as it finishes, once, under `child`. An attempt that reported usage and was sent again is a call too.
+ *
+ * `reported` reads the usage the result itself carries. It is added only when no call of `work` was metered: the
+ * provider was not built by the chat, so its result is the only reading there is.
+ */
+export async function runAsSessionSpend<T>(
+  spend: Pick<ChatSessionSpend, "add"> | undefined,
+  source: ChatSessionSpendSource,
+  child: ChatSpendChildInput,
+  work: () => Promise<T>,
+  reported: (result: T) => TurnUsageTokens | undefined,
+): Promise<T> {
+  if (spend === undefined) return work();
+  const account = new ModelCallAccount((call) => spend.add(call.usage, source, modelCallChild(child.id, call)));
+  const result = await account.run(work);
+  if (account.calls.length === 0) spend.add(reported(result), source, child);
+  return result;
 }
 
 /** The model and route that produced one side call's usage. */
@@ -496,7 +539,7 @@ export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
   /** Add usage spent outside the lead's own run: to the cost now (priced on the child's own route when it names one) and to the next settled turn. */
-  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource, child?: ChatSpendChild): void;
+  add(usage: TurnUsageTokens | undefined, source?: "lead" | ChatSessionSpendSource, child?: ChatSpendChild): void;
   /** Record a lead request on surfaces that settle the sentinel separately from the spend accumulator. */
   recordLead(usage: TurnUsageTokens | undefined): void;
   /** Record a side request without adding its cost a second time. */
@@ -506,13 +549,17 @@ export interface ChatSessionSpend {
    * or a failover), without adding its cost. With no per-request readings the turn counts once under `fallback`.
    */
   recordTurn(usage: TurnUsageTokens | undefined, requests: ChatTurnRequests | undefined, fallback?: ChatTurnRequestSource): void;
-  /** Reserve a conservative side-call estimate before dispatch; the hold is replaced by reported usage on settle. */
+  /**
+   * Hold a conservative side-call estimate before dispatch, so a society checking the budgets meanwhile sees the call;
+   * reported usage replaces it on settle. It never refuses: the session budgets warn, and only `--max-budget-usd` stops.
+   */
   reserve(estimate: TurnUsageTokens): ChatSessionSpendReservation;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
+   * `cost` is the price of the turn's own calls when they were metered; without it the usage is priced on the lead's route.
    */
-  settleTurn(lead: (TurnUsageTokens & { readonly totalTokens?: number }) | undefined, requests?: ChatTurnRequests): {
+  settleTurn(lead: (TurnUsageTokens & { readonly totalTokens?: number }) | undefined, requests?: ChatTurnRequests, cost?: ModelCallsCost): {
     readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens?: number };
     readonly costUsd?: number;
     readonly unpricedReason?: string;
@@ -552,7 +599,7 @@ export function createChatSessionSpend(input: {
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource, child?: ChatSpendChild) => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ModelCallsCost | undefined, source: "lead" | ChatSessionSpendSource, child?: ChatSpendChild) => void;
   /** Default child identity for the lead run. */
   readonly foreground?: Pick<ChatSpendChildInput, "id" | "model">;
   /**
@@ -625,16 +672,16 @@ export function createChatSessionSpend(input: {
         ...(attribution?.model !== undefined ? { model: attribution.model } : {}),
         ...(attribution?.route !== undefined ? { route: attribution.route } : {})
       });
-  const addToCost = (usage: TurnUsageTokens, child?: ChatSpendChild): ChatTurnCost | undefined => {
+  const addToCost = (usage: TurnUsageTokens, child?: ChatSpendChild, metered?: ModelCallsCost): ModelCallsCost | undefined => {
     // A child that names its provider is priced on its own route; otherwise the session's model prices it.
-    const billed = price(usage, child?.providerId === undefined ? undefined : {
+    const billed: ModelCallsCost | undefined = metered ?? price(usage, child?.providerId === undefined ? undefined : {
       providerId: child.providerId,
       model: child.model,
       ...(child.route !== undefined ? { route: child.route } : {})
     });
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
-    addChatTurnCost(cost, billed);
+    if (billed !== undefined) addModelCallsCost(cost, billed);
     recordChatCacheUsage(cost, usage, {
       model: input.getModel(),
       ...(billed?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: billed.cacheSavingsUsd } : {})
@@ -651,7 +698,8 @@ export function createChatSessionSpend(input: {
       if (billed?.usd !== undefined) {
         row.usd += billed.usd;
         row.priced = true;
-      } else if (billed?.unpricedReason !== undefined) {
+      }
+      if (billed?.unpricedReason !== undefined) {
         row.unpricedTurns = (row.unpricedTurns ?? 0) + 1;
         const reasons = row.unpricedReasons === undefined ? [] : [...row.unpricedReasons];
         if (!reasons.includes(billed.unpricedReason)) reasons.push(billed.unpricedReason);
@@ -686,8 +734,6 @@ export function createChatSessionSpend(input: {
         inputTokens: tokens(estimate.inputTokens),
         outputTokens: tokens(estimate.outputTokens),
       };
-      const reason = blockReason(normalized);
-      if (reason !== undefined) throw new ChatSessionSpendBudgetError(reason);
       const billed = price(normalized);
       reservedInputTokens += normalized.inputTokens;
       reservedOutputTokens += normalized.outputTokens;
@@ -733,8 +779,8 @@ export function createChatSessionSpend(input: {
     recordTurn(usage, requests, fallback = "lead") {
       recordTurnRequests(usage, requests, fallback);
     },
-    settleTurn(lead, requests) {
-      const leadCost = lead === undefined ? undefined : addToCost(lead, input.foreground ?? { id: "foreground", model: input.getModel() });
+    settleTurn(lead, requests, metered) {
+      const leadCost = lead === undefined ? undefined : addToCost(lead, input.foreground ?? { id: "foreground", model: input.getModel() }, metered);
       if (requests !== undefined) recordTurnRequests(lead, requests, "lead");
       else if (lead !== undefined) recordUsage(lead, "lead");
       const leadUsd = leadCost?.usd;
