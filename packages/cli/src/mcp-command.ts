@@ -199,9 +199,9 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         ...(oauth !== undefined ? { oauth } : {}),
         ...(pre.includes("--trusted") ? { trusted: true } : {})
       };
-      upsert(addFile, entry);
+      const replaced = upsert(addFile, entry);
       const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Added remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
+      out(`Added remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(addScope)}${replacedMcpEntryNote(name, replaced)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
       return 0;
     }
     const command = positional[1];
@@ -218,8 +218,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       ...(Object.keys(env).length ? { env } : {}),
       ...(pre.includes("--trusted") ? { trusted: true } : {})
     };
-    upsert(addFile, entry);
-    out(`Added MCP server '${name}' (${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${addScopeTail(addScope)}${await missingCommandNote(entry, io)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
+    const replaced = upsert(addFile, entry);
+    out(`Added MCP server '${name}' (${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${addScopeTail(addScope)}${replacedMcpEntryNote(name, replaced)}${await missingCommandNote(entry, io)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
     return 0;
   }
 
@@ -272,12 +272,12 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(clash);
       return 2;
     }
-    upsert(connectFile, entry);
+    const replaced = upsert(connectFile, entry);
     if (json) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(entry) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(entry), ...(replaced !== undefined ? { replaced } : {}) })}\n`);
     } else {
       const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Connected remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${connectScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(connectScope)}`);
+      out(`Connected remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${connectScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(connectScope)}${replacedMcpEntryNote(name, replaced)}`);
       writeShortMcpCredentialWarnings("omega mcp connect", entry, io.env ?? process.env, false);
     }
     return 0;
@@ -322,8 +322,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       name,
       ...checked.fields
     };
-    upsert(file, entry);
-    out(`Added MCP server '${name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${await missingCommandNote(entry, io)}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
+    const replaced = upsert(file, entry);
+    out(`Added MCP server '${name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${replacedMcpEntryNote(name, replaced)}${await missingCommandNote(entry, io)}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
     return 0;
   }
 
@@ -740,10 +740,14 @@ function writeServers(file: string, servers: McpServerEntry[]): void {
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
 }
 
-function upsert(file: string, entry: McpServerEntry): void {
+/** Saves `entry`; the result says what it replaced, if anything. */
+function upsert(file: string, entry: McpServerEntry): ReplacedMcpEntry | undefined {
+  const saved = (): McpServerEntry | undefined => readServers(file).find((s) => s.name === entry.name);
+  const before = saved();
   const servers = readServers(file).filter((s) => s.name !== entry.name);
   servers.push(entry);
   writeServers(file, servers);
+  return replacedMcpEntry(before, saved());
 }
 
 /** W3-01 — the OAuth-provider flags `omega mcp add` accepts on an http server (for `omega mcp login`). */
@@ -949,5 +953,6 @@ async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Prom
   return commandOnPath(entry.command, env) ? "" : `note: command "${entry.command}" was not found${/[\\/]/u.test(entry.command) ? "" : " on PATH"}. Install it, or correct the entry; omega mcp test ${entry.name} checks it.\n`;
 }
 
+import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
 import { mcpJsonEntryFields, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
