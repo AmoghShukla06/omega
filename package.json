@@ -147,7 +147,7 @@
     "@omega/memory": "workspace:*",
     "@omega/workflow-graph-provider": "workspace:*",
     "@omega/workflow-local-provider": "workspace:*",
-    "tsx": "^4.19.4"
+    "tsx": "^4.23.15"
   },
   "license": "Apache-2.0"
 }
