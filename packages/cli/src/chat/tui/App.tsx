@@ -3014,8 +3014,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     [controller, env, workspaceRoot]
   );
 
+  const logoutConfirmVisible =
+    pendingLogoutConfirm !== undefined &&
+    activeApproval === undefined &&
+    termsCard === undefined &&
+    !state.showCommandPalette &&
+    !(trustCeremonyOpen && trustCeremony !== undefined) &&
+    !(state.onboarding && slashQuestion === undefined) &&
+    insufficientCredits === undefined &&
+    creditsOverlay === undefined &&
+    gatewayModelPicker === undefined &&
+    subscribeOverlay === undefined &&
+    migrateOverlay === undefined &&
+    authProvidersOverlay === undefined &&
+    mcpToolsChecklist === undefined &&
+    toolsExplorer === undefined &&
+    !state.showModelPicker &&
+    !sessionPickerOpen &&
+    !processPanelOpen &&
+    configurator === undefined &&
+    !authOverlayOpen &&
+    !apiKeyOverlayOpen &&
+    mcpSecretEnvVar === undefined &&
+    elicitation === undefined &&
+    !pagerOpen &&
+    !quickHelpOpen;
+
   useInput(
     (_input, key) => {
+      if (!logoutConfirmVisible) return;
       const plan = pendingLogoutConfirm;
       if (plan === undefined) return;
       if (_input === "y" || _input === "Y") {
@@ -3028,7 +3055,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: "Sign-out cancelled — stored credentials were kept." });
       }
     },
-    { isActive: pendingLogoutConfirm !== undefined }
+    { isActive: logoutConfirmVisible }
   );
 
   // W2-05 — `k` acts on the SELECTED row ONLY (never falls through to the global interrupt):

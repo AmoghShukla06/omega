@@ -38,7 +38,9 @@ export function isAuthError(message: string): boolean {
     m.includes("invalid authentication") ||
     m.includes("invalid api key") ||
     m.includes("unauthorized") ||
-    m.includes("invalid x-api-key")
+    m.includes("invalid x-api-key") ||
+    m.includes("were signed out or removed") ||
+    m.includes("signed out — /login")
   );
 }
 

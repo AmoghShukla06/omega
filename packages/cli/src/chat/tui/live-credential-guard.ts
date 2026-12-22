@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
-import { getProviderCredential, normalizeProviderId } from "../../auth/keyring.js";
-import { vendorEnvApiKey } from "../../connect/backend.js";
+import { loadAuthKeyring, normalizeProviderId } from "../../auth/keyring.js";
+import { API_KEY_ENV, CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../../connect/backend.js";
+import { readProviderKeyFile } from "../../connect/key-file.js";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import { overlayProviderKey } from "../../connect/model-registry-providers.js";
-import { OmegaConnectStore, isUnusedClaudeToken } from "../../connect/store.js";
+import { ollamaHostBaseUrl } from "../../connect/ollama-host.js";
+import { resolveOAuthProviderConfig } from "../../connect/providers.js";
+import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { loadCustomProviders } from "../custom-providers/with-overlay.js";
@@ -16,7 +19,7 @@ import {
 export interface LiveCredentialSnapshot {
   readonly present: boolean;
   readonly fingerprint: string;
-  readonly source: "env" | "store" | "gateway" | "custom" | "none";
+  readonly source: "env" | "key-file" | "store" | "local" | "gateway" | "custom" | "none";
 }
 
 export type LiveCredentialCheckResult =
@@ -54,7 +57,8 @@ function registerSafeSecrets(values: readonly string[]): void {
 
 /**
  * Inspect current disk and environment credentials for `vendor` and return a secret-free
- * fingerprint representing the active credential material. Raw secrets are never returned.
+ * fingerprint representing the active credential material, following the exact source
+ * precedence of `resolveConnectBackend`. Raw secrets are never returned.
  */
 export async function resolveLiveCredentialSnapshot(
   vendor: string,
@@ -94,100 +98,212 @@ export async function resolveLiveCredentialSnapshot(
   }
 
   if (isTuiConnectVendor(normalized)) {
-    const parts: string[] = ["connect-vendor", normalized];
-    let present = false;
-    let source: LiveCredentialSnapshot["source"] = "none";
-    const secretsToHold: string[] = [];
-
     const connectStore = new OmegaConnectStore({ env });
     const loaded = await connectStore.load().catch(() => undefined);
     const connectCred = loaded?.credentials[normalized];
-    if (connectCred !== undefined && !isUnusedClaudeToken(normalized, connectCred.authMode)) {
-      const secret = connectCred.secret.reveal();
+    const storedUsable =
+      connectCred !== undefined && !isUnusedClaudeToken(normalized, connectCred.authMode)
+        ? connectCred
+        : undefined;
+
+    // Tier 1: stored OAuth (unless an explicit OpenAI base-URL + API-key override is active).
+    const apiKeyEnvName = API_KEY_ENV[normalized];
+    const explicitOpenAiBaseUrlOverride =
+      (normalized === "openai" || normalized === "openai-chatgpt") &&
+      Boolean(env["OPENAI_BASE_URL"]?.trim()) &&
+      Boolean(apiKeyEnvName !== undefined && env[apiKeyEnvName]?.trim());
+    if (
+      storedUsable !== undefined &&
+      storedUsable.authMode === "oauth" &&
+      !explicitOpenAiBaseUrlOverride
+    ) {
+      const secret = storedUsable.secret.reveal();
       if (secret.length > 0) {
-        present = true;
-        source = "store";
-        secretsToHold.push(secret);
-        if (connectCred.refreshToken !== undefined) {
-          secretsToHold.push(connectCred.refreshToken.reveal());
-        }
-        parts.push(
-          "connect",
-          connectCred.authMode,
-          secret,
-          connectCred.refreshToken?.reveal() ?? "",
-        );
+        const refresh = storedUsable.refreshToken?.reveal() ?? "";
+        registerSafeSecrets(refresh.length > 0 ? [secret, refresh] : [secret]);
+        return {
+          present: true,
+          fingerprint: hashFingerprint(["connect-oauth", normalized, secret, refresh]),
+          source: "store",
+        };
       }
     }
 
-    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
-      ? new OmegaProviderStore({ env })
-      : new OmegaProviderStore({ env, dir: connectStore.dir });
-    const accounts = (await providerStore.accountsFor(normalized).catch(() => [])).filter(
-      (acct) => (Object.hasOwn(acct, "provenance") ? acct.provenance : undefined) !== "connect-v1",
-    );
-    for (const acct of accounts) {
-      const material = await providerStore.resolveSecret(acct.id).catch(() => undefined);
-      if (material === undefined) continue;
-      if (material.kind === "api-key") {
-        const raw = material.secret.reveal();
-        if (raw.length > 0) {
-          present = true;
-          if (source === "none") source = "store";
-          secretsToHold.push(raw);
-          parts.push("provider-v2", acct.id, "api-key", raw);
-        }
-      } else if (material.kind === "oauth") {
-        const raw = material.access.reveal();
-        if (raw.length > 0) {
-          present = true;
-          if (source === "none") source = "store";
-          secretsToHold.push(raw);
-          if (material.refresh !== undefined) secretsToHold.push(material.refresh.reveal());
-          parts.push("provider-v2", acct.id, "oauth", raw, material.refresh?.reveal() ?? "");
-        }
-      }
-    }
-
-    const authProviderId = normalizeProviderId(normalized);
-    if (authProviderId !== undefined) {
-      const keyringCred = getProviderCredential(authProviderId, env);
-      if (
-        keyringCred !== undefined &&
-        keyringCred.accessToken.length > 0 &&
-        !isUnusedClaudeToken(
-          normalized,
-          keyringCred.authMethod === "oauth_pkce" || keyringCred.authMethod === "oauth_device"
-            ? "oauth"
-            : "apiKey",
-        )
-      ) {
-        present = true;
-        if (source === "none") source = "store";
-        secretsToHold.push(keyringCred.accessToken);
-        if (keyringCred.refreshToken !== undefined) secretsToHold.push(keyringCred.refreshToken);
-        parts.push(
-          "auth-keyring",
-          keyringCred.authMethod,
-          keyringCred.accessToken,
-          keyringCred.refreshToken ?? "",
-        );
-      }
-    }
-
+    // Tier 2: bare API key in environment variables (including vendor env aliases).
     const envKey = vendorEnvApiKey(normalized, env);
     if (envKey !== undefined && envKey.value.trim().length > 0) {
-      present = true;
-      if (source === "none") source = "env";
-      secretsToHold.push(envKey.value);
-      parts.push("env", envKey.envVar, envKey.value);
+      registerSafeSecrets([envKey.value]);
+      return {
+        present: true,
+        fingerprint: hashFingerprint(["connect-env", normalized, envKey.envVar, envKey.value]),
+        source: "env",
+      };
     }
 
-    registerSafeSecrets(secretsToHold);
-    if (!present) {
+    // Tier 3: zero-setup key file (`<store dir>/<vendor>.key` or alias key files).
+    const fileKey = await readProviderKeyFile(
+      connectStore.dir,
+      normalized,
+      VENDOR_PROFILES[normalized]?.aliases ?? [],
+    );
+    if (fileKey !== undefined && fileKey.length > 0) {
+      registerSafeSecrets([fileKey]);
+      return {
+        present: true,
+        fingerprint: hashFingerprint(["connect-key-file", normalized, fileKey]),
+        source: "key-file",
+      };
+    }
+
+    // Tier 4a: stored API key in connect.json.
+    if (storedUsable !== undefined) {
+      const secret = storedUsable.secret.reveal();
+      if (secret.length > 0) {
+        const refresh = storedUsable.refreshToken?.reveal() ?? "";
+        registerSafeSecrets(refresh.length > 0 ? [secret, refresh] : [secret]);
+        return {
+          present: true,
+          fingerprint: hashFingerprint([
+            "connect-store",
+            normalized,
+            storedUsable.authMode,
+            secret,
+            refresh,
+          ]),
+          source: "store",
+        };
+      }
+    }
+
+    // Tier 4b: account stored in providers.json (v2 provider store).
+    try {
+      const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+        ? new OmegaProviderStore({ env })
+        : new OmegaProviderStore({ env, dir: connectStore.dir });
+      const accounts = await providerStore.accountsFor(normalized);
+      for (const account of accounts) {
+        if (
+          account.status === "revoked" ||
+          (Object.hasOwn(account, "provenance") ? account.provenance : undefined) === "connect-v1"
+        ) {
+          continue;
+        }
+        const material = await providerStore.resolveSecret(account.id).catch(() => undefined);
+        if (material?.kind === "api-key") {
+          const rawKey = material.secret.reveal().trim();
+          if (rawKey.length > 0) {
+            registerSafeSecrets([rawKey]);
+            return {
+              present: true,
+              fingerprint: hashFingerprint(["connect-providers-v2", normalized, account.id, "api-key", rawKey]),
+              source: "store",
+            };
+          }
+        }
+        if (material?.kind === "oauth") {
+          const rawAccess = material.access.reveal().trim();
+          if (rawAccess.length > 0) {
+            const rawRefresh = material.refresh?.reveal().trim() ?? "";
+            registerSafeSecrets(rawRefresh.length > 0 ? [rawAccess, rawRefresh] : [rawAccess]);
+            return {
+              present: true,
+              fingerprint: hashFingerprint([
+                "connect-providers-v2",
+                normalized,
+                account.id,
+                "oauth",
+                rawAccess,
+                rawRefresh,
+              ]),
+              source: "store",
+            };
+          }
+        }
+      }
+    } catch {
+      // Best-effort fallback; continue to keyring / local / refusal.
+    }
+
+    // Tier 4c: multi-provider keyring (auth.json).
+    try {
+      const keyring = loadAuthKeyring(env);
+      const authProviderId = normalizeProviderId(normalized);
+      const entry =
+        keyring.providers[normalized as keyof typeof keyring.providers] ??
+        (authProviderId !== undefined ? keyring.providers[authProviderId] : undefined);
+      const token = entry?.accessToken?.trim();
+      const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
+      if (token && token.length > 0 && !isUnusedClaudeToken(normalized, authMode)) {
+        const refresh = entry?.refreshToken?.trim() ?? "";
+        registerSafeSecrets(refresh.length > 0 ? [token, refresh] : [token]);
+        return {
+          present: true,
+          fingerprint: hashFingerprint(["connect-auth-keyring", normalized, authMode, token, refresh]),
+          source: "store",
+        };
+      }
+    } catch {
+      // Best-effort fallback.
+    }
+
+    // Tier 5: local keyless model servers (e.g. Ollama, LM Studio) — no API key required.
+    const profile = VENDOR_PROFILES[normalized];
+    if (profile?.keyless === true) {
+      const endpoint =
+        normalized === "ollama"
+          ? (ollamaHostBaseUrl(env) ?? profile.baseUrl ?? "")
+          : (env["LM_STUDIO_BASE_URL"]?.trim() || profile.baseUrl || "");
+      return {
+        present: true,
+        fingerprint: hashFingerprint(["connect-local", normalized, endpoint]),
+        source: "local",
+      };
+    }
+
+    return { present: false, fingerprint: "none", source: "none" };
+  }
+
+  // Config-declared OAuth providers outside CONNECT_VENDORS (matches resolveConnectBackend).
+  if (!(CONNECT_VENDORS as readonly string[]).includes(normalized)) {
+    const connectStore = new OmegaConnectStore({ env });
+    const loaded = await connectStore.load().catch(() => undefined);
+    const configuredVendor = normalized as ConnectVendor;
+    const stored = loaded?.credentials[configuredVendor];
+    let configuredOAuth: ReturnType<typeof resolveOAuthProviderConfig> | undefined;
+    try {
+      configuredOAuth = resolveOAuthProviderConfig(configuredVendor, {
+        env,
+        ...(stored?.meta?.oauthClientId !== undefined ? { clientId: stored.meta.oauthClientId } : {}),
+        ...(stored?.meta?.oauthAuthorizeUrl !== undefined && stored.meta.oauthTokenUrl !== undefined
+          ? {
+              oauthEndpoints: {
+                authorizeUrl: stored.meta.oauthAuthorizeUrl,
+                tokenUrl: stored.meta.oauthTokenUrl,
+                ...(stored.meta.oauthDeviceAuthorizationUrl !== undefined
+                  ? { deviceAuthorizationUrl: stored.meta.oauthDeviceAuthorizationUrl }
+                  : {}),
+              },
+            }
+          : {}),
+      });
+    } catch {
+      configuredOAuth = undefined;
+    }
+    if (configuredOAuth !== undefined) {
+      if (stored?.authMode === "oauth") {
+        const secret = stored.secret.reveal();
+        if (secret.length > 0) {
+          const refresh = stored.refreshToken?.reveal() ?? "";
+          registerSafeSecrets(refresh.length > 0 ? [secret, refresh] : [secret]);
+          return {
+            present: true,
+            fingerprint: hashFingerprint(["configured-oauth", normalized, secret, refresh]),
+            source: "store",
+          };
+        }
+      }
       return { present: false, fingerprint: "none", source: "none" };
     }
-    return { present: true, fingerprint: hashFingerprint(parts), source };
   }
 
   // Custom provider (defined in ~/.omega/models.json, .omega/models.json, or providers.json).

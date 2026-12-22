@@ -83,12 +83,47 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${tail}`;
 }
 
+/**
+ * Whether a held secret value is safe to string-replace in live terminal prose and approval cards
+ * without corrupting ordinary words or identifiers (for example `POSTGRES_PASSWORD=postgres`
+ * rewriting `psql -U postgres` or "Start the postgres container").
+ */
+export function isSafeForLiveTerminalMasking(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length < 12) return false;
+  if (/^[0-9]+$/u.test(trimmed)) return false;
+  if (/^[A-Za-z]+$/u.test(trimmed)) {
+    if (trimmed.length < 24) return false;
+    // Allow high-entropy random mixed-case alpha tokens, never ordinary words or TitleCase.
+    let transitions = 0;
+    for (let i = 1; i < trimmed.length; i += 1) {
+      const prevUpper = trimmed.charCodeAt(i - 1) >= 65 && trimmed.charCodeAt(i - 1) <= 90;
+      const currUpper = trimmed.charCodeAt(i) >= 65 && trimmed.charCodeAt(i) <= 90;
+      if (prevUpper !== currUpper) transitions += 1;
+    }
+    return transitions >= 4;
+  }
+  if (trimmed.length < 20 && /^[a-z]+(?:[-_][a-z]+)+$/u.test(trimmed)) return false;
+  const hasLower = /[a-z]/u.test(trimmed);
+  const hasUpper = /[A-Z]/u.test(trimmed);
+  const hasDigit = /[0-9]/u.test(trimmed);
+  const hasSymbol = /[^A-Za-z0-9]/u.test(trimmed);
+  const classes = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSymbol ? 1 : 0);
+  if (classes < 2) return false;
+  if (!hasDigit && !hasSymbol && /^[A-Z][a-z]+$/u.test(trimmed)) return false;
+  return true;
+}
+
+function liveMaskedSecretValues(): readonly string[] {
+  return currentHeldSecretValues().filter(isSafeForLiveTerminalMasking);
+}
+
 function maskHeldSecretValues(value: string, heldValues: readonly string[]): string {
-  if (heldValues.length === 0 || value.length < 8) return value;
+  if (heldValues.length === 0 || value.length < 12) return value;
   const sorted = heldValues.length > 1 ? [...heldValues].sort((a, b) => b.length - a.length) : heldValues;
   let out = value;
   for (const secret of sorted) {
-    if (secret.length >= 8 && out.includes(secret)) {
+    if (secret.length >= 12 && out.includes(secret)) {
       out = out.split(secret).join("[redacted-key]");
     }
   }
@@ -104,7 +139,7 @@ function incompleteHeldSecretTailStart(text: string, heldValues: readonly string
   if (n === 0 || heldValues.length === 0) return n;
   let earliest = n;
   for (const secret of heldValues) {
-    if (secret.length < 8) continue;
+    if (secret.length < 12) continue;
     const maxLen = Math.min(secret.length - 1, n);
     for (let len = maxLen; len >= 1; len -= 1) {
       const start = n - len;
@@ -120,7 +155,7 @@ function incompleteHeldSecretTailStart(text: string, heldValues: readonly string
 
 function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
   const shaped = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
-  const text = maskHeldSecretValues(shaped, currentHeldSecretValues());
+  const text = maskHeldSecretValues(shaped, liveMaskedSecretValues());
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
@@ -347,7 +382,7 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
       if (chunk.length === 0) return "";
       const combined = pending + chunk;
       const escCut = incompleteEscapeTailStart(combined);
-      const secretCut = incompleteHeldSecretTailStart(combined, currentHeldSecretValues());
+      const secretCut = incompleteHeldSecretTailStart(combined, liveMaskedSecretValues());
       const cut = Math.min(escCut, secretCut);
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
@@ -395,7 +430,10 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       flushPendingStream();
       handlers.onStreamEnd();
     },
-    onTool: (tool) => handlers.onTool(safeTool(tool)),
+    onTool: (tool) => {
+      flushPendingStream();
+      handlers.onTool(safeTool(tool));
+    },
     onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),

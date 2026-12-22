@@ -4,7 +4,9 @@ import path from "node:path";
 import React from "react";
 import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { decorateTurnError } from "../auth-error-hint.js";
 import { repairProjectChatBackendOnLogout } from "../config.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, resolveConnectBackend } from "../../connect/backend.js";
 import {
   currentHeldSecretValues,
   knownSecretValues,
@@ -15,14 +17,19 @@ import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { ChatApp } from "./App.js";
-import { createStreamTerminalSanitizer, safeTuiText } from "./error-safety.js";
+import {
+  createStreamTerminalSanitizer,
+  isSafeForLiveTerminalMasking,
+  safeTuiHandlers,
+  safeTuiText,
+} from "./error-safety.js";
 import {
   checkLiveCredentialBeforeTurn,
   resolveLiveCredentialSnapshot,
 } from "./live-credential-guard.js";
 import { resolveTuiSlash, TUI_NATIVE_COMMANDS } from "./slash.js";
 import { SLASH_ENTER_GUARDED } from "./slash-menu-enter.js";
-import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
 const tempDirs: string[] = [];
 
@@ -39,13 +46,33 @@ afterEach(() => {
   }
 });
 
+function makeInitialStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
+  return {
+    vendor: "openai",
+    model: "gpt-4o",
+    providerId: "gpt-4o",
+    sandbox: false,
+    turn: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    costUsd: 0,
+    costPriced: true,
+    bgTasks: 0,
+    busy: false,
+    statusLabel: "ready",
+    ...overrides,
+  };
+}
+
 function createStubController(
   invalidateCredentials: ChatTuiController["invalidateCredentials"],
+  onHandlers?: (handlers: TuiEventHandlers) => void,
 ): ChatTuiController {
   let handlers: TuiEventHandlers | undefined;
   return {
     start: async (h) => {
       handlers = h;
+      onHandlers?.(h);
       h.onStatus({
         vendor: "openai",
         model: "gpt-4o",
@@ -57,7 +84,7 @@ function createStubController(
     },
     submit: () => {},
     interrupt: () => {},
-    approve: () => {},
+    resolveApproval: () => {},
     selectModel: () => {},
     switchModel: async () => ({
       ok: true,
@@ -66,7 +93,7 @@ function createStubController(
       providerId: "gpt-4o",
       liveRebound: true,
     }),
-    invalidateCredentials,
+    ...(invalidateCredentials !== undefined ? { invalidateCredentials } : {}),
     stop: () => {
       handlers?.onExit();
     },
@@ -114,6 +141,86 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const pastedKey = "pasted-live-token-xyz987654";
     registerHeldSecretValues([pastedKey]);
     expect(safeTuiText(`Live reply: ${pastedKey}`)).not.toContain(pastedKey);
+
+    // Ordinary words from unrelated env vars (e.g. POSTGRES_PASSWORD=postgres) must never corrupt
+    // live replies or approval commands.
+    await knownSecretValues({ OMEGA_HOME: omegaHome, POSTGRES_PASSWORD: "postgres" });
+    expect(isSafeForLiveTerminalMasking("postgres")).toBe(false);
+    expect(safeTuiText("Start the postgres container")).toBe("Start the postgres container");
+    const observedApprovals: string[] = [];
+    const observedEvents: string[] = [];
+    const wrapped = safeTuiHandlers({
+      onMessage: () => {},
+      onStreamDelta: (t) => observedEvents.push(`delta:${t}`),
+      onStreamEnd: () => observedEvents.push("end"),
+      onTool: (tool) => observedEvents.push(`tool:${tool.name}`),
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: (req) => observedApprovals.push(req.command),
+      onModelOptions: () => {},
+      onExit: () => {},
+    });
+    wrapped.onApproval({
+      id: "appr-pg",
+      command: "psql -U postgres",
+      risk: "medium",
+    });
+    expect(observedApprovals).toEqual(["psql -U postgres"]);
+
+    // Trailing non-secret text held back for prefix checking must flush BEFORE the next tool row.
+    registerHeldSecretValues(["secret-prefix-token-123456"]);
+    wrapped.onStreamDelta("Reading the project files");
+    wrapped.onTool({ id: "t-1", name: "read_file", state: "running" });
+    wrapped.onStreamEnd();
+    const toolIndex = observedEvents.indexOf("tool:read_file");
+    expect(toolIndex).toBeGreaterThan(0);
+    const textBeforeTool = observedEvents
+      .slice(0, toolIndex)
+      .filter((e) => e.startsWith("delta:"))
+      .map((e) => e.slice("delta:".length))
+      .join("");
+    expect(textBeforeTool).toBe("Reading the project files");
+  });
+
+  it("matches resolveConnectBackend presence and source precedence across all built-in vendors (including keyless local and key files)", async () => {
+    const emptyHome = makeTempDir("omega-pr-c-parity-empty-");
+    const emptyEnv: NodeJS.ProcessEnv = { OMEGA_HOME: emptyHome };
+    for (const vendor of CONNECT_VENDORS) {
+      if (vendor === "vertex") continue;
+      const snap = await resolveLiveCredentialSnapshot(vendor, emptyEnv);
+      const resolved = await resolveConnectBackend({ vendor, env: emptyEnv });
+      expect(snap.present, `empty presence mismatch for ${vendor}`).toBe(resolved.ok);
+      if (VENDOR_PROFILES[vendor]?.keyless === true) {
+        expect(snap.present).toBe(true);
+        expect(snap.source).toBe("local");
+        expect(resolved.ok && resolved.source).toBe("local");
+      }
+    }
+
+    // Key-file source (`<omega home>/<vendor>.key`) matches resolveConnectBackend across keyed vendors.
+    const keyFileHome = makeTempDir("omega-pr-c-parity-keyfile-");
+    const keyFileEnv: NodeJS.ProcessEnv = { OMEGA_HOME: keyFileHome };
+    const syntheticKey = "groq-file-token-998877665544";
+    writeFileSync(path.join(keyFileHome, "groq.key"), `${syntheticKey}\n`, { mode: 0o600 });
+    const groqSnap = await resolveLiveCredentialSnapshot("groq", keyFileEnv);
+    const groqBackend = await resolveConnectBackend({ vendor: "groq", env: keyFileEnv });
+    expect(groqBackend.ok).toBe(true);
+    expect(groqSnap.present).toBe(true);
+    expect(groqSnap.source).toBe("key-file");
+    expect(groqBackend.ok && groqBackend.source).toBe("key-file");
+
+    // Removing the key file triggers removal detection and decorates with a /login fix hint.
+    rmSync(path.join(keyFileHome, "groq.key"));
+    const afterDelete = await checkLiveCredentialBeforeTurn({
+      vendor: "groq",
+      previousSnapshot: groqSnap,
+      env: keyFileEnv,
+    });
+    expect(afterDelete.status).toBe("removed");
+    if (afterDelete.status === "removed") {
+      const decorated = decorateTurnError(afterDelete.reason);
+      expect(decorated).toContain("/login");
+    }
   });
 
   it("detects removed and rotated credentials before the next turn", async () => {
@@ -209,28 +316,72 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const inst = render(
       React.createElement(ChatApp, {
         controller: createStubController(invalidate),
-        initialStatus: {
-          vendor: "openai",
-          model: "gpt-4o",
-          providerId: "gpt-4o",
-          busy: false,
-          statusLabel: "ready",
-        },
+        initialStatus: makeInitialStatus(),
         workspaceRoot: workspace,
         env,
         initialSubmits: [{ text: "/logout" }],
       }),
     );
 
-    await flushAsync(150);
-    expect(inst.lastFrame()).toContain("Confirm sign-out");
+    await vi.waitFor(() => {
+      expect(inst.lastFrame()).toContain("Confirm sign-out");
+    }, { timeout: 5_000 });
     // Credential is still on disk before confirmation.
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
 
     // Bare Enter cancels instead of deleting the key.
     inst.stdin.write("\r");
-    await flushAsync(100);
+    await vi.waitFor(() => {
+      expect(inst.lastFrame()).toContain("Sign-out cancelled");
+    }, { timeout: 5_000 });
+    expect((await connectStore.load()).credentials.openai).toBeDefined();
+    expect(invalidate).not.toHaveBeenCalled();
+    inst.unmount();
+  });
+
+  it("ignores y on a pending sign-out confirmation while an approval card covers the screen", async () => {
+    const omegaHome = makeTempDir("omega-pr-c-appr-cover-");
+    const workspace = makeTempDir("omega-pr-c-appr-cover-ws-");
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: omegaHome };
+    const connectStore = new OmegaConnectStore({ env });
+    const guardKey = ["sk", "approval", "cover", "1234567890abcdef"].join("-");
+    await connectStore.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(guardKey),
+    });
+
+    let liveHandlers: TuiEventHandlers | undefined;
+    const invalidate = vi.fn(async () => ({ invalidatedActive: true }));
+    const inst = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(invalidate, (h) => {
+          liveHandlers = h;
+        }),
+        initialStatus: makeInitialStatus(),
+        workspaceRoot: workspace,
+        env,
+        initialSubmits: [{ text: "/logout" }],
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(inst.lastFrame()).toContain("Confirm sign-out");
+    }, { timeout: 5_000 });
+
+    // An approval card takes over the screen; typing 'y' must NOT delete the stored key.
+    liveHandlers?.onApproval({
+      id: "appr-cover-1",
+      command: "echo hello",
+      risk: "low",
+    });
+    await vi.waitFor(() => {
+      expect(inst.lastFrame()).toContain("echo hello");
+    }, { timeout: 5_000 });
+
+    inst.stdin.write("y");
+    await flushAsync(80);
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
     inst.unmount();
@@ -258,26 +409,22 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const inst = render(
       React.createElement(ChatApp, {
         controller: createStubController(invalidate),
-        initialStatus: {
-          vendor: "openai",
-          model: "gpt-4o",
-          providerId: "gpt-4o",
-          busy: false,
-          statusLabel: "ready",
-        },
+        initialStatus: makeInitialStatus(),
         workspaceRoot: workspace,
         env,
         initialSubmits: [{ text: "/logout gpt" }],
       }),
     );
 
-    await flushAsync(150);
-    expect(inst.lastFrame()).toContain("openai credential");
+    await vi.waitFor(() => {
+      expect(inst.lastFrame()).toContain("openai credential");
+    }, { timeout: 5_000 });
     inst.stdin.write("y");
-    await flushAsync(180);
+    await vi.waitFor(async () => {
+      expect((await connectStore.load()).credentials.openai).toBeUndefined();
+      expect(invalidate).toHaveBeenCalledWith(["openai"]);
+    }, { timeout: 5_000 });
 
-    expect((await connectStore.load()).credentials.openai).toBeUndefined();
-    expect(invalidate).toHaveBeenCalledWith(["openai"]);
     const updatedProj = JSON.parse(readFileSync(projCfg, "utf8")) as Record<string, unknown>;
     expect(updatedProj.backend).toBeUndefined();
     expect(existsSync(projCfg)).toBe(true);
@@ -300,25 +447,24 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const inst = render(
       React.createElement(ChatApp, {
         controller: createStubController(invalidate),
-        initialStatus: {
+        initialStatus: makeInitialStatus({
           vendor: "acme-custom",
           model: "acme-1",
           providerId: "acme-1",
-          busy: false,
-          statusLabel: "ready",
-        },
+        }),
         workspaceRoot: workspace,
         env,
         initialSubmits: [{ text: "/logout all --yes" }],
       }),
     );
 
-    await flushAsync(180);
-    const remaining = (await providerStore.list()).accounts.filter(
-      (a) => a.provenance !== "connect-v1",
-    );
-    expect(remaining).toHaveLength(0);
-    expect(invalidate).toHaveBeenCalled();
+    await vi.waitFor(async () => {
+      const remaining = (await providerStore.list()).accounts.filter(
+        (a) => a.provenance !== "connect-v1",
+      );
+      expect(remaining).toHaveLength(0);
+      expect(invalidate).toHaveBeenCalled();
+    }, { timeout: 5_000 });
     expect(inst.lastFrame()).not.toContain("Not logged in to any stored provider");
     inst.unmount();
   });
