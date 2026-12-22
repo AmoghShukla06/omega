@@ -300,6 +300,9 @@ function readJsonFileChecked(
     }
     return { error: "not a JSON object" };
   } catch (err) {
+    if (err instanceof SyntaxError) {
+      return { error: "not valid JSON" };
+    }
     const detail = err instanceof Error ? err.message : String(err);
     return { error: detail.slice(0, 120) };
   } finally {

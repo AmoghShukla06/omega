@@ -1,9 +1,20 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
 import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { authCommand } from "../../auth-command.js";
 import { decorateTurnError } from "../auth-error-hint.js";
 import { repairProjectChatBackendOnLogout } from "../config.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES, resolveConnectBackend } from "../../connect/backend.js";
@@ -990,5 +1001,325 @@ describe("live session credential invalidation, redaction, and logout hardening"
     );
     expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
     inst.unmount();
+  });
+
+  it("leaves zero copies of removed keys anywhere under OMEGA_HOME (including .bak files) after /logout mistral and /logout all", async () => {
+    const collectFileContents = (root: string): Array<{ file: string; content: string }> => {
+      const out: Array<{ file: string; content: string }> = [];
+      const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir)) {
+          const full = path.join(dir, entry);
+          const st = statSync(full);
+          if (st.isDirectory()) {
+            walk(full);
+          } else if (st.isFile()) {
+            out.push({ file: full, content: readFileSync(full, "utf8") });
+          }
+        }
+      };
+      walk(root);
+      return out;
+    };
+
+    // 1. `/logout mistral --yes`: removes mistral from providers.json AND scrubs providers.json.bak.
+    const mistralHome = makeTempDir("omega-pr-c-bak-mistral-");
+    const mistralWs = makeTempDir("omega-pr-c-bak-mistral-ws-");
+    const mistralEnv: NodeJS.ProcessEnv = { HOME: mistralHome, OMEGA_HOME: mistralHome };
+    const mistralSecret = ["mistral", "bak", "zero", "residue", "22334455"].join("-");
+    const provStore1 = new OmegaProviderStore({ env: mistralEnv });
+    await provStore1.addAccount({
+      providerId: "mistral",
+      label: "Mistral Primary",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(mistralSecret) },
+      makeDefault: true,
+    });
+    // Trigger a second write so providers.json.bak is created containing the mistral key.
+    await provStore1.addAccount({
+      providerId: "groq",
+      label: "Groq Secondary",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(["groq", "stay", "key", "66778899"].join("-")),
+      },
+    });
+    expect(existsSync(`${provStore1.file}.bak`)).toBe(true);
+
+    const inv1 = vi.fn(async () => ({ invalidatedActive: false }));
+    const inst1 = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(inv1),
+        initialStatus: makeInitialStatus({ vendor: "mistral" }),
+        workspaceRoot: mistralWs,
+        env: mistralEnv,
+        initialSubmits: [{ text: "/logout mistral --yes" }],
+      }),
+    );
+    await vi.waitFor(
+      () => {
+        expect(inst1.lastFrame()).toContain("Signed out");
+      },
+      { timeout: 5_000 },
+    );
+    inst1.unmount();
+
+    for (const { file, content } of collectFileContents(mistralHome)) {
+      expect(content, `removed mistral key still present in ${file}`).not.toContain(mistralSecret);
+    }
+
+    // 2. `/logout all --yes`: removes connect.json, providers.json, auth.json AND scrubs all .bak files.
+    const allHome = makeTempDir("omega-pr-c-bak-all-");
+    const allWs = makeTempDir("omega-pr-c-bak-all-ws-");
+    const allEnv: NodeJS.ProcessEnv = { HOME: allHome, OMEGA_HOME: allHome };
+    const allMistralKey = ["mistral", "all", "zero", "residue", "77889900"].join("-");
+    const allOpenAiKey = ["openai", "all", "zero", "residue", "33445566"].join("-");
+    const allGwToken = ["gw", "all", "zero", "residue", "99112233"].join("-");
+    const connectStore2 = new OmegaConnectStore({ env: allEnv });
+    await connectStore2.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(allOpenAiKey),
+    });
+    await connectStore2.setCredential({
+      vendor: "groq",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["groq", "all", "zero", "residue", "44556677"].join("-")),
+    });
+    const provStore2 = new OmegaProviderStore({ env: allEnv });
+    await provStore2.addAccount({
+      providerId: "mistral",
+      label: "Mistral All",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(allMistralKey) },
+    });
+    await provStore2.addAccount({
+      providerId: "deepseek",
+      label: "Deepseek All",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(["deepseek", "all", "zero", "residue", "11220099"].join("-")),
+      },
+    });
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: allGwToken,
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      allEnv,
+    );
+    saveProviderCredential(
+      { provider: "openai", authMethod: "api_key", accessToken: allOpenAiKey },
+      allEnv,
+    );
+
+    const inv2 = vi.fn(async () => ({ invalidatedActive: true }));
+    const inst2 = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(inv2),
+        initialStatus: makeInitialStatus({ vendor: "openai" }),
+        workspaceRoot: allWs,
+        env: allEnv,
+        initialSubmits: [{ text: "/logout all --yes" }],
+      }),
+    );
+    await vi.waitFor(
+      () => {
+        expect(inst2.lastFrame()).toContain("Signed out");
+      },
+      { timeout: 5_000 },
+    );
+    inst2.unmount();
+
+    for (const { file, content } of collectFileContents(allHome)) {
+      expect(content, `removed mistral key still present in ${file}`).not.toContain(allMistralKey);
+      expect(content, `removed openai key still present in ${file}`).not.toContain(allOpenAiKey);
+      expect(content, `removed gateway token still present in ${file}`).not.toContain(allGwToken);
+    }
+  });
+
+  it("surfaces damaged auth.json and 0644 providers.json during TUI /logout without leaking key bytes or printing a plain tick", async () => {
+    // 1. `/logout openai --yes` with readable connect.json AND damaged auth.json containing a secret.
+    const dmgHome = makeTempDir("omega-pr-c-tui-damaged-auth-");
+    const dmgWs = makeTempDir("omega-pr-c-tui-damaged-auth-ws-");
+    const dmgEnv: NodeJS.ProcessEnv = { HOME: dmgHome, OMEGA_HOME: dmgHome };
+    const connectStore1 = new OmegaConnectStore({ env: dmgEnv });
+    await connectStore1.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["openai", "readable", "key", "11223344"].join("-")),
+    });
+    const leakedToken = ["secret", "never", "leak", "json", "99887766"].join("-");
+    writeFileSync(
+      path.join(dmgHome, "auth.json"),
+      `{"providers":{"openai":{"accessToken":"${leakedToken}`,
+      {
+        mode: 0o600,
+      },
+    );
+
+    const inst1 = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(vi.fn(async () => ({ invalidatedActive: false }))),
+        initialStatus: makeInitialStatus({ vendor: "openai" }),
+        workspaceRoot: dmgWs,
+        env: dmgEnv,
+        initialSubmits: [{ text: "/logout openai --yes" }],
+      }),
+    );
+    await vi.waitFor(
+      () => {
+        const frame = inst1.lastFrame() ?? "";
+        expect(frame).toContain("Partial sign-out");
+        expect(frame).toContain("auth.json");
+        expect(frame).toContain("not valid JSON");
+      },
+      { timeout: 5_000 },
+    );
+    const frame1 = inst1.lastFrame() ?? "";
+    expect(frame1).not.toContain("✓ Signed out");
+    expect(frame1).not.toContain(leakedToken);
+    expect((await connectStore1.load()).credentials.openai).toBeUndefined();
+    inst1.unmount();
+
+    // 2. `/logout all --yes` with readable connect.json AND chmod 0644 providers.json.
+    const permHome = makeTempDir("omega-pr-c-tui-0644-prov-");
+    const permWs = makeTempDir("omega-pr-c-tui-0644-prov-ws-");
+    const permEnv: NodeJS.ProcessEnv = { HOME: permHome, OMEGA_HOME: permHome };
+    const connectStore2 = new OmegaConnectStore({ env: permEnv });
+    await connectStore2.setCredential({
+      vendor: "groq",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["groq", "readable", "key", "22334455"].join("-")),
+    });
+    const provStore2 = new OmegaProviderStore({ env: permEnv });
+    await provStore2.addAccount({
+      providerId: "mistral",
+      label: "Mistral 0644",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(["mistral", "perm", "key", "66778899"].join("-")),
+      },
+    });
+    chmodSync(provStore2.file, 0o644);
+
+    const inst2 = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(vi.fn(async () => ({ invalidatedActive: false }))),
+        initialStatus: makeInitialStatus({ vendor: "groq" }),
+        workspaceRoot: permWs,
+        env: permEnv,
+        initialSubmits: [{ text: "/logout all --yes" }],
+      }),
+    );
+    await vi.waitFor(
+      () => {
+        const frame = inst2.lastFrame() ?? "";
+        expect(frame).toContain("Partial sign-out");
+        expect(frame).toContain("providers.json");
+      },
+      { timeout: 5_000 },
+    );
+    expect(inst2.lastFrame() ?? "").not.toContain("✓ Signed out");
+    expect((await connectStore2.load()).credentials.groq).toBeUndefined();
+    inst2.unmount();
+
+    // 3. `/logout mistral` when mistral exists ONLY in a 0644 providers.json: never claim "No stored credential found".
+    const inst3 = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(vi.fn(async () => ({ invalidatedActive: false }))),
+        initialStatus: makeInitialStatus({ vendor: "mistral" }),
+        workspaceRoot: permWs,
+        env: permEnv,
+        initialSubmits: [{ text: "/logout mistral" }],
+      }),
+    );
+    await vi.waitFor(
+      () => {
+        const frame = inst3.lastFrame() ?? "";
+        expect(frame).toContain("providers.json");
+        expect(frame).toContain("Sign-out could not complete");
+      },
+      { timeout: 5_000 },
+    );
+    expect(inst3.lastFrame() ?? "").not.toContain("No stored credential found");
+    inst3.unmount();
+  });
+
+  it("clears project chat.config.json backend pin on CLI omega auth logout --all, gateway, and --claude-token", async () => {
+    const makeIo = (env: NodeJS.ProcessEnv, workspaceRoot: string) => {
+      let out = "";
+      let err = "";
+      return {
+        io: {
+          stdout: {
+            write: (s: string) => {
+              out += s;
+              return true;
+            },
+          },
+          stderr: {
+            write: (s: string) => {
+              err += s;
+              return true;
+            },
+          },
+          env,
+          workspaceRoot,
+        },
+        stdout: () => out,
+        stderr: () => err,
+      };
+    };
+
+    // 1. `omega auth logout --all` clears project gateway/openai pin.
+    const home1 = makeTempDir("omega-pr-c-cli-all-");
+    const ws1 = makeTempDir("omega-pr-c-cli-all-ws-");
+    const env1: NodeJS.ProcessEnv = { HOME: home1, OMEGA_HOME: home1 };
+    const store1 = new OmegaConnectStore({ env: env1 });
+    await store1.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["openai", "pin", "all", "11223344"].join("-")),
+    });
+    const cfgDir1 = path.join(ws1, ".omega");
+    mkdirSync(cfgDir1, { recursive: true });
+    const cfg1 = path.join(cfgDir1, "chat.config.json");
+    writeFileSync(cfg1, JSON.stringify({ backend: "openai", model: "gpt-5.4", verbose: true }));
+    const { io: io1 } = makeIo(env1, ws1);
+    expect(await authCommand(["logout", "--all"], io1)).toBe(0);
+    const parsed1 = JSON.parse(readFileSync(cfg1, "utf8")) as Record<string, unknown>;
+    expect(parsed1.backend).toBeUndefined();
+    expect(parsed1.model).toBeUndefined();
+    expect(parsed1.verbose).toBe(true);
+
+    // 2. `omega auth logout gateway` clears project gateway pin.
+    const home2 = makeTempDir("omega-pr-c-cli-gw-");
+    const ws2 = makeTempDir("omega-pr-c-cli-gw-ws-");
+    const env2: NodeJS.ProcessEnv = { HOME: home2, OMEGA_HOME: home2 };
+    saveGatewayAuth(
+      {
+        gatewayUrl: "http://127.0.0.1:49997",
+        authMode: "device",
+        accessToken: ["gw", "pin", "logout", "55667788"].join("-"),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      env2,
+    );
+    const cfgDir2 = path.join(ws2, ".omega");
+    mkdirSync(cfgDir2, { recursive: true });
+    const cfg2 = path.join(cfgDir2, "chat.config.json");
+    writeFileSync(cfg2, JSON.stringify({ backend: "gateway", model: "openai/gpt-5-mini" }));
+    const { io: io2 } = makeIo(env2, ws2);
+    expect(await authCommand(["logout", "gateway"], io2)).toBe(0);
+    const parsed2 = JSON.parse(readFileSync(cfg2, "utf8")) as Record<string, unknown>;
+    expect(parsed2.backend).toBeUndefined();
+    expect(parsed2.model).toBeUndefined();
   });
 });

@@ -121,7 +121,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:742-743`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:391-401` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:209-213`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:742-743`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:391-401` and `packages/cli/src/connect/known-secret-values.ts:14-77`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:209-213`.
 
 </details>
 
@@ -139,7 +139,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:172-177` and `packages/cli/src/connect/store.ts:198-202`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:781-807`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:808-812` (called at `packages/cli/src/chat/tui/App.tsx:2763-2771`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2177-2188`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:172-177` and `packages/cli/src/connect/store.ts:198-202`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:786-812`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:813-817` (called at `packages/cli/src/chat/tui/App.tsx:2778-2786`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2192-2203`.
 
 </details>
 

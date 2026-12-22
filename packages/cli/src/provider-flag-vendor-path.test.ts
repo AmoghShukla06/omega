@@ -207,7 +207,11 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
       const check = vendorApiKeyCheckEndpoint(vendor)?.url;
       for (const url of ran.keyChecks) expect(url).toBe(check);
       expect(ran.keyChecks.length).toBeLessThanOrEqual(1);
-      expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key.`);
+      if (check !== undefined) {
+        expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key.`);
+      } else {
+        expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key (saved unverified`);
+      }
       expect(await storedVendors()).toEqual([vendor]);
     }
   }, 60_000);

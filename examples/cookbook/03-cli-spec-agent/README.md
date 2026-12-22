@@ -170,7 +170,7 @@ omega contract --spec omega.agent.json --policy release --version-out .omega/con
 
 <details><summary>Source</summary>
 
-Every CLI process except `omega agents` installs a memory embedder source at start-up; it embeds only when `OMEGA_SEMANTIC_RECALL=1` is set, and with Vertex AI only when a Vertex credential variable is set as well (`packages/cli/src/cli-main.ts:840-854`, `packages/cli/src/model-resolver.ts:170-187`). The tool forge of `omega code-worker` (on by default) and of `omega chat --forge-tools` embeds under the same opt-in, and without it sends nothing (`packages/cli/src/forge-embedder-consent.ts:53-66`). `omega chat` with no backend and a Vertex credential set runs on Vertex AI and says so on stderr (`packages/cli/src/chat/backend-resolution.ts:164-177`).
+Every CLI process except `omega agents` installs a memory embedder source at start-up; it embeds only when `OMEGA_SEMANTIC_RECALL=1` is set, and with Vertex AI only when a Vertex credential variable is set as well (`packages/cli/src/cli-main.ts:840-854`, `packages/cli/src/model-resolver.ts:170-187`). The tool forge of `omega code-worker` (on by default) and of `omega chat --forge-tools` embeds under the same opt-in, and without it sends nothing (`packages/cli/src/forge-embedder-consent.ts:53-66`). `omega chat` with no backend and a Vertex credential set runs on Vertex AI and says so on stderr (`packages/cli/src/chat/backend-resolution.ts:168-181`).
 
 </details>
 

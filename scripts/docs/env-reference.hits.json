@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 679,
+    "readSites": 681,
     "namedSites": 847
   },
   "describedButNotFound": [
@@ -586,7 +586,7 @@
       "reads": [
         "packages/cli/src/auth/cli-commands.ts:353",
         "packages/cli/src/chat/model-surface.ts:362",
-        "packages/cli/src/gateway-cli-commands.ts:83",
+        "packages/cli/src/gateway-cli-commands.ts:85",
         "packages/core/src/builder.ts:315",
         "packages/core/src/one-key-gateway.ts:611",
         "packages/core/src/one-key-gateway.ts:656",
@@ -594,12 +594,12 @@
         "packages/studio/src/keys/routes.ts:119"
       ],
       "named": [
-        "packages/cli/src/chat/backend-resolution.ts:421",
+        "packages/cli/src/chat/backend-resolution.ts:425",
         "packages/cli/src/chat/managed-settings.ts:853",
         "packages/cli/src/mcp-command.ts:267",
         "packages/cli/src/startup-fast-path.ts:43",
-        "packages/cli/src/startup-fast-path.ts:461",
-        "packages/cli/src/startup-fast-path.ts:477",
+        "packages/cli/src/startup-fast-path.ts:464",
+        "packages/cli/src/startup-fast-path.ts:480",
         "packages/core/src/one-key-gateway.ts:58",
         "packages/studio-protocol/src/manifest.ts:277",
         "packages/studio/src/keys/one-key.ts:34"
@@ -1908,8 +1908,8 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1234",
-        "packages/cli/src/chat/backend-resolution.ts:174",
+        "packages/cli/src/auth-command.ts:1703",
+        "packages/cli/src/chat/backend-resolution.ts:178",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
         "packages/cli/src/connect/backend.ts:882",
@@ -3255,7 +3255,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/backend-resolution.ts:609",
+        "packages/cli/src/chat/backend-resolution.ts:617",
         "packages/cli/src/web-command.ts:190"
       ],
       "named": [],
@@ -4507,7 +4507,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:919",
         "packages/cli/src/chat/model-surface.ts:363",
-        "packages/cli/src/gateway-cli-commands.ts:83"
+        "packages/cli/src/gateway-cli-commands.ts:85"
       ],
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
@@ -4521,20 +4521,20 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:698",
-        "packages/cli/src/auth-command.ts:699",
-        "packages/cli/src/chat/backend-resolution.ts:206",
+        "packages/cli/src/auth-command.ts:752",
+        "packages/cli/src/auth-command.ts:753",
+        "packages/cli/src/chat/backend-resolution.ts:210",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
-        "packages/cli/src/gateway-cli-commands.ts:75",
-        "packages/cli/src/gateway-cli-commands.ts:119",
-        "packages/cli/src/gateway-cli-commands.ts:477",
-        "packages/cli/src/gateway-cli-commands.ts:478",
-        "packages/cli/src/gateway-cli-commands.ts:559",
-        "packages/cli/src/gateway-cli-commands.ts:560"
+        "packages/cli/src/gateway-cli-commands.ts:77",
+        "packages/cli/src/gateway-cli-commands.ts:121",
+        "packages/cli/src/gateway-cli-commands.ts:541",
+        "packages/cli/src/gateway-cli-commands.ts:542",
+        "packages/cli/src/gateway-cli-commands.ts:623",
+        "packages/cli/src/gateway-cli-commands.ts:624"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:463"
+        "packages/cli/src/startup-fast-path.ts:466"
       ],
       "literals": []
     },
@@ -5170,7 +5170,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:843",
-        "packages/cli/src/chat/backend-resolution.ts:282",
+        "packages/cli/src/chat/backend-resolution.ts:286",
         "packages/cli/src/chat/gateway-billed-cost.ts:422",
         "packages/cli/src/cli-main.ts:7917",
         "packages/cli/src/cli-main.ts:7943",
@@ -5847,12 +5847,12 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:561",
-        "packages/cli/src/auth-command.ts:877",
+        "packages/cli/src/auth-command.ts:615",
+        "packages/cli/src/auth-command.ts:1326",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:157",
-        "packages/cli/src/setup-command.ts:1301",
+        "packages/cli/src/setup-command.ts:1316",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
@@ -6199,17 +6199,19 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:779",
+        "packages/cli/src/auth-command.ts:848",
+        "packages/cli/src/auth-command.ts:2180",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:1089",
+        "packages/cli/src/connect/known-secret-values.ts:30",
         "packages/cli/src/connect/providers.ts:577",
-        "packages/cli/src/gateway-cli-commands.ts:389",
+        "packages/cli/src/gateway-cli-commands.ts:453",
         "packages/cli/src/providers/provider-store.ts:69",
-        "packages/cli/src/setup-command.ts:569"
+        "packages/cli/src/setup-command.ts:584"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:191",
-        "packages/cli/src/startup-fast-path.ts:327"
+        "packages/cli/src/startup-fast-path.ts:330"
       ],
       "literals": []
     },

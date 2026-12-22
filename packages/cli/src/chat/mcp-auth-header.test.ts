@@ -11,7 +11,7 @@ import { createChatMcpClient, loadChatMcpTools, resetMcpLiveGateForTests } from 
 import { getMcpSecret } from "./mcp-secrets.js";
 
 // Mock only credential lookup; exercise the real HTTP client and held-value registry.
-vi.mock("./mcp-secrets.js", () => ({ getMcpSecret: vi.fn(), mcpSecretNames: vi.fn(() => []) }));
+vi.mock("./mcp-secrets.js", () => ({ getMcpSecret: vi.fn(), mcpSecretNames: vi.fn(() => []), prepareSecretsHome: vi.fn() }));
 vi.mock("../connect/known-secret-values.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../connect/known-secret-values.js")>();
   return { ...actual, registerHeldSecretValues: vi.fn(actual.registerHeldSecretValues) };
