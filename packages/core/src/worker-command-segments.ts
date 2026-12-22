@@ -14,7 +14,7 @@
  */
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { COMMAND_WRAPPERS, isShellProgram, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
 export interface OmegaShellCommandSegments {
@@ -27,7 +27,8 @@ export interface OmegaShellCommandSegments {
   /**
    * The commands an allow list must cover: each simple command, with a `bash -c '<literal script>'`
    * replaced by the commands of its script. A `bash -c` whose script is not literal stays as it is,
-   * so it must be allowed by name (fail closed).
+   * and so does the script of a shell that does not read a line the way bash does (`fish`, `pwsh`;
+   * see {@link scriptStandsForLine}), so it must be allowed by name (fail closed).
    */
   readonly leaves: readonly string[];
 }
@@ -176,9 +177,18 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
 }
 
 /**
- * Follow a shell or a chain of wrappers from the command's program. Returns true when a shell's literal script replaced
- * the segment for the allow list. A chain is followed in one pass (`env env … true` reads each word once); only the
- * texts it hands the rules cost more, and each is spent from the judgement's reading budget.
+ * Whether an allow list covers a `-c` line of `shell` by the commands of its script: only when the commands read here
+ * are the ones that shell runs. `zsh` counts too: it is a login shell people's lines run in, and rules name its commands.
+ */
+function scriptStandsForLine(shell: string): boolean {
+  return readsLinesLikeBash(shell) || shell === "zsh";
+}
+
+/**
+ * Follow a shell or a chain of wrappers from the command's program. Returns true when the shell's literal script
+ * replaced the segment for the allow list ({@link scriptStandsForLine}). A chain is followed in one pass
+ * (`env env … true` reads each word once); only the texts it hands the rules cost more, and each is spent from the
+ * judgement's reading budget.
  */
 function collectInvocation(command: OmegaShellCommandWords, literals: readonly (string | undefined)[], depth: number, into: Into): boolean {
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
@@ -191,9 +201,9 @@ function collectInvocation(command: OmegaShellCommandWords, literals: readonly (
       const scan = scanShellInvocation(literals, start + 1);
       const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
       if (script !== undefined) {
-        const inner = start === 0 ? into : { ...into, leaves: [] };
+        replaced = start === 0 && scriptStandsForLine(program);
+        const inner = replaced ? into : { ...into, leaves: [] };
         collect(tokensOf(script, inner), depth + 1, inner);
-        replaced = start === 0;
       }
       break;
     }

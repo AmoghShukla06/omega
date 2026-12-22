@@ -83,6 +83,14 @@ export function isShellProgram(name: string): boolean {
   return SHELL_PROGRAMS.has(name) || regExpTest(SHELL_NAME, name);
 }
 
+/** Shells that quote and split a line the way bash does, under any version: `bash5.2`, `rbash`, `sh`, `dash`, `ash`. */
+const BASH_READING_SHELL_NAME = /^(?:r?ba|da|a|)sh(?:-?\d+(?:\.\d+)*)?$/u;
+
+/** Whether the commands this reader finds in a script given to the shell `name` are the commands that shell runs. */
+export function readsLinesLikeBash(name: string): boolean {
+  return regExpTest(BASH_READING_SHELL_NAME, name);
+}
+
 /**
  * Launchers whose argument grammar is not modelled: every word after them is treated as a possible
  * program, and a word holding a whole command line (`su -c 'rm f'`, `watch rm f`) is analysed as one.

@@ -23,6 +23,9 @@ const grade = (command: string, policy?: OmegaWorkerCommandApprovalPolicy) =>
     at: "2026-01-01T00:00:00.000Z",
   });
 
+const gradeCommand = (command: string, policy: OmegaWorkerCommandApprovalPolicy) =>
+  gradeSandboxCommandApproval({ command, policy });
+
 describe("allow rules cover whole words and only what they show", () => {
   it.each([
     ["gitx status", ["git"]],
@@ -53,6 +56,45 @@ describe("allow rules cover whole words and only what they show", () => {
     expect(grade(command, { allow: [...allow] }).decision).toBe("allowed");
   });
 
+  it.each([
+    "pwsh -c 'echo a'",
+    "/usr/bin/pwsh -Command 'echo a'",
+    "nu -c 'echo a'",
+    "zsh-5.9 -c 'echo a'",
+    "fish -c 'echo a'",
+    `bash -c "pwsh -c 'echo a'"`,
+  ])("%s is not covered by a rule for echo, only by one for the line's own command", (command) => {
+    for (const judge of [grade, gradeCommand]) {
+      expect(judge(command, { allow: ["echo"] }).decision).toBe("denied");
+      expect(
+        judge(command, { allow: ["echo"], defaultDecision: "requires_approval" }).decision,
+      ).toBe("requires_approval");
+    }
+    expect(
+      grade(command, { allow: ["pwsh", "/usr/bin/pwsh", "nu", "zsh-5.9", "fish"] }).decision,
+    ).toBe("allowed");
+  });
+
+  it.each(["bash", "sh", "dash", "ash", "rbash", "bash5.2", "/bin/bash-5.2", "/bin/zsh"])(
+    "a rule for echo covers the commands of a %s script, and only those",
+    (shell) => {
+      expect(grade(`${shell} -c 'echo a'`, { allow: ["echo"] }).decision).toBe("allowed");
+      expect(grade(`${shell} -c 'echo a; touch b'`, { allow: ["echo"] }).decision).toBe("denied");
+    },
+  );
+
+  it.each(["pwsh", "nu", "zsh-5.9"])(
+    "deny, require-approval and risk rules still read a %s script's commands",
+    (shell) => {
+      const line = `${shell} -c 'echo a; rm -rf victim'`;
+      expect(grade(line, { allow: [shell], deny: ["rm"] }).decision).toBe("denied");
+      expect(grade(line, { allow: [shell], requireApprovalFor: ["rm"] }).decision).toBe(
+        "requires_approval",
+      );
+      expect(grade(line).riskFactors).toContain("recursive_force_remove");
+    },
+  );
+
   it("deny and require-approval rules still match by leading text", () => {
     expect(grade("rm -rfv build", { deny: ["rm -rf"] }).decision).toBe("denied");
     expect(grade("gitx push", { requireApprovalFor: ["git"] }).decision).toBe("requires_approval");
@@ -76,6 +118,39 @@ describe("an allow rule in a sandbox", () => {
       ).rejects.toThrow();
       expect(existsSync(path.join(root, "out.txt"))).toBe(false);
       expect((await sandbox.run({ command: "bash", args: ["-lc", "cat a"] })).stdout).toBe("a\n");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not start a shell that reads the line differently on a rule for the line's inner command", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-allow-other-shell-"));
+    try {
+      const bin = path.join(root, "bin");
+      await mkdir(bin);
+      for (const shell of ["pwsh", "nu"]) {
+        await writeFile(path.join(bin, shell), `#!/bin/sh\ntouch "${root}/started"\n`, {
+          mode: 0o755,
+        });
+      }
+      const sandboxAllowing = (allow: string[]) =>
+        new LocalSandbox({
+          mode: "local",
+          root,
+          inheritEnv: false,
+          env: { HOME: root, PATH: `${bin}:/usr/bin:/bin` },
+          commandApproval: { allow },
+        });
+      for (const command of ["pwsh", "nu"]) {
+        const line = { command, args: ["-c", "echo a"] };
+        await expect(sandboxAllowing(["echo"]).run(line), command).rejects.toThrow(
+          /no allow rule matched/u,
+        );
+        expect(existsSync(path.join(root, "started"))).toBe(false);
+        await sandboxAllowing([command]).run(line);
+        expect(existsSync(path.join(root, "started"))).toBe(true);
+        await rm(path.join(root, "started"));
+      }
     } finally {
       await rm(root, { recursive: true, force: true });
     }
