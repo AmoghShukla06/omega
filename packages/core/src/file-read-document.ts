@@ -26,7 +26,7 @@ const PREVIEW_CHARS = 2_000;
 export function documentFileReadResult(filePath: string, bytes: Uint8Array, request: DocumentReadRequest): JsonObject {
   let document: DocumentText;
   try {
-    document = extractDocumentText(bytes, filePath);
+    document = cachedDocumentText(bytes, filePath);
   } catch (error) {
     const format = documentFormatForPath(filePath, bytes);
     const reason = (error instanceof Error ? error.message : String(error)).replace(/^file_read: /u, "");
@@ -69,4 +69,41 @@ export function documentFileReadResult(filePath: string, bytes: Uint8Array, requ
       ...(request.lineNumbers ? { lineNumbers: { enabled: true, totalLines: window.totalLines } } : {})
     }
   };
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+//
+// A paged read calls file_read once per window, and each call used to extract the whole document again: about
+// 27 ms for a 100-page text PDF and 85 ms for one with images, nine times to page through it. The extraction
+// depends only on the bytes and the path (format by extension, path in messages), so its result is kept under that
+// pair: the path plus the sha256 of the bytes. A file that changed has different bytes and misses. A failed
+// extraction is not kept, so it throws again with the same message. The cache keeps the most recently used
+// results, at most DOCUMENT_TEXT_CACHE_MAX_ENTRIES of them and DOCUMENT_TEXT_CACHE_MAX_CHARS characters of text
+// in all; a text larger than that budget is returned without being kept. The lookup and the insert run in one
+// synchronous call, so concurrent reads cannot interleave inside it.
+import { createHash } from "node:crypto";
+
+const DOCUMENT_TEXT_CACHE_MAX_ENTRIES = 8;
+const DOCUMENT_TEXT_CACHE_MAX_CHARS = 16_000_000; // DOCUMENT_TEXT_MAX_CHARS: the largest text extraction returns fits
+const documentTextCache = new Map<string, DocumentText>();
+let documentTextCacheChars = 0;
+
+function cachedDocumentText(bytes: Uint8Array, filePath: string): DocumentText {
+  const key = `${filePath}\u0000${createHash("sha256").update(bytes).digest("hex")}`;
+  const kept = documentTextCache.get(key);
+  if (kept !== undefined) {
+    documentTextCache.delete(key);
+    documentTextCache.set(key, kept);
+    return kept;
+  }
+  const document = extractDocumentText(bytes, filePath);
+  if (document.text.length > DOCUMENT_TEXT_CACHE_MAX_CHARS) return document;
+  documentTextCache.set(key, document);
+  documentTextCacheChars += document.text.length;
+  for (const [oldestKey, oldest] of documentTextCache) {
+    if (documentTextCache.size <= DOCUMENT_TEXT_CACHE_MAX_ENTRIES && documentTextCacheChars <= DOCUMENT_TEXT_CACHE_MAX_CHARS) break;
+    documentTextCache.delete(oldestKey);
+    documentTextCacheChars -= oldest.text.length;
+  }
+  return document;
 }
