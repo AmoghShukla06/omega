@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/concepts/memory-model.md": {
       "examples/docs/concepts/a/memory-model.test.ts:75-99": [{ "text": "test(\"short-term meets long-term in the session scope: a later run in the same session recalls an earlier turn\", async (t) => {", "sha": "731267d69f47" }],
-      "packages/cli/src/cli-main.ts:844": [{ "text": "// instead of failing. See `installDefaultMemoryEmbedder` for why core cannot do this itself.", "sha": "e9527eb2799c" }],
+      "packages/cli/src/cli-main.ts:854": [{ "text": "// instead of failing. See `installDefaultMemoryEmbedder` for why core cannot do this itself.", "sha": "e9527eb2799c" }],
       "packages/cli/src/memory-embedder-selection.ts:141-182": [{ "text": "export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): BatchMemoryEmbedder | undefined {", "sha": "8177236a55de" }],
       "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/core/src/contexts.ts:181-354": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "e026a35dce4d" }],

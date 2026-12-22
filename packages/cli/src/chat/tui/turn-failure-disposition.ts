@@ -18,6 +18,7 @@ import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-e
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
+import { isTurnRetryWindowExpiredError } from "./turn-retry.js";
 import { safeTuiDetailText } from "./error-safety.js";
 
 export const HOST_REJECTED_ANSWER_HEADLINE =
@@ -112,6 +113,14 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
       HOST_REJECTED_ANSWER_HEADLINE,
       `Why: ${safeTuiDetailText(error.message)}`,
       "Fix: resend to try again; /verbose shows the final checks as they run.",
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  if (isTurnRetryWindowExpiredError(error)) {
+    return [
+      "Message failed: the provider stayed unavailable.",
+      `Waited ${(error.elapsedMs / 1000).toFixed(1)}s in the bounded retry window before giving up.`,
+      "Use /retry to try again, or switch models with /model.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }

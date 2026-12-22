@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-crewai.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/background-worktrees.ts:59-75": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "8aabdd699e1c" }],
+      "packages/cli/src/chat/background-worktrees.ts:62-77": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "d8984ef56c0a" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
@@ -17,8 +17,8 @@
       "packages/core/src/framework.ts:3368-3371": [{ "text": "*   derived from it and a tool without `schema` takes no arguments.", "sha": "97152e9bcdaa" }],
       "packages/core/src/framework.ts:3739-3746": [{ "text": "requestedSimulations: result.summary.requestedSimulations", "sha": "8a827519c7ba" }],
       "packages/core/src/framework.ts:4924-4931": [{ "text": "return {", "sha": "0c08e15625c8" }],
-      "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7169-7182": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
+      "packages/core/src/models.ts:6946-6956": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:7170-7183": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
       "packages/core/src/runs.ts:1180-1226": [{ "text": "return written.record;", "sha": "eac8998aef98" }],
       "packages/core/src/runs.ts:1323-1377": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],

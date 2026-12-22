@@ -158,7 +158,7 @@ import { credentialSafeUrlOriginAndPath, type CredentialSafeUrlProjection } from
 import {
   OMEGA_BROWSER_SECRET_FIELD_ACTION_ERROR, OMEGA_BROWSER_SECRET_FIELD_DISABLED_ERROR, OMEGA_BROWSER_SECRET_FIELD_HIDDEN_ERROR, OMEGA_BROWSER_SECRET_FIELD_KIND_ERROR,
   OMEGA_BROWSER_SECRET_FIELD_ORIGIN_ERROR, OMEGA_BROWSER_SECRET_FILL_ERROR, OMEGA_BROWSER_SECRET_MOVED_ERROR, OMEGA_BROWSER_SECRETS_UNAVAILABLE_ERROR,
-  checkedSecretName, clearSecrets, configureSecrets, maskCutEnd, rememberSecret, resolveSecretValue, scrubSecrets, scrubbedError, secretMarker, secretsEnabled, withSecretMask,
+  SecretShownElsewhereError, checkedSecretName, clearSecrets, configureSecrets, maskCutEnd, rememberSecret, resolveSecretValue, scrubSecrets, scrubbedError, secretMarker, secretsEnabled, withSecretMask,
   type OmegaBrowserSecretResolver, type OmegaBrowserTotpOptions, type OmegaBrowserTypeSecretInput
 } from "./secret-by-name.js";
 export type { OmegaBrowserSecretRequest, OmegaBrowserSecretResolver, OmegaBrowserTotpOptions, OmegaBrowserTypeSecretInput } from "./secret-by-name.js";
@@ -1082,7 +1082,9 @@ export interface OmegaBrowserToolResult extends JsonObject {
     | "execution_settled"
     | "invalid_media_type"
     /** A host (the agent harness's default browser) withheld the screenshot because a frame of the page is outside its reach. */
-    | "frame_outside_default_reach";
+    | "frame_outside_default_reach"
+    /** The provider withheld the screenshot because a frame shows a secret it typed, outside the origin it was typed on. */
+    | "secret_outside_origin";
   /** Why the host withheld the screenshot, in words the model can read. */
   readonly screenshotMediaOmissionDetail?: string;
   readonly evidence: JsonObject;
@@ -4425,6 +4427,10 @@ export class OmegaPlaywrightBrowserToolsProvider {
         screenshotDeliveredAsMedia: false,
         screenshotMediaOmitted: true,
         screenshotMediaOmissionReason: "capture_too_large"
+      } : screenshot?.withheld !== undefined ? {
+        screenshotDeliveredAsMedia: false,
+        screenshotMediaOmitted: true,
+        screenshotMediaOmissionReason: screenshot.withheld,
       } : {}),
       evidence: compact({
         url,
@@ -4833,7 +4839,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
     }
     const shot = await this.raceNativeDialog(this.screenshot(this.page, { context: false }));
     this.assertModelPixelPublication(generation);
-    if (shot === undefined) return undefined;
+    if (shot === undefined || shot.withheld !== undefined) return undefined;
     return {
       // Session capture already refuses `truncated: true` before persisting bytes. Return an empty
       // payload for that branch so no caller can accidentally treat an encoded prefix as a PNG.
@@ -6036,6 +6042,8 @@ export class OmegaPlaywrightBrowserToolsProvider {
     readonly context?: { readonly base64: string; readonly bytes: number };
     readonly contextOmitted?: "capture_too_large" | "capture_failed";
     readonly contextBytes?: number;
+    /** Set, with no image, when a frame shows a typed secret outside the origin it was typed on. */
+    readonly withheld?: "secret_outside_origin";
   }> {
     const generation = this.admitModelObservation();
     // The full-page context is captured first and the viewport shot last, so the viewport image the x/y
@@ -6057,7 +6065,14 @@ export class OmegaPlaywrightBrowserToolsProvider {
     }
     // The viewport image is the one x/y refer to, exactly as before full-page context existed.
     const viewportOptions: PageScreenshotOptions = { type: "png", fullPage: false, scale: "css" };
-    const bytes = await withSecretMask(this, page, (extra) => page.screenshot({ ...viewportOptions, ...extra }));
+    let bytes: Buffer;
+    try {
+      bytes = await withSecretMask(this, page, (extra) => page.screenshot({ ...viewportOptions, ...extra }));
+    } catch (error) {
+      if (!(error instanceof SecretShownElsewhereError)) throw error;
+      this.assertModelPixelPublication(generation);
+      return { bytes: 0, truncated: false, withheld: "secret_outside_origin" };
+    }
     this.assertModelPixelPublication(generation);
     const truncated = bytes.byteLength > this.maxScreenshotBytes;
     // A viewport image over the cap is not sent, so its context image is not either.
@@ -6140,7 +6155,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
       // A refusal that landed while the host decided fails the call before the secret is resolved, and again before it is filled.
       this.assertDenialWindow();
       const value = await resolveSecretValue(this, name, pageOrigin);
-      rememberSecret(this, name, value);
+      rememberSecret(this, name, value, pageOrigin);
       signal?.throwIfAborted();
       this.assertDenialWindow();
       let unchanged = false;

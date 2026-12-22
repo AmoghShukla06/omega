@@ -156,7 +156,7 @@ It reads `.omega/audit-log.json` in the current directory, or the file `--store`
 
 <details><summary>Source</summary>
 
-The table checks each grant of each declared requirement and records every decision before use; a tool with no requirements is allowed, and recorded only with `recordUnprivileged` (`packages/core/src/harness-os/syscall/table.ts:81-173`). The grants from `grantsFor` are added to `policy` as one more role, mounted on the principal beside its own roles (`packages/core/src/harness-os/syscall/table.ts:224-241`). The runtime asks it only when both `syscallTable` and `syscallPrincipal` are set (`packages/core/src/runtime.ts:7848`). The surfaces a tool can declare are listed in `packages/core/src/types.ts:1865-1884`. The keyed store and its fresh re-read on verification are in `packages/core/src/audit-log-store.ts:242-306`; a keyed entry fails to verify without its key, and an unkeyed one in a keyed chain fails too (`packages/core/src/audit-chain-verify.ts:91-119`). The CLI's default store is `packages/cli/src/audit-command.ts:87-88`, and its list filters are `packages/cli/src/audit-command.ts:127-137`.
+The table checks each grant of each declared requirement and records every decision before use; a tool with no requirements is allowed, and recorded only with `recordUnprivileged` (`packages/core/src/harness-os/syscall/table.ts:81-173`). The grants from `grantsFor` are added to `policy` as one more role, mounted on the principal beside its own roles (`packages/core/src/harness-os/syscall/table.ts:224-241`). The runtime asks it only when both `syscallTable` and `syscallPrincipal` are set (`packages/core/src/runtime.ts:7850`). The surfaces a tool can declare are listed in `packages/core/src/types.ts:1865-1884`. The keyed store and its fresh re-read on verification are in `packages/core/src/audit-log-store.ts:242-306`; a keyed entry fails to verify without its key, and an unkeyed one in a keyed chain fails too (`packages/core/src/audit-chain-verify.ts:91-119`). The CLI's default store is `packages/cli/src/audit-command.ts:87-88`, and its list filters are `packages/cli/src/audit-command.ts:127-137`.
 
 </details>
 
@@ -208,7 +208,7 @@ The three capability sets (`packages/core/src/harness-os/syscall/capabilities.ts
 
 <details><summary>Source</summary>
 
-The runtime asks the table after validation, approval and any pre-action authorizer (`packages/core/src/runtime.ts:7782-7839`, `packages/core/src/runtime.ts:7827-7878`); the declaration boundary is stated in `packages/core/src/harness-os/syscall/table.ts:1-15`; the CLI opens the store with the key `--key-env` names, verifies on `verify`, and warns from `list` (`packages/cli/src/audit-command.ts:96-101`, `packages/cli/src/audit-command.ts:104-108`, `packages/cli/src/audit-command.ts:160-174`).
+The runtime asks the table after validation, approval and any pre-action authorizer (`packages/core/src/runtime.ts:7784-7841`, `packages/core/src/runtime.ts:7829-7880`); the declaration boundary is stated in `packages/core/src/harness-os/syscall/table.ts:1-15`; the CLI opens the store with the key `--key-env` names, verifies on `verify`, and warns from `list` (`packages/cli/src/audit-command.ts:96-101`, `packages/cli/src/audit-command.ts:104-108`, `packages/cli/src/audit-command.ts:160-174`).
 
 </details>
 
@@ -221,7 +221,7 @@ The runtime asks the table after validation, approval and any pre-action authori
 
 <details><summary>Source</summary>
 
-The runtime asks the table only with both options set, and awaits it with no guard (`packages/core/src/runtime.ts:7848-7858`); the table writes each decision before it returns one (`packages/core/src/harness-os/syscall/table.ts:129-130`). A keyed entry does not verify without its key (`packages/core/src/audit-chain-verify.ts:96-98`). A `--store` that does not exist exits 2 (`packages/cli/src/audit-command.ts:92-95`).
+The runtime asks the table only with both options set, and awaits it with no guard (`packages/core/src/runtime.ts:7850-7860`); the table writes each decision before it returns one (`packages/core/src/harness-os/syscall/table.ts:129-130`). A keyed entry does not verify without its key (`packages/core/src/audit-chain-verify.ts:96-98`). A `--store` that does not exist exits 2 (`packages/cli/src/audit-command.ts:92-95`).
 
 </details>
 
