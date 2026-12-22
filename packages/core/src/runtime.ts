@@ -3692,7 +3692,7 @@ export class OmegaRuntime {
                   mode: activeAdversarialVerify.mode,
                   capability: verdict.verificationUnavailable,
                   policy: "abstain",
-                  claim: adversarialVerificationAbstentionClaim(verdict.verificationUnavailable)
+                  claim: adversarialVerificationAbstentionClaim(verdict.verificationUnavailable), ...(verdict.verificationUnavailable === "verifier_judgement" && verdict.verifierError !== undefined ? { retries: adversarialVerifyRetries } : {})
                 };
           }
         }

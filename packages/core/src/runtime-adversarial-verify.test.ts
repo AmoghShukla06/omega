@@ -1235,7 +1235,8 @@ describe("runtime adversarial verify (confident-wrong fix)", () => {
       mode: "injected",
       capability: "verifier_judgement",
       policy: "abstain",
-      claim: adversarialVerificationAbstentionClaim("verifier_judgement")
+      claim: adversarialVerificationAbstentionClaim("verifier_judgement"),
+      retries: 0 // asked, and it could not answer
     });
     const accepted = (await trace.list()).filter((event) => event.kind === "model.adversarial_verify.accepted");
     expect(accepted[0]?.data).toMatchObject({ verificationStatus: "abstained", unavailableCapability: "verifier_judgement" });

@@ -398,7 +398,7 @@ import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./provider-recovery-copy.js"
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
 import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
-import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
+import { chatSkepticJudgedRun, continuedVerificationMetadata, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
@@ -1970,7 +1970,7 @@ export function mergeAutomaticContinuationOutput(
   continuation: RunOutput | void,
 ): RunOutput {
   if (continuation === undefined) return first;
-  const merged = mergeRunOutputs(first, continuation);
+  const merged = { ...mergeRunOutputs(first, continuation), ...continuedVerificationMetadata(first, continuation) };
   if (continuation.handoff !== undefined) {
     // A handoff is terminal control state even when Core preserves a short routing narration beside
     // it. Never inherit the earlier draft or promote that narration through the empty-correction

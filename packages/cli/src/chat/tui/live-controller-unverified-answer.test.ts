@@ -198,4 +198,26 @@ describe("an answer about changed code that no check backs", () => {
     const onlyTests = await visibleNotes({ calls: calls.slice(1), answer: "Done, 0 failing." });
     expect(onlyTests.notes.filter((note) => note.includes("cart.test.js"))).toHaveLength(1);
   }, 90_000);
+
+  it("says the independent check could not run, whichever pass of the turn lost it", async () => {
+    const offline = (): ModelResponse => { throw new Error("fetch failed"); };
+    const redToGreen = [shell("npm test"), write("cart.js", "export const total = 2;\n"), shell("npm test"), "answer"] as const;
+    const caveat = "\u26a0 Not verified: the independent check could not run (its model call failed)";
+    // The re-check ran commands, so it was reviewed too, and that review failed as well.
+    const both = await visibleNotes({ calls: [...redToGreen, shell("npm test")], answer: "Fixed, npm test passes.", skeptic: offline });
+    expect(both.provider.skepticCalls).toBeGreaterThan(1);
+    expect(both.notes).toContain(caveat);
+    // The re-check changed nothing, so nobody reviewed it; the first review still never happened.
+    const first = await visibleNotes({ calls: redToGreen, answer: "Fixed, npm test passes.", skeptic: offline });
+    expect(first.notes).toContain(caveat);
+  }, 90_000);
+
+  it("keeps the independent check's objection when the re-check after it changes nothing", async () => {
+    const { notes } = await visibleNotes({
+      calls: [write("cart.js", "export const total = 2;\n"), shell("npm test")],
+      answer: "Fixed, npm test passes.",
+      skeptic: () => ({ content: "VERDICT: WRONG\nFLAW: the total is not covered." })
+    });
+    expect(notes.filter((note) => note.startsWith("\u26a0"))).toEqual(["\u26a0 An independent check could not confirm this: the total is not covered."]);
+  }, 60_000);
 });

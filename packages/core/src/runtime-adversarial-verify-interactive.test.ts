@@ -157,6 +157,22 @@ describe("runtime adversarial verify — interactive delivery", () => {
       .rejects.toBeInstanceOf(AdversarialVerificationExhaustedError);
   });
 
+  it("marks an answer accepted unjudged as one whose verifier was asked, and not when it was never consulted", async () => {
+    const receiptOf = async (verifier: AdversarialVerifier): Promise<unknown> => (await new OmegaRuntime({
+      providers: new ProviderRegistry().register(new DoneProvider()),
+      tools: new ToolRegistry(),
+      adversarialVerify: { verifier, maxRetries: 1, exhaustion: "deliver_refuted" }
+    }).run(agent, { input: "fix the off-by-one in src/range.ts", sessionId: "accepted-unjudged" })).metadata.adversarialVerification;
+
+    const failed = await receiptOf(createModelAdversarialVerifier({ generate: async () => { throw new Error("offline"); }, onError: "accept" }));
+    expect(failed).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 0 });
+    const notAsked = await receiptOf({
+      verify: async () => ({ protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "uncertain", accept: true, verificationUnavailable: "verifier_judgement" })
+    });
+    expect(notAsked).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
+    expect(notAsked).not.toHaveProperty("retries");
+  });
+
   it("takes the receipt from the delivered answer's own check, not from an earlier answer's", async () => {
     const deliver = async (replies: readonly (string | Error)[], sessionId: string) =>
       await new OmegaRuntime({

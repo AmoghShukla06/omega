@@ -200,10 +200,10 @@ export type OmegaAdversarialVerificationReceipt =
       readonly policy: "abstain";
       readonly claim: string;
       /**
-       * Present only when `exhaustion: "deliver_refuted"` delivered this answer after the repair
-       * budget ran out because its final check made no judgement (`verifier_judgement`: the
-       * verifier's model call failed): the repair re-drives spent. A surface reads it to tell a
-       * skeptic that was asked and could not answer from one that was never consulted.
+       * The repair re-drives spent. Present only when the verifier was asked and its model call failed
+       * (`verifier_judgement`): `exhaustion: "deliver_refuted"` delivered the answer when the budget ran out,
+       * or the verifier accepted it unjudged with its {@link AdversarialVerifyResult.verifierError}. A
+       * surface reads it to tell a skeptic that could not answer from one that was never consulted.
        */
       readonly retries?: number;
     }
