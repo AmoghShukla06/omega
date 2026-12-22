@@ -10,4 +10,4 @@ Fixed: an update of an npm install no longer loses an optional package without a
 
 Fixed: the free space check looks at the disk npm really uses for its downloads when `cache` is set in an npmrc file.
 
-Fixed: the background update of an npm install also runs when a proxy is set, for example with `HTTPS_PROXY`. It waited for its own launcher, so it never updated and stayed for up to 12 hours.
+Fixed: `omega update --check --background` started outside omega, for example by a script, no longer waits for its own launcher when a proxy such as `HTTPS_PROXY` is set. It never updated then, and stayed for up to 12 hours. The background update that `omega chat` starts was not affected.
