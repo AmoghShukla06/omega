@@ -4,6 +4,7 @@ import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { normalizeWhitespace } from "./operator-state.js";
+import { resolveDirectoryKey } from "./directory-trust.js";
 
 /**
  * W1-05 durable approval rules — the disk store that makes the approval overlay's "always" choice
@@ -17,7 +18,7 @@ import { normalizeWhitespace } from "./operator-state.js";
  * sandbox denylist/anti-leak still governs at execution time, the destructive-shape/opaque-payload
  * escalation refuses the skip, and plan mode blocks mutation tools before rules are even consulted.
  *
- * Integrity model: every entry's hash is HMAC-SHA256 over its fields + the previous hash, keyed by
+ * Integrity model: every entry's hash is HMAC-SHA256 over its fields, its workspace's real path + the previous hash, keyed by
  * a 0600 secret at `<omega home>/approval-rules.key` (generated on first save; NEVER inside the
  * workspace). A store that fails keyed verification — hand-edits, forged repo-shipped files, and
  * pre-key legacy stores alike — is fail-closed: listable, never honored, refused by revoke, and
@@ -27,8 +28,12 @@ import { normalizeWhitespace } from "./operator-state.js";
 /** The store path relative to the workspace root (for receipts/UI copy). */
 export const APPROVAL_RULES_STORE_RELATIVE_PATH = ".omega/approval-rules.json";
 
-/** Versioned protocol id stamped into the store file and mixed into every entry hash. */
-const APPROVAL_RULES_PROTOCOL = "omega-approval-rules/v2";
+/**
+ * Versioned protocol id stamped into the store file and mixed into every entry hash. v3 binds each entry to its
+ * workspace's real path, so a rules file copied into another directory never verifies there; v2 stores, which did
+ * not, fail verification and are quarantined on the next save (the operator approves again once).
+ */
+const APPROVAL_RULES_PROTOCOL = "omega-approval-rules/v3";
 
 /** The chain anchor: the first entry's `prevHash`. */
 const GENESIS_HASH = "genesis";
@@ -111,10 +116,12 @@ function loadOrCreateApprovalRulesKey(env: NodeJS.ProcessEnv): Buffer {
   return key;
 }
 
-function ruleHash(key: Buffer, entry: Omit<ApprovalRule, "hash">): string {
+function ruleHash(key: Buffer, workspaceRoot: string, entry: Omit<ApprovalRule, "hash">): string {
   return createHmac("sha256", key)
     .update([
       APPROVAL_RULES_PROTOCOL,
+      // The directory itself, not the route to it: the same key the directory-trust store uses.
+      resolveDirectoryKey(workspaceRoot),
       String(entry.id),
       entry.kind,
       entry.pattern,
@@ -127,9 +134,10 @@ function ruleHash(key: Buffer, entry: Omit<ApprovalRule, "hash">): string {
 
 /**
  * True when `rules` forms an intact keyed-HMAC chain from the genesis anchor under this machine's
- * key. An empty list is trivially intact; a non-empty list with no key on disk can never verify.
+ * key, for the workspace at `workspaceRoot`. An empty list is trivially intact; a non-empty list with
+ * no key on disk, or one written for another workspace, can never verify.
  */
-export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], env: NodeJS.ProcessEnv = process.env): boolean {
+export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): boolean {
   if (rules.length === 0) {
     return true;
   }
@@ -139,7 +147,7 @@ export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], env: Nod
   }
   let prev = GENESIS_HASH;
   for (const rule of rules) {
-    if (rule.prevHash !== prev || ruleHash(key, rule) !== rule.hash) {
+    if (rule.prevHash !== prev || ruleHash(key, workspaceRoot, rule) !== rule.hash) {
       return false;
     }
     prev = rule.hash;
@@ -153,12 +161,12 @@ export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], env: Nod
  * file's integrity, so the survivors are re-anchored rather than left dangling from a removed
  * hash. Never reached for an unverified store — revoke fails closed before re-chaining.
  */
-function chainApprovalRules(key: Buffer, entries: readonly Omit<ApprovalRule, "prevHash" | "hash">[]): ApprovalRule[] {
+function chainApprovalRules(key: Buffer, workspaceRoot: string, entries: readonly Omit<ApprovalRule, "prevHash" | "hash">[]): ApprovalRule[] {
   const chained: ApprovalRule[] = [];
   let prev = GENESIS_HASH;
   for (const entry of entries) {
     const unhashed = { ...entry, prevHash: prev };
-    const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, unhashed) };
+    const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, workspaceRoot, unhashed) };
     chained.push(rule);
     prev = rule.hash;
   }
@@ -205,7 +213,7 @@ export function loadApprovalRules(workspaceRoot: string, env: NodeJS.ProcessEnv 
   const allValid = rules.length === list.length;
   return {
     rules,
-    chainOk: allValid && verifyApprovalRuleChain(rules, env),
+    chainOk: allValid && verifyApprovalRuleChain(rules, workspaceRoot, env),
     ...(quarantined.length > 0 ? { quarantined } : {})
   };
 }
@@ -295,7 +303,7 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
     sessionId: input.sessionId,
     prevHash: base.length > 0 ? (base[base.length - 1] as ApprovalRule).hash : GENESIS_HASH
   };
-  const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, unhashed) };
+  const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, input.workspaceRoot, unhashed) };
   writeApprovalRules(input.workspaceRoot, [...base, rule], notices);
   return { rule, created: true, ...(quarantinedTo !== undefined ? { quarantinedTo } : {}) };
 }
@@ -342,7 +350,7 @@ export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJ
   }
   const survivors = snapshot.rules.filter((rule) => rule.id !== id);
   const key = loadOrCreateApprovalRulesKey(env);
-  const rechained = chainApprovalRules(key, survivors.map(({ prevHash: _prev, hash: _hash, ...entry }) => entry));
+  const rechained = chainApprovalRules(key, workspaceRoot, survivors.map(({ prevHash: _prev, hash: _hash, ...entry }) => entry));
   writeApprovalRules(workspaceRoot, rechained, snapshot.quarantined ?? []);
   return { removed, remaining: rechained.length, chainOk: true };
 }

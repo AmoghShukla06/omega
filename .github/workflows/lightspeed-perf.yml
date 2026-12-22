@@ -5,18 +5,12 @@ name: Lightspeed perf
 # secret, and compare.mjs writes both side by side into the job summary. Counters are meant to be
 # deterministic (not yet confirmed) and info values are noisy; a changed value never fails this job, and no speed claim is made from it. The job
 # fails when a measurement script fails on this change or reports that it measured nothing
-# (run-all.mjs --verify), or when either tree cannot be installed or built. A pull request runs it only when
-# the measurement code changes; a product change is measured by dispatching it on that branch. It is not a
-# required check.
+# (run-all.mjs --verify), or when either tree cannot be installed or built. Pull requests run it when they
+# touch the harness or carry the `perf` label; product changes can also be measured by dispatching it on
+# that branch. It is not a required check.
 on:
   pull_request:
-    paths:
-      - "bench/lightspeed/**"
-      # fanout-cpu.mjs imports buildWorkflow and createStubProvider from bench/fan-out-overhead.
-      - "bench/fan-out-overhead/**"
-      - ".github/workflows/lightspeed-perf.yml"
-      # Product changes are measured by dispatching this workflow on their branch, so it never runs (or goes
-      # red) on unrelated pull requests.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       base:
@@ -33,6 +27,7 @@ permissions: {} # the workflow-level token has no scope; each job names its own 
 jobs:
   measure:
     runs-on: ubuntu-24.04
+    continue-on-error: true # informational; never gates a merge
     permissions:
       contents: read
     timeout-minutes: 150
@@ -52,26 +47,55 @@ jobs:
           node-version: "22 >=22.15.0"
           cache: pnpm
 
+      - name: Select measurement trigger
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case ",$PR_LABELS," in
+            *,perf,*)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -Eq '^(bench/lightspeed/|bench/fan-out-overhead/|\.github/workflows/lightspeed-perf\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # startup-syscalls.mjs counts system calls with strace.
       - name: Install strace
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -y strace
 
       # The pure helpers import no workspace package, so they are tested before the install.
       - name: Test the lightspeed helpers
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: node --test bench/lightspeed/*.test.mjs
 
       - name: Install
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
+        if: ${{ steps.select.outputs.run == 'true' }}
         env:
           # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm -r --sort build
 
       - name: Measure HEAD
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: |
           mkdir -p "$RUNNER_TEMP/lightspeed"
           node bench/lightspeed/run-all.mjs --out "$RUNNER_TEMP/lightspeed/head.json"
@@ -81,6 +105,7 @@ jobs:
       # branch. A manual run compares with the `base` input when given, else with the merge base with
       # main; when that is HEAD itself (a run on main), it compares with HEAD^ instead.
       - name: Check out the merge base in a worktree
+        if: ${{ steps.select.outputs.run == 'true' }}
         env:
           BASE_REF: ${{ github.base_ref }}
           DISPATCH_BASE: ${{ github.event.inputs.base }}
@@ -111,6 +136,7 @@ jobs:
           cp -R bench/lightspeed "$RUNNER_TEMP/lightspeed-base/bench/lightspeed"
 
       - name: Install and build the merge base
+        if: ${{ steps.select.outputs.run == 'true' }}
         env:
           # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
           NODE_OPTIONS: --max-old-space-size=6144
@@ -121,9 +147,11 @@ jobs:
 
       # The copy inside the worktree resolves @omega/* from the merge base's own node_modules.
       - name: Measure the merge base
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: node "$RUNNER_TEMP/lightspeed-base/bench/lightspeed/run-all.mjs" --out "$RUNNER_TEMP/lightspeed/base.json"
 
       - name: Compare the merge base and HEAD
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: |
           node bench/lightspeed/compare.mjs --base "$RUNNER_TEMP/lightspeed/base.json" --head "$RUNNER_TEMP/lightspeed/head.json" --out "$RUNNER_TEMP/lightspeed/compare.md"
           cat "$RUNNER_TEMP/lightspeed/compare.md" >> "$GITHUB_STEP_SUMMARY"
@@ -132,10 +160,11 @@ jobs:
       # Measured 0, startup-syscalls without strace or syscall counters on Linux, a command that did not
       # exit 0), fails the job; one that fails only on the merge base is listed in the summary and does not.
       - name: Every measurement ran on HEAD
+        if: ${{ steps.select.outputs.run == 'true' }}
         run: node bench/lightspeed/run-all.mjs --verify "$RUNNER_TEMP/lightspeed/head.json"
 
       - name: Keep the measurements of this run
-        if: ${{ always() }}
+        if: ${{ always() && steps.select.outputs.run == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
