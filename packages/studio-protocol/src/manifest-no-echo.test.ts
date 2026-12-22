@@ -1,10 +1,10 @@
 // an omega.studio.json (or adapter manifest) refusal names the field and the shape it expects. A key, id or
 // value that failed its check, or that looks like a credential, is never in the message or the error's path: only its
-// length. Every bad key and value below holds the marker OME1286; a safe-shaped key is still named.
+// length. Every bad key and value below holds the marker; a safe-shaped key is still named.
 import { describe, expect, it } from "vitest";
 import { parseStudioManifest, parseStudioProjectManifest, StudioProtocolError, studioHostEnvWriteProblem } from "./index.js";
 
-const MARK = "OME1286";
+const MARK = "REF1286";
 const DOTENV_KEY = `OPENAI_API_KEY=sk-live-${MARK}abcdefghijklmnop`;
 const TOKEN_NAME = `ghp_${MARK}abcdefghijklmnopqrstuvwx`;
 const entry = (extra: Record<string, unknown> = {}) => ({ id: "wf", kind: "workflow", module: "./wf.ts", export: "workflow", ...extra });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { InMemoryMemoryStore } from "@omega/memory/stores";
+import { InMemoryMemoryConsolidationReceiptStore, InMemoryMemoryStore } from "@omega/memory/stores";
 import {
   InMemoryOmegaDurableTaskJournalStore,
   InMemoryOmegaDurableTaskMemoryRollbackBundleStore,
@@ -192,6 +192,80 @@ describe("durable memory_write scoped rollback and scaling", () => {
     // Operation log grows strictly linearly (~1 put op per write, no O(W^2) snapshot.create ops).
     const ops = await memory.listOperations({ limit: 10_000 });
     expect(ops.length).toBeLessThanOrEqual(2050);
+  }, 60_000);
+
+  it("keeps per-write latency flat and operation log linear across 2,000 sequential consolidated durable writes", async () => {
+    const memory = new InMemoryMemoryStore({ embedder: null, selector: null });
+    const journal = new InMemoryOmegaDurableTaskJournalStore();
+    const rollbackStore = new InMemoryOmegaDurableTaskMemoryRollbackBundleStore();
+    const receiptStore = new InMemoryMemoryConsolidationReceiptStore();
+
+    const seed = await memory.put({
+      scope: "workspace",
+      kind: "semantic",
+      workspaceId: "ws-scale-consolidated",
+      content: "seed",
+      tags: ["seed"],
+      importance: 0.5
+    });
+    const lease = createContextLease({
+      id: "lease-scale-consolidated",
+      issuer: { id: "lead", kind: "agent", name: "lead" },
+      holder: { id: "worker", agentId: "worker", kind: "agent", name: "worker" },
+      purpose: "scale consolidated writes",
+      scope: "workspace",
+      refs: [{ kind: "memory", id: seed.id }],
+      permissions: ["read", "write_back"],
+      createdAt: "2026-12-13T09:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z"
+    });
+
+    const runBatch = async (start: number, count: number): Promise<number> => {
+      const t0 = performance.now();
+      for (let i = start; i < start + count; i += 1) {
+        const res = await applyOmegaDurableTaskMemoryWriteStep({
+          taskId: "task-scale-consolidated",
+          epochId: "epoch-scale-consolidated",
+          stepId: "step-" + i,
+          journal,
+          memory,
+          rollbackStore,
+          lease,
+          actorAgentId: "worker",
+          at: "2026-12-13T10:00:00.000Z",
+          consolidation: {
+            receiptStore,
+            reviewerId: "lead",
+            reviewEvidenceRefs: ["lease-review:lead-approved"]
+          },
+          record: {
+            scope: "workspace",
+            kind: "semantic",
+            workspaceId: "ws-scale-consolidated",
+            content: "fact " + i,
+            tags: ["scale"],
+            importance: 0.5
+          }
+        });
+        expect(res.status).toBe("succeeded");
+      }
+      return (performance.now() - t0) / count;
+    };
+
+    const msFirst50 = await runBatch(0, 50);
+    await runBatch(50, 1900);
+    const msLast50 = await runBatch(1950, 50);
+
+    // Per-write time stays flat (within 2x of first 50, with small floor for sub-ms fast runs).
+    expect(msLast50).toBeLessThanOrEqual(Math.max(msFirst50 * 2, msFirst50 + 2.0));
+
+    // Operation log grows strictly linearly (~1 put op per write, zero whole-store snapshot.create / snapshot.restore ops).
+    const ops = await memory.listOperations({ limit: 10_000 });
+    expect(ops.length).toBeLessThanOrEqual(2050);
+    expect(ops.some((op) => op.kind === "snapshot.create" || op.kind === "snapshot.restore")).toBe(false);
+    // Internal planning, apply and post-write readback use unlogged single-record reads (only the 1 lease-review list() per write is logged).
+    const readLog = await memory.readAccessLog({ allTenants: true });
+    expect(readLog.length).toBe(2000);
   }, 60_000);
 
   /** One durable write whose record names `seed`'s id, then its undo; returns the store's records as [id, content]. */

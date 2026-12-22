@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/experiment.md": {
-      "packages/cli/src/experiment-command.ts:110": [{ "text": "\"Exit codes: 0=ran (winner found), 1=blocked/error, 2=usage/input error, 130=start --wait stopped by Ctrl-C\",", "sha": "96371511fe94" }],
-      "packages/cli/src/experiment-remote.ts:356": [{ "text": "if (!lines.length) lines.push(\"(no experiments)\");", "sha": "accb82abb7f4" }],
+      "packages/cli/src/experiment-command.ts:112": [{ "text": "\"Exit codes: 0=ran (winner found), 1=blocked/error, 2=usage/input error, 130=start --wait stopped by Ctrl-C\",", "sha": "96371511fe94" }],
+      "packages/cli/src/experiment-remote.ts:358": [{ "text": "if (!lines.length) lines.push(\"(no experiments)\");", "sha": "accb82abb7f4" }],
       "packages/cli/src/experiment-start.ts:15-30": [{ "text": "export const EXPERIMENT_START_USAGE =", "sha": "9875ccc6b142" }],
       "packages/cli/src/experiment-start.ts:186-199": [{ "text": "if (!json) out.write(`experiment ${plain(id, redact)} ${plain(status, redact)}; waiting up to ${waitSeconds} s (Ctrl-C stops waiting, not the experiment)\\n`);", "sha": "298a3eb3d4bc" }]
     }

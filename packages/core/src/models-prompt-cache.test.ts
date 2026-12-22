@@ -81,7 +81,7 @@ async function invoke(provider: ModelProvider, input: ModelRequest, stream: bool
 // The provider default (no request breakpoint list) sends every plain-text message as one text block while caching,
 // so a message keeps one shape across turns; an explicit request list marks only the last message.
 const DEFAULT: readonly Breakpoint[] & { readonly providerDefault: true } = Object.assign(["system", "tools", "lastMessage"] as Breakpoint[], { providerDefault: true as const });
-function anthropicBody(stream: boolean, breakpoints: readonly Breakpoint[] = []): JsonObject {
+function anthropicBody(stream: boolean, breakpoints: readonly Breakpoint[] = [], userId?: string): JsonObject {
   const blocks = Object.hasOwn(breakpoints, "providerDefault");
   const text = (value: string) => (blocks ? [{ type: "text", text: value }] : value);
   return {
@@ -98,6 +98,7 @@ function anthropicBody(stream: boolean, breakpoints: readonly Breakpoint[] = [])
       name: tool.name, description: tool.description, input_schema: tool.inputSchema,
       ...(breakpoints.includes("tools") && index === tools.length - 1 ? { cache_control: ephemeral } : {})
     })),
+    ...(userId !== undefined ? { metadata: { user_id: userId } } : {}),
     ...(stream ? { stream: true } : {})
   };
 }
@@ -188,7 +189,7 @@ for (const stream of [false, true]) {
     it("a key without breakpoints retains the provider default", async () => {
       const { provider, bytes } = fixture("anthropic", true);
       await invoke(provider, request({ key: "route-only" }), stream);
-      expect(bytes).toEqual([JSON.stringify(anthropicBody(stream, DEFAULT))]);
+      expect(bytes).toEqual([JSON.stringify(anthropicBody(stream, DEFAULT, "route-only"))]);
     });
 
     it("ignores inherited request cache options", async () => {
@@ -202,7 +203,7 @@ for (const stream of [false, true]) {
       const { provider, bytes } = fixture("anthropic", true);
       const cache = Object.assign(Object.create({ breakpoints: [] }) as Cache, { key: "route-only" });
       await invoke(provider, request(cache), stream);
-      expect(bytes).toEqual([JSON.stringify(anthropicBody(stream, DEFAULT))]);
+      expect(bytes).toEqual([JSON.stringify(anthropicBody(stream, DEFAULT, "route-only"))]);
     });
 
     it("marks only the final multimodal block without mutating the request", async () => {

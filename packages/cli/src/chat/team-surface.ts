@@ -89,6 +89,7 @@ export interface TeamSlashCommandInput {
   readonly getBackgroundTasks: () => readonly ChatStatusBackgroundTask[];
   readonly getAgentSpec: () => AgentSpec;
   readonly getHistory: () => Message[];
+  readonly appendHistory?: (...messages: Message[]) => void;
   readonly runSubAgent: (spec: AgentSpec, task: string, history: Message[]) => Promise<RunOutput>;
   readonly persistTranscript: (history: Message[]) => Promise<void>;
   readonly buildAgentInventory?: () => ChatAgentFileInventory;
@@ -250,7 +251,7 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
   const delegated = await input.runSubAgent(sub.spec, parsed.task, carried);
   const resultText = contentToText(delegated.content);
   const history = input.getHistory();
-  history.push(
+  (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
     withChatTurnAuthor({ role: "user", content: `[delegated to ${descriptor.id}] ${parsed.task}` }, input.userId),
     { role: "assistant", content: resultText }
   );

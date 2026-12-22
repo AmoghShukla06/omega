@@ -1,0 +1,6 @@
+crewai==1.15.52
+aiohttp==3.14.5
+httpcore2==2.18.1
+httpx2==2.18.1
+pillow==13.0.0
+python-multipart==0.0.36

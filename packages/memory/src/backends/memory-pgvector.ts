@@ -1,5 +1,5 @@
 import {
-  admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
+  admittedMemoryRecords, memoryCallId, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
   createMemoryRecord,
   resolveMemoryRetrievalPlan,
   MemoryGistCache,
@@ -9,6 +9,11 @@ import {
   type MemoryStoreEmbeddingOptions,
   type MemoryStoreMutationOptions, type MemoryDeleteOptions, type MemoryListOptions
 } from "../stores/memory.js";
+import {
+  applyBoundedLiveWindow,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder
+} from "../stores/bounded-find-live.js";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
 import { embedTextsBatched, memoryRecordEmbeddingText, type MemoryEmbedder } from "../embedding.js";
 import { resolveStoreEmbedder } from "../memory-embedding-default.js";
@@ -345,6 +350,78 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
       record
     );
     return record;
+  }
+
+  async [Symbol.for("omega.memory.findLive")](query: {
+    readonly scope?: MemoryScope;
+    readonly sessionId?: string;
+    readonly content?: string;
+    readonly hasSessionDigest?: boolean;
+    readonly ids?: readonly string[];
+    readonly identity?: MemoryListOptions["identity"];
+    readonly allTenants?: boolean;
+    readonly limit?: number;
+    readonly offset?: number;
+    readonly order?: MemoryBoundedLiveOrder;
+  }): Promise<MemoryRecord[]> {
+    const scope = Object.hasOwn(query, "scope") ? query.scope : undefined;
+    const sessionId = Object.hasOwn(query, "sessionId") ? query.sessionId : undefined;
+    // The session id and record ids through the one boundary before the service is reached (scope and identity: memoryCallerList).
+    if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+    if (Array.isArray(query.ids)) for (const id of query.ids) memoryCallId(id, "findLive", "record id");
+    const page = validateBoundedLivePageOptions(query);
+    const allTenants = Object.hasOwn(query, "allTenants") ? query.allTenants : undefined;
+    // The identity's scope bindings (a superset of what memoryCallerList admits): only global rows and rows whose scope's
+    // binding id the identity names, never every row. null when the identity names none, or one that is not a string.
+    const identity: unknown = Object.hasOwn(query, "identity") ? query.identity : undefined;
+    let bind: Record<string, string> | null = null;
+    if (allTenants !== true && identity !== null && typeof identity === "object") {
+      const ids: Record<string, string> = {};
+      let usable = true;
+      for (const [boundScope, field] of [["user", "ownerId"], ["workspace", "workspaceId"], ["org", "orgId"], ["agent", "agentId"], ["session", "sessionId"]] as const) {
+        const id: unknown = Object.hasOwn(identity, field) ? (identity as Record<string, unknown>)[field] : undefined;
+        if (id === undefined) continue;
+        if (typeof id !== "string") { usable = false; break; }
+        ids[boundScope] = id;
+      }
+      if (usable && Object.keys(ids).length > 0) bind = ids;
+    }
+    const load = async (): Promise<MemoryRecord[]> => {
+      if (query.ids !== undefined && query.ids.length === 0) return [];
+      const payload = {
+        scope: scope ?? null,
+        sessionId: sessionId ?? null,
+        content: query.content ?? null,
+        hasSessionDigest: query.hasSessionDigest === true,
+        ids: query.ids ?? null,
+        bind
+      };
+      return rowsToRecords(await this.client.query(
+        `SELECT coalesce(json_agg(record ORDER BY seq), '[]'::json) AS out
+         FROM (
+           SELECT record, seq FROM ${this.recordsTable}
+           WHERE (((:payload)::json)->>'scope' IS NULL OR scope = ((:payload)::json)->>'scope')
+             AND (((:payload)::json)->>'sessionId' IS NULL OR record->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->'source'->>'sessionId' = ((:payload)::json)->>'sessionId')
+             AND (((:payload)::json)->>'content' IS NULL OR record->>'content' = ((:payload)::json)->>'content')
+             AND (NOT COALESCE((((:payload)::json)->>'hasSessionDigest')::boolean, false) OR record->'metadata'->'sessionDigest' IS NOT NULL)
+             AND (json_typeof(((:payload)::json)->'ids') = 'null' OR id IN (SELECT json_array_elements_text(((:payload)::json)->'ids')))
+             AND (json_typeof(((:payload)::json)->'bind') = 'null' OR scope = 'global'
+               OR (scope = 'user' AND record->>'ownerId' = ((:payload)::json)->'bind'->>'user')
+               OR (scope = 'workspace' AND record->>'workspaceId' = ((:payload)::json)->'bind'->>'workspace')
+               OR (scope = 'org' AND record->>'orgId' = ((:payload)::json)->'bind'->>'org')
+               OR (scope = 'agent' AND record->>'agentId' = ((:payload)::json)->'bind'->>'agent')
+               OR (scope = 'session' AND record->>'sessionId' = ((:payload)::json)->'bind'->>'session'))
+           ORDER BY seq
+         ) sub;`,
+        payload
+      ));
+    };
+    const opts: MemoryListOptions = {
+      ...(query.identity !== undefined ? { identity: query.identity } : {}),
+      ...(allTenants !== undefined ? { allTenants } : {})
+    };
+    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
+    return applyBoundedLiveWindow(listed, page);
   }
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {

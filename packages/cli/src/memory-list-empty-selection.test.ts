@@ -21,7 +21,7 @@ async function list(args: readonly string[]): Promise<{ readonly code: number; r
 
 describe("omega memory list: an empty selection says so in one line", () => {
   it("a selector that matches nothing prints `0 records (<selection>) in <store>`; --json is the empty list; a match lists its records", { timeout: 60_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-list-")); dirs.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-list-")); dirs.push(dir);
     const file = path.join(dir, "chat-memory.json");
     const store = new FileMemoryStore(file);
     const kept = await store.put({ scope: "workspace", workspaceId: "ezra", content: "Ezra ZZ1160_LIST_SYNTH note", tags: [], importance: 0.5, metadata: {} });

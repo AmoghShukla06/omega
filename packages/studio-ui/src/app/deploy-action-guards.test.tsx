@@ -157,10 +157,11 @@ describe("App Deploy custody guards", () => {
     expect(elements(host!.tree, (element) => element.type === "a").map((element) => element.props.href)).toContain(done.url);
   });
 
-  it("points a failed deployment at the omega dev terminal, where its reason is printed", async () => {
+  it("reports a fixed failure category when a deployment fails without a structured refusal reason", async () => {
     send.mockImplementation((method) => Promise.resolve(method === "GET" ? { ...running, state: "failed" } : running));
     await mount(); await click("Deploy");
-    expect(text(host!.tree)).toContain("The deployment did not finish. The omega dev terminal says why.");
+    expect(text(host!.tree)).toContain("The deployment did not finish. Failure category: image build failure.");
+    expect(text(host!.tree)).not.toContain("The omega dev terminal says why.");
   });
 
   it("only retries a failed deployment on an explicit click", async () => {

@@ -41,7 +41,12 @@ async function fixture(mode: "serve" | "dev", actor: ActorHeader, body?: unknown
   // Only the fields consumed by the routes under test; no server or authentication gate is substituted.
   const state = {
     identity: { mode }, maxBodyBytes: 4096, controls: { receipts },
-    devStore: { threads: { linkOf: () => undefined } }
+    calls: { contentLane: "on" },
+    devStore: {
+      threads: { linkOf: () => undefined },
+      runs: { get: vi.fn(async () => undefined) },
+      runStore: { index: { get: vi.fn(async () => undefined) } }
+    }
   } as unknown as StudioServerState;
   const json = vi.fn();
   const context: StudioRouteContext = {
@@ -135,7 +140,7 @@ describe("Studio receipt actors", () => {
     const route = interruptRoutes.find(candidate => candidate.operationId === "resolveInterrupt")!;
     await route.handle({ ...f.context, params: { interruptId: row.id }, url: new URL("http://localhost/studio/v1/interrupts/interrupt/resolve") });
     const actor = mode === "serve" ? "user:alice" : "local";
-    expect(append).toHaveBeenCalledWith(expect.objectContaining({ actor, action: "interrupt.resolve", interruptId: row.id }));
+    expect(append.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ actor, action: "interrupt.resolve", interruptId: row.id }));
     const list = await f.receipts.list();
     expect(list.receipts).toHaveLength(1);
     expect(list.receipts[0]!.actor).toBe(actor);

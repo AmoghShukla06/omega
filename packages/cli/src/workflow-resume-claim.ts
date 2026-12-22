@@ -248,9 +248,34 @@ function ownRecordField(obj: object, key: string): unknown {
   return Object.hasOwn(obj, key) ? Object.getOwnPropertyDescriptor(obj, key)?.value : undefined;
 }
 
-function reachableNodeIds(workflow: AgentWorkflow, roots: readonly string[]): Set<string> {
+function isUnconditionalForwardEdge(edge: AgentWorkflow["edges"][number]): boolean {
+  if (edge.kind !== undefined && edge.kind !== "next") return false;
+  if (edge.condition !== undefined || edge.loop !== undefined) return false;
+  if (isObjectRecord(edge.config) && ownRecordField(edge.config, "condition") !== undefined) return false;
+  return true;
+}
+
+function workflowEntryNodeIds(workflow: AgentWorkflow): string[] {
+  const entries = ownRecordField(workflow, "entryNodeIds");
+  if (Array.isArray(entries)) {
+    const ids = entries.filter((id): id is string => typeof id === "string" && id.trim() !== "");
+    if (ids.length > 0) return ids;
+  }
+  const entry = ownRecordField(workflow, "entryNodeId");
+  if (typeof entry === "string" && entry.trim() !== "") return [entry];
+  const targets = new Set(workflow.edges.filter((edge) => edge.loop === undefined).map((edge) => edge.target));
+  const roots = workflow.nodes.map((node) => node.id).filter((id) => !targets.has(id));
+  if (roots.length > 0) return roots;
+  return workflow.nodes.length > 0 ? [workflow.nodes[0]!.id] : [];
+}
+
+function unconditionalReachableNodeIds(workflow: AgentWorkflow, roots: readonly string[]): Set<string> {
+  const nodeById = new Map(workflow.nodes.map((node) => [node.id, node]));
   const adj = new Map<string, string[]>();
   for (const edge of workflow.edges) {
+    // Stop before branches whose selection depends on runtime decision/condition evaluation.
+    if (nodeById.get(edge.source)?.kind === "decision") continue;
+    if (!isUnconditionalForwardEdge(edge)) continue;
     let list = adj.get(edge.source);
     if (list === undefined) {
       list = [];
@@ -271,9 +296,96 @@ function reachableNodeIds(workflow: AgentWorkflow, roots: readonly string[]): Se
   return visited;
 }
 
-function collectRequiredAgentIds(workflow: AgentWorkflow, candidateIds: ReadonlySet<string> | undefined, out: Set<string>): void {
+function checkpointFrontierRoots(checkpoint: Record<string, unknown> | undefined): string[] | undefined {
+  if (checkpoint === undefined) return undefined;
+  const nextNodeIds = ownRecordField(checkpoint, "nextNodeIds");
+  if (Array.isArray(nextNodeIds) && nextNodeIds.length > 0) {
+    return nextNodeIds.filter((id): id is string => typeof id === "string");
+  }
+  const scheduledNodeIds = ownRecordField(checkpoint, "scheduledNodeIds");
+  if (Array.isArray(scheduledNodeIds) && scheduledNodeIds.length > 0) {
+    return scheduledNodeIds.filter((id): id is string => typeof id === "string");
+  }
+  return undefined;
+}
+
+function childRunsForNode(
+  nodeId: string,
+  checkpoint: Record<string, unknown> | undefined,
+  steps: readonly Record<string, unknown>[] | undefined
+): Record<string, unknown>[] | undefined {
+  if (checkpoint !== undefined) {
+    const state = ownRecordField(checkpoint, "state");
+    if (isObjectRecord(state)) {
+      const inFlight = ownRecordField(state, "inFlightChildRuns");
+      if (isObjectRecord(inFlight)) {
+        const entry = ownRecordField(inFlight, nodeId);
+        if (isObjectRecord(entry)) {
+          const runs = ownRecordField(entry, "childRuns");
+          if (Array.isArray(runs) && runs.length > 0) return runs.filter(isObjectRecord);
+        }
+      }
+      const rawSteps = ownRecordField(state, "steps");
+      const superstep = ownRecordField(checkpoint, "superstep");
+      if (Array.isArray(rawSteps)) {
+        for (let i = rawSteps.length - 1; i >= 0; i -= 1) {
+          const rawStep = rawSteps[i];
+          if (!isObjectRecord(rawStep)) continue;
+          if (ownRecordField(rawStep, "nodeId") !== nodeId || ownRecordField(rawStep, "superstep") !== superstep) continue;
+          const runs = ownRecordField(rawStep, "childRuns");
+          if (Array.isArray(runs) && runs.length > 0) return runs.filter(isObjectRecord);
+        }
+      }
+    }
+  }
+  if (Array.isArray(steps)) {
+    for (let i = steps.length - 1; i >= 0; i -= 1) {
+      const step = steps[i];
+      if (!isObjectRecord(step) || ownRecordField(step, "nodeId") !== nodeId) continue;
+      const runs = ownRecordField(step, "childRuns");
+      if (Array.isArray(runs) && runs.length > 0) return runs.filter(isObjectRecord);
+    }
+  }
+  return undefined;
+}
+
+function collectRequiredAgentIds(
+  workflow: AgentWorkflow,
+  checkpoint: Record<string, unknown> | undefined,
+  steps: readonly Record<string, unknown>[] | undefined,
+  out: Set<string>
+): void {
+  if (checkpoint !== undefined && ownRecordField(checkpoint, "phase") === "finished") return;
+  const roots = checkpointFrontierRoots(checkpoint);
+  let candidateIds: Set<string>;
+  if (roots !== undefined) {
+    candidateIds = unconditionalReachableNodeIds(workflow, roots);
+  } else if (checkpoint === undefined) {
+    candidateIds = unconditionalReachableNodeIds(workflow, workflowEntryNodeIds(workflow));
+  } else {
+    const rawMaxStep = ownRecordField(checkpoint, "superstep");
+    const maxStep = typeof rawMaxStep === "number" ? rawMaxStep : Number.POSITIVE_INFINITY;
+    const succeeded = new Set<string>();
+    const rawCompleted = ownRecordField(checkpoint, "completedNodeIds");
+    if (Array.isArray(rawCompleted)) {
+      for (const id of rawCompleted) {
+        if (typeof id === "string") succeeded.add(id);
+      }
+    }
+    for (const step of steps ?? []) {
+      const nodeId = ownRecordField(step, "nodeId");
+      const status = ownRecordField(step, "status");
+      const superstep = ownRecordField(step, "superstep");
+      if (typeof nodeId === "string" && status === "succeeded" && (typeof superstep !== "number" || superstep <= maxStep)) {
+        succeeded.add(nodeId);
+      }
+    }
+    const reachable = unconditionalReachableNodeIds(workflow, workflowEntryNodeIds(workflow));
+    candidateIds = new Set([...reachable].filter((id) => !succeeded.has(id)));
+  }
+
   for (const node of workflow.nodes) {
-    if (candidateIds !== undefined && !candidateIds.has(node.id)) continue;
+    if (!candidateIds.has(node.id)) continue;
     const config = node.config !== undefined && typeof node.config === "object" && node.config !== null ? node.config : undefined;
     if (node.kind === "agent") {
       const inline = config !== undefined ? ownRecordField(config, "agent") : undefined;
@@ -289,38 +401,42 @@ function collectRequiredAgentIds(workflow: AgentWorkflow, candidateIds: Readonly
     if ((node.kind === "workflow" || node.kind === "map") && config !== undefined) {
       const child = ownRecordField(config, "workflow");
       if (child !== undefined && typeof child === "object" && child !== null && Array.isArray(ownRecordField(child, "nodes"))) {
-        collectRequiredAgentIds(child as AgentWorkflow, undefined, out);
+        const childRuns = childRunsForNode(node.id, checkpoint, steps);
+        if (childRuns !== undefined && childRuns.length > 0) {
+          for (const childRun of childRuns) {
+            if (ownRecordField(childRun, "status") === "succeeded") continue;
+            const rawChildCheckpoint = ownRecordField(childRun, "checkpoint");
+            const childCheckpoint = isObjectRecord(rawChildCheckpoint) ? rawChildCheckpoint : undefined;
+            const rawChildSteps = ownRecordField(childRun, "steps");
+            const childSteps = Array.isArray(rawChildSteps) ? rawChildSteps.filter(isObjectRecord) : undefined;
+            collectRequiredAgentIds(child as AgentWorkflow, childCheckpoint, childSteps, out);
+          }
+        } else {
+          collectRequiredAgentIds(child as AgentWorkflow, undefined, undefined, out);
+        }
       }
     }
   }
 }
 
 /**
- * The agent ids a stored run's remaining (not-yet-completed) agent steps require that `agents` does not include.
- * Checked before claiming a resume so a missing `--spec` refuses cleanly and leaves the run waiting.
+ * The agent ids a stored run's unconditionally reachable remaining agent steps require that `agents` does not include.
+ * Checked before claiming a resume so a missing `--spec` refuses cleanly and leaves the run waiting, while never
+ * rejecting valid conditional branch resumes before the branch decision executes.
  */
 export function unavailableAgents(
   record: WorkflowRunRecord,
   agents: readonly AgentSpec[],
   checkpoint: WorkflowRunRecord["run"]["checkpoints"][number] | undefined = record.run.checkpoints.at(-1)
 ): string[] {
-  const roots = checkpoint !== undefined && checkpoint.nextNodeIds.length > 0
-    ? checkpoint.nextNodeIds
-    : checkpoint !== undefined && checkpoint.scheduledNodeIds.length > 0
-      ? checkpoint.scheduledNodeIds
-      : undefined;
-  let candidateIds: Set<string> | undefined;
-  if (roots !== undefined) {
-    candidateIds = reachableNodeIds(record.workflow, roots);
-  } else {
-    const maxStep = checkpoint?.superstep ?? Number.POSITIVE_INFINITY;
-    const succeeded = new Set(
-      record.run.steps.filter((step) => step.status === "succeeded" && step.superstep <= maxStep).map((step) => step.nodeId)
-    );
-    candidateIds = new Set(record.workflow.nodes.map((node) => node.id).filter((id) => !succeeded.has(id)));
-  }
   const required = new Set<string>();
-  collectRequiredAgentIds(record.workflow, candidateIds, required);
+  const rawSteps = Array.isArray(record.run.steps) ? record.run.steps.filter(isObjectRecord) : undefined;
+  collectRequiredAgentIds(
+    record.workflow,
+    checkpoint as Record<string, unknown> | undefined,
+    rawSteps,
+    required
+  );
   if (required.size === 0) return [];
   const available = new Set(agents.map((agent) => agent.id));
   const missing: string[] = [];

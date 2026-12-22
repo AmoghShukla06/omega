@@ -250,7 +250,7 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     { path: "scripts/check-scaffold.ts", content: scaffoldCheckSource() },
     { path: "AGENTS.md", content: agentsMd(agentSpec, firstRun) },
     { path: "README.md", content: readmeSource({ name, id, model, commands, runIt: initReadmeRunIt(commands, dependencyPlan), firstRun, dependencyPlan, sandboxNote: initRefusedSandboxLine(sandboxChoice), sandboxFixParts: initRefusedSandboxFixParts(sandboxChoice), sandboxHost: ownField(sandboxChoice, "host"), rerunArgs: initRerunArgs(args), dockerSandbox: initDockerRerunSandbox(requestedSandbox) }) },
-    { path: "package.json", content: jsonContent(packageJson(name, dependencyPlan)) }, ...initPnpmWorkspaceFiles(dependencyPlan), // pnpm 10+ reads overrides there
+    { path: "package.json", content: jsonContent(packageJson(name, id, dependencyPlan)) }, ...initPnpmWorkspaceFiles(dependencyPlan), // pnpm 10+ reads overrides there
     { path: "tsconfig.json", content: jsonContent(tsconfigJson()) },
     { path: ".env.example", content: envExample(modelEnvironment, agentSpec.tools ?? []) },
     // Fail-closed: ignore everything under .omega/ (runtime state + chat transcripts)
@@ -385,12 +385,33 @@ function scaffoldAgentFromBriefPlan(agent: AgentSpec, input: {
   }, "agent_spec");
 }
 
+const STARTER_WORKFLOW_INPUT_SCHEMA: JsonObject = {
+  type: "object",
+  properties: {
+    request: {
+      type: "string",
+      title: "Request",
+      description: "The request or question for the starter workflow."
+    }
+  },
+  required: ["request"]
+};
+
 function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec, name: string, id: string): AgentWorkflow {
   return stampGeneratedArtifact({
     ...workflow,
     id: `${id}-workflow`,
     name: `${name} Workflow`,
     nodes: workflow.nodes.map((node) => {
+      if (node.kind === "input") {
+        return {
+          ...node,
+          config: {
+            ...(node.config ?? {}),
+            inputSchema: STARTER_WORKFLOW_INPUT_SCHEMA
+          }
+        };
+      }
       if (node.kind !== "agent") {
         return node;
       }
@@ -408,7 +429,8 @@ function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec
     metadata: {
       ...(workflow.metadata ?? {}),
       source: "omega-init",
-      agentId: agent.id
+      agentId: agent.id,
+      inputSchema: STARTER_WORKFLOW_INPUT_SCHEMA
     }
   }, "workflow");
 }
@@ -850,7 +872,7 @@ ${lifecycleItems}
 `;
 }
 
-function packageJson(name: string, plan: ScaffoldDependencyPlan): JsonObject {
+function packageJson(name: string, id: string, plan: ScaffoldDependencyPlan): JsonObject {
   return {
     name: sanitizePackageName(name),
     private: true,
@@ -860,7 +882,7 @@ function packageJson(name: string, plan: ScaffoldDependencyPlan): JsonObject {
       typecheck: "tsc --noEmit",
       validate: "omega validate --spec omega.agent.json --json",
       workflow: "omega workflow run omega.workflow.json --input \"hello\" --json",
-      framework: "omega framework check .omega/framework/*/omega.framework.json --json",
+      framework: `omega framework check .omega/framework/${id}/omega.framework.json --json`, // the bundle's own path: cmd.exe never expands a `*`
       "check:scaffold": "tsx scripts/check-scaffold.ts",
       prepack: runScript(plan.packageManager, "check:scaffold")
     },

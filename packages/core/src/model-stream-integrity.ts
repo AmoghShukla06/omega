@@ -22,6 +22,18 @@ import { maskKnownCredentialValues } from "./provider-secret-mask.js";
 /** The `code` of {@link ModelStreamInterruptedError}. */
 export const MODEL_STREAM_INTERRUPTED_ERROR_CODE = "MODEL_STREAM_INTERRUPTED" as const;
 
+/** Structured metadata attached to a {@link ModelStreamInterruptedError}. */
+export interface ModelStreamInterruptedDetails {
+  /** Number of wire SSE events/frames received before the stream stopped. */
+  readonly eventsReceived?: number;
+  /** Number of raw stream bytes decoded before the stream stopped. */
+  readonly bytesReceived?: number;
+  /** True when an active stream failed due to a socket/transport cut rather than clean EOF without terminal signal. */
+  readonly transportCut?: boolean;
+  /** Underlying transport/stream error that interrupted the stream. */
+  readonly cause?: unknown;
+}
+
 /**
  * A model stream ended before the wire's terminal event, so what it sent is not a whole answer.
  *
@@ -39,14 +51,32 @@ export class ModelStreamInterruptedError extends Error {
   readonly api: string;
   /** The terminal signal that never arrived, such as `message_stop`. */
   readonly expected: string;
+  /** Number of wire SSE events received before the cut, when known. */
+  readonly eventsReceived?: number;
+  /** Number of raw payload bytes received before the cut, when known. */
+  readonly bytesReceived?: number;
+  /** True when the failure came from a mid-stream transport/socket error. */
+  readonly transportCut?: boolean;
 
   /** `message` replaces the default one, which names the provider, the wire and the missing signal. */
-  constructor(providerId: string, api: string, expected: string, message?: string) {
-    super(message ?? `Model provider ${providerId} stream ended before ${expected} (${api}): the answer is incomplete.`);
+  constructor(
+    providerId: string,
+    api: string,
+    expected: string,
+    message?: string,
+    details?: ModelStreamInterruptedDetails
+  ) {
+    super(
+      message ?? `Model provider ${providerId} stream ended before ${expected} (${api}): the answer is incomplete.`,
+      details?.cause !== undefined ? { cause: details.cause } : undefined
+    );
     this.name = "ModelStreamInterruptedError";
     this.providerId = providerId;
     this.api = api;
     this.expected = expected;
+    if (details?.eventsReceived !== undefined) this.eventsReceived = details.eventsReceived;
+    if (details?.bytesReceived !== undefined) this.bytesReceived = details.bytesReceived;
+    if (details?.transportCut !== undefined) this.transportCut = details.transportCut;
   }
 }
 
@@ -54,6 +84,71 @@ export class ModelStreamInterruptedError extends Error {
 export function isModelStreamInterruptedError(error: unknown): boolean {
   return error instanceof ModelStreamInterruptedError
     || (error instanceof Error && (error as { code?: unknown }).code === MODEL_STREAM_INTERRUPTED_ERROR_CODE);
+}
+
+const STREAM_CUT_ABORT_CODES = new Set(["ABORT_ERR", "ERR_ABORTED", "UND_ERR_ABORTED"]);
+const STREAM_CUT_TIMEOUT_CODES = new Set(["ETIMEDOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_CONNECT_TIMEOUT", "TIMEOUT_ERR"]);
+const STREAM_CUT_TRANSPORT_CODES = new Set([
+  "UND_ERR_SOCKET",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "EPIPE",
+  "ERR_SOCKET_CLOSED",
+  "ERR_STREAM_PREMATURE_CLOSE"
+]);
+
+function readOwnDescriptorValue(obj: unknown, key: string): unknown {
+  if (obj === null || (typeof obj !== "object" && typeof obj !== "function")) return undefined;
+  let holder: object | null = obj;
+  for (let depth = 0; holder !== null && depth < 16; depth += 1) {
+    const desc = Object.getOwnPropertyDescriptor(holder, key);
+    if (desc !== undefined) return Object.hasOwn(desc, "value") ? desc.value : undefined;
+    holder = Object.getPrototypeOf(holder);
+  }
+  return undefined;
+}
+
+/**
+ * True when `error` (or its causal chain) represents a mid-stream transport/socket interruption (`undici`
+ * `terminated`, `UND_ERR_SOCKET`, `ECONNRESET`, `ECONNABORTED`, `EPIPE`, `ERR_STREAM_PREMATURE_CLOSE`,
+ * `ERR_HTTP2_*`, `premature close`, `socket hang up`, `other side closed`), excluding aborts, timeouts, and HTTP errors.
+ */
+export function isStreamTransportCutError(error: unknown): boolean {
+  const pending: unknown[] = [error];
+  const seen = new WeakSet<object>();
+  let cutMatch = false;
+  while (pending.length > 0) {
+    const entry = pending.shift();
+    if (entry !== null && typeof entry === "object") {
+      if (seen.has(entry)) continue;
+      seen.add(entry);
+    }
+    const name = readOwnDescriptorValue(entry, "name");
+    if (name === "AbortError" || name === "TimeoutError") return false;
+    const rawCode = readOwnDescriptorValue(entry, "code");
+    if (typeof rawCode === "string") {
+      const code = rawCode.toUpperCase();
+      if (STREAM_CUT_ABORT_CODES.has(code) || STREAM_CUT_TIMEOUT_CODES.has(code)) return false;
+      if (STREAM_CUT_TRANSPORT_CODES.has(code) || code.startsWith("ERR_HTTP2_")) cutMatch = true;
+    }
+    for (const statusField of ["status", "statusCode", "httpStatus"]) {
+      const val = readOwnDescriptorValue(entry, statusField);
+      if (typeof val === "number" && Number.isInteger(val) && val >= 100 && val <= 599) return false;
+    }
+    if (entry instanceof DOMException && rawCode === DOMException.TIMEOUT_ERR) return false;
+    const message = typeof entry === "string" ? entry : readOwnDescriptorValue(entry, "message");
+    if (typeof message === "string") {
+      if (entry instanceof TypeError && (message === "terminated" || /fetch failed/i.test(message))) cutMatch = true;
+      else if (/premature close|socket hang ?up|other side closed|econnreset|\bepipe\b/i.test(message)) cutMatch = true;
+    }
+    if (entry !== null && (typeof entry === "object" || typeof entry === "function")) {
+      const cause = readOwnDescriptorValue(entry, "cause");
+      if (cause !== undefined) pending.push(cause);
+      const errors = readOwnDescriptorValue(entry, "errors");
+      if (Array.isArray(errors)) pending.push(...errors);
+    }
+  }
+  return cutMatch;
 }
 
 /**

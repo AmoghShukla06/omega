@@ -350,12 +350,15 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
   }
   const reason = valueAfter(args, "--reason");
   try {
-    const seen: { before?: DurableRunRecord | undefined } = {};
+    const seen: { before?: DurableRunRecord | undefined; id?: string | undefined } = {};
     const record = await withDurableRunStore(storePath, async (store) => {
-      if (action === "get") return store.get(id);
-      seen.before = await store.get(id);
-      if (action === "resume") return requeue(store, id, reason);
-      return controlRun(controllerFor(store), action === "pause" ? "pause" : "cancel", id, reason);
+      const targetId = await resolveLocalRunId(store, id);
+      if (targetId === undefined) return undefined;
+      seen.id = targetId;
+      if (action === "get") return store.get(targetId);
+      seen.before = await store.get(targetId);
+      if (action === "resume") return requeue(store, targetId, reason);
+      return controlRun(controllerFor(store), action === "pause" ? "pause" : "cancel", targetId, reason);
     });
     if (record === undefined) {
       out(json ? "null\n" : `No durable run ${printable(id)} in ${printable(storePath)}.\n`);
@@ -372,7 +375,7 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
         : `${[line(record), ...details].join("\n")}\n`);
       return 0;
     }
-    const control = localRunControl(action === "pause" ? "pause" : action === "resume" ? "resume" : "cancel", id, reason, seen.before, record);
+    const control = localRunControl(action === "pause" ? "pause" : action === "resume" ? "resume" : "cancel", seen.id ?? id, reason, seen.before, record);
     out(json ? `${JSON.stringify({ store: storePath, run: summarizeDurableRun(record), control })}\n`
       : `${verb}${line(record)}\n${printable(runControlSummaryLine(control, { viewer: true }))}\n`);
     return action === "pause" && verb === "pause not applied: " ? 1 : 0;
@@ -383,7 +386,7 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
 }
 
 import { maskEchoedValue } from "./environment-variable-name.js";
-import { BARE_RUNS_HINT, runsTableLines, terminalColumns, type RunsTableRow } from "./runs-list-table.js";
+import { BARE_RUNS_HINT, runsTableLines, shortRunId, terminalColumns, type RunsTableRow } from "./runs-list-table.js";
 
 /**
  * An empty run store beside `omega chat`'s session records: those sessions are not durable runs, so
@@ -499,4 +502,21 @@ function localRunControl(action: "cancel" | "pause" | "resume", id: string, reas
       refusal: runControlRefusal("RUNCTL_VERSION_STALE", `Run ${id} changed to ${after.status} before the pause landed; read it with omega runs get ${id} and pause it again.`) } });
   }
   return runControlRecord({ ...base, result: { status: "applied", affected: [{ runId: id, from, to: after.status }] } });
+}
+
+/**
+ * Resolve a full durable run id or a printed short id (from `shortRunId`) in a local run store.
+ * Returns the full id when unambiguous, `undefined` when no run matches, and throws when several match.
+ */
+async function resolveLocalRunId(store: DurableRunStore, id: string): Promise<string | undefined> {
+  const exact = await store.get(id);
+  if (exact !== undefined) return exact.id;
+  const runs = await store.list();
+  const matches = runs.filter((run) => shortRunId(run.id) === id || (id.length >= 8 && run.id.startsWith(`${id}-`)));
+  if (matches.length === 1) return matches[0]!.id;
+  if (matches.length > 1) {
+    const shown = matches.slice(0, 3).map((run) => run.id).join(", ");
+    throw new Error(`Ambiguous run id "${id}": matches ${matches.length} runs (${shown}). Pass the full run id.`);
+  }
+  return undefined;
 }

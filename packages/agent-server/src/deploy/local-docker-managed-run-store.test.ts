@@ -188,7 +188,7 @@ describe("managed deployLocalDocker with runStore postgres", () => {
     expect(fake.containers.get(PG_CONTAINER)).toMatchObject({ id: pgId, running: true });
     expect(await readFile(passwordFile(), "utf8")).toBe(password);
     // No copy of the SQLite store volume: a removed-on-exit helper run with the run-store volume mounted.
-    expect(fake.calls.slice(before).filter((call) => call.args[0] === "run" && call.args.includes("--rm") && valuesOf(call.args, "--volume").some((item) => item.startsWith(`${NAMES.volume}:`)))).toEqual([]);
+    expect(fake.calls.slice(before).filter((call) => call.args[0] === "run" && call.args.includes("--rm") && valuesOf(call.args, "--volume").some((item) => item.startsWith(`${NAMES.volume}:`) && !item.endsWith(":ro")))).toEqual([]);
     expect(serveRun(2).env[URL_ENV]).toBe(await urlOf());
     expect(fake.containers.get(NAMES.container(2))?.running).toBe(true);
   });

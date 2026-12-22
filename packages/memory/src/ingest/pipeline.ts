@@ -67,6 +67,7 @@ import {
   type MemoryIngestReceipt
 } from "./types.js";
 import { MEMORY_INGEST_KEEP_PERSONAL_DATA, maskedMemoryKinds, mergeMemoryWriteMasked, resolveIngestWriteGate, screenConversationWhole, screenIngestChunks, screenIngestDocumentFields } from "./write-screen.js";
+import { findAllLiveSingleSnapshot } from "../stores/bounded-find-live.js";
 
 /**
  * The minimum store surface ingestion needs. Structural on purpose: the pipeline must not import the
@@ -343,7 +344,7 @@ async function storedSpeech(options: MemoryConversationOptions, ledger: SpeechLe
   const binding = ledger.scopeBinding, keys = ledger.keys, before = ledger.before;
   if (!ledger.failed || binding === undefined || keys === undefined || before === undefined) return written;
   try {
-    const live = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+    const live = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
     if (live.some(speechRecordHasAccessor)) return written;
     const result = written.flatMap((record) => live.filter((r) => r.id === record.id).slice(0, 1));
     for (const record of live) {
@@ -408,7 +409,7 @@ export async function ingestMemoryConversation(conversation: MemoryConversation,
     }
     previous = turn.turnIndex; ids.add(turn.turnId);
   }
-  screenConversationWhole(resolveIngestWriteGate(options.writeGate), binding, conversation); const existing = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+  screenConversationWhole(resolveIngestWriteGate(options.writeGate), binding, conversation); const existing = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
   const rawRecords: MemoryRecord[] = [];
   for (const turn of conversation.turns) {
     if (options.signal?.aborted) break;
@@ -656,7 +657,7 @@ async function writeConversationFactPass(accepted: readonly MemoryRecord[], opti
     const binding = conversationBinding(latest);
     if (binding.scope === "global" || accepted.some((r) => !sameTenancy(r, binding))) return [];
     const lastSource = conversationSource(latest)!;
-    const stored = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+    const stored = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
     // The speech pass reads stored records only as plain data.
     if (speech && stored.some(speechRecordHasAccessor)) return [];
     // Only positively confirmed stored records qualify. Missing/deleted/mutated IDs do not become evidence.
@@ -695,7 +696,7 @@ async function writeConversationFactPass(accepted: readonly MemoryRecord[], opti
       if (controller.signal.aborted) return;
       let current: MemoryRecord[] = [];
       const refresh = async (): Promise<void> => {
-        current = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+        current = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
         // Receipts contain live store records, once each, never a fabricated successful candidate.
         for (let i = written.length - 1; i >= 0; i--) {
           const live = current.find((r) => r.id === written[i]!.id);
@@ -962,7 +963,7 @@ export async function ingestChunkedDocument(
   // boundary on the way out, the data is simply gone.
   const replaced: string[] = [];
   if (options.skipReplace !== true) {
-    for (const existing of await options.store.list(binding.scope)) {
+    for (const existing of await listIngestScopeBounded(options.store, binding.scope, binding)) {
       if (ingestDocumentIdOf(existing) === document.id && sameTenancy(existing, binding)) {
         replaced.push(existing.id);
       }
@@ -1471,4 +1472,14 @@ function trackModelPasses(passes: MemoryExtractionPasses, stages: Set<string>): 
     typing: { get: () => trackModelInvocation(passes.typing, stages) },
     relations: { get: () => trackModelInvocation(passes.relations, stages) }
   });
+}
+
+async function listIngestScopeBounded(
+  store: { list(scope?: MemoryRecord["scope"], options?: { readonly identity: MemoryDocumentBinding }): Promise<MemoryRecord[]> },
+  scope: MemoryRecord["scope"],
+  identity: MemoryDocumentBinding
+): Promise<MemoryRecord[]> {
+  const snapshot = await findAllLiveSingleSnapshot(store, { scope, identity });
+  if (snapshot !== undefined) return snapshot;
+  return await store.list(scope, { identity });
 }

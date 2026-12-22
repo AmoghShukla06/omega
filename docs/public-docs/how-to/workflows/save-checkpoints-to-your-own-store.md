@@ -141,7 +141,7 @@ export async function resumeRelease(saver: SqliteCheckpointSaver, threadId: stri
 
 <details><summary>Source</summary>
 
-The checkpoint and its state: `packages/core/src/workflow.ts:456-476`, `packages/core/src/workflow.ts:4704-4725`, `packages/core/src/workflow.ts:4835-4857`. Checkpoints taken and emitted, each awaited before the loop goes on: `packages/core/src/workflow.ts:1720-1736`, `packages/core/src/workflow.ts:1938-1951`. The runner's options: `packages/core/src/workflow.ts:554-661`. `app.runWorkflow` registers the tools: `packages/core/src/framework.ts:2395-2409`. Omega's SQLite stores open `node:sqlite` too: `packages/core/src/sqlite.ts:2432-2445`.
+The checkpoint and its state: `packages/core/src/workflow.ts:456-476`, `packages/core/src/workflow.ts:4714-4735`, `packages/core/src/workflow.ts:4845-4867`. Checkpoints taken and emitted, each awaited before the loop goes on: `packages/core/src/workflow.ts:1720-1736`, `packages/core/src/workflow.ts:1938-1951`. The runner's options: `packages/core/src/workflow.ts:554-661`. `app.runWorkflow` registers the tools: `packages/core/src/framework.ts:2423-2437`. Omega's SQLite stores open `node:sqlite` too: `packages/core/src/sqlite.ts:2534-2538`.
 
 </details>
 
@@ -192,7 +192,7 @@ See also [Workflows and durable runs](../../help/troubleshooting/workflows-and-d
 
 <details><summary>Source</summary>
 
-A throwing handler fails the run: `packages/core/src/workflow.ts:3319-3328`, `packages/core/src/workflow.ts:2029-2067`. A missing tool: `packages/core/src/tools.ts:584-590`, `packages/core/src/workflow.ts:2746-2749`. A checkpoint from another graph: `packages/core/src/workflow-graph-fingerprint.ts:57-74`. What a failed checkpoint re-runs: `packages/core/src/workflow.ts:1089-1106`, `packages/core/src/workflow.ts:4502-4513`.
+A throwing handler fails the run: `packages/core/src/workflow.ts:3329-3338`, `packages/core/src/workflow.ts:2029-2067`. A missing tool: `packages/core/src/tools.ts:584-590`, `packages/core/src/workflow.ts:2756-2759`. A checkpoint from another graph: `packages/core/src/workflow-graph-fingerprint.ts:57-74`. What a failed checkpoint re-runs: `packages/core/src/workflow.ts:1089-1106`, `packages/core/src/workflow.ts:4512-4523`.
 
 </details>
 

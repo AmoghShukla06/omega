@@ -2210,7 +2210,7 @@ Fields: `image`, `binaryPath`, `memory`, `cpus`, `pidsLimit`, `namePrefix`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandbox(policy)`.
 
-Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `memory`, `cpus`, `userNamespace`.
+Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `memory`, `cpus`, `userNamespace`.
 
 ## DocumentLoaderOptions
 
@@ -3680,7 +3680,7 @@ Fields: `canonicalRoot`, `runTimeoutMs`, `tmpRoot`, `seedFromCanonical`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `LocalSandbox(rootOrPolicy)`.
 
-Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
+Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
 
 ## LoginWallInput
 
@@ -4214,7 +4214,7 @@ Fields: `shouldCache`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/model-retry.ts`; reached from `seed type`.
 
-Fields: `maxRetries`, `totalRetryBudgetMs`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `maxRetryAfterMs`, `isTransient`, `isAdditionalReplaySafe`, `resendStreamCutBeforeOutput`, `resendStreamCutRunBudget`, `sleep`, `onRetry`, `onRetryResume`, `resendGatewayErrorStatus (from ModelRetryOptions)`, `resendGatewayErrorRunBudget (from ModelRetryOptions)`, `resendInternalServerErrorStatus (from ModelRetryOptions)`, `connectionBackoff (from ModelRetryOptions)`.
+Fields: `maxRetries`, `totalRetryBudgetMs`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `maxRetryAfterMs`, `isTransient`, `isAdditionalReplaySafe`, `resendStreamCutBeforeOutput`, `resendStreamCutAfterOutput`, `resendStreamCutRunBudget`, `sleep`, `onRetry`, `onRetryResume`, `resendGatewayErrorStatus (from ModelRetryOptions)`, `resendGatewayErrorRunBudget (from ModelRetryOptions)`, `resendInternalServerErrorStatus (from ModelRetryOptions)`, `connectionBackoff (from ModelRetryOptions)`.
 
 ## ModelRouteOptimizationOptions
 
@@ -7148,13 +7148,13 @@ Fields: `store`, `runId`, `epochId`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime-middleware.ts`; reached from `moderationMiddleware() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`.
+Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `externalToolExecution`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`.
 
 ## RuntimeModelRetryOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/model-transient-retry.ts`; reached from `GovernedBrowserRunOptions.modelRetry`.
 
-Fields: `enabled`, `maxRetries`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `sleep`.
+Fields: `enabled`, `maxRetries`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `sleep`, `resendStreamCutAfterOutput`.
 
 ## RuntimePressureOptions
 

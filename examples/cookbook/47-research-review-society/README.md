@@ -98,7 +98,7 @@ Leave `roles` out and a society with a model first asks it, in one call, for the
 
 <details><summary>Source</summary>
 
-The default bidder: `packages/core/src/society-runtime.ts:3037`, `packages/core/src/society-default-bidder.ts:221-223`. The roles, from the goal or the fixed set: `packages/core/src/society-runtime.ts:3118-3142`, `packages/core/src/society-goal-roles.ts:29-33`. A blocked formation throws, as an empty candidate list does: `packages/core/src/society-runtime.ts:3208-3212`, `packages/core/src/society-runtime.test.ts:1095-1106`.
+The default bidder: `packages/core/src/society-runtime.ts:3038`, `packages/core/src/society-default-bidder.ts:225-227`. The roles, from the goal or the fixed set: `packages/core/src/society-runtime.ts:3119-3143`, `packages/core/src/society-goal-roles.ts:29-33`. A blocked formation throws, as an empty candidate list does: `packages/core/src/society-runtime.ts:3209-3213`, `packages/core/src/society-runtime.test.ts:1095-1106`.
 
 </details>
 
@@ -133,7 +133,7 @@ Subtask roles come from a fixed set: `explore`, `implement`, `test`, `fix`, `pac
 
 <details><summary>Source</summary>
 
-The fixed plan provider: `packages/core/src/society-runtime.ts:2538`. Without a planner, the worker model plans: `packages/core/src/society-runtime.ts:1664-1670`. Role aliases: `packages/core/src/tb-task-decomposition.ts:63-72`. Assigning a member: `packages/core/src/society-runtime.ts:3533-3557`.
+The fixed plan provider: `packages/core/src/society-runtime.ts:2538`. Without a planner, the worker model plans: `packages/core/src/society-runtime.ts:1664-1670`. Role aliases: `packages/core/src/tb-task-decomposition.ts:63-72`. Assigning a member: `packages/core/src/society-runtime.ts:3535-3559`.
 
 </details>
 
@@ -179,7 +179,7 @@ In this run both of the last two blocks hold the research, so the reviewer sees 
 
 <details><summary>Source</summary>
 
-The member's prompt and input: `packages/core/src/society-runtime.ts:4175-4281`.
+The member's prompt and input: `packages/core/src/society-runtime.ts:4177-4283`.
 
 </details>
 
@@ -223,7 +223,7 @@ The result carries:
 
 <details><summary>Source</summary>
 
-Peer review rounds: `packages/core/src/society-runtime.ts:2941`, `packages/core/src/society-peer-review.ts:62-119`. Termination defaults: `packages/core/src/society-runtime.ts:529-536`. The merge: `packages/core/src/society-runtime.ts:474-481`, `packages/core/src/society-runtime.ts:6673-6678`. The status: `packages/core/src/society-runtime.ts:7118-7143`.
+Peer review rounds: `packages/core/src/society-runtime.ts:2942`, `packages/core/src/society-peer-review.ts:62-119`. Termination defaults: `packages/core/src/society-runtime.ts:529-536`. The merge: `packages/core/src/society-runtime.ts:474-481`, `packages/core/src/society-runtime.ts:6675-6680`. The status: `packages/core/src/society-runtime.ts:7120-7145`.
 
 </details>
 
@@ -270,7 +270,7 @@ Peer review rounds: `packages/core/src/society-runtime.ts:2941`, `packages/core/
 >
 <details><summary>Source</summary>
 
-The receipts: `packages/core/src/society-runtime.ts:7205-7218`. `workerExecutor` and `workerCriterionVerifier`: `packages/core/src/society-runtime.ts:1947-1976`. Member tools and approval: `packages/core/src/society-runtime.ts:4196-4209`, `packages/core/src/society-runtime.ts:4338-4349`. Host verification and the default literal check: `packages/core/src/society-runtime.ts:4463-4516`.
+The receipts: `packages/core/src/society-runtime.ts:7207-7220`. `workerExecutor` and `workerCriterionVerifier`: `packages/core/src/society-runtime.ts:1947-1976`. Member tools and approval: `packages/core/src/society-runtime.ts:4198-4211`, `packages/core/src/society-runtime.ts:4340-4351`. Host verification and the default literal check: `packages/core/src/society-runtime.ts:4465-4518`.
 
 </details>
 

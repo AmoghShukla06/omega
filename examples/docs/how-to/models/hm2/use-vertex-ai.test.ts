@@ -102,7 +102,7 @@ test("variations: a region changes the host, the id and the built-in price; \"\"
     assert.equal(regionalBody!.reasoning_effort, "high");
     assert.equal("reasoning_effort" in noThinkingBody!, false);
     assert.deepEqual(noThinkingBody!.extra_body, { google: { thinking_config: { thinking_budget: 0 } } });
-    assert.equal(google.exchanges.length, 2, "each provider mints its own token");
+    assert.equal(google.exchanges.length, 1, "providers sharing a service account reuse the cached token");
   } finally {
     google.restore();
     replay.restore();

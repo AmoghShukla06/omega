@@ -236,7 +236,7 @@ A bundle is also an offline backup. `verifyPortableMemoryBundle` checks one with
 
 <details><summary>Source</summary>
 
-`seedMemoryStoreExact` is `packages/memory/src/memory-store-conformance.ts:136-155`. `InMemoryMemoryStore` and `FileMemoryStore` implement snapshots (`packages/memory/src/stores/memory.ts:2988-2992`), a restore replaces the store's whole contents (`packages/memory/src/stores/memory.ts:2954-2956`), the core `SqliteMemoryStore` restores by deleting every row first and defines no `putExact` (`packages/core/src/sqlite.ts:562-603`), and each backend store defines `putExact`, as in `packages/memory/src/backends/memory-pgvector.ts:339`. The offline verifier is `packages/memory/src/memory-portability.ts:299-305`, and `exportPortableMemoryBundle` seals any records you pass (`packages/memory/src/memory-portability.ts:220-224`).
+`seedMemoryStoreExact` is `packages/memory/src/memory-store-conformance.ts:136-155`. `InMemoryMemoryStore` and `FileMemoryStore` implement snapshots (`packages/memory/src/stores/memory.ts:3007-3011`), a restore replaces the store's whole contents (`packages/memory/src/stores/memory.ts:2973-2975`), the core `SqliteMemoryStore` restores by deleting every row first and defines no `putExact` (`packages/core/src/sqlite.ts:660-701`), and each backend store defines `putExact`, as in `packages/memory/src/backends/memory-pgvector.ts:344`. The offline verifier is `packages/memory/src/memory-portability.ts:299-305`, and `exportPortableMemoryBundle` seals any records you pass (`packages/memory/src/memory-portability.ts:220-224`).
 
 </details>
 

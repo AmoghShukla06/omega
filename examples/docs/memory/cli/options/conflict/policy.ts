@@ -25,7 +25,7 @@ export async function main() {
       "--reviewer-id", "dana", "--reason", "Finance review"
     ]);
     cli.run(["conflict", "policy", "--strict"]);
-    cli.run(["link", "create", "--source-id", "{mem_1}", "--target-id", "mem_deleted", "--kind", "contradicts"]);
+    cli.run(["delete", "{mem_3}"]);
     cli.run(["conflict", "policy", "--max-open-contradictions", "5"]);
     cli.run(["conflict", "policy", "--max-open-contradictions", "5", "--allow-missing-endpoints"]);
     console.log(cli.transcript);

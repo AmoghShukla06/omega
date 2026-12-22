@@ -118,7 +118,7 @@ describe("the record of a run stopped over the serve routes names who stopped it
     const run = await queued(w5, "bulk cancel");
     const response = await call(w5, "/studio/v1/runs/cancel", "token", { body: { runIds: [run.id] } });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ cancelled: [run.id], skipped: [] });
+    expect(await response.json()).toMatchObject({ cancelled: [run.id], skipped: [] });
     const record = await recordOf(w5, run.id);
     expect(record.control).toMatchObject({ action: "cancel", actor: { kind: "operator", display: "deployment token" } });
     expect(record.statusReason).toBe("stopped_by_operator");

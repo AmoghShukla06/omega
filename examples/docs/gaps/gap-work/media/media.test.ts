@@ -35,7 +35,7 @@ test("the stub output script prints the same lines", async (t) => {
   assert.deepEqual(printed(log), STUB_EXPECTED);
 });
 
-test("Vertex providers: one token per provider, the regional endpoints, Veo polls, TTS voice", async (t) => {
+test("Vertex providers: shared cached token, the regional endpoints, Veo polls, TTS voice", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   process.env.OMEGA_VERTEX_CREDS = throwawayKeyFile();
   delete process.env.GOOGLE_CLOUD_PROJECT;
@@ -52,15 +52,13 @@ test("Vertex providers: one token per provider, the regional endpoints, Veo poll
     assert.deepEqual(calls.map((call) => call.url), [
       "https://oauth2.googleapis.com/token",
       `${host}/publishers/google/models/imagen-4.0-fast-generate-001:predict`,
-      "https://oauth2.googleapis.com/token",
       `${host}/publishers/google/models/veo-3.0-fast-generate-001:predictLongRunning`,
       `${host}/publishers/google/models/veo-3.0-fast-generate-001:fetchPredictOperation`,
       `${host}/publishers/google/models/veo-3.0-fast-generate-001:fetchPredictOperation`,
-      "https://oauth2.googleapis.com/token",
       "https://texttospeech.googleapis.com/v1/text:synthesize"
     ]);
-    assert.deepEqual((calls[3]!.body as { parameters: unknown }).parameters, { sampleCount: 1, durationSeconds: 4 });
-    assert.deepEqual((calls[7]!.body as { voice: unknown }).voice, { languageCode: "en-US", name: "en-US-Chirp3-HD-Charon" });
+    assert.deepEqual((calls[2]!.body as { parameters: unknown }).parameters, { sampleCount: 1, durationSeconds: 4 });
+    assert.deepEqual((calls[5]!.body as { voice: unknown }).voice, { languageCode: "en-US", name: "en-US-Chirp3-HD-Charon" });
   } finally {
     delete process.env.OMEGA_VERTEX_CREDS;
   }

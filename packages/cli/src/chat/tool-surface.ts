@@ -47,6 +47,8 @@ export const CHAT_CORE_TOOL_NAMES: readonly string[] = Object.freeze([
   "file_delete",
   "file_move",
   "shell",
+  "shell_output",
+  "shell_kill",
   "terminal_exec",
   "web_search",
   "web_fetch",
@@ -149,6 +151,8 @@ export function isChatBrowserFamilyTool(name: string): boolean {
  */
 export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "shell",
+  "shell_output",
+  "shell_kill",
   "terminal_exec",
   "file_read",
   "file_write",
@@ -157,6 +161,8 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "grep",
   "find_files",
   "view_image",
+  "web_search",
+  "web_fetch",
   // a headless one-shot turn that asks to remember or correct a fact must be able to store
   // it; without these the model tried file writes the REDUCED-trust run refuses.
   "remember",

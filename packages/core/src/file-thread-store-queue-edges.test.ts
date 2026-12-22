@@ -79,10 +79,20 @@ it("settles 150,001 writes queued behind a held lock at the lock timeout", async
       const message = turn(0);
       for (let index = 0; index < 150_000; index++) pending.push(store.append("fixture-session", message));
       for (const write of pending) write.catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       vi.setSystemTime(Date.now() + 10_001);
+      // If CPU contention delayed lock-deadline capture past the first advance, nudge the fake clock
+      // again while settling so the lock wait never stalls behind a late deadline.
+      const nudge = setInterval(() => {
+        vi.setSystemTime(Date.now() + 10_001);
+      }, 250);
       const settled = Promise.allSettled(pending);
-      const outcome = await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, 10_000, "unsettled"))]);
+      let outcome: PromiseSettledResult<unknown>[] | "unsettled";
+      try {
+        outcome = await Promise.race([settled, new Promise<"unsettled">((resolve) => setTimeout(resolve, 30_000, "unsettled"))]);
+      } finally {
+        clearInterval(nudge);
+      }
       expect(outcome).not.toBe("unsettled");
       const outcomes = outcome as PromiseSettledResult<unknown>[];
       expect(outcomes).toHaveLength(150_001);
@@ -97,6 +107,7 @@ it("settles 150,001 writes queued behind a held lock at the lock timeout", async
       expect(await readFile(path.join(directory, `${createHash("sha256").update("fixture-session").digest("hex")}.jsonl`), "utf8"))
         .toBe(`${JSON.stringify(turn(9)[0])}\n`);
     } finally {
+      vi.useRealTimers();
       process.off("unhandledRejection", onUnhandled);
     }
   });

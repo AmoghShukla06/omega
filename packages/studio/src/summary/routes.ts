@@ -10,7 +10,7 @@ import type { StudioRoute, StudioServerState } from "../routes/route.js";
 import { runIdOf } from "../routes/runs.js";
 import { readAskedRun } from "../runs/read-asked-run.js";
 import { readRunView } from "../threads/run-views.js";
-import { runToolWaits } from "../calls/tool-waits.js";
+import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
 import { reviewerNotesForRun, type StudioReviewerNotes } from "../content-lane/reviewer-notes.js";
 import { studioRunTotals } from "./run-totals.js";
 
@@ -41,13 +41,12 @@ export interface StudioRunTotalsRead {
 export async function readStudioRunTotals(state: StudioServerState, runId: string, now = Date.now()): Promise<StudioRunTotalsRead> {
   const asked = await readAskedRun(state, runId);
   const view = asked?.view ?? await readRunView(state, runId, "seed");
-  const store = state.controls.interrupts.store;
-  const status = studioShownRunStatus(view.status, runToolWaits(store, runId).length > 0);
+  const waits = await readRunInterruptRows(state.controls?.interrupts, runId);
+  const status = studioShownRunStatus(view.status, waits.some(isToolWaitRow));
   const prices = state.calls.prices;
   const logged = asked?.events ?? await state.devStore.runStore.events.list(runId);
   // The totals and trace tree group and parse these events before projecting any display text.
   const events = asked !== undefined || logged.length > 0 ? logged : await recordEvents(state, runId);
-  const waits = store.forRun(runId);
   const totals = studioRunTotals({
     runId, status, events, now,
     waits: waits.map((row) => ({ since: studioWaitStart(row), until: studioWaitEnd(row), nodeId: row.nodeId })),

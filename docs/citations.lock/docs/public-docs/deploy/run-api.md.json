@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/deploy/run-api.md": {
       "packages/agent-server/src/serve/auth/actions.ts:125-129": [{ "text": "createRunBatch: { resource: \"runs\", action: \"create\" }, recordScriptRun: { resource: \"runs\", action: \"create\" }, appendScriptRunEvent: { resource: \"runs\", action: \"create\" }, registerScriptApproval: { resource: \"runs\", action: \"create\" }, awaitScriptApproval: { resource: \"runs\", action: \"create\" }, decideScriptApproval: { resource: \"runs\", action: \"create\" }, withdrawScriptApproval: { resource: \"runs\", action: \"create\" },", "sha": "52c5c970ae80" }],
-      "packages/agent-server/src/serve/front-server.ts:491-496": [{ "text": "const decision = options.origins.decide(req);", "sha": "a8568878e48e" }],
-      "packages/agent-server/src/serve/front-server.ts:492-494": [{ "text": "if (decision.kind === \"refused\") {", "sha": "94dcdda5c062" }],
-      "packages/agent-server/src/serve/front-server.ts:511-515": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "1015efbf0e4e" }],
+      "packages/agent-server/src/serve/front-server.ts:493-498": [{ "text": "const decision = options.origins.decide(req);", "sha": "a8568878e48e" }],
+      "packages/agent-server/src/serve/front-server.ts:494-496": [{ "text": "if (decision.kind === \"refused\") {", "sha": "94dcdda5c062" }],
+      "packages/agent-server/src/serve/front-server.ts:513-517": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "1015efbf0e4e" }],
       "packages/studio-protocol/src/auth.ts:31": [{ "text": "export const STUDIO_PUBLIC_PATHS: readonly string[] = [\"/\", \"/index.html\", \"/docs\", \"/studio/v1/openapi.json\", \"/studio/v1/ui-frame\"];", "sha": "36d290fd6a22" }],
       "packages/studio-protocol/src/conformance/openapi-runs.ts:275-284": [{ "text": "{", "sha": "ab87de37f1bd" }],
       "packages/studio-protocol/src/conformance/openapi-script-runs.ts:26-81": [{ "text": "{", "sha": "862dc71fd026" }],
@@ -39,11 +39,11 @@
       "packages/studio/src/runs/cancel.ts:89": [{ "text": "const CANCEL_DEADLINE_MS = 30_000;", "sha": "9f8b3b4bbe9f" }],
       "packages/studio/src/script-runs/routes.ts:14-82": [{ "text": "/** The run id in the path: an orchestration-script run id, or 400 naming `runId`. */", "sha": "e821d1642cdc" }],
       "packages/studio/src/script-runs/store.ts:80-88": [{ "text": "/** Appends the event with the next sequence number, unless the run is missing or already holds the most events one run may. */", "sha": "df0e062ce6f5" }],
-      "packages/studio/src/threads/run-start.ts:225": [{ "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }, { "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }],
-      "packages/studio/src/threads/run-start.ts:522-533": [{ "text": "if (webhook === undefined) return undefined;", "sha": "b9cc7defe94d" }],
-      "packages/studio/src/threads/run-start.ts:53-65": [{ "text": "export function prefersAsync(req: IncomingMessage): boolean {", "sha": "e0e829d0ace2" }],
-      "packages/studio/src/threads/run-start.ts:548-559": [{ "text": "", "sha": "c0746f4c9255" }],
-      "packages/studio/src/threads/run-start.ts:596-607": [{ "text": "const entry = state.entries.get(entryId);", "sha": "8cd2101c9d33" }]
+      "packages/studio/src/threads/run-start.ts:226": [{ "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }, { "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }],
+      "packages/studio/src/threads/run-start.ts:525-536": [{ "text": "if (webhook === undefined) return undefined;", "sha": "b9cc7defe94d" }],
+      "packages/studio/src/threads/run-start.ts:54-66": [{ "text": "export function prefersAsync(req: IncomingMessage): boolean {", "sha": "e0e829d0ace2" }],
+      "packages/studio/src/threads/run-start.ts:551-562": [{ "text": "", "sha": "c0746f4c9255" }],
+      "packages/studio/src/threads/run-start.ts:599-610": [{ "text": "const entry = state.entries.get(entryId);", "sha": "8cd2101c9d33" }]
     }
   }
 }

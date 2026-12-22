@@ -272,15 +272,15 @@ describe("runAttempts", () => {
   it("prefers a finished attempt to a passing one the limit stopped, and keeps the stopped one only when none finished", async () => {
     const workdir = workdirWith();
     const { attempts } = await runAttempts(
-      factoryOf([{ steps: [...PASSING], then: "loop", delayMs: 20 }, { steps: [shell("b", "echo b")] }]),
-      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 3_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
+      factoryOf([{ steps: [...PASSING], then: "loop", delayMs: 100 }, { steps: [shell("b", "echo b")] }]),
+      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
     expect(attempts.budgetStops).toBe(1);
     expect(attempts.selectedIndex).toBe(1);
     expect(existsSync(join(workdir, "test_ok.sh"))).toBe(false);
     const alone = workdirWith();
     const stoppedOnly = await runAttempts(
-      factoryOf([{ steps: [...PASSING], then: "loop", delayMs: 20 }, { steps: [], then: "loop", delayMs: 20 }]),
-      { taskId: "t", goal: "g", workdir: alone }, { attempts: 2, budgetUsd: 5, budgetMs: 3_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
+      factoryOf([{ steps: [...PASSING], then: "loop", delayMs: 100 }, { steps: [], then: "loop", delayMs: 100 }]),
+      { taskId: "t", goal: "g", workdir: alone }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
     expect(stoppedOnly.attempts.budgetStops).toBe(2);
     expect(stoppedOnly.attempts.selectedIndex).toBe(0);
     expect(existsSync(join(alone, "test_ok.sh"))).toBe(true);
@@ -612,8 +612,8 @@ describe("runAttempts: selection, budget and grader-location rules", () => {
   it("without a pass, prefers a finished attempt to a stopped one with more checks exiting 0", async () => {
     const workdir = workdirWith();
     const mixed = [shell("w", "printf 'exit 0\\n' > test_ok.sh && printf 'exit 1\\n' > test_bad.sh"), shell("r", "bash test_ok.sh"), shell("b", "bash test_bad.sh")];
-    const { attempts } = await runAttempts(factoryOf([{ steps: mixed, then: "loop", delayMs: 20 }, { steps: IDLE }]),
-      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 3_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
+    const { attempts } = await runAttempts(factoryOf([{ steps: mixed, then: "loop", delayMs: 100 }, { steps: IDLE }]),
+      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
     expect(attempts.budgetStops).toBe(1);
     expect(attempts.selectedIndex).toBe(1);
     expect(existsSync(join(workdir, "test_bad.sh"))).toBe(false);

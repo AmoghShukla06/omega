@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   createOmegaLocalWorkflowRuntimeAdapterConfig,
@@ -25,7 +26,12 @@ describe("@omega/workflow-local-provider", () => {
       rollbackRef: "rollback:local-workflow-runtime"
     }, "http://127.0.0.1:8789");
 
+    const localProviderPkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
     expect(config.provider).toBe("workflow-local-provider");
+    expect(config.version).toBe(localProviderPkg.version);
+    expect(manifest.version).toBe(localProviderPkg.version);
+    expect(config.version).not.toBe("0.0.1");
+    expect(config.version).not.toBe("0.1.0");
     expect(manifest).toMatchObject({
       protocol: "omega-runtime-adapter-bridge/v0",
       id: "local_workflow_runtime",

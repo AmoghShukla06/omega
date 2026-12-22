@@ -12,7 +12,7 @@ import {
   type Message
 } from "@omega/core";
 import { describe, expect, it } from "vitest";
-import { loadSessionTranscript } from "./session-controls.js";
+import { chatFailedTurnOf, loadSessionTranscript } from "./session-controls.js";
 import {
   checkpointCompletedTurn,
   checkpointFailedTurn,
@@ -47,7 +47,7 @@ describe("turn checkpoint", () => {
     await expectLoadedTranscript(store, "session-interrupted", history);
   });
 
-  it("persists failed turns as user-only transcript entries without assistant content", async () => {
+  it("persists a bounded failure card and its tool evidence for resume", async () => {
     const { store, record } = await createSession("session-failed");
     const history: Message[] = [];
 
@@ -55,13 +55,72 @@ describe("turn checkpoint", () => {
       history,
       sessionStore: store,
       sessionRecordId: record.id,
-      userContent: "retry this failed prompt"
+      userContent: "retry this failed prompt",
+      assistantContent: "partial answer before the tool failed",
+      error: new Error("provider disconnected"),
+      cause: "tool execution failed",
+      toolCalls: [{ id: "call-1", name: "terminal_exec", argumentKeys: ["command"] }],
+      toolResults: [{
+        id: "result-1",
+        name: "terminal_exec",
+        ok: true,
+        content: { exitCode: 7, stdout: "partial stdout", stderr: "partial stderr", evidence: { stdoutFile: "/tmp/stdout.log" } }
+      }]
     });
 
-    expect(history).toEqual([
-      { role: "user", content: "retry this failed prompt" }
-    ]);
-    await expectLoadedTranscript(store, "session-failed", history);
+    expect(history).toHaveLength(2);
+    expect(history[1]?.content).toContain("Turn failed: provider disconnected");
+    expect(history[1]?.content).toContain("partial answer before the tool failed");
+    const failure = chatFailedTurnOf(history[1]!);
+    expect(failure).toMatchObject({
+      protocol: "omega-chat-failed-turn/v1",
+      version: 1,
+      error: "provider disconnected",
+      cause: "tool execution failed",
+      partialText: "partial answer before the tool failed",
+      toolCalls: [{ id: "call-1", name: "terminal_exec" }],
+      toolResults: [{ id: "result-1", name: "terminal_exec", ok: true }],
+      outputs: [{ id: "result-1", stdout: "partial stdout", stderr: "partial stderr", exitCode: 7, stdoutFile: "/tmp/stdout.log" }]
+    });
+    const loaded = await loadSessionTranscript(store, "session-failed");
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) expect(chatFailedTurnOf(loaded.history[1]!)).toEqual(failure);
+  });
+
+  it("redacts terminal controls and caps provider-controlled failure evidence", async () => {
+    const { store, record } = await createSession("session-failed-bounds");
+    const history: Message[] = [];
+    const calls = Array.from({ length: 32 }, (_, index) => ({
+      id: `call-${index}`,
+      name: "terminal_exec" as const,
+      argumentKeys: ["command", "payload"],
+      arguments: { command: "printf secret", payload: "x".repeat(20_000) }
+    }));
+
+    await checkpointFailedTurn({
+      history,
+      sessionStore: store,
+      sessionRecordId: record.id,
+      userContent: "bounded failure",
+      assistantContent: "partial\u001b]0;injected\u0007 answer",
+      error: new Error("provider\u001b[2J disconnected"),
+      toolCalls: calls,
+      toolResults: calls.map((call) => ({
+        id: call.id,
+        name: call.name,
+        ok: true,
+        content: { stdout: "x".repeat(20_000), password: "not-for-transcript" }
+      }))
+    });
+
+    const failure = chatFailedTurnOf(history[1]!);
+    expect(failure).toBeDefined();
+    expect(JSON.stringify(failure).length).toBeLessThanOrEqual(120_000);
+    expect(JSON.stringify(failure)).not.toContain("not-for-transcript");
+    expect(failure?.partialText).toBe("partial answer");
+    expect(failure?.error).toBe("provider disconnected");
+    expect(failure?.toolCalls.every((call) => call.arguments === undefined)).toBe(true);
+    expect(failure?.outputs.every((output) => (output.stdout?.length ?? 0) <= 4_000)).toBe(true);
   });
 
   it("persists completed turns and writes workspace project memory", async () => {

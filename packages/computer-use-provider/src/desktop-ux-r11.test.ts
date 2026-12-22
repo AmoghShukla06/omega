@@ -100,9 +100,9 @@ describe("desktop UX round 11 item 2: a private log file", () => {
 });
 
 describe("desktop UX round 11 item 3: a Next line after install", () => {
-  const docs = read("docs/public-docs/integrations/tools/computer-use.md");
-  const start = docs.indexOf("### A desktop over the machine-exec provider");
-  const section = docs.slice(start, docs.indexOf("\n### ", start + 10) === -1 ? undefined : docs.indexOf("\n### ", start + 10));
+  const docs = read("docs/public-docs/integrations/tools/computer-use-options.md");
+  const start = docs.indexOf("## A desktop over the machine-exec provider");
+  const section = docs.slice(start, docs.indexOf("\n## ", start + 10) === -1 ? undefined : docs.indexOf("\n## ", start + 10));
 
   it("names pnpm build:computer-use right after the install block and keeps the esbuild sentence", () => {
     const afterInstall = section.slice(section.indexOf("```bash\npnpm install\n```"));

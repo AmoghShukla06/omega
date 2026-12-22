@@ -177,8 +177,8 @@ describe("TrajectDB bridge full-history inspect & legacy upgrade migration", () 
   });
 });
 
-describe("Tier 4b Anthropic OAuth quarantine", () => {
-  it("never resolves an anthropic oauth account stored in providers.json", async () => {
+describe("Tier 4b Anthropic subscription OAuth", () => {
+  it("resolves an anthropic oauth account stored in providers.json as a subscription credential", async () => {
     const home = scratch("omega-tier4b-anthro-");
     const env: NodeJS.ProcessEnv = { OMEGA_HOME: home };
     const connectStore = new OmegaConnectStore({ dir: home });
@@ -195,6 +195,6 @@ describe("Tier 4b Anthropic OAuth quarantine", () => {
     });
 
     const resolved = await resolveConnectBackend({ vendor: "anthropic", store: connectStore, env });
-    expect(resolved.ok).toBe(false);
+    expect(resolved.ok).toBe(true);
   });
 });

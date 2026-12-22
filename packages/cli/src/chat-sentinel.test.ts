@@ -221,6 +221,51 @@ describe("chat-sentinel — budget escalation", () => {
     expect(st.level).toBe("ok");
     expect(st.recommendation).toBeUndefined();
   });
+
+  it("restores a billed baseline and resets it for a fresh session", () => {
+    const s = new ChatSentinel({ tokenBudget: 1000, costBudgetUsd: 1 });
+    s.seedBaseline({ totalTokens: 900, totalCostUsd: 0.9, priced: true });
+    expect(s.status.totalTokens).toBe(900);
+    expect(s.status.totalCostUsd).toBeCloseTo(0.9, 10);
+    expect(s.status.level).toBe("notice");
+    expect(s.observe({ turn: 1, actionSignature: "reply", progressed: true, tokens: 101 }).level).toBe("alert");
+    s.reset();
+    expect(s.status.totalTokens).toBe(0);
+    expect(s.status.totalCostUsd).toBe(0);
+    expect(s.status.level).toBe("ok");
+  });
+
+  it("clears per-session warnings and loop state when restoring a baseline", () => {
+    const s = new ChatSentinel({ costBudgetUsd: 1 });
+    const first = s.observe({
+      turn: 1,
+      actionSignature: "same-action",
+      progressed: false,
+      costUnpricedReason: "price unknown"
+    });
+    expect(first.costBudgetNotice).toContain("price unknown");
+    s.seedBaseline({ totalTokens: 2, totalCostUsd: 0, priced: false });
+    const restored = s.observe({
+      turn: 1,
+      actionSignature: "same-action",
+      progressed: false,
+      costUnpricedReason: "price unknown"
+    });
+    expect(restored.repeatStreak).toBe(1);
+    expect(restored.stallStreak).toBe(1);
+    expect(restored.costBudgetNotice).toContain("price unknown");
+  });
+
+  it("adds settled side spend without changing loop or stall state", () => {
+    const s = new ChatSentinel({ tokenBudget: 10 });
+    s.observe({ turn: 1, actionSignature: "run", progressed: true, tokens: 2 });
+    const status = s.observeSpend({ tokens: 9, costUsd: 0.25 });
+    expect(status.totalTokens).toBe(11);
+    expect(status.totalCostUsd).toBeCloseTo(0.25, 10);
+    expect(status.repeatStreak).toBe(1);
+    expect(status.stallStreak).toBe(0);
+    expect(status.level).toBe("alert");
+  });
 });
 
 // ---------------------------------------------------------------------------

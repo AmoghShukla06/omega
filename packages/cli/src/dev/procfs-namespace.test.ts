@@ -110,7 +110,7 @@ function record(lock: string) {
   return { entry, raw, value: JSON.parse(raw) as Record<string, unknown> };
 }
 function hold(configureHolder: () => void = () => {}) {
-  const root = mkdtempSync(path.join(tmpdir(), "rl2203-procfs-"));
+  const root = mkdtempSync(path.join(tmpdir(), "ref2203-procfs-"));
   roots.push(root);
   const file = path.join(root, "export");
   const lock = `${file}.lock`;

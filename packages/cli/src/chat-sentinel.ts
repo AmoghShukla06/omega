@@ -322,6 +322,55 @@ export class ChatSentinel {
     return this._status;
   }
 
+  /** Seed cumulative billed totals restored from a durable chat session record. */
+  seedBaseline(input: { readonly totalTokens: number; readonly totalCostUsd: number; readonly priced?: boolean }): void {
+    // A sentinel instance survives `/resume`; baseline restoration is a new session boundary for
+    // all per-session state, not just the two cumulative billed figures.
+    this.reset();
+    this.totalTokens = sanitizeNonNegative(input.totalTokens);
+    this.totalCostUsd = sanitizeNonNegative(input.totalCostUsd);
+    this.pricedTurns = input.priced === true ? 1 : 0;
+    this._status = this.render();
+  }
+
+  /** Add settled side-lane spend without changing loop or stall detection state. */
+  observeSpend(input: {
+    readonly tokens?: number;
+    readonly costUsd?: number;
+    readonly costUnpricedReason?: string;
+  }): SentinelStatus {
+    try {
+      this.totalTokens += sanitizeNonNegative(input.tokens);
+      this.totalCostUsd += sanitizeNonNegative(input.costUsd);
+      if (typeof input.costUsd === "number") {
+        this.pricedTurns += 1;
+      }
+      this.costBudgetNotice = undefined;
+      const reason = typeof input.costUnpricedReason === "string" ? input.costUnpricedReason : undefined;
+      if (this.costBudgetUsd !== undefined && reason !== undefined && !this.announcedUnpricedReasons.has(reason)) {
+        this.announcedUnpricedReasons.add(reason);
+        this.costBudgetNotice = costBudgetUncountedNotice(reason);
+      }
+      this._status = this.render();
+      return this._status;
+    } catch {
+      return this._status;
+    }
+  }
+
+  /** Reset cumulative billed totals and loop state for `/new` and `/clear`. */
+  reset(): void {
+    this.repeatStreak = 0;
+    this.stallStreak = 0;
+    this.totalTokens = 0;
+    this.totalCostUsd = 0;
+    this.pricedTurns = 0;
+    this.announcedUnpricedReasons.clear();
+    this.costBudgetNotice = undefined;
+    this.lastSignature = undefined;
+    this._status = this.render();
+  }
+
   /**
    * Feed one turn; returns the updated legible status. NEVER throws.
    *

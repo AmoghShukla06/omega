@@ -21,7 +21,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 const tmp = (): string => {
-  const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1044-race-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1044-race-"));
   dirs.push(dir);
   return dir;
 };

@@ -316,7 +316,7 @@ The rest status (`packages/core/src/delegated-work.ts:6415-6431`); the gate repl
 
 <details><summary>Source</summary>
 
-`--command` taken as given (`packages/cli/src/delegated-work-run-command.ts:417`); commands recorded as `not_run` (`packages/cli/src/delegated-work-receipt-command.ts:944-976`); the sandboxes (`packages/cli/src/delegated-work-run-command.ts:444`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335`), which use a baseline environment by default (`inheritEnv: false`) and inherit the whole host environment only with `--inherit-env` (`packages/cli/src/subagent-env-policy.ts:23-38`) and leave the shell unconfined by default (`packages/core/src/sandbox.ts:596`); `envVarRefs` (`packages/core/src/delegated-worker-adapters.ts:187-200`); the shape-only parse (`packages/code-worker-adapter/src/index.ts:613-637`); the profile's release gate names (`packages/code-worker-adapter/src/index.ts:331-339`).
+`--command` taken as given (`packages/cli/src/delegated-work-run-command.ts:417`); commands recorded as `not_run` (`packages/cli/src/delegated-work-receipt-command.ts:944-976`); the sandboxes (`packages/cli/src/delegated-work-run-command.ts:444`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335`), which use a baseline environment by default (`inheritEnv: false`) and inherit the whole host environment only with `--inherit-env` (`packages/cli/src/subagent-env-policy.ts:23-38`) and leave the shell unconfined by default (`packages/core/src/sandbox.ts:610`); `envVarRefs` (`packages/core/src/delegated-worker-adapters.ts:187-200`); the shape-only parse (`packages/code-worker-adapter/src/index.ts:613-637`); the profile's release gate names (`packages/code-worker-adapter/src/index.ts:331-339`).
 
 </details>
 

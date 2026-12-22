@@ -19,7 +19,7 @@ afterAll(async () => {
 });
 
 async function storeFile(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-saved-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-saved-"));
   dirs.push(dir);
   return path.join(dir, "chat-memory.json");
 }

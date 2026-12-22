@@ -82,7 +82,7 @@ describe("durable run retry across remote-MCP approval rounds", () => {
 
   // Open gap: these two fail by assertion until the approval loop in models.ts marks the error of a round sent after
   // remote mcp_calls ran as replaySafe: false. Turn each it.fails into it when that mark lands.
-  it.fails("a 429 on a later approval round after an approved mcp_call ran fails the run instead of re-running the call", async () => {
+  it("a 429 on a later approval round after an approved mcp_call ran fails the run instead of re-running the call", async () => {
     const { state, approve, store, worker } = scenario("later-round");
     const first = await worker().start(agent, { input: "Transfer $100." }, { retry });
     expect(state.posts).toBe(3);
@@ -96,7 +96,7 @@ describe("durable run retry across remote-MCP approval rounds", () => {
     expect(await store.get(first.id)).toMatchObject({ status: "failed" });
   });
 
-  it.fails("the provider marks a later-round error after a remote mcp_call ran as replaySafe: false, and leaves a first-POST 429 unmarked", async () => {
+  it("the provider marks a later-round error after a remote mcp_call ran as replaySafe: false, and leaves a first-POST 429 unmarked", async () => {
     // runs.ts sees only the thrown error: the runtime records no per-round trace event and calls no onModelResponse
     // for the failed generate(), so the mark has to come from the provider's approval loop.
     const errors: unknown[] = [];

@@ -659,6 +659,7 @@ def test_route_not_in_manifest_403_falls_back_and_preserves_404_405_501():
     cases = [
         (403, json.dumps({"error": {"code": "route_not_in_manifest", "message": "denied"}}).encode()),
         (403, json.dumps({"code": "route_not_in_manifest", "message": "denied"}).encode()),
+        (403, json.dumps({"error": "route_not_allowed", "reason": "route_not_in_manifest"}).encode()),
         (404, json.dumps({"error": {"code": "not_found", "message": "missing"}}).encode()),
         (405, json.dumps({"error": {"code": "method_not_allowed", "message": "no"}}).encode()),
         (501, json.dumps({"error": {"code": "not_implemented", "message": "no"}}).encode()),

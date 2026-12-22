@@ -195,7 +195,7 @@ describe("managed resume confirms the runtime's own stop (Studio's included) und
       expect.objectContaining({ stop: expect.objectContaining({ by: "omega deploy" }), readable: true, locked: true }),
       expect.objectContaining({ stop: expect.objectContaining({ by: "revision-control:omega deploy" }), readable: true, locked: true })]);
     expect(confirm.seen.every((seen) => !seen.execsBefore.includes("resume"))).toBe(true);
-    // OME905 RS-2: the runtime's stop is read a second time before dispatch; an equal read is not confirmed again.
+    // RS-2: the runtime's stop is read a second time before dispatch; an equal read is not confirmed again.
     expect(studio.calls).toHaveLength(2);
     for (const call of studio.calls) expect(call.url).toBe(`http://127.0.0.1:${PORT}/studio/v1/deployment/stop`);
     expect(execs(fake.calls)).toContain("resume");

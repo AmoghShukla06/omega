@@ -599,7 +599,8 @@ export function landCompactionOnLiveHistory(
   snapshot: readonly Message[],
   summary: Message,
   keep: readonly Message[],
-  requireSavings = false
+  requireSavings = false,
+  onReplace?: (candidate: readonly Message[]) => void
 ): "stale" | "no-savings" | { estTokensBefore: number; estTokensAfter: number } {
   if (history.length < snapshot.length || snapshot.some((message, index) => history[index] !== message)) {
     return "stale";
@@ -609,6 +610,7 @@ export function landCompactionOnLiveHistory(
   if (requireSavings && estTokensAfter >= estTokensBefore) return "no-savings";
   history.length = 0;
   history.push(...candidate);
+  onReplace?.(candidate);
   return { estTokensBefore, estTokensAfter };
 }
 

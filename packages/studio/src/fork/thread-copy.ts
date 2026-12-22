@@ -25,7 +25,7 @@ import { threadFromState } from "../threads/run-start.js";
 import { threadFromRecords } from "../threads/thread-lookup.js";
 import { runSummaries } from "../threads/run-views.js";
 import { threadView } from "../threads/thread-views.js";
-import { toolWaitingRunIds } from "../calls/tool-waits.js";
+import { readToolWaitingRunIds } from "../calls/tool-waits.js";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { BRIDGE_ENTRY_KIND, BridgeThreadConflict, BridgeThreadStore, bridgeDataRoot, forgetBridgeThread, isBridgeWorkflow, threadFileOf, type BridgeThreadCopyApp, type BridgeThreadHistoryApp } from "@omega/studio-adapter-bridge";
 import { admitOnThread } from "../threads/thread-admission.js";
@@ -80,7 +80,7 @@ async function copyAdmittedThread(context: StudioRouteContext, request: ReturnTy
   const indexed = new Map<string, string>();
   if (bridge) for (const id of runIds) indexed.set(id, (await state.devStore.runStore.index.get(id))?.status ?? "");
   const summaries = await runSummaries(state);
-  const waits = toolWaitingRunIds(state.controls.interrupts.store);
+  const waits = await readToolWaitingRunIds(state.controls?.interrupts);
   const runs = threadView(original, runIds, summaries, waits).runs;
   // A run that waits at the graph's own interrupt() is settled in the child's checkpointer: the copy keeps the interrupt, as LangGraph's
   // thread copy does. Any other unfinished run (executing, queued, paused, cut off) still holds the thread.

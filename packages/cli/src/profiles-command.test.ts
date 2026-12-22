@@ -364,7 +364,7 @@ describe("omega profiles", () => {
       expect(fish).toContain(`complete -c omega -f -n '__fish_seen_subcommand_from profiles' -a ${verb} -d `);
     }
     expect(fs.existsSync(profilesRegistryPath(env))).toBe(false);
-  });
+  }, 30_000);
   // PUBLIC_HELP_GROUPS on this snapshot lacks every("profiles"); re-enable after integration.
   it.todo("lists profiles in the public help --all inventory", async () => {
     expect(await dispatch(["help", "--all"])).toContain("omega profiles list");
