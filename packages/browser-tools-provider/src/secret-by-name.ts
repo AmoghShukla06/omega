@@ -776,9 +776,8 @@ const SETTLE_TIMEOUT_MS = 2_000;
 
 /**
  * One pass of `withSecretMask`: read every frame, mark, capture, then check that the page is still the one that was
- * read. `changed` means the pixels were dropped (or not taken) because a frame navigated, reloaded, appeared, went away
- * or could not be read while the pass ran; it is decided from frame events, addresses and handles alone, never from what
- * a frame shows.
+ * read. `changed` means the pixels were dropped (or not taken) because a frame navigated, reloaded, appeared, went away,
+ * could not be read, or did not keep the marks it was given while the pass ran.
  */
 async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<MaskedOutcome<T>> {
   const rows = [...known.values()];
@@ -798,6 +797,7 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
       try {
         shown = await frame.evaluateHandle(shownTexts);
         texts = unpackedTexts(await shown.evaluate((found) => found.packed));
+        if (texts === undefined) throw new Error("The frame's texts are not well formed");
       } catch {
         await shown?.dispose().catch(() => undefined);
         // A frame that was removed shows nothing. Any other frame that cannot be read may show a page that was never
@@ -810,7 +810,7 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
       // A frame that navigated while it was read may have handed out the texts of another page: read the page again.
       if (frame.url() !== urls[position]) return { changed: true };
       const origin = frameOrigin(urls[position]!);
-      for (const [index, own] of (texts ?? []).entries()) {
+      for (const [index, own] of texts.entries()) {
         const holders = rows.filter((row) => own.some((text) => row.spellings.some((spelling) => text.includes(spelling))));
         // Marked for the values typed on this origin alone, so the marks never depend on what was typed elsewhere.
         if (holders.some((row) => origin !== undefined && row.origins.has(origin))) hits.push(index);
@@ -818,9 +818,12 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
       }
     }
     const marked = read.filter((entry) => entry.hits.length > 0);
+    // A frame that could not be marked shows the value unmasked: the capture still runs, as on any pass, and its pixels
+    // are dropped.
     for (const { shown, hits } of marked) {
-      // A frame that navigated since it was read cannot be marked; the check after the capture finds it.
-      await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: true }).catch(() => undefined);
+      try {
+        await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: true });
+      } catch { changed = true; }
     }
     // Around a masked capture, and only then, Playwright clears its highlights in every frame, page script's world
     // included. The main frame is always in the mask (its locator matches nothing unless that frame is marked), so every
@@ -829,9 +832,14 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
     const pixels = await capture({ mask: [...masked].map((frame) => frame.locator(`[${MASK_ATTRIBUTE}]`)) });
     // The marks are on the documents that were read. A frame that navigated or reloaded before the pixels were taken may
     // show a page that was never read or marked: every handle must still reach its document, and the frames and their
-    // addresses must be the ones that were read. Every handle is checked, marked or not.
-    for (const { shown } of read) {
-      try { await shown.evaluate(() => 0); } catch { changed = true; }
+    // addresses must be the ones that were read. The mask must still find every element marked: the driver counts them,
+    // out of reach of the page's script, so a mark the page did not take, or an element it replaced, is missed here. Every
+    // frame is checked, marked or not.
+    for (const { frame, shown, hits } of read) {
+      try {
+        await shown.evaluate(() => 0);
+        if ((await frame.locator(`[${MASK_ATTRIBUTE}]`).count()) < hits.length) changed = true;
+      } catch { changed = true; }
     }
     const now = page.frames();
     if (now.length !== frames.length || now.some((frame, position) => frame !== frames[position] || frame.url() !== urls[position])) changed = true;
@@ -856,8 +864,9 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
  * remembered value nothing is touched.
  *
  * After the capture the page is checked: when a frame navigated, reloaded, appeared or went away while it was read,
- * marked or captured, or a frame could not be read, the pixels are dropped (they may show a page that was never marked)
- * and the whole pass runs once more. A page that changes again is refused with a `PageChangedWhileMaskedError`.
+ * marked or captured, or a frame could not be read or did not keep its marks, the pixels are dropped (they may show a
+ * value that was never masked) and the whole pass runs once more. A page that does so again is refused with a
+ * `PageChangedWhileMaskedError`: a capture whose marks failed never returns pixels.
  */
 export async function withSecretMask<T>(owner: object, page: Page, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<T> {
   const settings = settingsByProvider.get(owner);

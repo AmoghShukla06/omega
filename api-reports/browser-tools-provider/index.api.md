@@ -1871,7 +1871,7 @@ export interface OmegaBrowserToolResult extends JsonObject {
     readonly screenshotMediaOmissionReason?: "budget_exceeded" | "capture_too_large" | "provider_unsupported" | "execution_settled" | "invalid_media_type"
     /** A host (the agent harness's default browser) withheld the screenshot because a frame of the page is outside its reach. */
     | "frame_outside_default_reach"
-    /** The provider withheld the screenshot: a frame shows a secret it typed, outside the origin it was typed on (`secret_outside_origin`), or a frame of the page kept changing while a typed secret was masked (`page_changed`). */
+    /** The provider withheld the screenshot: a frame shows a secret it typed, outside the origin it was typed on (`secret_outside_origin`), or a frame of the page kept changing, or could not be masked, while a typed secret was masked (`page_changed`). */
     | "secret_outside_origin" | "page_changed";
     readonly screenshotMediaOmitted?: boolean;
     // (undocumented)

@@ -56,7 +56,7 @@
       "packages/browser-tools-provider/src/egress-proxy-upstream.ts:47-94": [{ "text": "export function environmentEgressProxies(env: Readonly<Record<string, string | undefined>>): BrowserEgressEnvironmentProxies | undefined {", "sha": "b284ac6cb6fe" }],
       "packages/browser-tools-provider/src/governed-agent.ts:286-290": [{ "text": "export function createGovernedBrowserAgent(options: GovernedBrowserAgentOptions): GovernedBrowserAgent {", "sha": "02f038dc3934" }],
       "packages/browser-tools-provider/src/human-browsing-profile.ts:164-189": [{ "text": "export function humanBrowsingLaunchOptions(engine: string): {", "sha": "2eaaac6e569b" }],
-      "packages/browser-tools-provider/src/index.ts:1067-1102": [{ "text": "* and, when the context image was delivered, `\"2: full-page context, not for coordinates\"`. Set by the tool", "sha": "6a2d25cb11bd" }],
+      "packages/browser-tools-provider/src/index.ts:1067-1102": [{ "text": "* and, when the context image was delivered, `\"2: full-page context, not for coordinates\"`. Set by the tool", "sha": "100d2cd5cd57" }],
       "packages/browser-tools-provider/src/index.ts:1123-1136": [{ "text": "this.name = \"BrowserOriginPolicyError\";", "sha": "e2cdedaeab2a" }],
       "packages/browser-tools-provider/src/index.ts:1429-1513": [{ "text": "/**", "sha": "040fa22886b2" }],
       "packages/browser-tools-provider/src/index.ts:1429-1562": [{ "text": "/**", "sha": "9ec93ed532b3" }],

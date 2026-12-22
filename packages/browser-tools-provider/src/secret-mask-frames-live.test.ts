@@ -409,6 +409,75 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
     }
   }, 60_000);
 
+  for (const refusal of ["throws", "does nothing", "does nothing and says it did"] as const) {
+    it(`a page of the typed origin that ${refusal} when its element is marked, and does not change, gets no pixels`, async () => {
+      const { provider, page } = await filled();
+      try {
+        // The page's own script stands in for setAttribute: the field and its echo show the value and cannot be marked.
+        await page.evaluate(
+          ([mark, answer]) => {
+            const has = Element.prototype.hasAttribute;
+            if (answer === "does nothing and says it did")
+              Element.prototype.hasAttribute = function (this: Element, name: string) {
+                return name === mark || has.call(this, name);
+              };
+            const set = Element.prototype.setAttribute;
+            Element.prototype.setAttribute = function (this: Element, name: string, value: string) {
+              if (name !== mark) return set.call(this, name, value);
+              if (answer === "throws") throw new Error("not on this page");
+            };
+          },
+          [MASK, refusal] as const,
+        );
+        const url = page.url();
+        let captures = 0;
+        const outcome = await withSecretMask(provider, page, async (extra) => {
+          captures += 1;
+          return page.screenshot(extra);
+        }).then(
+          () => "captured",
+          (error: unknown) => error,
+        );
+        expect(outcome).toBeInstanceOf(PageChangedWhileMaskedError);
+        expect(captures).toBe(2);
+        expect(page.url()).toBe(url);
+        // The tool result carries no image either, and says why.
+        const result = await typeSecret(provider, {
+          name: "site_password",
+          target: { label: "Token" },
+          includeScreenshot: true,
+        });
+        expect(result["screenshot"]).toBeUndefined();
+        expect(result["screenshotMediaOmissionReason"]).toBe("page_changed");
+      } finally {
+        await provider.close();
+      }
+    }, 60_000);
+  }
+
+  it("an element that replaces a masked one before the capture never reaches the pixels unmasked", async () => {
+    const { provider, page } = await filled();
+    try {
+      // On the first capture only, the page draws its echo again as a new element, which was never marked.
+      const marksAtCapture: number[] = [];
+      await withSecretMask(provider, page, async (extra) => {
+        if (marksAtCapture.length === 0)
+          await page.evaluate(() => {
+            const echo = document.getElementById("echo")!;
+            const next = document.createElement("div");
+            next.id = "echo";
+            next.textContent = echo.textContent;
+            echo.replaceWith(next);
+          });
+        marksAtCapture.push(await page.locator(`#echo[${MASK}]`).count());
+        return page.screenshot(extra);
+      });
+      expect(marksAtCapture).toEqual([0, 1]);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
   it("a frame of another origin that holds the value only in text it never draws does not stop the screenshot", async () => {
     const { provider } = await filled();
     try {
