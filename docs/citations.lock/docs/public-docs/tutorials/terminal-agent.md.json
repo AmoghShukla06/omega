@@ -13,7 +13,7 @@
       "packages/cli/src/chat/approval-gate.ts:696-715": [{ "text": "if (mode === \"full-access\") {", "sha": "030e2e341c7f" }],
       "packages/cli/src/chat/approval-gate.ts:811-815": [{ "text": "if (ownFileTool && builtIn === \"edit_file\") {", "sha": "5b575be09e38" }],
       "packages/cli/src/chat/approval-gate.ts:822-828": [{ "text": "if (isTaskTreeOrchestrationRequest(request)) {", "sha": "a06bf1acac24" }],
-      "packages/cli/src/chat/approval-gate.ts:829-898": [{ "text": "// B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)", "sha": "7167268a3ac4" }],
+      "packages/cli/src/chat/approval-gate.ts:829-898": [{ "text": "// B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)", "sha": "dc5507febd64" }],
       "packages/cli/src/chat/approval-orchestration.ts:232-243": [{ "text": "/**", "sha": "af8dbdb4e939" }],
       "packages/cli/src/chat/backend-resolution.ts:116-119": [{ "text": "", "sha": "92147c5520bc" }],
       "packages/cli/src/chat/backend-resolution.ts:375-388": [{ "text": "// and nothing else.", "sha": "69a4c9be9569" }],
