@@ -237,7 +237,7 @@ import {
   directoryTrustWithheldLine,
   resolveGitRoot
 } from "./chat/directory-trust.js";
-import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
+import { applyDirectoryTrustArgv, readDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
 import {
   shouldEmitSentinel,
   toChatSentinelRecord,
@@ -560,7 +560,7 @@ async function runChatCommand(
     }
   }
 
-  const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
+  const trustFlagRefused = refuseMalformedTrustFlag(args, io); if (trustFlagRefused !== undefined) return trustFlagRefused; const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
   if (hardBudgetFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
     else process.stderr.write(`${hardBudgetFlag.error}\n`);
@@ -652,7 +652,7 @@ async function runChatCommand(
   // asked (directory-trust-line-card.ts). A directory left undecided, and every run with nobody to ask, is reduced.
   // GATE-CMP-019 (producer side) — the flag is documented for "scripted launches" (help-text.ts), and a scripted
   // launch is the one that passes `--no-tui`, so line mode applies it through the same receipted API as the TUI: a
-  // malformed assertion is reported rather than read as consent, and (TUI-B08) a re-decision of a recorded directory
+  // malformed assertion never gets here (refuseMalformedTrustFlag), and (TUI-B08) a re-decision of a recorded directory
   // prints its receipt; turning a recorded `reduced` into `trusted` needs stdin and stdout at a terminal.
   {
     const trustWorkspaceRoot = chatWorkspaceRoot(args, io);
@@ -665,7 +665,7 @@ async function runChatCommand(
       ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}),
       interactive: io.isTty ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)
     });
-    // Reported, not swallowed: a malformed assertion leaves the directory undecided (which is reduced), and the
+    // Reported, not swallowed: a refused re-decision keeps the directory's recorded trust, and the
     // operator has to see that their answer did not land. F29 — a VALID assertion whose receipt could not be saved
     // is still applied to this process (held in hand); the line says it was not saved and the next launch asks again.
     if (trustArgv.error !== undefined) {
@@ -3569,4 +3569,17 @@ async function applyChatWorktreeLaunch(
   if (!prepared.ok) return fail(prepared.reason);
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
+}
+
+/**
+ * A `--trust-directory` value that cannot be read (unknown, missing, or two different ones) stops the launch with
+ * exit 2, on both chat surfaces and before any model call. Going on would run the prompt at a trust level nobody chose.
+ */
+function refuseMalformedTrustFlag(args: readonly string[], io: ChatCommandIo): number | undefined {
+  const { error } = readDirectoryTrustArgv(args);
+  if (error === undefined) return undefined;
+  const message = `omega chat did not start: ${error}.`;
+  if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
+  else process.stderr.write(`${message}\n`);
+  return 2;
 }
