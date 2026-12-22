@@ -517,8 +517,7 @@ describe("Best-of-the-world Sandbox SDK + LangChain SandboxBackendProtocol E2E",
       threadId: "thr_99",
       agentId: "agt_coder",
       hardTtlSeconds: 7200,
-      network: "egress",
-      allowHosts: ["api.github.com"],
+      network: "open",
       authProxy: [{ id: "gh-rule", hostPattern: "api.github.com", authScheme: "bearer", secretRef: "GITHUB_TOKEN" }],
       volumes: [{ volumeId: "vol_shared_1", mountPath: "/mnt/shared" }]
     });

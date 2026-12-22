@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6945-7123`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10031-10086`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6952-7130`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10038-10093`.
 
 </details>
 
@@ -236,17 +236,19 @@ A dash means the registry has no fact for that model, and a route treats it as u
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | yes |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | yes |
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
 | `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | yes |
+| `azure/api` | Azure OpenAI / AI Services | chat-completions | `https://{resource}.openai.azure.com` | api-key, oauth | `AZURE_OPENAI_API_KEY` | `azure-deployment` | no |
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
+| `poe/api` | Poe | chat-completions | `https://api.poe.com/v1` | api-key, oauth | `POE_API_KEY` | `Claude-Sonnet-4.5` | yes |
 | `xai/api` | xAI (Grok) | chat-completions | `https://api.x.ai/v1` | api-key, oauth | `XAI_API_KEY` | `grok-4.3` | yes |
 | `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-chat` | yes |
 | `mistral/api` | Mistral | chat-completions | `https://api.mistral.ai/v1` | api-key | `MISTRAL_API_KEY` | `mistral-large-latest` | yes |
-| `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
+| `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key, oauth | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
 | `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k2-0711-preview` | yes |
 | `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
 | `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` | yes |
@@ -270,7 +272,10 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-4o-mini` | yes |
 | `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `openai/gpt-oss-20b` | yes |
 | `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
+| `snowflake-cortex/api` | Snowflake Cortex | chat-completions | `https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1` | api-key, oauth | `SNOWFLAKE_CORTEX_PAT` | `llama3.1-70b` | no |
 | `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
+| `digitalocean/api` | DigitalOcean GenAI | chat-completions | `https://inference.do-ai.run/v1` | api-key, oauth | `DIGITALOCEAN_ACCESS_TOKEN` | `openai-gpt-oss-120b` | yes |
+| `gitlab/api` | GitLab Duo / Agent Platform | chat-completions | `https://cloud.gitlab.com/ai/v1/proxy/openai/v1` | api-key, oauth | `GITLAB_TOKEN` | `duo-chat` | no |
 | `ollama/api` | Ollama (local) | chat-completions | `http://localhost:11434/v1` | none, api-key | `OLLAMA_API_KEY` | `llama3.3` | yes |
 | `lmstudio/api` | LM Studio (local) | chat-completions | `http://localhost:1234/v1` | none, api-key | `LMSTUDIO_API_KEY` | `local-model` | yes |
 
@@ -546,14 +551,14 @@ These have no route in Omega today:
 | --- | --- |
 | Batch APIs | No provider submits batch jobs; every call is a live request |
 | Response caching and client-side rate limits | None built in. Providers built with `createProviderFromModel` retry refused requests by default; `retry` changes or disables that policy ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)) |
-| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter: by default when its base URL is exactly `https://openrouter.ai/api/v1`, every model it names is an `anthropic/` model, no preset, `@preset/` model or Auto Router is configured, the agent does not set `promptCaching: false`, and the request offers tools or holds an assistant turn; or when a request sets `promptCache.breakpoints` and every model is an `anthropic/` or `google/gemini` model |
+| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter, when every model a request names is an `anthropic/` or `google/gemini` model (Gemini takes only the last-message marker): by default on a request with tools or an earlier assistant turn, when the base URL is exactly `https://openrouter.ai/api/v1` and no preset, `@preset/` model or Auto Router is configured; otherwise when the request sets `promptCache.breakpoints`. `promptCache.breakpoints: []` or `agent.promptCaching: false` turns them off |
 | Audio and video input | No built-in provider takes `video` parts, and only `createVertexGeminiStreamingProvider` takes `audio`; a request with a part its provider does not take is refused before the call |
 | Generated images or audio | Providers return text and tool calls only |
 | Vendor server-side tools, such as web search | No built-in provider turns them on |
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7197`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2347`, `packages/core/src/models.ts:4466`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5262-5271`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10575-10598`, `packages/core/src/prompt-cache.ts:107-110`.
+The routes: `packages/core/src/models.ts:6952-6962`, `packages/core/src/models.ts:7176-7204`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2353`, `packages/core/src/models.ts:4472`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5268-5277`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter default: `packages/core/src/models.ts:10582-10607`, `packages/core/src/models.ts:1637-1640`, `packages/core/src/prompt-cache.ts:112-113`.
 
 </details>
 

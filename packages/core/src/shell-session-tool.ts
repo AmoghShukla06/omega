@@ -13,6 +13,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { createBaselineBashTools, type BaselineBashToolOptions } from "./baseline-bash-tools.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { declaredField } from "./declared-field.js";
 import { ownOptions } from "./own-options.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
@@ -56,7 +57,7 @@ export class ShellSessionError extends Error {
 export interface ShellSessionToolOptions
   extends Pick<
     BaselineBashToolOptions,
-    "cwd" | "loginShell" | "shellApproval" | "permissionController" | "permissionEnforcement" | "maxOutputChars" | "defaultTimeoutMs"
+    "cwd" | "loginShell" | "shell" | "shellApproval" | "permissionController" | "permissionEnforcement" | "maxOutputChars" | "defaultTimeoutMs"
   > {
   /** The most a call's `timeoutMs` may ask for, in ms (default 600000, integer 1000..3600000). */
   readonly maxTimeoutMs?: number;
@@ -106,6 +107,7 @@ const BLOCKED_PREFIXES: readonly string[] = ["BASH_FUNC_", "LD_", "DYLD_"];
 const ALLOWLIST_REFUSAL = "Sandbox command is not in commandAllowlist";
 const BASELINE_TIMEOUT_MS = 30_000;
 const DECLARE_PREFIX = "declare -";
+const EXPORT_PREFIX = "export ";
 /** The most flag letters read after `declare -` (bash prints a few, such as `x`, `rx`, `ix`). */
 const MAX_DECLARE_FLAGS = 8;
 /** How the sandbox's bounded capture marks the bytes it dropped (`sandbox-output-capture.ts`). */
@@ -162,6 +164,8 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
   const maxSessions = integer("maxSessions", 1, SHELL_SESSION_LIMITS.maxMaxSessions) ?? SHELL_SESSION_LIMITS.defaultMaxSessions;
 
   const loginShell = bool("loginShell");
+  const configuredShell = own.shell as ResolvedShell | undefined;
+  const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const maxOutputChars = integer("maxOutputChars", 1_000, 1_000_000);
   const defaultTimeoutMs = integer("defaultTimeoutMs", 1, maxTimeoutMs);
   const cwdOption: unknown = own.cwd;
@@ -174,6 +178,7 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
   const shellOptions: BaselineBashToolOptions = {
     ...(typeof cwdOption === "string" ? { cwd: cwdOption } : {}),
     ...(loginShell !== undefined ? { loginShell } : {}),
+    ...(configuredShell !== undefined ? { shell: configuredShell } : {}),
     ...(own.shellApproval !== undefined ? { shellApproval: own.shellApproval } : {}),
     ...(own.permissionController !== undefined ? { permissionController: own.permissionController } : {}),
     ...(own.permissionEnforcement !== undefined ? { permissionEnforcement: own.permissionEnforcement } : {}),
@@ -244,6 +249,8 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
       if (command === undefined || command.length === 0) return { restarted: true };
     }
     const sandbox = context.sandbox;
+    const target = shellResolutionTarget(sandbox);
+    const shellExecutable = shellExecutableForSandbox(resolveConfiguredShell(target), target);
     const explicitCwd = declaredField(input, "cwd");
     const callCwd = typeof explicitCwd === "string" && explicitCwd.length > 0 ? explicitCwd : session.cwd;
     const probing = (): boolean => wantsProbe && !session.probeRefused;
@@ -253,12 +260,12 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
     const runPlain = (cmd: SandboxRunCommand): Promise<SandboxCommandResult> => sandbox.run(withCarriedEnv(cmd, session));
     const run = async (cmd: SandboxRunCommand): Promise<SandboxCommandResult> => {
       const line = cmd.args?.[1];
-      if (cmd.command !== "bash" || cmd.args?.length !== 2 || typeof line !== "string" || !probing()) return runPlain(cmd);
+      if (cmd.command !== shellExecutable || cmd.args?.length !== 2 || typeof line !== "string" || !probing()) return runPlain(cmd);
       const shellPath = cmd.args[0] as string;
       // Here the grant check has passed: the first probe runs only for a line that is about to run.
       if (!session.baselineTried) {
         const started = Date.now();
-        await readBaseline(session, sandbox, cmd);
+        await readBaseline(session, sandbox, cmd, shellExecutable);
         // The line's timeout was set from the run's deadline before the probe ran: take the probe's time out of it.
         const timeoutMs = cmd.timeoutMs;
         if (typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0) cmd = { ...cmd, timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)) };
@@ -330,14 +337,19 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
    * digests of what the shell starts with. Tried once per run (until `restart`), whatever its outcome; its timeout is
    * at most the line's own, which already holds the run's deadline.
    */
-  const readBaseline = async (session: Session, sandbox: Sandbox, line: SandboxRunCommand): Promise<void> => {
+  const readBaseline = async (
+    session: Session,
+    sandbox: Sandbox,
+    line: SandboxRunCommand,
+    shellExecutable: string,
+  ): Promise<void> => {
     session.baselineTried = true;
     const marker = `__OMEGA_SESSION_${randomUUID().replaceAll("-", "")}`;
     const lineTimeout = line.timeoutMs;
     const timeoutMs = typeof lineTimeout === "number" && lineTimeout > 0 ? Math.min(BASELINE_TIMEOUT_MS, maxTimeoutMs, lineTimeout) : Math.min(BASELINE_TIMEOUT_MS, maxTimeoutMs);
     try {
       const cmd: SandboxRunCommand = {
-        command: "bash",
+        command: shellExecutable,
         args: [bashFlag, probeScript("", marker, carryEnv)],
         cwd: ".",
         timeoutMs,
@@ -448,13 +460,22 @@ function parseProbe(block: string, marker: string): ProbeRead | undefined {
 }
 
 /**
- * Reads the output of `export -p` (`declare -x NAME="value"`, or `declare -rx`/`-ix` and other flags that hold `x`),
- * undefined when it does not parse. Entries it cannot read are skipped.
+ * Reads the output of `export -p`. Bash prints `declare -x NAME="value"`; zsh prints portable
+ * assignments such as `export NAME='value'` (and may print exported arrays, which are skipped).
+ * Undefined means the probe was not wholly readable. Entries it cannot safely carry are skipped.
  */
 function parseExports(text: string): Map<string, string> | undefined {
   const env = new Map<string, string>();
   let position = 0;
   while (position < text.length) {
+    if (text.startsWith(EXPORT_PREFIX, position)) {
+      const lineEnd = text.indexOf("\n", position);
+      if (lineEnd === -1) return undefined;
+      const parsed = parsePortableExport(text.slice(position, lineEnd));
+      if (parsed !== undefined && validName(parsed.name)) env.set(parsed.name, parsed.value);
+      position = lineEnd + 1;
+      continue;
+    }
     if (!text.startsWith(DECLARE_PREFIX, position)) return undefined;
     position += DECLARE_PREFIX.length;
     let exported = false;
@@ -508,6 +529,64 @@ function parseExports(text: string): Map<string, string> | undefined {
     if (validName(name)) env.set(name, value);
   }
   return env;
+}
+
+interface PortableExport {
+  readonly name: string;
+  readonly value: string;
+}
+
+/** Parse one zsh `export NAME=value` record without evaluating its value. */
+function parsePortableExport(line: string): PortableExport | undefined {
+  const assignment = line.slice(EXPORT_PREFIX.length);
+  if (assignment.startsWith("-T ")) return undefined;
+  const equals = assignment.indexOf("=");
+  if (equals <= 0) return undefined;
+  const name = assignment.slice(0, equals);
+  if (!validName(name)) return undefined;
+  const raw = assignment.slice(equals + 1);
+  if (raw.startsWith("$'")) return undefined;
+  let value = "";
+  let position = 0;
+  while (position < raw.length) {
+    const char = raw[position] as string;
+    if (char === "'") {
+      position += 1;
+      const end = raw.indexOf("'", position);
+      if (end === -1) return undefined;
+      value += raw.slice(position, end);
+      position = end + 1;
+      continue;
+    }
+    if (char === '"') {
+      position += 1;
+      for (;;) {
+        if (position >= raw.length) return undefined;
+        const quoted = raw[position];
+        position += 1;
+        if (quoted === '"') break;
+        if (quoted === "\\") {
+          if (position >= raw.length) return undefined;
+          value += raw[position];
+          position += 1;
+        } else {
+          value += quoted;
+        }
+      }
+      continue;
+    }
+    if (char === "\\") {
+      position += 1;
+      if (position >= raw.length) return undefined;
+      value += raw[position];
+      position += 1;
+      continue;
+    }
+    if (/\s/u.test(char)) return undefined;
+    value += char;
+    position += 1;
+  }
+  return { name, value };
 }
 
 /** 1..128 characters of letters, digits and `_`, with no leading digit (a character loop, no pattern). */

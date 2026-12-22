@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { trimEdgeHyphens } from "../identifiers.js";
 import type {
   ChatM1ReleasePackageProofArtifactInspectionReceipt,
   ChatM1ReleasePackageProofPersistence,
@@ -390,10 +391,9 @@ export async function inspectChatM1ReleasePackageProofArtifact(input: {
 }
 
 function artifactPathSegment(value: string): string {
-  const segment = value
+  const segment = trimEdgeHyphens(value
     .trim()
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "-"))
     .slice(0, 80);
   return segment.length > 0 ? segment : "unknown";
 }

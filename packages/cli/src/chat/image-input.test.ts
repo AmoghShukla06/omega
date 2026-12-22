@@ -115,6 +115,44 @@ describe("detectImageRefs", () => {
     expect(refs).toEqual([{ kind: "file", value: "/tmp/My Image.png" }]);
     expect(cleanedText).toBe("look now");
   });
+
+  it("unquotes and unescapes paths pasted by terminal drag-and-drop", () => {
+    const { refs, cleanedText } = detectImageRefs(
+      `compare "/tmp/My Screenshot.png" '/tmp/Designer Mockup.webp' /tmp/Second\\ Screenshot.jpg`
+    );
+
+    expect(refs).toEqual([
+      { kind: "file", value: "/tmp/My Screenshot.png" },
+      { kind: "file", value: "/tmp/Designer Mockup.webp" },
+      { kind: "file", value: "/tmp/Second Screenshot.jpg" }
+    ]);
+    expect(cleanedText).toBe("compare");
+  });
+
+  it("preserves Windows separators while unquoting a dropped path", () => {
+    const { refs, cleanedText } = detectImageRefs('inspect "C:\\\\Screenshots\\\\My Shot.png" now');
+
+    expect(refs).toEqual([{ kind: "file", value: "C:\\\\Screenshots\\\\My Shot.png" }]);
+    expect(cleanedText).toBe("inspect now");
+  });
+
+  it("keeps finding a rooted path after an apostrophe in ordinary prose", () => {
+    expect(detectImageRefs("here's /tmp/shot.png")).toEqual({
+      refs: [{ kind: "file", value: "/tmp/shot.png" }],
+      cleanedText: "here's"
+    });
+    expect(detectImageRefs("what's wrong in ./err.png?")).toEqual({
+      refs: [{ kind: "file", value: "./err.png" }],
+      cleanedText: "what's wrong in?"
+    });
+  });
+
+  it("never takes a quoted sentence as a path, but still finds the rooted path inside it", () => {
+    const { refs, cleanedText } = detectImageRefs('I said "look at /tmp/a.png" please');
+
+    expect(refs).toEqual([{ kind: "file", value: "/tmp/a.png" }]);
+    expect(cleanedText).toBe('I said "look at " please');
+  });
 });
 
 describe("hasImageRefs", () => {

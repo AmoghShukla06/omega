@@ -176,7 +176,7 @@ export interface ChatStartupRuntime {
    * Benchmark route witnesses attest THIS name: a campaign declares the requested route, while the
    * resolved provider identity travels in the witness's provider fields.
    */
-  readonly requestedBackend: string | undefined;
+  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string;
   /** True only when no backend was configured and the implicit echo fallback answered resolution. */
   readonly keylessFallback: boolean;
 }
@@ -527,7 +527,7 @@ export async function resolveChatStartupRuntime(
       activeProviderId,
       chatVendor,
       liveTerminalUx,
-      requestedBackend,
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };

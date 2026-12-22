@@ -13,6 +13,7 @@ import {
   searchMatches,
   stepMatch,
   type PagerLine,
+  type TranscriptEntry,
   type TranscriptSource
 } from "../transcript-source.js";
 
@@ -25,6 +26,8 @@ export interface TranscriptPagerProps extends WithTheme {
   readonly rows: number;
   readonly onClose: () => void;
   readonly onToggleRaw: () => void;
+  /** Edit the user entry containing the current line, forking before rewinding it. */
+  readonly onEdit?: (entry: TranscriptEntry) => void;
 }
 
 /**
@@ -34,7 +37,7 @@ export interface TranscriptPagerProps extends WithTheme {
  * `j/k/↑/↓` line-scroll, `g/G` ends, PgUp/PgDn/space/b pages, `/` search, `n/N` next/prev match,
  * `r` raw toggle, `q`/Esc/Ctrl-T close. Tool cards render their FULL output here (retro-expand).
  */
-export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw }: TranscriptPagerProps) {
+export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw, onEdit }: TranscriptPagerProps) {
   const [topState, setTopState] = useState(0);
   /** undefined = not typing a search; a string = the `/…` draft being typed. */
   const [searchDraft, setSearchDraft] = useState<string | undefined>(undefined);
@@ -133,6 +136,14 @@ export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw
     }
     if (key.pageUp || ch === "b") {
       setTopState((t) => clampTop(t - Math.max(1, viewport - 1), lines.length, viewport));
+      return;
+    }
+    if (ch === "e" && onEdit !== undefined) {
+      const entryN = lines[top]?.entryN;
+      const entry = entryN === undefined ? undefined : source.entries[entryN - 1];
+      if (entry?.role === "user" && entry.turn !== undefined) {
+        onEdit(entry);
+      }
       return;
     }
     if ((ch === "n" || ch === "N") && matches.length > 0) {

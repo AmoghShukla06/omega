@@ -20,6 +20,13 @@ describe("resolveTuiPermissionModeTarget", () => {
     expect(resolveTuiPermissionModeTarget("auto-edit")).toEqual({ kind: "set", mode: "auto-edit" });
   });
 
+  it("`full-access --task` asks for task-only full access; --task never applies to another mode", () => {
+    expect(resolveTuiPermissionModeTarget("full-access --task")).toEqual({ kind: "set-for-task", mode: "full-access" });
+    expect(resolveTuiPermissionModeTarget("  FULL-ACCESS   --task ")).toEqual({ kind: "set-for-task", mode: "full-access" });
+    expect(resolveTuiPermissionModeTarget("plan --task")).toEqual({ kind: "unknown", token: "plan --task" });
+    expect(resolveTuiPermissionModeTarget("yolo --task")).toEqual({ kind: "unknown", token: "yolo --task" });
+  });
+
   it("documented non-yolo aliases still round-trip (ask→default, edit→auto-edit)", () => {
     expect(resolveTuiPermissionModeTarget("ask")).toEqual({ kind: "set", mode: "default" });
     expect(resolveTuiPermissionModeTarget("edit")).toEqual({ kind: "set", mode: "auto-edit" });

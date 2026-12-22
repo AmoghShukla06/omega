@@ -104,14 +104,15 @@ describe("openrouter: Anthropic prompt-cache default", () => {
     ).toBe(3);
   });
 
-  it("leaves non-Anthropic models unmarked", async () => {
-    for (const model of [
-      "openai/gpt-4o",
-      "google/gemini-2.5-pro",
-      "meta-llama/llama-3.3-70b-instruct",
-    ]) {
+  it("marks only the last message of a Gemini model and leaves other models unmarked", async () => {
+    for (const model of ["openai/gpt-4o", "meta-llama/llama-3.3-70b-instruct"]) {
       expect(markers(await body(model, request(model)))).toBe(0);
     }
+    const gemini = await body("google/gemini-2.5-pro", request("google/gemini-2.5-pro"));
+    expect(markers(gemini)).toBe(1);
+    expect((gemini.messages as { content: unknown }[]).at(-1)!.content).toEqual([
+      { type: "text", text: "Second question.", cache_control: marker },
+    ]);
   });
 
   it("leaves a mixed fallback list unmarked", async () => {
@@ -234,7 +235,7 @@ describe("openrouter: Anthropic prompt-cache default", () => {
     }
   });
 
-  it("leaves a mixed anthropic and gemini route unmarked unless the caller asks for lastMessage", async () => {
+  it("marks only the last message of a mixed anthropic and gemini route", async () => {
     const sent: string[] = [];
     const provider = createProviderFromModel(`openrouter:${anthropic}`, {
       apiKey: "placeholder",
@@ -254,10 +255,15 @@ describe("openrouter: Anthropic prompt-cache default", () => {
       anthropic,
       "google/gemini-2.5-pro",
     ]);
-    expect(sent[0]).not.toContain("cache_control");
-    // Gemini takes only the last-message marker, and only when the caller asks for it.
-    expect(markers(JSON.parse(sent[1]!) as Record<string, unknown>)).toBe(1);
-    expect(provider.cacheWriteTtl).toBeUndefined();
+    // Gemini takes only the last-message marker, by default and when the caller asks for all three.
+    for (const text of sent) {
+      expect(markers(JSON.parse(text) as Record<string, unknown>)).toBe(1);
+      expect(
+        (JSON.parse(text) as { messages: { content: unknown }[] }).messages.at(-1)!.content,
+      ).toEqual([{ type: "text", text: "Second question.", cache_control: marker }]);
+    }
+    // An Anthropic model can answer, so a hard budget prices its cache writes.
+    expect(provider.cacheWriteTtl).toBe("5m");
   });
 
   it("skips the default under an OpenRouter preset, which can choose other models", async () => {

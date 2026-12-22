@@ -74,6 +74,7 @@ describe("society member event identity", () => {
       { kind: "agent.task.progress", nodeId: "root", metadata: { text: "Unattributed" } },
       { kind: "agent.task.completed", nodeId: "root", metadata: { ok: true, summary: "Unattributed" } },
       { kind: "agent.task.completed", nodeId: "root", metadata: { memberId: "agent", ok: false, summary: "Evidence unavailable" } },
+      { kind: "agent.control", nodeId: "root", metadata: { action: "steered", actor: "user:operator", taskId: "s1", scope: "member", reason: "add evidence" } },
       { kind: "agent.mesh.message", nodeId: "root", metadata: { from: "agent", to: "reviewer", content: "Evidence unavailable" } },
     ]);
     const events: SocietyEvent[] = [];
@@ -87,6 +88,10 @@ describe("society member event identity", () => {
       { kind: "agent.delta", nodeId: "root", agentId: "agent", text: "Reading" },
     ]);
     expect(events.filter((event) => event.kind === "agent.end")).toHaveLength(1);
+    expect(events.filter((event) => event.kind === "agent.control")).toEqual([
+      expect.objectContaining({ kind: "agent.control", nodeId: "root", action: "steered", actor: "user:operator",
+        taskId: "s1", scope: "member", reason: "add evidence" }),
+    ]);
     expect(result.tree.messages).toEqual([
       expect.objectContaining({ from: "agent", to: "reviewer", content: "Evidence unavailable" }),
     ]);
