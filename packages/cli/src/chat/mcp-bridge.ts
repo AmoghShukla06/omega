@@ -54,7 +54,9 @@ const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
 /** The tool names each loaded server had when it was last loaded, by live key. */
 const liveMcpToolNames = new Map<string, readonly string[]>();
-const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
+const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[]; pluginId?: string }>();
+/** Why the last start of a plugin's server was refused; a start that was allowed removes it. */
+const refusedPluginStarts = new WeakMap<McpClient, string>();
 // the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
 // ORIGINAL executor is still reachable through a stale registry closure — this set makes that
@@ -88,6 +90,10 @@ export interface ChatMcpToolOutage {
   readonly server: string;
   readonly state: "dead" | "restarting";
   readonly withheldTools: readonly string[];
+  /** The plugin that brings the server: `/mcp reconnect` does not know it, and the chat starts it again by itself. */
+  readonly pluginId?: string;
+  /** Why the server is not started again. */
+  readonly refusal?: string;
 }
 
 /** Read the last observed bridge state without spawning or probing a server. */
@@ -95,16 +101,21 @@ export function mcpBridgeToolOutages(diagnostics: readonly ChatMcpBridgeDiagnost
   const outages: ChatMcpToolOutage[] = [];
   for (const { name, toolNames } of diagnostics) {
     const lifecycle = mcpServerStateReader?.(name);
+    const stdio = liveMcpStdioTools.get(mcpServerLiveKey(name));
+    const refusal = stdio === undefined ? undefined : refusedPluginStarts.get(stdio.client);
+    const plugin = {
+      ...(stdio?.pluginId !== undefined ? { pluginId: stdio.pluginId } : {}),
+      ...(refusal !== undefined ? { refusal } : {})
+    };
     if (lifecycle === "dead" || lifecycle === "restarting") {
-      outages.push({ server: name, state: lifecycle, withheldTools: [...toolNames].sort() });
+      outages.push({ server: name, state: lifecycle, withheldTools: [...toolNames].sort(), ...plugin });
       continue;
     }
-    const stdio = liveMcpStdioTools.get(mcpServerLiveKey(name));
     if (stdio === undefined) continue;
     const down = new Set(stdio.client.getWithheldToolNames());
     if (down.size === 0) continue;
     const names = stdio.bridgedNames.filter(([raw]) => down.has(raw)).map(([, bridged]) => bridged).sort();
-    outages.push({ server: name, state: "restarting", withheldTools: names });
+    outages.push({ server: name, state: "restarting", withheldTools: names, ...plugin });
   }
   return outages;
 }
@@ -609,7 +620,7 @@ async function bridgeChatMcpServer(
     const deselected = imported.filter((tool) => !selected.includes(tool));
     const key = mcpServerLiveKey(server.name);
     if (client instanceof McpStdioClient) {
-      liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
+      liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]), ...(server.pluginId !== undefined ? { pluginId: server.pluginId } : {}) });
     } else {
       liveMcpStdioTools.delete(key);
     }
@@ -867,15 +878,16 @@ export function createChatMcpClient(
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
   const pluginId = server.pluginId;
-  return new McpStdioClient({
+  const client: McpStdioClient = new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
     // A plugin's server starts again by itself after it dies: every start checks the plugin, not only the first.
-    ...(pluginId !== undefined ? { beforeStart: () => assertPluginMayStart(pluginId, env) } : {}),
+    ...(pluginId !== undefined ? { beforeStart: () => checkPluginStart(client, pluginId, env) } : {}),
     ...callbacks
   });
+  return client;
 }
 
 /**
@@ -1116,4 +1128,15 @@ function withdrawToolsNoLongerOffered(serverName: string, offered: readonly stri
     });
   }
   liveMcpToolNames.set(key, offered);
+}
+
+/** Refuses the start of a plugin's server that may not run, and keeps the reason for `/mcp`. */
+function checkPluginStart(client: McpClient, pluginId: string, env: NodeJS.ProcessEnv): void {
+  refusedPluginStarts.delete(client);
+  try {
+    assertPluginMayStart(pluginId, env);
+  } catch (error) {
+    refusedPluginStarts.set(client, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
 }

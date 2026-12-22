@@ -1,20 +1,27 @@
+import type { ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   OMEGA_PLUGIN_MANIFEST_PROTOCOL,
   OMEGA_PLUGIN_REGISTRY_PROTOCOL,
+  InMemoryMemoryStore,
   type McpClient,
   type ToolDefinition,
 } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { functionModel } from "@omega/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installedPluginRecord,
   loadPluginFromDirectory,
   writePluginRegistry,
 } from "../plugin-store.js";
-import { loadChatMcpTools, resetMcpLiveGateForTests } from "./mcp-bridge.js";
+import type { ChatMcpServerConfig } from "./config.js";
+import { createChatMcpClient, loadChatMcpTools, resetMcpLiveGateForTests } from "./mcp-bridge.js";
 import { mergePluginMcpServers } from "./plugin-mcp-servers.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
+import type { TuiEventHandlers } from "./tui/types.js";
 
 const SERVER = `
 import readline from "node:readline";
@@ -131,4 +138,86 @@ describe("a plugin server that starts again during a chat", () => {
     writePluginRegistry({ protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins: [] }, env);
     await expect(call("note")).rejects.toThrow(/plugin acme\.notes: no longer installed/u);
   });
+
+  it("is shown by /mcp with the reason, and starts again once the files are approved", async () => {
+    const workspace = path.join(dir, "workspace");
+    mkdirSync(workspace);
+    Object.assign(env, { HOME: dir, OMEGA_FI_TRACING: "off" });
+    let client: McpClient | undefined;
+    const rows: string[] = [];
+    const ignore = (): void => undefined;
+    const handlers: TuiEventHandlers = {
+      onMessage: (row) => rows.push(row.text),
+      onTool: ignore,
+      onStreamDelta: ignore,
+      onStreamEnd: ignore,
+      onThinking: ignore,
+      onStatus: ignore,
+      onApproval: ignore,
+      onModelOptions: ignore,
+      onSocietyTree: ignore,
+      onExit: ignore,
+    };
+    const provider = functionModel({ id: "fixture", stream: true, respond: () => "Done." });
+    const live = createLiveTuiController({
+      io: {
+        env,
+        workspace,
+        provider,
+        memory: new InMemoryMemoryStore(),
+        mcpClientFactory: (server: ChatMcpServerConfig) => {
+          client = createChatMcpClient(server, env);
+          return client;
+        },
+      },
+      args: ["--model", "fixture", "--no-society-auto"],
+      workspaceRoot: workspace,
+    });
+    const offeredAfter = async (text: string): Promise<boolean> => {
+      const before = provider.requests.length;
+      live.submit(text);
+      await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(before), {
+        timeout: 10_000,
+      });
+      return provider.requests
+        .at(-1)!
+        .tools.some((tool: { name: string }) => tool.name === "acme.notes.notes_note");
+    };
+    const mcp = async (): Promise<string> => {
+      const before = rows.length;
+      live.dispatchSlash!("/mcp");
+      const outage = (): string =>
+        rows
+          .slice(before)
+          .join("\n")
+          .split("\n")
+          .find((line) => line.includes("withheld tools:")) ?? "";
+      await vi.waitFor(() => expect(outage()).not.toBe(""), { timeout: 5_000 });
+      return outage();
+    };
+    try {
+      await live.start(handlers);
+      expect(await offeredAfter("one")).toBe(true);
+      appendFileSync(path.join(root, "server.mjs"), "\n// changed\n");
+      const child = (client as unknown as { child: ChildProcess }).child;
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+      expect(await mcp()).toMatch(
+        /restarting — .*The chat starts the server of plugin acme\.notes again/u,
+      );
+      expect(await offeredAfter("two")).toBe(false);
+      expect(await offeredAfter("three")).toBe(false);
+      const shown = await mcp();
+      expect(shown).toMatch(/stopped — .*plugin acme\.notes: drifted — NOT started/u);
+      expect(shown).not.toContain("/mcp reconnect");
+
+      register();
+      await vi.waitFor(async () => expect(await offeredAfter("again")).toBe(true), {
+        timeout: 15_000,
+      });
+    } finally {
+      await live.shutdown?.();
+    }
+  }, 60_000);
 });
