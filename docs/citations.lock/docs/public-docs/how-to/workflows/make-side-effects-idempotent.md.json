@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/workflows/make-side-effects-idempotent.md": {
       "packages/cli/src/durable-task-command.ts:30-41": [{ "text": "if (!command || command === \"help\" || command === \"--help\") {", "sha": "1de6c50e9ee7" }],
       "packages/core/src/durable-task-journal-store.ts:150-170": [{ "text": "return next;", "sha": "5d0bc160221e" }],
-      "packages/core/src/durable-task-journal-store.ts:447-454": [{ "text": "// Multi-line legacy pretty-printed JSON starts with \"{\" alone on line 1", "sha": "e4f17daf2e33" }],
+      "packages/core/src/durable-task-journal-store.ts:775-782": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
       "packages/core/src/durable-task.ts:1077-1131": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
       "packages/core/src/durable-task.ts:1378-1407": [{ "text": "/**", "sha": "a6be4f0ec07f" }],
       "packages/core/src/durable-task.ts:2208-2290": [{ "text": "/**", "sha": "3e365f38a098" }],
