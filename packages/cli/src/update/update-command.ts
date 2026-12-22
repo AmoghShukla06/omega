@@ -699,13 +699,13 @@ function installerCommand(source: InstallerReleaseSource, version: string): stri
  * kept copy back in; either way the startup-notice cache is rewritten to what is true afterwards. A registry
  * install, or one omega cannot classify, gets the instruction only.
  */
-function runRollbackCommand(input: {
+async function runRollbackCommand(input: {
   readonly args: readonly string[];
   readonly io: ChatCommandIo;
   readonly env: NodeJS.ProcessEnv;
   readonly method: InstallMethod;
   readonly seams: UpdateCommandSeams;
-}): number {
+}): Promise<number> {
   const { io, env, method, seams } = input;
   const installDir = method.kind === "npm-bundle" ? (seams.installDir ?? bundleInstallDir()) : undefined;
   const loaded = method.kind === "npm-registry" ? loadReleaseProofPack() : undefined;
@@ -744,7 +744,7 @@ function runRollbackCommand(input: {
   if (method.kind === "npm-registry") {
     const prefix = registryPrefix(method, seams);
     if (prefix !== undefined) {
-      const outcome = rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args) });
+      const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
       if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
         const [text, code] = renderRegistryRollback(outcome, method.packageName);
         writeOut(io, text);
