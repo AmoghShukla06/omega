@@ -27,7 +27,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
+import {
+  DockerSandbox,
+  LocalSandbox,
+  OMEGA_FAN_OUT_MAX_CONCURRENCY,
+  OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
+  resolveRemoteSocietyFanOutConcurrency,
+  resolveSocietyFanOutConcurrency,
+  type ModelProvider,
+  type Sandbox,
+} from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
@@ -273,11 +282,14 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const explicitDockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE;
   const dockerImage = explicitDockerImage ?? "python:3.12-slim";
 
-  try {
-    resolveSocietyFanOutConcurrency(io.env);
-  } catch (e) {
-    return usage(err, e instanceof Error ? e.message : String(e));
-  }
+  const fanOutWidth = (() => {
+    try {
+      return (swarm.hub !== undefined ? resolveRemoteSocietyFanOutConcurrency : resolveSocietyFanOutConcurrency)(io.env);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  })();
+  if (typeof fanOutWidth === "string") return usage(err, fanOutWidth);
 
   const spec = valueAfter(args, "--model");
   const model = await io.resolveModel(spec, io.env);
@@ -318,7 +330,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   process.on("SIGINT", onSigint);
   let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(swarm.hub !== undefined ? { swarmHub: swarm.hub } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, maxConcurrentSubtasks: fanOutWidth, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(swarm.hub !== undefined ? { swarmHub: swarm.hub } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
@@ -485,14 +497,16 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, swarmHub }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, maxConcurrentSubtasks, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, swarmHub }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
     const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
-      ...(signal !== undefined ? { signal } : {}), ...(swarmHub !== undefined ? { swarmHub } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
+      ...(signal !== undefined ? { signal } : {}),
+      ...(swarmHub !== undefined ? { swarmHub: { ...swarmHub, maxInFlight: swarmHub.maxInFlight ?? maxConcurrentSubtasks } } : {}),
+      ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
       ...(deadline ? { timeLimit: true } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
@@ -543,7 +557,9 @@ async function runRoute(
       return verdict;
     };
     const result = await runSociety({ text: goal }, { provider: counted, verifyNode, maxWallClockMs, ...blocked,
-      ...(signal !== undefined ? { signal } : {}), ...(swarmHub !== undefined ? { swarmHub } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
+      ...(signal !== undefined ? { signal } : {}),
+      ...(swarmHub !== undefined ? { swarmHub: { ...swarmHub, maxInFlight: swarmHub.maxInFlight ?? maxConcurrentSubtasks } } : {}),
+      ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
     let verification: SocietyRunVerificationReport | undefined;
     const finalBlock = result.text.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
     if (finalBlock !== undefined) {
@@ -774,12 +790,18 @@ export const SOCIETY_RUN_REMOTE_MAX_AGENTS = OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENC
 
 export interface SocietyRunIo {
   /** With `--swarm`: the hub whose workers run the members. Without one, `--swarm` is refused. */
-  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId: string };
+  readonly swarmHub?: {
+    readonly client: SwarmDispatchHubClient;
+    readonly swarmId: string;
+    readonly maxInFlight?: number;
+  };
 }
 
 interface RouteLimits {
   /** With `--swarm`: the hub whose workers run the members, at the remote width instead of in this process. */
   readonly swarmHub?: SocietyRunIo["swarmHub"];
+  /** The resolved width from the command environment, passed explicitly so injected test envs are honored. */
+  readonly maxConcurrentSubtasks: number;
 }
 
 /** `--swarm`, checked before any model is resolved: a route whose members can leave this process, and a hub. */
