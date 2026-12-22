@@ -149,6 +149,13 @@ const ACCESS_CHOICES: readonly SlashArgChoice[] = [
   { value: "status", summary: "show whether the calm profile is on" }
 ];
 
+// slash.ts `/ime`: on / off / status.
+const IME_CHOICES: readonly SlashArgChoice[] = [
+  { value: "on", summary: "keep IME candidate windows at the input caret" },
+  { value: "off", summary: "hide the terminal cursor at the input caret" },
+  { value: "status", summary: "show whether the IME cursor is on" }
+];
+
 // slash.ts `resolveTuiClearWords`: the canonical word of each form (synonyms still work when typed).
 const CLEAR_CHOICES: readonly SlashArgChoice[] = [
   { value: "screen", summary: "clear this view; the conversation is kept (the default)" },
@@ -195,6 +202,8 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/motion": MOTION_CHOICES,
   "/animation": MOTION_CHOICES,
   "/vim": VIM_CHOICES,
+  "/ime": IME_CHOICES,
+  "/hardware-cursor": IME_CHOICES,
   "/access": ACCESS_CHOICES,
   "/accessibility": ACCESS_CHOICES,
   "/clear": CLEAR_CHOICES,

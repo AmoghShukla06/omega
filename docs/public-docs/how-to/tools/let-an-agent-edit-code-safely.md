@@ -137,7 +137,7 @@ export async function main(project = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox` refuses a path outside the root, lexically and through symlinks (`packages/core/src/sandbox.ts:1644-1685`). The runtime builds the run's sandbox with `sandboxFactory` (`packages/core/src/runtime.ts:1740-1744`). `createCoreAgentToolkit` joins the file tools and the shell tools (`packages/core/src/baseline-bash-tools.ts:693-701`), and `file_write` and `edit_file` default to an `on-risk` policy (`packages/core/src/personal-tools.ts:991`, `packages/core/src/baseline-bash-tools.ts:557`).
+`LocalSandbox` refuses a path outside the root, lexically and through symlinks (`packages/core/src/sandbox.ts:1616-1657`). The runtime builds the run's sandbox with `sandboxFactory` (`packages/core/src/runtime.ts:1741-1745`). `createCoreAgentToolkit` joins the file tools and the shell tools (`packages/core/src/baseline-bash-tools.ts:702-710`), and `file_write` and `edit_file` default to an `on-risk` policy (`packages/core/src/personal-tools.ts:996`, `packages/core/src/baseline-bash-tools.ts:566`).
 
 </details>
 
@@ -182,7 +182,7 @@ The fix ran; the test edit was refused before writing. The regression tests also
 
 <details><summary>Source</summary>
 
-With no handler, the gate refuses with that reason (`packages/core/src/runtime.ts:10963-10979`). Without `sandboxFactory` or a `sandbox` policy, the run gets a `NoopSandbox` (`packages/core/src/runtime.ts:2391-2395`), whose writes throw (`packages/core/src/sandbox.ts:524-526`).
+With no handler, the gate refuses with that reason (`packages/core/src/runtime.ts:10965-10981`). Without `sandboxFactory` or a `sandbox` policy, the run gets a `NoopSandbox` (`packages/core/src/runtime.ts:2392-2396`), whose writes throw (`packages/core/src/sandbox.ts:526-528`).
 
 </details>
 

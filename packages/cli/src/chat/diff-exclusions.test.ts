@@ -20,8 +20,9 @@ const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-function workspace(files: Record<string, string>): string {
-  const root = mkdtempSync(path.join(tmpdir(), "omega-model-reads-"));
+function workspace(files: Record<string, string>, parent = tmpdir()): string {
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(path.join(parent, "omega-model-reads-"));
   roots.push(root);
   write(root, files);
   return root;
@@ -40,13 +41,16 @@ function git(root: string, ...args: string[]): void {
 }
 
 describe("diffs chat puts in a model prompt and protected paths", () => {
-  function changed(): string {
-    const root = workspace({
-      "app.ts": "one\n",
-      ".env": "OLD env\n",
-      "secrets/a.txt": "OLD a\n",
-      "pkg/secrets/b.ts": "one\n",
-    });
+  function changed(parent?: string): string {
+    const root = workspace(
+      {
+        "app.ts": "one\n",
+        ".env": "OLD env\n",
+        "secrets/a.txt": "OLD a\n",
+        "pkg/secrets/b.ts": "one\n",
+      },
+      parent,
+    );
     git(root, "init", "-q");
     git(root, "add", "-A", "-f");
     git(root, "commit", "-qm", "init");
@@ -97,7 +101,8 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
   });
 
   it("a background lane's diff excerpt leaves them out, and its status still names the change", async () => {
-    const root = changed();
+    // Only a checkout in the background worktree area is summarized.
+    const root = changed(path.join(tmpdir(), "omega-chat-worktrees"));
     const summary = await summarizeBackgroundWorktree({
       path: root,
       branch: "lane",

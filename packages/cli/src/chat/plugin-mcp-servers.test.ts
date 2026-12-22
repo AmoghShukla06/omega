@@ -88,13 +88,27 @@ describe("pluginMcpServers", () => {
     expect(pluginMcpServers({ readRegistry: () => registryOf() }).servers).toEqual([]);
   });
 
-  it("NEVER aborts startup when reading the registry throws", () => {
+  it("reports a corrupt on-disk registry instead of making installed plugins look absent", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-registry-"));
+    try {
+      writeFileSync(path.join(home, "plugins.json"), "{not json");
+      const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: home };
+      delete env.OMEGA_PROFILE;
+      const result = pluginMcpServers({ env });
+      expect(result.servers).toEqual([]);
+      expect(pluginMcpSkipNotes(result)).toEqual(["plugin registry: unreadable — NOT started: it is not valid JSON"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("reports an unexpected registry failure without aborting startup", () => {
     const result = pluginMcpServers({
       readRegistry: () => {
         throw new Error("registry exploded");
       }
     });
-    expect(result).toEqual({ servers: [], skipped: [], contributed: [] });
+    expect(pluginMcpSkipNotes(result)).toEqual(["plugin resolution failed — NOT started: an unexpected error prevented plugin resolution"]);
   });
 });
 

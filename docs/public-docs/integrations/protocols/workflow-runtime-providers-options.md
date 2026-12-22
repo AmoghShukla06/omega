@@ -872,7 +872,7 @@ checked 2026-09-27T09:00:00.000Z: blocked, age 48 h, failed
 
 <details><summary>Source</summary>
 
-Readiness from the helper options (`packages/workflow-runtime-adapter/src/index.ts:1126-1150`); resolving credentials with the two times (`packages/workflow-runtime-adapter/src/index.ts:1049-1103`); the age check (`packages/core/src/secrets.ts:296-314`, `packages/core/src/secrets.ts:387-389`, `packages/core/src/secrets.ts:406-427`).
+Readiness from the helper options (`packages/workflow-runtime-adapter/src/index.ts:1126-1150`); resolving credentials with the two times (`packages/workflow-runtime-adapter/src/index.ts:1049-1103`); the age check (`packages/core/src/secrets.ts:316-334`, `packages/core/src/secrets.ts:407-409`, `packages/core/src/secrets.ts:426-447`).
 
 </details>
 

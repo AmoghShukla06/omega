@@ -15,6 +15,7 @@
       "packages/core/src/runtime.ts:7228-7271": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/runtime.ts:7272-7319": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
       "packages/core/src/runtime.ts:7320-7646": [{ "text": "const text = deferral ? COMPLETION_AUDIT_ONE_ACTION_NOTE : COMPLETION_AUDIT_PLAN_RESULT;", "sha": "08c3f6b0e980" }],
+      "packages/core/src/runtime.ts:7321-7648": [{ "text": "const text = deferral ? COMPLETION_AUDIT_ONE_ACTION_NOTE : COMPLETION_AUDIT_PLAN_RESULT;", "sha": "191047f12cd6" }],
       "packages/core/src/runtime.ts:7647-7690": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "3d5a3283db12" }],
       "packages/core/src/runtime.ts:7732-7746": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
       "packages/core/src/runtime.ts:7782-7839": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],

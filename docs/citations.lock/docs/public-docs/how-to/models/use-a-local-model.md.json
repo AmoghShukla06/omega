@@ -10,6 +10,7 @@
       "packages/core/src/models.ts:1126": [{ "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }, { "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }],
       "packages/core/src/models.ts:1242-1247": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }, { "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],
       "packages/core/src/models.ts:1409-1411": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
+      "packages/core/src/models.ts:1673": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
       "packages/core/src/models.ts:1674-1684": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "cda404f1cb73" }],
       "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],

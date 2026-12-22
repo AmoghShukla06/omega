@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-openai-agents-sdk.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/background-worktrees.ts:57-65": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "b521ff714ee8" }],
+      "packages/cli/src/chat/background-worktrees.ts:60-67": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "c00daf298deb" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
@@ -14,8 +14,8 @@
       "packages/core/src/framework.ts:1904-2063": [{ "text": "return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, \"sessionId\"), async () => {", "sha": "3573b3d696d4" }],
       "packages/core/src/framework.ts:2007-2008": [{ "text": "break;", "sha": "d69fa6a23bcb" }],
       "packages/core/src/framework.ts:8279-8335": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
-      "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7155-7166": [{ "text": "}", "sha": "16ee80682eaa" }],
+      "packages/core/src/models.ts:6946-6956": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:7156-7167": [{ "text": "}", "sha": "16ee80682eaa" }],
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],

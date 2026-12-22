@@ -30,6 +30,7 @@
       "packages/cli/src/web-command.ts:151-166": [{ "text": "/**", "sha": "754dabe76440" }],
       "packages/cli/src/web-command.ts:1616-1630": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "0fee488ff701" }],
       "packages/cli/src/web-command.ts:1658-1672": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
+      "packages/cli/src/web-command.ts:1833-1848": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
       "packages/cli/src/web-command.ts:374": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
       "packages/cli/src/web-command.ts:592-594": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]

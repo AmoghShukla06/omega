@@ -583,15 +583,17 @@ describe("rows the verify flagged (TUI-B04 verify LOW-4, MEDIUM-3)", () => {
     }
   });
 
-  it("a hosted conversation with no turn count and no title is listed, with no made-up 0 turns", () => {
+  it("shows server-reported usage without turning an unknown turn count into zero", () => {
     const hosted: readonly ChatSessionSummary[] = [
-      { id: "conv-untitled-0001", turns: 0, turnsUnknown: true, createdAt: "2026-10-24T10:00:00Z", current: false },
+      { id: "conv-untitled-0001", turns: 0, turnsUnknown: true, createdAt: "2026-10-24T10:00:00Z", current: false, usage: { totalTokens: 1200, costUsd: 0.0123, costPriced: true } },
       { id: "conv-titled-0002", turns: 0, turnsUnknown: true, createdAt: "2026-10-24T09:00:00Z", current: false, title: "Release notes" }
     ];
     const onResume = vi.fn();
     const { lastFrame } = render(<SessionPicker theme={defaultTuiTheme} sessions={hosted} now={AT} columns={80} onResume={onResume} onCancel={() => {}} />);
     const frame = lastFrame() ?? "";
     expect(frame).toContain("conv-unt");
+    expect(frame).toContain("1,200 tok");
+    expect(frame).toContain("~$0.0123");
     expect(frame).toContain("Release notes");
     expect(frame).not.toContain("0 turns");
     expect(frame).not.toContain("no past sessions yet");

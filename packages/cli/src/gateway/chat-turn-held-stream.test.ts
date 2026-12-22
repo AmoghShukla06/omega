@@ -14,6 +14,7 @@ interface Observation {
   controller: ChatTuiController;
   messages: TuiMessage[];
   deltas: string[];
+  args: readonly string[];
   streamEnds: number;
   settled: number;
   completionAudit: string | undefined;
@@ -31,6 +32,7 @@ vi.mock("../chat/tui/live-controller.js", async (importOriginal) => {
       const controller = actual.createLiveTuiController(options);
       const observation: Observation = {
         controller, messages: [], deltas: [], streamEnds: 0, settled: 0,
+        args: options.args,
         completionAudit: options.completionAudit, headless: options.headless,
       };
       observed.turns.push(observation);
@@ -222,5 +224,63 @@ describe("gateway replies across held and non-streamed answers", () => {
     expect(f.failures).toHaveLength(1);
     expect(reply).toBe(chatReplyForFailedTurn(f.failures[0]!).chat);
     expect(reply).toMatch(/^Message (failed|stopped)/u);
+  }, 60_000);
+});
+
+
+describe("gateway --new-session runner rebuilds", () => {
+  it("restores the same durable conversation through two real chat-turn runners", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-gateway-new-session-"));
+    roots.push(root);
+    const workspace = path.join(root, "workspace");
+    await mkdir(workspace);
+    const env = {
+      OMEGA_HOME: path.join(root, "omega-home"),
+      OMEGA_BRAIN_DIR: path.join(root, "brain"),
+      OMEGA_TUI_AUTO_COMPACT: "0",
+      OMEGA_NO_SLEEP_INHIBITOR: "1",
+      OMEGA_CHAT_VERIFY_RETRIES: "0",
+      OMEGA_SOURCE_DIVERSITY_GATE: "0",
+      OMEGA_ANSWER_CONTRACT_AUDIT: "0",
+    };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const noNetwork = vi.fn(async () => { throw new Error("network is forbidden in this fixture"); });
+    vi.stubGlobal("fetch", noNetwork);
+    const seen: string[][] = [];
+    const provider: ModelProvider = {
+      id: "fixture", supports: ["text"],
+      async generate(request) {
+        seen.push(request.messages.filter((message) => message.role === "user").map((message) =>
+          typeof message.content === "string" ? message.content : JSON.stringify(message.content)));
+        return { content: "ok" };
+      }
+    };
+    const sessionStore = new InMemoryDurableRunStore();
+    const memory = new InMemoryMemoryStore();
+    const args = ["--model", "fixture", "--no-society-auto", "--max-retries", "0", "--lean", "--new-session"];
+    const makeRunner = () => createChatTurnRunner({
+      args,
+      io: { provider, memory, sessionStore, workspace, env, fetch: noNetwork, isTty: false, stdinIsTty: false },
+      workspaceRoot: workspace,
+      sessionId: "gateway-telegram-42",
+      freshSessionId: "gateway-telegram-42-run-test",
+    });
+    const run = async (runner: Awaited<ReturnType<typeof makeRunner>>, text: string) => {
+      const observation = observed.turns.at(-1)!;
+      const settledBefore = observation.settled;
+      await runner.runTurn({ sessionKey: "telegram:42", text, source: SOURCE });
+      await vi.waitFor(() => expect(observation.settled).toBeGreaterThan(settledBefore), { timeout: 20_000 });
+    };
+
+    await run(await makeRunner(), "first");
+    const firstObservation = observed.turns.at(-1)!;
+    firstObservation.controller.stop();
+    await run(await makeRunner(), "second");
+
+    const expectedArgs = ["--model", "fixture", "--no-society-auto", "--max-retries", "0", "--lean", "--session", "gateway-telegram-42-run-test"];
+    expect(observed.turns.slice(-2).map(({ args: captured }) => captured)).toEqual([expectedArgs, expectedArgs]);
+    expect(seen.some((messages) => messages.some((message) => message.includes("first"))
+      && messages.some((message) => message.includes("second")))).toBe(true);
+    expect(noNetwork).not.toHaveBeenCalled();
   }, 60_000);
 });

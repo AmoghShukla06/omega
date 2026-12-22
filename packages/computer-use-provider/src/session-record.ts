@@ -8,7 +8,7 @@
  * for a desktop instead of a page.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ToolRiskLevel } from "@omega/core";
@@ -95,14 +95,19 @@ export function createMemoryScreenshotStore(): ComputerUseScreenshotStore {
   };
 }
 
-/** Writes each screenshot to `<dir>/<seq, 4 digits>.png` and reads it back from there. */
+/**
+ * Writes each screenshot to `<dir>/<seq, 4 digits>.png` and reads it back from there. A screen can show secrets, so the
+ * folders this creates are owner-only (0700) and so is every screenshot file (0600), a file it replaces included.
+ */
 export function createDirectoryScreenshotStore(dir: string): ComputerUseScreenshotStore {
   return {
     async save(seq, png) {
-      await mkdir(dir, { recursive: true });
+      await mkdir(dir, { recursive: true, mode: 0o700 });
       const id = `${String(seq).padStart(4, "0")}.png`;
       const path = join(dir, id);
-      await writeFile(path, png);
+      // A file being replaced is narrowed before the new image goes in; a new one is created 0600.
+      await chmod(path, 0o600).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+      await writeFile(path, png, { mode: 0o600 });
       return { id, path };
     },
     async load(id) {
