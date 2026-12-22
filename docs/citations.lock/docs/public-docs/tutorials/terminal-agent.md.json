@@ -45,7 +45,7 @@
       "packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5": [{ "text": "/**", "sha": "a52ab05e0061" }],
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7": [{ "text": "/**", "sha": "5f3511305676" }],
       "packages/cli/src/chat/tui/components/approval-keys.ts:345-347": [{ "text": "// Esc denies — the safe outcome, and a control key no sentence can produce.", "sha": "785bcf7bcd7d" }],
-      "packages/cli/src/chat/tui/entry.tsx:705-749": [{ "text": "}", "sha": "f34a876b0cdf" }],
+      "packages/cli/src/chat/tui/entry.tsx:717-761": [{ "text": "// W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It", "sha": "a6a30dab0cb5" }],
       "packages/cli/src/chat/tui/keybindings.ts:55-56": [{ "text": "// CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.", "sha": "89c1c2da33ec" }],
       "packages/cli/src/chat/tui/live-controller.ts:13406-13411": [{ "text": "// X07 — \"allow edits this session\" on a file-edit card IS the session's auto-edit posture: the same", "sha": "e97548508ffa" }],
       "packages/cli/src/chat/tui/live-controller.ts:6906": [{ "text": "...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),", "sha": "3d4c4554ac02" }],

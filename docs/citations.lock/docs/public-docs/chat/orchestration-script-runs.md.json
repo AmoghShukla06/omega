@@ -177,7 +177,7 @@
       "packages/cli/src/chat/tui/turn-error-copy.ts:333-357": [{ "text": "`Tool ${toolName} was refused — you declined a write earlier in this turn, and Omega can't prove this call avoids that path. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,", "sha": "4c6837d8cfda" }],
       "packages/cli/src/chat/tui/turn-error-copy.ts:343-347": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "6c94fc139223" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:148-156": [{ "text": "* compact transcript learns the reason.", "sha": "e50d4c77ae07" }],
-      "packages/cli/src/chat/tui/turn-failure-disposition.ts:63-83": [{ "text": "}", "sha": "d165070cb159" }],
+      "packages/cli/src/chat/tui/turn-failure-disposition.ts:68-83": [{ "text": "}", "sha": "eef657035cd4" }],
       "packages/core/src/runtime.ts:11829-11861": [{ "text": "function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObject | undefined {", "sha": "9ce035671e33" }],
       "packages/core/src/tool-search.ts:123-137": [{ "text": "/** Input schema for the `tool_search` callable tool. */", "sha": "bd6a3cee32e3" }],
       "packages/core/src/tool-search.ts:157-163": [{ "text": "function searchResultRow(tool: SearchableTool | undefined, name: string, score: number): JsonObject {", "sha": "4d19dfeb071d" }],
