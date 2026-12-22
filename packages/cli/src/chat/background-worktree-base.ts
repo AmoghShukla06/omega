@@ -509,7 +509,7 @@ export async function backgroundLaneLeftover(
   const receipt = task.artifact?.mergeReceipts?.at(-1);
   const scope = receipt?.status === "applied" ? undefined : await taskTreeWorkspaceScope(workspaceRoot);
   if (scope === undefined) return [];
-  const recorded = (task.artifact?.worktree?.status ?? "").split("\n").flatMap((line) => statusPaths(line).map((file) => ({ line, file })));
+  const recorded = (ownField(backgroundObjectField(task.artifact, "worktree") ?? { status: "" }, "status") ?? "").split("\n").flatMap((line) => statusPaths(line).map((file) => ({ line, file })));
   const files = receipt?.leftover?.map((file) => path.posix.join(scope.prefix, file)) ?? recorded.map((entry) => entry.file);
   const checkout = task.worktree?.path;
   return files.flatMap((file) => {
