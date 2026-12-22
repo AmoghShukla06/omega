@@ -61,7 +61,7 @@ The first process saved two turns and a title. The second restored both, listed 
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--continue[=title]` | launch flag | off | Reopen the most recently active session in this project that has a saved turn, or the one whose title matches. `omega chat --continue "<prompt>"` runs the prompt as one turn in that session |
+| `--continue[=title]` | launch flag | off | Reopen the most recently active session in this project that has a saved turn, or the one whose title matches. `omega chat --continue "<prompt>"` runs the prompt as one turn in that session, unless it is exactly a session's title |
 | `--session <id>` | launch flag | a new session | Reopen one session by id |
 | `/resume <n\|id>`, `/sessions` | command | none | Switch to another saved session; list this project's sessions, newest first. In the full-screen interface `/sessions` and ⌃X open the resume picker, and `/resume <n>` picks its row `n` |
 | `/history [query]`, `/history --all <query>` | command | the last 12 messages | Show or search this transcript, or every saved session |
@@ -182,6 +182,7 @@ For project instructions, adding files to context and what the model sees after 
 ## How it behaves under failure
 
 - **A title that matches nothing, or several sessions,** makes `--continue=<title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
+- **A word after a bare `--continue` that is exactly one session's title** reopens that session, runs no turn and says so. If several sessions have the title, more words follow it, or the sessions cannot be read, chat exits 1 without starting a turn. `omega chat --continue -- "<prompt>"` always sends a prompt.
 - **Nothing to continue** (no session in this project has a saved turn): `--continue` prints `no saved sessions in this project yet — starting a new session.` and starts one. When no session has a saved turn but one was given a `/title`, the line reads `no session in this project has a saved turn yet — starting a new session (--continue="<title>" reopens a titled one).`
 - **A corrupt session file** is moved aside to `*.corrupt-<time>` and kept, and a corrupt index is rebuilt from the record files.
 - **A killed process**: the transcript is saved at the end of every turn, so a turn still in flight is not saved.

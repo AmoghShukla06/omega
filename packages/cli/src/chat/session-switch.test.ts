@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, type AgentSpec, type Message } from "@omega/core";
 import {
   bindLiveChatSession,
+  chatContinueWord,
   currentLiveChatSessionId,
   currentLiveChatSessionRef,
   formatContinueResolutionFailure,
+  formatContinueWordRefusal,
   liveChatSessionRef,
   parseChatContinueFlag,
   resolveContinueTarget,
+  resolveContinueWordAsTitle,
   orderResumableSessions,
   resolveLiveChatSessionRecordId,
   switchLiveChatSession,
@@ -219,6 +222,27 @@ describe("resolveContinueTarget", () => {
     { id: "chat-mid", createdAt: "2026-07-02T00:00:00.000Z", turns: 1, title: "Parser fix round two" },
     { id: "chat-old", createdAt: "2026-07-01T00:00:00.000Z", turns: 4 }
   ];
+
+  it("reads the word after a bare --continue as a title only when it is the whole prompt and exactly one title", () => {
+    expect(chatContinueWord(["--json", "--continue", "parser fix"])).toBe("parser fix");
+    for (const args of [["--continue"], ["--continue", "--json"], ["--continue=parser fix"], ["--continue", "--", "parser fix"], ["--", "--continue", "x"], ["parser fix", "--continue"]]) {
+      expect(chatContinueWord(args), args.join(" ")).toBeUndefined();
+    }
+    const titled = (id: string, title?: string): ContinueSessionRow => ({ id, createdAt: "2026-01-01T00:00:00.000Z", ...(title !== undefined ? { title } : {}) }) as ContinueSessionRow;
+    const rows = [titled("s1", "Parser fix"), titled("s2", "docs"), titled("s3", "docs"), titled("s4")];
+    expect(resolveContinueWordAsTitle(rows, "parser fix", "parser fix")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining("Reopening session s1") });
+    expect(resolveContinueWordAsTitle(rows, "parser", "parser")).toEqual({ kind: "prompt" });
+    expect(resolveContinueWordAsTitle(rows, "fix the failing test", "fix the failing test")).toEqual({ kind: "prompt" });
+    expect(resolveContinueWordAsTitle(rows, "docs", "docs")).toMatchObject({ kind: "refused", reason: "ambiguous_title" });
+    expect(resolveContinueWordAsTitle(rows, "parser fix", "parser fix and tests")).toMatchObject({ kind: "refused", reason: "title_or_prompt" });
+    const unread = resolveContinueWordAsTitle(undefined, "parser fix", "parser fix");
+    expect(unread).toMatchObject({ kind: "refused", reason: "sessions_unreadable" });
+    if (unread.kind !== "refused") throw new Error("unreachable");
+    // The commands it prints can be pasted: nothing in the word is expanded.
+    expect(resolveContinueWordAsTitle([titled("s1", "a $(b) `c`")], "a $(b) `c`", "a $(b) `c`")).toMatchObject({ notice: expect.stringContaining('--continue -- "a \\$(b) \\`c\\`"') });
+    expect(formatContinueWordRefusal(unread, false)).toContain('Send it as a prompt: omega chat --continue -- "parser fix"');
+    expect(JSON.parse(formatContinueWordRefusal(unread, true))).toMatchObject({ continue: { ok: false, reason: "sessions_unreadable", requested: "parser fix" } });
+  });
 
   it("bare --continue resolves the newest session; an empty project is 'none'", () => {
     expect(resolveContinueTarget(rows)).toEqual({ kind: "resolved", sessionId: "chat-new", title: "parser fix" });

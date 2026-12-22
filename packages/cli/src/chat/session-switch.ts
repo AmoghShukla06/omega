@@ -190,8 +190,8 @@ export interface ChatContinueFlag {
 }
 
 /**
- * Parse `--continue` from argv. A title is only ever `--continue=<title>`: the word after a bare
- * `--continue` is the prompt (`omega chat --continue "fix the failing test"`), never a title.
+ * Parse `--continue` from argv. A title is `--continue=<title>`: the word after a bare `--continue` is the
+ * prompt (`omega chat --continue "fix the failing test"`), unless {@link resolveContinueWordAsTitle} says otherwise.
  */
 export function parseChatContinueFlag(args: readonly string[]): ChatContinueFlag {
   let requested = false;
@@ -289,3 +289,60 @@ export function formatContinueResolutionFailure(
     ""
   ].join("\n");
 }
+
+/** The word right after a bare `--continue`, or undefined. Words after `--` are always the prompt. */
+export function chatContinueWord(args: readonly string[]): string | undefined {
+  const at = args.indexOf("--continue");
+  const end = args.indexOf("--");
+  const word = at < 0 || (end >= 0 && end < at) ? undefined : args[at + 1]?.trim();
+  return word === undefined || word.length === 0 || word.startsWith("-") ? undefined : word;
+}
+
+export type ChatContinueWordChoice =
+  | { readonly kind: "prompt" }
+  | { readonly kind: "title"; readonly sessionId: string; readonly notice: string }
+  | { readonly kind: "refused"; readonly word: string; readonly reason: "ambiguous_title" | "title_or_prompt" | "sessions_unreadable"; readonly detail: string; readonly prompt: string };
+
+/**
+ * Whether the word after a bare `--continue` names a session: only when it is the whole prompt and exactly one
+ * session's title (letter case aside). It is refused when several sessions have that title, when more prompt words
+ * follow it, and when the sessions could not be read (`rows` undefined). A part of a title is a prompt.
+ */
+export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, prompt: string): ChatContinueWordChoice {
+  const refused = (reason: Extract<ChatContinueWordChoice, { kind: "refused" }>["reason"], detail: string): ChatContinueWordChoice =>
+    ({ kind: "refused", word, reason, detail, prompt });
+  if (rows === undefined) return refused("sessions_unreadable", "the saved sessions could not be read, so it may be a session title or a prompt");
+  const same = rows.filter((row) => row.title?.trim().toLowerCase() === word.toLowerCase());
+  if (same.length === 0) return { kind: "prompt" };
+  if (same.length > 1) return refused("ambiguous_title", `${same.length} saved sessions have this title: ${same.map((row) => row.id).join(", ")}`);
+  if (prompt !== word) return refused("title_or_prompt", `it is the title of session ${same[0]!.id}, and more words follow it`);
+  return {
+    kind: "title",
+    sessionId: same[0]!.id,
+    notice: `Reopening session ${same[0]!.id}: ${quotedForShell(word)} is its title. To send those words as a prompt: omega chat --continue -- ${quotedForShell(word)}\n`
+  };
+}
+
+/** Human/JSON copy for a refused `--continue "<word>"` (the process exits without starting a turn). */
+export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice, { kind: "refused" }>, json: boolean): string {
+  const next = {
+    title: choice.reason === "ambiguous_title" ? "omega chat --session <id>" : `omega chat --continue=${quotedForShell(choice.word)}`,
+    prompt: `omega chat --continue -- ${quotedForShell(choice.prompt)}`
+  };
+  if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, next } })}\n`;
+  return [
+    "",
+    `  --continue ${quotedForShell(choice.word)} is not clear: ${choice.detail}. No turn ran.`,
+    `  Reopen the session: ${next.title}`,
+    `  Send it as a prompt: ${next.prompt}`,
+    ""
+  ].join("\n");
+}
+
+/** In double quotes, safe to paste into a shell and to print: no expansion, no control characters. */
+function quotedForShell(text: string): string {
+  return `"${replaceControlCharsWithSpaces(text).replace(/["\\$`]/gu, "\\$&")}"`;
+}
+
+// Appended so no line above moves.
+import { replaceControlCharsWithSpaces } from "./terminal-text-sanitizer.js";

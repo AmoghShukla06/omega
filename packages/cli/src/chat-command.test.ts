@@ -11647,7 +11647,43 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(titledCode).toBe(0);
     expect(titled.text()).toContain("session cont-titled");
 
-    // --continue "<prompt>" → the prompt runs as one turn in the newest session; it is never read as a title.
+    // --continue "<exact title>" → that session, as before, and the output says so. No turn runs.
+    const word = async (args: readonly string[], sessionStore: unknown = store) => {
+      const out = capture();
+      const code = await chatCommand(["--model", "fixture-capture", ...args], {
+        stdout: out.stdout,
+        isTty: false,
+        provider,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: sessionStore as InMemoryDurableRunStore,
+        stdin: scriptedLines(["/exit"])
+      });
+      return { code, text: out.text() };
+    };
+    provider.lastUserInput = "";
+    const byWord = await word(["--continue", "Parser Fix"]);
+    expect(byWord.code).toBe(0);
+    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" is its title.');
+    expect(byWord.text).toContain("session cont-titled");
+    // A title with more words after it, and sessions that cannot be read, are refused before a turn runs.
+    const both = await word(["--continue", "parser fix", "and add a test"]);
+    expect(both.code).toBe(1);
+    expect(both.text).toContain("it is the title of session cont-titled, and more words follow it");
+    const unreadable = await word(["--continue", "add a test"], new Proxy(store, {
+      get: (target, key) => key === "list" ? async () => { throw new Error("unreadable"); } : Reflect.get(target, key, target)
+    }));
+    expect(unreadable.code).toBe(1);
+    expect(unreadable.text).toContain("the saved sessions could not be read");
+    expect(provider.lastUserInput).toBe("");
+    // After `--` the same words are a prompt, as is a part of a title.
+    expect((await word(["--continue", "--", "parser fix"])).code).toBe(0);
+    expect(provider.lastUserInput).toContain("parser fix");
+    provider.lastUserInput = "";
+    expect((await word(["--continue", "parser"])).code).toBe(0);
+    expect(provider.lastUserInput).toContain("parser");
+
+    // --continue "<prompt>" → the prompt runs as one turn in the newest session.
     const prompted = capture();
     const promptedCode = await chatCommand(["--model", "fixture-capture", "--continue", "fix the failing test"], {
       stdout: prompted.stdout,

@@ -584,7 +584,7 @@ async function runChatCommand(
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  args = expandBackendModelArgument(args);
+  const continued = await resolveContinueWord(expandBackendModelArgument(args), io); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's exact title>"`
   const promptArgument = chatPromptArgument(args);
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
@@ -3456,13 +3456,9 @@ async function resolveContinueSessionArgs(
     return { args };
   }
   const json = hasFlag(args, "--json");
-  const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
   try {
-    const userId = resolveChatUserId(args);
-    const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env);
-    summaries = chatSessionSummaries(records, projectId, "", userId);
+    summaries = await continueSessionSummaries(args, io);
   } catch {
     summaries = [];
   }
@@ -3480,7 +3476,43 @@ async function resolveContinueSessionArgs(
   return { args, exitCode: 1 };
 }
 
+/** The saved sessions `--continue` chooses from: this project's and this user's. Throws when the store cannot be read. */
+async function continueSessionSummaries(args: readonly string[], io: ChatCommandIo): Promise<ReturnType<typeof chatSessionSummaries>> {
+  const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env);
+  return chatSessionSummaries(records, resolveProjectId(args, workspaceRoot), "", resolveChatUserId(args));
+}
+
+/**
+ * The word after a bare `--continue` is a prompt, except where it is exactly a saved session's title: that form used
+ * to reopen the session, so it still does, and says so. Anything unclear is refused before a turn is paid for.
+ */
+async function resolveContinueWord(
+  args: readonly string[],
+  io: ChatCommandIo
+): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
+  const word = chatContinueWord(args);
+  if (word === undefined || parseChatContinueFlag(args).title !== undefined || valueAfter(args, "--session") !== undefined) return { args };
+  let summaries: ReturnType<typeof chatSessionSummaries> | undefined;
+  try {
+    summaries = await continueSessionSummaries(args, io);
+  } catch { /* reported below: whether the word is a title is not known */ }
+  const choice = resolveContinueWordAsTitle(summaries, word, chatPromptArgument(args)?.text ?? word);
+  if (choice.kind === "prompt") return { args };
+  const json = hasFlag(args, "--json");
+  if (choice.kind === "refused") {
+    writeOut(io, formatContinueWordRefusal(choice, json));
+    return { args, exitCode: 1 };
+  }
+  // A JSON launch keeps stdout for its records.
+  if (json) process.stderr.write(choice.notice);
+  else writeOut(io, choice.notice);
+  const at = args.indexOf("--continue");
+  return { args: [...args.slice(0, at), `--continue=${word}`, ...args.slice(at + 2)] };
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { chatContinueWord, formatContinueWordRefusal, resolveContinueWordAsTitle } from "./chat/session-switch.js";
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
 import { dropRefusedEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
