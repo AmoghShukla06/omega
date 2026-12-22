@@ -859,9 +859,11 @@ function withoutQuotedSource(message: string): string {
 
 /** Parse overlay text as JSON or the safe YAML subset (no anchors, tags or code: core's frontmatter parser). */
 export function parseOverlayText(
-  text: string,
+  raw: string,
   format: "json" | "yaml",
 ): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: string } {
+  // Some Windows editors start a file with a byte order mark.
+  const text = raw.replace(/^\uFEFF/u, "");
   if (format === "json") {
     try {
       return { ok: true, value: JSON.parse(text) as unknown };
