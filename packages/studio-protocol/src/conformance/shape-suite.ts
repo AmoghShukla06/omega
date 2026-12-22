@@ -35,6 +35,7 @@ import { exerciseSource, STUDIO_SOURCE_SHAPE_SKIPPED_STATUSES } from "./shape-so
 import { exerciseSamples } from "./shape-samples.js";
 import { exerciseFork } from "./shape-fork.js";
 import { exerciseThreadImport } from "./shape-thread-import.js";
+import { exerciseLocalDeployments } from "./shape-local-deployments.js";
 import { exerciseMemoryWrite, type StudioMemoryWriteSample } from "./shape-memory-write.js";
 import { exerciseProjectMemory, STUDIO_MEMORY_PROJECT_SHAPE_SKIPPED_STATUSES } from "./shape-memory-project.js";
 import { exerciseChatSessionTranscript, exerciseRunModel, type StudioShapeCall } from "./shape-runs.js";
@@ -244,6 +245,14 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
     notApplicable.push("steerRun 200");
   }
   notApplicable.push("steerRun 409");
+  // Society controls need a live society run and a named approver; route tests cover the successful and refusal paths.
+  const societyHold = await call("POST", "/studio/v1/runs/no-such-run/society/control", { body: { action: "hold" } });
+  await call("POST", "/studio/v1/runs/no-such-run/society/control", { body: { action: "pause" } });
+  await call("POST", "/studio/v1/runs/no-such-run/society/members/member-1/control", { body: { action: "pause" } });
+  await call("POST", "/studio/v1/runs/no-such-run/society/members/member-1/control", { body: { action: "hold" } });
+  notApplicable.push("controlSociety 200", "controlSocietyMember 200", "controlSociety 400", "controlSocietyMember 400");
+  // A caller that is not a named society approver is refused (403) before the run is looked up, so it never sees the 404.
+  if (societyHold.status === 403) notApplicable.push("controlSociety 404", "controlSocietyMember 404");
   // A team add needs an agent the entry carries; the Studio team-route test exercises each answer.
   notApplicable.push("addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409");
   if (runnable !== undefined) await exerciseControls(call, runnable, approvalEntryOf(graphs));
@@ -253,6 +262,8 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push("getThreadState 502", "getThreadHistory 502"); notApplicable.push(...await exerciseChatSessionTranscript(call)); // The chat session transcript route (shape-runs.ts).
   if (runnable !== undefined) notApplicable.push(...await exerciseFork(call, runnable, typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 && limit <= 16 * 1024 * 1024 ? limit : undefined));
   await exerciseThreadImport(call, runnable);
+  // The local deployments reads are omega serve only (the dev document does not declare them).
+  if (identity.mode === "serve") notApplicable.push(...await exerciseLocalDeployments(call));
   // The dev loop: the worker event stream (replayed, then open), and a run's drift (and a missing run's 404).
   await get("/studio/v1/dev/stream");
   // The project change stream: the whole project, then open.

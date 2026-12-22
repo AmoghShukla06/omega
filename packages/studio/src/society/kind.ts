@@ -7,16 +7,17 @@
 // the run's `custom` stream as `omega.society`; its output says how the society ended (StudioSocietyResult). The
 // run's input must be a JSON object (the manifest's `inputSchema` gives the form).
 
+import { AsyncResource } from "node:async_hooks";
 import { createOmega, defineWorkflow, InMemoryTraceSink, inputStep, outputStep, tool, toolStep, type JsonObject, type JsonValue } from "@omega/core";
 import {
   emitStudioCustom, isStudioEntryDefinition, STUDIO_SOCIETY_ENTRY_KIND, STUDIO_SOCIETY_EVENT_NAME, STUDIO_SOCIETY_PROTOCOL,
-  type StudioSocietyEntryDefinition, type StudioSocietyResult
+  type StudioSocietyEntryDefinition, type StudioSocietyFrame, type StudioSocietyResult
 } from "@omega/studio-protocol";
 import type { SocietyTreeResult } from "@omega/core";
 import type { StudioEntryKind } from "../project/kinds/kind.js";
 import { parseDeclaredGraph } from "../project/kinds/workflow.js";
 import { toolDeclaration } from "../project/types.js";
-import { StudioSocietyWatch } from "./watch.js";
+import { endStudioSocieties, StudioSocietyWatch } from "./watch.js";
 
 /** The tool the society step calls. */
 export const STUDIO_SOCIETY_TOOL = "omega_society";
@@ -51,14 +52,20 @@ function societyTool(definition: StudioSocietyEntryDefinition) {
       const { callId, ...input } = args;
       const watch = new StudioSocietyWatch({
         prefix: `${context.runId}:${typeof callId === "string" ? callId : "society"}`,
+        runId: context.runId,
         signal: context.signal,
-        emit: (frame) => { emitStudioCustom(STUDIO_SOCIETY_EVENT_NAME, frame as unknown as JsonValue); }
+        // A control's event is emitted from the request that sent it, so the sink keeps this step's run context.
+        emit: AsyncResource.bind((frame: StudioSocietyFrame) => { emitStudioCustom(STUDIO_SOCIETY_EVENT_NAME, frame as unknown as JsonValue); })
       });
-      const result = await definition.run(input, {
-        runSociety: (charter, candidates, policy, options) => watch.run(charter, candidates, policy, options),
-        signal: context.signal
-      });
-      return studioSocietyResult(result, watch.seen(result)) as unknown as JsonValue;
+      try {
+        const result = await definition.run(input, {
+          runSociety: (charter, candidates, policy, options) => watch.run(charter, candidates, policy, options),
+          signal: context.signal
+        });
+        return studioSocietyResult(result, watch.seen(result)) as unknown as JsonValue;
+      } finally {
+        endStudioSocieties(context.runId);
+      }
     }
   });
 }
