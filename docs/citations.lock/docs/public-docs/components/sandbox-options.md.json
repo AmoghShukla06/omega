@@ -179,7 +179,7 @@
       "packages/core/src/sandbox.ts:649-651": [{ "text": "constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {", "sha": "793905056c26" }],
       "packages/core/src/sandbox.ts:6579-6583": [{ "text": "*/", "sha": "25a26964b82b" }],
       "packages/core/src/sandbox.ts:6647-6659": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "a516129f47ff" }],
-      "packages/core/src/sandbox.ts:6647-6843": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "14a935f4f677" }],
+      "packages/core/src/sandbox.ts:6647-6843": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "70fe6bb01ae3" }],
       "packages/core/src/sandbox.ts:672-674": [{ "text": "this.tempDirectory = new SandboxTempDirectory(", "sha": "a7fb32e8727b" }],
       "packages/core/src/sandbox.ts:6845-6871": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:6845-6881": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "da2e0f4d3842" }],
