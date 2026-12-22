@@ -61,6 +61,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
+  // Non-animation: how long the trust card's Enter must not send the kept text. The motion clock ticks slower
+  // at reduced and off, which would make this hold longer and swallow an Enter the person meant.
+  "trust-enter-hold.ts",
   "turn-retry.ts",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
