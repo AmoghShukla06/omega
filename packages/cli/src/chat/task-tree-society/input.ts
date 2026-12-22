@@ -33,7 +33,7 @@ function waitMsField(value: unknown): number {
 
 function depthField(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(Math.floor(value), 4))
+    ? Math.max(0, Math.floor(value)) // any depth: delegate_to_society applies its host's maxDepth
     : undefined;
 }
 

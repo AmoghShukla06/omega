@@ -284,7 +284,7 @@ describe("controls", () => {
   it("--help states the flag and each route's time limit", async () => {
     let out = "";
     expect(await societyCommand(["run", "--help"], { stdout: { write: (chunk: string) => { out += chunk; return true; } }, stderr: { write: () => true } })).toBe(0);
-    expect(out).toContain("[--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json]");
+    expect(out).toContain("[--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json]");
     expect(out).toContain("fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.");
     expect(out).toContain("elastic: members scale to the independent parts of the goal, 120 s in all.");
     expect(out).toContain("tree: the society tree with omega chat's execution verifier, 180 s in all;");

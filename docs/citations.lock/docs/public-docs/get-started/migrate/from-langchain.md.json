@@ -82,6 +82,7 @@
       "packages/core/src/society-runtime.ts:4561-4586": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4587-4613": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
       "packages/core/src/society-runtime.ts:6617-6632": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "8acfaf90a28b" }],
+      "packages/core/src/society-runtime.ts:7510-7517": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-runtime.ts:7650-7657": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2548-2569": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "02c0198dd51a" }],
       "packages/core/src/spend-budget.ts:124-127": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],

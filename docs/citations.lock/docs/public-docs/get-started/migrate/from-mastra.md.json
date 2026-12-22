@@ -46,6 +46,7 @@
       "packages/core/src/society-runtime.ts:6350-6374": [{ "text": "// DURABLE RESUME (opt-in): a subtask the queue file shows completed by an earlier run of this society,", "sha": "8b0ae215cd9c" }],
       "packages/core/src/society-runtime.ts:6509-6524": [{ "text": "// DURABLE DISPATCH (opt-in): produce this subtask onto the durable queue and lease it back BEFORE the", "sha": "efc1cd8dca66" }],
       "packages/core/src/society-runtime.ts:6617-6633": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "d4cf97f8ef0f" }],
+      "packages/core/src/society-runtime.ts:7510-7517": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-runtime.ts:7650-7657": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2546-2578": [{ "text": "// Mesh delivery is part of the same canonical tree stream as lifecycle events.", "sha": "d796eda7840e" }],
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],

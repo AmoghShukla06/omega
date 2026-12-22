@@ -442,8 +442,8 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
     }
   });
 
-  it("clamps a caller-supplied concurrency to the shared ceiling of 32", async () => {
-    const units = Array.from({ length: 40 }, (_, index) => `unit-${index + 1}`);
+  it("uses a caller-supplied concurrency past the shared default ceiling of 32 as given (omega society run --max-concurrent-subtasks)", async () => {
+    const units = Array.from({ length: 80 }, (_, index) => `unit-${index + 1}`);
     const provider = new ElasticFixtureProvider(units);
     let inFlight = 0;
     let peakInFlight = 0;
@@ -459,10 +459,10 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
       text: "work forty units",
       provider,
       memberRunner,
-      maxMembers: 40,
-      maxConcurrent: 64, // past the ceiling — must clamp, never stampede
+      maxMembers: 80,
+      maxConcurrent: 64, // the caller's width: 64 at once, the other 16 wait
     });
 
-    expect(peakInFlight).toBe(32);
+    expect(peakInFlight).toBe(64);
   });
 });

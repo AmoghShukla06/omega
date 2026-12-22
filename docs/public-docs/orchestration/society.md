@@ -411,7 +411,7 @@ The tool's defaults differ: `assignmentPolicy` is `"contract-net"`, `minimumMemb
 
 <details><summary>Source</summary>
 
-`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:484-560`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1382-1423`, `:1395-1419`). The verification notice (`packages/core/src/society-answer-qualification.ts:389`).
+`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1385-1426`, `:1395-1419`). The verification notice (`packages/core/src/society-answer-qualification.ts:389`).
 
 </details>
 
@@ -450,7 +450,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 
 <details><summary>Source</summary>
 
-`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:537-542`).
+`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:536-541`).
 
 </details>
 

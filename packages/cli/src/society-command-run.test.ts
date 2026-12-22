@@ -221,8 +221,8 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
   it("checks --route, --max-agents and --max-output-tokens before it resolves a model", async () => {
     for (const [args, message] of [
       [["--route", "mesh"], /--route must be fixed, elastic or tree, not "mesh"/u],
-      [["--max-agents", "0"], /--max-agents needs a whole number from 1 to 5 on --route fixed \(.*\), not "0"/u],
-      [["--route", "elastic", "--max-agents", "33"], /--max-agents needs a whole number from 1 to 32 on --route elastic, not "33"/u],
+      [["--max-agents", "-1"], /--max-agents needs a whole number of at least 1, or unlimited \(also 0\) for no member limit, not "-1"/u],
+      [["--route", "elastic", "--max-agents", "many"], /--max-agents needs a whole number of at least 1, or unlimited \(also 0\) for no member limit, not "many"/u],
       [["--max-output-tokens", "lots"], /--max-output-tokens needs a whole number of tokens/u]
     ] as const) {
       const model = scriptedModel(() => ANSWER);
@@ -316,7 +316,7 @@ describe("SURF-09 the family is in the help (s1-a8-help, s1-help-all)", () => {
     const output = await runCli(["help", "society"]);
     expect(output).toMatch(/^omega society <subcommand> \[options\]\n/u);
     expect(output).toContain("\n  run       Run a society of agents on a goal, through the runners omega chat uses.\n");
-    expect(output).toContain("\nomega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>]");
+    expect(output).toContain("\nomega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>]");
     expect(output).not.toContain("terminal-first agent framework");
   }, 60_000);
 

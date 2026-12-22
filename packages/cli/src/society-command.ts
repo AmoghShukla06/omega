@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--max-concurrent-subtasks <n>] [--member-copies]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -154,7 +154,9 @@ const RUN_SECTION = [
   "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
-  "  --max-agents <n>          The member limit: 1 to 5 on fixed and tree (default 5), 1 to 32 at once on elastic (default 8).",
+  "  --max-agents <n>          The member limit: any whole number, or unlimited (also 0) for none (default 5 on fixed and tree, 8 on elastic).",
+  "                            A team of the society tree seats up to that many; elastic runs one member per part of the goal.",
+  "  --max-depth <n>           How deep the society tree nests teams on fixed and tree: any whole number, or unlimited (default 2).",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
@@ -169,7 +171,9 @@ const RUN_SECTION = [
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
   "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",
   "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.",
-  "  --max-concurrent-subtasks <n>  With --member-copies: members working at once, 2 to 32 (default 4).",
+  "  --max-concurrent-subtasks <n>  Members working at once across the whole run, every team and nested society included: any",
+  "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic with",
+  "                            --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
   "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop).",
 ].join("\n");
 

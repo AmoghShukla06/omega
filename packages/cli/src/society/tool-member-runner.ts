@@ -349,7 +349,7 @@ function fixedSocietyMemberRuntimePrompt(input: FixedSocietyMemberRunnerInput): 
 export function createToolCapableElasticMemberRunner(
   options: CreateToolCapableElasticMemberRunnerOptions
 ): ElasticMemberRunner {
-  const scopedTools = memberSafeTools(options.tools);
+  const scopedTools = [...memberSafeTools(options.tools), ...memberNestingTools(options.nesting)];
 
   return async (input) => {
     const statefulToolOwner = input.statefulToolOwner ?? true;
@@ -418,7 +418,7 @@ export function createToolCapableElasticMemberRunner(
 export function createToolCapableSocietyMemberRunner(
   options: CreateToolCapableSocietyMemberRunnerOptions
 ): FixedSocietyMemberRunner {
-  const scopedTools = memberSafeTools(options.tools);
+  const scopedTools = [...memberSafeTools(options.tools), ...memberNestingTools(options.nesting)];
   const memberAgent = buildToolCapableSocietyMemberAgent({
     baseAgent: options.baseAgent,
     tools: scopedTools,
@@ -596,3 +596,32 @@ function memberCopyScope(
 import path from "node:path";
 import type { Sandbox } from "@omega/core";
 import { SOCIETY_COPIES_DIRECTORY } from "./member-copies.js";
+
+/**
+ * Nesting: a member that may start a society of its own. Members are sent `memberSafeTools` only, which never includes
+ * a tool that starts a society; a host that lets the run nest passes those tools here, as it built them (never picked
+ * from `tools` by name, so no other tool can pass as one). A member gets them only while the run has a level left
+ * below it (`depth` above 1). The society such a tool starts takes its turns from the run's member limit (core
+ * society-run-limiter.ts): the member gives its turn back while it runs, and the run's budgets stop its admission.
+ */
+export interface MemberNestingOptions {
+  /** The tools that start a society, such as `delegate_to_society`, built by the host for this run's members. */
+  readonly tools: readonly ToolDefinition[];
+  /** The run's depth at this member: any whole number, or Infinity. Above 1, the member gets `tools`. */
+  readonly depth: number;
+}
+
+/** Nesting, merged into the `CreateToolCapableElasticMemberRunnerOptions` declared above (declared here so the lines above do not move). */
+export interface CreateToolCapableElasticMemberRunnerOptions {
+  readonly nesting?: MemberNestingOptions;
+}
+
+/** Nesting, merged into the `CreateToolCapableSocietyMemberRunnerOptions` declared above (declared here so the lines above do not move). */
+export interface CreateToolCapableSocietyMemberRunnerOptions {
+  readonly nesting?: MemberNestingOptions;
+}
+
+/** The tools that let a member start a society: the host's, while the run's depth leaves a level below the member. */
+export function memberNestingTools(nesting: MemberNestingOptions | undefined): readonly ToolDefinition[] {
+  return nesting !== undefined && nesting.depth > 1 ? nesting.tools : [];
+}

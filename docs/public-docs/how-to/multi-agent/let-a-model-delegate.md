@@ -184,7 +184,7 @@ The test sends four proposals through a lead: a `single` lane and an uncheckable
 
 <details><summary>Source</summary>
 
-The fan-out input (`packages/core/src/delegate-society-tool.ts:1186-1255`). Admission: a single lane (`packages/core/src/delegate-society-tool.ts:1382-1392`), an uncheckable criterion (`packages/core/src/delegate-society-tool.ts:1417-1424`), and the one-delegation limit (`packages/core/src/delegate-society-tool.ts:659-666`). `memberWorkspaceIsolation` (`packages/core/src/delegate-society-tool.ts:298-311`).
+The fan-out input (`packages/core/src/delegate-society-tool.ts:1186-1257`). Admission: a single lane (`packages/core/src/delegate-society-tool.ts:1385-1395`), an uncheckable criterion (`packages/core/src/delegate-society-tool.ts:1420-1427`), and the one-delegation limit (`packages/core/src/delegate-society-tool.ts:658-665`). `memberWorkspaceIsolation` (`packages/core/src/delegate-society-tool.ts:297-310`).
 
 </details>
 
@@ -212,7 +212,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/let-a-model-delegate.ts
 ## If something goes wrong
 
 - [Societies and subagents](../../help/troubleshooting/societies-and-subagents.md): a delegation fails or does not start.
-- [DelegateSocietyOptions](../../orchestration/society-options.md#delegatesocietyoptions): the tool throws a `TypeError` when it is built with a `defaultDepth` outside 0 to 3 or a `maxConcurrentSubtasks` outside 1 to 32.
+- [DelegateSocietyOptions](../../orchestration/society-options.md#delegatesocietyoptions): the tool throws a `TypeError` when it is built with a `defaultDepth` outside 0 to 3 or a `maxConcurrentSubtasks` below 1 or fractional.
 
 ## Related
 
