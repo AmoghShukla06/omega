@@ -67,7 +67,7 @@ Action: the tool name
 Action Input: a JSON object with the tool's arguments
 ```
 
-When the model has the answer it writes `Final Answer:`. A tool result comes back as a user message that starts with `Observation:`, cut at `maxObservationChars` with a `[truncated]` marker. A reply that has an `Action` and a `Final Answer` together, names an unknown tool, or has an `Action Input` that is not valid is sent back with a short corrective message, up to `maxParseRetries` times. Then the call fails with a `ReActParseError`.
+When the model has the answer it writes `Final Answer:`. A tool result comes back as a user message that starts with `Observation:`, cut at `maxObservationChars` with a `[truncated]` marker. A reply that has an `Action` with its `Action Input` and a `Final Answer` together, names an unknown tool, or has an `Action Input` that is not valid is sent back with a short corrective message, up to `maxParseRetries` times. Then the call fails with a `ReActParseError`.
 
 A request that offers no tool, such as the runtime's tool-free answer after `maxTurns` (`toolChoice: "none"`), gets no prompt and its reply is not parsed: the `Final Answer:` section, or else the reply text, is the answer.
 

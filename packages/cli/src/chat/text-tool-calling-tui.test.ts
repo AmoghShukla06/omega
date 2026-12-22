@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
-import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
+import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiTool } from "./tui/types.js";
 
 const SEARCH_CALL: ToolCall = {
   id: "react-search-1",
@@ -94,12 +94,12 @@ class NativeToolFixtureProvider implements ModelProvider {
   }
 }
 
-function tuiHandlers(messages: TuiMessage[]): TuiEventHandlers {
+function tuiHandlers(messages: TuiMessage[], tools: TuiTool[]): TuiEventHandlers {
   return {
     onMessage: (message) => messages.push(message),
     onStreamDelta: () => {},
     onStreamEnd: () => {},
-    onTool: () => {},
+    onTool: (tool) => tools.push(tool),
     onThinking: () => {},
     onStatus: () => {},
     onApproval: () => {},
@@ -127,15 +127,16 @@ async function startTui(provider: ModelProvider, args: readonly string[]) {
   execFileSync("git", ["-C", root, "init", "--quiet"], { stdio: "ignore" });
   await writeFile(path.join(root, "needle.txt"), "needle\n", "utf8");
   const messages: TuiMessage[] = [];
+  const tools: TuiTool[] = [];
   const controller = createLiveTuiController({
     io: { provider, memory: new InMemoryMemoryStore(), workspace: root },
     args: ["--model", provider.id, "--lean", "--no-society-auto", ...args],
     workspaceRoot: root,
   });
   controllers.push(controller);
-  await controller.start(tuiHandlers(messages));
+  await controller.start(tuiHandlers(messages, tools));
   controller.submit("Find the needle in the workspace.");
-  return { messages, root };
+  return { messages, root, tools, controller };
 }
 
 describe("TUI text tool-calling", () => {
@@ -169,6 +170,50 @@ describe("TUI text tool-calling", () => {
         ),
       ),
     ).toBe(true);
+  }, 60_000);
+
+  it.each([
+    ["Add this step:\n```yaml\naction: deploy\n```\nThen push.", "action: deploy"],
+    ["Thought: the user greets me.\nHello! How can I help?", "Hello! How can I help?"],
+    [
+      "Summary of the ticket\nAction: call the customer back on Monday.",
+      "Action: call the customer back on Monday.",
+    ],
+  ])(
+    "shows an ordinary answer after one model call: %j",
+    async (reply, shown) => {
+      const provider = new TextToolFixtureProvider("no");
+      let calls = 0;
+      provider.generate = async () => {
+        calls += 1;
+        return { content: reply };
+      };
+      const { messages } = await startTui(provider, []);
+      await vi.waitFor(
+        () => {
+          const answer = messages.find((message) => message.role === "assistant");
+          expect(answer?.text).toContain(shown);
+          expect(answer?.text).not.toContain("Thought:");
+        },
+        { timeout: 15_000 },
+      );
+      expect(calls).toBe(1);
+      expect(messages.some((message) => message.text.includes("TUI-TURN-001"))).toBe(false);
+    },
+    60_000,
+  );
+
+  it("gives the tool cards of two turns different ids", async () => {
+    const { messages, tools, controller } = await startTui(new TextToolFixtureProvider("no"), []);
+    const answers = () =>
+      messages.filter(
+        (message) => message.role === "assistant" && message.text.includes("Found needle."),
+      ).length;
+    await vi.waitFor(() => expect(answers()).toBe(1), { timeout: 15_000 });
+    controller.submit("Find the needle again.");
+    await vi.waitFor(() => expect(answers()).toBe(2), { timeout: 15_000 });
+    const reads = tools.filter((tool) => tool.name === "file_read").map((tool) => tool.id);
+    expect(new Set(reads).size).toBe(2);
   }, 60_000);
 
   it("opts an unknown injected route into ReAct text tool-calling explicitly", async () => {

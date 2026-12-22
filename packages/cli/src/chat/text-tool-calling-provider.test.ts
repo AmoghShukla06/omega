@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { withChatTextToolCalling } from "./text-tool-calling-provider.js";
 
 const ACTION = 'Thought: read it.\nAction: file_read\nAction Input: {"path":"needle.txt"}';
+const YAML_ANSWER = "Add this step:\n```yaml\non: push\naction: deploy\n```\nThen push.";
+const TODO_ANSWER = "Summary of the ticket\nAction: call the customer back on Monday.";
 
 function scripted(replies: readonly (string | ModelResponse)[], toolCalling?: "yes" | "no") {
   const requests: ModelRequest[] = [];
@@ -80,6 +82,35 @@ describe("withChatTextToolCalling", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it.each([
+    ["a YAML action: key", YAML_ANSWER, YAML_ANSWER],
+    ["a to-do line", TODO_ANSWER, TODO_ANSWER],
+    [
+      "a leading thought",
+      "Thought: the user greets me.\nHello! How can I help?",
+      "Hello! How can I help?",
+    ],
+    ["only a thought", "Thought: nothing to add.\n", "Thought: nothing to add."],
+    ["a final answer with a YAML action: key", `Final Answer: ${YAML_ANSWER}`, YAML_ANSWER],
+    ["an action of none before the final answer", "Action: none\nFinal Answer: Hello!", "Hello!"],
+  ])("shows a reply with %s as the answer, in one model call", async (_name, reply, answer) => {
+    const { provider, requests } = scripted([reply], "no");
+    const response = await adapt(provider).adapted.generate(ask());
+    expect(response.content).toBe(answer);
+    expect(response.toolCalls).toBeUndefined();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("gives the calls of two turns different ids, though history keeps only text", async () => {
+    const { adapted } = adapt(scripted([ACTION], "no").provider);
+    const mapped = adapted[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!((inner) => inner);
+    const ids: string[] = [];
+    for (const provider of [adapted, adapted, mapped])
+      ids.push((await provider.generate(ask())).toolCalls![0]!.id);
+    expect(new Set(ids).size).toBe(3);
+    for (const id of ids) expect(id).toMatch(/^react_[0-9a-f]{32}$/);
+  });
+
   it("still refuses a tool that was not offered instead of running or printing it", async () => {
     const { provider, requests } = scripted(["Action: shell_exec\nAction Input: {}"], "no");
     await expect(adapt(provider).adapted.generate(ask())).rejects.toMatchObject({
@@ -100,7 +131,7 @@ describe("withChatTextToolCalling", () => {
   });
 
   it("keeps every re-ask visible to a budget that maps the physical provider", async () => {
-    const { provider } = scripted(["Action: nope", ACTION, "Plain."], "no");
+    const { provider } = scripted(["Action: nope\nAction Input: {}", ACTION, "Plain."], "no");
     const { adapted } = adapt(provider);
     let calls = 0;
     const metered = adapted[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!((inner) => ({
