@@ -154,7 +154,7 @@ All three fetches start before the first one ends. The save starts only after th
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1706`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1701`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`).
 
 </details>
 
@@ -162,13 +162,13 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 > **Limits.**
 > - `readOnly: true` is also your word that a call is safe to run beside the other read-only calls of its turn; nothing else checks it. A read-only tool that keeps state between calls, such as a cursor, a page token or one shared page or process, needs `metadata: { executionOrder: "serial" }` so it runs alone.
 > - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says.
-> - With `approvalRequired` and a `toolConcurrency` above 1, the runtime reads the callback once per call, when it places the call, and the approval check uses that answer. A call the callback let run beside others is not asked about later, so a callback whose answer depends on what earlier calls of the same turn returned needs `toolConcurrency: 1`.
+> - With `approvalRequired` and a `toolConcurrency` above 1, the runtime reads the callback when it places a call. A reason it gives is kept for the approval check. After no reason, the check reads the callback again when the call is about to run, so a call placed before the host switched to a stricter posture is still asked about, though the reads beside it may be running. A callback whose answer depends on what earlier calls of the same turn returned needs `toolConcurrency: 1`.
 > - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone.
 > - `maxToolCalls` passed to `app.run` or `runAgent({ run })` caps each agent run, so every hop of a routed handoff gets the full cap; pass one `toolCallBudget` to cap the whole chain.
 
 <details><summary>Source</summary>
 
-The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14220-14236`). The approval check of that call takes that answer instead of reading the callback again, unless the call's arguments changed since (`packages/core/src/runtime.ts:10918`, `packages/core/src/runtime.ts:14243-14254`).
+The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14220-14236`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:10918`, `packages/core/src/runtime.ts:14243-14254`).
 
 </details>
 

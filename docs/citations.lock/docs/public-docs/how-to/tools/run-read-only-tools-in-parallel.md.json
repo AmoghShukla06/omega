@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/run-read-only-tools-in-parallel.md": {
-      "packages/cli/src/cli-main.ts:1706": [{ "text": "memory: runMemory, toolConcurrency: 4, // up to 4 read-only calls of one model response run at once (every other call still runs alone, in order); a spec's own toolConcurrency, such as 1, wins", "sha": "1f03f6da1cc2" }],
+      "packages/cli/src/cli-main.ts:1701": [{ "text": "memory: runMemory, toolConcurrency: 4, // up to 4 read-only calls of one model response run at once (every other call still runs alone, in order); a spec's own toolConcurrency, such as 1, wins", "sha": "1f03f6da1cc2" }],
       "packages/cli/src/init-command.ts:600": [{ "text": "const runtime = new OmegaRuntime({ providers, tools, skills, toolConcurrency: 4 }); // up to 4 read-only tool calls of one turn at once; 1 runs every call in turn", "sha": "a00550ab7539" }],
       "packages/core/src/runtime.ts:10918": [{ "text": "const read = policy ?? takeScheduledApprovalPolicy(this.approvalRequired, tool, call, () => toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools)); const policyReason = read === undefined ? this.toolApprovalPolicy(tool, call) : read.reason; // the scheduler's reading of approvalRequired for this call, if it took one (approvalRequiredOnce)", "sha": "0bcd015aa88c" }],
       "packages/core/src/runtime.ts:14220-14236": [{ "text": "function approvalRequiredOnce(", "sha": "0b1d6abf885a" }],
-      "packages/core/src/runtime.ts:14243-14254": [{ "text": "function takeScheduledApprovalPolicy(", "sha": "91e6f0fb8158" }],
+      "packages/core/src/runtime.ts:14243-14254": [{ "text": "function takeScheduledApprovalPolicy(", "sha": "caa8c3d5763e" }],
       "packages/core/src/runtime.ts:2471": [{ "text": "this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, \"toolConcurrency\")));", "sha": "309587ed8197" }],
       "packages/core/src/runtime.ts:9127-9144": [{ "text": "const isSerialCall = (call: ToolCall): boolean => {", "sha": "1afa274a8e8b" }],
       "packages/core/src/runtime.ts:9142": [{ "text": "approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer", "sha": "1068c187ea42" }],

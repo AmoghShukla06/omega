@@ -116,7 +116,7 @@ The agent has three tools: `read_file` is `readOnly`, `save_note` has the policy
 
 <details><summary>Source</summary>
 
-The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10898-11033`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7656-7743`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2460`). The scheduler treats approval-flagged calls as serial. Above `toolConcurrency` 1 it reads `approvalRequired` once for a call that could otherwise run beside others, and the gate takes that answer instead of reading the callback again (`packages/core/src/runtime.ts:9127-9144`, `packages/core/src/runtime.ts:10918`).
+The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10898-11033`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7656-7743`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2460`). The scheduler treats approval-flagged calls as serial. Above `toolConcurrency` 1 it reads `approvalRequired` for a call that could otherwise run beside others, and the gate takes a reason from that answer instead of reading the callback again; after no reason, the gate reads the callback again (`packages/core/src/runtime.ts:9127-9144`, `packages/core/src/runtime.ts:10918`).
 
 </details>
 

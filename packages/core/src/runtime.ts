@@ -14210,12 +14210,12 @@ function scheduledApprovalAnswer(
 }
 
 /**
- * Reads `approvalRequired` for a call the scheduler is placing (above `toolConcurrency` 1), at most once per call,
- * and keeps the answer for that call's approval check ({@link takeScheduledApprovalPolicy}). The scheduler and the
- * check then agree, as they do at 1, where only the check reads the callback: a call the scheduler ran alone because
- * the callback gave a reason is asked about with that reason, and a call it let run beside others is not asked about
- * while they run. A callback that keeps state (one that asks only the first time it sees a tool or a call) is read
- * once per call either way, so it cannot give the scheduler one answer and the check another.
+ * Reads `approvalRequired` for a call the scheduler is placing (above `toolConcurrency` 1), once while it places it,
+ * and keeps the answer for that call's approval check ({@link takeScheduledApprovalPolicy}). A reason is used by the
+ * check as given: a call the scheduler ran alone because the callback gave a reason is asked about with that reason,
+ * so a callback that keeps state (one that asks only the first time it sees a tool or a call) cannot give the
+ * scheduler a reason and the check nothing. A "no reason" answer is read again by the check, as at 1, so a posture the
+ * host switched after the call was placed (plan mode, a REDUCED directory) still asks, while its siblings may run.
  */
 function approvalRequiredOnce(
   approvalRequired: OmegaRuntimeOptions["approvalRequired"],
@@ -14237,8 +14237,8 @@ function approvalRequiredOnce(
 
 /**
  * The approval policy of a call the scheduler already read `approvalRequired` for ({@link approvalRequiredOnce}),
- * taken out so it is used once: the tool's own reason, else the scheduler's answer. Undefined when the scheduler took
- * no reading for this call, tool, callback and these arguments, so the approval check reads the policy itself.
+ * taken out so it is used once: the tool's own reason, else the scheduler's reason. Undefined when it took no reading
+ * for this call, tool, callback and arguments, or the reading gave no reason: the check then reads the policy itself.
  */
 function takeScheduledApprovalPolicy(
   approvalRequired: OmegaRuntimeOptions["approvalRequired"],
@@ -14250,5 +14250,5 @@ function takeScheduledApprovalPolicy(
   const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
   if (kept === undefined) return undefined;
   scheduledApprovalAnswers.get(call.arguments)?.delete(`${call.id}\u0000${call.name}`);
-  return { reason: toolReason() ?? kept.answer };
+  return kept.answer === undefined ? undefined : { reason: toolReason() ?? kept.answer }; // "no reason" is read again, so a posture switched since placing (plan mode, REDUCED) asks, as at 1
 }

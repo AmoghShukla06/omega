@@ -14,8 +14,9 @@ import {
 
 // `toolConcurrency` defaults to 1. Above 1, one response's read-only calls overlap, and every other
 // call (not read-only, approval-gated, marked serial, or with no annotations at all) runs alone, in
-// order. A host `approvalRequired` callback is read once per call at any value, so the scheduler and
-// the approval check never disagree about a call.
+// order. Above 1 the scheduler reads a host `approvalRequired` callback once to place a call; the
+// approval check keeps a reason it gave and reads the callback again only after "no reason", so a
+// reason is never lost and a posture the host switched mid-batch still asks.
 
 type Span = { readonly id: string; readonly start: number; readonly end: number };
 
@@ -330,10 +331,11 @@ const approvalAgent = (tool: string, toolConcurrency?: number) => ({
 const keyedCalls = (name: string, keys: readonly string[]): ToolCall[] =>
   keys.map((k, n) => ({ id: `c${n}`, name, arguments: { k } }));
 
-describe("approvalRequired is read once per call", () => {
+describe("approvalRequired: the scheduler's reason is kept, and no reason is read again", () => {
   // An agent-level toolConcurrency above 1 makes the scheduler read the callback to place each call.
-  // The approval check then reuses that answer instead of reading the callback again, so a callback
-  // that keeps state cannot tell the scheduler "ask" and the check "no reason".
+  // The approval check reuses a reason from that reading instead of reading the callback again, so a
+  // callback that keeps state cannot tell the scheduler "ask" and the check "no reason". After "no
+  // reason" the check reads the callback again, as at 1, so a host posture switch still asks.
   const firstUsePerTool = async (agentToolConcurrency: number | undefined) => {
     const ran: string[] = [];
     const asked: string[] = [];
@@ -383,14 +385,15 @@ describe("approvalRequired is read once per call", () => {
     const { ran, asked, policyReads, output } = await firstUsePerTool(4);
     expect(asked).toEqual(["c0"]);
     expect(ran).toEqual(["b"]);
-    expect(policyReads).toEqual(["c0", "c1"]);
+    // c0's reason is kept for its check; c1's "no reason" is read again when it runs.
+    expect(policyReads).toEqual(["c0", "c1", "c1"]);
     expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
       ["c0", false],
       ["c1", true],
     ]);
   });
 
-  it("asks for every call whose one reading gave a reason, one approval at a time", async () => {
+  it("asks for every call whose placing reading gave a reason, one approval at a time", async () => {
     // The callback answers "ask" the first time it sees a call and nothing after that, so a second
     // reading of the same call would let it run unasked.
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -446,7 +449,7 @@ describe("approvalRequired is read once per call", () => {
     ]);
   });
 
-  it("fans out calls the one reading let through, without asking", async () => {
+  it("fans out calls the placing reading let through, reading the callback again before each runs", async () => {
     let peak = 0;
     let running = 0;
     const reads: string[] = [];
@@ -476,8 +479,47 @@ describe("approvalRequired is read once per call", () => {
     });
     await runtime.run(approvalAgent("lookup", 4), { input: "go" });
     expect(peak).toBe(3);
-    expect(reads).toEqual(["c0", "c1", "c2"]);
+    expect(reads).toEqual(["c0", "c1", "c2", "c0", "c1", "c2"]);
     expect(asked).toEqual([]);
+  });
+
+  it("asks for a placed read when the host switches posture before it runs, as at the default of 1", async () => {
+    // Plan mode or a REDUCED directory: the host's callback starts asking while the batch is in
+    // flight. c0 and c1 are placed and running when the switch lands; c2 was placed with them but
+    // waits for a lane, so its approval check reads the callback again and sees the new posture.
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const started: string[] = [];
+    const asked: string[] = [];
+    let planMode = false;
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scriptedModel(keyedCalls("lookup", ["k0", "k1", "k2"])),
+      ),
+      tools: new ToolRegistry().register(
+        keyedReadTool("lookup", async (input) => {
+          started.push(input.k);
+          while (!started.includes("k0") || !started.includes("k1")) await tick();
+          if (input.k === "k0") planMode = true; // the user switches to plan mode mid-batch
+          await tick();
+          return { k: input.k };
+        }),
+      ),
+      streaming: "off",
+      approvalRequired: () =>
+        planMode ? "Plan mode: reads that leave the workspace ask." : undefined,
+      approveTool: (request: ToolApprovalRequest) => {
+        asked.push(request.callId);
+        return { approved: false, reason: "Denied by the reviewer." };
+      },
+    });
+    const output = await runtime.run(approvalAgent("lookup", 2), { input: "go" });
+    expect(asked).toEqual(["c2"]);
+    expect(started).toEqual(["k0", "k1"]);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["c0", true],
+      ["c1", true],
+      ["c2", false],
+    ]);
   });
 
   it("keeps approvals serial at the default when the callback's answer changes during a turn", async () => {
