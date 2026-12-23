@@ -15,7 +15,7 @@
       "packages/core/src/runtime-adapters.ts:1053": [{ "text": "const verdict = runtimeAdapterReplyVerdict(response.ok, responseBody, responseObject, \"succeeded\");", "sha": "19347c2d4e56" }],
       "packages/core/src/runtime-adapters.ts:1149-1173": [{ "text": "export async function pollOmegaRuntimeAdapterInvocationStatus(", "sha": "483e4ab5638a" }],
       "packages/core/src/runtime-adapters.ts:1174-1198": [{ "text": "if (credentials.blocked) {", "sha": "5bf9d70a71d3" }],
-      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "1745163060d5" }],
+      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "53b5614be8fe" }],
       "packages/core/src/runtime-adapters.ts:2768-2775": [{ "text": "function defaultRuntimeAdapterCredentialBindings(manifest: OmegaRuntimeAdapterManifest): OmegaRuntimeAdapterCredentialBinding[] {", "sha": "e31098e3d43e" }],
       "packages/core/src/runtime-adapters.ts:2777-2794": [{ "text": "function runtimeAdapterCredentialHeaderName(binding: OmegaRuntimeAdapterCredentialBinding): string | undefined {", "sha": "307b839af500" }],
       "packages/core/src/runtime-adapters.ts:2796-2807": [{ "text": "function runtimeAdapterCredentialSecretReference(ref: string): OmegaSecretReference {", "sha": "ef222a887fc5" }],

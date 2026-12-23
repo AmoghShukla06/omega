@@ -28,6 +28,7 @@ const DEFERRED = [
   "safety_status",
   "extract_pdf",
   "file_search",
+  "video_transcript",
 ];
 const MCP = ["github_create_issue"];
 const INVENTORY = [...CORE, ...DEFERRED, ...MCP];
@@ -97,6 +98,13 @@ describe("chat tool surface: default request", () => {
     }
     const trivial = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hi" }]), surface);
     expect(names(trivial)).toEqual(["tool_search", ...MCP, "omega_expand"]);
+  });
+
+  it("loads video_transcript when the user supplies a YouTube URL", () => {
+    const shaped = shapeChatToolSurfaceRequest(request([
+      { role: "user", content: "Summarize https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    ]), surface);
+    expect(names(shaped)).toContain("video_transcript");
   });
 
   it("agrees with the agent id the chat agent is built with", () => {

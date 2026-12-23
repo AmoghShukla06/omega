@@ -28,6 +28,9 @@ import {
   toLangGraphThread, langgraphHistoryRows, nativeCheckpointIdOf, type LangGraphAssistantSearch, type LangGraphCommand, type LangGraphErrorHint, type LangGraphPostFilter, type LangGraphThreadSeed
 } from "./translate.js";
 
+/** Whether `value` stays one URL path segment: the URL parser drops an empty one, "." and "..". */
+const isPathSegment = (value: string): boolean => value !== "" && value !== "." && value !== "..";
+
 /** The most further Studio pages one history answer reads to fill the client's limit past markers and twin rows. */
 const HISTORY_EXTRA_READS = 8;
 /** The Studio rows one read of an addressed checkpoint's parent asks for: enough for a twin or two and a marker. */
@@ -180,6 +183,7 @@ export async function langgraphAdmission(req: IncomingMessage, match: Match, sea
       case "/assistants/count": return { match, query: "", search: fromLangGraphAssistantCount(value) };
       case "/assistants": {
         const create = fromLangGraphAssistantCreate(value);
+        if (!isPathSegment(create.graphId)) return { refused: 422, reason: 'graph_id must not be empty, "." or ".."' };
         return { match, query: "", body: create.body, studioPath: `/studio/v1/entries/${encodeURIComponent(create.graphId)}/presets` };
       }
       case "/assistants/{assistant_id}": return match.route.method === "PATCH" ? { match, query: "", patch: fromLangGraphAssistantPatch(value) } : { match, query: "" };
@@ -529,6 +533,8 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
   };
   /** One Studio call over the private upstream; the caller has authorized it as its own operation. */
   const upstreamCall = async (method: string, path: string, body?: Json, prefer?: string, scope?: Readonly<Record<string, string>>): Promise<{ status: number; value: unknown }> => {
+    // An id from a request body names no Studio resource when it is empty, "." or "..": the URL parser would drop it.
+    if (!path.split("?")[0]!.split("/").slice(1).every(isPathSegment)) return { status: 404, value: undefined };
     const headers = upstreamHeaders();
     if (scope !== undefined) headers.set("x-omega-thread-scope", JSON.stringify(scope));
     if (body !== undefined) headers.set("content-type", "application/json");

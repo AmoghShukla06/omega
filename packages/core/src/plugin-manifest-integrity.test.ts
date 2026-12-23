@@ -54,6 +54,19 @@ describe("plugin integrity covers what the plugin runs", () => {
     expect(omegaPluginIntegrity(manifest, [a, { ...b, bytes: 3 }]).fingerprint).not.toBe(one);
   });
 
+  it("leaves a commands list out of the digest while it is empty, and covers every field of a command", () => {
+    const sum = { name: "sum", summary: "Sum", prompt: "Summarise.", usage: "/sum", argumentHint: "<file>" };
+    const withCommands = (...commands: object[]) => fingerprint({ ...base(), contributes: { ...base().contributes, commands } });
+    expect(normalizedOmegaPluginManifestJson(parse(base()))).not.toContain("commands");
+    expect(withCommands()).toBe(fingerprint(base()));
+    const one = withCommands(sum);
+    expect(one).not.toBe(fingerprint(base()));
+    for (const key of Object.keys(sum)) expect(withCommands({ ...sum, [key]: "changed" }), key).not.toBe(one);
+    expect(omegaPluginIntegrity(parse(base()), [], { emptyCommands: true }).manifestSha256).not.toBe(fingerprint(base()));
+    // A record from before `digest: 2` covers no nested key, so a commands list never changed it.
+    expect(legacyNormalizedOmegaPluginManifestJson(parse({ ...base(), contributes: { ...base().contributes, commands: [sum] } }))).toBe(legacyNormalizedOmegaPluginManifestJson(parse(base())));
+  });
+
   it("sorts nested keys: the serialized env lists its keys in sorted order whatever order they arrived in", () => {
     const json = normalizedOmegaPluginManifestJson(parse(base()));
     const at = (key: string) => json.indexOf(`"${key}"`);

@@ -20,6 +20,9 @@ export function buildSessionKey(source: MessageSource): string;
 export function chunkMessage(text: string, max: number): string[];
 
 // @public
+export function createFsGatewayDedupeStore(env?: NodeJS.ProcessEnv, options?: GatewayDedupeStoreOptions): GatewayDedupeStore;
+
+// @public
 export function createFsIdentityPersistence(env?: NodeJS.ProcessEnv): IdentityPersistence;
 
 // @public
@@ -226,6 +229,7 @@ export const GATEWAY_TIMESTAMP_HEADER = "x-omega-gateway-timestamp";
 
 // @public
 export interface GatewayBrain {
+    readonly queuesTurns?: boolean;
     runTurn(input: {
         readonly sessionKey: string;
         readonly source: MessageSource;
@@ -233,12 +237,26 @@ export interface GatewayBrain {
         readonly accountId?: string;
         readonly dedupeKey?: string;
         readonly onProgress?: (partial: string) => void;
+        readonly onStart?: () => boolean;
     }): Promise<string>;
 }
 
 // @public
 export interface GatewayConfig {
     readonly platforms: Readonly<Record<string, GatewayPlatformConfig>>;
+}
+
+// @public
+export interface GatewayDedupeStore {
+    claim(key: string): boolean;
+    release?(key: string): void;
+}
+
+// @public
+export interface GatewayDedupeStoreOptions {
+    readonly cap?: number;
+    readonly now?: () => number;
+    readonly scope?: string;
 }
 
 // @public
@@ -303,6 +321,7 @@ export interface GatewayPlatformConfig {
 // @public
 export interface GatewayRunner {
     handle(event: MessageEvent_2, opts?: GatewayHandleOptions): Promise<TurnResult>;
+    release?(event: MessageEvent_2): void;
 }
 
 // @public
@@ -310,6 +329,7 @@ export interface GatewayRunnerOptions {
     readonly authorize?: Authorize;
     readonly brain: GatewayBrain;
     readonly dedupeCap?: number;
+    readonly dedupeStore?: GatewayDedupeStore;
     readonly gate?: Gate;
     readonly onEvent?: (event: GatewayLogEvent) => void;
     readonly resolveAccount?: (event: MessageEvent_2) => string | undefined | Promise<string | undefined>;
@@ -833,7 +853,7 @@ export function telegramPlainText(html: string): string;
 // @public
 export interface TelegramPoller {
     start(): Promise<boolean>;
-    stop(): void;
+    stop(graceMs?: number): Promise<number>;
 }
 
 // @public

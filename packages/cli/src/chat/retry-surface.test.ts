@@ -22,6 +22,37 @@ describe("retry slash command", () => {
     expect(h.output()).toContain("policy  no automatic replay; /retry appends a new attempt and leaves prior transcript intact");
   });
 
+  it("replaces only the latest assistant turn when requested", async () => {
+    const history: Message[] = [
+      { role: "user", content: "first request" },
+      { role: "assistant", content: "first answer" },
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "bad answer" }
+    ];
+    const h = harness(history);
+    let replacementIndex: number | undefined;
+    const output: string[] = [];
+    const command = createRetrySlashCommand<RetrySlashContext>({
+      io: { stdout: { write: (value: string) => { output.push(value); return true; } } },
+      json: false,
+      getHistory: () => history,
+      replaceLatestTurn: ({ historyIndex }) => {
+        replacementIndex = historyIndex;
+        history.splice(historyIndex);
+        return true;
+      }
+    });
+
+    await command.run("/retry --replace --json", h.ctx);
+
+    expect(replacementIndex).toBe(3);
+    expect(history.map((message) => message.content)).toEqual(["first request", "first answer", "second request"]);
+    expect(h.ctx.pendingTurnInput).toBe("second request");
+    expect(JSON.parse(output.join(""))).toMatchObject({
+      retry: { mode: "latest-user-turn-replaced", execution: { historyMutation: "replace-latest-attempt" } }
+    });
+  });
+
   it("previews retry as JSON without queuing a turn", () => {
     const h = harness([
       { role: "user", content: "retry this important request" },
@@ -159,7 +190,7 @@ describe("retry slash command", () => {
       token: "/regenerate",
       reason: "invalid-arguments",
       args: "now --json",
-      detail: "/retry accepts only --json"
+      detail: "/retry accepts --replace and --json"
     });
   });
 

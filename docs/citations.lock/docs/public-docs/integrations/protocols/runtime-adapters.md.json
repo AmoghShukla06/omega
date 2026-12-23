@@ -20,7 +20,7 @@
       "packages/core/src/runtime-adapters.ts:2293-2298": [{ "text": "function latestRuntimeAdapterLifecycleRecord(", "sha": "a341249b9a05" }],
       "packages/core/src/runtime-adapters.ts:2352-2358": [{ "text": "function sortedRuntimeAdapterLifecycleRecords<T extends OmegaRuntimeAdapterLifecycleRecord>(records: readonly T[]): T[] {", "sha": "72e34e4fa3b5" }],
       "packages/core/src/runtime-adapters.ts:2584-2586": [{ "text": "function isTerminalRuntimeAdapterInvocationStatus(status: OmegaRuntimeAdapterInvocationStatus): boolean {", "sha": "75524311a345" }],
-      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "1745163060d5" }],
+      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "53b5614be8fe" }],
       "packages/core/src/runtime-adapters.ts:2615-2629": [{ "text": "function runtimeAdapterInvocationOutputFromResponseBody(value: JsonValue | undefined): OmegaRuntimeAdapterInvocation[\"output\"] | undefined {", "sha": "a01ca088dae3" }],
       "packages/core/src/runtime-adapters.ts:2796-2808": [{ "text": "function runtimeAdapterCredentialSecretReference(ref: string): OmegaSecretReference {", "sha": "aadea408fc32" }],
       "packages/core/src/runtime-adapters.ts:39": [{ "text": "export const OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL = \"omega-runtime-adapter-bridge/v0\" as const;", "sha": "c0f12063bd8c" }],

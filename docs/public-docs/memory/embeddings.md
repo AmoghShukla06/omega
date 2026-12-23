@@ -464,7 +464,7 @@ Every provider's line, Vertex AI's included, ends with the same two ways to keep
 
 <details><summary>Source</summary>
 
-The order and the names `OMEGA_EMBEDDER` takes: `packages/cli/src/memory-embedder-selection.ts:60-66`. The choice, the base URL rule, and the line for a setting that cannot be used: `packages/cli/src/memory-embedder-selection.ts:141-182`. The Vertex AI length check: `packages/cli/src/memory-embedder-selection.ts:192-213`, with the lengths from `packages/core/src/vertex-embedder.ts:435-451`. Each provider's variables, defaults, first-request line and fallback line: `packages/cli/src/memory-embedder-selection.ts:185-360`. The opt-in, and the stores, the society brain and the tool forge resolving the same choice under it: `packages/cli/src/model-resolver.ts:140-142`, `packages/cli/src/model-resolver.ts:170-187`. The tool forges' check of the opt-in, and their line when no provider is usable: `packages/cli/src/forge-embedder-consent.ts:25-28`, `packages/cli/src/forge-embedder-consent.ts:53-66`, called from `packages/cli/src/code-worker-tool-forge.ts:91-94` and `packages/cli/src/chat/omega-runtime.ts:1068-1072`. The Vertex AI line: `packages/cli/src/model-resolver.ts:199-209`. Each line once per process: `packages/cli/src/model-resolver.ts:216-252`. Asserted by `packages/cli/src/memory-embedder-selection.test.ts:1-453`, `packages/cli/src/model-resolver.test.ts:278-297`, `packages/cli/src/model-resolver.test.ts:307-441`, `examples/docs/memory/embeddings/cli-recall.test.ts:1-23`, and, for the tool forge, `packages/cli/src/forge-embedder-consent.test.ts:224-316` and `packages/cli/src/forge-embedder-consent.test.ts:364-479`.
+The order and the names `OMEGA_EMBEDDER` takes: `packages/cli/src/memory-embedder-selection.ts:60-66`. The choice, the base URL rule, and the line for a setting that cannot be used: `packages/cli/src/memory-embedder-selection.ts:141-182`. The Vertex AI length check: `packages/cli/src/memory-embedder-selection.ts:192-213`, with the lengths from `packages/core/src/vertex-embedder.ts:435-451`. Each provider's variables, defaults, first-request line and fallback line: `packages/cli/src/memory-embedder-selection.ts:185-360`. The opt-in, and the stores, the society brain and the tool forge resolving the same choice under it: `packages/cli/src/model-resolver.ts:140-142`, `packages/cli/src/model-resolver.ts:170-187`. The tool forges' check of the opt-in, and their line when no provider is usable: `packages/cli/src/forge-embedder-consent.ts:25-28`, `packages/cli/src/forge-embedder-consent.ts:53-66`, called from `packages/cli/src/code-worker-tool-forge.ts:91-94` and `packages/cli/src/chat/omega-runtime.ts:1068-1072`. The Vertex AI line: `packages/cli/src/model-resolver.ts:199-209`. Each line once per process: `packages/cli/src/model-resolver.ts:216-252`. Asserted by `packages/cli/src/memory-embedder-selection.test.ts:1-453`, `packages/cli/src/model-resolver.test.ts:300-319`, `packages/cli/src/model-resolver.test.ts:329-463`, `examples/docs/memory/embeddings/cli-recall.test.ts:1-23`, and, for the tool forge, `packages/cli/src/forge-embedder-consent.test.ts:224-316` and `packages/cli/src/forge-embedder-consent.test.ts:364-479`.
 
 </details>
 
@@ -758,7 +758,7 @@ The `omega` CLI installs a default when it starts, and the default is off unless
 
 <details><summary>Source</summary>
 
-The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:854`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
+The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:856`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
 
 </details>
 
@@ -906,7 +906,7 @@ Each test skips, and prints how to run it, when its server or key is missing.
 
 <details><summary>Source</summary>
 
-`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-248`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
+`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-249`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
 
 </details>
 

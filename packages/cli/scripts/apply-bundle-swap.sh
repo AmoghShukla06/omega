@@ -116,7 +116,9 @@ tar -xzf "${TARBALL}" -C "${STAGE}" --strip-components=1 || die "could not extra
 # executable (a tarball whose bin lost its exec bit installs, then every `omega` fails with
 # "Permission denied" and install.sh no longer recognises the install), the held-name guard both
 # entries import, and this script, so the swapped install can update itself again.
-KIND_PROBLEMS="$(node -e '
+# The exit status is the verdict. Node may print warnings of its own (it does behind a proxy), so output alone
+# never refuses an artifact; the output is only read for the reasons once the check has failed.
+KIND_OUTPUT="$(node -e '
   const fs = require("node:fs");
   const path = require("node:path");
   const stage = path.dirname(process.argv[1]);
@@ -145,9 +147,15 @@ KIND_PROBLEMS="$(node -e '
     if (problem) problems.push(problem);
   }
   if (!fs.existsSync(path.join(stage, "held-name-guard.cjs"))) problems.push("it has no held-name-guard.cjs");
-  process.stdout.write(problems.join("; "));
-' "${STAGE}/package.json" "${EXPECTED_VERSION}" "${ALLOW_GITHUB_PACKAGE}" 2>&1)" || die "could not read the extracted artifact's package.json: ${KIND_PROBLEMS}"
-[ -z "${KIND_PROBLEMS}" ] || die "refusing to install $(basename "${TARBALL}"): ${KIND_PROBLEMS}"
+  if (problems.length > 0) {
+    console.log(`problem: ${problems.join("; ")}`);
+    process.exitCode = 1;
+  }
+' "${STAGE}/package.json" "${EXPECTED_VERSION}" "${ALLOW_GITHUB_PACKAGE}" 2>&1)" || {
+  KIND_PROBLEMS="$(printf '%s\n' "${KIND_OUTPUT}" | sed -n 's/^problem: //p')"
+  [ -n "${KIND_PROBLEMS}" ] || die "could not read the extracted artifact's package.json: ${KIND_OUTPUT}"
+  die "refusing to install $(basename "${TARBALL}"): ${KIND_PROBLEMS}"
+}
 STAGED_VERSION="$(node "${STAGE}/omega-launch.cjs" --version 2>/dev/null)" || die "staged build failed its --version smoke check"
 [ "${STAGED_VERSION}" = "${EXPECTED_VERSION}" ] ||
   die "refusing to install $(basename "${TARBALL}"): it reports version ${STAGED_VERSION}, not ${EXPECTED_VERSION}"

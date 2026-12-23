@@ -36,43 +36,43 @@ test("served Slack composes one in-thread reply, uploads a file, cancels a run, 
   const log = t.mock.method(console, "log", () => {});
   const result = await main();
   const expected = [
-    'POST /channels/slack/desk [Is the report ready?] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Is the report ready?] -> 200 {"ok":true}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
       '"text":"Planner: The report is ready. Reviewer: I verified the report."}',
     'Studio threads: 1',
-    'POST /channels/slack/desk [Send report.txt] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Send report.txt] -> 200 {"ok":true}',
     'Slack files.getUploadURLExternal {"filename":"report.txt","length":17}',
     'Slack upload 17 bytes',
     'Slack files.completeUploadExternal {"files":[{"id":"FLOOPREPORT","title":"report.txt"}],' +
       '"channel_id":"CLOOPBACK","thread_ts":"1700000000.001","initial_comment":"Here is report.txt."}',
-    'POST /channels/slack/desk [Hold this run] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Hold this run] -> 200 {"ok":true}',
     'POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":true}}',
     'Studio held run: running -> cancelled',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
       '"text":"Stopped by operator key; the running reply was cancelled."}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
       '"text":"This request was stopped before it finished. Send your message again the same way to run it."}',
-    'POST /channels/slack/desk [New post while stopped] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> New post while stopped] -> 200 {"ok":true}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
       '"text":"This agent is stopped by operator key. It will answer after it is resumed."}',
     'POST /deployment/resume -> 200 {"stopped":null}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by operator key."}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"The desk is open."}',
-    'POST /channels/slack/desk [Break the report] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Break the report] -> 200 {"ok":true}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"I could not finish this request because one of my ' +
       'tools failed. Send your message again the same way to retry.\\n\\nStudio shows the failed step and its error in run <run id>."}',
     'Studio run status: failed',
-    'POST /channels/slack/desk [Break the report] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Break the report] -> 200 {"ok":true}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The report is ready after the retry."}',
     'Studio retried run: succeeded',
-    'POST /channels/slack/desk [Send all the parts] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Send all the parts] -> 200 {"ok":true}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Not attached: f10\u200b.txt (text file). ' +
       'This app sends at most 10 files in one reply. Ask me for the rest in another message."}',
     'Slack uploads: 10 files (f0.txt to f9.txt), not f10.txt',
     'Studio run status: succeeded',
-    'POST /channels/slack/desk [Hold the first request] -> 200 {"ok":true}',
-    'POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true}',
-    'POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true} (duplicate delivery)',
+    'POST /channels/slack/desk [<@ULOOPBOT> Hold the first request] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Queue the second request] -> 200 {"ok":true}',
+    'POST /channels/slack/desk [<@ULOOPBOT> Queue the second request] -> 200 {"ok":true} (duplicate delivery)',
     'POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":false}}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by operator key."}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The first held request finished."}',
@@ -81,7 +81,7 @@ test("served Slack composes one in-thread reply, uploads a file, cancels a run, 
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The queued request ran once after the resume."}',
     'Studio held run: ran after resume (channelHeldByStop recorded)',
     'Studio held run delivery: {"duplicatesDropped":1}',
-    'POST /channels/slack/desk [Redeliver this request] -> 200 {"ok":true} (Slack retry 1)',
+    'POST /channels/slack/desk [<@ULOOPBOT> Redeliver this request] -> 200 {"ok":true} (Slack retry 1)',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The redelivered request ran once."}',
     'Studio retried delivery: {"slackRetry":1}'
   ];
@@ -131,7 +131,7 @@ test("post mode reuses postEvent to sign Slack loopback events, supports --n and
   try {
     const first = await postFromArgs(["--serve", origin, "--text", "Is the report ready?"], { SLACK_SIGNING_SECRET: secret });
     assert.equal(first.status, 200);
-    assert.equal(first.line, 'POST /channels/slack/desk [Is the report ready?] -> 200 {"ok":true}');
+    assert.equal(first.line, 'POST /channels/slack/desk [<@ULOOPBOT> Is the report ready?] -> 200 {"ok":true}');
     const firstReq = captured[0];
     assert.ok(firstReq);
     assert.equal(firstReq.method, "POST");
@@ -149,13 +149,13 @@ test("post mode reuses postEvent to sign Slack loopback events, supports --n and
     assert.equal(firstBody.event_id, "EvLoopback1");
     assert.equal(firstBody.event.channel, "CLOOPBACK");
     assert.equal(firstBody.event.user, "ULOOPADA");
-    assert.equal(firstBody.event.text, "Is the report ready?");
+    assert.equal(firstBody.event.text, "<@ULOOPBOT> Is the report ready?");
     assert.equal(firstBody.event.ts, "1700000000.001");
     assert.equal(firstBody.event.thread_ts, undefined);
 
     const direct = await postEvent({ base: origin, signingSecret: secret, n: 2, text: "Send report.txt" });
     assert.equal(direct.status, 200);
-    assert.equal(direct.line, 'POST /channels/slack/desk [Send report.txt] -> 200 {"ok":true}');
+    assert.equal(direct.line, 'POST /channels/slack/desk [<@ULOOPBOT> Send report.txt] -> 200 {"ok":true}');
     const secondReq = captured[1];
     assert.ok(secondReq);
     const secondBody = JSON.parse(secondReq.raw) as { event_id: string; event: { ts: string; thread_ts?: string } };
@@ -168,7 +168,7 @@ test("post mode reuses postEvent to sign Slack loopback events, supports --n and
       { SLACK_SIGNING_SECRET: secret }
     );
     assert.equal(retry.status, 200);
-    assert.equal(retry.line, 'POST /channels/slack/desk [Redeliver this request] -> 200 {"ok":true} (Slack retry 1)');
+    assert.equal(retry.line, 'POST /channels/slack/desk [<@ULOOPBOT> Redeliver this request] -> 200 {"ok":true} (Slack retry 1)');
     const retryReq = captured[2];
     assert.ok(retryReq);
     assert.equal(retryReq.headers["x-slack-retry-num"], "1");
@@ -281,7 +281,7 @@ test("live serve flags, post mode CLI and the held-request release command work 
 
       const first = await postCli(["--serve", base, "--text", "Is the report ready?"]);
       assert.equal(first.code, 0, first.stderr || first.stdout);
-      assert.equal(first.stdout, 'POST /channels/slack/desk [Is the report ready?] -> 200 {"ok":true}\n');
+      assert.equal(first.stdout, 'POST /channels/slack/desk [<@ULOOPBOT> Is the report ready?] -> 200 {"ok":true}\n');
       assert.ok(!first.stdout.includes(signingSecret) && !first.stderr.includes(signingSecret), "signing secret is not printed");
 
       await waitFor("first Slack reply", () => { slack.check(); return slack.calls.length >= 1 ? true : undefined; });
@@ -300,7 +300,7 @@ test("live serve flags, post mode CLI and the held-request release command work 
       const wrongSecret = `wrong-secret-${randomBytes(12).toString("hex")}`;
       const bad = await postCli(["--serve", base, "--n", "99", "--text", "Forged"], wrongSecret);
       assert.equal(bad.code, 1);
-      assert.match(bad.stdout, /^POST \/channels\/slack\/desk \[Forged\] -> 401 /);
+      assert.match(bad.stdout, /^POST \/channels\/slack\/desk \[<@ULOOPBOT> Forged\] -> 401 /);
       assert.ok(!bad.stdout.includes(wrongSecret) && !bad.stderr.includes(wrongSecret), "wrong secret is not printed");
 
       const postEnv = { SLACK_SIGNING_SECRET: signingSecret };

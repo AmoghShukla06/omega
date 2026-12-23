@@ -10,7 +10,7 @@
       "packages/core/src/models.ts:8167-8178": [{ "text": "if (message.role === \"tool\") {", "sha": "5a4a634ea538" }],
       "packages/core/src/testing/call-budget.ts:59-142": [{ "text": "export function withCallBudget(provider: ModelProvider, options: CallBudgetOptions = {}): CallBudgetedModel {", "sha": "b9d55533bf28" }],
       "packages/core/src/testing/live-model.ts:217-256": [{ "text": "/** Gemini on Vertex AI from a service-account key file, with thinking off so each live call stays cheap. */", "sha": "cb18ff485724" }],
-      "packages/core/src/vertex-auth.ts:249-272": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "3af3b7c06d67" }],
+      "packages/core/src/vertex-auth.ts:249-272": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "93ab80582cb1" }],
       "packages/core/src/vertex-auth.ts:285": [{ "text": "thoughtSignatureFallback: true,", "sha": "f586ea9eaea6" }],
       "packages/core/src/vertex-auth.ts:30-44": [{ "text": "export function vertexGeminiProviderId(model: string, location: string, alias?: string): string {", "sha": "13712990dfd8" }],
       "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "5b61a6cbe024" }],

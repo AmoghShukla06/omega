@@ -131,6 +131,7 @@ export * from "./benchmark-learning-bridge.js";
 export * from "./tool-dispatch.js";
 export * from "./tool-contract.js";
 export * from "./web-research.js";
+export { assertPublicHttpUrl, redirectTargetOf, PUBLIC_URL_MAX_REDIRECTS } from "./public-url-guard.js";
 export * from "./research-grounding.js";
 export * from "./tool-repetition.js";
 export * from "./computed-result-fidelity.js";
@@ -217,7 +218,7 @@ export {
   type VersionGateReceipt,
   type VersionGateReceiptKind
 } from "./version-evaluation-gate.js";
-export { withFileLock, type FileLockOptions } from "./file-lock.js";
+export { withFileLock, withFileLockSync, type FileLockOptions } from "./file-lock.js";
 export * from "./capability-pack-journal-anchor.js";
 export * from "./audit-chain-anchor-offsite-witness.js";
 export * from "./capability-packs.js";
@@ -1290,6 +1291,7 @@ export { RECURSIVE_RETRIEVER_LIMITS, RecursiveRetrieverError, createIndexNode, c
 export { RETRIEVER_METRIC_NAMES, RetrieverEvaluationError, computeRetrieverMetrics, createRetrieverEvaluator, evaluateRetriever, type RetrieverMetricName, type RetrieverMetricScores, type RetrieverEvaluationErrorCode, type ComputeRetrieverMetricsOptions, type RetrieverEvalQuery, type RetrieverEvaluatorOptions, type RetrieverEvalRow, type RetrieverEvaluationReport, type RetrieverEvalCallOptions, type RetrieverEvaluator, type EvaluateRetrieverOptions } from "./retriever-evaluation.js";
 export { loadGitHubFiles, loadNotionPages, loadGoogleDriveFiles, loadMicrosoft365Files, SaasDocumentLoaderError, type SaasDocumentLoaderErrorCode, type SaasDocumentSkip, type SaasLoaderCommonOptions, type GitHubLoaderOptions, type NotionLoaderOptions, type GoogleDriveLoaderOptions, type Microsoft365LoaderOptions } from "./saas-document-loaders.js";
 export { createSerpApiSearchPort, createSerperSearchPort, SerpSearchError, type SerpSearchErrorCode } from "./serp-search-providers.js";
+export { createDefaultWebFetchPort, resolveWebFetchProvider, webFetchProviderById, WEB_FETCH_PROVIDERS, type ResolvedWebFetchProvider, type WebFetchProviderEntry, type WebFetchProviderFetch } from "./web-fetch-providers.js";
 export { generateSyntheticQaDataset, syntheticQaToRetrievalPairs, syntheticQaToJsonl, SyntheticQaError, SYNTHETIC_QA_PROMPTS, type SyntheticQaErrorCode, type SyntheticQaStage, type SyntheticQuestionType, type SyntheticQaExample, type SyntheticQaFailure, type GenerateSyntheticQaOptions, type SyntheticQaStats, type SyntheticQaDataset, type SyntheticQaRetrievalPairs } from "./synthetic-qa-dataset.js";
 export { readSqlTableSchemas, createSqlTableIndex, createSqlTableRetrieverQueryEngine, sqlTableRetrievalTool, SqlTableRetrievalError, type SqlTableSchema, type SqlTableRetrievalErrorCode, type SqlTableRetrievalStage, type ReadSqlTableSchemasOptions, type SqlTableMatch, type SqlTableIndexOptions, type SqlTableRetrieveOptions, type SqlTableIndex, type SqlTableRetrieverQueryEngineOptions, type SqlTableRetrievalAnswer, type SqlTableRetrieverQueryEngine, type SqlTableRetrievalToolOptions } from "./sql-table-retrieval.js";
 export { loadSitemapUrls, loadSitemap, loadFirecrawl, createFirecrawlClient, WebSiteLoaderError, type WebSiteLoaderErrorCode, type WebSiteLoaderName, type SitemapEntry, type SitemapLoaderOptions, type FirecrawlPage, type FirecrawlLink, type FirecrawlClient, type FirecrawlFetch, type FirecrawlClientOptions, type FirecrawlLoaderOptions } from "./web-site-loaders.js";
@@ -1343,7 +1345,7 @@ export { runOutputFiles, runOutputFileListing, runOutputFileBytes, type RunOutpu
 // A provider of your own records the no-send evidence Core's HTTP providers record by wrapping its `fetch` (model-no-send.ts).
 export { trackModelFetch } from "./model-no-send.js";
 // Background shell jobs: `shell` with `background`, `shell_output` and `shell_kill`, one job table per run (shell-background-jobs.ts).
-export { RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
+export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
 export { currentModelStreamForward, forwardedModelStreamNamespace, withModelStreamForward, type ModelStreamForward, type ModelStreamForwardSource } from "./model-stream-forward.js";
 // Members' own copies of a work directory: snapshot, copy, merge and remove, for a host that stages a team's work
 // outside the user's tree and applies it after approval (the CLI's opt-in member copies).

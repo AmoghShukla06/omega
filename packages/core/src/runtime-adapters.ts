@@ -2606,10 +2606,10 @@ function runtimeAdapterStatusEndpoint(
     return undefined;
   }
   return template
-    .replaceAll("{adapterId}", encodeURIComponent(manifest.id))
-    .replaceAll("{invocationId}", encodeURIComponent(invocation.id))
-    .replaceAll(":adapterId", encodeURIComponent(manifest.id))
-    .replaceAll(":invocationId", encodeURIComponent(invocation.id));
+    .replaceAll("{adapterId}", () => pathSegment(manifest.id, "Runtime adapter id"))
+    .replaceAll("{invocationId}", () => pathSegment(invocation.id, "Runtime adapter invocation id"))
+    .replaceAll(":adapterId", () => pathSegment(manifest.id, "Runtime adapter id"))
+    .replaceAll(":invocationId", () => pathSegment(invocation.id, "Runtime adapter invocation id"));
 }
 
 function runtimeAdapterInvocationOutputFromResponseBody(value: JsonValue | undefined): OmegaRuntimeAdapterInvocation["output"] | undefined {
@@ -3133,3 +3133,6 @@ function recordedRuntimeAdapterRequest(request: JsonObject): JsonObject {
     ...(Array.isArray(credentials) ? { credentials: credentials.map((entry) => redactSecretsInJsonValue(entry as JsonValue)) } : {})
   };
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { pathSegment } from "./path-segment.js";
