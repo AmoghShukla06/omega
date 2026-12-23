@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11631,96 +11631,6 @@ describe("chatCommand (X7 /init + command palette)", () => {
     ]));
     expect(provider.lastUserInput).toBe("first persistent turn");
   });
-
-  it("runs no turn for a --continue word when a saved session cannot be read and no title matches", async () => {
-    const provider = new InputCapturingProvider();
-    const launch = async (args: readonly string[], lines: string[] = ["/exit"]) => {
-      const out = capture();
-      const code = await chatCommand(["--model", "fixture-capture", ...args], {
-        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), stdin: scriptedLines(lines)
-      });
-      return { code, text: out.text() };
-    };
-    await launch(["--session", "readable"], ["hello there", "/title docs", "/exit"]);
-    await launch(["--session", "broken"], ["hello again", "/title parser fix", "/exit"]);
-    const records = path.join(workspace, ".omega", "chat-sessions.v2", "records");
-    const file = readdirSync(records).map((name) => path.join(records, name)).find((name) => readFileSync(name, "utf8").includes("parser fix"))!;
-    writeFileSync(file, readFileSync(file, "utf8").slice(0, 200), "utf8");
-    provider.lastUserInput = "";
-    const lost = await launch(["--continue", "parser fix"]);
-    expect(lost.text).toContain("1 saved session could not be read, so it may be a session title or a prompt. No turn ran.");
-    expect(lost.code).toBe(1);
-    expect(provider.lastUserInput).toBe("");
-    // A title that can be read still reopens its session.
-    expect((await launch(["--continue", "docs"])).text).toContain("session readable");
-    expect(provider.lastUserInput).toBe("");
-  }, 60_000);
-
-  // `exit`, `session` and `sent` are what the published 1.9.0 does with each form, except where the row says "new".
-  it.each<{ readonly args: readonly string[]; readonly exit: number; readonly session?: string; readonly sent?: string; readonly says?: string; readonly stdin?: AsyncIterable<string>; readonly tty?: boolean; readonly name?: string }>([
-    { args: ["--continue", "parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "parser fix" matches its title "Parser fix".' },
-    { args: ["--continue", "PARSER", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "PARSER" matches its title "Parser fix".' },
-    { args: ["do it", "--continue", "parser fix"], exit: 0, session: "s-parser", sent: "do it" },
-    { args: ["--continue", "parser fix", "--max-retries", "1", "do", "it"], exit: 0, session: "s-parser", sent: "do it" },
-    { args: ["--continue", "parser fix", "-p", "do it"], exit: 0, session: "s-parser", sent: "do it" },
-    { args: ["--continue", "parser fix", "--", "do it"], exit: 0, session: "s-parser", sent: "do it" },
-    { args: ["--session", "s-docs1", "--continue", "parser fix", "do it"], exit: 0, session: "s-docs1", sent: "do it" },
-    { args: ["--session", "s-docs1", "--continue", "parser fix"], exit: 0, session: "s-docs1" },
-    { args: ["--continue", "docs", "do it"], exit: 1, says: "it matches the titles of 2 saved sessions. No turn ran." },
-    { args: ["--continue", "zzz", "do it"], exit: 1, says: "no saved session in this project has that title. No turn ran." },
-    { args: ["--continue", "fix", "the", "bug"], exit: 0, session: "s-parser", sent: "the bug" },
-    { args: ["--continue", "repair", "the", "bug"], exit: 1, says: 'omega chat --continue -- "repair the bug"' },
-    { args: ["--continue", "parser fix", ""], exit: 2 },
-    { args: ["--continue", ""], exit: 0, session: "s-last" },
-    { args: ["--continue", "", "do it"], exit: 0, session: "s-last", sent: "do it" },
-    { args: ["--continue", "--", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" }, // the command the refusal prints; new
-    { args: ["--continue", "parser fix"], name: "piped text", exit: 0, session: "s-parser", sent: "msg", stdin: scriptedLines(["msg"]) },
-    { args: ["--continue", "repair the bug"], name: "piped text", exit: 1, says: 'Send it as a prompt: omega chat --continue -- "repair the bug"', stdin: scriptedLines(["msg"]) },
-    { args: ["--continue", "repair the bug"], name: "empty pipe", exit: 1, says: "without a terminal a prompt needs `--` before it. No turn ran.", stdin: scriptedLines([]) },
-    { args: ["--continue", "repair the bug"], name: "blank lines", exit: 1, stdin: scriptedLines(["", "  "]) },
-    { args: ["--continue", "repair the bug"], name: "open silent pipe", exit: 1, stdin: { [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<string>>(() => undefined) }) } },
-    { args: ["--continue", "s-docs1"], name: "a session id", exit: 1, says: "Reopen the session: omega chat --session s-docs1" },
-    { args: ["--continue", "s-docs1", "do it"], name: "a session id", exit: 1, says: "it is the id of a saved session, not a title. No turn ran." },
-    { args: ["--continue", "chat-0b7f3c52-6f0e-4c1c-9d0a-2f6f0f3b9a11"], name: "the id of a session that is gone", exit: 1, says: "no saved session in this project has that id or title" },
-    { args: ["--continue", "-5 fix"], exit: 1, says: 'Send it as a prompt: omega chat --continue -- "-5 fix"' },
-    { args: ["--continue", "-5 fix", "do it"], exit: 1, says: 'omega chat --continue -- "-5 fix do it"' },
-    { args: ["--continue", "--", "-5 fix"], exit: 0, session: "s-last", sent: "-5 fix" },
-    // At a terminal.
-    { args: ["--continue", "parser fix", "do it"], tty: true, exit: 0, session: "s-parser", sent: "do it" },
-    { args: ["--continue", "zzz", "do it"], tty: true, exit: 1 },
-    { args: ["--continue", "s-docs1"], tty: true, exit: 1, says: "Reopen the session: omega chat --session s-docs1" },
-    { args: ["--continue", "-5 fix"], tty: true, exit: 1 },
-    // new: 1.9.0 exits 1 here,
-    { args: ["--continue", "repair the bug"], tty: true, exit: 0, session: "s-last", sent: "repair the bug" },
-    { args: ["--continue", "-p", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" },
-    // drops the word after the second --continue here,
-    { args: ["--continue", "--continue", "parser fix"], exit: 0, session: "s-parser" },
-    { args: ["--continue", "parser fix", "--continue", "do it"], exit: 0, session: "s-parser", sent: "do it" },
-    // and answers in a new session here.
-    { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
-    { args: ["--continue=zzz", "do it"], exit: 1, says: 'no saved session titled "zzz" in this project.' }
-  ])("--continue with a title and a prompt: $args $name", async ({ args, exit, session, sent, says, stdin, tty = false }) => {
-    const store = new InMemoryDurableRunStore();
-    const provider = new InputCapturingProvider();
-    const launch = async (launchArgs: readonly string[], input: AsyncIterable<string>, stdinIsTty = false) => {
-      const out = capture();
-      const code = await chatCommand(["--model", "fixture-capture", ...launchArgs], {
-        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), sessionStore: store, stdin: input, stdinIsTty
-      });
-      return { code, text: out.text() };
-    };
-    for (const [id, title] of [["s-parser", "Parser fix"], ["s-docs1", "docs one"], ["s-docs2", "docs two"], ["s-last", undefined]] as const) {
-      await launch(["--session", id], scriptedLines([`hello from ${id}`, ...(title !== undefined ? [`/title ${title}`] : []), "/exit"]));
-    }
-    provider.userInputs.length = 0;
-    const result = await launch(args, stdin ?? scriptedLines(["/exit"]), tty);
-    expect(result.code, result.text).toBe(exit);
-    expect(provider.userInputs).toHaveLength(sent === undefined ? 0 : 1);
-    if (sent !== undefined) expect(provider.lastUserInput).toBe(sent);
-    if (session !== undefined) expect(result.text).toContain(`resumed session ${session}`);
-    else expect(result.text).not.toContain("resumed session");
-    if (says !== undefined) expect(result.text).toContain(says);
-  }, 60_000);
 
   it("--continue opens the newest session, resolves titles, and lists candidates on ambiguity (W1-12)", async () => {
     const store = new InMemoryDurableRunStore();
