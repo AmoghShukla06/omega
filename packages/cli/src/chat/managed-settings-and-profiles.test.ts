@@ -1247,6 +1247,68 @@ describe("Managed settings layer and named permission profiles", () => {
     expect("reason" in unread ? unread.reason : "").toContain("known only when the line runs");
   });
 
+  it("a path deny covers the directory its last segment stands for, wherever the wildcards are", async () => {
+    const root = await makeTempDir("omega-managed-path-directory-");
+    const home = await makeTempDir("omega-managed-path-directory-home-");
+    vi.stubEnv("HOME", home);
+    for (const dir of ["build/secrets", "packages/app/secrets", "src"])
+      await mkdir(path.join(root, dir), { recursive: true });
+    await mkdir(path.join(home, ".ssh"));
+    const decide = async (rule: string, command: string, paths: readonly string[] = []) =>
+      (
+        await evaluateManagedToolPolicy(
+          { deny: [rule] },
+          paths.length > 0 ? "grep" : "shell",
+          paths.length > 0 ? undefined : command,
+          { workspaceRoot: root, paths },
+        )
+      ).decision;
+    const uses = (dir: string) => [
+      `grep -rn x ${dir}/`,
+      `tar cf - ${dir}`,
+      `cp -r ./${dir} out`,
+      `git log -p -- ${dir}`,
+      `docker run -v ./${dir}:/s alpine ls /s`,
+      `cd ${dir} && ls`,
+    ];
+    const everyday = [
+      "npm run build",
+      "make build",
+      "go build ./cmd/app",
+      "ls packages",
+      "ls packages/*/package.json",
+      'for d in packages/*/; do (cd "$d" && npm test); done',
+      "du -sh *",
+      "cat src/a.ts",
+    ];
+    for (const [rule, dirs, others] of [
+      ["path:**/secrets/**", ["build/secrets", "packages/app/secrets"], ["build", "packages/app"]],
+      ["path:**/secrets/*", ["build/secrets", "packages/app/secrets"], ["build", "packages/app"]],
+      ["path:*/secrets/**", ["build/secrets", "packages/app/secrets"], ["build", "packages/app"]],
+      ["path:packages/*/secrets/**", ["packages/app/secrets"], ["build/secrets", "packages/app"]],
+      ["path:packages/*/secrets/*/", ["packages/app/secrets"], ["build/secrets", "packages/app"]],
+      ["path:build/**/token.txt", [], ["build/secrets", "packages/app/secrets"]],
+      ["path:packages/*/.env", [], ["build", "packages/app"]],
+      ["path:**/*.pem", [], ["build", "packages/app"]],
+    ] as const) {
+      for (const dir of dirs) {
+        for (const command of uses(dir))
+          expect(await decide(rule, command), `${rule} ${command}`).toBe("deny");
+        for (const spelled of [dir, `${root}/${dir}`, `${dir}/`, `src/../${dir}`])
+          expect(await decide(rule, "", [spelled]), `${rule} ${spelled}`).toBe("deny");
+      }
+      for (const command of everyday)
+        expect(await decide(rule, command), `${rule} ${command}`).toBe("defer");
+      for (const dir of others)
+        expect(await decide(rule, "", [dir]), `${rule} ${dir}`).toBe("defer");
+    }
+    // A last segment that is only partly a wildcard still stands for entries of its directory.
+    for (const rule of ["path:~/.ssh/id_*", "path:~/.ssh/*", "path:~/.ssh/**"])
+      for (const command of ["tar cf - ~/.ssh", `ls ${home}/.ssh`, "cat ~/.ssh/id_rsa"])
+        expect(await decide(rule, command), `${rule} ${command}`).toBe("deny");
+    for (const rule of ["path:build/secrets/*/**", "path:build/secrets/**/*"])
+      expect(await decide(rule, "tar cf - build/secrets"), rule).toBe("deny");
+  });
   it("a path deny reads a loop over directories, and a path from the top of the repository", async () => {
     const root = await makeTempDir("omega-managed-path-loop-");
     await mkdir(path.join(root, "build", "secrets"), { recursive: true });

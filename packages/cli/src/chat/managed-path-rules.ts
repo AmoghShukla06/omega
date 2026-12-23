@@ -24,7 +24,7 @@ export interface ManagedPathRule {
   readonly rule: string;
   /** Whether the rule covers this path, already resolved through symlinks. */
   covers(resolved: string): boolean;
-  /** The directory (or file) the glob protects; none when the wildcard is in its first segment. */
+  /** The directory (or file) the rule protects, when its place is known without a wildcard. */
   readonly base?: string;
 }
 
@@ -57,13 +57,14 @@ const BREAKS = /[\s;&|<>()]+/u;
  */
 export function compileManagedPathRule(rule: string, options: ManagedPathOptions): ManagedPathRule {
   const glob = expandHome(rule.trim().slice("path:".length).trim());
+  const platform = options.platform ?? process.platform;
   const wide = glob.replace(/\*+/gu, "**").replace(/\/+$/u, "");
   const matchers = [pathGlobMatcher(wide, options), pathGlobMatcher(`${wide}/**`, options)];
-  const wildcard = glob.indexOf("*");
-  const split = glob.lastIndexOf("/", wildcard);
-  const literal = wildcard < 0 ? glob : split > 0 ? glob.slice(0, split) : undefined;
+  const directory = protectedDirectory(platform === "win32" ? glob.replaceAll("\\", "/") : glob);
+  const literal = directory?.includes("*") === true ? undefined : directory;
   const base = literal === undefined ? undefined : resolvePathArgument(literal, options);
-  const platform = options.platform ?? process.platform;
+  if (directory !== undefined && base === undefined)
+    matchers.push(pathGlobMatcher(directory.replace(/\*+/gu, "**"), options));
   const fold = (text: string): string =>
     platform === "win32" || platform === "darwin" ? text.toLowerCase() : text;
   return {
@@ -75,6 +76,21 @@ export function compileManagedPathRule(rule: string, options: ManagedPathOptions
   };
 }
 
+/**
+ * What a glob protects as a whole. A last segment with a wildcard stands for the entries of a directory, so
+ * it is that directory: `build/secrets` for `build/secrets/*` and `build/secrets/**`, `**\/secrets` for
+ * `**\/secrets/**`, `~/.ssh` for `~/.ssh/id_*`. A last segment that is a plain name is protected by the glob
+ * itself, wherever it lies, and the directories above it are not (`build/**\/token.txt`). A glob without a
+ * wildcard protects what it names.
+ */
+function protectedDirectory(glob: string): string | undefined {
+  if (!glob.includes("*")) return glob;
+  const segments = glob.replace(/\/+$/u, "").split("/");
+  if (segments.pop()?.includes("*") !== true) return undefined;
+  while (regExpTest(/^\*+$/u, segments.at(-1) ?? "")) segments.pop();
+  const directory = segments.join("/");
+  return directory === "" ? undefined : directory;
+}
 /** The first rule that covers one of these places; an unknown place is covered by every rule. */
 export function managedPathHit(
   rules: readonly ManagedPathRule[],
