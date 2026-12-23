@@ -14,7 +14,11 @@ import {
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
 } from "../connect/model-registry-overlay.js";
-import { addedProviderModelArgs } from "./added-provider-model.js";
+import {
+  confirmProjectProviders,
+  projectProviderEntries,
+} from "../connect/project-provider-boundary.js";
+import { addedProviderChoices, addedProviderModelArgs } from "./added-provider-model.js";
 import { augmentArgsWithConfig, loadChatConfig } from "./config.js";
 import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { profileConnectStore } from "./profiles.js";
@@ -239,7 +243,7 @@ describe("--model names a provider the user added", () => {
     ]);
   });
 
-  it("a project file's provider counts only in a trusted directory", () => {
+  it("a project file's provider counts only in a trusted directory, once it is confirmed", () => {
     writeFileSync(
       path.join(project, ".omega", "models.json"),
       JSON.stringify({
@@ -258,6 +262,17 @@ describe("--model names a provider the user added", () => {
       env,
     });
     resetModelRegistryCache();
+    const own = Object.keys(HOSTS).filter((id) => id !== "empty");
+    expect(addedProviderModelArgs(args, env)).toBe(args);
+    expect(addedProviderChoices("m", env)).toEqual({ ids: own, listsModel: false });
+    confirmProjectProviders({
+      workspaceRoot: project,
+      entries: projectProviderEntries(project, env),
+      save: true,
+      env,
+    });
+    resetModelRegistryCache();
+    expect(addedProviderChoices("m", env)).toEqual({ ids: ["fromrepo"], listsModel: true });
     expect(addedProviderModelArgs(args, env)).toEqual(["--model", "m", "--backend", "fromrepo"]);
   });
 });
