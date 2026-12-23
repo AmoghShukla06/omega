@@ -18,6 +18,13 @@ test("shards validate against the schema and carry no absolute paths", () => {
   }
 });
 
+test("an inferred type names a module by its path inside the repository", () => {
+  const named = 'import("packages/alpha/src/sub/index").Box<string>';
+  assert.ok(sym("withStatus").signatures[0].text.text.includes(named), sym("withStatus").signatures[0].text.text);
+  assert.ok(sym("withStatus").signatures[0].returns.type.text.includes(named));
+  assert.ok(sym("statusOf").type.text.includes(named), sym("statusOf").type.text);
+});
+
 test("packages, modules and assets", () => {
   assert.equal(alpha.package.slug, "fixture-alpha");
   assert.equal(alpha.package.status, "unpublished");

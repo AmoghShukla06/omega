@@ -115,6 +115,7 @@ import {
 } from "./decision-surface-envelope.js";
 import { contentToText, writeOut } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { buildDeepResearchPrompt, writeDeepResearchBrief } from "./deep-research.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { backgroundToolCallBudget, backgroundToolCallAllowanceAvailable, type CapturedBackgroundToolCallBudget } from "./background-tool-call-budget.js";
 import { createBackgroundExecutionRecorder } from "./background-execution-receipt.js";
@@ -224,6 +225,8 @@ export interface ChatBackgroundRuntime {
    */
   readonly detachForExit: () => void;
   readonly startBackgroundTask: (args: string, commandJson: boolean) => Promise<void>;
+  /** Starts the researcher lane with the deep-research contract and writes its brief to research/<slug>.md. */
+  readonly startDeepResearchTask?: (question: string, commandJson: boolean) => Promise<void>;
   /**
    * GATE-CT-003 — these two RETURN their receipt instead of writing it. A synchronous command
    * receipt belongs to the command that produced it, and only its caller knows where that
@@ -1109,7 +1112,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // and `/merge-task` still answered no_artifact. A cancel or a shutdown that lands in that
       // window wins, and the lane never reports done.
       const cancelledMeanwhile = (): boolean => record.status === "cancelled";
-      const result = contentToText(run.content).trim();
+      let result = contentToText(run.content).trim();
+      // A deep-research lane is done only once its brief is on disk. The record owes the brief until then, so a failed
+      // or interrupted lane still writes it after /resume-task, in this session or a later one.
+      const briefQuestion = ownField(record, "briefQuestion");
+      if (briefQuestion !== undefined) {
+        const receipt = await writeDeepResearchBrief({ workspaceRoot: input.workspaceRoot, question: briefQuestion, result });
+        result = `${result}\n\nDeep research file receipt: ${JSON.stringify(receipt)}`;
+        delete record.briefQuestion;
+      }
       let completedWorktree: ChatBackgroundArtifact["worktree"];
       if (record.worktree !== undefined) {
         completedWorktree = await summarizeBackgroundWorktree(record.worktree);
@@ -1234,6 +1245,42 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     );
     if (backgroundDescriptor === undefined) {
       // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
+      if (record.status !== "cancelled") {
+        discardUnlaunchedTask(record);
+      }
+      return;
+    }
+    writeOut(input.io, formatBackgroundStarted(record, backgroundDescriptor, commandJson));
+  };
+
+  const startDeepResearchTask = async (question: string, commandJson: boolean): Promise<void> => {
+    if (!acceptingBackgroundLaunches) {
+      return;
+    }
+    const trimmedQuestion = question.trim();
+    const subagents = getSubagents();
+    const researcher = subagents.find((agent) => agent.id === "researcher");
+    if (trimmedQuestion.length === 0 || researcher === undefined) {
+      writeOut(input.io, commandJson
+        ? `${JSON.stringify({ deepResearch: { ok: false, reason: trimmedQuestion.length === 0 ? "missing_question" : "researcher_unavailable" } })}\n`
+        : "\n  /deep-research <question> — start a cited research brief in the background.\n");
+      return;
+    }
+    const id = `bg-${nextBackgroundTaskNumber++}`;
+    const prompt = buildDeepResearchPrompt(trimmedQuestion);
+    const record: ChatBackgroundTask = {
+      id,
+      target: researcher.id,
+      task: prompt,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      carriedTurns: 0,
+      briefQuestion: trimmedQuestion,
+      promise: Promise.resolve()
+    };
+    backgroundTasks.push(record);
+    const backgroundDescriptor = await launchBackgroundTask(record, researcher, false);
+    if (backgroundDescriptor === undefined) {
       if (record.status !== "cancelled") {
         discardUnlaunchedTask(record);
       }
@@ -1796,6 +1843,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     shutdown,
     detachForExit,
     startBackgroundTask,
+    startDeepResearchTask,
     startBackgroundTaskFromTool,
     recordTaskTreeNodeArtifact,
     resumeBackgroundTask,

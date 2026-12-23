@@ -310,6 +310,8 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+
 `providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off, or set `providerDefaults: false` to turn them all off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
 
 When `runAgent` builds the provider for you, set the same option on the agent: `agent({ name, instructions, model: "anthropic:claude-sonnet-4-6", providerDefaults: false })`, or on `runAgent`'s options, which take its place for that run. It stays on the agent object and is not written to the agent spec. For a provider your app registers, set `providerDefaults` on that provider (`createProviderFromModel(model, { providerDefaults: false })`); the agent-level setting applies to providers Omega builds from a model string.

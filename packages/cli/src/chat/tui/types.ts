@@ -709,8 +709,16 @@ export interface ChatTuiController {
    * directory; the string is the reason.
    */
   setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
-  /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
-  cyclePermissionMode?(): ChatPermissionMode;
+  /**
+   * Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode.
+   * Undefined while the session starts: the controller then says itself what happened to the choice.
+   */
+  cyclePermissionMode?(): ChatPermissionMode | undefined;
+  /**
+   * True while the session starts. The mode in force is not known yet, and the controller itself says
+   * what happens to a mode chosen now.
+   */
+  permissionModePending?(): boolean;
   /** Current browser-autonomy posture. */
   browserAutonomy?(): "auto" | "approve";
   /** Update browser autonomy without changing file or shell permission policy. */
@@ -769,6 +777,11 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /**
+   * Text the user sent that did not run, because the session failed to start: put it back into the
+   * message box, before what is there now. Called once per text, in the order they were sent.
+   */
+  onTextReturned?(text: string): void;
   onExit(): void;
 }
 

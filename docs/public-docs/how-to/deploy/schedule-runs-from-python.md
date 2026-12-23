@@ -19,7 +19,7 @@ Schedule runs with `client.crons`, keep facts in `client.store`, and start a new
 
 ## Before you start
 
-- Python 3.10+ with `sdks/python/omega_client` installed (or `sdks/python/omega_client/src` on `PYTHONPATH`).
+- Python 3.10+ with the client installed: `pip install omega-client`.
 - Deployment URL and bearer token in `SUPPORT_BOT_URL` and `SUPPORT_BOT_TOKEN` (targeting the `support` entry).
 
 ## Steps
@@ -257,7 +257,6 @@ On your deployment, `list_crons` shows the new cron as `active`, and `replay` pr
 
 > [!WARNING]
 > **Limits.**
-> - Source only: not a published Python package.
 > - Nothing is retried; a create sent twice makes two crons.
 > - A replay does not undo files, outside calls or memory writes, and a model may answer differently.
 > - The asyncio client runs the synchronous one in worker threads.

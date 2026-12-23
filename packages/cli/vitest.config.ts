@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import { BaseSequencer, type Vitest } from "vitest/node";
 import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
 // Ink TUI and hub files that starve each other's input/render turns and runtime polling when they share the host with
 // other workers. The package's own `test` script has always run them one at a time after the rest; the "serial" project
@@ -12,6 +13,18 @@ const SERIAL = [
   "src/hub/hub-check.test.ts"
 ];
 
+// With --shard, vitest shards each project on its own and stops with an error when one has fewer files than there are
+// shards, after the "cli" files have passed and before any SERIAL file has run. This lets a shard have no SERIAL file, so
+// the shards together run every file once. vitest makes the sequencer only after it has found at least one file, so a
+// filter that matches nothing still fails in every shard.
+const sharded = process.argv.some((arg) => /^--shard(?:=|$)/.test(arg));
+class ShardSequencer extends BaseSequencer {
+  constructor(vitest: Vitest) {
+    super(vitest);
+    vitest.config.passWithNoTests = true;
+  }
+}
+
 export default withQuarantine(import.meta.url, defineConfig({
   test: {
     // Credentials in the shell must never opt a contributor run into live spending.
@@ -20,6 +33,7 @@ export default withQuarantine(import.meta.url, defineConfig({
     // Half the host's cores. The process-heavy files that starve under fan-out run in the serial project instead; a
     // fixed 2 workers made a full run of about 1500 files take about two hours.
     maxWorkers: "50%",
+    ...(sharded ? { sequence: { sequencer: ShardSequencer } } : {}),
     minWorkers: 1,
     pool: "forks",
     // Keyless: core's setup removes the Future AGI variables before any test file loads, so no runtime

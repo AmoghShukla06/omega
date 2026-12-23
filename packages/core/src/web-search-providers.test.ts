@@ -124,7 +124,7 @@ describe("resolveSearchProvider picks a provider from its key alone", () => {
 
 describe("firstKeyedSearchProvider", () => {
   it("walks SEARCH_PROVIDER_AUTO_ORDER: Parallel and Brave first, Google and SearXNG absent", () => {
-    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"]);
+    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"]);
   });
 
   it("returns undefined when no provider in the order has a key", () => {
