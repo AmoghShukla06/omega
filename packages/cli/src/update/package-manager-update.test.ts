@@ -393,6 +393,13 @@ describe("omega update on a Homebrew install", () => {
   });
 });
 
+/** A marker folder every account may write, so an omega another account runs on this machine changes no answer. */
+function openToAll(installDir: string): void {
+  const markers = path.join(installDir, ".omega-sessions");
+  mkdirSync(markers);
+  chmodSync(markers, 0o777);
+}
+
 describe("the launch refresh on a global npm install", () => {
   function npmInstall(): {
     root: string;
@@ -730,6 +737,7 @@ describe("the launch refresh on a global npm install", () => {
     if (process.platform !== "linux" && process.platform !== "darwin") return;
     const { prefix, method } = npmInstall();
     const bin = path.join(prefix, "bin", "omega");
+    openToAll(path.join(prefix, "lib/node_modules/@future-agi/omega"));
     const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)", bin, "chat"], {
       stdio: "ignore",
     });
@@ -872,7 +880,7 @@ describe("the launch refresh on a global npm install", () => {
     });
     try {
       await new Promise((resolve) => setTimeout(resolve, 200));
-      mkdirSync(path.join(installDir, ".omega-sessions"), { recursive: true });
+      openToAll(installDir);
       writeFileSync(path.join(installDir, ".omega-sessions", String(other.pid)), "");
       expect(otherBundleProcesses(installDir)).toEqual([other.pid]);
       expect(otherBundleProcesses(installDir, "win32")).toEqual([other.pid]);
