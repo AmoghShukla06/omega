@@ -5,6 +5,7 @@
 import type { Message } from "@omega/core";
 import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { sessionNotSavedExitLine } from "./save-failure.js";
+import { opensTranscriptTurn } from "./transcript-turns.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 interface SessionSaveState {
@@ -100,9 +101,13 @@ export function canSaveSubmittedMessage(lastReceipt: ChatWorkflowTurnReceipt | u
   return lastReceipt?.execution.candidateResolution === undefined;
 }
 
-/** Shown on resume when the transcript ends in a message nobody answered; undefined when it ends in an answer. */
+/**
+ * Shown on resume when the transcript ends in a message nobody answered; undefined when it ends in an answer. Rows the
+ * chat wrote itself (a `/compact` summary, the brief `/new --carry` starts with) are nobody's message.
+ */
 export function unansweredMessageNote(history: readonly Message[]): string | undefined {
-  return history.at(-1)?.role === "user"
+  const last = history.filter((row) => row.role !== "user" || opensTranscriptTurn(row)).at(-1);
+  return last?.role === "user"
     ? "Your last message has no saved answer: the chat closed or the turn was stopped before it finished. Send it again to get one."
     : undefined;
 }

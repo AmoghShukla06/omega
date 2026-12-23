@@ -112,6 +112,25 @@ describe("the exit line", () => {
     );
   });
 
+  it("the brief a carried session starts with is not an unanswered message", async () => {
+    const workspace = sessionWorkspace();
+    const model = new ScriptedModel(() => "answer");
+    await runLineChat(workspace, model, [
+      "first question",
+      "/new --carry --brief Goal: ship the fix",
+      "/exit",
+    ]);
+    const carried = savedTranscripts(workspace).find((record) =>
+      record.rows.every((row) => row.synthetic !== undefined),
+    );
+    expect(carried?.rows).toHaveLength(1);
+    const args = ["--session", carried!.sessionId];
+    const line = await runLineChat(workspace, model, ["/exit"], args);
+    const window = await openWindow(workspace, model, args);
+    for (const said of [line.out, printed(window.seen)])
+      expect(said).not.toContain("has no saved answer");
+  });
+
   it("a finished conversation has no unanswered message", () => {
     expect(unansweredMessageNote([])).toBeUndefined();
     expect(
