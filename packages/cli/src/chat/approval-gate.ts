@@ -1559,16 +1559,16 @@ const SENSITIVE_ARGUMENT_PATTERN = /(?:api[_-]?key|authorization|credential|pass
  * one of these to the confirmation gate ("unknown destructive → gate"). Each pattern targets a verb +
  * flag combination that is hard to reverse (mass delete, in-place wipe, raw-device/disk write); benign
  * commands (cat/ls/echo/grep/node/npm/git status) match none of them. This
- * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict.
+ * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict. In every pattern below a gap stops where its own first word recurs: the later word reads the rest, so a long command is read once.
  */
 const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
-  /\bfind\b[\s\S]*\s-delete\b/i, // find … -delete (mass delete)
-  /\bfind\b[\s\S]*-exec(?:dir)?\s+rm\b/i, // find … -exec rm (mass delete)
-  /\bdd\b[\s\S]*\bof=/i, // dd of=… (raw overwrite)
+  /\bfind\b(?:(?!\bfind\b)[\s\S])*\s-delete\b/i, // find … -delete (mass delete)
+  /\bfind\b(?:(?!\bfind\b)[\s\S])*-exec(?:dir)?\s+rm\b/i, // find … -exec rm (mass delete)
+  /\bdd\b(?:(?!\bdd\b)[\s\S])*\bof=/i, // dd of=… (raw overwrite)
   /\bshred\b/i, // shred (irrecoverable wipe)
-  /\btruncate\b[\s\S]*-s\s*\+?0(?:\b|$)/i, // truncate -s 0 (wipe file to empty)
+  /\btruncate\b(?:(?!\btruncate\b)[\s\S])*-s\s*\+?0(?:\b|$)/i, // truncate -s 0 (wipe file to empty)
   /\b(?:wipefs|blkdiscard)\b/i, // device wipes
-  /\bgit\s+clean\b[\s\S]*-[a-z]*f/i, // git clean -f… (deletes untracked/ignored files)
+  /\bgit\s+clean\b(?:(?!\bgit\s+clean\b)[\s\S])*-[a-z]*f/i, // git clean -f… (deletes untracked/ignored files)
   />\s*\/dev\/(?:sd|nvme|disk|hd)/i // redirect into a raw block device
 ];
 
@@ -1587,24 +1587,24 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   // Inline interpreter eval, however the flag is spelled: a single-dash cluster holding a lowercase
   // c/e/p (`-c`, `-Ic`, `-pe`, `-c"…"`, attached code), `--eval`/`--print` (also `=`-joined), perl's
   // `-E`, php's `-r`, `deno eval`. Lowercase only, so python's `-E`/`-V` and node's `-v` still run unasked.
-  /\b(?:python\d*(?:\.\d+)?|node|nodejs|deno|bun|perl|ruby)\b[\s\S]*?\s(?:-[a-zA-Z]*[cep]|--(?:eval|print)\b)/,
-  /\bperl\b[\s\S]*?\s-[a-zA-Z]*E/,
-  /\bphp\b[\s\S]*?\s-[a-zA-Z]*r\b/,
+  /\b(?:python\d*|node|nodejs|deno|bun|perl|ruby)\b(?:(?!\b(?:python\d*|node|nodejs|deno|bun|perl|ruby)\b)[\s\S])*?\s(?:-[a-zA-Z]*[cep]|--(?:eval|print)\b)/,
+  /\bperl\b(?:(?!\bperl\b)[\s\S])*?\s-[a-zA-Z]*E/,
+  /\bphp\b(?:(?!\bphp\b)[\s\S])*?\s-[a-zA-Z]*r\b/,
   /\bdeno\s+eval\b/i,
-  /\bpython\d*(?:\.\d+)?\b[\s\S]*?\s-m\s+(?:http\.server|SimpleHTTPServer|smtpd|ftplib|webbrowser)\b/i,
+  /\bpython\d*\b(?:(?!\bpython\d*\b)[\s\S])*?\s-m\s+(?:http\.server|SimpleHTTPServer|smtpd|ftplib|webbrowser)\b/i,
   /\b(?:sh|bash|zsh|dash|ksh)\s+(?:-[a-z]*\s+)*-c\s/i, // subshell -c wrapper (opaque payload)
   /\b(?:nc|ncat|netcat|socat|telnet|dig|nslookup)\b/i, // raw sockets & DNS/network egress
   /\b(?:scp|sftp|ftp)\b/i, // file transfer to a remote
-  /\brsync\b[\s\S]*(?:@|::|[a-z0-9.-]+:)/i, // rsync with a remote target
-  /\bssh\b[\s\S]*@/i, // remote shell execution
+  /\brsync\b(?:(?!\brsync\b(?!:))[\s\S])*(?:@|::|[a-z0-9.-]:)/i, // rsync with a remote target
+  /\bssh\b(?:(?!\bssh\b)[\s\S])*@/i, // remote shell execution
   /\b(?:npx|bunx|uvx|pnpx)\b/i, // remote package execution
   /\b(?:pnpm|yarn)\s+dlx\b/i, // remote package execution (global options before the subcommand: see looksOpaqueOrEgressCapable)
-  /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
-  /\bgit\b[\s\S]*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
-  /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
-  /\b[gmn]?awk\b[\s\S]*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
-  /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
-  /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
+  /\bgit\s+(?:-[cC]\s+(?!\S*\bgit\s)\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
+  /\bgit\b(?:(?!\bgit\b)[\s\S])*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
+  /\bsqlite3\b(?:(?!\bsqlite3\b)[\s\S])*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
+  /\b[gmn]?awk\b(?:(?!\b[gmn]?awk\b)[\s\S])*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
+  /\bsed\b(?:(?!\bsed\b)[\s\S])*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
+  /\b(?:(?:python|node|perl|ruby|php|lua)\d*|nodejs|deno|bun|luajit|rscript|tclsh|[gmn]?awk|sqlite3|osascript)\b(?:(?!\b(?:(?:python|node|perl|ruby|php|lua)\d*|nodejs|deno|bun|luajit|rscript|tclsh|[gmn]?awk|sqlite3|osascript)\b)[^\n|;&])*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
   /\bosascript\b/i // AppleScript (system automation escape)
 ];
 
@@ -1620,9 +1620,9 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
 // prefixes of both), `bun x`/`create`/`c`, `pnpm`/`yarn` `dlx`/`create`. These only pick candidates: core's classifier confirms
 // the subcommand and a package operand (`npm run exec-tests`, `npm install create-vite`, `npm init -y` are not), via remote_code_execution.
 const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
-  /\bnpm\b[^\n|;&]*\b(?:exec?|x|init?|inn(?:it?)?|cr(?:e(?:a(?:te?)?)?)?)\b/i,
-  /\bbun\b[^\n|;&]*\b(?:x|c|create)\b/i,
-  /\b(?:pnpm|yarn)\b[^\n|;&]*\b(?:dlx|create)\b/i
+  /\bnpm\b(?:(?!\bnpm\b)[^\n|;&])*\b(?:exec?|x|init?|inn(?:it?)?|cr(?:e(?:a(?:te?)?)?)?)\b/i,
+  /\bbun\b(?:(?!\bbun\b)[^\n|;&])*\b(?:x|c|create)\b/i,
+  /\b(?:pnpm|yarn)\b(?:(?!\b(?:pnpm|yarn)\b)[^\n|;&])*\b(?:dlx|create)\b/i
 ];
 
 const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
@@ -1648,7 +1648,7 @@ export function looksOpaqueOrEgressCapable(command: string): boolean {
 }
 
 const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;
-const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|sh|bash|zsh|dash|fish|ksh|ash|csh|tcsh|ruby|perl|php|pwsh|powershell|lua|Rscript|awk|gawk|mawk|nawk|source|exec|eval|env|chmod|xargs)\b|(?:^|[;&|]\s*)\.\s+[^\s]*\.omega-artifacts|(?:^|[;&|]\s*)\.?\/?[^\s"'`]*\.omega-artifacts\//i;
+const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|sh|bash|zsh|dash|fish|ksh|ash|csh|tcsh|ruby|perl|php|pwsh|powershell|lua|Rscript|awk|gawk|mawk|nawk|source|exec|eval|env|chmod|xargs)\b|(?:^|[;&|]\s*)\.\s+[^\s]*\.omega-artifacts|(?:^|[;&|]\s*)[^\s"'`;&|]*\.omega-artifacts\//i;
 
 /**
  * executing or interpreting a downloaded runtime artifact under `.omega-artifacts/`

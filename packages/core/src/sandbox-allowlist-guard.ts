@@ -25,8 +25,8 @@ export const ALLOWLIST_FREE_BUILTINS: ReadonlySet<string> = new Set([
  * Variables a shell, the loader or a launcher runs as code, and the ones that change which program or
  * startup file runs. Assigning one in a line, or setting one in a call's environment, is refused under an allowlist.
  */
-const CODE_RUNNING_NAMES = String.raw`BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS[0-4]|PROMPT_COMMAND|LD_\w+|DYLD_\w+|GCONV_PATH|BASH_FUNC_[^=\s]*|HOME|ZDOTDIR|PATH`;
-const LAUNCHER_NAMES = String.raw`BASH_LOADABLES_PATH|BASH_XTRACEFD|GLOBIGNORE|CDPATH|HISTFILE|HISTCONTROL|HISTIGNORE|IFS|MAILPATH|MAIL|TIMEFORMAT|FIGNORE|EXECIGNORE|FUNCNEST|NODE_OPTIONS|PYTHONSTARTUP|PERL5OPT|RUBYOPT|EDITOR|VISUAL|PAGER|MANPAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE|GIT_CONFIG\w*|GIT_(?:PAGER|EDITOR|SEQUENCE_EDITOR|SSH|SSH_COMMAND|EXTERNAL_DIFF|ASKPASS|PROXY_COMMAND|EXEC_PATH|TEMPLATE_DIR)|TEXTDOMAIN|TEXTDOMAINDIR|LANGUAGE|LOCPATH|NLSPATH`;
+const CODE_RUNNING_NAMES = String.raw`BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS[0-4]|PROMPT_COMMAND|LD_\w+|DYLD_\w+|GCONV_PATH|HOME|ZDOTDIR|PATH`;
+const DECLARING_WORD = String.raw`(?:export|declare|typeset|local|readonly|read|unset|getopts|mapfile|readarray|select|for|wait|printf\s+-v)\b`, LAUNCHER_NAMES = String.raw`BASH_LOADABLES_PATH|BASH_XTRACEFD|GLOBIGNORE|CDPATH|HISTFILE|HISTCONTROL|HISTIGNORE|IFS|MAILPATH|MAIL|TIMEFORMAT|FIGNORE|EXECIGNORE|FUNCNEST|NODE_OPTIONS|PYTHONSTARTUP|PERL5OPT|RUBYOPT|EDITOR|VISUAL|PAGER|MANPAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE|GIT_CONFIG\w*|GIT_(?:PAGER|EDITOR|SEQUENCE_EDITOR|SSH|SSH_COMMAND|EXTERNAL_DIFF|ASKPASS|PROXY_COMMAND|EXEC_PATH|TEMPLATE_DIR)|TEXTDOMAIN|TEXTDOMAINDIR|LANGUAGE|LOCPATH|NLSPATH`;
 /** An environment KEY is judged whole: an exported function's name (`BASH_FUNC_<anything>%%`) may hold any character but `=`. */
 export const CODE_RUNNING_ENVIRONMENT = new RegExp(String.raw`^(?:${CODE_RUNNING_NAMES}|BASH_FUNC_[\s\S]*)$`);
 /**
@@ -35,9 +35,9 @@ export const CODE_RUNNING_ENVIRONMENT = new RegExp(String.raw`^(?:${CODE_RUNNING
  */
 export const LAUNCHER_ENVIRONMENT = new RegExp(`^(?:${LAUNCHER_NAMES})$`);
 
-/** `NAME=` / `NAME+=` as a word of the line, or a declaration, `read`, `printf -v` or `unset` naming the variable. */
-const NAME_ASSIGNMENT = new RegExp(String.raw`(?:^|[^\w$])(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})\+?=`);
-const NAME_DECLARATION = new RegExp(String.raw`(?:^|[^\w$])(?:export|declare|typeset|local|readonly|read|unset|getopts|mapfile|readarray|select|for|wait|printf\s+-v)\b[^\n;&|]*?(?<![\w$])(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})\b`);
+/** `NAME=` / `NAME+=` as a word of the line, or a declaration, `read`, `printf -v` or `unset` naming the variable. Here and below a gap stops where its own start recurs: the later start reads the rest, so a long line is read once. */
+const NAME_ASSIGNMENT = new RegExp(String.raw`(?<![\w$])(?:(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})\+?|BASH_FUNC_(?:(?!(?<![\w$])BASH_FUNC_)[^=\s])*)=`);
+const NAME_DECLARATION = new RegExp(String.raw`(?<![\w$])${DECLARING_WORD}(?:(?!(?<![\w$])${DECLARING_WORD})[^\n;&|])*?(?<![\w$])(?:(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})\b|BASH_FUNC_)`);
 
 /**
  * Builtins and keywords that evaluate their operands as code (arithmetic, subscripts, other names' values, a script): a line
@@ -53,7 +53,7 @@ const SUBSCRIPT_BUILTINS: ReadonlySet<string> = new Set([
   "export", "declare", "typeset", "local", "readonly", "unset", "read", "mapfile", "readarray", "getopts", "wait"
 ]);
 /** `name[subscript]` whose subscript is not a plain integer, `@` or `*`: bash evaluates it as arithmetic, which runs `$(…)` in a name's value. */
-const NON_LITERAL_SUBSCRIPT = /[A-Za-z_]\w*\[(?!(?:-?\d+|[@*])\])/;
+const NON_LITERAL_SUBSCRIPT = /(?<!\w)\d*[A-Za-z_]\w*\[(?!(?:-?\d+|[@*])\])/;
 /** Builtins that run a program, a function or a word list the line does not hold (`compgen -C`, `-F`, `-W`; the same for `complete`). */
 const COMPLETION_BUILTINS: ReadonlySet<string> = new Set(["compgen", "complete"]);
 /** `mapfile` / `readarray` options that take an argument (`-C` callback, `-c` quantum, `-d`, `-n`, `-O`, `-s`, `-u`). */
@@ -129,13 +129,13 @@ function callbackAllowed(callback: string, isAllowlisted: ((program: string) => 
 }
 
 /** `${X@P}`: prompt expansion runs the command substitutions in X's value. */
-const PROMPT_EXPANSION = /\$\{[^}]*@P/;
-/** `name[subscript with an expansion]`: bash evaluates a subscript as arithmetic, which runs `$(…)`. */
-const SUBSCRIPT_WITH_EXPANSION = /[A-Za-z_][A-Za-z0-9_]*\[[^\]\n]*(?:\$|`)[^\]\n]*\]/;
+const PROMPT_EXPANSION = /\$\{(?:(?!\$\{)[^}])*@P/;
+/** `name[subscript with an expansion]`: bash evaluates a subscript as arithmetic, which runs `$(…)`. Read back from its `]`, once. */
+const SUBSCRIPT_WITH_EXPANSION = /\](?<=[A-Za-z_]\w*\[[^\]\n]*[$`][^\]\n$`]*\])/;
 /** `[[ a -eq b ]]`, `[[ -v name ]]`, `test -v name`, `[ -R name ]`: operands evaluated as arithmetic or a subscript. */
-const ARITHMETIC_TEST = /\[\[[^\n]*?\s-(?:eq|ne|lt|le|gt|ge|v|R)\s|(?:^|[\s;&|(){])(?:test|\[)\s(?:[^\n;&|]*\s)?-[vR]\s/;
+const ARITHMETIC_TEST = /\[\[(?:(?!\[\[)[^\n])*?\s-(?:eq|ne|lt|le|gt|ge|v|R)\s|(?<![^\s;&|(){])(?:test|\[)\s(?:(?:(?!(?<![^\s;&|(){])(?:test|\[)\s)[^\n;&|])*\s)?-[vR]\s/;
 /** `(( x ))` and `$(( x ))` with a variable name in them: its value is evaluated as an expression. */
-const ARITHMETIC_COMMAND = /\$?\(\([^)]*[A-Za-z_]/;
+const ARITHMETIC_COMMAND = /\(\((?:(?!\(\()[^)A-Za-z_])*[A-Za-z_]/;
 /** `coproc` in any form (`coproc { …; }` too): a background command the guard does not follow. */
 const COPROC = /(?:^|[\s;&|(){])coproc(?![\w-])/;
 /** `$[ x ]`: the old arithmetic expansion. */
@@ -143,15 +143,15 @@ const LEGACY_ARITHMETIC = /\$\[/;
 /** `${a[x]}`, `${#a[x]}`, `${!a[x]}`: a subscript that is not a plain integer, `@` or `*` is evaluated as arithmetic. */
 const EXPANDED_SUBSCRIPT = /\$\{[!#]?[A-Za-z_]\w*\[(?!(?:-?\d+|[@*])\])/;
 /** `a[x]=1`, `a[x]+=1` (also inside a quoted `declare 'a[x]=1'`) and `a=([x]=1)`: the subscript is evaluated as arithmetic. */
-const ASSIGNED_SUBSCRIPT = /(?:^|[\s;&|(){'"])(?:[A-Za-z_]\w*)?\[(?!(?:-?\d+|[@*])\])[^\]\n]*\]\+?=/;
+const ASSIGNED_SUBSCRIPT = /\](?<=(?<![^\s;&|(){'"])(?:[A-Za-z_]\w*)?(?!\[(?:-?\d+|[@*])\])\[[^\]\n]*\])\+?=/;
 /** `${y:x}` and `${y:1:x}`: a substring offset or length is evaluated as arithmetic (`:-`, `:=`, `:?`, `:+` are not). */
-const SUBSTRING_EXPANSION = /\$\{[A-Za-z_]\w*(?:\[[^\]\n]*\])?:(?![-=?+])\s*(?!-?\d+\s*(?::\s*-?\d+\s*)?\})/;
+const SUBSTRING_EXPANSION = /(?:\$\{[A-Za-z_]\w*|\](?<=\$\{[A-Za-z_]\w*\[[^\]\n]*\])):(?![-=?+])\s*(?!-?\d+\s*(?::\s*-?\d+\s*)?\})/;
 /** `${!x}`: the value of `x` names another variable or a subscript, which bash evaluates as arithmetic. */
 const INDIRECT_EXPANSION = /\$\{![A-Za-z_]\w*(?:\}|[:/#%^,@+=?-])/;
 /** `${PATH:=…}` and `${PATH=…}`: an expansion that assigns a variable that runs code or moves PATH. */
-const ASSIGNING_EXPANSION = new RegExp(String.raw`\$\{(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})(?:\[[^\]\n]*\])?:?=`);
+const ASSIGNING_EXPANSION = new RegExp(String.raw`\$\{BASH_FUNC_(?:(?!\$\{BASH_FUNC_)[^=\s])*=|\](?<=\$\{BASH_FUNC_[^=\s]*\[[^=\s\][]*[^\S\n][^\]\n]*\]):?=|(?:\$\{(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})|\](?<=\$\{(?:${CODE_RUNNING_NAMES}|${LAUNCHER_NAMES})\[[^\]\n]*\])):?=`);
 /** `LC_ALL=/dir`, `LANG=./x`: a locale name with a slash is a path glibc loads locale files from. */
-const LOCALE_WITH_PATH = /(?:^|[^\w$])(?:LC_\w+|LANG)\+?=[^\s;&|]*\//;
+const LOCALE_WITH_PATH = /(?<![\w$])(?:LC_\w+|LANG)\+?=(?:(?!(?<![\w$])(?:LC_\w+|LANG)\+?=)[^\s;&|/])*\//;
 
 /**
  * Why a variable's VALUE (a call's or the policy's `env`) is refused: bash evaluates a value as arithmetic or a subscript
