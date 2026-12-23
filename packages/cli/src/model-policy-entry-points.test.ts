@@ -91,8 +91,9 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/vertex-backend.ts > resolveVertexChatBackend": [2, "passes"],
   "connect/backend.ts > buildProvider": [8, "passes"],
   "connect/backend.ts > resolveConnectBackend": [3, "passes"],
+  "connect/configured-endpoint.ts > azureApiKeyProvider": [1, "passes"],
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],
-  "providers/resolve-selection.ts > resolveModelSelection": [1, "passes"],
+  "providers/resolve-selection.ts > resolveModelSelection": [2, "passes"],
   // Built to read a name or a route, never called.
   "auth-command.ts > storeApiKey": [1, "exempt: names the model a new key will use; sends nothing"],
   "backend-name-refusal.ts > isCoreModelVendor": [
