@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderOmegaLauncher } from "./launcher-env-file.mjs";
 
@@ -509,9 +510,10 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-  it("keeps a title that names the launcher's folder when the CLI starts, and only that one", () => {
+  it("keeps a title that names the launcher's folder when the CLI starts, and only that one", async () => {
+    // Side by side and without blocking the test worker: each start loads the whole CLI from its source.
     const start = (title) =>
-      runCmd(
+      promisify(execFile)(
         process.execPath,
         [
           `--title=${title}`,
@@ -523,9 +525,10 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
           "--version",
         ],
         { cwd: path.join(import.meta.dirname, ".."), env: process.env },
-      ).stderr;
-    expect(start("omega /opt/omega")).toContain("title=omega /opt/omega\n");
-    expect(start("node")).toContain("title=omega\n");
+      );
+    const [named, plain] = await Promise.all([start("omega /opt/omega"), start("node")]);
+    expect(named.stderr).toContain("title=omega /opt/omega\n");
+    expect(plain.stderr).toContain("title=omega\n");
   }, 60_000);
   it("run by root, gives its marker folder to the owner of the package", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
