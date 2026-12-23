@@ -3064,7 +3064,7 @@
    "name": "OTLP from the Ink TUI",
    "status": "not_run",
    "placement": "K",
-   "entry": "packages/cli/src/chat/tui/live-controller.ts:5259 (per the parity audit)",
+   "entry": "packages/cli/src/chat/tui/live-controller.ts:5419 (per the parity audit)",
    "identifiers": [
     "packages/cli/src/chat/tui/live-controller.ts"
    ],

@@ -392,7 +392,7 @@ engines.omega ^1.0.0 on 0.0.1: false
 
 <details><summary>Source</summary>
 
-Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`, `packages/core/src/plugin-manifest.ts:557-582`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
+Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`, `packages/core/src/plugin-manifest.ts:567-592`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
 
 </details>
 

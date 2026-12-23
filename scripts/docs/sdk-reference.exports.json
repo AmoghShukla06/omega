@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6781,
+      "valueCount": 6782,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -2330,6 +2330,7 @@
         "SANDBOX_TEMP_NOT_A_BOUNDARY_WARNING",
         "SANDBOX_TEMP_RUNTIME_DIRECTORY_WARNING",
         "SANDBOX_TEMP_SHARED_WARNING",
+        "SANDBOX_UNIX_SOCKETS_OPEN_WARNING",
         "SAP_AI_CORE_DEFAULT_RESOURCE_GROUP",
         "SAP_AI_CORE_RESOURCE_GROUP_ENV",
         "SAP_AI_CORE_SERVICE_KEY_ENV",

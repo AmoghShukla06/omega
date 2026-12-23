@@ -103,7 +103,7 @@ omega workflow eval-compare "$baseline" "$candidate" --eval-store "$store" --fai
 
 <details><summary>Source</summary>
 
-`omega workflow eval` records the run whether or not the suite passed, then exits 1 on a failure: `packages/cli/src/cli-main.ts:2365-2456`. `compareWorkflowEvalRuns` and its severities: `packages/core/src/eval-registry.ts:1271-1407`, with a regression a warning unless marked critical at `packages/core/src/eval-registry.ts:2685`. The exit rules of `eval-compare`: `packages/cli/src/cli-main.ts:2503-2510`.
+`omega workflow eval` records the run whether or not the suite passed, then exits 1 on a failure: `packages/cli/src/cli-main.ts:2366-2457`. `compareWorkflowEvalRuns` and its severities: `packages/core/src/eval-registry.ts:1271-1407`, with a regression a warning unless marked critical at `packages/core/src/eval-registry.ts:2685`. The exit rules of `eval-compare`: `packages/cli/src/cli-main.ts:2504-2511`.
 
 </details>
 
@@ -182,7 +182,7 @@ The eval store can also be SQLite: pass `--eval-store .omega/evals.sqlite` to bo
 
 <details><summary>Source</summary>
 
-`selectWorkflowCandidate` picks the winner, and the first candidate is the baseline: `packages/core/src/workflow-optimization.ts:1503-1513`. `omega workflow optimize` writes the selected workflow and exits 0 when it passed: `packages/cli/src/cli-main.ts:2609-2623`. The provider flags: `packages/cli/src/cli-main.ts:7892-7949`.
+`selectWorkflowCandidate` picks the winner, and the first candidate is the baseline: `packages/core/src/workflow-optimization.ts:1503-1513`. `omega workflow optimize` writes the selected workflow and exits 0 when it passed: `packages/cli/src/cli-main.ts:2610-2624`. The provider flags: `packages/cli/src/cli-main.ts:7893-7950`.
 
 </details>
 
