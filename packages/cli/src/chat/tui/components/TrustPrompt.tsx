@@ -268,6 +268,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const decisionPending = useRef(false);
   /** The card does not show the folder with the question ({@link TRUST_REFUSED_SMALL}). True until the first layout is measured. */
   const refusedRef = useRef(rows !== undefined);
+  /** The window's size in which a row that was added (Remember, the preview) took trust back: until the next key the card says why. */
+  const [takenBack, setTakenBack] = useState<string | undefined>(undefined);
   /**
    * T4 — has the user typed at this card since it opened or since their last navigation key? Enter cannot decide
    * while this is set. A REF, deliberately: React state is a commit behind.
@@ -308,6 +310,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     if (decisionPending.current) {
       return;
     }
+    setTakenBack(undefined);
     // A chord is never text and never a choice.
     // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
     // + opening Onboarding Wizard). Keep the card open with an exit warning so a second Ctrl-C exits
@@ -435,6 +438,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const allPathRows = Math.min(path.all, TRUST_PATH_ROWS);
   const shareWith = (noticeRows: number) => shareRows(room.left, [
     [noticeRows, noticeRows],
+    [0, rowsOf(notice)],
     [2, listLines(maxInventoryRows).length],
     [1, allPathRows],
     [1, 1],
@@ -444,38 +448,37 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     [1, rowsOf(warning)],
     [2, previewLines.length]
   ]);
-  const shortWith = (small: boolean) => shortCardRows(room.left, { notice: small, path: allPathRows, risk: rowsOf(risk), warning: rowsOf(warning), remember });
+  const shortWith = (small: boolean, forTrust = true) => shortCardRows(room.left, { small, forTrust, notice: notice !== undefined, wider: escalation.reason !== undefined, path: allPathRows, risk: rowsOf(risk), warning: rowsOf(warning), remember });
   const approvable = (share: ReturnType<typeof shareRows>): readonly ProjectProviderEntry[] =>
-    short || share.short || inventory === undefined ? [] : trustCardShownProviders(inventory, width, compact, share.rows[1]);
+    short || share.short || inventory === undefined ? [] : trustCardShownProviders(inventory, width, compact, share.rows[2]);
   const wanted = inventory?.providers?.length ?? 0;
   const roomy = shareWith(0);
   const tooSmall = approvable(roomy).length < wanted;
-  /** The rows the path gets, or `undefined` when the window does not hold the rest of the card. */
-  const pathRowsWith = (small: boolean): number | undefined => {
+  /** The rows of the path, and whether a part that must be on the screen for a yes has no row. */
+  const pathWith = (small: boolean): { readonly rows: number; readonly short: boolean } => {
+    if (short) { const { path: most, short: none } = shortWith(small); return { rows: most, short: none }; }
     const wide = shareWith(small ? 1 : 0);
-    const narrow = shortWith(small);
-    return (short ? narrow.short : wide.short) ? undefined : short ? narrow.path : wide.rows[2]!;
+    return { rows: wide.rows[3]!, short: wide.short };
   };
-  const folderWith = (small: boolean): string | undefined => {
-    const most = pathRowsWith(small);
-    return most === undefined ? undefined : path.within(most);
-  };
-  const small = tooSmall || folderWith(false) === undefined;
+  const holds = (small: boolean): boolean => { const most = pathWith(small); return !most.short && path.within(most.rows) !== undefined; };
+  const size = `${columns}x${rows}`;
+  const small = tooSmall || takenBack === size || !holds(false);
   const share = small ? shareWith(1) : roomy;
-  const shortRows = shortWith(small);
   const drawnProviders = approvable(share);
-  const [, listRows = 2, , , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
-  const folder = folderWith(small);
+  const [, noticeRows = 1, listRows = 2, , , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
   const reason = short || reasonText === "" ? reasonText : textInRows(reasonText, across, reasonRows);
-  /** The window does not hold the folder's name, both of its ends at least, together with the question. */
-  const refused = folder === undefined || reason === undefined;
+  /** The title, the folder's name (both of its ends at least), the risk or the choices have no row: trust cannot be chosen. */
+  const refused = !holds(small) || reason === undefined;
+  const shortRows = shortWith(small, !refused);
+  const pathRows = short ? shortRows.path : pathWith(small).rows;
+  const folder = path.within(pathRows);
   const hint = typedHint
     ? (compact
       ? `↑↓ unlocks Enter · ${escWord}`
       : `The first ↑, ↓ or tab only unlocks it, then choose · ${escWord}`)
     : trustHintLine(!refused && choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
   // Consent rule 9: the clock starts again when the folder is drawn in other rows.
-  const shownMs = useShownMs(`trust ${pathRowsWith(small)} ${reasonRows}`, now);
+  const shownMs = useShownMs(`trust ${pathRows} ${reasonRows}`, now);
   const { stdout } = useStdout();
   /** What the last layout drew, and in which size: the only providers an answer may cover. */
   const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined; readonly rows: number | undefined }>({ providers: [], columns: stdout?.columns, rows: stdout?.rows });
@@ -490,6 +493,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     if (again || !refused || TRUST_OPTIONS[selRef.current] !== "trusted") return;
     selRef.current = trustSafeIndex();
     setSel(trustSafeIndex());
+    setTakenBack(size);
     rememberRef.current = false;
     setRemember(false);
   });
@@ -501,8 +505,10 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     return fits && stdout?.columns === drawnRef.current.columns && stdout?.rows === drawnRef.current.rows && now() - resizedRef.current >= RESIZE_PAINTED_MS ? drawnRef.current.providers : [];
   }
   const directory = folder ?? DOES_NOT_FIT;
-  const tooSmallText = refused ? `${TRUST_REFUSED_SMALL}${preview !== undefined ? " or close the preview" : ""}` : compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL;
-  const smallNotice = <Box ref={room.part(0)}>{tooSmall || refused ? <Text color={theme.warn} bold>{cardLine(tooSmallText, inner)}</Text> : null}</Box>;
+  const tooSmallText = refused || takenBack === size
+    ? [...(preview !== undefined ? [`${TRUST_REFUSED_SMALL} or close the preview`] : []), ...TRUST_REFUSED_SMALL_ROWS].find((line) => line.length <= across) ?? "Too small"
+    : compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL;
+  const smallNotice = <Box ref={room.part(0)}>{small ? <Text color={theme.warn} bold>{cardLine(tooSmallText, inner)}</Text> : null}</Box>;
 
   if (short) {
     // The list is not drawn here, so the card says which key shows it, on a row it already has.
@@ -518,7 +524,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.muted}>{typedHint || (inner !== undefined && choicesWithPreview.length > inner) ? choices : choicesWithPreview}</Text>
         <Text color={theme.text} bold wrap="truncate-end">{`Selected: ${TRUST_LABELS[selected]}`}</Text>
         <Box ref={room.part(6)}>{shortRows.remember > 0 ? <Text color={theme.muted} wrap="truncate-end">{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text> : null}</Box>
-        {notice ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}
+        <Box ref={room.part(8)}>{notice !== undefined && shortRows.notice > 0 ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}</Box>
         {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "No files to load", inner)}</Text>}
         {smallNotice}
         <Box ref={room.part(7)}>{shortRows.keys > 0 ? <Text color={theme.muted} wrap="truncate-end">{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text> : null}</Box>
@@ -565,7 +571,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
           </Box>
         </Box>
       ) : null}
-      {notice !== undefined ? <Text color={theme.warn}>{notice}</Text> : null}
+      <Box ref={room.part(3)}>{notice !== undefined && noticeRows > 0 ? <Text color={theme.warn}>{startInRows(notice, inner, noticeRows)}</Text> : null}</Box>
       {smallNotice}
       <Text color={theme.muted}>{hint}</Text>
       {remember || locked || saved !== undefined ? <Text color={theme.warn}>{trustRememberLine({ remember, locked, saved }, compact)}</Text> : null}
@@ -638,28 +644,31 @@ function rowsAbove(card: DOMElement | null): number {
 }
 
 /**
- * The rows of the short card's parts. The folder, the title and the risk get theirs before the others. The card's own
- * keys are the first to be left out: the footer under the card names them too. Remember keeps its row while it is on.
+ * The rows of the short card's parts. `forTrust`: the title, the folder and the risk have one each, or trust is refused
+ * (`short`). Once it is refused, the title and the risk give way too. The two rows of the choices are always drawn. The card's own keys are the first to be left out: the footer under the
+ * card names them too. Remember keeps its row while it is on. A scope `wider` than the folder comes before more of the path.
  */
 function shortCardRows(
   left: number | undefined,
-  all: { readonly notice: boolean; readonly path: number; readonly risk: number; readonly warning: number; readonly remember: boolean }
+  all: { readonly small: boolean; readonly forTrust: boolean; readonly notice: boolean; readonly wider: boolean; readonly path: number; readonly risk: number; readonly warning: number; readonly remember: boolean }
 ) {
   const share = shareRows(left, [
-    [1, all.notice ? 1 : 0],
+    [1, all.small ? 1 : 0],
     [1, 1],
-    [0, 1],
-    [0, 1],
+    [all.forTrust ? 1 : 0, 1],
+    [all.forTrust ? 1 : 0, 1],
+    [0, all.notice ? 1 : 0],
+    [0, all.wider ? 1 : 0],
     [0, Math.min(all.path, 2) - 1],
     [all.remember ? 1 : 0, 1],
     [0, all.risk - 1],
-    [0, 1],
+    [0, all.wider ? 0 : 1],
     [1, all.warning],
     [0, 1],
     [0, Math.max(0, all.path - 2)]
   ]);
-  const [, path = 1, title = 1, risk = 1, morePath = 0, remember = 1, moreRisk = 0, reason = 1, warning = 1, keys = 1, restOfPath = 0] = share.rows;
-  return { short: share.short, path: path + morePath + restOfPath, title, risk: risk + moreRisk, remember, reason, warning, keys };
+  const [, path = 1, title = 1, risk = 1, notice = 1, wider = 1, morePath = 0, remember = 1, moreRisk = 0, scope = 1, warning = 1, keys = 1, restOfPath = 0] = share.rows;
+  return { short: share.short, path: path + morePath + restOfPath, title, risk: risk + moreRisk, notice, reason: wider + scope, remember, warning, keys };
 }
 
 /** An outside name or path on this card: printable (`printableName`), and a space or a blank no terminal shows as one is a code too. */
@@ -682,8 +691,10 @@ function pathRowsOf(directory: string, columns: number): { readonly all: number;
   };
 }
 
-/** Shown while the window cannot hold the folder and the question together. Trust cannot be chosen then. */
+/** Shown while the window cannot hold the title, the folder, the risk and the choices together. Trust cannot be chosen then. */
 export const TRUST_REFUSED_SMALL = "Window too small to trust: enlarge it";
+/** The same for ever narrower windows: the first that fits is shown. */
+const TRUST_REFUSED_SMALL_ROWS = [TRUST_REFUSED_SMALL, "Too small: enlarge it", "Too small to trust"];
 /** In place of a path or a reason that the rows cannot hold, with both of its ends, at all. */
 const DOES_NOT_FIT = "… (does not fit)";
 /** The most rows the folder's path takes, however long it is. */
