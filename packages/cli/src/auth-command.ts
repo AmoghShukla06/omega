@@ -753,7 +753,10 @@ async function authStatus(
     } else if (vendor === "vertex") {
       writeOut(io, "  vertex: not configured (run `omega auth login --vertex --adc`)\n");
     } else {
-      writeOut(io, `  ${vendor}: not configured\n`);
+      const envFallback = vendorEnvApiKey(vendor, env);
+      writeOut(io, envFallback !== undefined
+        ? `  ${vendor}: apiKey (env ${envFallback.envVar}) — not stored; available as a fallback\n`
+        : `  ${vendor}: not configured\n`);
     }
   }
   const claudeStatus =
