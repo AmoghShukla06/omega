@@ -225,6 +225,24 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
       command: "inspect getUserAuthenticationTokenFromRequestHeader2",
     });
     expect(keptIdent?.message).toContain("getUserAuthenticationTokenFromRequestHeader2");
+
+    // Late invisible-character splits and Default_Ignorable_Code_Point chars outside zero-width range
+    const lateKeySplit = ["sk", "proj", "FAKE01234\u200B56789abcdefFAKE"].join("-");
+    const lateBearerSplit = ["Authorization: Bearer", "a\u200BbcDEF123456ghiJKL789"].join(" ");
+    const fillerSplit = `sk-pr\u034Foj-${"fixtureValue9876543210abcdef"}`;
+    const lateResult = router({ kind: "approval", command: `echo ${lateKeySplit}` });
+    expect(lateResult?.message).not.toContain("56789abcdefFAKE");
+    const bearerResult = router({ kind: "approval", command: lateBearerSplit });
+    expect(bearerResult?.message).not.toContain("bcDEF123456ghiJKL789");
+    const fillerResult = router({ kind: "approval", command: `echo ${fillerSplit}` });
+    expect(fillerResult?.message).not.toContain("fixtureValue9876543210abcdef");
+
+    // Short trailing job ids stay readable when TELEGRAM_BOT_TOKEN starts with digits
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", ["1234567890", "syntheticBotTokenFixtureValue"].join(":"));
+    const bgMerge = router({ kind: "merge-pending", taskId: "bg-1" });
+    expect(bgMerge?.message).toContain("bg-1");
+    const sleepOne = router({ kind: "approval", command: "sleep 1" });
+    expect(sleepOne?.message).toContain("sleep 1");
   });
 
   it("fires onApprovalPrompt for both io.confirm and interactive line-mode terminal prompts", async () => {

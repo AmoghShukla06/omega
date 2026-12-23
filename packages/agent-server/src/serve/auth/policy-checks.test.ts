@@ -145,6 +145,34 @@ describe("serve custom auth policy checks", () => {
         validateServeAuthHandlerKeys(badCompiled as unknown as ServeAuthHandlers),
       ).toThrow(/Invalid serve auth handler key/);
     }
+
+    const interopCjsCopy: Record<string, unknown> = {
+      isAdmin: () => true,
+      VERSION: "1.0.0",
+      threads: () => ({ allow: true }),
+      runs: () => ({ allow: false, status: 403 }),
+      default: { threads: () => ({ allow: true }), runs: () => ({ allow: false, status: 403 }) },
+    };
+    expect(() => validateServeAuthHandlerKeys(interopCjsCopy as ServeAuthHandlers)).not.toThrow();
+
+    expect(() =>
+      validateServeAuthHandlerKeys({
+        run: () => ({ allow: false }),
+        default: { run: () => ({ allow: false }) },
+      } as unknown as ServeAuthHandlers),
+    ).toThrow(/Invalid serve auth handler key "run"/);
+
+    expect(() =>
+      validateServeAuthHandlerKeys({
+        default: () => ({ allow: true }),
+      } as unknown as ServeAuthHandlers),
+    ).toThrow(/Invalid serve auth handler key "default"/);
+
+    expect(() =>
+      validateServeAuthHandlerKeys({
+        default: null,
+      } as unknown as ServeAuthHandlers),
+    ).toThrow(/Invalid serve auth handler key "default"/);
   });
 
   it("refuses unknown handler keys, enumerable symbol keys, and non-function handler values", () => {

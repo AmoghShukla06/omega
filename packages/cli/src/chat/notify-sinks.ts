@@ -326,20 +326,30 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   };
 }
 
-const ZERO_WIDTH_SECRET_SPLIT_TEST = /[\u00ad\u200b-\u200d\u2060-\u2064\ufeff]/u;
-const ZERO_WIDTH_SECRET_SPLIT_STRIP = /[\u00ad\u200b-\u200d\u2060-\u2064\ufeff]/gu;
+const ZERO_WIDTH_SECRET_SPLIT_TEST = /\p{DI}/u;
+const ZERO_WIDTH_SECRET_SPLIT_STRIP = /\p{DI}/gu;
+const MASKED_KEY_TAIL = /(\[redacted(?:-[a-z]+)?\])\p{DI}+[^\s"'`]*/gu;
 
 function maskNotifyText(value: string): string {
-  return redactApprovalTextWithCount(maskKnownSecretValues(value)).text;
+  let known = maskKnownSecretValues(value);
+  if (known.endsWith("[redacted]")) {
+    // A trailing token that is only the first one or two characters of a known key (e.g. `bg-1`) stays readable.
+    const whole = maskKnownSecretValues(`${value}\n`).slice(0, -1);
+    const head = known.slice(0, -"[redacted]".length);
+    if (whole.startsWith(head) && whole.length - head.length < 3) {
+      known = whole;
+    }
+  }
+  return redactApprovalTextWithCount(known).text;
 }
 
 function sanitizeNotifyText(value: string): string {
   const cleaned = sanitizeExternalTerminalText(value);
-  const masked = maskNotifyText(cleaned);
-  if (!ZERO_WIDTH_SECRET_SPLIT_TEST.test(masked)) {
+  const masked = regExpReplace(maskNotifyText(cleaned), MASKED_KEY_TAIL, "$1");
+  if (!regExpTest(ZERO_WIDTH_SECRET_SPLIT_TEST, masked)) {
     return masked;
   }
-  const stripped = masked.replace(ZERO_WIDTH_SECRET_SPLIT_STRIP, "");
+  const stripped = regExpReplace(masked, ZERO_WIDTH_SECRET_SPLIT_STRIP, "");
   const maskedStripped = maskNotifyText(stripped);
   return maskedStripped !== stripped ? maskedStripped : masked;
 }
@@ -369,3 +379,4 @@ function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
 
 // Imported last (imports are hoisted) so the line numbers cited in docs above stay unchanged.
 import { maskKnownSecretValues } from "../environment-variable-name.js";
+import { regExpReplace, regExpTest } from "../own-fields.js";

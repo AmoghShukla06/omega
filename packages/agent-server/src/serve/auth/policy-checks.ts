@@ -32,7 +32,9 @@ const SERVE_RESOURCE_STEMS = new Set(Object.keys(SERVE_KEY_RESOURCES).map(normal
 function isServeAuthModuleLike(auth: ServeAuthHandlers): boolean {
   if (types.isModuleNamespaceObject(auth)) return true;
   if (Object.getOwnPropertyDescriptor(auth, "__esModule")?.value === true) return true;
-  return Object.getOwnPropertyDescriptor(auth, Symbol.toStringTag)?.value === "Module";
+  if (Object.getOwnPropertyDescriptor(auth, Symbol.toStringTag)?.value === "Module") return true;
+  const defaultValue = Object.getOwnPropertyDescriptor(auth, "default")?.value;
+  return typeof defaultValue === "object" && defaultValue !== null;
 }
 
 function isNearMissServeAuthKey(key: string): boolean {
