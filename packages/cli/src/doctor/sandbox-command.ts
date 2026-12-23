@@ -10,7 +10,7 @@ import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
   probeSandboxDocker,
-  SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING,
+  SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING, SANDBOX_UNIX_SOCKETS_OPEN_WARNING,
   resolveShell,
   shellResolutionDescription,
   shellResolutionErrorDescription,
@@ -174,7 +174,7 @@ function chatShellRow(
 ): string | undefined {
   if (mountNamespace === null) return undefined;
   if (!mountNamespace.enforced) {
-    return `chat's shell: ${SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING}${mountNamespace.reason === undefined ? "" : ` (${mountNamespace.reason})`}`;
+    return `chat's shell: ${SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING}${mountNamespace.reason === undefined ? "" : ` (${mountNamespace.reason})`} ${SANDBOX_UNIX_SOCKETS_OPEN_WARNING}`;
   }
   if (availability !== undefined && availability !== null && !availability.available) {
     const reason = availability.reason ?? "confinement refused at runtime";

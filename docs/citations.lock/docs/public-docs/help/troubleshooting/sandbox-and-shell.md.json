@@ -21,7 +21,7 @@
       "packages/core/src/sandbox.ts:1060-1063": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],
       "packages/core/src/sandbox.ts:1075-1076": [{ "text": "// A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.", "sha": "584ef6089563" }],
       "packages/core/src/sandbox.ts:1080-1084": [{ "text": "const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories);", "sha": "32c2f17e59c1" }],
-      "packages/core/src/sandbox.ts:1150": [{ "text": "command, args, ...(landlockWrite && mountPlan === undefined ? { denyUnixSockets: true } : {})", "sha": "3e733ea64511" }],
+      "packages/core/src/sandbox.ts:1150": [{ "text": "command, args, ...(unixSocketsBlocked ? { denyUnixSockets: true } : {})", "sha": "870b414ba2c6" }],
       "packages/core/src/sandbox.ts:1751-1757": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "f719974739f6" }],
       "packages/core/src/sandbox.ts:1774-1792": [{ "text": "private async assertCanonicalPathInsideRoot(requested: string, resolved: string, mustExist: boolean): Promise<void> {", "sha": "c2e420fdf217" }],
       "packages/core/src/sandbox.ts:1801-1837": [{ "text": "private async assertPathAntiLeakAllowed(", "sha": "fc0a4820b26a" }],

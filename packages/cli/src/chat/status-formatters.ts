@@ -2131,7 +2131,7 @@ export function formatSessionStatus(
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
       : []),
     ...(status.sandbox !== undefined
-      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined`]
+      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined${status.sandbox.shell.unixSockets === "open" ? "; the host's Unix sockets are open to commands" : ""}`]
       : []),
     ...(status.monthlyQuota !== undefined
       ? [`  monthly headroom: $${status.monthlyQuota.remainingUsd.toFixed(2)} of $${status.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${status.monthlyQuota.source}${status.monthlyQuota.warning ? " · warning" : ""}`]
@@ -2520,7 +2520,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,
+        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,

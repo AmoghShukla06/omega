@@ -447,7 +447,7 @@ function createTreeVerifierSandbox(
   ) {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
-  return new LocalSandbox(policy);
+  return new LocalSandbox({ ...policy, unattended: true });
 }
 
 function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict): SocietyRunVerificationReport {

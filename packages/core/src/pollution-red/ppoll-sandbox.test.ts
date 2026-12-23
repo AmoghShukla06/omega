@@ -186,6 +186,8 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     network: { poison: () => "none" },
     provider: { poison: () => "ppoll-inherited-provider" },
     secretEnv: { poison: () => [HOST_ONLY] },
+    // Read on Linux without the mount namespace only.
+    unattended: { poison: () => true, setup: policy({ confineShell: "auto" }) },
     tempDirectory: { poison: () => "private" },
     timeoutMs: { poison: () => 1 },
     // An inherited trusted line must never let a line the caller's own allowlist refuses run.

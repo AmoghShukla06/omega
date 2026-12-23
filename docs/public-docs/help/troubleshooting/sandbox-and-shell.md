@@ -413,17 +413,17 @@ export async function main(root: string) {
 
 ## `listen EACCES` or `socket: permission denied` from a confined command on Linux
 
-**What you see** under `confineShell: "auto"` on Linux where unprivileged user namespaces are restricted (Ubuntu 23.10+ by default), from a command that opens a Unix socket (not re-run by CI: it depends on the host):
+**What you see** in `omega web`, `omega code-worker chat` or a sandbox with `unattended: true`, on Linux where unprivileged user namespaces are restricted (Ubuntu 23.10+ by default), from a command that opens a Unix socket (not re-run by CI):
 
 ```text
 Error: listen EACCES: permission denied /tmp/omega-tmp-<id>/tsx-1000/12345.pipe
 ```
 
-The tsx CLI prints that. `multiprocessing.Manager()`, `logger`, `docker`, the ssh-agent, tmux and git credential-cache clients, and a Unix socket server the command starts fail too.
+The tsx CLI prints that. `docker`, `logger`, ssh-agent and tmux clients and `multiprocessing.Manager()` fail too.
 
-**Why.** Without the mount namespace nothing hides the host's Unix sockets, and a host service behind one (the user's service manager, a container daemon) runs work outside the sandbox. So a confined command gets no Unix socket: `socket(AF_UNIX)` fails with EACCES. Stream socket pairs, `child_process.fork` and worker threads still work.
+**Why.** Nothing hides the host's Unix sockets there, and a service behind one (a container daemon) runs work outside the sandbox. So those three get no Unix socket. `omega chat` asks before every command there, except with full access, and its sockets stay open.
 
-**Fix.** Run tsx as `node --import tsx <file>`. For the rest, allow unprivileged user namespaces (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`) or use a `docker` sandbox.
+**Fix.** Run tsx as `node --import tsx <file>`. For the rest, start Omega with `OMEGA_SHELL_CONFINEMENT=off`: commands can then also write outside the workspace. Or allow unprivileged user namespaces (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`), which hides the host's sockets.
 
 <details><summary>Source</summary>
 

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13912
+    "fields": 13914
   },
   "types": [
     {
@@ -9813,6 +9813,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "antiLeak",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -16092,6 +16097,11 @@
           "name": "maxOutputBytes",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
         },
         "antiLeak",
         "egressAllowedPorts",

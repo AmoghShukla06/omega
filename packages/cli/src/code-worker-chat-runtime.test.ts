@@ -513,6 +513,7 @@ describe("code-worker chat runtime setup", () => {
       root: "/tmp/omega-workspace",
       confineShell: "auto", // `--confine-shell`, default `auto` (audit L05-F18)
       inheritEnv: false,
+      unattended: true, // nobody approves its commands one by one
       // Every command it runs carries Omega's tool-call marker; `omega permissions trust-directory` refuses under it.
       env: { OMEGA_TOOL_CALL: "omega code-worker" }
     });

@@ -16,7 +16,7 @@
       "packages/core/src/sandbox.ts:682-685": [{ "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }],
       "packages/core/src/sandbox.ts:6982-7018": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "da2e0f4d3842" }],
       "packages/core/src/sandbox.ts:714-716": [{ "text": "constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {", "sha": "793905056c26" }],
-      "packages/core/src/sandbox.ts:817-832": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "17c1fbafdb35" }],
+      "packages/core/src/sandbox.ts:817-832": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "4fe2f246b92e" }],
       "packages/core/src/subagents.ts:1024-1034": [{ "text": "", "sha": "ec4066263c11" }],
       "packages/core/src/subagents.ts:1105-1109": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],
       "packages/core/src/subagents.ts:1314-1317": [{ "text": "dataClasses: [\"workspace\", \"terminal\", \"agent-transcript\"],", "sha": "d7cde17dc3e8" }],
