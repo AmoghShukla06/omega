@@ -292,6 +292,15 @@ export interface OmegaMcpServerRateLimits {
   readonly apiKeyMaxConcurrentCalls?: number;
 }
 
+export interface OmegaMcpServerConfig {
+  /**
+   * How many of this server's tool calls may be in flight at once, and on which API key. It does nothing by itself:
+   * {@link loadOmegaMcpToolRateLimits} reads it from the file (`loadOmegaMcpServers` leaves it out) into the
+   * runtime's `toolRateLimits`.
+   */
+  readonly rateLimits?: OmegaMcpServerRateLimits;
+}
+
 function rateLimitCount(server: string, field: string, value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1) return value;
@@ -305,17 +314,18 @@ function rateLimitCount(server: string, field: string, value: unknown): number |
  * `maxRetryDelayMs` to change how 429 answers are retried.
  */
 export function omegaMcpToolRateLimits(entries: readonly unknown[]): ToolRateLimitsOptions | undefined {
-  const perServer: Record<string, number> = {};
-  const perApiKey: Record<string, number> = {};
-  const serverApiKeys: Record<string, string> = {};
+  // Keyed by names from the file, so no key ever reaches Object.prototype; every field is read as the file's own.
+  const perServer: Record<string, number> = Object.create(null);
+  const perApiKey: Record<string, number> = Object.create(null);
+  const serverApiKeys: Record<string, string> = Object.create(null);
   let any = false;
   for (const entry of entries) {
     if (entry === null || typeof entry !== "object") continue;
-    const e = entry as Record<string, unknown>;
-    if (typeof e.name !== "string" || e.enabled === false || !Object.hasOwn(e, "rateLimits") || e.rateLimits === undefined) continue;
+    const e: Record<string, unknown> = Object.assign(Object.create(null), entry);
+    if (typeof e.name !== "string" || e.enabled === false || e.rateLimits === undefined) continue;
     const limits = e.rateLimits;
     if (limits === null || typeof limits !== "object" || Array.isArray(limits)) throw new Error(`MCP server "${e.name}": rateLimits must be an object.`);
-    const l = limits as Record<string, unknown>;
+    const l: Record<string, unknown> = Object.assign(Object.create(null), limits);
     const maxCalls = rateLimitCount(e.name, "maxConcurrentCalls", l.maxConcurrentCalls);
     const keyCalls = rateLimitCount(e.name, "apiKeyMaxConcurrentCalls", l.apiKeyMaxConcurrentCalls);
     if (l.apiKey !== undefined && (typeof l.apiKey !== "string" || l.apiKey === "")) throw new Error(`MCP server "${e.name}": rateLimits.apiKey must be a name.`);

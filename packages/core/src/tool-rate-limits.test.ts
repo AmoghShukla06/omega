@@ -1,13 +1,18 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   OmegaRuntime,
   ProviderRegistry,
   ToolRegistry,
+  connectOmegaMcpServers,
   createToolRateLimiter,
-  defineTool,
   importMcpTools,
+  loadOmegaMcpServers,
+  loadOmegaMcpToolRateLimits,
   markToolCallRateLimited,
   McpHttpClient,
   parseRetryAfterMs,
@@ -16,6 +21,7 @@ import {
   type McpCallToolResult,
   type McpClient,
   type McpTool,
+  type OmegaRuntimeOptions,
   type ToolCall,
   type ToolDefinition,
 } from "./index.js";
@@ -343,8 +349,8 @@ function runtimeFor(
   tools: ToolDefinition[],
   calls: ToolCall[],
   options: {
-    readonly toolRateLimits?: ConstructorParameters<typeof OmegaRuntime>[0]["toolRateLimits"];
-    readonly approveTool?: ConstructorParameters<typeof OmegaRuntime>[0]["approveTool"];
+    readonly toolRateLimits?: OmegaRuntimeOptions["toolRateLimits"];
+    readonly approveTool?: OmegaRuntimeOptions["approveTool"];
     readonly turns?: number;
   } = {},
 ) {
@@ -606,7 +612,7 @@ describe("OmegaRuntime toolRateLimits against an MCP HTTP server that answers 42
 
   async function burstAgainst(
     stub: StubServer,
-    toolRateLimits?: ConstructorParameters<typeof OmegaRuntime>[0]["toolRateLimits"],
+    toolRateLimits?: OmegaRuntimeOptions["toolRateLimits"],
   ) {
     const client = new McpHttpClient({ url: stub.url });
     opened.push(client);
@@ -649,10 +655,38 @@ describe("OmegaRuntime toolRateLimits against an MCP HTTP server that answers 42
     expect(stub.stats.rejected).toBeGreaterThan(0);
     expect(output.toolResults.every((result) => result.ok)).toBe(true);
     // Once the first 429 is read, nothing new reaches the server until its Retry-After (1 s) has passed.
-    const firstRefusal = Math.min(...stub.stats.rejectTimes);
-    const later = stub.stats.callTimes.filter((at) => at > firstRefusal + 20);
-    expect(later.length).toBeGreaterThan(0);
-    expect(Math.min(...later) - firstRefusal).toBeGreaterThanOrEqual(950);
+    // The cap lets 8 calls out at once; the 9th call to reach the server came after the first 429's wait.
+    expect(stub.stats.callTimes.length).toBeGreaterThan(8);
+    expect(stub.stats.callTimes[8]! - stub.stats.rejectTimes[0]!).toBeGreaterThanOrEqual(950);
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(950);
+  });
+
+  it("takes a server's rateLimits from config.json through to the runtime: the config's cap holds the burst", async () => {
+    const stub = await startStubServer({ maxConcurrent: 4, delayMs: 20 });
+    opened.push(stub);
+    const home = await mkdtemp(path.join(tmpdir(), "omega-rate-limits-"));
+    opened.push({ close: () => rm(home, { recursive: true, force: true }) });
+    const configPath = path.join(home, "config.json");
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        mcpServers: [
+          { name: "stub", url: stub.url, trusted: true, rateLimits: { maxConcurrentCalls: 4 } },
+        ],
+      }),
+    );
+    const connection = await connectOmegaMcpServers(await loadOmegaMcpServers({ configPath }));
+    opened.push(connection);
+    const toolRateLimits = await loadOmegaMcpToolRateLimits({ configPath });
+    expect(toolRateLimits).toEqual({ perServer: { stub: 4 }, perApiKey: {}, serverApiKeys: {} });
+    const calls = burst(connection.tools[0]!.name, 16);
+    const { runtime, agent } = runtimeFor(connection.tools, calls, {
+      toolRateLimits: toolRateLimits!,
+    });
+    const output = await runtime.run(agent, { input: "go" });
+    expect(stub.stats.rejected).toBe(0);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual(
+      calls.map((call) => [call.id, true]),
+    );
   });
 });
