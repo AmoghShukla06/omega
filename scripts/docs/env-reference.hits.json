@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5142,
+    "filesScanned": 5144,
     "variables": 670,
     "documented": 527,
     "undocumented": 143,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 697,
+    "readSites": 698,
     "namedSites": 865
   },
   "describedButNotFound": [
@@ -1913,7 +1913,7 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1237",
+        "packages/cli/src/auth-command.ts:1275",
         "packages/cli/src/chat/backend-resolution.ts:174",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
@@ -3822,7 +3822,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/receipt-command.ts:200"
+        "packages/cli/src/receipt-command.ts:215",
+        "packages/cli/src/receipt-command.ts:218"
       ],
       "named": [],
       "literals": []
@@ -4600,8 +4601,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:700",
-        "packages/cli/src/auth-command.ts:701",
+        "packages/cli/src/auth-command.ts:738",
+        "packages/cli/src/auth-command.ts:739",
         "packages/cli/src/chat/backend-resolution.ts:206",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
@@ -5269,7 +5270,7 @@
         "packages/cli/src/cli-model-providers.ts:133",
         "packages/cli/src/model-command.ts:980",
         "packages/cli/src/model-command.ts:1007",
-        "packages/cli/src/receipt-command.ts:277",
+        "packages/cli/src/receipt-command.ts:295",
         "packages/cli/src/worker-provider-alias.ts:22",
         "packages/core/src/builder.ts:308",
         "packages/model-chat-provider/src/index.ts:125",
@@ -5429,7 +5430,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/receipt-command.ts:278"
+        "packages/cli/src/receipt-command.ts:296"
       ],
       "named": [],
       "literals": []
@@ -5978,8 +5979,8 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:563",
-        "packages/cli/src/auth-command.ts:880",
+        "packages/cli/src/auth-command.ts:601",
+        "packages/cli/src/auth-command.ts:918",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:157",
@@ -6285,7 +6286,7 @@
       "reads": [
         "packages/cli/src/connect/store.ts:151",
         "packages/cli/src/connect/store.ts:224",
-        "packages/cli/src/receipt-command.ts:202",
+        "packages/cli/src/receipt-command.ts:220",
         "packages/core/src/mcp-config.ts:70"
       ],
       "named": [
@@ -6332,7 +6333,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:781",
+        "packages/cli/src/auth-command.ts:819",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:1089",
         "packages/cli/src/connect/providers.ts:577",
@@ -6465,7 +6466,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/receipt-command.ts:71"
+        "packages/cli/src/receipt-command.ts:79"
       ],
       "literals": []
     },
@@ -6476,7 +6477,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/receipt-command.ts:276"
+        "packages/cli/src/receipt-command.ts:294"
       ],
       "named": [],
       "literals": []
@@ -6489,7 +6490,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/receipt-command.ts:75"
+        "packages/cli/src/receipt-command.ts:83"
       ],
       "literals": []
     },
@@ -6893,7 +6894,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/receipt-command.ts:201"
+        "packages/cli/src/receipt-command.ts:219"
       ],
       "named": [],
       "literals": []
@@ -7127,7 +7128,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/receipt-command.ts:63"
+        "packages/cli/src/receipt-command.ts:71"
       ],
       "named": [],
       "literals": []
@@ -7151,7 +7152,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/receipt-command.ts:51"
+        "packages/cli/src/receipt-command.ts:58"
       ],
       "named": [],
       "literals": []

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/society.md": {
-      "packages/cli/src/chat/config.ts:934-954": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "557f4991192b" }],
+      "packages/cli/src/chat/config.ts:944-964": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "557f4991192b" }],
       "packages/cli/src/chat/startup-runtime.ts:441-452": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "241da168c70e" }],
       "packages/cli/src/chat/turn-cost.ts:129-163": [{ "text": "/**", "sha": "da3bc1460de7" }],
       "packages/cli/src/chat/turn-cost.ts:399-409": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "3493f34fb252" }],

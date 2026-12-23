@@ -308,9 +308,9 @@ Source: `omega help --all`.
 Aliases: `omega receipts`.
 
 ```text
-omega receipt [--last] [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
+omega receipt [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
 omega receipt verify .omega/session-receipt.json [--json]
-omega receipt create [--last] [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
+omega receipt create [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
 ```
 
 Source: `omega help --all`.

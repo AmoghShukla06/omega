@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/tools-and-mcp.md": {
       "packages/cli/src/chat/capability-surface.ts:1159-1170": [{ "text": "// W1-08 — only `reconnect` still routes through the guidance receipt (enable/disable execute for", "sha": "b3e9d61846ed" }],
-      "packages/cli/src/chat/config.ts:853-871": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/config.ts:863-881": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
       "packages/cli/src/chat/mcp-bridge.ts:137-154": [{ "text": "/** Read the last observed bridge state without spawning or probing a server. */", "sha": "f94378840038" }, { "text": "/** Read the last observed bridge state without spawning or probing a server. */", "sha": "f94378840038" }],
       "packages/cli/src/chat/mcp-bridge.ts:157-188": [{ "text": "", "sha": "d893ad92c9f1" }],
       "packages/cli/src/chat/mcp-bridge.ts:243-263": [{ "text": "/**", "sha": "18232bea2450" }],
@@ -16,7 +16,7 @@
       "packages/cli/src/chat/mcp-supervisor.ts:43-48": [{ "text": "export const DEFAULT_MCP_SUPERVISOR_POLICY: McpSupervisorPolicy = {", "sha": "b1fbd8167054" }],
       "packages/cli/src/chat/mcp-surface.ts:585-634": [{ "text": "export function acceptMcpSurface(", "sha": "f430e1efcc8b" }],
       "packages/cli/src/chat/mcp-surface.ts:85-116": [{ "text": "/** Everything a server says about a tool that reaches the model or the approval risk (title, annotations, schemas). */", "sha": "fccbd3f45ae5" }],
-      "packages/cli/src/chat/plugin-mcp-servers.ts:220-222": [{ "text": "/** One human line per plugin that did not contribute, for the startup notes. */", "sha": "22504b080dab" }],
+      "packages/cli/src/chat/plugin-mcp-servers.ts:252-254": [{ "text": "/** One human line per plugin that did not contribute, for the startup notes. */", "sha": "22504b080dab" }],
       "packages/cli/src/chat/process-registry.ts:210-228": [{ "text": "/** Compose the truthful `/processes` detail line for a supervised MCP server. */", "sha": "dd4182fc62b6" }],
       "packages/cli/src/chat/status-formatters.ts:152-154": [{ "text": "export const AGENT_CONTROL_PROTOCOL = \"omega-chat-agent-control/v0\";", "sha": "855120222919" }],
       "packages/cli/src/chat/status-formatters.ts:952-974": [{ "text": "export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, \"json\"> & { readonly json?: boolean }): ChatMcpInventory {", "sha": "464243d10686" }],
@@ -36,8 +36,8 @@
       "packages/cli/src/mcp-command.ts:533-571": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "90507111b5b7" }],
       "packages/cli/src/mcp-command.ts:548-555": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "2189a0c9ab9e" }],
       "packages/cli/src/mcp-command.ts:548-570": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "d1b0b0847770" }],
-      "packages/cli/src/plugin-command.ts:325-374": [{ "text": "function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {", "sha": "ec649f82d01e" }],
-      "packages/cli/src/plugin-command.ts:884-889": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
+      "packages/cli/src/plugin-command.ts:324-373": [{ "text": "function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {", "sha": "ec649f82d01e" }],
+      "packages/cli/src/plugin-command.ts:904-909": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
       "packages/cli/src/trace-command.ts:39-44": [{ "text": "if (command === \"list\" || command === \"get\" || command === \"export\") {", "sha": "d866bd1ca684" }],
       "packages/cli/src/trace-command.ts:411-448": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "3127e3ae559f" }],
       "packages/cli/src/trace-command.ts:438-447": [{ "text": "try {", "sha": "4bb39df5f070" }],

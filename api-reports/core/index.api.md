@@ -46152,6 +46152,7 @@ export type LocalSandboxPolicy = SandboxPolicy & {
     readonly extraWritablePaths?: readonly string[];
     readonly extraReadOnlyPaths?: readonly string[];
     readonly kernelReadableProtectedPaths?: readonly string[];
+    readonly kernelReadableProtectedIdentities?: Readonly<Record<string, string>>;
     readonly confinedDeletePrograms?: readonly string[];
     readonly tempDirectory?: SandboxTempDirectoryMode;
 };
@@ -63822,11 +63823,13 @@ export type OmegaPluginSourceKind = "local";
 // @public
 export interface OmegaPluginUnconfinedAnswer {
     // (undocumented)
-    readonly allowed: boolean;
+    readonly allowed: boolean; /** The real folder of the plugin the answer was given for. */
     // (undocumented)
-    readonly answeredAt: string;
+    readonly answeredAt: string; /** The real folder of the plugin the answer was given for. */
     // (undocumented)
-    readonly fingerprint: string;
+    readonly fingerprint: string; /** The real folder of the plugin the answer was given for. */
+    // (undocumented)
+    readonly folder: string; /** The real folder of the plugin the answer was given for. */
     // (undocumented)
     readonly manifestSha256: string;
 }
@@ -80856,6 +80859,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
+    readonly kernelReadableProtectedIdentities: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
     readonly dockerExecutable: "ignore";

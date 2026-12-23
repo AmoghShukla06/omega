@@ -300,7 +300,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:548-570`. Chat configuration: `packages/cli/src/chat/config.ts:853-871`.
+Scoped probe: `packages/cli/src/mcp-command.ts:548-570`. Chat configuration: `packages/cli/src/chat/config.ts:863-881`.
 
 </details>
 
@@ -310,7 +310,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:325-374`, `packages/cli/src/plugin-command.ts:884-889`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:220-222`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:324-373`, `packages/cli/src/plugin-command.ts:904-909`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:252-254`.
 
 </details>
 

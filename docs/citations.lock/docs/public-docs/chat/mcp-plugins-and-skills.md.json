@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/mcp-plugins-and-skills.md": {
-      "packages/cli/src/auth-command.ts:919-924": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
+      "packages/cli/src/auth-command.ts:957-962": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
       "packages/cli/src/chat-command.ts:1436": [{ "text": "...toolingStatusTools,", "sha": "07125aea679d" }],
       "packages/cli/src/chat/approval-gate.ts:1273-1379": [{ "text": "async function approveNonShellTool(", "sha": "d6cf4cbbec31" }],
       "packages/cli/src/chat/approval-gate.ts:2341-2384": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
@@ -16,8 +16,8 @@
       "packages/cli/src/chat/capability-surface.ts:985-1024": [{ "text": "const result = setMcpServerEnabled(target, enable, \"user\", { env: input.io.env ?? process.env, cwd: input.workspaceRoot });", "sha": "6714fd643e2a" }],
       "packages/cli/src/chat/chat-forge-wiring.ts:321-443": [{ "text": "const storePath = location.explicit || input.workspaceRoot !== undefined ? location.path : undefined;", "sha": "d5a3b2682559" }],
       "packages/cli/src/chat/chat-forge-wiring.ts:95-145": [{ "text": "return { path: path.join(resolveChatStateDirectory(workspaceRoot, env), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };", "sha": "6f1d13f5be68" }],
-      "packages/cli/src/chat/config.ts:16-79": [{ "text": "export interface ChatMcpServerConfig {", "sha": "d8fd1c37b403" }, { "text": "export interface ChatMcpServerConfig {", "sha": "d8fd1c37b403" }],
-      "packages/cli/src/chat/config.ts:853-909": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "0bbf30049b33" }],
+      "packages/cli/src/chat/config.ts:22-89": [{ "text": "export interface ChatMcpServerConfig {", "sha": "dd7d7e510659" }, { "text": "export interface ChatMcpServerConfig {", "sha": "dd7d7e510659" }],
+      "packages/cli/src/chat/config.ts:863-919": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "0bbf30049b33" }],
       "packages/cli/src/chat/file-backed-inventory.ts:148-246": [{ "text": "/**", "sha": "c5559972bba6" }],
       "packages/cli/src/chat/file-backed-inventory.ts:394-445": [{ "text": "function skillArtifactRow(value: unknown, filePath: string): ChatSkillInventoryRow | undefined {", "sha": "45da3ebac13b" }],
       "packages/cli/src/chat/file-backed-inventory.ts:487-526": [{ "text": "function skillActivationPlan(input: {", "sha": "0f5a881d26fa" }],
@@ -45,7 +45,7 @@
       "packages/cli/src/chat/mcp-tool-selection.ts:1-30": [{ "text": "/**", "sha": "cec85d6ef975" }],
       "packages/cli/src/chat/mcp-tool-selection.ts:114-170": [{ "text": "export function buildMcpToolChecklist(", "sha": "77facf8612dd" }],
       "packages/cli/src/chat/omega-runtime.ts:1078-1087": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "2ab61c38fcf3" }],
-      "packages/cli/src/chat/plugin-mcp-servers.ts:1-223": [{ "text": "/**", "sha": "79e17e9f5f19" }, { "text": "/**", "sha": "79e17e9f5f19" }],
+      "packages/cli/src/chat/plugin-mcp-servers.ts:1-255": [{ "text": "/**", "sha": "e04831964d00" }, { "text": "/**", "sha": "e04831964d00" }],
       "packages/cli/src/chat/skill-files.ts:1-560": [{ "text": "import { constants } from \"node:fs\";", "sha": "6e9a8dab8b5d" }],
       "packages/cli/src/chat/skill-files.ts:562-603": [{ "text": "/** A project SKILL.md that directory trust withholds: named by its folder and path; the file is not opened. */", "sha": "ed2019755f2b" }],
       "packages/cli/src/chat/subagents.ts:32-115": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "86bf78f6f43c" }],

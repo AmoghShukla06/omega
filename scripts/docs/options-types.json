@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13877
+    "fields": 13879
   },
   "types": [
     {
@@ -9858,6 +9858,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "kernelReadableProtectedIdentities",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "confinedDeletePrograms",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -16107,6 +16112,7 @@
         "extraWritablePaths",
         "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
+        "kernelReadableProtectedIdentities",
         "confinedDeletePrograms",
         "tempDirectory"
       ]
