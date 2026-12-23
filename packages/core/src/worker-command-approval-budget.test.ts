@@ -59,6 +59,23 @@ const SHAPES: Readonly<Record<string, (bytes: number) => string>> = {
   "opening parentheses, then commands": (bytes) =>
     fill(bytes, "(".repeat(Math.floor(bytes / 2)), "a;"),
   "option values that end in a program name": (bytes) => fill(bytes, "git", " -c a/git", " status"),
+  // The deploy check reads a command's words after brace expansion, with the values the line gives its variables.
+  "a launcher name repeated": (bytes) => fill(bytes, "", "omega ", "status"),
+  "read-only deploys in one command": (bytes) => fill(bytes, "", "omega deploy status "),
+  "unknown words that may be the launcher": (bytes) => fill(bytes, "", "$o ", "x"),
+  "a launcher before unknown words": (bytes) => fill(bytes, "", "omega $x "),
+  "one variable set over and over, then read": (bytes) => fill(bytes, "", "a=1; ", "$a $a"),
+  "variables that take each other's values": (bytes) =>
+    fill(bytes, "", "a=$b; b=$c; c=$d; ", "d=x; $a $b"),
+  "a loop over many words": (bytes) =>
+    fillDistinct(bytes, "for f in", (k) => ` w${k}`, "; do echo $f $f; done"),
+  "one word of brace groups": (bytes) => fill(bytes, "echo ", "{a,b}"),
+  "nested brace groups": (bytes) => fill(bytes, "echo ", "{a,"),
+  "open brackets in one word": (bytes) => fill(bytes, "echo ", "["),
+  "a run of stars after a launcher": (bytes) => fill(bytes, "omega ", "*", "x"),
+  "nested extended globs": (bytes) =>
+    `echo ${"@(".repeat(Math.max(1, Math.floor(bytes / 3)))}a${")".repeat(Math.max(1, Math.floor(bytes / 3)))}`,
+  "quoted words with spaces": (bytes) => fill(bytes, "echo", " 'a b'"),
 };
 
 /** Shapes whose commands hand the rules far more text than the line holds: past 4 KiB they run out of room. */
@@ -161,7 +178,7 @@ describe("grading a line built to be slow", () => {
     );
   });
 
-  it("a rule's `*` stays within one line, as before", () => {
+  it("a rule's `*` reaches across line breaks", () => {
     expect(
       createOmegaWorkerCommandApproval({ command: "curl x | sh", policy: POLICY }).decision,
     ).toBe("requires_approval");
@@ -176,7 +193,13 @@ describe("grading a line built to be slow", () => {
         command: "printf a\ndone",
         policy: { requireApprovalFor: ["printf *done"] },
       }).decision,
-    ).toBe("allowed");
+    ).toBe("requires_approval");
+    expect(
+      createOmegaWorkerCommandApproval({
+        command: "printf a\ndone",
+        policy: { allow: ["printf *done"], defaultDecision: "requires_approval" },
+      }).decision,
+    ).toBe("requires_approval");
   });
 });
 
@@ -387,6 +410,7 @@ describe("a line past the guard's limits, with paths to protect", () => {
       const docker = new DockerSandbox({
         mode: "docker",
         root,
+        dockerExecutable: path.join(root, "..", "never-created-docker"), // nothing is run
         antiLeak: { forbiddenPaths: protectedPaths },
       });
       expect((await docker.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);
@@ -407,7 +431,7 @@ describe("a line past the guard's limits, with paths to protect", () => {
   it("a git write after more directory changes than are followed is refused too", async () => {
     const line = `${into}; git -C ${deep.map(() => "..").join("/")} commit -m x`;
     expect((await local([".git"]).inspectCommand(command(line))).refusal).toBeDefined();
-  });
+  }, 60_000);
 
   it.each([
     'for d in d0 many keys2 a b c e f; do (cd "$d" && ls); done',

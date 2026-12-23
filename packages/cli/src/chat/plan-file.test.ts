@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Message, RunOutput } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHAT_PLAN_KIND, ChatPlanParseError, type ChatPlan } from "../chat-plan.js";
-import { chatPlanFilePath, loadChatPlanFile, openChatPlanInEditor, parseChatPlanMarkdown, renderChatPlanMarkdown, saveChatPlanFile } from "./plan-file.js";
+import { adoptChatPlanFile, chatPlanContextMessage, chatPlanFilePath, ensureChatPlanContext, isChatPlanContextMessage, loadChatPlanFile, openChatPlanInEditor, parseChatPlanMarkdown, renderChatPlanMarkdown, saveChatPlanFile, saveChatPlanProposal } from "./plan-file.js";
 import { createPlanSlashCommand, type PlanSlashCommandInput } from "./plan-surface.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -49,10 +49,28 @@ describe("plan file", () => {
     expect(() => parseChatPlanMarkdown("# Plan: x\n## 1. a\n- risk: spicy\n")).toThrow(/risk "spicy"/);
   });
 
-  it("saves in the workspace's .omega folder per session and opens the editor on it", () => {
+  it("round-trips dependencies and the resumable checkpoint", () => {
+    const withDependencies: ChatPlan = {
+      ...plan,
+      steps: [
+        { ...plan.steps[0]!, dependsOn: [] },
+        { ...plan.steps[1]!, dependsOn: [1] }
+      ],
+      checkpoint: {
+        aborted: true,
+        steps: [
+          { id: 1, title: "Find every use", status: "verified", wave: 1 },
+          { id: 2, title: "Rename it", status: "aborted", wave: 2, detail: "stopped" }
+        ]
+      }
+    };
+    expect(parseChatPlanMarkdown(renderChatPlanMarkdown(withDependencies))).toEqual(withDependencies);
+  });
+
+  it("saves in the workspace's .omega folder per session and opens the editor on it", async () => {
     const e = env();
     const ws = e.HOME!;
-    const file = saveChatPlanFile(plan, "chat/1", ws);
+    const file = await saveChatPlanFile(plan, "chat/1", ws);
     expect(file).toBe(chatPlanFilePath("chat/1", ws));
     expect(file!.startsWith(path.join(ws, ".omega", "plans"))).toBe(true);
     expect(loadChatPlanFile("chat/1", ws)).toMatchObject({ ok: true, plan });
@@ -64,6 +82,44 @@ describe("plan file", () => {
     expect(outcome).toEqual({ ok: true });
     expect(spawned).toEqual([["code", ["--wait", file], "inherit"]]);
     expect(openChatPlanInEditor(file!, { HOME: e.HOME })).toEqual({ ok: false, reason: expect.stringContaining("set $VISUAL or $EDITOR") });
+  });
+
+  it("a plan-mode reply never replaces a plan the user drafted or edited", async () => {
+    const ws = env().HOME!;
+    expect(await saveChatPlanProposal("First idea: rename it.", "rename", "s1", ws)).toBeDefined();
+    expect(await saveChatPlanProposal("Better idea: rename and test.", "rename", "s1", ws)).toBeDefined();
+    const proposal = loadChatPlanFile("s1", ws);
+    expect(proposal).toMatchObject({ ok: true, plan: { summary: "Better idea: rename and test." } });
+
+    // A proposal the user edited (/plan edit) is theirs now.
+    writeFileSync(chatPlanFilePath("s1", ws), readFileSync(chatPlanFilePath("s1", ws), "utf8").replace("- intent: Better idea: rename and test.", "- intent: Rename, then run the retry tests."));
+    expect(await saveChatPlanProposal("Third idea.", "rename", "s1", ws)).toBeUndefined();
+    expect(loadChatPlanFile("s1", ws)).toMatchObject({ ok: true, plan: { steps: [{ intent: "Rename, then run the retry tests." }] } });
+
+    await saveChatPlanFile(plan, "s1", ws);
+    expect(await saveChatPlanProposal("What does the retry budget do?", "question", "s1", ws)).toBeUndefined();
+    expect(loadChatPlanFile("s1", ws)).toMatchObject({ ok: true, plan });
+
+    writeFileSync(chatPlanFilePath("s1", ws), "# half-edited plan with no steps yet\n");
+    expect(await saveChatPlanProposal("Another reply.", "question", "s1", ws)).toBeUndefined();
+    expect(readFileSync(chatPlanFilePath("s1", ws), "utf8")).toBe("# half-edited plan with no steps yet\n");
+  });
+
+  it("reloads a saved plan into model context and adopts it for a new session", async () => {
+    const e = env();
+    const ws = e.HOME!;
+    expect(await saveChatPlanFile(plan, "old-session", ws)).toBeDefined();
+    const history = [{ role: "user", content: "old request" }] as Message[];
+    expect(ensureChatPlanContext(history, "old-session", ws).loaded).toBe(true);
+    expect(history.filter(isChatPlanContextMessage)).toHaveLength(1);
+    expect(history.at(-1)?.content).toContain("rename the retry budget");
+
+    const adopted = await adoptChatPlanFile("old-session", "new-session", ws);
+    expect(adopted).toMatchObject({ ok: true, sourceSessionId: "old-session", targetSessionId: "new-session" });
+    const newHistory = [chatPlanContextMessage(plan, "new-session", ws)] as Message[];
+    expect(ensureChatPlanContext(newHistory, "new-session", ws).loaded).toBe(true);
+    expect(newHistory.filter(isChatPlanContextMessage)).toHaveLength(1);
+    expect(newHistory[0]?.content).toContain("Session: new-session");
   });
 });
 

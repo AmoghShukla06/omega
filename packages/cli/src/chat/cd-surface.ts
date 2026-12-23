@@ -17,6 +17,7 @@ import type { AgentSpec, JsonValue, Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
+import { confirmProjectProviders, projectProviderEntries, projectProviderLine, type ProjectProviderEntry } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
 import { describeTrustPersistFailure, directoryTrustAllowsRelaxations, recordDirectoryTrustDecision, resolveGitRoot } from "./directory-trust.js";
 import { createForkedSession, openChatSessionStore, updateSessionMetadata } from "./session-controls.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
@@ -26,7 +27,7 @@ import { writeOut } from "./utils.js";
 export const CD_COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 
 /** Launch flags `/cd` replaces on relaunch; each takes a value. */
-const CD_REPLACED_VALUE_FLAGS = ["--workspace", "--worktree", "--session", "--trust-directory"] as const;
+const CD_REPLACED_VALUE_FLAGS = ["--workspace", "--worktree", "--from", "--branch", "--session", "--trust-directory"] as const;
 
 export interface CdSlashCommandInput {
   readonly io: ChatCommandIo;
@@ -115,7 +116,8 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
 
   // Directory trust for the target, as a launch there would ask.
   if (!directoryTrustAllowsRelaxations({ workspaceRoot: target, env })) {
-    const answer = await askTrust(input, target, json);
+    const providers = projectProviderEntries(target, env); // read before the question: the answer covers what it shows
+    const answer = await askTrust(input, target, json, providers);
     if (answer !== "yes") {
       say(
         { moved: false, reason: answer === "no" ? "trust-declined" : "no-answer", target, current },
@@ -128,6 +130,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
     try {
       const gitRoot = resolveGitRoot(target);
       recordDirectoryTrustDecision({ workspaceRoot: target, decision: "trusted", sessionId: input.getSessionId(), ...(gitRoot !== undefined ? { gitRoot } : {}), env });
+      confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env });
     } catch (error) {
       say({ moved: false, reason: "trust-not-saved", detail: describeTrustPersistFailure(error), target, current }, `  Not moved: the trust decision for ${target} could not be saved (${describeTrustPersistFailure(error)}). This chat stays in ${current}.`);
       return;
@@ -163,11 +166,12 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   );
 }
 
-async function askTrust(input: CdSlashCommandInput, target: string, json: boolean): Promise<"yes" | "no" | "no-answer"> {
+async function askTrust(input: CdSlashCommandInput, target: string, json: boolean, providers: readonly ProjectProviderEntry[]): Promise<"yes" | "no" | "no-answer"> {
+  const connects = providers.length > 0 ? ` Its .omega/models.json connects to: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}.` : "";
   const signal = input.getSignal?.();
   if (input.promptIo.confirm !== undefined) {
     const approved = await confirmAddressed(input.promptIo, {
-      command: `trust ${target} and move this chat there (/cd)`,
+      command: `trust ${target} and move this chat there (/cd)${connects.length > 0 ? `.${connects}` : ""}`,
       risk: "moderate",
       factor: "directory_trust",
       // Once or deny only: a trust decision is never saved as an approval rule that answers it next time.
@@ -183,7 +187,7 @@ async function askTrust(input: CdSlashCommandInput, target: string, json: boolea
   const answer = await withControlPrompt(input.promptIo, {
     ...(signal !== undefined ? { signal } : {})
   }, (session) => session.readLine(() => {
-    writeOut(input.io, `\n  ${target} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.\n  Trust it and move this chat there? [y/N] › `);
+    writeOut(input.io, `\n  ${target} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.${connects}\n  Trust it and move this chat there? [y/N] › `);
   })).catch(() => undefined);
   if (answer === undefined) return "no-answer";
   return /^(y|yes)$/i.test(answer.trim()) ? "yes" : "no";

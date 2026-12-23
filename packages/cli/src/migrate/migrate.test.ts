@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createElement } from "react";
 import { render } from "ink-testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyMigrationPlan,
   buildMigrationPlan,
@@ -15,7 +15,8 @@ import {
   parseSimpleCodexToml,
   rollbackMigration
 } from "./index.js";
-import { MigrateWizardOverlay } from "../chat/tui/components/MigrateWizardOverlay.js";
+import { MigrateWizardOverlay, migrateWizardAction } from "../chat/tui/components/MigrateWizardOverlay.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../chat/tui/consent-gesture.js";
 import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
 
 function sha256(filePath: string): string {
@@ -259,6 +260,40 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
     expect(readFileSync(omegaMdPath, "utf8")).toBe(originalOmegaMd);
     expect(existsSync(path.join(workspace, ".omega", "mcp.json"))).toBe(false);
     expect(existsSync(path.join(workspace, ".omega", "frameworks.json"))).toBe(false);
+  });
+
+  it("guards the apply shortcut until the wizard is armed and rejects Alt-held keys", () => {
+    expect(migrateWizardAction("a", {}, false)).toBe("noop");
+    expect(migrateWizardAction("a", { meta: true }, true)).toBe("noop");
+    expect(migrateWizardAction("a", {}, true)).toBe("apply");
+    expect(migrateWizardAction("", { escape: true }, false)).toBe("close");
+    expect(migrateWizardAction("", { return: true }, false)).toBe("noop");
+    expect(migrateWizardAction("", { return: true }, true)).toBe("apply");
+    expect(migrateWizardAction("r", {}, false)).toBe("noop");
+    expect(migrateWizardAction("r", {}, true)).toBe("rollback");
+    expect(migrateWizardAction("d", {}, false)).toBe("dry-run");
+  });
+
+  it("does not apply for Esc+a, an a or an Enter typed as the wizard appears", async () => {
+    const { workspace, home } = setupFixtureEnv();
+    const plan = buildMigrationPlan(detectMigrationSources({ workspaceRoot: workspace, homeDir: home }));
+    const onApply = vi.fn();
+    const mounted = render(
+      createElement(MigrateWizardOverlay, {
+        theme: DESIGNER_TUI_THEMES["future-agi"],
+        plan,
+        onApply
+      })
+    );
+    mounted.stdin.write("\u001ba");
+    mounted.stdin.write("a");
+    mounted.stdin.write("\r"); // the Enter that ran `/migrate`, repeated as the card appears
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onApply).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
+    mounted.stdin.write("a");
+    await vi.waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    mounted.unmount();
   });
 
   it("supports CLI `omega migrate detect|apply|rollback --json` and renders MigrateWizardOverlay cleanly", async () => {

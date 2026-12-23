@@ -68,7 +68,9 @@ Follows the permission prompt stream of a running Omega server or personal proce
 
 Records the directory-trust decision for the current directory, replacing one already recorded: `trusted` or `reduced`. Trusting asks you to confirm at a terminal, and an Omega tool call cannot run it. [Directory trust](../../chat/sandbox-and-safety-trust.md#directory-trust) says what the decision changes.
 
-Before it asks, the question lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, wrapped at the terminal width. It shows no file contents and no env values.
+Before it asks, the question lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, wrapped at the terminal width. When the folder has a `.omega/models.json`, it lists that first: each provider with the address it connects to and the names of the variables it sends. It shows no file contents and no env values.
+
+In a directory already trusted, `trusted` asks again only when a provider in that file is new, connects or signs in differently, or could not be used when you trusted it. Until you confirm it, it is not used ([what a project may set](../configuration.md#what-a-project-may-set)).
 
 ### trust-directory status
 

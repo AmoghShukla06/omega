@@ -14,11 +14,12 @@
 // time (a lock beside a file, a moved-aside corrupt copy, a digest), are not file-name literals, so
 // they are listed by hand; the table must still show them.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { freshDir, omega } from "./omega-cli.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const PAGE = "docs/public-docs/get-started/installation.md";
@@ -60,8 +61,19 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     spelledIn: { file: cli("connect/models-dev.ts"), names: ["model-list.json"] }
   },
   [cli("connect/model-registry-overlay.ts")]: { writes: ["models.json"] },
-  // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json).
-  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
+  // Logging out also removes the key from the connect.json copies in backups/. It passes the store's directory to the status reader and names auth.json only in its output.
+  [cli("auth-command.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("user-data-migration.ts"), names: ["backups"] },
+    other: ["auth.json"]
+  },
+  // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json,
+  // ~/.gemini/oauth_creds.json, ~/.qwen/oauth_creds.json, ~/.config/github-copilot/apps.json).
+  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
+  // Checks only whether another tool's login file exists; it never opens one and writes nothing.
+  [cli("chat/reusable-login.ts")]: { writes: [], other: ["auth.json", "apps.json"] },
+  // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
+  [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
@@ -72,6 +84,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
   [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
+  // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
+  [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
@@ -95,6 +109,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
+  // The unsent message of each chat session, named by a digest of the session id.
+  [cli("chat/tui/composer-draft-store.ts")]: { writes: ["composer-drafts"], derived: ["<digest>.json"] },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
   [cli("chat/directory-trust.ts")]: {
@@ -102,6 +118,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
   },
   [cli("chat/directory-trust-command.ts")]: { writes: [] },
+  [cli("connect/project-provider-boundary.ts")]: { writes: ["project-providers.json"], derived: ["project-providers.json.lock"], via: cli("chat/directory-trust.ts") },
   [cli("chat/approval-rules.ts")]: { writes: ["approval-rules.key"], other: ["approval-rules.json"] },
   [cli("chat/local-diagnostics.ts")]: { writes: ["local-diagnostics.key"], other: ["local-diagnostics.json"] },
   [cli("chat/session-handoff.ts")]: { writes: ["session-handoff.key"], other: ["handoff-runs.json"] },
@@ -161,7 +178,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("gateway/gateway-turn-policy.ts")]: { writes: ["gateway"], other: ["chat-sessions.json", "chat-memory.json"] },
   // Read only: it names the user's git credential stores (`~/.config/git/credentials` and others) so a confined review or merge git cannot read them, and writes nothing.
   [cli("delegated-work-git-confinement.ts")]: { writes: [] },
-  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt"] },
+  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json"] },
   "packages/core/src/mcp-config.ts": { writes: [], other: ["config.json"] },
   // The key of the run, session and approval file stores, made on first use when OMEGA_STORE_KEY is not set.
   "packages/core/src/store-encryption.ts": { writes: ["store.key"] },
@@ -308,4 +325,18 @@ test("Studio's opener is classified as a per-user reader and its project file is
   assert.ok(row.includes("`studio-open.html`"), "the forwarding page is named in the workspace row");
   assert.ok(row.includes("`omega dev` uses the selected project's directory (`--project`)"), "the selected project is distinct from the command's directory");
   assert.ok(row.includes("`--workflow` uses the command's directory"), "workflow mode uses the command's directory");
+});
+
+test("the command the table names for a leftover personal service definition removes it", { skip: process.platform === "win32" }, (t) => {
+  const row = readFileSync(path.join(REPO, PAGE), "utf8").split("\n").find((line) => line.includes("omega-personal.service"));
+  const command = row?.match(/`omega (personal [^`[]+)/)?.[1];
+  assert.ok(command, "the row names a command");
+  const home = freshDir();
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, process.platform === "darwin" ? "Library/LaunchAgents/com.omega.omega-personal.plist" : ".config/systemd/user/omega-personal.service");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  const run = omega(command.trim().split(" "), { cwd: home });
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(!existsSync(file), file);
 });

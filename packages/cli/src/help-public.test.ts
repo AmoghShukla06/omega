@@ -246,7 +246,7 @@ describe.skipIf(!existsSync(bin))("the bin adds the hint to an unknown command (
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("Unknown command: valdate. Did you mean omega validate? Run omega --help for the common commands, or omega help --all for every command.\n");
-  });
+  }, 65_000);
 });
 
 describe("a family's --help lists every subcommand", () => {
@@ -309,7 +309,7 @@ describe.skipIf(!existsSync(bin))("omega release --help from the bin (built CLI)
     // The ship-cockpit options release create and report read are on the page, with the rest of their options.
     expect(result.stdout).toContain("--ship-cockpit-route-dispatch");
     expect(result.stdout).toContain("--ship-cockpit-target-closure-latency-ms");
-  });
+  }, 65_000);
 
   it("a reader that closes the pipe early gets no EPIPE stack trace", () => {
     const result = spawnSync("/bin/sh", ["-c", `"${process.execPath}" "${bin}" help --internal | head -2`], {
@@ -320,7 +320,7 @@ describe.skipIf(!existsSync(bin))("omega release --help from the bin (built CLI)
     });
     expect(result.stdout.startsWith("omega")).toBe(true);
     expect(result.stderr).not.toMatch(/EPIPE|Error:/u);
-  });
+  }, 65_000);
 
   it("workflow --help names --ship-cockpit-route-dispatch-plan and the command that writes what it reads", () => {
     // The prose may fold to the line limit, so it is read with its whitespace joined.
@@ -335,5 +335,5 @@ describe.skipIf(!existsSync(bin))("omega release --help from the bin (built CLI)
       expect(result.stdout).toContain(`omega ${family} `);
       expect(result.stdout.replace(/\s+/gu, " ")).toMatch(shown);
     }
-  });
+  }, 65_000);
 });

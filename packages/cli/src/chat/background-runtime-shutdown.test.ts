@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -164,6 +164,9 @@ describe("background runtime shutdown", () => {
       await provider.started;
       const branch = started.worktree?.branch;
       expect(branch).toBeDefined();
+      const lanePath = started.worktree?.path;
+      expect(lanePath).toBeDefined();
+      writeFileSync(path.join(lanePath!, "recovered.txt"), "keep this patch\\n");
       expect(worktreeRecords(workspaceRoot)).toHaveLength(baseline.length + 1);
 
       await runtime.shutdown();
@@ -177,9 +180,10 @@ describe("background runtime shutdown", () => {
       expect(() => git(workspaceRoot, ["rev-parse", "--verify", branch!])).toThrow();
 
       const persisted = (await sessionStore.list()).find((record) => record.id === sessionRecord.id);
-      const persistedTasks = persisted?.metadata?.backgroundTasks as readonly { status?: string; worktree?: unknown }[] | undefined;
+      const persistedTasks = persisted?.metadata?.backgroundTasks as readonly { status?: string; worktree?: unknown; recoveryPatch?: unknown }[] | undefined;
       expect(persistedTasks?.[0]).toMatchObject({ status: "cancelled" });
       expect(persistedTasks?.[0]?.worktree).toBeUndefined();
+      expect(persistedTasks?.[0]?.recoveryPatch).toMatchObject({ files: 1 });
 
       // This call models a late tool completion trying to launch after the controller has already
       // shut down. Admission is closed before worktree preparation, so registration count stays exact.

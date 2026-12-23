@@ -35,7 +35,7 @@ export async function runtimeSessionCommand(
     throw new Error(`Usage: omega runtime-session ${command} <sessionId> --server http://127.0.0.1:8787`);
   }
   const sessionArgs = rest.slice(1);
-  const encodedSessionId = encodeURIComponent(sessionId);
+  const encodedSessionId = pathSegment(sessionId);
 
   if (command === "get" || command === "show") {
     return writeRuntimeSessionResponse(await getServerJson(sessionArgs, `/runtime-sessions/${encodedSessionId}`, io), sessionArgs, io);
@@ -382,3 +382,4 @@ import { environmentVariableNameForMessage } from "./environment-variable-name.j
 // Known issue #80: the --workflow-eval-out file is release evidence (omega release create --workflow-eval-result), so
 // it records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { pathSegment } from "./path-segment.js";

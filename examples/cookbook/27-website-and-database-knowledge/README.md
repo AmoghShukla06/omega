@@ -192,7 +192,7 @@ The memory policy recalls org-scoped records and sets no write flag, so asking a
 
 <details><summary>Source</summary>
 
-The recall query and `topK`: `packages/core/src/contexts.ts:215-254`. The automatic writes need their own flags: `packages/core/src/runtime.ts:10111-10113`, `packages/core/src/runtime.ts:10147`. The rendered lines: `packages/memory/src/stores/memory.ts:6247-6264`, `packages/core/src/runtime.ts:11093`.
+The recall query and `topK`: `packages/core/src/contexts.ts:215-254`. The automatic writes need their own flags: `packages/core/src/runtime.ts:10162-10164`, `packages/core/src/runtime.ts:10198`. The rendered lines: `packages/memory/src/stores/memory.ts:6247-6264`, `packages/core/src/runtime.ts:11144`.
 
 </details>
 

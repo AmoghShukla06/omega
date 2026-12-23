@@ -651,6 +651,7 @@ function pageTitle(tool: string, input: JsonObject): string {
   if (title.includes("|") || /[\u0000-\u001f\u007f]/u.test(title)) {
     throw new TypeError(`${tool}: title must be one page title, without "|" or control characters.`);
   }
+  if (title === "." || title === "..") throw new TypeError(`${tool}: title must not be "." or "..".`);
   return title;
 }
 

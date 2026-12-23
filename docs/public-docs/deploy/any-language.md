@@ -17,8 +17,8 @@ Examples on this page are checked against the cited source, not executed during 
 <details>
 <summary>Source</summary>
 
-- Protocol identity, routes and connection variables: `packages/studio-adapter-bridge/src/protocol.ts:11-31`.
-- Python client's thread/run operations and connection function: `sdks/python/omega_client/src/omega_client/__init__.py:217-261`; `sdks/python/omega_client/src/omega_client/__init__.py:3358-3359`.
+- Protocol identity, routes and connection variables: `packages/studio-adapter-bridge/src/protocol.ts:11-36`.
+- Python client's thread/run operations and connection function: `sdks/python/omega_client/src/omega_client/__init__.py:238-282`; `sdks/python/omega_client/src/omega_client/__init__.py:3381-3382`.
 
 </details>
 
@@ -117,7 +117,7 @@ The child's stdin is kept open without input. A cooperative process can watch fo
 
 - Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:226-284`.
 - Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:805-945`.
-- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:353-354`; `packages/studio-adapter-bridge/src/protocol.ts:1441-1477`.
+- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1446-1482`.
 
 </details>
 
@@ -163,7 +163,7 @@ Return a JSON object with `protocol` set to `omega-bridge/1`, an `agent` object 
 <details>
 <summary>Source</summary>
 
-- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1059-1226`.
+- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1064-1231`.
 
 </details>
 
@@ -185,7 +185,7 @@ The request mapping and stream behavior are separate from any application's data
 <details>
 <summary>Source</summary>
 
-- Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:555-619`.
+- Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:560-624`.
 - Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:355-591`.
 
 </details>
@@ -211,7 +211,7 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <details>
 <summary>Source</summary>
 
-- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1312-1439`.
+- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1317-1444`.
 - Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:559-666`.
 - Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:195-268`.
 

@@ -1328,4 +1328,121 @@ describe("live session credential invalidation, redaction, and logout hardening"
     expect(parsed2.backend).toBeUndefined();
     expect(parsed2.model).toBeUndefined();
   });
+
+  it("enforces managed model policy tightened mid-session at provider rebind sites", async () => {
+    const home = makeTempDir("omega-pr-c-policy-rebind-");
+    const ws = makeTempDir("omega-pr-c-policy-rebind-ws-");
+    const policyFile = path.join(home, "managed-settings.json");
+    writeFileSync(policyFile, JSON.stringify({}), { encoding: "utf8", mode: 0o600 });
+    const env: NodeJS.ProcessEnv = {
+      HOME: home,
+      OMEGA_HOME: home,
+      OMEGA_MANAGED_SETTINGS_PATH: policyFile,
+      OMEGA_MODELS_DEV_REFRESH: "0",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+    const store = new OmegaConnectStore({ env });
+    const key1 = ["sk", "policy", "rebind", "first", "11112222"].join("-");
+    const key2 = ["sk", "policy", "rebind", "second", "33334444"].join("-");
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(key1),
+    });
+
+    const hits: string[] = [];
+    const stubFetch = (async (input: RequestInfo | URL) => {
+      hits.push(String(input instanceof Request ? input.url : input));
+      return new Response(
+        JSON.stringify({
+          id: "cmpl-1",
+          model: "gpt-5-mini",
+          choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const messages: string[] = [];
+    const controller = createLiveTuiController({
+      args: ["--no-society-auto", "--backend", "openai", "--model", "gpt-5-mini"],
+      workspaceRoot: ws,
+      io: { env, fetch: stubFetch },
+    });
+    await controller.start({
+      onMessage: (m) => {
+        messages.push(m.text);
+      },
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onExit: () => {},
+    });
+
+    // Tighten managed policy mid-session and rotate key so rebind runs in invalidateCredentials and pre-turn.
+    writeFileSync(
+      policyFile,
+      JSON.stringify({ models: { denylist: ["openai/*"] } }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(key2),
+    });
+
+    const inv = await controller.invalidateCredentials?.(["openai"]);
+    expect(inv?.invalidatedActive).toBe(true);
+    expect(inv?.note).toMatch(/managed|policy|blocked/i);
+
+    const hitsBefore = hits.length;
+    controller.submit("ping after policy tighten");
+    await vi.waitFor(
+      () => expect(messages.join("\n")).toMatch(/managed|policy|blocked/i),
+      { timeout: 10_000 },
+    );
+    expect(hits.length).toBe(hitsBefore);
+    await controller.stop?.();
+  });
+
+  it("does not confirm sign-out on keypress while resource manager and logout confirm are both open", async () => {
+    const home = makeTempDir("omega-pr-c-rm-overlay-");
+    const ws = makeTempDir("omega-pr-c-rm-overlay-ws-");
+    const env: NodeJS.ProcessEnv = { HOME: home, OMEGA_HOME: home };
+    const store = new OmegaConnectStore({ env });
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["sk", "rm", "overlay", "stay", "77889900"].join("-")),
+    });
+
+    const invalidate = vi.fn(async () => ({ invalidatedActive: false }));
+    const inst = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(invalidate),
+        initialStatus: makeInitialStatus({ vendor: "openai" }),
+        workspaceRoot: ws,
+        env,
+        initialSubmits: [{ text: "/logout openai" }, { text: "/manage" }],
+      }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(inst.lastFrame()).toMatch(/manage|resources|sessions/i);
+      },
+      { timeout: 5_000 },
+    );
+
+    inst.stdin.write("y");
+    await new Promise((r) => setTimeout(r, 150));
+
+    expect((await store.load()).credentials.openai).toBeDefined();
+    expect(invalidate).not.toHaveBeenCalled();
+    inst.unmount();
+  });
 });

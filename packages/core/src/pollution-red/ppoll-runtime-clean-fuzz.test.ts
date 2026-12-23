@@ -70,7 +70,10 @@ const DIGESTS: Record<string, string> = {
   // exactly 2 of them (i=29 and i=88, both fetch_url) differ from 02d2b5c89's, carrying port 4a's fetch_url outcome.
   // Both cited: port 4b's re-recording 21d289086f, and port 4a's fetch_url change (L02-F01, in 7368f77b2).
   shapes: "e7993c5a0728d115bcfe4544226c57424a847d5135ecaf1937de0a344c013768",
-  webAndToolkit: "1de39004f7891b83b42488993aea5ce952e9c8b377397c120bb41cd145f466af",
+  // Re-recorded for the versioned web_fetch contract: 64 of 160 lines differ only by the added
+  // `"protocol":"omega-web-fetch/v1"` and stable `code` fields, and 2 invalid-query lines by the
+  // `web_fetch:` (no longer `web_fetch failed:`) prefix. Every other line is unchanged. Before: 1de39004.
+  webAndToolkit: "b680aebb0d6977efdae9e4cd866efc28770c2d3aa33b6fd77f5bd004bbfebc57",
   // Lead ruling 318 (PPOLL-DECLARED-c, Q1): a refusal names the tool, so 25 of these 85 lines differ from 72a6f0b507's (which
   // digest to b846d651...) only by ` (tool "act")` or ` (tool "echo")` after the holder; re-recorded from those lines.
   // Lead ruling 365 (4): a definition whose name only its get trap answers is named by the name it is registered under, so

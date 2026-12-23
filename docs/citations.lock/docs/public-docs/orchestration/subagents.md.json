@@ -5,7 +5,7 @@
     "docs/public-docs/orchestration/subagents.md": {
       "packages/cli/src/agent-mailbox-command.ts:423": [{ "text": "\".omega/agent-mailboxes.json\";", "sha": "95bbed15cc22" }],
       "packages/cli/src/delegated-work-adapter-command.ts:171-173": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
-      "packages/cli/src/delegated-work-mailbox-run-command.ts:333-335": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))", "sha": "4b13e3f89261" }],
+      "packages/cli/src/delegated-work-mailbox-run-command.ts:335-337": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))", "sha": "4b13e3f89261" }],
       "packages/cli/src/delegated-work-run-command.ts:429-431": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
       "packages/cli/src/subagent-command.ts:68-74": [{ "text": "const env = envFromArgs(args);", "sha": "5d6b05477ca9" }],
       "packages/cli/src/subagent-env-policy.ts:104-142": [{ "text": "// What a session record's redaction touches, by name. Free text (the task, the worker's output, the", "sha": "c61d64648ab3" }],

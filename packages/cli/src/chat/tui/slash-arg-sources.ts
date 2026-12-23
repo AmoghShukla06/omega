@@ -71,7 +71,7 @@ export function modelArgChoices(
     }
   }
   for (const option of options) {
-    const state = option.configured ? `default ${option.defaultModel}` : "needs sign-in or a key";
+    const state = option.configured ? `default ${option.defaultModel}` : option.waiting === true ? "waiting for your answer: /trust" : "needs sign-in or a key";
     push(option.vendor, `${option.label} · ${state}`);
   }
   return choices;

@@ -211,7 +211,7 @@ function utf8Bytes(text: string | undefined): number {
 }
 
 /** A context-length refusal as the Chat Completions, Responses and Anthropic routes word it, number or not. */
-const CONTEXT_LENGTH_REFUSAL = /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded/i;
+const CONTEXT_LENGTH_REFUSAL = /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded|input is too long|input too long|request is too large for the model|too many input tokens/i;
 /** The model name, `stream`, sampling and option fields a body carries besides its messages and tools. */
 const REQUEST_ENVELOPE_BYTES = 512;
 /** A smaller limit leaves no room for a system prompt and one turn. */

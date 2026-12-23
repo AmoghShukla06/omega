@@ -10,6 +10,7 @@ import os
 import re
 import socket
 import time
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from types import SimpleNamespace
 from collections.abc import Mapping
@@ -130,6 +131,7 @@ class RemoteAgentError(Exception):
         super().__init__(message)
         self.status, self.code, self.details, self._transport_failure = status, code, details, transport_failure
         self.run_id, self.thread_id = run_id, thread_id
+        self.retry_after = None
         self.response = None
 
     @property
@@ -141,8 +143,9 @@ class RemoteAgentError(Exception):
 class _ErrorResponse:
     """What `error.response` holds for a refusal: the status, the (masked, truncated) body text and a json() reader.
     It is not an httpx.Response; the client uses urllib."""
-    def __init__(self, status_code, text, body, dataset_issue=None):
+    def __init__(self, status_code, text, body, dataset_issue=None, retry_after=None):
         self.status_code, self.text, self._body = status_code, text, body
+        self.retry_after = retry_after
         self._dataset_issue = dataset_issue
 
     def _mask_body(self, mask):
@@ -173,6 +176,24 @@ class InternalServerError(APIStatusError): pass
 _STATUS_CLASSES = {400: BadRequestError, 401: AuthenticationError, 403: PermissionDeniedError, 404: NotFoundError,
                    409: ConflictError, 422: UnprocessableEntityError, 429: RateLimitError}
 _BODY_TEXT_LIMIT = 1000
+_MAX_RETRY_AFTER_SECONDS = 60.0
+
+
+def _retry_after_seconds(value):
+    """Parse Retry-After's delta-seconds or HTTP-date form into a bounded delay."""
+    if not isinstance(value, str):
+        return None
+    try:
+        seconds = float(value.strip())
+        if math.isfinite(seconds) and seconds >= 0:
+            return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+    except ValueError:
+        pass
+    try:
+        seconds = parsedate_to_datetime(value).timestamp() - time.time()
+    except (TypeError, ValueError, OverflowError, IndexError):
+        return None
+    return min(max(0.0, seconds), _MAX_RETRY_AFTER_SECONDS) if math.isfinite(seconds) else None
 
 def _status_class(status):
     if not isinstance(status, int) or isinstance(status, bool) or status < 400:
@@ -353,17 +374,18 @@ class Client:
                 if 300 <= response.code < 400:
                     raise self._error(response.code, "redirect_refused", "The server redirected the request; redirects are not followed.") from None
                 raw, value = b"", {}
+                retry_after = response.headers.get("Retry-After")
                 try:
                     raw = response.read(_BODY_TEXT_LIMIT * 8)
                     if raw:
                         value = json.loads(raw)
                 except (ValueError, UnicodeError, OSError, HTTPException, RecursionError):
                     value = {}
-            raise self._refusal(response.code, value, raw, method, path) from None
+            raise self._refusal(response.code, value, raw, method, path, retry_after=retry_after) from None
         except (OSError, URLError, HTTPException):
             raise self._error(None, "network_error", "The request failed; its dispatch state may be unknown.") from None
 
-    def _refusal(self, status, value, raw=b"", method=None, path=None):
+    def _refusal(self, status, value, raw=b"", method=None, path=None, retry_after=None):
         """The error for a refusal with this status and error document (`{"error": {"code", "message", "details"}}`).
 
         A body that is not the Omega envelope still speaks: a string `error`, `message` or `detail` of a JSON body, or
@@ -399,8 +421,9 @@ class Client:
             failure = self._error(status, code, message)
             value = {"error": {"code": failure.code, "message": str(failure)}}
         body = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else ""
+        failure.retry_after = _retry_after_seconds(retry_after) if status == 429 else None
         failure.response = _ErrorResponse(status, str(self._mask(body))[:_BODY_TEXT_LIMIT * 4],
-                                          value if isinstance(value, (dict, list)) else None, dataset_issue)
+                                          value if isinstance(value, (dict, list)) else None, dataset_issue, failure.retry_after)
         return failure
 
     def request(self, method, path, body=_MISSING, headers=None) -> Any:

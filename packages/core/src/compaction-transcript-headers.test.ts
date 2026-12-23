@@ -34,6 +34,15 @@ describe("renderCompactionTranscript role headers", () => {
     expect(headers(out)).toEqual(["[user]", "[tool]", "[assistant]"]);
   });
 
+  it("keeps an image attachment as a bounded placeholder in the compacted transcript", () => {
+    const out = renderCompactionTranscript([{
+      role: "user",
+      content: [{ type: "text", text: "inspect this" }, { type: "image", mimeType: "image/png", data: "A".repeat(10_000) }]
+    }]);
+    expect(out).toContain("[user] inspect this [image:image/png attachment 2 omitted from compacted history]");
+    expect(out).not.toContain("AAAA");
+  });
+
   it("leaves a line-start bracket that is not a role header as it was", () => {
     const todos: Message = { role: "user", content: "Q0,Q1\n\n[Current todos] none\n[link](https://example.test/)\n[toolbox] kept" };
     expect(renderCompactionTranscript([todos])).toBe(`[user] ${todos.content as string}`);

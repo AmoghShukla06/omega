@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import {
+  createSavedWorkflowSlashCommand,
+  resolvesToSavedWorkflow,
+  type SavedWorkflowDecisionRegistry,
+  type SavedWorkflowSlashInput
+} from "./saved-workflow-lane.js";
+import type { SavedWorkflowDescriptor } from "./saved-workflows.js";
+import {
+  scheduledWorkflowLine,
   parseDurationMs,
   parseScheduleCommand,
   dueTasks,
@@ -44,6 +53,44 @@ describe("parseScheduleCommand", () => {
   it("`every <dur> <prompt>` → a recurring trigger", () => {
     const r = parseScheduleCommand(["every", "1h", "check", "ci"], T0);
     expect(r).toEqual({ kind: "create", prompt: "check ci", trigger: { kind: "every", intervalMs: 3_600_000, nextAt: T0 + 3_600_000 } });
+  });
+  it("runs a fired workflow only when its line reaches a saved workflow, whatever the store file says", () => {
+    const registry = new ChatSlashRegistry<unknown>();
+    const approve = vi.fn();
+    registry.register({ name: "/approve", summary: "approve", acceptsArgs: true, source: "builtin", run: approve });
+    registry.register(createSavedWorkflowSlashCommand<unknown>(
+      { command: "/nightly", summary: "workflow: nightly", path: "/nowhere/nightly.json", scope: "project" } as unknown as SavedWorkflowDescriptor,
+      {} as unknown as SavedWorkflowSlashInput,
+      {} as unknown as SavedWorkflowDecisionRegistry
+    ));
+    // A look-alike extension with the same name shape is not a saved workflow either.
+    registry.register({ name: "/lookalike", summary: "x", acceptsArgs: true, source: "extension", run: vi.fn() });
+    const runs = (line: string, command: string): boolean => resolvesToSavedWorkflow(registry, line, command);
+
+    expect(scheduledWorkflowLine({ command: "/nightly", args: "release notes" }, runs)).toEqual({ line: "/nightly release notes", workflow: { command: "/nightly", args: "release notes" } });
+    expect(scheduledWorkflowLine({ command: "/nightly", args: "" }, runs)?.line).toBe("/nightly");
+    for (const workflow of [
+      { command: "/approve", args: "curl" },
+      { command: "/lookalike", args: "" },
+      { command: "/permission-profile", args: "use full" },
+      { command: "/nightly", args: "x\n/approve curl" },
+      { command: "/nightly", args: "x\r/approve" },
+      { command: "/nightly", args: 3 },
+      { command: "/Nightly", args: "" },
+      { command: "nightly", args: "" },
+      { command: "/nightly" },
+      "/nightly",
+      null
+    ]) {
+      expect(scheduledWorkflowLine(workflow, runs)).toBeUndefined();
+    }
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("accepts a saved workflow target with text input", () => {
+    expect(parseScheduleCommand(["in", "5m", "workflow", "/nightly", "release", "notes"], T0)).toEqual({
+      kind: "create", prompt: "workflow /nightly release notes", workflow: { command: "/nightly", args: "release notes" }, trigger: { kind: "once", at: T0 + 300_000 }
+    });
   });
   it("`at <iso> <prompt>` → a once trigger at that absolute time", () => {
     const iso = new Date(T0 + 10_000).toISOString();
@@ -272,6 +319,14 @@ describe("dueTasks / nextFireOf / afterFire", () => {
 });
 
 describe("SchedulerService (fake clock + fake runner)", () => {
+  it("keeps a scheduled workflow target through firing", () => {
+    const fired: ScheduledTask[] = [];
+    const svc = new SchedulerService({ now: () => T0, run: (t) => fired.push(t) });
+    svc.add({ prompt: "workflow /nightly notes", workflow: { command: "/nightly", args: "notes" }, trigger: { kind: "once", at: T0 } });
+    svc.tick();
+    expect(fired[0]?.workflow).toEqual({ command: "/nightly", args: "notes" });
+  });
+
   it("fires due tasks exactly once on tick and persists the advance", () => {
     let now = T0;
     const fired: string[] = [];

@@ -14,7 +14,7 @@ omega login claude [--key <value>] [--yes]
 omega login --reuse
 omega login --pair [--timeout <seconds>]
 omega login --api-key <key> [--gateway-url <url>]
-omega login --device
+omega login --device [--gateway-url <url>]
 omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]
 omega login --help
 ```
@@ -82,7 +82,8 @@ Pairs a headless machine (SSH/CI) by creating a pairing code approved from anoth
 
 Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models.
 
-`omega login --device` with no vendor and no `--oauth` runs the Future AGI AI Gateway device login. When a vendor is named or `--oauth` is passed (`omega login openai --oauth --device`), `--device` selects that vendor's device-code OAuth flow instead.
+- **Inference gateway (`--api-key`):** defaults to `https://gateway.futureagi.com`, which serves OpenAI-compatible inference (`/v1/chat/completions`, `/v1/models`, `/v1/tools`) and key introspection (`GET /v1/key`, used by `omega whoami` and `omega credits`), and does **not** serve `/v1/auth/*` or `/v1/billing/*`.
+- **Device-code login (`--device`):** `omega login --device` with no vendor and no `--oauth` runs the device-code flow (`/v1/auth/device/start` and `/v1/auth/device/poll`). Because `https://gateway.futureagi.com` does not serve `/v1/auth/*` or `/v1/billing/*`, pass `--gateway-url https://app.futureagi.com/omega/api` on Future AGI Cloud (or your self-hosted Omega EE daemon URL). On an Omega OS daemon, `omega credits` reads the daemon's local `gateway-credits.json` ledger rather than the Future AGI dashboard billing balance. When a vendor is named or `--oauth` is passed (`omega login openai --oauth --device`), `--device` selects that vendor's device-code OAuth flow instead.
 
 ### Multi-provider login (`omega login --provider <id>`)
 
@@ -117,7 +118,7 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 | `--yes` | none | Non-interactive confirmation for destructive or replacement prompts (such as replacing a credential). **`--yes` alone does NOT accept vendor subscription terms** — pass `--accept-subscription-terms` explicitly so vendor data/terms notices are never bypassed silently. |
 | `--reuse` | none | For `anthropic` (default): inspect the local Claude Code (`claude`) binary route. For `openai` / `opencode`: import a local CLI login read-only (terms-gated). |
 | `--pair` | none | Run headless pairing across installs sharing `$OMEGA_HOME`. |
-| `--gateway-url <url>` | URL | Future AGI AI Gateway base URL when logging in with a gateway key. |
+| `--gateway-url <url>` | URL | Future AGI AI Gateway base URL (defaults to `https://gateway.futureagi.com` for `--api-key`; pass `https://app.futureagi.com/omega/api` or your self-hosted Omega EE daemon URL for `--device`). |
 | `-h`, `--help` | none | Print usage help and exit `0`. |
 
 ## Headless, SSH, CI, and container behavior
@@ -169,10 +170,10 @@ omega login openrouter --oauth
 omega login --provider openrouter --api-key "$OPENROUTER_API_KEY" --account work
 omega login --provider github-copilot --device --client-id "$COPILOT_CLIENT_ID" --json
 
-# Future AGI AI Gateway device login
-omega login --device
+# Future AGI device login (served by the Omega OS daemon, not gateway.futureagi.com)
+omega login --device --gateway-url https://app.futureagi.com/omega/api
 
-# Sign in to Future AGI AI Gateway
+# Sign in to Future AGI AI Gateway with an API key (inference gateway; whoami/credits use GET /v1/key)
 omega login --api-key "$OMEGA_GATEWAY_KEY" --gateway-url https://gateway.futureagi.com
 ```
 

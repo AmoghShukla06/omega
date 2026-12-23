@@ -11,6 +11,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } fr
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
+import { ownField } from "./own-fields.js"; import { jsonReadErrorText } from "./json-read-error.js";
 
 export interface FastPathIo {
   readonly stdout: { write(chunk: string): boolean };
@@ -22,18 +23,28 @@ export interface FastPathIo {
 export interface FastAuthVendorStatus {
   readonly vendor: string;
   readonly configured: boolean;
-  readonly source: "store" | "env" | "none";
+  readonly source: "store" | "env" | "key-file" | "none";
   readonly credentialSource?: string;
   readonly authMode?: string;
   readonly quarantined?: boolean;
   readonly preview?: string;
   readonly envVar?: string;
+  readonly keyFile?: string;
   readonly expiresAt?: string;
+  /** Set when the effective source wins over a saved/default account. */
+  readonly overrideNote?: string;
+}
+
+export interface FastAuthStoreError {
+  readonly path: string;
+  readonly error: string;
 }
 
 export interface FastAuthStatusReport {
   readonly storePath: string;
+  /** Backward-compatible shorthand for a connect.json error. */
   readonly storeError?: string;
+  readonly credentialStoreErrors?: readonly FastAuthStoreError[];
   readonly tosAcknowledged: boolean;
   readonly gatewayAuthenticated: boolean;
   readonly gatewayAccount?: string;
@@ -300,10 +311,7 @@ function readJsonFileChecked(
     }
     return { error: "not a JSON object" };
   } catch (err) {
-    if (err instanceof SyntaxError) {
-      return { error: "not valid JSON" };
-    }
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = jsonReadErrorText(err);
     return { error: detail.slice(0, 120) };
   } finally {
     try {
@@ -314,9 +322,121 @@ function readJsonFileChecked(
   }
 }
 
+interface FastCredentialCandidate {
+  readonly authMode: "apiKey" | "oauth";
+  readonly credentialSource: string;
+  readonly preview?: string;
+  readonly quarantined: boolean;
+  readonly source: "store" | "env" | "key-file";
+  readonly envVar?: string;
+  readonly keyFile?: string;
+  readonly expiresAt?: string;
+}
+
+function objectRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function credentialFromConnect(vendor: string, raw: unknown): FastCredentialCandidate | undefined {
+  const stored = objectRecord(raw);
+  if (stored === undefined) return undefined;
+  const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
+  const apiKey = ownField(stored, "apiKey");
+  const token = ownField(stored, "token");
+  const rawKey = secretVal.length > 0
+    ? secretVal
+    : typeof apiKey === "string"
+      ? apiKey.trim()
+      : typeof stored["accessToken"] === "string"
+        ? stored["accessToken"].trim()
+        : typeof token === "string"
+          ? token.trim()
+          : "";
+  if (rawKey.length === 0) return undefined;
+  const authMode = stored["authMode"] === "oauth" ? "oauth" : "apiKey";
+  const source = typeof stored["source"] === "string" && stored["source"].trim().length > 0
+    ? stored["source"].trim()
+    : secretVal.length > 0 ? "manual" : "stored";
+  let expiresAt: string | undefined;
+  if (typeof stored["expiresAt"] === "number" && Number.isFinite(stored["expiresAt"])) {
+    const date = new Date(stored["expiresAt"]);
+    if (!Number.isNaN(date.getTime())) expiresAt = date.toISOString();
+  }
+  return {
+    authMode,
+    credentialSource: source,
+    source: "store",
+    quarantined: vendor === "anthropic" && authMode === "oauth",
+    preview: secretVal.length > 0 ? redactPreview(rawKey, `${vendor}-${authMode}`) : maskSecretPreview(rawKey),
+    ...(expiresAt !== undefined ? { expiresAt } : {})
+  };
+}
+
+function readKeyFileChecked(filePath: string): boolean {
+  try {
+    const linfo = lstatSync(filePath);
+    if (linfo.isSymbolicLink() || !linfo.isFile() || linfo.size > 16_384) return false;
+    const fd = openSync(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      const finfo = fstatSync(fd);
+      return finfo.isFile() && finfo.size <= 16_384 && readFileSync(fd, "utf8").trim().length > 0;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+function credentialFromProviderAccount(
+  vendor: string,
+  account: Record<string, unknown>,
+  secrets: Record<string, unknown>
+): FastCredentialCandidate | undefined {
+  if (ownField(account, "status") === "revoked" || typeof account["id"] !== "string") return undefined;
+  const material = objectRecord(secrets[account["id"]]);
+  if (material === undefined) return undefined;
+  const kind = material["kind"] === "oauth" ? "oauth" : "api-key";
+  const raw = typeof material[kind === "oauth" ? "access" : "secret"] === "string"
+    ? (material[kind === "oauth" ? "access" : "secret"] as string).trim()
+    : "";
+  if (raw.length === 0) return undefined;
+  const authMode = kind === "oauth" ? "oauth" : "apiKey";
+  return {
+    authMode,
+    credentialSource: "providers-v2",
+    source: "store",
+    quarantined: vendor === "anthropic" && authMode === "oauth",
+    ...(typeof account["hint"] === "string" && account["hint"].trim().length > 0
+      ? { preview: account["hint"].trim() }
+      : { preview: maskSecretPreview(raw) })
+  };
+}
+
+function credentialFromKeyring(vendor: string, raw: unknown): FastCredentialCandidate | undefined {
+  const entry = objectRecord(raw);
+  if (entry === undefined) return undefined;
+  const keyringApiKey = ownField(entry, "apiKey");
+  const rawToken = typeof entry["accessToken"] === "string"
+    ? entry["accessToken"].trim()
+    : typeof keyringApiKey === "string" ? keyringApiKey.trim() : "";
+  if (rawToken.length === 0) return undefined;
+  const authMode = typeof entry["authMethod"] === "string" && entry["authMethod"].includes("oauth") ? "oauth" : "apiKey";
+  return {
+    authMode,
+    credentialSource: "auth-keyring",
+    source: "store",
+    quarantined: vendor === "anthropic" && authMode === "oauth",
+    preview: maskSecretPreview(rawToken)
+  };
+}
+
 /**
- * Inspect configured credentials from `~/.omega/connect.json`, `~/.omega/auth.json`, and
- * provider environment variables without touching `@omega/core` or revealing any secret value.
+ * Inspect configured credentials from the same precedence used by Connect, without touching
+ * `@omega/core` or revealing any secret value. This remains a zero-core startup path, so it mirrors
+ * the resolver's source order rather than importing the resolver and its model registry.
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
@@ -324,143 +444,96 @@ export function inspectFastAuthStatus(
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
+  const authPath = path.join(omegaHome, "auth.json");
   const connectRead = readJsonFileChecked(storePath, { requirePrivatePerms: true });
-  const connectDoc = connectRead.doc;
-  const authDoc = readJsonFileChecked(path.join(omegaHome, "auth.json")).doc;
+  const authRead = readJsonFileChecked(authPath);
   const explicitProvidersFile = ownEnv(env, "OMEGA_PROVIDERS_FILE")?.trim();
   const providersPath = explicitProvidersFile && explicitProvidersFile.length > 0
     ? path.resolve(explicitProvidersFile)
     : path.join(omegaHome, "providers.json");
-  const providersDoc = readJsonFileChecked(providersPath).doc;
+  const providersRead = readJsonFileChecked(providersPath);
+  const connectDoc = connectRead.doc;
+  const authDoc = authRead.doc;
+  const providersDoc = providersRead.doc;
   const providerAccounts = Array.isArray(providersDoc?.["accounts"])
     ? (providersDoc["accounts"] as Array<Record<string, unknown>>)
     : [];
-  const authProviders =
-    typeof authDoc?.["providers"] === "object" && authDoc["providers"] !== null && !Array.isArray(authDoc["providers"])
-      ? (authDoc["providers"] as Record<string, Record<string, unknown>>)
-      : {};
+  const providerSecrets = objectRecord(providersDoc?.["secrets"]) ?? {};
+  const authProviders = objectRecord(authDoc?.["providers"]) ?? {};
+  const creds = objectRecord(connectDoc?.["credentials"]) ?? {};
+  const defaults = objectRecord(providersDoc?.["defaults"]) ?? {};
 
+  const credentialStoreErrors: FastAuthStoreError[] = [
+    ...(connectRead.error !== undefined ? [{ path: storePath, error: connectRead.error }] : []),
+    ...(authRead.error !== undefined ? [{ path: authPath, error: authRead.error }] : []),
+    ...(providersRead.error !== undefined ? [{ path: providersPath, error: providersRead.error }] : [])
+  ];
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
-  const creds =
-    typeof connectDoc?.["credentials"] === "object" && connectDoc["credentials"] !== null
-      ? (connectDoc["credentials"] as Record<string, Record<string, unknown>>)
-      : {};
 
   const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, envVar]) => {
-    const stored = Object.hasOwn(creds, vendor) ? creds[vendor] : undefined;
-    if (stored && typeof stored === "object") {
-      const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
-      const rawKey =
-        secretVal.length > 0
-          ? secretVal
-          : typeof stored["apiKey"] === "string"
-            ? stored["apiKey"].trim()
-            : typeof stored["accessToken"] === "string"
-              ? stored["accessToken"].trim()
-              : typeof stored["token"] === "string"
-                ? stored["token"].trim()
-                : "";
-      if (rawKey.length > 0) {
-        const authMode = typeof stored["authMode"] === "string" ? stored["authMode"] : "apiKey";
-        const quarantined = vendor === "anthropic" && authMode === "oauth";
-        const storedSource =
-          typeof stored["source"] === "string" && stored["source"].trim().length > 0
-            ? stored["source"].trim()
-            : secretVal.length > 0
-              ? "manual"
-              : undefined;
-        let expiresAt: string | undefined;
-        if (typeof stored["expiresAt"] === "number" && Number.isFinite(stored["expiresAt"])) {
-          const d = new Date(stored["expiresAt"]);
-          if (!Number.isNaN(d.getTime())) {
-            expiresAt = d.toISOString();
-          }
-        }
-        return {
-          vendor,
-          configured: !quarantined,
-          source: "store",
-          ...(storedSource !== undefined ? { credentialSource: storedSource } : {}),
-          authMode,
-          ...(quarantined ? { quarantined: true } : {}),
-          preview: secretVal.length > 0 ? redactPreview(rawKey, `${vendor}-${authMode}`) : maskSecretPreview(rawKey),
-          ...(expiresAt !== undefined ? { expiresAt } : {})
-        };
-      }
-    }
-    const providerAccount = providerAccounts.find(
-      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
-    );
-    if (providerAccount !== undefined) {
-      const hint = typeof providerAccount["hint"] === "string" && providerAccount["hint"].trim().length > 0
-        ? providerAccount["hint"].trim()
-        : undefined;
-      const authMethod = typeof providerAccount["authMethod"] === "string" ? providerAccount["authMethod"] : "apiKey";
-      const authMode = authMethod === "oauth" ? "oauth" : "apiKey";
-      const quarantined = vendor === "anthropic" && authMode === "oauth";
-      return {
-        vendor,
-        configured: !quarantined,
-        source: "store",
-        credentialSource: "providers-v2",
-        authMode,
-        ...(quarantined ? { quarantined: true } : {}),
-        ...(hint !== undefined ? { preview: hint } : {})
-      };
-    }
-    const keyringEntry = Object.hasOwn(authProviders, vendor) ? authProviders[vendor] : undefined;
-    if (keyringEntry && typeof keyringEntry === "object") {
-      const keyringAccessToken = Object.hasOwn(keyringEntry, "accessToken") ? keyringEntry["accessToken"] : undefined;
-      const keyringApiKey = Object.hasOwn(keyringEntry, "apiKey") ? keyringEntry["apiKey"] : undefined;
-      const rawTok = typeof keyringAccessToken === "string"
-        ? keyringAccessToken.trim()
-        : typeof keyringApiKey === "string"
-          ? keyringApiKey.trim()
-          : "";
-      if (rawTok.length > 0) {
-        const authMethod = typeof keyringEntry["authMethod"] === "string" ? keyringEntry["authMethod"] : "api_key";
-        const authMode = authMethod.includes("oauth") ? "oauth" : "apiKey";
-        const quarantined = vendor === "anthropic" && authMode === "oauth";
-        return {
-          vendor,
-          configured: !quarantined,
-          source: "store",
-          credentialSource: "auth-keyring",
-          authMode,
-          ...(quarantined ? { quarantined: true } : {}),
-          preview: maskSecretPreview(rawTok)
-        };
-      }
-    }
+    const connectCandidate = credentialFromConnect(vendor, creds[vendor]);
+    const providerMatches = providerAccounts
+      .filter((account) => typeof account["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
+      .sort((a, b) => {
+        const defaultId = defaults[vendor];
+        if (a["id"] === defaultId) return -1;
+        if (b["id"] === defaultId) return 1;
+        return String(a["createdAt"] ?? "").localeCompare(String(b["createdAt"] ?? ""));
+      });
+    const providerCandidate = providerMatches
+      .map((account) => credentialFromProviderAccount(vendor, account, providerSecrets))
+      .find((candidate) => candidate !== undefined);
+    const keyringCandidate = credentialFromKeyring(vendor, authProviders[vendor]);
     const envCandidates = vendor === "anthropic" ? [envVar, "ANTHROPIC_AUTH_TOKEN"] : [envVar];
-    for (const candidateVar of envCandidates) {
-      const envVal = ownEnv(env, candidateVar)?.trim();
-      if (envVal && envVal.length > 0) {
-        return {
-          vendor,
-          configured: true,
-          source: "env",
-          authMode: "apiKey",
-          envVar: candidateVar
-        };
-      }
+    const selectedEnvVar = envCandidates.find((candidate) => ownEnv(env, candidate)?.trim().length);
+    const envCandidate: FastCredentialCandidate | undefined = selectedEnvVar === undefined
+      ? undefined
+      : { authMode: "apiKey", credentialSource: "environment", source: "env", quarantined: false, envVar: selectedEnvVar };
+    const keyFile = path.join(omegaHome, `${vendor}.key`);
+    const keyFileCandidate: FastCredentialCandidate | undefined = readKeyFileChecked(keyFile)
+      ? { authMode: "apiKey", credentialSource: "key-file", source: "key-file", quarantined: false, keyFile }
+      : undefined;
+    const explicitOpenAiBaseUrlOverride = vendor === "openai" &&
+      Boolean(ownEnv(env, "OPENAI_BASE_URL")?.trim()) && Boolean(ownEnv(env, envVar)?.trim());
+    const usable = (candidate: FastCredentialCandidate | undefined): FastCredentialCandidate | undefined =>
+      candidate?.quarantined === true ? undefined : candidate;
+    const storedUsable = usable(connectCandidate);
+    const preferredStored = storedUsable ?? usable(providerCandidate) ?? usable(keyringCandidate);
+    const effective = storedUsable?.authMode === "oauth" && !explicitOpenAiBaseUrlOverride
+      ? storedUsable
+      : envCandidate ?? keyFileCandidate ?? preferredStored;
+    const displayed = effective ?? connectCandidate ?? providerCandidate ?? keyringCandidate;
+    if (displayed === undefined) {
+      return { vendor, configured: false, source: "none" };
     }
+    const savedDefault = connectCandidate ?? providerCandidate;
+    const overrideNote = effective !== undefined &&
+      (effective.source === "env" || effective.source === "key-file") && savedDefault !== undefined
+      ? effective.source === "env"
+        ? `using ${effective.envVar} from the environment; your saved default account is not used`
+        : `using ${effective.keyFile} from the key file; your saved default account is not used`
+      : undefined;
     return {
       vendor,
-      configured: false,
-      source: "none"
+      configured: effective !== undefined && !displayed.quarantined,
+      source: effective?.source ?? displayed.source,
+      ...(effective?.credentialSource !== undefined ? { credentialSource: effective.credentialSource } :
+        displayed.credentialSource !== undefined ? { credentialSource: displayed.credentialSource } : {}),
+      authMode: effective?.authMode ?? displayed.authMode,
+      ...(displayed.quarantined ? { quarantined: true } : {}),
+      ...(effective?.preview !== undefined ? { preview: effective.preview } :
+        displayed.preview !== undefined ? { preview: displayed.preview } : {}),
+      ...(effective?.envVar !== undefined ? { envVar: effective.envVar } : {}),
+      ...(effective?.keyFile !== undefined ? { keyFile: effective.keyFile } : {}),
+      ...(displayed.expiresAt !== undefined ? { expiresAt: displayed.expiresAt } : {}),
+      ...(overrideNote !== undefined ? { overrideNote } : {})
     };
   });
 
-  const gwUser =
-    typeof authDoc?.["user"] === "object" && authDoc["user"] !== null
-      ? (authDoc["user"] as Record<string, unknown>)
-      : undefined;
+  const gwUser = objectRecord(authDoc?.["user"]);
   const gatewayAuthenticated = typeof authDoc?.["accessToken"] === "string" && authDoc["accessToken"].length > 0;
   const gatewayAccount = typeof gwUser?.["email"] === "string" ? gwUser["email"] : undefined;
-  const activeKeyringProvider =
-    typeof authDoc?.["activeProvider"] === "string" ? authDoc["activeProvider"] : undefined;
-
+  const activeKeyringProvider = typeof authDoc?.["activeProvider"] === "string" ? authDoc["activeProvider"] : undefined;
   const rawOneKey = ownEnv(env, "AGENTCC_API_KEY")?.trim() ?? "";
   const oneKeyValid = rawOneKey.length >= 16 && /^sk-agentcc-[\x21-\x7E]+$/.test(rawOneKey);
   const rawOneKeyBase = ownEnv(env, "AGENTCC_BASE_URL")?.trim() || ownEnv(env, "OMEGA_GATEWAY_URL")?.trim();
@@ -473,6 +546,7 @@ export function inspectFastAuthStatus(
   return {
     storePath,
     ...(connectRead.error !== undefined ? { storeError: connectRead.error } : {}),
+    ...(credentialStoreErrors.length > 0 ? { credentialStoreErrors } : {}),
     tosAcknowledged,
     gatewayAuthenticated,
     ...(gatewayAccount !== undefined ? { gatewayAccount } : {}),
@@ -489,9 +563,12 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
     `ToS acknowledged for subscription/OAuth paths: ${report.tosAcknowledged ? "yes" : "no"}`,
     ""
   ];
-  if (report.storeError !== undefined) {
-    lines.push(`  ⚠ WARNING: unreadable credential store (${report.storeError}) — stored credentials could not be loaded.`);
-    lines.push(`  Fix: repair or remove ${report.storePath}, then re-run \`omega login\`.`);
+  const storeErrors = report.credentialStoreErrors ?? (report.storeError !== undefined
+    ? [{ path: report.storePath, error: report.storeError }]
+    : []);
+  for (const storeError of storeErrors) {
+    lines.push(`  ⚠ WARNING: unreadable credential store ${storeError.path} (${storeError.error}) — stored credentials could not be loaded.`);
+    lines.push(`  Fix: repair or remove ${storeError.path}, then re-run \`omega login\`.`);
     lines.push("");
   }
   if (report.gatewayAuthenticated) {
@@ -513,12 +590,14 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
       const quarantineNote = entry.quarantined === true
         ? " · not used, kept in quarantine: use `omega login --reuse` (`omega chat --backend claude-code`) for a Claude subscription, `omega login claude` for an API key, or `omega auth logout --claude-token` to remove"
         : "";
-      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}${quarantineNote}`);
+      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}${quarantineNote}${entry.overrideNote !== undefined ? ` — ${entry.overrideNote}` : ""}`);
     } else if (entry.source === "env") {
-      lines.push(`  ${entry.vendor}: apiKey (env ${entry.envVar}) — not stored; available as a fallback`);
+      lines.push(`  ${entry.vendor}: apiKey (env ${entry.envVar}) — not stored; available as a fallback${entry.overrideNote !== undefined ? ` — ${entry.overrideNote}` : ""}`);
+    } else if (entry.source === "key-file") {
+      lines.push(`  ${entry.vendor}: apiKey (key file ${entry.keyFile}) — not stored${entry.overrideNote !== undefined ? ` — ${entry.overrideNote}` : ""}`);
     }
   }
-  if (configured.length === 0 && !report.gatewayAuthenticated && !report.oneKeyGateway?.configured && report.storeError === undefined) {
+  if (configured.length === 0 && !report.gatewayAuthenticated && !report.oneKeyGateway?.configured && (report.credentialStoreErrors?.length ?? 0) === 0) {
     lines.push("  No model providers configured yet. Run `omega setup` or `omega login <vendor> --api-key`.");
   }
   if (unconfigured.length > 0) {
@@ -535,7 +614,7 @@ export function runFastAuthStatus(args: readonly string[], io: FastPathIo): numb
   } else {
     io.stdout.write(formatFastAuthStatus(report));
   }
-  return report.storeError !== undefined ? 1 : 0;
+  return (report.credentialStoreErrors?.length ?? (report.storeError !== undefined ? 1 : 0)) > 0 ? 1 : 0;
 }
 
 /**

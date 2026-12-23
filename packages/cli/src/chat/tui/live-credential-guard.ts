@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { randomBytes, scryptSync } from "node:crypto";
 import { resolveOneKeyGateway } from "@omega/core";
 import { loadAuthKeyring, normalizeProviderId } from "../../auth/keyring.js";
 import {
@@ -42,13 +42,10 @@ export function isCredentialCheckedVendor(vendor: string | undefined): boolean {
   return true;
 }
 
+const SESSION_FINGERPRINT_SALT = randomBytes(16);
+
 function hashFingerprint(parts: readonly string[]): string {
-  const hash = createHash("sha256");
-  for (const part of parts) {
-    hash.update(part);
-    hash.update("\u0000");
-  }
-  return hash.digest("hex");
+  return scryptSync(parts.join("\u0000"), SESSION_FINGERPRINT_SALT, 32, { N: 1024, r: 8, p: 1 }).toString("hex");
 }
 
 function registerSafeSecrets(values: readonly string[]): void {

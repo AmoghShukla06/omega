@@ -35,6 +35,8 @@ export interface CommandScope {
   settled: boolean;
   /** The model turn this command asked for (was one shared field on the composition context). */
   pendingTurnInput: string | undefined;
+  /** `/retry --replace`: the pending turn re-asks the prompt row already at the end of history. */
+  replaceLatestTurn?: boolean | undefined;
   /** This command rebound the live provider (was one shared flag). */
   providerRebound: boolean;
 }

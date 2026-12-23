@@ -4,7 +4,9 @@ import {
   chatResetOutcomeJson,
   type NewChatResetTarget
 } from "./new-chat-reset-copy.js";
+import { buildCarryForwardBrief, carryBriefPreview } from "./new-chat-carry.js";
 import type { ChatCommandIo } from "./types.js";
+import type { ChatPlanAdoptionResult } from "./plan-file.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -18,8 +20,13 @@ const NEW_CHAT_PROTOCOL = "omega-chat-new/v0";
 export interface NewChatSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  /** Returns where the reset landed (OMEGA-QA-044) so the receipt can describe the real outcome. */
-  readonly resetChat: () => Promise<NewChatResetTarget | void>;
+  /** Returns where the reset landed so the receipt can describe the real outcome. */
+  readonly resetChat: (carryBrief?: string) => Promise<NewChatResetTarget | void>;
+  readonly getHistory?: () => readonly import("@omega/core").Message[];
+  readonly getSessionId?: () => string;
+  /** Optional plan adoption performed after the reset creates/binds the fresh session. */
+  readonly adoptPlan?: (sourceSessionId: string) => Promise<ChatPlanAdoptionResult> | ChatPlanAdoptionResult;
+  readonly refreshPlanContext?: () => Promise<void> | void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -27,21 +34,30 @@ export function createNewChatSlashCommand<Ctx>(input: NewChatSlashCommandInput):
   return {
     name: "/new",
     aliases: ["/reset"],
-    summary: "start a fresh in-session conversation (memory stays)",
+    summary: "start a fresh in-session conversation (memory stays); --carry previews and seeds a reviewed brief",
     source: "builtin",
     match: (line) => ["/new", "/reset"].includes(slashToken(line)),
     run: async (line) => {
-      const parsed = parseJsonOnlyNewChatArgs(line, input.json);
+      const parsed = parseNewChatArgs(line, input.json);
       if (!parsed.ok) {
         writeOut(input.io, formatNewChatArgumentError(line, parsed.token, parsed.args, parsed.json));
+        return;
+      }
+      if (parsed.carry && parsed.brief === undefined) {
+        const brief = buildCarryForwardBrief(input.getHistory?.() ?? [], input.getSessionId?.() ?? "current session");
+        writeOut(input.io, carryBriefPreview(brief, parsed.json));
         return;
       }
       const workflowReceipt = input.getLastWorkflowReceipt?.();
       const workflow = workflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
-      const reset = (await input.resetChat()) ?? undefined;
-      writeOut(input.io, formatNewChatReceipt(parsed.json, workflow, reset));
+      const reset = (await input.resetChat(parsed.brief)) ?? undefined;
+      const adopted = parsed.planSessionId !== undefined && input.adoptPlan !== undefined
+        ? await input.adoptPlan(parsed.planSessionId)
+        : undefined;
+      if (adopted?.ok === true) await input.refreshPlanContext?.();
+      writeOut(input.io, formatNewChatReceipt(parsed.json, workflow, reset, adopted));
     }
   };
 }
@@ -49,7 +65,8 @@ export function createNewChatSlashCommand<Ctx>(input: NewChatSlashCommandInput):
 function formatNewChatReceipt(
   json: boolean,
   workflow?: ChatWorkflowCockpitSummary,
-  reset?: NewChatResetTarget
+  reset?: NewChatResetTarget,
+  adopted?: ChatPlanAdoptionResult
 ): string {
   if (json) {
     return `${JSON.stringify({
@@ -60,6 +77,7 @@ function formatNewChatReceipt(
         transcriptReset: true,
         modelTurn: false,
         ...chatResetOutcomeJson(reset),
+        ...(adopted !== undefined ? { plan: adopted } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }
     })}\n`;
@@ -67,6 +85,7 @@ function formatNewChatReceipt(
   return [
     "",
     ...formatChatResetOutcomeLines("New chat context started.", reset),
+    ...(adopted !== undefined ? [adopted.ok ? `  Adopted saved plan from session ${adopted.sourceSessionId}.` : `  Could not adopt saved plan: ${adopted.reason ?? "unknown error"}.`] : []),
     ...(workflow !== undefined
       ? [
         `  Prior workflow: ${formatWorkflowCockpitSummary(workflow)}`,
@@ -77,15 +96,32 @@ function formatNewChatReceipt(
   ].join("\n");
 }
 
-function parseJsonOnlyNewChatArgs(
+function parseNewChatArgs(
   line: string,
   globalJson: boolean
-): { readonly ok: true; readonly json: boolean } | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string } {
+):
+  | { readonly ok: true; readonly json: boolean; readonly carry: boolean; readonly brief?: string; readonly planSessionId?: string }
+  | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
-  const extras = args.filter((arg) => arg !== "--json");
-  if (extras.length === 0) {
-    return { ok: true, json };
+  const body = args.filter((arg) => arg !== "--json");
+  const briefIndex = body.indexOf("--brief");
+  const flags = briefIndex >= 0 ? body.slice(0, briefIndex) : body;
+  const brief = briefIndex >= 0 ? body.slice(briefIndex + 1).join(" ").trim() : undefined;
+  const carry = flags.includes("--carry");
+  const planIndex = flags.indexOf("--adopt-plan");
+  const planSessionId = planIndex >= 0 ? flags[planIndex + 1] : undefined;
+  const unknown = flags.filter((arg, index) => arg !== "--carry" && (planIndex < 0 || (index !== planIndex && index !== planIndex + 1)));
+  const planOk = planIndex < 0 || (planSessionId !== undefined && !planSessionId.startsWith("--"));
+  const briefOk = brief === undefined || (carry && brief.length > 0);
+  if (unknown.length === 0 && planOk && briefOk) {
+    return {
+      ok: true,
+      json,
+      carry,
+      ...(brief !== undefined ? { brief } : {}),
+      ...(planSessionId !== undefined ? { planSessionId } : {})
+    };
   }
   return {
     ok: false,
@@ -103,17 +139,23 @@ function formatNewChatArgumentError(line: string, token: string, args: string, j
     token,
     reason: "unexpected-arguments",
     args,
-    valid: ["--json"],
-    examples: ["/new --json", "/reset --json"]
+    valid: ["--json", "--carry", "--carry --brief <edited brief>", "--adopt-plan <session-id>"],
+    examples: [
+      "/new --json",
+      "/new --carry --json",
+      "/new --carry --brief Goal: continue the rollback work --json",
+      "/new --adopt-plan chat-123 --json"
+    ]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    `  Command not run: ${token} only accepts --json.`,
+    `  Command not run: ${token} arguments are invalid.`,
     `  Extra arguments: ${args}`,
-    `  Try: ${token} --json`,
+    `  Try: ${token} --carry --brief <edited brief> --json`,
+    `  Adopt a saved plan: ${token} --adopt-plan <session-id> --json`,
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");

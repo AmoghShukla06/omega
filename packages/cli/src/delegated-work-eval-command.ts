@@ -17,6 +17,7 @@ import {
   type OmegaWorkerPatchCapture
 } from "@omega/core";
 import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js";
+import { pathSegment } from "./path-segment.js";
 
 interface DelegatedWorkServerAuth {
   readonly enabled: boolean;
@@ -568,7 +569,7 @@ async function delegatedWorkDispatchRunEvalRemote(
     throw new Error("Usage: omega delegated-work dispatch-run-eval <dispatchRunRecordId> --server http://127.0.0.1:8787 [--minimum-score 1] [--out .omega/dispatch-run.eval.json] [--check] [--json]");
   }
   const minimumScore = optionalFloat(args, "--minimum-score") ?? optionalFloat(args, "--min-score");
-  const pathname = `/delegated-work-artifacts/${encodeURIComponent(recordId)}/dispatch-run-eval`;
+  const pathname = `/delegated-work-artifacts/${pathSegment(recordId)}/dispatch-run-eval`;
   const response = await deps.postServerJson(
     serverUrl,
     pathname,
@@ -622,7 +623,7 @@ async function delegatedWorkWorkerPoolEvalRemote(
     throw new Error("Usage: omega delegated-work worker-pool-eval <workerPoolRecordId> --server http://127.0.0.1:8787 [--minimum-score 0.9] [--out .omega/worker-pool.eval.json] [--check] [--json]");
   }
   const minimumScore = optionalFloat(args, "--minimum-score") ?? optionalFloat(args, "--min-score");
-  const pathname = `/delegated-work-artifacts/${encodeURIComponent(recordId)}/worker-pool-eval`;
+  const pathname = `/delegated-work-artifacts/${pathSegment(recordId)}/worker-pool-eval`;
   const response = await deps.postServerJson(
     serverUrl,
     pathname,

@@ -145,13 +145,13 @@ omega personal start: exit 1
 
 ## The `/offload` handoff queue
 
-In `omega chat`, `/offload <task>` (or a bare `/offload`, then `/offload confirm`) seals the current session into a signed handoff record in `.omega/handoff-runs.json`. `/offload list` and `/offload review <id>` read it back. The record is signed with a key kept outside the workspace, so a queue copied into a repository cannot validate itself.
+In `omega chat`, `/offload <task>` (or a bare `/offload`, then `/offload confirm`) seals the current session into a signed handoff record in `.omega/handoff-runs.json`. `/cloud <task>`, or `/offload --target hosted <task>`, seals a hosted record: it also records the workspace's `origin` URL (`http` or `https` only, with any user name or password removed) and its `HEAD` commit, and `--provider e2b` or `--provider daytona` picks the sandbox (otherwise `OMEGA_OFFLOAD_PROVIDER`, then E2B). `/offload list` and `/offload review <id>` read it back. The record is signed with a key kept outside the workspace, so a queue copied into a repository cannot validate itself.
 
-Nothing drains the queue: the schedule daemon has a hook for it, and neither the public CLI nor the Future AGI cloud supplies it, so an offloaded task stays `pending`. [Slash commands](../../chat/slash-commands.md) lists the command.
+The schedule daemon has a runner for hosted records. It checks out the sealed commit in a new E2B or Daytona sandbox, runs `omega run --spec omega.agent.json` there with the task, and copies back only the git patch, to `.omega/handoff-artifacts/<id>.patch` (mode 0600), for you to review. It never changes your working tree and never merges. Records for the default `daemon` target wait for a runner the public build does not include. The public CLI does not start the schedule daemon (`omega personal start` is refused, below), so in this release an offloaded task, hosted or not, stays `pending`. [Slash commands](../../chat/slash-commands.md) lists the command.
 
 <details><summary>Source</summary>
 
-The personal tools and their approval policies (`packages/core/src/personal-tools.ts:147-356`, `:449-1259`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5412-5438`) and the health flags and exit code (`:5290-5299`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5597-5619`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:528-587`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:9-28`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
+The personal tools and their approval policies (`packages/core/src/personal-tools.ts:152-361`, `:443-1418`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5571-5600`) and the health flags and exit code (`:5704-5713`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5760-5776`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:552-621`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:11-30`); `/cloud`, `--target` and `--provider` (`packages/cli/src/chat/session-lifecycle-surface.ts:634-667`) and the repository a hosted record seals (`packages/cli/src/chat/session-handoff.ts:253-274`); the hosted runner and its patch file (`packages/cli/src/chat/session-handoff-hosted.ts:165-276`, `:119-132`); the daemon's handoff drain, which no public command starts (`packages/cli/src/schedule-daemon.ts:262-299`).
 
 </details>
 
@@ -159,7 +159,7 @@ The personal tools and their approval policies (`packages/core/src/personal-tool
 
 - `omega personal start` prints `omega personal start is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1. [Self-hosting](../../deploy/self-hosting.md) lists the other commands the public CLI refuses.
 - A tool call with no `approveTool` handler, when it needs approval, is refused, and the model reads why.
-- An offloaded task stays `pending` in `/offload list` (marked `record-only; no runner is armed`): the public CLI does not ship a background handoff drainer (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
+- An offloaded task stays `pending` in `/offload list` (marked `record-only; no runner is armed`): the public CLI does not start the schedule daemon that would run it (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
 - [Running agents](../../help/troubleshooting/running-agents.md) for sandbox and tool errors.
 
 ## Related

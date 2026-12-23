@@ -6,7 +6,7 @@ import type { IncomingMessage } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { StudioProtocolError } from "@omega/studio-protocol";
 import { interruptRoutes } from "../interrupts/routes.js";
-import type { StudioInterruptRow } from "../interrupts/interrupt-store.js";
+import { publicInterrupt, type StudioInterruptRow } from "../interrupts/interrupt-store.js";
 import type { StoredInterruptEvent } from "../runs/postgres-interrupts.js";
 import type { StudioRouteContext } from "../routes/route.js";
 import { StudioOpenStreams } from "../stream/sse-writer.js";
@@ -46,11 +46,12 @@ function setup(rows: StoredInterruptEvent[]) {
       heartbeatMs: 0, streams: open,
       devStore: {
         runStoreExternal: true, clock: () => new Date("2026-11-29T10:10:00.000Z"),
+        runStore: { index: { get: async () => undefined } },
         records: { threads: { linkOf: async () => undefined, get: async () => undefined } }
       },
       controls: {
         watch: () => () => undefined, decisions: { actorDisplayOf: () => undefined },
-        interrupts: { external: { eventsAfter: async (after: number) => rows.filter((item) => item.seq > after) } }
+        interrupts: { view: (row: StoredInterruptEvent["row"], link: (runId: string) => { threadId: string | null; entryId: string | null } | undefined) => publicInterrupt(row, link), toolReviewNotes: () => [], external: { eventsAfter: async (after: number) => rows.filter((item) => item.seq > after) } }
       },
       masks: {
         checkRun: async (runId: string) => {
@@ -59,7 +60,7 @@ function setup(rows: StoredInterruptEvent[]) {
           throw new StudioProtocolError("storage_unavailable", "This run was executed under another mask scope.", 409, { runId });
         }
       },
-      reads: { registry: { active: new Set<string>() } }, calls: { contentLane: "off" }
+      reads: { runs: { get: async () => undefined }, registry: { active: new Map() } }, calls: { contentLane: "off" }
     }
   } as unknown as StudioRouteContext;
   const text = () => res.chunks.join("");

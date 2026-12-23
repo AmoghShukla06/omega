@@ -270,6 +270,8 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--openapi"], families: ["schema"], authored: "an OpenAPI document for the generated clients" },
   { options: ["--receipt"], families: ["workflow"], authored: "a dispatch-policy promotion receipt (save also builds one from flags)" },
   { options: ["--roster", "--roles"], families: ["society"], authored: "a society's candidate roster and its named roles (JSON arrays)" },
+  { options: ["--goal-file"], families: ["society"], authored: "run: the goal as a text file, for one too long for --goal; not empty, and not together with --goal" },
+  { options: ["--copies-dir"], families: ["society"], authored: "run with --member-copies: the folder the run's copies are made in; a folder in the workspace has to be inside its .omega" },
   { options: ["--fitness", "--current"], families: ["society"], authored: "agent-task fitness records and the allocation in force (JSON)" },
   {
     options: ["--release-artifact"],
@@ -326,7 +328,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
     gate: "each release's online-eval window, which the worker reports ready or blocked (the same as --gate-promotion)"
   },
   { options: ["--token-file"], families: ["serve", "dev"], output: "this start's access token, removed on exit" },
-  { options: ["--atif-path"], families: ["chat"], output: "the chat's ATIF-v1.6 trajectory, one JSON file rewritten as the chat goes on" },
+  { options: ["--atif-path"], families: ["chat"], output: "the chat's ATIF-v1.8 trajectory, one JSON file rewritten as the chat goes on" },
   { options: ["--tunnel"], families: ["dev"], authored: "explicit opt-in to a public HTTPS cloudflared quick tunnel; the Studio key is still required" },
 
   // The file omega serve token writes and reads again: created (0600) when missing, read when reused; only its sha256

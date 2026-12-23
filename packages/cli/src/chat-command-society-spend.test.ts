@@ -241,3 +241,33 @@ describe("omega chat line mode (S2-spend-b, lead ruling 312 (3b)): a society che
     expect(text).toMatch(/1 society stopped at the session token budget; their finished work was kept/);
   }, 120_000);
 });
+
+describe("omega chat line mode: a failed turn", () => {
+  it("counts the requests that were answered before it failed, once", async () => {
+    const usage = { inputTokens: IN, outputTokens: OUT };
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "scripted-model",
+      supports: ["text"],
+      async generate() {
+        calls += 1;
+        if (calls > 2) throw Object.assign(new Error("bad field"), { status: 400 });
+        return { content: "", toolCalls: [{ id: `t${calls}`, name: "file_read", arguments: { path: "README.md" } }], usage };
+      },
+    };
+    const { workspace, env } = freshSession();
+    const buffer: string[] = [];
+    await chatCommand(["--model", "scripted-model", "--session", "failed-turn", "--dangerously-allow-all-tools"], {
+      stdout: { write: (value: string) => { buffer.push(value); return true; } },
+      isTty: false,
+      provider,
+      workspace,
+      env,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: lines(["read README.md", "/tokens", "/exit"]),
+    });
+    expect(calls).toBeGreaterThan(2);
+    expect(tokensLine(buffer.join(""))).toMatchObject({ input: 2 * IN, output: 2 * OUT });
+  }, 120_000);
+});

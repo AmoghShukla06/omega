@@ -738,7 +738,7 @@ async function authStatus(
     const { inspectFastAuthStatus } = await import("./startup-fast-path.js");
     const report = inspectFastAuthStatus(env);
     writeOut(io, `${JSON.stringify(report, null, 2)}\n`);
-    return report.storeError !== undefined ? 1 : 0;
+    return (report.credentialStoreErrors?.length ?? 0) > 0 ? 1 : 0;
   }
   let config: Awaited<ReturnType<OmegaConnectStore["load"]>>;
   try {
@@ -758,15 +758,41 @@ async function authStatus(
   if (oneKey.configured && oneKey.baseUrl !== undefined) {
     writeOut(io, `  future-agi gateway: apiKey (env AGENTCC_API_KEY -> ${oneKey.baseUrl}) — one-key routing active\n`);
   }
+  // Use the same resolver that requests use for the effective source. The fast report supplies
+  // display-safe previews and shadowing notes; the resolver is authoritative for precedence.
+  const { inspectFastAuthStatus } = await import("./startup-fast-path.js");
+  const fastReport = inspectFastAuthStatus({ ...env, OMEGA_HOME: store.dir });
+  for (const storeError of fastReport.credentialStoreErrors ?? []) {
+    if (storeError.path === store.file) continue; // connect.json failures already returned above
+    writeErr(io, `omega auth · store: ${storeError.path}\n  ⚠ WARNING: unreadable credential store (${storeError.error}) — stored credentials could not be loaded.\n  Fix: repair or remove ${storeError.path}, then re-run \`omega login\`.\n`);
+  }
   for (const vendor of VENDORS) {
     const cred = config.credentials[vendor];
-    if (cred !== undefined) {
+    const fastEntry = fastReport.vendors.find((entry) => entry.vendor === vendor);
+    const resolved = fastEntry?.configured
+      ? await resolveConnectBackend({ vendor, store, env }).catch(() => undefined)
+      : undefined;
+    if (fastEntry?.configured === true && resolved?.ok === true) {
+      const source = resolved.source === "env"
+        ? `env ${fastEntry.envVar ?? vendorEnvApiKey(vendor, env)?.envVar ?? "API key"}`
+        : resolved.source === "key-file"
+          ? `key file ${fastEntry.keyFile ?? `${store.dir}/${vendor}.key`}`
+          : cred?.source ?? fastEntry.credentialSource ?? "stored";
+      const preview = cred?.secret.preview() ?? fastEntry.preview ?? "****";
+      let expiry = "";
+      if (cred?.expiresAt !== undefined && Number.isFinite(cred.expiresAt)) {
+        const date = new Date(cred.expiresAt);
+        if (!Number.isNaN(date.getTime())) expiry = ` · expires ${date.toISOString()}`;
+      }
+      const hostNote = cred?.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
+      const flowNote = cred?.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
+      const overrideNote = fastEntry.overrideNote !== undefined ? ` — ${fastEntry.overrideNote}` : "";
+      writeOut(io, `  ${vendor}: ${resolved.authMode} (${source}) ${preview}${expiry}${hostNote}${flowNote}${overrideNote}\n`);
+    } else if (cred !== undefined) {
       let expiry = "";
       if (typeof cred.expiresAt === "number" && Number.isFinite(cred.expiresAt)) {
         const d = new Date(cred.expiresAt);
-        if (!Number.isNaN(d.getTime())) {
-          expiry = ` · expires ${d.toISOString()}`;
-        }
+        if (!Number.isNaN(d.getTime())) expiry = ` · expires ${d.toISOString()}`;
       }
       const hostNote = cred.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
       const flowNote = cred.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
@@ -774,15 +800,14 @@ async function authStatus(
         io,
         `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}\n`
       );
+    } else if (fastEntry?.source === "env") {
+      writeOut(io, `  ${vendor}: apiKey (env ${fastEntry.envVar}) — not stored; available as a fallback${fastEntry.overrideNote !== undefined ? ` — ${fastEntry.overrideNote}` : ""}\n`);
+    } else if (fastEntry?.source === "key-file") {
+      writeOut(io, `  ${vendor}: apiKey (key file ${fastEntry.keyFile}) — not stored${fastEntry.overrideNote !== undefined ? ` — ${fastEntry.overrideNote}` : ""}\n`);
     } else if (vendor === "vertex") {
       writeOut(io, "  vertex: not configured (run `omega auth login --vertex --adc`)\n");
     } else {
-      const envFallback = vendorEnvApiKey(vendor, env);
-      if (envFallback !== undefined) {
-        writeOut(io, `  ${vendor}: apiKey (env ${envFallback.envVar}) — not stored; available as a fallback\n`);
-      } else {
-        writeOut(io, `  ${vendor}: not configured\n`);
-      }
+      writeOut(io, `  ${vendor}: not configured\n`);
     }
   }
   const claudeStatus =
@@ -800,7 +825,7 @@ async function authStatus(
       status: claudeStatus
     })
   );
-  return 0;
+  return (fastReport.credentialStoreErrors?.length ?? 0) > 0 ? 1 : 0;
 }
 
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {

@@ -36,13 +36,15 @@ import {
 } from "./store.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
 import { canonicalizeModelAlias } from "./model-aliases.js";
+import { providerListedLimits } from "./models-dev.js";
 import { codexModelVerbosity } from "./codex-catalog.js";
 import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
 import { withRouteIdentity } from "../providers/resolve-selection.js";
+import { quotaAccountsToTry, withQuotaAccountFallback } from "../providers/quota-failover.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
-import { loadAuthKeyring } from "../auth/keyring.js";
+import { loadAuthKeyring, saveProviderCredential } from "../auth/keyring.js";
 import {
   API_KEY_ENV,
   CONNECT_VENDORS,
@@ -807,9 +809,9 @@ export type ConnectBackendResolution =
  *      cannot express, so it keeps top precedence unchanged;
  *   2. the vendor's api-key ENV VAR (the explicit this-process choice);
  *   3. the zero-setup KEY FILE `<omega home>/<vendor>.key` (see `./key-file.ts`);
- *   4. a stored API KEY from connect.json — interchangeable raw-key material, so the runtime-set
- *      sources above win over a persisted copy that may have drifted stale;
- *   5. a keyless local server (Ollama / LM Studio).
+ *   4. a stored API KEY from connect.json (`omega login`) — a copy that may be stale, so 2 and 3 win over it;
+ *   5. an account in providers.json (`omega providers add`), default first, then a sign-in in auth.json;
+ *   6. a keyless local server (Ollama / LM Studio).
  * Returns a typed failure (never throws) so the chat loop can present a clear "run `omega setup`"
  * message instead of crashing. Reused OpenAI subscription OAuth is synchronized read-only from
  * Codex before the ChatGPT-account provider is constructed.
@@ -995,6 +997,12 @@ export async function resolveConnectBackend(
       return { ok: false, reason: `Could not resolve capabilities for ${providerId}/${model}: ${resolved.message}` };
     }
     const built = buildProvider(vendor, credential, model, options, resolved.route.capabilities);
+    const providerReported = providerListedLimits(vendor, model);
+    // Provider account/server metadata is the most specific live fact, while the route registry remains
+    // the offline fallback. Keep the narrower value if a provider reports a partial limit set.
+    const liveLimits = providerReported === undefined
+      ? built.limits ?? {}
+      : { ...(built.limits ?? {}), ...providerReported };
     // The stamp replaces the provider's limits with the route's. For a model the registry does not list
     // under this vendor (OpenRouter's `google/gemini-3.5-flash` with no catalog cache) the route's are
     // empty, which erased what the provider read from the model's own catalog entry and left a hard
@@ -1003,7 +1011,7 @@ export async function resolveConnectBackend(
       ok: true,
       provider: withRouteIdentity(built, {
         ...resolved.route,
-        limits: meetLimits(built.limits ?? {}, resolved.route.limits)
+        limits: meetLimits(liveLimits, resolved.route.limits)
       }, undefined, authMethod) // an OAuth route is plan-billed: omega chat gives its turns no USD figure
     };
   };
@@ -1077,45 +1085,76 @@ export async function resolveConnectBackend(
     return credentialResolution(credential, "key-file");
   }
 
-  // Tier 4: a stored API KEY. Below env/key-file on purpose: a dead persisted key must not shadow
-  // the working runtime-set sources (the audited defect this order fixes).
+  // Tier 4: a stored API KEY (`omega login`). Below env/key-file on purpose: a dead persisted key must not
+  // shadow the working runtime-set sources. The key the person signed in with is the one sent.
   if (storedUsable !== undefined) {
     return credentialResolution(storedUsable, "store");
   }
 
-  // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
-  // or `omega login --provider <vendor>` in auth.json, so `--backend <vendor>` agrees with `--model vendor/id`.
+  // Tier 4b: accounts stored via `omega providers add <vendor>` in providers.json (v2 provider store)
+  // or `omega login --provider <vendor>` in auth.json. Build every usable account in default-first
+  // order so a quota response can move the request to the next key without another /login.
   try {
-    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
-    const accounts = await providerStore.accountsFor(vendor);
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
+    const configuredAccounts = await providerStore.accountsFor(vendor);
+    // Rotate only between accounts billed the same way as the default (its sign-in, or its key), even while the
+    // default is cooling down: a plan sign-in that runs out never moves the turn onto a metered key, or back.
+    const defaultMethod = configuredAccounts.find((account) => account.status === "active" || account.status === "unverified")?.authMethod;
+    const accounts = quotaAccountsToTry(configuredAccounts.filter((account) => account.authMethod === defaultMethod));
+    const candidates: Array<{ readonly account: (typeof accounts)[number]; readonly provider: ModelProvider; readonly authMode: ConnectCredential["authMode"] }> = [];
     for (const account of accounts) {
-      if (account.status === "revoked" || account.provenance === "connect-v1") continue;
       const material = await providerStore.resolveSecret(account.id);
+      let credential: ConnectCredential | undefined;
       if (material?.kind === "api-key") {
         const rawKey = material.secret.reveal().trim();
         if (rawKey.length > 0) {
-          const credential: ConnectCredential = {
+          credential = {
             vendor,
             authMode: "apiKey",
             secret: new RedactedSecret(rawKey, `${vendor}-providers-v2`),
             source: "manual"
           };
-          return credentialResolution(credential, "store");
         }
       }
       if (material?.kind === "oauth") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
-          const credential: ConnectCredential = {
+          credential = {
             vendor,
             authMode: "oauth",
             secret: new RedactedSecret(rawAccess, `${vendor}-providers-v2-oauth`),
             source: "login",
+            ...(material.refresh !== undefined ? { refreshToken: material.refresh } : {}),
             ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
           };
-          return credentialResolution(credential, "store");
+          // A refresh rotates the tokens in providers.json, so the next launch does not spend a refresh token
+          // the provider has already rotated. Another process that rotated them first wins.
+          rotatedOAuthPersisters.set(credential, async (expected, next) => {
+            const stored = await providerStore.resolveSecret(account.id);
+            if (stored?.kind !== "oauth" || stored.refresh?.reveal() !== expected.refreshToken?.reveal()) return;
+            await providerStore.replaceSecret(account.id, {
+              kind: "oauth",
+              access: next.secret,
+              ...(next.refreshToken !== undefined ? { refresh: next.refreshToken } : {}),
+              ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {})
+            });
+          });
         }
       }
+      if (credential === undefined) continue;
+      const resolved = credentialResolution(credential, "store");
+      if (resolved.ok) candidates.push({ account, provider: resolved.provider, authMode: resolved.authMode });
+    }
+    if (candidates.length > 0) {
+      // The same rule on the credentials actually built, so no account can change who pays without the person choosing it.
+      const primaryAuthMode = candidates[0]!.authMode;
+      const provider = withQuotaAccountFallback({
+        candidates: candidates.filter((candidate) => candidate.authMode === primaryAuthMode),
+        markExhausted: async (accountId, until) => { await providerStore.markQuotaExhausted(accountId, until); },
+      });
+      return { ok: true, provider, authMode: primaryAuthMode, source: "store", model };
     }
   } catch {
     // Best-effort fallback; continue to keyring / local / refusal.
@@ -1126,13 +1165,35 @@ export async function resolveConnectBackend(
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
     const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
+    const expiresAt = authMode === "oauth" ? parseOAuthExpiry(entry?.expiresAt) : undefined;
+    const refreshToken = authMode === "oauth" ? entry?.refreshToken?.trim() : undefined;
     if (token && token.length > 0) {
       const credential: ConnectCredential = {
         vendor,
         authMode,
         secret: new RedactedSecret(token, `${vendor}-auth-keyring`),
-        source: "login"
+        source: "login",
+        ...(refreshToken !== undefined && refreshToken.length > 0
+          ? { refreshToken: new RedactedSecret(refreshToken, `${vendor}-auth-keyring-refresh`) }
+          : {}),
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
+        ...(authMode === "oauth" && entry?.clientId !== undefined ? { meta: { oauthClientId: entry.clientId } } : {})
       };
+      if (authMode === "oauth") {
+        // Write a refresh's rotated tokens back to auth.json, unless another process already replaced the one read.
+        rotatedOAuthPersisters.set(credential, async (expected, next) => {
+          const current = loadAuthKeyring(env).providers[vendor as keyof typeof keyring.providers];
+          if (current === undefined || current.refreshToken?.trim() !== expected.refreshToken?.reveal()) return;
+          const { connectedAt: _connectedAt, updatedAt: _updatedAt, ...kept } = current;
+          saveProviderCredential({
+            ...kept,
+            accessToken: next.secret.reveal(),
+            ...(next.refreshToken !== undefined ? { refreshToken: next.refreshToken.reveal() } : {}),
+            ...(next.expiresAt !== undefined ? { expiresAt: new Date(next.expiresAt).toISOString() } : {}),
+            setActive: false
+          }, env);
+        });
+      }
       return credentialResolution(credential, "store");
     }
   } catch {
@@ -1230,11 +1291,39 @@ function vendorBaseUrl(
 /** Proactive refresh window (60 seconds before expiry). */
 const OAUTH_PROACTIVE_REFRESH_LEEWAY_MS = 60_000;
 
+function parseOAuthExpiry(expiresAt: string | undefined): number | undefined {
+  if (expiresAt === undefined) return undefined;
+  const parsed = Date.parse(expiresAt);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 /**
  * Shared automatic OAuth token manager for Anthropic and OpenAI-compatible OAuth providers
  * (`anthropic`, `github-copilot`, `xai`, `google`). Handles proactive expiry refresh and
  * deduplicated 401 refresh-and-retry, persisting rotated tokens atomically (`0600`).
  */
+type RotatedOAuthExpected = Parameters<OmegaConnectStore["compareAndSetOAuthCredential"]>[1];
+
+/**
+ * Where a refreshed OAuth credential is written back, by the store it was read from (providers.json, auth.json).
+ * A credential with no entry came from connect.json.
+ */
+const rotatedOAuthPersisters = new WeakMap<
+  ConnectCredential,
+  (expected: RotatedOAuthExpected, next: ConnectCredential) => Promise<void>
+>();
+
+async function persistRotatedOAuthCredential(
+  store: OmegaConnectStore,
+  credential: ConnectCredential,
+  expected: RotatedOAuthExpected,
+  next: ConnectCredential
+): Promise<void> {
+  const persist = rotatedOAuthPersisters.get(credential);
+  if (persist !== undefined) await persist(expected, next);
+  else await store.compareAndSetOAuthCredential(credential.vendor, expected, next);
+}
+
 function createOAuthTokenManager(
   vendor: ConnectVendor,
   credential: ConnectCredential,
@@ -1292,8 +1381,9 @@ function createOAuthTokenManager(
       refreshToken = rotated.refreshToken ?? currentRefresh;
       expiresAt = rotated.expiresAt ?? expiresAt;
       try {
-        await store.compareAndSetOAuthCredential(
-          vendor,
+        await persistRotatedOAuthCredential(
+          store,
+          credential,
           {
             accessToken: new RedactedSecret(currentAccess, `${vendor}-oauth`),
             refreshToken: currentRefresh
@@ -1474,7 +1564,7 @@ function buildProvider(
             ...(accountId !== undefined ? { chatgptAccountId: accountId } : {})
           };
           try {
-            await store.compareAndSetOAuthCredential(vendor, {
+            await persistRotatedOAuthCredential(store, credential, {
               accessToken: new RedactedSecret(currentAccessToken, `${vendor}-oauth`),
               refreshToken: currentRefreshToken,
               ...(accountId !== undefined ? { accountId } : {})

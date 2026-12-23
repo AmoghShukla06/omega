@@ -92,6 +92,26 @@ describe("slash-command runtime extension registration", () => {
     expect(writes.join("")).toContain("plugins: loaded 1 command");
   });
 
+  it("refreshes project commands after the registry is created", async () => {
+    const registry = new ChatSlashRegistry<TestContext>().register(cmd("/help"));
+    const writes: string[] = [];
+    let prompt = "first prompt";
+    registerChatSlashExtensions(registry, {
+      workspaceRoot: TRUSTED_ROOT,
+      json: false,
+      io: { env: TRUSTED_ENV, stdout: { write: (chunk: string | Uint8Array) => { writes.push(String(chunk)); return true; } } },
+      discoverExtensions: () => ({
+        accepted: [{ name: "/user:dynamic", summary: "dynamic command", effect: { kind: "prompt", prompt } }],
+        notes: [],
+      }),
+    });
+    prompt = "updated prompt";
+    const ctx: TestContext = { pendingTurnInput: undefined, log: [] };
+    expect(await registry.dispatch("/user:dynamic", ctx)).toBe(true);
+    expect(ctx.pendingTurnInput).toBe("updated prompt");
+    expect(writes).toEqual([]);
+  });
+
   it("emits JSON preview receipts for extension commands without queuing a model turn", async () => {
     const registry = new ChatSlashRegistry<TestContext>()
       .register(cmd("/help"));

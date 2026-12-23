@@ -22,6 +22,16 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import path from "node:path";
 import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
+import {
+  drainPendingSessionHandoffs,
+  fileSessionHandoffStore,
+  resolveSessionHandoffStorePath,
+  type SessionHandoffFireOutcome,
+  type SessionHandoffRecord,
+  type SessionHandoffStore,
+  type SessionHandoffTarget
+} from "./chat/session-handoff.js";
+import { createHostedSessionHandoffFire } from "./chat/session-handoff-hosted.js";
 
 /** Default drain cadence. Schedules are minute-grained human things; 15s keeps `in 30s` honest. */
 export const SCHEDULE_DAEMON_DEFAULT_TICK_MS = 15_000;
@@ -58,6 +68,8 @@ export interface ScheduleDaemonHeartbeat {
   readonly tickMs: number;
   readonly ticks: number;
   readonly firedTotal: number;
+  /** The `/offload` targets this daemon runs. The default daemon runs hosted handoffs only. */
+  readonly handoffTargets?: readonly SessionHandoffTarget[];
 }
 
 export interface ScheduleSurfaceBeacon {
@@ -70,9 +82,19 @@ export interface ScheduleSurfaceBeacon {
 export function readScheduleDaemonHeartbeat(file: string): ScheduleDaemonHeartbeat | undefined {
   const parsed = readBeaconFile(file);
   if (parsed === undefined) return undefined;
-  const { pid, at, tickMs, ticks, firedTotal } = parsed as Partial<ScheduleDaemonHeartbeat>;
+  const { pid, at, tickMs, ticks, firedTotal, handoffTargets } = parsed as Partial<ScheduleDaemonHeartbeat>;
+  const targets = Array.isArray(handoffTargets)
+    ? handoffTargets.filter((target): target is SessionHandoffTarget => target === "daemon" || target === "hosted")
+    : [];
   if (typeof pid !== "number" || typeof at !== "number" || typeof tickMs !== "number") return undefined;
-  return { pid, at, tickMs, ticks: typeof ticks === "number" ? ticks : 0, firedTotal: typeof firedTotal === "number" ? firedTotal : 0 };
+  return {
+    pid,
+    at,
+    tickMs,
+    ticks: typeof ticks === "number" ? ticks : 0,
+    firedTotal: typeof firedTotal === "number" ? firedTotal : 0,
+    ...(targets.length > 0 ? { handoffTargets: targets } : {})
+  };
 }
 
 /** True while the daemon heartbeat is fresh — the HUD may honestly claim "⏰ daemon armed". */
@@ -190,7 +212,13 @@ export interface ScheduleDaemonDeps {
    * tick REGARDLESS of a live surface (offloads are explicitly for terminal-less execution). Idempotent
    * by handoff id (claimed → settled). Omit when the workspace has no handoff queue.
    */
-  readonly drainHandoffRuns?: () => Promise<ScheduleDaemonHandoffSummary | undefined>;
+  readonly drainHandoffRuns?: (now?: number) => Promise<ScheduleDaemonHandoffSummary | undefined>;
+  /** Direct queue wiring used by the public daemon when no hosted-product drain is injected. */
+  readonly handoffStore?: SessionHandoffStore;
+  readonly fireHandoff?: (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome>;
+  readonly handoffProvider?: "e2b" | "daytona";
+  readonly handoffRunEnv?: Readonly<Record<string, string>>;
+  readonly handoffLimit?: number;
   /** Delivery port for fired-run receipts (service log today; notification sinks plug in here). */
   readonly notify?: (event: ScheduleDaemonNotification) => void;
   /**
@@ -229,9 +257,49 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   let ticks = 0;
   let firedTotal = 0;
   let drainInFlight = false;
+  const workflowDeferralNoticed = new Set<string>();
+  let handoffInFlight = false;
+  // Without an injected runner this daemon can only run hosted handoffs; daemon-target records stay
+  // pending for a runner that can execute them.
+  const handoffTargets: readonly SessionHandoffTarget[] =
+    deps.drainHandoffRuns !== undefined || deps.fireHandoff !== undefined ? ["daemon", "hosted"] : ["hosted"];
+  const handoffStorePath = resolveSessionHandoffStorePath(deps.workspaceRoot);
+  const hostedHandoffFire = createHostedSessionHandoffFire({
+    workspaceRoot: deps.workspaceRoot,
+    ...(deps.handoffProvider === undefined ? {} : { provider: deps.handoffProvider }),
+    ...(deps.handoffRunEnv === undefined ? {} : { runEnv: deps.handoffRunEnv })
+  });
+  const directHandoffDrain = async (now: number): Promise<ScheduleDaemonHandoffSummary | undefined> => {
+    const handoffStore = deps.handoffStore ?? (
+      existsSync(handoffStorePath)
+        ? fileSessionHandoffStore(deps.workspaceRoot, { env: deps.env ?? process.env })
+        : undefined
+    );
+    if (handoffStore === undefined) return undefined;
+    const summary = await drainPendingSessionHandoffs({
+      store: handoffStore,
+      now,
+      fire: deps.fireHandoff ?? hostedHandoffFire,
+      ...(deps.fireHandoff === undefined ? { target: "hosted" as const } : {}),
+      limit: deps.handoffLimit ?? 1
+    });
+    return {
+      chainOk: summary.chainOk,
+      drained: summary.drained,
+      completed: summary.completed,
+      failed: summary.failed,
+      records: summary.records.map((record) => ({
+        id: record.id,
+        sessionId: record.sessionId,
+        status: record.status,
+        ...(record.runId === undefined ? {} : { runId: record.runId }),
+        ...(record.artifactRunId === undefined ? {} : { artifactRunId: record.artifactRunId })
+      }))
+    };
+  };
 
   const writeHeartbeat = (at: number): void => {
-    writeBeaconFile(heartbeatPath, { pid, at, tickMs, ticks, firedTotal } satisfies ScheduleDaemonHeartbeat);
+    writeBeaconFile(heartbeatPath, { pid, at, tickMs, ticks, firedTotal, handoffTargets } satisfies ScheduleDaemonHeartbeat);
   };
 
   const tick = async (): Promise<ScheduleDaemonTickReceipt> => {
@@ -244,14 +312,26 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
       return { at, deferredToSurface: false, skippedInFlight: true, fired: [], heartbeatPath };
     }
     drainInFlight = true;
+    let deferredToSurface = false;
+    const fired: ScheduleDaemonFiredRun[] = [];
+    let dueRun: ScheduleDaemonDueRunSummary | undefined;
+    let dueRunError: string | undefined;
     try {
-      const deferredToSurface = surfaceAlive(at);
-      const fired: ScheduleDaemonFiredRun[] = [];
+      deferredToSurface = surfaceAlive(at);
       if (!deferredToSurface && storeMayDrain()) {
         await drainDueScheduledTaskStore({
           store,
           now: at,
           fire: async (task) => {
+            // A scheduled workflow runs only in a live chat, which checks it against its saved workflows; it is
+            // never sent to the model as prompt text. Throwing keeps it due until a chat surface drains it.
+            if (task.workflow !== undefined) {
+              if (!workflowDeferralNoticed.has(task.id)) {
+                workflowDeferralNoticed.add(task.id);
+                deps.notify?.({ kind: "schedule-fired", at, taskId: task.id, prompt: task.prompt, status: "deferred", detail: "a scheduled workflow runs in an open omega chat; it stays due until one is open" });
+              }
+              throw new Error("scheduled workflow waits for a chat surface");
+            }
             // A scheduled prompt is plain prompt text; one a chat surface would read as a command is not run.
             const refusal = scheduledPromptRefusal(task.prompt);
             if (refusal !== undefined) {
@@ -274,8 +354,6 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
         });
       }
       firedTotal += fired.length;
-      let dueRun: ScheduleDaemonDueRunSummary | undefined;
-      let dueRunError: string | undefined;
       try {
         dueRun = await deps.drainDurableTaskDueRuns?.();
       } catch (err) {
@@ -284,33 +362,42 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
       if (dueRun !== undefined) {
         deps.notify?.({ kind: "due-run-drained", at, ...dueRun });
       }
-      // W3-12 — drain queued session handoffs into durable runs (terminal-less by design, so never
-      // deferred to a live surface). The return channel is the notify port: a completed handoff's
-      // artifact is announced here and reviewed locally through the background-merge-review path.
-      let handoff: ScheduleDaemonHandoffSummary | undefined;
-      let handoffError: string | undefined;
+    } finally {
+      drainInFlight = false;
+    }
+    // W3-12 — drain queued session handoffs into durable runs (terminal-less by design, so never
+    // deferred to a live surface). The return channel is the notify port: a completed handoff's
+    // artifact is announced here and reviewed locally through the background-merge-review path.
+    // A hosted run can take an hour, so it has its own in-flight guard: later ticks keep draining
+    // scheduled prompts and due runs while it works.
+    let handoff: ScheduleDaemonHandoffSummary | undefined;
+    let handoffError: string | undefined;
+    if (!handoffInFlight) {
+      handoffInFlight = true;
       try {
-        handoff = await deps.drainHandoffRuns?.();
+        handoff = deps.drainHandoffRuns !== undefined
+          ? await deps.drainHandoffRuns(at)
+          : await directHandoffDrain(at);
       } catch (err) {
         handoffError = maskCaughtErrorText(err, err instanceof Error ? err.message : String(err));
+      } finally {
+        handoffInFlight = false;
       }
       if (handoff !== undefined && (handoff.drained > 0 || handoff.chainOk === false)) {
         deps.notify?.({ kind: "handoff-drained", at, ...handoff });
       }
-      return {
-        at,
-        deferredToSurface,
-        skippedInFlight: false,
-        fired,
-        ...(dueRun !== undefined ? { dueRun } : {}),
-        ...(dueRunError !== undefined ? { dueRunError } : {}),
-        ...(handoff !== undefined ? { handoff } : {}),
-        ...(handoffError !== undefined ? { handoffError } : {}),
-        heartbeatPath
-      };
-    } finally {
-      drainInFlight = false;
     }
+    return {
+      at,
+      deferredToSurface,
+      skippedInFlight: false,
+      fired,
+      ...(dueRun !== undefined ? { dueRun } : {}),
+      ...(dueRunError !== undefined ? { dueRunError } : {}),
+      ...(handoff !== undefined ? { handoff } : {}),
+      ...(handoffError !== undefined ? { handoffError } : {}),
+      heartbeatPath
+    };
   };
 
   return {
