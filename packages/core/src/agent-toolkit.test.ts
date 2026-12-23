@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, existsSync, rmSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -121,6 +121,19 @@ describe("agent-toolkit — the one full-capability agent (real, enabled by defa
     const kit = createFullAccessAgentToolkit();
     const out = (await kit.registry.get("shell")!.execute({ command: "echo hi | tr a-z A-Z" }, ctx)) as { stdout: string };
     expect(out.stdout.trim()).toBe("HI");
+  });
+
+  it("FULL SHELL: runs the line with bash when the login shell is zsh", async () => {
+    vi.stubEnv("OMEGA_SHELL", "");
+    vi.stubEnv("SHELL", "/bin/zsh");
+    try {
+      const kit = createFullAccessAgentToolkit();
+      // bash counts array elements from 0, zsh from 1.
+      const out = (await kit.registry.get("shell")!.execute({ command: "arr=(one two); echo ${arr[0]}" }, ctx)) as { stdout: string };
+      expect(out.stdout.trim()).toBe("one");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("COMPOSE: merge tools into a composite that RUNS the pipeline (aircraft carrier from components)", async () => {

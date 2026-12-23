@@ -5,7 +5,7 @@
     "docs/public-docs/tutorials/coding-agent.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
       "packages/core/src/agent-toolkit.ts:48-69": [{ "text": "/**", "sha": "e7e4ed1a353b" }],
-      "packages/core/src/baseline-bash-tools.ts:56-67": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "b6e87be628a6" }],
+      "packages/core/src/baseline-bash-tools.ts:56-67": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "adddb20b807f" }],
       "packages/core/src/harness-os/process/kernel.ts:374-388": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
       "packages/core/src/harness-os/reality/command-oracle.ts:166-169": [{ "text": "const summary =", "sha": "d315803fceec" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:57-64": [{ "text": "try {", "sha": "65240c91f61a" }],

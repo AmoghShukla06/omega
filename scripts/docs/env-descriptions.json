@@ -799,6 +799,10 @@
       "group": "Chat and the terminal CLI",
       "description": "Ceiling on items per `parallel` or `pipeline` call: whole number from 1 to 4096. With no override, the tool defaults to 256 and the ceiling is 4096. See [Cap options](../chat/orchestration-script-runs.md#cap-options). Source: `packages/cli/src/chat/orchestration-script-limits.ts:11-25` and `packages/cli/src/chat/orchestration-script-limits.ts:105-149`."
     },
+    "OMEGA_SHELL": {
+      "group": "Sandbox and skills",
+      "description": "The shell that runs an agent's command lines and `!` lines: `bash`, `zsh`, or a path to one, such as `/bin/zsh`. With zsh, a line that zsh and bash read differently is asked about first. In a container only the name is used. Default: `bash`, whatever your login shell (`SHELL`) is."
+    },
     "OMEGA_SHELL_KERNEL_READABLE": {
       "group": "Sandbox and skills",
       "description": "Secret protected paths (comma or space separated, such as `.ssh`) whose kernel read-deny `omega chat` lifts while keeping them unwritable. Entries that are not secret protected paths have no effect, and `/sandbox` lists them."
