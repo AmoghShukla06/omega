@@ -860,7 +860,7 @@ export function parseOverlayText(
         : "";
     return {
       ok: false,
-      error: `not valid YAML${line}: ${error instanceof Error ? printable(error.message) : "parse error"}`,
+      error: `not valid YAML${line}: ${(error instanceof Error ? YAML_PROBLEM.exec(error.message)?.[0] : undefined) ?? "parse error"}`,
     };
   }
 }
@@ -1413,6 +1413,27 @@ function firstDifference(left: unknown, right: unknown, at = ""): string {
   return firstDifference(own(a!, key), own(b!, key), printable(name));
 }
 
+/** What the YAML parser says about a line, without the text of the line: that can hold a key. */
+const YAML_PROBLEM =
+  /^(?:Unterminated (?:quoted string|inline array|inline map)|Malformed inline flow value|Inline map entry is not "key: value"|Expected a "key: value" entry|Frontmatter (?:has|must) [^"'`]*)/;
+
+/** Where a text that `was` does not have would not come back from a YAML file as `now` holds it. */
+function unreadableText(was: unknown, now: unknown, at = ""): string | undefined {
+  if (isDeepStrictEqual(was, now)) return undefined;
+  if (typeof now === "string") {
+    const back = parseOverlayText(`value: ${yamlScalar(now)}`, "yaml");
+    return back.ok && isPlainObject(back.value) && back.value.value === now ? undefined : at;
+  }
+  if (!Array.isArray(now) && !isPlainObject(now)) return undefined;
+  for (const [key, value] of Object.entries(now)) {
+    const name = Array.isArray(now) ? `${at}[${key}]` : at === "" ? key : `${at}.${key}`;
+    const old = Array.isArray(was) || isPlainObject(was) ? own(was as Record<string, unknown>, key) : undefined;
+    const found = unreadableText(old, value, printable(name));
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /**
  * The text of a `models.yaml` people edit by hand, changed in place: comments, order and layout stay. The result is
  * read back, and anything but exactly the asked-for document is refused.
@@ -1459,9 +1480,14 @@ function editedOverlayText(
     if (isDeepStrictEqual(back.doc, body)) return { ok: true, text: mark + edited };
     const lines = text.split("\n");
     const changed = edited.split("\n").findIndex((line, i) => line !== lines[i]) + 1;
-    return refuse(
-      `the change at line ${changed} would not be read back as asked: ${back.error ?? `${firstDifference(back.doc, body)} would have another value`}`,
-    );
+    // Only the field and the line: a value can be a key someone typed.
+    const field = unreadableText(before, body);
+    const at = /^not valid YAML \(line (\d+)\)/.exec(back.error ?? "")?.[1] ?? changed;
+    const why =
+      field !== undefined && back.error !== undefined
+        ? `${field} would leave the file unreadable`
+        : (back.error ?? `${firstDifference(back.doc, body)} would have another value`);
+    return refuse(`the change at line ${at} would not be read back as asked: ${why}`);
   } catch (error) {
     return refuse(error instanceof OverlayYamlEditError ? error.message : "its layout is not one Omega can edit");
   }

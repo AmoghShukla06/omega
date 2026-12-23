@@ -351,6 +351,67 @@ describe("a models.yaml that starts with a byte order mark", () => {
   });
 });
 
+describe("a value in a message", () => {
+  const SECRET = "ExampleTypedValue";
+  /** Runs a command whose arguments may hold spaces, and returns its output without the paths. */
+  async function said(area: typeof modelsRegistryCommand, args: string[]) {
+    let output = "";
+    const stream = { write: (value: string) => (output += value).length > 0 };
+    const env = { OMEGA_HOME: path.join(root, "home") };
+    const code = await area([...args, "--project"], {
+      env,
+      cwd: root,
+      stdout: stream,
+      stderr: stream,
+    });
+    return { code, output: output.replaceAll(root, "") };
+  }
+  const add = ["add", "--openai-compatible", "http://127.0.0.1:9/v1", "--id", "q", "--keyless"];
+
+  it.each([`se"${SECRET} #x`, `"${SECRET} #x`, `${SECRET}" #x`, `[${SECRET}" #`])(
+    "names the field and the line, not the header value: %s",
+    async (value) => {
+      writeFileSync(file, HAND_WRITTEN);
+      const { code, output } = await said(providersRegistryCommand, [
+        ...add,
+        "--header",
+        `X-A=${value}`,
+      ]);
+      expect(output).not.toContain(SECRET);
+      expect(code).toBe(1);
+      expect(output).toMatch(/the change at line \d+ would not be read back as asked: /);
+      expect(output).toContain("providers.q.headers.X-A would ");
+      expect(readFileSync(file, "utf8")).toBe(HAND_WRITTEN);
+    },
+  );
+
+  it("does not repeat a header given without a name", async () => {
+    for (const header of [SECRET, `=${SECRET}`]) {
+      const { code, output } = await said(providersRegistryCommand, [...add, "--header", header]);
+      expect(code).toBe(2);
+      expect(output).toContain("--header takes Name=Value");
+      expect(output).not.toContain(SECRET);
+    }
+  });
+
+  it.each([
+    [`"${SECRET}`, "Unterminated quoted string"],
+    [`[${SECRET}`, "Unterminated inline array"],
+    [`{ a: "${SECRET}`, "Unterminated inline map"],
+    [`{ ${SECRET} }`, 'Inline map entry is not "key: value"'],
+    [`x\n      ${SECRET}`, 'Expected a "key: value" entry'],
+  ])("says what is wrong in a broken file without its text: %s", async (value, what) => {
+    writeFileSync(file, `version: 1\nproviders:\n  q:\n    headers:\n      X-A: ${value}\n`);
+    for (const args of [["hide", "x"], ["validate"]]) {
+      const { code, output } = await said(modelsRegistryCommand, args);
+      expect(code).toBe(1);
+      expect(output).not.toContain(SECRET);
+      expect(output).toMatch(/not valid YAML \(line \d+\)/);
+      expect(output).toContain(what);
+    }
+  });
+});
+
 describe("a change that is refused", () => {
   const model = (...lines: string[]) =>
     ["version: 1", "models:", "  - id: tiny", "    provider: openai", ...lines, ""].join("\n");
@@ -402,7 +463,7 @@ describe("a change that is refused", () => {
       "a name that would leave a quote open",
       model(),
       `${edit} --name a"b~#c`,
-      "the change at line 5 would not be read back as asked: not valid YAML (line 5): ",
+      "the change at line 5 would not be read back as asked: models[0].name would leave the file unreadable",
     ],
     [
       "a name that would be cut off",

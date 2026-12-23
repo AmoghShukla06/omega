@@ -1151,7 +1151,7 @@ function parseHeaders(
     const eq = value.indexOf("=");
     if (eq <= 0)
       throw new UsageError(
-        `--header takes Name=Value or Name=env:VARIABLE (got "${value.slice(0, 40)}").`,
+        "--header takes Name=Value or Name=env:VARIABLE. The value given has no name before a =.",
       );
     const name = value.slice(0, eq).trim();
     const raw = value.slice(eq + 1);
