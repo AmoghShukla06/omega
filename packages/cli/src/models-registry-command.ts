@@ -80,11 +80,10 @@ import {
   overlayProviderRefusal,
 } from "./connect/model-registry-providers.js";
 import {
-  confirmProjectProviders,
+  confirmSavedProjectProvider,
   PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
   unconfirmedProjectProviders,
-  projectProviderEntries,
   providerVariables,
 } from "./connect/project-provider-boundary.js";
 import { omegaToolCallContext, processAncestry } from "./chat/tool-call-ancestry.js";
@@ -1441,7 +1440,11 @@ async function addProvider(
     return 1;
   }
   const { existing, provider } = saved;
-  if (layer === "project") confirmOwnAddition(id, io, env);
+  const changedSince = layer === "project" && !confirmOwnAddition(id, provider, io, env);
+  if (changedSince)
+    out.warn(
+      `  The project's entry for ${id} changed after this command saved it, so it is not confirmed; Omega asks about it in chat.`,
+    );
   const previousCredential =
     existing?.auth !== undefined && "credential" in existing.auth ? existing.auth.credential : undefined;
   const previousKey: SettledKey =
@@ -1497,6 +1500,7 @@ async function addProvider(
               layer,
               path: saved.path,
               auth: authText,
+              ...(changedSince ? { confirmed: false } : {}),
               ...keptKeyFields(previousKey),
               discover: { ok: false },
             },
@@ -1518,6 +1522,7 @@ async function addProvider(
           layer,
           path: saved.path,
           auth: authText,
+          ...(changedSince ? { confirmed: false } : {}),
           ...keptKeyFields(previousKey),
           ...(discovered !== undefined ? { discover: discovered } : {}),
         },
@@ -1528,13 +1533,18 @@ async function addProvider(
 
 /**
  * `omega providers add --project` typed by the person is their confirmation of that one provider. Under an Omega tool
- * call it is a model's edit, so the provider waits for the person's answer like any other change to the file.
+ * call it is a model's edit, so the provider waits for the person's answer like any other change to the file. False when
+ * the file no longer holds the entry this command saved: nothing is confirmed then.
  */
-function confirmOwnAddition(id: string, io: ModelRegistryCommandIo, env: NodeJS.ProcessEnv): void {
-  if (omegaToolCallContext(env, processAncestry()) !== undefined) return;
-  const root = loadModelRegistry(locationOf(io)).projectRoot;
-  const entries = projectProviderEntries(root, env).filter((entry) => entry.id === id);
-  confirmProjectProviders({ workspaceRoot: root, entries, save: true, env });
+function confirmOwnAddition(
+  id: string,
+  saved: OverlayProvider,
+  io: ModelRegistryCommandIo,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  if (omegaToolCallContext(env, processAncestry()) !== undefined) return true;
+  const workspaceRoot = loadModelRegistry(locationOf(io)).projectRoot;
+  return confirmSavedProjectProvider({ workspaceRoot, id, saved, env });
 }
 
 async function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out, env: NodeJS.ProcessEnv): Promise<number> {

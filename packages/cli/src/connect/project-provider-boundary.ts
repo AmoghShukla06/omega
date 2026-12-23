@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   BUILTIN_API_KEY_ENV,
   MODELS_DEV_KEY_ENV_ALIASES,
@@ -45,6 +46,8 @@ import {
   loadModelRegistry,
   type MergedModelRegistry,
   type OverlayProvider,
+  MODEL_REGISTRY_OVERLAY_VERSION,
+  validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
@@ -201,16 +204,23 @@ export function projectProviderEntries(
   const asked = Object.entries(file.doc?.providers ?? {}).filter(
     ([id, provider]) => own?.[id] === undefined || !keepsConnection(own[id], provider),
   );
-  return asked.map(([id, provider]) => {
-    const conflict = projectProviderConflict(id, provider, registry, env);
-    return {
-      id,
-      baseUrl: connectedAddress(provider.baseUrl),
-      variables: providerVariables(provider),
-      digest: projectProviderDigest(id, provider),
-      ...(conflict !== undefined ? { conflict } : {}),
-    };
-  });
+  return asked.map(([id, provider]) => projectProviderEntry(id, provider, registry, env));
+}
+
+function projectProviderEntry(
+  id: string,
+  provider: OverlayProvider,
+  registry: Pick<MergedModelRegistry, "files">,
+  env: NodeJS.ProcessEnv,
+): ProjectProviderEntry {
+  const conflict = projectProviderConflict(id, provider, registry, env);
+  return {
+    id,
+    baseUrl: connectedAddress(provider.baseUrl),
+    variables: providerVariables(provider),
+    digest: projectProviderDigest(id, provider),
+    ...(conflict !== undefined ? { conflict } : {}),
+  };
 }
 
 type Confirmed = Record<string, Record<string, string>>;
@@ -305,6 +315,36 @@ export function confirmProjectProviders(input: {
     settle(digests);
     folders[dir] = Object.fromEntries(digests);
   });
+}
+
+/**
+ * Record the person's yes to `saved`, the entry a command of theirs just wrote to the project's file. The yes is made
+ * from `saved` alone, never from what is read back, and only while the file holds exactly that entry. False when it
+ * holds another one, which waits for an answer like any other change.
+ */
+export function confirmSavedProjectProvider(input: {
+  readonly workspaceRoot: string;
+  readonly id: string;
+  readonly saved: OverlayProvider;
+  readonly env: NodeJS.ProcessEnv;
+}): boolean {
+  const { workspaceRoot, id, env } = input;
+  // As the file's reader gives it, so that the two can be compared.
+  const read = validateModelRegistryOverlay({
+    version: MODEL_REGISTRY_OVERLAY_VERSION,
+    providers: { [id]: input.saved },
+  });
+  const saved = read.ok ? read.doc.providers?.[id] : undefined;
+  const registry = loadModelRegistry({ env, projectRoot: workspaceRoot });
+  const doc = (layer: "global" | "project") =>
+    registry.files.find((file) => file.layer === layer)?.doc?.providers;
+  if (saved === undefined || !isDeepStrictEqual(doc("project")?.[id], saved)) return false;
+  // One that repeats the connection of the person's own provider asks for nothing (see `projectProviderEntries`).
+  const own = doc("global")?.[id];
+  if (own !== undefined && keepsConnection(own, saved)) return true;
+  const entries = [projectProviderEntry(id, saved, registry, env)];
+  confirmProjectProviders({ workspaceRoot, entries, save: true, env });
+  return true;
 }
 
 /** Read, change and write the saved confirmations under their lock. False when they could not be written. */
