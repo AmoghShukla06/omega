@@ -276,12 +276,13 @@ jobs:
       - name: Test the format script
         run: pnpm test:format
 
-  # Run executable docs beside verify. Each job builds its own packages, so none waits for another.
-  docs-examples:
+  # Run executable docs beside verify. Each job builds its own packages. The parts of docs-snippets and
+  # docs-outputs-part are the runners' own --shard: together they run every test file and every page once.
+  docs-cookbooks:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 150
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -333,11 +334,68 @@ jobs:
           OMEGA_PYTHON_FIXTURE_VENVS: ${{ runner.temp }}/python-fixtures
         run: pnpm test:python-fixtures
 
-      # One result per keyless test file, then evidence collection and the site build, in order.
+      # One result per keyless test file; docs-examples collects them.
       - name: Run every cookbook keyless
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/omega-node-compile-cache
         run: pnpm docs:cookbooks --results "$RUNNER_TEMP/docs-results/cookbooks.json"
+
+      - name: Check README TypeScript examples
+        run: pnpm docs:readme-examples
+
+      - name: Check the docs site builder, sidebar and cookbook index
+        run: pnpm docs:site-test
+
+      - name: Keep the results for docs-examples
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-results-cookbooks
+          path: ${{ runner.temp }}/docs-results/cookbooks.json
+          if-no-files-found: error
+          overwrite: true # a re-run of this job replaces its earlier results
+          retention-days: 30
+
+  docs-snippets:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the docs build dates each page from git log
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
       - name: Install the pinned LangGraph SDK for the resumable chat example
         run: |
@@ -346,24 +404,76 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/langgraph-docs-sdk"
 
       # Explicitly use both cores: the runner's default cpus-1 selects one worker on GitHub's runner.
-      - name: Run every docs snippet keyless (wire replay, no network)
+      - name: Run this part of the docs snippets keyless (wire replay, no network)
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/omega-node-compile-cache
           LANGGRAPH_JS_SDK_DIR: ${{ runner.temp }}/langgraph-docs-sdk
-        run: pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets.json" --jobs 2
+          PART: ${{ matrix.part }}
+        run: pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets-$PART.json" --jobs 2 --shard "$PART/5"
 
-      - name: Check README TypeScript examples
-        run: pnpm docs:readme-examples
+      - name: Keep the results for docs-examples
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-results-snippets-${{ matrix.part }}
+          path: ${{ runner.temp }}/docs-results/snippets-${{ matrix.part }}.json
+          if-no-files-found: error
+          overwrite: true # a re-run of this job replaces its earlier results
+          retention-days: 30
+
+  # The evidence and the site need the results of every part.
+  docs-examples:
+    needs: [docs-cookbooks, docs-snippets]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      # A job whose needs failed is skipped, and a skipped check does not block a merge, so this job always runs and
+      # accepts nothing but success from every part.
+      - name: Require every part to have passed
+        env:
+          RESULTS: ${{ needs.docs-cookbooks.result }} ${{ needs.docs-snippets.result }}
+        run: echo "$RESULTS" && test "$RESULTS" = "success success"
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the docs build dates each page from git log
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Fetch the results of every part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: docs-results-*
+          path: ${{ runner.temp }}/docs-results
+          merge-multiple: true
 
       # check:guide-examples remains a blocking gate in verify for the same commit.
       - name: Collect the docs test evidence for this commit
-        run: node scripts/docs/evidence/collect.mjs --results "$RUNNER_TEMP/docs-results/cookbooks.json" --results "$RUNNER_TEMP/docs-results/snippets.json" --passed-step "check:guide-examples=docs/developer-guide/examples/run-all.mjs,docs/developer-guide/examples/0*.mjs" --out "$RUNNER_TEMP/docs-evidence.json"
+        run: node scripts/docs/evidence/collect.mjs --results "$RUNNER_TEMP/docs-results/cookbooks.json" --results "$RUNNER_TEMP/docs-results/snippets-1.json" --results "$RUNNER_TEMP/docs-results/snippets-2.json" --results "$RUNNER_TEMP/docs-results/snippets-3.json" --results "$RUNNER_TEMP/docs-results/snippets-4.json" --results "$RUNNER_TEMP/docs-results/snippets-5.json" --passed-step "check:guide-examples=docs/developer-guide/examples/run-all.mjs,docs/developer-guide/examples/0*.mjs" --out "$RUNNER_TEMP/docs-evidence.json"
 
       - name: Build the docs site (fails on a broken link or anchor)
         run: pnpm docs:site --evidence "$RUNNER_TEMP/docs-evidence.json"
-
-      - name: Check the docs site builder, sidebar and cookbook index
-        run: pnpm docs:site-test
 
       - name: Keep the docs test evidence of this run
         if: ${{ always() }}
@@ -378,11 +488,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  docs-outputs:
+  docs-outputs-part:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 150
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -421,17 +535,33 @@ jobs:
         run: npm ci --ignore-scripts --prefix bench/harnesses/tui-real-simulation/pty-harness
 
       # Every output-of block runs keyless, with a scrubbed environment, and must match the page.
-      - name: Check the expected output shown in the docs
-        run: pnpm docs:outputs
+      - name: Check this part of the expected output shown in the docs
+        env:
+          PART: ${{ matrix.part }}
+        run: pnpm docs:outputs --shard "$PART/5"
+
+  docs-outputs:
+    needs: [docs-outputs-part]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      # A job whose needs failed is skipped, and a skipped check does not block a merge, so this job always runs and
+      # accepts nothing but success from every part.
+      - name: Require every part to have passed
+        env:
+          RESULT: ${{ needs.docs-outputs-part.result }}
+        run: echo "$RESULT" && test "$RESULT" = success
 
   # Native platform smoke. Keep the command list identical on Windows and macOS so a platform can only become
   # tested after the same user-facing paths pass there. subagents-windows is required: its gating steps are the
   # build of the CLI's workspace dependencies, the setup-and-one-shell smoke and the two subagent suites, which run
   # first, and it keeps each suite's JSON result as the subagents-windows-results artifact. Its full build and smoke
   # steps report without gating (continue-on-error, each with its own timeout so a hang cannot reach the job
-  # timeout) until they have passed once on windows-latest; then drop those lines. platform-macos has never run, so
-  # the whole job reports without gating (job-level continue-on-error) and stays out of requiredChecks until it has
-  # passed once on macos-latest; then drop that line and require it.
+  # timeout) until they have passed once on windows-latest; then drop those lines. platform-macos runs and
+  # passes on macos-latest, but is not required yet: the whole job reports without gating (job-level
+  # continue-on-error), so read its own result. To require it, drop that line and add it to requiredChecks.
   subagents-windows:
     runs-on: windows-latest
     permissions:
@@ -1020,18 +1150,38 @@ jobs:
           retention-days: 14
 
   # The workspace package tests (the root `pnpm test`, which verify skips), beside verify and waiting for none of its checks, so a red check in verify cannot
-  # hide a failing test. scripts/workspace-tests.mjs names each shard's packages and runs them the way the root `pnpm test`
+  # hide a failing test. scripts/workspace-tests.mjs names each shard's packages, or its part of a large package, and runs them the way the root `pnpm test`
   # does; the files test/quarantine.json lists are skipped until they are fixed (`pnpm test:quarantined` runs them).
   # The machine setup is CONTRIBUTING's: Chromium with its libraries and the ASGI test venvs.
   workspace-tests:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 240 # the CLI shard runs its serial TUI and Hub groups after about 2,200 files
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [core, cli, memory, agent-harness, browser, studio, servers, providers]
+        shard:
+          - core-1
+          - core-2
+          - core-3
+          - cli-1
+          - cli-2
+          - cli-3
+          - cli-4
+          - cli-5
+          - cli-6
+          - cli-serial
+          - memory
+          - agent-harness
+          - browser
+          - studio-1
+          - studio-2
+          - studio-3
+          - servers-1
+          - servers-2
+          - servers-3
+          - providers
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

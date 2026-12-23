@@ -8,9 +8,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   SHARDS,
+  commandArgs,
   findUnexpectedPasses,
   parseArgs,
   partitionEnforcedEntries,
+  quarantineChecks,
   testArgs,
   testedPackages,
 } from "./workspace-tests.mjs";
@@ -28,14 +30,97 @@ function job(name) {
   return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
-test("every package with a test script is in exactly one shard", () => {
-  const sharded = Object.values(SHARDS).flat();
+const readScripts = (path) =>
+  JSON.parse(readFileSync(join(ROOT, path, "package.json"), "utf8")).scripts;
+
+/** Why the commands named `name` do not together run each of its tests once; empty when they do. */
+function gaps(name, commands) {
+  const problems = [];
+  const groups = new Map();
+  for (const { script = "test", args = [] } of commands) {
+    const shard = args.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length) ?? "1/1";
+    const rest = args.filter((arg) => !arg.startsWith("--shard=")).join(" ");
+    const key = `${script} ${rest}`.trim();
+    groups.set(key, [...(groups.get(key) ?? []), shard]);
+  }
+  for (const [key, shards] of groups) {
+    const count = Number(shards[0].split("/")[1]);
+    const every = Array.from({ length: count }, (_, index) => `${index + 1}/${count}`);
+    if ([...shards].sort().join() !== every.sort().join())
+      problems.push(`${name}: ${key} runs ${shards}`);
+  }
+  // The groups a package may be cut into; anything else is its whole test script, once.
+  const whole = {
+    cli: ["test:hub-serial", "test:launcher-proxy", "test:parallel", "test:tui-serial"],
+    studio: ["test --project studio", "test --project studio-serial"],
+  };
+  if ([...groups.keys()].sort().join() !== (whole[name] ?? ["test"]).join()) {
+    problems.push(`${name}: runs ${[...groups.keys()].sort()}`);
+  }
+  return problems;
+}
+
+test("the shards together run every test of every package once", () => {
+  const byName = new Map();
+  for (const command of Object.values(SHARDS).flat())
+    byName.set(command.name, [...(byName.get(command.name) ?? []), command]);
   assert.deepEqual(
-    [...sharded].sort(),
+    [...byName.keys()].sort(),
     testedPackages(),
-    "the shards list each tested package, and only those",
+    "each tested package, and only those",
   );
-  assert.equal(new Set(sharded).size, sharded.length, "no package is in two shards");
+  assert.deepEqual(
+    [...byName].flatMap(([name, commands]) => gaps(name, commands)),
+    [],
+  );
+  // The check itself sees a missing part, a part that runs twice and a missing group.
+  assert.equal(gaps("core", [{ args: ["--shard=1/2"] }]).length, 1);
+  assert.equal(gaps("core", [{ args: ["--shard=1/2"] }, { args: ["--shard=1/2"] }]).length, 1);
+  assert.equal(gaps("studio", [{ args: ["--project", "studio"] }]).length, 1);
+});
+
+test("the CLI's groups are its whole test script, and each file test:parallel leaves out runs in a serial group", () => {
+  const scripts = readScripts("packages/cli");
+  assert.equal(
+    scripts.test,
+    "pnpm test:launcher-proxy && pnpm --filter @omega/core build && pnpm test:parallel && pnpm test:tui-serial && pnpm test:hub-serial",
+  );
+  const excluded = [...scripts["test:parallel"].matchAll(/--exclude (src\/\S+)/g)].map(
+    (match) => match[1],
+  );
+  const serial = `${scripts["test:tui-serial"]} ${scripts["test:hub-serial"]}`.match(/src\/\S+/g);
+  assert.ok(excluded.length > 0);
+  assert.deepEqual(serial.sort(), excluded.sort());
+});
+
+test("studio has the two vitest projects its commands name, and no third", () => {
+  const config = readFileSync(join(ROOT, "packages/studio/vitest.config.ts"), "utf8");
+  const names = [...config.matchAll(/\bname: "([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(names.sort(), ["studio", "studio-serial"]);
+});
+
+test("each package's quarantine is checked once, by the last shard that runs it", () => {
+  const checked = Object.keys(SHARDS).flatMap((shard) => quarantineChecks(shard));
+  assert.deepEqual(checked.sort(), testedPackages());
+  assert.deepEqual(quarantineChecks("cli-1"), []);
+  assert.ok(quarantineChecks("cli-serial").includes("cli"));
+});
+
+test("a part passes its script and its share of the files to pnpm", () => {
+  assert.deepEqual(commandArgs(SHARDS["core-2"][0]), [
+    "--filter",
+    "./packages/core",
+    "test",
+    "--exclude",
+    "**/*.live.test.ts",
+    "--shard=2/3",
+  ]);
+  assert.deepEqual(commandArgs(SHARDS["cli-6"][0]), [
+    "--filter",
+    "./packages/cli",
+    "test:parallel",
+    "--shard=6/6",
+  ]);
 });
 
 test("the shards pass the same arguments as the root pnpm test", () => {
@@ -55,10 +140,13 @@ test("ci.yml runs each shard and enforces quarantine --fail-on-pass in workspace
   assert.doesNotMatch(source, /^ {4}(?:needs|if|continue-on-error):/m);
   assert.match(source, /^ {4}runs-on: ubuntu-24.04$/m);
   assert.match(source, /^ {6}fail-fast: false$/m);
-  const matrix = /^ {8}shard: \[(.+)\]$/m.exec(source);
+  const matrix = /^ {8}shard:\n((?: {10}- .+\n)+)/m.exec(source);
   assert.ok(matrix, "the job has a shard matrix");
   assert.deepEqual(
-    matrix[1].split(",").map((name) => name.trim()),
+    matrix[1]
+      .trim()
+      .split("\n")
+      .map((line) => line.trim().slice(2)),
     Object.keys(SHARDS),
   );
   assert.match(source, /^ {8}run: pnpm install --frozen-lockfile$/m);
