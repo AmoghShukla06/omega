@@ -1,5 +1,5 @@
 import { PassThrough } from "node:stream";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
 import { requestChatConfirmation } from "./approval-gate.js";
 import { createChatBufferedLineQueueController, lineSource } from "./input-source.js";
@@ -139,6 +139,8 @@ it("does not reuse a second Enter submitted under the outgoing question as a cha
   await expect(a).resolves.toBe("first answer");
   await setImmediate();
   expect(writes).toEqual(["outgoing", "incoming"]);
+  // Input within 100 ms of the last Enter counts as the rest of a paste, and the timer can end just short of that.
+  await delay(10);
   input.write("fresh answer\r");
   await expect(b).resolves.toBe("fresh answer");
   await setImmediate();

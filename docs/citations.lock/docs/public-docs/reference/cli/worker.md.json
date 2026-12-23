@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/worker.md": {
-      "packages/cli/src/cli-main.ts:1574-1588": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:5918-5929": [{ "text": "", "sha": "6e3255a76297" }],
-      "packages/cli/src/cli-main.ts:5981-5996": [{ "text": "plan: PersonalServicePlan,", "sha": "5d1a79cb400d" }],
-      "packages/cli/src/cli-main.ts:6028-6057": [{ "text": "if (options.activateService) {", "sha": "4008cc836969" }],
-      "packages/cli/src/cli-main.ts:6065-6073": [{ "text": ": undefined", "sha": "dd2e4f764aa0" }],
-      "packages/cli/src/cli-main.ts:6086-6114": [{ "text": "const response = await fetch(new URL(\"/health\", serverUrl), { signal: controller.signal });", "sha": "b4f3e53315b6" }],
-      "packages/cli/src/cli-main.ts:8882-8956": [{ "text": ":`Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : \"\"})`,", "sha": "9937f48aa54c" }],
-      "packages/cli/src/cli-main.ts:9048-9058": [{ "text": "exit: {", "sha": "dfb74c610d05" }],
+      "packages/cli/src/cli-main.ts:1575-1589": [{ "text": "", "sha": "20739745493e" }],
+      "packages/cli/src/cli-main.ts:5919-5930": [{ "text": "", "sha": "6e3255a76297" }],
+      "packages/cli/src/cli-main.ts:5982-5997": [{ "text": "plan: PersonalServicePlan,", "sha": "5d1a79cb400d" }],
+      "packages/cli/src/cli-main.ts:6029-6058": [{ "text": "if (options.activateService) {", "sha": "4008cc836969" }],
+      "packages/cli/src/cli-main.ts:6066-6074": [{ "text": ": undefined", "sha": "dd2e4f764aa0" }],
+      "packages/cli/src/cli-main.ts:6087-6115": [{ "text": "const response = await fetch(new URL(\"/health\", serverUrl), { signal: controller.signal });", "sha": "b4f3e53315b6" }],
+      "packages/cli/src/cli-main.ts:8883-8957": [{ "text": ":`Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : \"\"})`,", "sha": "9937f48aa54c" }],
+      "packages/cli/src/cli-main.ts:9049-9059": [{ "text": "exit: {", "sha": "dfb74c610d05" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
       "packages/cli/src/worker-exit-code.ts:45-73": [{ "text": "export function workerExitVerdict(input: {", "sha": "90f4f91b3d57" }],
       "packages/core/src/runs.ts:1230-1252": [{ "text": "return claimed;", "sha": "87b644a74cf2" }]

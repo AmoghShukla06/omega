@@ -109,7 +109,24 @@ export function fullscreenAboveHint(window: FullscreenWindow): string | undefine
   return parts.length > 0 ? `↑ ${parts.join(" · ")} · PgUp` : undefined;
 }
 
+/**
+ * Keep the first visible transcript row anchored while rows are added below it or the viewport shrinks.
+ * The scroll offset is measured up from the newest row, so content growth increases it while viewport
+ * growth decreases it.
+ */
+export function anchoredFullscreenScroll(
+  scrollRows: number,
+  previousContentRows: number,
+  nextContentRows: number,
+  previousViewportRows: number,
+  nextViewportRows: number,
+): number {
+  return Math.max(0, Math.floor(scrollRows)
+    + Math.floor(nextContentRows - previousContentRows)
+    - Math.floor(nextViewportRows - previousViewportRows));
+}
+
 /** The "more below" hint, or undefined when the viewport is pinned to the newest line. */
 export function fullscreenBelowHint(window: FullscreenWindow): string | undefined {
-  return window.offset > 0 ? `↓ ${window.offset} line${window.offset === 1 ? "" : "s"} newer · PgDn` : undefined;
+  return window.offset > 0 ? `↓ ${window.offset} line${window.offset === 1 ? "" : "s"} newer · PgDn / End` : undefined;
 }

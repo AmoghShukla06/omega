@@ -49,6 +49,7 @@ function fakeCli(directory: string, answers: FakeAnswers): FakeCli {
   writeFileSync(log, "", "utf8");
   writeFileSync(cli, [
     "#!/bin/sh",
+    '[ "$1" = --version ] && { echo "Docker version 29.1.3, build f52814d"; exit 0; }',
     `printf '%s\\n' "$*" >> ${shQuote(log)}`,
     'case "$1 $2" in',
     `  "network create") ${fail(answers.networkCreate ?? answers.other)} ;;`,

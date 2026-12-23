@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1357`
+- `packages/cli/src/cli-main.ts:1358`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:530-547`
-- `packages/core/src/sandbox.ts:701-711`
+- `packages/core/src/sandbox.ts:596-613`
+- `packages/core/src/sandbox.ts:763-773`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6865-6939`
+- `packages/core/src/sandbox.ts:7021-7095`
 
 </details>
 

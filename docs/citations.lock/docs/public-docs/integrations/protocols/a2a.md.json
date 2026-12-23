@@ -7,7 +7,7 @@
       "packages/agent-server/src/serve/mounts/a2a.ts:305-309": [{ "text": "(method === \"GET\" || method === \"HEAD\") && pathname === \"/.well-known/jwks.json\";", "sha": "d6c096eae47b" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:793": [{ "text": "const route = /^\\/a2a\\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:(\\/\\.well-known\\/agent-card\\.json)|(\\/v1(?:\\/.*)?))?$/.exec(c.pathname);", "sha": "b8d680996d4c" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:891-911": [{ "text": "const { entry, preset } = await resolve();", "sha": "bf487be2e827" }],
-      "packages/cli/src/a2a-command.ts:467-485": [{ "text": "// --header and --request-header are for the agent's endpoint: the card fetch gets them only when", "sha": "a2fa11a324a4" }],
+      "packages/cli/src/a2a-command.ts:468-486": [{ "text": "// --header and --request-header are for the agent's endpoint: the card fetch gets them only when", "sha": "a2fa11a324a4" }],
       "packages/cli/src/serve-command.ts:1-2": [{ "text": "// `omega serve`: the production agent server for a Studio project (packages/agent-server). The flag table", "sha": "bf07d8f53bca" }],
       "packages/core/src/a2a-client.ts:1000-1062": [{ "text": "return this.options.timeoutMs ?? A2A_DEFAULT_TIMEOUT_MS;", "sha": "947d92cefc69" }],
       "packages/core/src/a2a-client.ts:1600-1636": [{ "text": "throw a2aError(response.ok ? \"A2A v1 invalid JSON response.\" : \"A2A v1 HTTP error.\");", "sha": "a6fadf5b44af" }],

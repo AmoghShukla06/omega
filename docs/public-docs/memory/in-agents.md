@@ -435,7 +435,7 @@ The identity of a run decides which tenant-bound records it may recall and whose
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/types.ts:1457-1463`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2574-2575` and records the parent at `packages/core/src/runtime.ts:2864-2869`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declaration is `packages/core/src/types.ts:1459-1465`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2574-2575` and records the parent at `packages/core/src/runtime.ts:2864-2869`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -652,7 +652,7 @@ The test checks that the tool result holds `Ada prefers aisle seats.` and nothin
 
 <details><summary>Source</summary>
 
-The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId`, and `remember`, but no store: `packages/core/src/types.ts:1651-1759`.
+The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId`, and `remember`, but no store: `packages/core/src/types.ts:1653-1761`.
 
 </details>
 

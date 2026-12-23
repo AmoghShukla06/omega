@@ -58,6 +58,12 @@ describe("retired commands answer in one line with the real way", () => {
     expect(unknown, `pointers name things that are not offered: ${unknown.join("; ")}`).toEqual([]);
   });
 
+  it("line mode points /focus at the full-screen layout, and the terminal menu lists it", async () => {
+    expect(formatRetiredChatCommandLine("/focus")).toBe(
+      "  /focus → the focus view needs the full-screen layout: omega chat --fullscreen; /verbose sets how much detail replies show\n"
+    );
+    expect((await allSlashCommandEntries()).filter((entry) => entry.name === "/focus")).toHaveLength(1);
+  });
   it("a retired command is never in the catalog and never discoverable", () => {
     const cataloged = new Set(CHAT_COMMAND_PALETTE.map(([name]) => name));
     for (const name of Object.keys(CHAT_RETIRED_COMMANDS)) {

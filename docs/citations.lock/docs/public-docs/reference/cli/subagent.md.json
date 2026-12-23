@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/subagent.md": {
-      "packages/cli/src/subagent-command.ts:120-136": [{ "text": "if (hasFlag(args, \"--json\")) {", "sha": "588d8c81c3c3" }],
-      "packages/cli/src/subagent-command.ts:53-229": [{ "text": "async function subagentRun(rawArgs: string[]): Promise<number> {", "sha": "76eede30fcbb" }],
-      "packages/cli/src/subagent-command.ts:77-97": [{ "text": "cwd: \".\",", "sha": "5969b1973fe6" }],
+      "packages/cli/src/subagent-command.ts:121-137": [{ "text": "if (hasFlag(args, \"--json\")) {", "sha": "588d8c81c3c3" }],
+      "packages/cli/src/subagent-command.ts:54-230": [{ "text": "async function subagentRun(rawArgs: string[]): Promise<number> {", "sha": "76eede30fcbb" }],
+      "packages/cli/src/subagent-command.ts:78-98": [{ "text": "cwd: \".\",", "sha": "5969b1973fe6" }],
       "packages/core/src/subagents.ts:696-806": [{ "text": "", "sha": "5b5496009a9d" }]
     }
   }

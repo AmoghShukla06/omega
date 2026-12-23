@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChildProcessInterpreterHost } from "./orchestration-script-host.js";
 import { probeBwrapOrchestrationLauncher, type OrchestrationLauncher, type OrchestrationLaunchSpec } from "./orchestration-script-launcher.js";
 import { ORCHESTRATION_CHILD_OS_LIMITS, resolveOrchestrationScriptLimits } from "./orchestration-script-limits.js";
+import { buildScriptTool, fixtureSandbox } from "./orchestration-script-sbux2.test-helper.js";
 
 const IMAGE = "node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e";
 const APPARMOR_USERNS_SETTING = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
@@ -23,7 +24,8 @@ const fake = vi.hoisted(() => ({
   failBwrap: false,
   spawns: [] as { file: string; args: readonly string[] }[],
   docker: { ok: false, message: "docker (mocked) is not installed" } as { ok: true; launcher: unknown } | { ok: false; message: string },
-  dockerCalls: 0
+  dockerCalls: 0,
+  workspaceRoot: undefined as string | undefined
 }));
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -89,8 +91,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 
 vi.mock("./orchestration-script-launcher-docker.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./orchestration-script-launcher-docker.js")>()),
-  probeDockerOrchestrationLauncher: async () => {
+  probeDockerOrchestrationLauncher: async (options: { readonly workspaceRoot?: string }) => {
     fake.dockerCalls += 1;
+    fake.workspaceRoot = options.workspaceRoot;
     return fake.docker;
   }
 }));
@@ -135,6 +138,7 @@ beforeEach(() => {
   fake.spawns.length = 0;
   fake.docker = { ok: false, message: "docker (mocked) is not installed" };
   fake.dockerCalls = 0;
+  fake.workspaceRoot = undefined;
 });
 afterEach(() => {
   if (platform !== undefined) Object.defineProperty(process, "platform", platform);
@@ -383,6 +387,15 @@ describe("resolveOrchestrationLauncher", () => {
     expect(await resolveOrchestrationLauncher()).toMatchObject({ ok: true, launcher: { kind: "docker" } });
     expect(fake.spawns).toEqual([]);
     expect(fake.dockerCalls).toBe(1);
+  });
+
+  it("gives the container CLI's check the folder the script tool works in", async () => {
+    await fixture(appArmorReadError("EACCES"));
+    fake.docker = { ok: false, message: "Docker is unavailable in this fixture" };
+    const tool = buildScriptTool({ host: createChildProcessInterpreterHost(), permissionMode: () => "full-access" });
+    const context = { sandbox: fixtureSandbox("/work/project"), runId: "run", input: {} };
+    await Promise.resolve(tool.execute({ script: "return 42;" }, context as never)).catch(() => undefined);
+    expect(fake).toMatchObject({ dockerCalls: 1, workspaceRoot: "/work/project" });
   });
 
   it("names the unreadable AppArmor setting when Docker is also unavailable", async () => {

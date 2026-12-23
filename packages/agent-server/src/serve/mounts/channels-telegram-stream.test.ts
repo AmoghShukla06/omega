@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { StudioDevStore } from "@omega/studio";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentStepRecord, joinedRecords } from "../../../fixtures/agent-step-record.js";
 import { startFrontServer } from "../front-server.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import type { ServeAuthHandlers } from "../auth/actions.js";
@@ -69,7 +70,7 @@ async function serve(options: { auth?: ServeAuthHandlers; channel?: Record<strin
   const runs: Array<{ id: string; entryId: string; threadId: string; status: string; output: unknown }> = [];
   const held: Array<() => void> = [], streams: ServerResponse[] = [], backlog: string[] = [], seen: string[] = [];
   const posts: Array<{ method: string; body: Record<string, unknown> }> = [];
-  const state = { hold: true, output: "Plan A costs less than plan B.", status: "succeeded", refuseStream: false, failEdit: false,
+  const state = { hold: true, output: "Plan A costs less than plan B." as unknown, status: "succeeded", refuseStream: false, failEdit: false,
     /** Answers the nth editMessageText (1-based) instead of the default acceptance. */
     sendAnswer: undefined as undefined | ((nth: number) => Response | undefined),
     editAnswer: undefined as undefined | ((nth: number) => Response | undefined),
@@ -169,6 +170,25 @@ describe("Telegram streamed replies", () => {
     expect(f.calls("sendMessage")).toHaveLength(1);
     expect(f.calls("editMessageText").at(-1)?.body).toEqual({ chat_id: "555", message_id: 900, text: "Plan A costs less than plan B." });
   });
+  it("an agent step's record finalizes the streamed message with its answer, and a message that already shows it is left alone", async () => {
+    const f = await serve(); f.state.output = agentStepRecord("Plan A costs less than plan B."); await f.post(); await f.connected();
+    await f.emit({ text: "Plan A costs less" }); await f.advance(1000);
+    f.release(); await f.settle();
+    expect(f.calls("sendMessage")).toHaveLength(1);
+    expect(f.calls("editMessageText").at(-1)?.body).toEqual({ chat_id: "555", message_id: 900, text: "Plan A costs less than plan B." });
+    const whole = await serve(); whole.state.output = agentStepRecord("Plan A."); await whole.post(); await whole.connected();
+    await whole.emit({ text: "Plan A." }); await whole.advance(1000);
+    whole.release(); await whole.settle();
+    expect(whole.posts.map(post => [post.method, post.body.text])).toEqual([["sendMessage", "Plan A."]]);
+  });
+  it("joined agent answers replace the streamed draft, which names no agent, in the same message", async () => {
+    const f = await serve(); f.state.output = joinedRecords(); await f.post(); await f.connected();
+    await f.emit({ text: "Plan A costs" }); await f.advance(1000);
+    f.release(); await f.settle();
+    expect(f.calls("sendMessage")).toHaveLength(1);
+    expect(f.calls("editMessageText").at(-1)?.body).toEqual({ chat_id: "555", message_id: 900, parse_mode: "HTML",
+      text: "<b>price_check</b>\n\nPlan A costs\n\nCut at the model's output limit.\n\n<b>legal</b>\n\nBoth are legal." });
+  });
   it("replaces a retracted draft at the next tick with the following text or an ellipsis", async () => {
     const f = await serve(); await f.post(); await f.connected();
     await f.emit({ text: "Draft one", callId: "c1" }); await f.advance(1000);
@@ -229,9 +249,9 @@ describe("Telegram streamed replies", () => {
     await f.emit({ text: "Plan A." }); await f.advance(1000);
     await f.emit({ text: " costs more." }); await f.advance(3600); // the refused edit
     expect(editTexts(f)).toEqual(["Plan A. costs more."]);
-    await f.emit({ text: " less." }); await f.advance(1000);
-    expect(f.calls("editMessageText")).toHaveLength(1); // still inside the stated 2 seconds and the 3.5 s interval
-    await f.advance(3000);
+    await f.emit({ text: " less." }); await f.advance(600);
+    expect(f.calls("editMessageText")).toHaveLength(1); // at least 300 ms inside the stated 2 seconds, also with no jitter
+    await f.advance(3400);
     expect(editTexts(f)).toEqual(["Plan A. costs more.", "Plan A. costs more. less."]);
     await f.emit({ text: " Plan B costs more." }); await f.advance(3600);
     expect(editTexts(f).at(-1)).toBe("Plan A. costs more. less. Plan B costs more.");
@@ -340,8 +360,12 @@ describe("Telegram streamed replies", () => {
     expect(f.calls("sendMessage")).toHaveLength(1); expect(f.calls("editMessageText")).toEqual([]);
   });
   it("a run that ends inside one interval sends one message and no edit", async () => {
-    const f = await serve(); f.state.hold = false; await f.emit({ text: "Plan A" }, false);
-    await f.post(); await f.settle();
+    const f = await serve(); await f.post();
+    // settle() steps the faked clock on, so with a slow HTTP answer the first preview would go out before the reply. These waits leave it still.
+    const wait = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i += 1) await nap(10); };
+    await wait(() => f.seen.some(line => line.endsWith("/stream")));
+    await f.emit({ text: "Plan A" }); await f.advance(50); // half of the 100 ms before the first preview
+    f.release(); await wait(() => f.calls("sendMessage").length > 0); await f.settle();
     expect(f.calls("sendMessage").map(call => call.body.text)).toEqual(["Plan A costs less than plan B."]); expect(f.calls("editMessageText")).toEqual([]);
   });
   it("content lane off sends no preview", async () => {

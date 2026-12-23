@@ -2613,6 +2613,24 @@ export interface OsStateSourceDeps {
     readonly realtime: RealtimeRoomProvider | undefined;
 }
 
+// @public
+interface PersistenceSyncIoForTesting {
+    // (undocumented)
+    readonly closeSync: (fd: number) => void;
+    // (undocumented)
+    readonly fsyncSync: (fd: number) => void;
+    // (undocumented)
+    readonly ftruncateSync: (fd: number, length: number) => void;
+    // (undocumented)
+    readonly openSync: (filePath: string, flags: number, mode?: number) => number;
+    // (undocumented)
+    readonly renameSync: (oldPath: string, newPath: string) => void;
+    // (undocumented)
+    readonly unlinkSync: (filePath: string) => void;
+    // (undocumented)
+    readonly writeSync: (fd: number, data: Buffer, offset: number, length: number) => number;
+}
+
 // @public (undocumented)
 export interface PersistenceWriteOptions {
     readonly durable?: boolean;
@@ -3388,6 +3406,20 @@ interface RemovalResult {
 }
 
 // @public
+export interface RenameRetryOptions {
+    // (undocumented)
+    readonly delayMs?: number;
+    readonly platform?: NodeJS.Platform;
+    readonly totalMs?: number;
+}
+
+// @public
+export function renameSyncWithRetry(oldPath: string, newPath: string, options?: RenameRetryOptions, io?: PersistenceSyncIoForTesting): void;
+
+// @public
+export function renameWithRetry(oldPath: string, newPath: string, options?: RenameRetryOptions): Promise<void>;
+
+// @public
 export function repairJsonlTailSync(filePath: string, options?: PersistenceWriteOptions): JsonlTailRepair;
 
 // @public
@@ -3483,6 +3515,9 @@ interface SandboxOutputChunk {
 }
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
 
 // @public
@@ -3499,6 +3534,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
@@ -3764,6 +3800,26 @@ interface ServiceRecord {
     // (undocumented)
     readonly workspaceId: string;
 }
+
+// @public
+interface ServiceStartupProgress {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly port?: number;
+    readonly remainingMs: number;
+    // (undocumented)
+    readonly serviceId: string;
+    // (undocumented)
+    readonly stage: ServiceStartupStage;
+    // (undocumented)
+    readonly timeoutMs: number;
+}
+
+// @public
+type ServiceStartupStage = "pulling_image" | "starting" | "waiting_for_port" | "waiting_for_health" | "ready" | "timed_out";
 
 // @public
 type ServiceStatus = "starting" | "running" | "exited" | "killed";
@@ -4233,6 +4289,7 @@ interface StartServiceInput {
     readonly healthPath?: string;
     readonly id: string;
     readonly maxLogBytes?: number;
+    readonly onProgress?: (progress: ServiceStartupProgress) => void;
     readonly ports: readonly ServicePortSpec[];
     readonly readinessTimeoutMs?: number;
 }

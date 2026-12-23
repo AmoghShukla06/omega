@@ -27,6 +27,11 @@ export interface ChatToolSurface {
    * startup — are never withheld.
    */
   readonly deferred: ReadonlySet<string>;
+  /**
+   * MCP tools seen in this session ({@link updateMcpToolDeferral}). Their servers join and leave while the chat is
+   * open, so an agent without one of them was not narrowed on purpose.
+   */
+  readonly mcpToolNames?: ReadonlySet<string>;
   /** Why this mode was chosen, for receipts and tests. */
   readonly reason: string;
 }
@@ -216,8 +221,26 @@ export function resolveChatToolSurface(input: ResolveChatToolSurfaceInput): Chat
   return {
     mode: useLean ? "lean" : "core",
     deferred,
+    mcpToolNames: new Set<string>(),
     reason: useLean ? "minimal-entropy headless engineering surface" : "default core coding surface"
   };
+}
+
+/**
+ * MCP servers joined or left the open chat: withhold the tools the new smart-routing plan defers and show the other
+ * loaded ones. `mcpToolNames` are the ones loaded now.
+ */
+export function updateMcpToolDeferral(
+  surface: ChatToolSurface,
+  mcpToolNames: Iterable<string>,
+  plan: { readonly active: boolean; readonly deferredToolNames: readonly string[] } | undefined,
+): void {
+  if (surface.mode === "full" || surface.mcpToolNames === undefined) return;
+  const deferred = surface.deferred as Set<string>;
+  const known = surface.mcpToolNames as Set<string>;
+  for (const name of mcpToolNames) known.add(name);
+  for (const name of known) deferred.delete(name);
+  if (plan?.active === true) for (const name of plan.deferredToolNames) deferred.add(name);
 }
 
 /** Tools the model is shown by default on this surface. */

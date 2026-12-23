@@ -4,15 +4,15 @@
   "docs": {
     "docs/public-docs/how-to/multi-agent/admit-delegated-workers.md": {
       "packages/cli/src/adapter-manifest-secret-scan.ts:35-72": [{ "text": "export function findLiteralSecretsInAdapterManifest(", "sha": "55ec506a9672" }],
-      "packages/cli/src/cli-main.ts:4893-4908": [{ "text": "", "sha": "ab43973bd106" }],
+      "packages/cli/src/cli-main.ts:4894-4909": [{ "text": "", "sha": "ab43973bd106" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:112-125": [{ "text": "}", "sha": "75cfca231817" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224": [{ "text": "const adapterRecord = existingAdapterRecordId !== undefined", "sha": "f47e067141ad" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344": [{ "text": "const poolEval = evaluateOmegaDelegatedWorkerSupervisorPoolReceipt(poolReceipt, {", "sha": "ab1f4612be10" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:370": [{ "text": "return kitResult.ready || hasFlag(args, \"--allow-failed\") ? 0 : 1;", "sha": "ceccd35ac1e6" }],
       "packages/cli/src/delegated-work-receipt-command.ts:716-718": [{ "text": "reviewRequired: !hasFlag(args, \"--no-review-required\"),", "sha": "6a63f82dd5cc" }],
       "packages/cli/src/delegated-work-receipt-command.ts:832": [{ "text": "return hasFlag(args, \"--check\") && gate.stage !== \"consolidated\" ? 1 : 0;", "sha": "b15d65289964" }],
-      "packages/cli/src/delegated-work-run-command.ts:404-412": [{ "text": "const childCommand = valueAfter(args, \"--command\");", "sha": "2a322ac26265" }],
-      "packages/cli/src/delegated-work-run-command.ts:432-442": [{ "text": "const capturePatch = hasFlag(args, \"--capture-patch\");", "sha": "db22a2b4cb07" }],
+      "packages/cli/src/delegated-work-run-command.ts:405-413": [{ "text": "const childCommand = valueAfter(args, \"--command\");", "sha": "2a322ac26265" }],
+      "packages/cli/src/delegated-work-run-command.ts:433-443": [{ "text": "const capturePatch = hasFlag(args, \"--capture-patch\");", "sha": "db22a2b4cb07" }],
       "packages/code-worker-adapter/src/index.ts:261-285": [{ "text": "export function createOmegaCodeWorkerAdapterManifest(", "sha": "cb8281392e27" }],
       "packages/code-worker-adapter/src/index.ts:533-559": [{ "text": "const preSecretGates = [", "sha": "78c7e07885ba" }]
     }

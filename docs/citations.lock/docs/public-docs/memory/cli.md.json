@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/cli.md": {
-      "packages/cli/src/chat-command.ts:1223-1233": [{ "text": "};", "sha": "8a4c1fd94347" }],
+      "packages/cli/src/chat-command.ts:1224-1234": [{ "text": "};", "sha": "8a4c1fd94347" }],
       "packages/cli/src/index.ts:155-160": [{ "text": "}", "sha": "b9e35ae1e935" }],
       "packages/cli/src/memory-command.ts:1197": [{ "text": "...plan.candidates.map((candidate) => `  ${candidate.record.id} ${candidate.record.scope}/${candidate.record.importance}: ${candidate.reasons.join(\"; \")}`)", "sha": "134be5ad61c8" }],
       "packages/cli/src/memory-command.ts:1219": [{ "text": "inspected: result.inspected,", "sha": "96e308988d69" }],
@@ -15,7 +15,7 @@
       "packages/cli/src/memory-command.ts:2168-2170": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "9f0c0c025f4e" }],
       "packages/cli/src/memory-command.ts:2168-2174": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:2915-2920": [{ "text": "}", "sha": "b5cc339476fe" }],
-      "packages/cli/src/memory-command.ts:3002-3022": [{ "text": "return parsed;", "sha": "3b7f92697030" }],
+      "packages/cli/src/memory-command.ts:2998-3018": [{ "text": "return parsed;", "sha": "3b7f92697030" }],
       "packages/cli/src/memory-command.ts:312-441": [{ "text": "", "sha": "4fe750e8027d" }],
       "packages/cli/src/memory-command.ts:572-592": [{ "text": "const listed = await store.list(scopeOptionalFromArgs(args)), marks = memorySupersessionMarks(listed), records = listed.filter((record) => { // marks over every listed record, one tenant per link", "sha": "be341c74bbf2" }],
       "packages/cli/src/memory-portable-command.ts:166-179": [{ "text": "async function idsAlreadyInStore(bundle: PortableMemoryBundle, storePath: string): Promise<string[]> {", "sha": "84b0eaeb6b67" }],

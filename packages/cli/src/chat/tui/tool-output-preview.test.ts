@@ -450,6 +450,15 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(preview.output).not.toContain('"path"');
   });
 
+  it("returns a complete body for a long result so the TUI can save it before capping the card", () => {
+    const fullOutput = `${"output line\n".repeat(8_000)}last line`;
+    const preview = previewToolResult(toolResult("terminal_exec", fullOutput));
+
+    expect(preview.output).toContain("…(truncated)");
+    expect(preview.fullOutput).toBe(fullOutput);
+    expect(preview.fullOutput).toContain("last line");
+  });
+
   it("passes a unified diff through verbatim (filesTouchedInDiffs reads tool.output as a diff)", () => {
     const diff = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-old\n+new\n";
     const preview = previewToolResult(toolResult("edit_file", { ok: true, evidence: { diff } }));

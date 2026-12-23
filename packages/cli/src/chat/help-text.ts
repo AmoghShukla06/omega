@@ -121,6 +121,8 @@ export function chatHelpText(): string {
     ...helpOption("--workspace-mode <mode>", "Remote workspace mode: agent or society. Other values are refused."),
     ...helpOption("--workspace-api-key <k>", "API key for the remote workspace. Prefer --workspace-api-key-env <var>, which names a variable (aliases: --workspace-server-api-key-env, --server-api-key-env)."),
     "Workspace: --workspace-server > --url > --server > --server-url > env > http://127.0.0.1:8787.",
+    "SSH setup: forward 8787 with `ssh -N -L 8787:127.0.0.1:8787 user@host`.",
+    "Install: npm i -g @future-agi/omega; upgrade: npm i -g @future-agi/omega@latest.",
     "--url/--server/--server-url and --api-key need daemon|remote|workspace; otherwise refused.",
     ...helpOption("--local, --in-process", "Force the in-process controller when a managed daemon is configured."),
     "Unknown flags are refused with a suggestion; code-worker-only flags need omega code-worker chat.",
@@ -134,7 +136,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 157; // 157: `--allow-metered-failover` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 159; // 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

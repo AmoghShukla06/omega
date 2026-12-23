@@ -4,6 +4,7 @@ import {
   type OmegaTerminalWorkerProfile
 } from "@omega/code-worker-adapter";
 import type { AgentSpec, JsonObject, JsonValue } from "@omega/core";
+import { readStdinBounded } from "./stdin-input.js";
 
 export interface CodeWorkerChatTaskIo {
   readonly stdin?: Pick<NodeJS.ReadStream, "on" | "once" | "resume" | "setEncoding">;
@@ -210,16 +211,7 @@ async function readStdin(stdin: CodeWorkerChatTaskIo["stdin"]): Promise<string> 
   if (stdin === undefined) {
     return "";
   }
-  stdin.setEncoding("utf8");
-  stdin.resume();
-  return new Promise((resolve, reject) => {
-    let value = "";
-    stdin.on("data", (chunk) => {
-      value += String(chunk);
-    });
-    stdin.once("end", () => resolve(value));
-    stdin.once("error", reject);
-  });
+  return readStdinBounded(stdin);
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {

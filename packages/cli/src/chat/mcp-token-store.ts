@@ -4,8 +4,8 @@ import { lstatSync, mkdirSync, rmdirSync } from "node:fs";
 import { connectHomeDir } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
-  assertPrivateDirectory, assertPrivateFileWriteSupported, PrivateFileUnsupportedPlatformError,
-  PrivateFileWriteError, readPrivateFile, writePrivateFileAtomic
+  assertPrivateDirectory, assertPrivateFileWriteSupported, PrivateFileWriteError, readPrivateFile,
+  writePrivateFileAtomic
 } from "./private-file-write.js";
 
 /**
@@ -133,15 +133,8 @@ export function mcpOAuthReceiptsPath(env: NodeJS.ProcessEnv = process.env): stri
 }
 
 function credentialWrite<T>(operation: () => T): T {
-  try {
-    assertPrivateFileWriteSupported();
-    return operation();
-  } catch (error) {
-    if (error instanceof PrivateFileUnsupportedPlatformError) {
-      error.message = "saving this credential isn't supported on Windows in this release";
-    }
-    throw error;
-  }
+  assertPrivateFileWriteSupported();
+  return operation();
 }
 
 /** Intentional credential store and its receipts: no content-screening policy applies here. */

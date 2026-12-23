@@ -107,7 +107,8 @@ export {
   type TelegramUpdate,
   type TelegramAdapterOptions,
   type TelegramPoller,
-  type TelegramPollerOptions
+  type TelegramPollerOptions,
+  type TelegramPollerStatus
 } from "./adapters/telegram.js";
 export {
   SLACK_PLATFORM,

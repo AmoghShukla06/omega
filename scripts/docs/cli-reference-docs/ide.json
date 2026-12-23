@@ -4,7 +4,11 @@
       "--echo-test": "Answer with the built-in echo backend instead of the Omega agent, to test an editor connection without a model."
     },
     "connect": {
-      "--port": "The port the editor's bridge listens on, on this machine. Without it, `OMEGA_IDE_PORT` is read.",
+      "--port": "The port the editor's bridge listens on. Without it, `OMEGA_IDE_PORT` is read.",
+      "--host": {
+        "summary": "The machine the editor's bridge runs on. Without it, `OMEGA_IDE_HOST` is read. A machine other than this one must also be set in `OMEGA_IDE_HOST`.",
+        "default": "127.0.0.1"
+      },
       "--token": "The bearer token the editor's bridge expects. Without it, `OMEGA_IDE_TOKEN` is read.",
       "--editor": {
         "summary": "The editor the bridge belongs to.",

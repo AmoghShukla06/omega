@@ -15,7 +15,7 @@
       "packages/cli/package.json:27-29": [{ "text": "\"bin\": {", "sha": "1642e02f4a13" }],
       "packages/cli/scripts/launcher-env-file.mjs:8-15": [{ "text": "* Render the standalone CommonJS launcher (`omega-launch.cjs`) shipped as the npm/tarball bin.", "sha": "9260dd9a0750" }],
       "packages/cli/src/doctor/checks.ts:21-22": [{ "text": "/** Node floor — matches the installer (bin/check-node.mjs) and release/support-matrix.json. */", "sha": "d89d1633c2b6" }],
-      "packages/cli/src/doctor/checks.ts:75-91": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "560d215faee1" }],
+      "packages/cli/src/doctor/checks.ts:76-92": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "560d215faee1" }],
       "packages/cli/src/init-command.ts:1288-1291": [{ "text": "function initWritesPnpmWorkspace(plan: ScaffoldDependencyPlan): boolean {", "sha": "b1e94ca82240" }],
       "packages/core/package.json:4": [{ "text": "\"private\": true,", "sha": "3aa57759f9e4" }],
       "packages/sdk/package.json:4": [{ "text": "\"private\": true,", "sha": "3aa57759f9e4" }],

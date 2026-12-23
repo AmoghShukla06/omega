@@ -1015,6 +1015,28 @@ describe("live API key verification on login and setup", () => {
     expect(out.text()).not.toContain(goodKey);
   });
 
+  it("omega login azure says in one line that the key was not checked, and a local server's optional key gets no such line", async () => {
+    for (const [vendor, env, line] of [
+      ["azure", { AZURE_OPENAI_ENDPOINT: "https://res.example.test" }, "Backend ready: azure"],
+      ["azure", {}, "Note: "],
+      ["ollama", {}, "Backend ready: ollama"]
+    ] as const) {
+      const out = capture();
+      const code = await loginCommand([vendor, "--api-key", "--key", "fake-unchecked-key"], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: home, ...env } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        isTty: false,
+        fetch: async () => { throw new Error("nothing to send"); }
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain(line);
+      expect(out.text().split("\n").filter((text) => text.includes("not checked"))).toEqual(
+        vendor === "azure" ? ["The azure API key was not checked: azure has no fixed address its API key can be checked at."] : []
+      );
+    }
+  });
+
   it("omega login openrouter with OMEGA_OFFLINE=1 stores the key as unverified and does not claim Backend ready", async () => {
     const out = capture();
     const code = await loginCommand(["openrouter", "--api-key", "--key", "sk-or-v1-offline-9999"], {

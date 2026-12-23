@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/agent-mailbox-options.md": {
-      "packages/cli/src/agent-mailbox-command.ts:500-529": [{ "text": "export function agentMailboxPolicyFromArgs(args: string[]): AgentMailboxSession[\"policy\"] {", "sha": "02920cf62395" }],
-      "packages/cli/src/agent-mailbox-command.ts:62-72": [{ "text": "async function agentMailboxOpen(args: string[]): Promise<number> {", "sha": "c5864a0eeb01" }],
+      "packages/cli/src/agent-mailbox-command.ts:501-530": [{ "text": "export function agentMailboxPolicyFromArgs(args: string[]): AgentMailboxSession[\"policy\"] {", "sha": "02920cf62395" }],
+      "packages/cli/src/agent-mailbox-command.ts:63-73": [{ "text": "async function agentMailboxOpen(args: string[]): Promise<number> {", "sha": "c5864a0eeb01" }],
       "packages/cli/src/delegated-work-dispatch-command.ts:739-746": [{ "text": "function dispatchPlanWithPolicyFlags(plan: JsonObject, args: string[]): JsonObject {", "sha": "cab885de3473" }],
       "packages/core/src/agent-communication.ts:19": [{ "text": "export type ContextLeasePermission = \"read\" | \"cite\" | \"write_back\" | \"delegate\" | \"retain\";", "sha": "42da11d2c7a5" }],
       "packages/core/src/agent-communication.ts:5-16": [{ "text": "export type AgentMessageIntent =", "sha": "bc7850df1e02" }],

@@ -3,6 +3,7 @@ import type { JsonObject } from "@omega/core";
 import { SseDecoder } from "../../permission-watch.js";
 import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import { hasHiddenApprovalText, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../approval-visible-text.js";
 import type { TuiEvent } from "./state.js";
 import type {
   ChatTuiController,
@@ -88,6 +89,22 @@ export interface WorkspaceTuiControllerOptions {
  * still open behind it, which otherwise stayed in flight for as long as the server stalled.
  */
 export const REMOTE_APPROVAL_POST_TIMEOUT_MS = 30_000;
+
+const WORKSPACE_SCHEMA_VERSION = "omega-workspace/v1";
+
+type WorkspaceConnectionFailureKind = "unreachable" | "tls" | "authentication" | "not_found" | "version_mismatch" | "server_error";
+
+class WorkspaceConnectionError extends Error {
+  readonly kind: WorkspaceConnectionFailureKind;
+  readonly status: number | undefined;
+
+  constructor(kind: WorkspaceConnectionFailureKind, message: string, status?: number) {
+    super(message);
+    this.name = "WorkspaceConnectionError";
+    this.kind = kind;
+    this.status = status;
+  }
+}
 
 export interface WorkspaceTuiControllerSelection {
   readonly options: WorkspaceTuiControllerOptions;
@@ -256,12 +273,13 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
           ...relayed,
           ...(hasHiddenApprovalText([event.request.command, event.request.executionTarget, event.request.risk, event.request.factor, event.request.detail, event.request.kind, event.request.takeover?.loginUrl])
             || hasHiddenApprovalText(event.request.takeover?.loginUrl, true)
+            || [event.request.command, event.request.executionTarget, event.request.detail].some((text) => text !== undefined && hasUnseenText(text))
             ? { hasHiddenControlCharacters: true } : {}),
-          command: terminalSafeSingleLine(event.request.command),
+          command: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.command))),
           risk: terminalSafeSingleLine(event.request.risk),
-          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(event.request.executionTarget) } : {}),
+          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.executionTarget))) } : {}),
           ...(event.request.factor !== undefined ? { factor: terminalSafeSingleLine(event.request.factor) } : {}),
-          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(event.request.detail) } : {}),
+          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(drawnApprovalText(sanitizeApprovalText(event.request.detail))) } : {}),
           ...(event.request.kind !== undefined ? { kind: terminalSafeSingleLine(event.request.kind) } : {}),
           ...(event.request.requestedAt !== undefined ? { requestedAt: terminalSafeSingleLine(event.request.requestedAt) } : {})
         }
@@ -301,10 +319,11 @@ function sanitizeWorkspaceMessage(message: TuiMessage): TuiMessage {
 }
 
 function sanitizeWorkspaceTool<
-  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly summary?: string; readonly executionTarget?: string }
->(tool: T): T {
+  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly outputPath?: string; readonly summary?: string; readonly executionTarget?: string }
+>(tool: T): Omit<T, "outputPath"> {
+  const { outputPath: _outputPath, ...withoutOutputPath } = tool;
   return {
-    ...tool,
+    ...withoutOutputPath,
     name: terminalSafeSingleLine(tool.name),
     ...(tool.detail !== undefined ? { detail: terminalSafeSingleLine(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: sanitizeDaemonTerminalText(tool.output) } : {}),
@@ -380,7 +399,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       },
       (error: unknown) => {
         if (superseded()) return;
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = formatWorkspaceConnectionFailure(error, this.#baseUrl);
         this.#emitError(new Error(`session list failed, so the remote workspace is not ready: ${reason}`));
       }
     );
@@ -469,9 +488,15 @@ class WorkspaceBackedTuiController implements ChatTuiController {
 
   async listSessions(): Promise<readonly ChatSessionSummary[]> {
     const response = await this.#getJson("/workspace/conversations");
+    if (typeof response.schemaVersion === "string" && response.schemaVersion !== WORKSPACE_SCHEMA_VERSION) {
+      throw new WorkspaceConnectionError(
+        "version_mismatch",
+        `remote workspace uses ${response.schemaVersion}, expected ${WORKSPACE_SCHEMA_VERSION}`
+      );
+    }
     const conversations = response.conversations;
     if (!Array.isArray(conversations)) {
-      throw new Error("Workspace conversation list did not include conversations.");
+      throw new WorkspaceConnectionError("version_mismatch", "remote server did not return workspace conversation data");
     }
     return conversations
       .map((value) => workspaceConversationSummary(value, this.#conversationId))
@@ -1073,20 +1098,31 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   }
 
   async #getJson(path: string): Promise<JsonObject> {
-    const response = await this.#fetch(`${this.#baseUrl}${path}`, {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-        ...(this.#apiKey !== undefined ? { authorization: `Bearer ${this.#apiKey}` } : {})
-      }
-    });
+    let response: Response;
+    try {
+      response = await this.#fetch(`${this.#baseUrl}${path}`, {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          ...(this.#apiKey !== undefined ? { authorization: `Bearer ${this.#apiKey}` } : {})
+        }
+      });
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw new WorkspaceConnectionError(workspaceTransportFailureKind(error), "remote workspace request could not be sent");
+    }
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`Workspace ${path} failed with ${response.status}: ${terminalSafeSingleLine(text)}`);
+      throw new WorkspaceConnectionError(workspaceHttpFailureKind(response.status), "remote workspace request was rejected", response.status);
     }
-    const parsed = text.length > 0 ? JSON.parse(text) as unknown : {};
+    let parsed: unknown;
+    try {
+      parsed = text.length > 0 ? JSON.parse(text) as unknown : {};
+    } catch {
+      throw new WorkspaceConnectionError("version_mismatch", "remote server returned a non-JSON response");
+    }
     if (!isJsonObject(parsed)) {
-      throw new Error(`Workspace ${path} returned a non-object response.`);
+      throw new WorkspaceConnectionError("version_mismatch", "remote server returned an unexpected response");
     }
     return parsed;
   }
@@ -2415,6 +2451,44 @@ function remoteReadyStatus(conversationId: string | undefined): Partial<TuiStatu
     busy: false,
     statusLabel: conversationId === undefined ? "remote workspace ready" : "remote workspace attached"
   };
+}
+
+function workspaceHttpFailureKind(status: number): WorkspaceConnectionFailureKind {
+  if (status === 401 || status === 403) return "authentication";
+  if (status === 404) return "not_found";
+  if (status === 426) return "version_mismatch";
+  if (status >= 500) return "server_error";
+  return "version_mismatch";
+}
+
+function workspaceTransportFailureKind(error: unknown): WorkspaceConnectionFailureKind {
+  const cause = error instanceof Error ? (error as Error & { readonly cause?: unknown }).cause : undefined;
+  const causeText = isJsonObject(cause)
+    ? Object.values(cause).map((value) => String(value)).join(" ")
+    : String(cause ?? "");
+  const detail = `${error instanceof Error ? error.message : String(error)} ${causeText}`;
+  return /certificate|tls|ssl|CERT_|ERR_TLS|UNABLE_TO_VERIFY|SELF_SIGNED/iu.test(detail) ? "tls" : "unreachable";
+}
+
+function formatWorkspaceConnectionFailure(error: unknown, baseUrl: string): string {
+  if (!(error instanceof WorkspaceConnectionError)) {
+    return terminalSafeSingleLine(error instanceof Error ? error.message : String(error));
+  }
+  const origin = displayRemoteOrigin(baseUrl);
+  switch (error.kind) {
+    case "unreachable":
+      return `cannot reach ${origin} (DNS, refused connection, or timeout). If this is an SSH host, run \`ssh -N -L 8787:127.0.0.1:8787 user@host\` and retry with \`--workspace-server http://127.0.0.1:8787\`.`;
+    case "tls":
+      return `TLS verification failed for ${origin}. Check the host certificate or trusted CA, then retry with the matching \`https://\` URL.`;
+    case "authentication":
+      return `the remote workspace rejected its API key${error.status === undefined ? "" : ` (HTTP ${error.status})`}. Set a valid \`--workspace-api-key\` or \`--workspace-api-key-env <NAME>\` and retry.`;
+    case "not_found":
+      return `the workspace endpoint was not found on ${origin} (HTTP 404). Omega may be missing or outdated on the host; install or upgrade it with \`npm i -g @future-agi/omega\` or \`npm i -g @future-agi/omega@latest\`, then retry.`;
+    case "version_mismatch":
+      return `the remote server speaks an incompatible workspace API. Upgrade Omega on the host with \`npm i -g @future-agi/omega@latest\` and retry (the TUI expects ${WORKSPACE_SCHEMA_VERSION}).`;
+    case "server_error":
+      return `the remote workspace returned HTTP ${error.status ?? "5xx"}. Check that Omega is running on the host and inspect its server logs, then retry.`;
+  }
 }
 
 let syntheticSeq = 0;

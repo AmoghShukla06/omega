@@ -490,6 +490,11 @@ jobs:
         if: ${{ always() }}
         run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
 
+      - name: Run the CLI private file round trip through Windows DPAPI
+        # Unmocked: Windows PowerShell protects and reads back a secret the way MCP credentials are stored.
+        if: ${{ always() }}
+        run: pnpm --filter @omega/cli exec vitest run src/chat/private-file-dpapi-roundtrip.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/private-file-windows-cli.json"
+
       - name: Build the workspace
         continue-on-error: true
         timeout-minutes: 30
@@ -547,6 +552,7 @@ jobs:
           path: |
             ${{ runner.temp }}/subagents-windows-core.json
             ${{ runner.temp }}/subagents-windows-cli.json
+            ${{ runner.temp }}/private-file-windows-cli.json
           if-no-files-found: warn
           retention-days: 30
 

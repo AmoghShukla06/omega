@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { renameSyncWithRetry } from "@omega/core";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
 import os from "node:os";
 import path from "node:path";
@@ -438,7 +439,12 @@ export function savePersistedThemeToConfig(
     const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     chmodSync(tmp, 0o600);
-    renameSync(tmp, cfgPath);
+    try {
+      renameSyncWithRetry(tmp, cfgPath);
+    } catch (error) {
+      try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
+      throw error;
+    }
     chmodSync(cfgPath, 0o600);
 
     // Keep tui-preferences.json aligned so prior in-TUI picks do not shadow CLI `omega theme <name>`.
@@ -450,7 +456,12 @@ export function savePersistedThemeToConfig(
         const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
         writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
         chmodSync(tmpPrefs, 0o600);
-        renameSync(tmpPrefs, prefsPath);
+        try {
+          renameSyncWithRetry(tmpPrefs, prefsPath);
+        } catch (error) {
+          try { unlinkSync(tmpPrefs); } catch { /* preserve the rename error */ }
+          throw error;
+        }
         chmodSync(prefsPath, 0o600);
       } catch {
         // Best-effort sync; config.json already persisted atomically.

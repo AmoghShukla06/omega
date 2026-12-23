@@ -1493,7 +1493,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       const result = await sandbox.run({ command: "sh", args: ["-c", "true"] });
       expect(result.exitCode).toBe(0);
       expect(capturedCliEnv).toEqual({
-        HOME: "/tmp",
+        HOME: process.env["HOME"],
         PATH: executedVerifierDockerCliPath,
         TMPDIR: "/tmp",
         TMP: "/tmp",
@@ -1603,7 +1603,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     try {
       process.env["PATH"] = emptyPath;
       expect(() => new DockerSandbox({ mode: "docker", image: "unused:test", root }))
-        .toThrow("Unable to resolve a trusted default Docker executable from PATH");
+        .toThrow("Unable to resolve a trusted Docker or Podman executable from PATH");
     } finally {
       if (previousPath === undefined) delete process.env["PATH"];
       else process.env["PATH"] = previousPath;
@@ -4219,7 +4219,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       expect(capturedRunArgs).toBeDefined();
       expect(imageInspectionCalls).toBe(1);
       expect(capturedDockerCliEnv).toEqual({
-        HOME: "/tmp",
+        HOME: process.env["HOME"],
         PATH: executedVerifierDockerCliPath,
         TMPDIR: "/tmp",
         TMP: "/tmp",
