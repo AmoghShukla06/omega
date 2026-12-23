@@ -26,7 +26,9 @@ class RecordingProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   readonly instructions: string[] = [];
+  onRequest?: () => void;
   private record(request: ModelRequest): void {
+    this.onRequest?.();
     const system = request.messages.filter((m) => m.role === "system").map((m) => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
     this.instructions.push(`${request.agent.instructions ?? ""}\n${system}`);
   }
@@ -137,5 +139,46 @@ describe("live controller — directory trust applies to the running session (TU
     recordDirectoryTrustDecision({ workspaceRoot, decision: "reduced", sessionId: "second-chat", env });
     expect(await nextRequest(controller, provider, "again")).not.toContain(MARKER);
   }, 60_000);
+
+  // The launch said this session runs reduced, so the session says when that stops being true, before the request goes out.
+  const TRUSTED_ELSEWHERE = "This directory was trusted outside this chat, so this session no longer runs REDUCED (directory trust) · AGENTS.md loaded";
+  const REDUCED_ELSEWHERE = "This directory is no longer trusted (changed outside this chat), so this session now runs REDUCED (directory trust) · AGENTS.md not loaded (directory not trusted) · /trust";
+  const LATER = () => new Date(Date.now() + 1_000);
+
+  it("trust saved by another chat is announced before this chat's next request, once", async () => {
+    const { controller, messages, provider, workspaceRoot, env } = await startController((root, decideEnv) => {
+      holdDirectoryTrustForSession({ workspaceRoot: root, decision: "reduced", env: decideEnv }); // Esc on the launch card
+    });
+    expect(await nextRequest(controller, provider, "hello")).not.toContain(MARKER);
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "second-chat", env, now: LATER });
+    const linesAtRequest: string[][] = [];
+    provider.onRequest = () => { linesAtRequest.push(systemLines(messages)); };
+    expect(await nextRequest(controller, provider, "again")).toContain(MARKER);
+    expect(linesAtRequest[0]).toContain(TRUSTED_ELSEWHERE);
+    await nextRequest(controller, provider, "and again");
+    expect(systemLines(messages).filter((line) => line === TRUSTED_ELSEWHERE)).toHaveLength(1);
+  }, 90_000);
+
+  it("a command typed first does not take the announcement away", async () => {
+    const { controller, messages, provider, workspaceRoot, env } = await startController();
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "second-chat", env });
+    controller.submit("/instructions");
+    await vi.waitFor(() => expect(systemLines(messages)).toContain(TRUSTED_ELSEWHERE), { timeout: 15_000 });
+    expect(await nextRequest(controller, provider, "hello")).toContain(MARKER);
+    expect(systemLines(messages).filter((line) => line === TRUSTED_ELSEWHERE)).toHaveLength(1);
+  }, 60_000);
+
+  it("a reduced decision saved by another chat is announced too, and this chat's own decision is not", async () => {
+    const { controller, messages, provider, workspaceRoot, env } = await startController((root, decideEnv) => {
+      recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "first-chat", env: decideEnv });
+    });
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "reduced", sessionId: "second-chat", env });
+    expect(await nextRequest(controller, provider, "hello")).not.toContain(MARKER);
+    expect(systemLines(messages)).toContain(REDUCED_ELSEWHERE);
+    holdDirectoryTrustForSession({ workspaceRoot, decision: "trusted", env, now: LATER });
+    controller.applyDirectoryTrust?.();
+    expect(await nextRequest(controller, provider, "again")).toContain(MARKER);
+    expect(systemLines(messages)).not.toContain(TRUSTED_ELSEWHERE);
+  }, 90_000);
 });
 

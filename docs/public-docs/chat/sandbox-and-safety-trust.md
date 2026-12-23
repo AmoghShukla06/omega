@@ -86,7 +86,7 @@ If the trust log fails verification, every directory runs reduced. The command t
 
 It opens on **run reduced** whenever the session runs reduced or the directory is saved reduced. This includes a directory with no decision, Esc on the launch card, Enter on **run reduced**, or a trust log that fails verification. Thus a second Enter after `/trust` keeps the session reduced; ↑ then Enter trusts it for this session.
 
-A choice applies from your next message, in the session that made it. A decision recorded elsewhere, by another session or `omega permissions trust-directory`, applies to a running session's instruction files and project setup text from its next message.
+A choice applies from your next message, in the session that made it. A decision recorded elsewhere, by another session or `omega permissions trust-directory`, applies to a running session's instruction files and project setup text from its next message. The session says so before it sends that message: whether it still runs reduced, and which instruction files came in or went out. Line mode prints this on stderr.
 
 `/trust reset` forgets a saved **trust** for this directory, so the next launch asks again; the running session keeps what it has. Your answers about the providers in its `.omega/models.json` are forgotten too.
 
@@ -94,7 +94,7 @@ It keeps a saved **reduced** and says why: an older Omega build sharing your Ome
 
 `/trust` changes it.
 
-Line mode at a terminal asks the same question before it reads the directory, on one line: `trust` trusts it and `d` runs it reduced, both saved with a receipt, `p` prints the preview and asks again, and Enter, end of input or Ctrl-C leaves it undecided. Line mode with no terminal, in CI, with `--json` or with a prompt given as an argument does not ask: without a recorded decision the directory runs reduced. A script that runs the chat in a repository you trust passes `--trust-directory trusted`, which records the decision without a terminal for a directory with none; under an Omega tool call (the `OMEGA_TOOL_CALL` marker, or an Omega process above the launch) it is refused, and after `--` it is prompt text, not an answer. `--trust-directory reduced` records the other answer:
+Line mode at a terminal asks the same question before it reads the directory, on one line: `trust` trusts it and `d` runs it reduced, both saved with a receipt, `p` prints the preview and asks again, and Enter, end of input or Ctrl-C leaves it undecided. Any other text, such as `yes`, decides nothing and the chat asks again, up to 3 times; a message you typed there is kept, and ↑ at the chat prompt brings it back. Line mode with no terminal, in CI, with `--json` or with a prompt given as an argument does not ask: without a recorded decision the directory runs reduced. A script that runs the chat in a repository you trust passes `--trust-directory trusted`, which records the decision without a terminal for a directory with none; under an Omega tool call (the `OMEGA_TOOL_CALL` marker, or an Omega process above the launch) it is refused, and after `--` it is prompt text, not an answer. `--trust-directory reduced` records the other answer:
 
 See the [smallest working example](sandbox-and-safety.md#smallest-working-example) for the transcript.
 

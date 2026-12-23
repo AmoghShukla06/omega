@@ -45,6 +45,9 @@ describe("settled turn feedback", () => {
     expect(missing).toContain("suggestion");
     expect(answerEvidence(request, "title", [result], [])).toContain("Tool ran");
     expect(answerEvidence(request, "title", [{ ...result, ok: false }], [])).toContain("no tool result");
+    const paced = "read a.txt and b.txt, one file per tool call, one call per step";
+    expect(answerEvidence(paced, "2 lines", [{ ...result, name: "file_read" }], [])).toBe("");
+    expect(answerEvidence(`${paced}, then use the web_fetch tool`, "2 lines", [], [])).toContain("not run");
   });
   it("lists bare links and existing workspace files, excluding outside paths", () => {
     const links = answerLinks("https://example.org/news. `src/index.ts` ../core/package.json missing.json", fileURLToPath(new URL("../../../", import.meta.url)));

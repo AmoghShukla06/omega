@@ -82,8 +82,8 @@ export function argvAssertsReducedTrust(args: readonly string[]): boolean {
  *
  * Returns `{}` when the flag is absent — the ordinary case, which must run the ceremony. Returns
  * `{ error }` when the flag is present but unusable (missing value, unknown value, or two different
- * values); the caller reports it and still runs the ceremony, so a malformed assertion can never be
- * read as consent.
+ * values). `omega chat` stops on it with exit 2 before anything starts, and no caller may read it as
+ * consent.
  */
 export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustArgvAssertion {
   const values: string[] = [];

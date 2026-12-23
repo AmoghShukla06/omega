@@ -524,6 +524,10 @@ export function fitLiveActivity(
 }
 
 /** How a busy period ended. */
+/** The system line for a turn that used every round it was allowed; its answer came from a forced last reply. */
+export const TURN_LIMIT_NOTICE =
+  "Stopped at the turn limit (--max-turns), so the task may be unfinished. Send another message to go on.";
+
 export interface TurnSettle {
   readonly outcome: "done" | "failed" | "interrupted";
   readonly elapsedMs: number;
@@ -538,7 +542,10 @@ export interface TurnSettle {
  */
 export function formatTurnSettle(settle: TurnSettle): string {
   const took = formatActivityElapsed(settle.elapsedMs);
-  if (settle.outcome === "interrupted") return `■ interrupted after ${took}`;
+  if (settle.outcome === "interrupted")
+    return settle.reason !== undefined
+      ? `■ stopped at the ${settle.reason} after ${took}`
+      : `■ interrupted after ${took}`;
   if (settle.outcome === "failed")
     return `✗ failed after ${took}${settle.reason !== undefined ? ` — ${settle.reason}` : ""}`;
   const parts = [`✓ done in ${took}`];

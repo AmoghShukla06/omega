@@ -263,6 +263,92 @@ describe("chat command turn runtime", () => {
     expect(result.toolResults).toEqual([expect.objectContaining({ id: "ran-1", ok: true })]);
   });
 
+  it.each([
+    { mode: "line mode", json: false },
+    { mode: "--json", json: true },
+  ])("returns only the text the run did not withdraw in $mode", async ({ json }) => {
+    const { io, text } = makeIo();
+    const controller = new AbortController();
+    const turn = async (after: (hooks: ChatCommandTurnRuntimeHooks) => void) =>
+      runChatCommandTurnRuntime({
+        io,
+        activity: makeActivity().activity,
+        controller,
+        json,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "first try" });
+          hooks.onModelStreamEvent({
+            kind: "model.stream.completed",
+            response: { content: "first try" },
+          });
+          hooks.onModelStreamEvent({ kind: "model.stream.retracted" });
+          after(hooks);
+          throw new Error("the turn ended early");
+        },
+      });
+
+    expect(await turn(() => undefined)).toMatchObject({
+      streamed: "",
+      completedContent: "",
+      shown: "first try",
+    });
+    const next = await turn((hooks) => {
+      hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "second try" });
+      controller.abort();
+    });
+    expect(next).toMatchObject({ streamed: "second try", shown: "first trysecond try" });
+    expect(text()).toBe(json ? "" : "first tryfirst trysecond try");
+  });
+
+  it.each([
+    { mode: "line mode", json: false },
+    { mode: "--json", json: true },
+  ])("keeps the text of an earlier call when a later one is withdrawn in $mode", async ({ json }) => {
+    const { io } = makeIo();
+    const turn = async (finish: () => RunOutput) =>
+      runChatCommandTurnRuntime({
+        io,
+        activity: makeActivity().activity,
+        controller: new AbortController(),
+        json,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          for (const [call, content] of ["The bug is in line 10. ", "All done."].entries()) {
+            const context = { runId: "run-1", turn: call };
+            hooks.onModelStreamEvent({ kind: "model.stream.started" }, context);
+            hooks.onModelStreamEvent({ kind: "model.stream.delta", content }, context);
+            hooks.onModelStreamEvent(
+              { kind: "model.stream.completed", response: { content } },
+              context,
+            );
+          }
+          hooks.onModelStreamEvent({ kind: "model.stream.retracted" }, { runId: "run-1", turn: 1 });
+          return finish();
+        },
+      });
+
+    const failed = await turn(() => {
+      throw new Error("the turn ended early");
+    });
+    expect(failed).toMatchObject({
+      streamed: "The bug is in line 10. ",
+      completedContent: "The bug is in line 10. ",
+      shown: "The bug is in line 10. All done.",
+    });
+    // The accepted reply of a finished turn can be in the output alone; the earlier text is not it.
+    const finished = await turn(() => makeRunOutput({ content: "Fixed." }));
+    expect(finished).toMatchObject({ streamed: "The bug is in line 10. ", completedContent: "" });
+  });
+
   it("does not reopen the window after a streamed tool call", async () => {
     const { io } = makeIo();
     const { activity } = makeActivity();

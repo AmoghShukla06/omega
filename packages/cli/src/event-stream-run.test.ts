@@ -66,6 +66,24 @@ describe("omega run --events", () => {
     expect(records.at(-1)).toMatchObject({ type: "run.finished", output: "Echo: hello" });
   });
 
+  it("says on run.finished that the turn limit ended the run", async () => {
+    await writeFile(specPath, JSON.stringify({ ...spec, tools: ["remember"] }));
+    // Asks for one more tool call in every round that still allows one.
+    const caller = vi.spyOn(EchoModelProvider.prototype, "generate").mockImplementation(async (req) => {
+      const round = req.messages.filter(message => message.role === "tool").length;
+      return req.toolChoice === "none"
+        ? { content: "out of rounds" }
+        : { content: "", toolCalls: [{ id: `call-${round}`, name: "remember", arguments: { content: `fact ${round}` } }] };
+    });
+    const { stdout, stderr, code } = await invoke([...run, "--events"]).finally(() => caller.mockRestore());
+    expect(code, stderr).toBe(0);
+    expect(JSON.parse(stdout.trimEnd().split("\n").at(-1)!)).toMatchObject({
+      type: "run.finished", status: "completed", stop_reason: "turn_limit", output: "out of rounds"
+    });
+    const whole = await invoke([...run, "--events"]);
+    expect(JSON.parse(whole.stdout.trimEnd().split("\n").at(-1)!)).not.toHaveProperty("stop_reason");
+  });
+
   it("installs no SIGINT or SIGTERM listener and keeps the host's exit during an in-process run", async () => {
     const signals = ["SIGINT", "SIGTERM"] as const;
     const before = new Map(signals.map(signal => [signal, process.listeners(signal)]));

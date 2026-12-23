@@ -3,7 +3,8 @@ import { deriveToolResultState, type StructuredToolResultStatus } from "./tool-r
 /** Receipts come from this turn's runtime results, never tool-shaped text in a reply. */
 export function answerEvidence(prompt: string, answer: string, results: readonly StructuredToolResultStatus[], changed: readonly string[]): string {
   const notes: string[] = [];
-  const request = /\b(?:use|run|call|invoke)\s+(?:the\s+)?`?([\w.-]+)/iu.exec(prompt);
+  // "one call per step" is not a request for a tool named "per".
+  const request = /\b(?:use|run|call|invoke)\s+(?!(?:per|at|in|on|for|to|from|with|by|as|and|or|is|it|that)\b)(?:the\s+)?`?([\w.-]+)/iu.exec(prompt);
   const named = request?.[1]?.toLowerCase();
   const mcp = /\bmcp\b/iu.test(prompt);
   const explicit = /\b(?:tools?|mcp|web_fetch|web_search|shell|browser)\b/iu.test(prompt);
