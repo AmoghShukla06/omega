@@ -2748,6 +2748,24 @@
       "kind": "false-positive",
       "reason": "synthetic sk-proj/sk-or-v1 fixture literals in MUST_REDACT unit test table verifying secret prefix detection, never issued",
       "reviewed": "2026-12-16 triage: read in credential-value.test.ts; synthetic test table fixture only"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9159aa9cba2d6185f9ce99897b5e14ee3af817f0106aedbeeb6359b07d4aa99a",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/models-registry-kept-key.test.ts",
+      "kind": "false-positive",
+      "reason": "made-up test key, never issued; only in commit 3756274d5432, the file now joins it from words",
+      "reviewed": "2026-12-23: read in commit 3756274d5432; a fixture of this unit test only"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f53a6fb025483ae1121b471ba478db0590a586d1e6b89ccc82e38328ea275966",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/connect/project-provider-boundary.ts",
+      "kind": "false-positive",
+      "reason": "list of environment variable names, no value; found in commit dcdc1b137ece, the current list has a remark there",
+      "reviewed": "2026-12-23: read in commit dcdc1b137ece; one name in the list is read as the key of the next name"
     }
   ]
 }
