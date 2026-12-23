@@ -153,8 +153,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check the Python deployment client
-        run: pnpm test:python-client
       - name: Check the Python package removal boundary
         run: node --test scripts/python-sdk-removed.test.mjs
       - name: Check the installer PATH-shadow warning
@@ -170,19 +168,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: pnpm test:tui-harness
 
-      - name: Run the SDK examples
-        run: pnpm test:sdk-examples
-
-      # tsc type-checks examples/docs/** strictly against the built .d.ts. The cookbook checkJs error
-      # count it also prints is a report, not a gate.
-      - name: Type-check the docs snippets (strict) and count cookbook checkJs errors (report only)
-        run: pnpm docs:typecheck
-
       - name: Check the docs evidence tools and the weekly link checker
         run: node --test "scripts/docs/evidence/*.test.mjs"
-
-      - name: Check the local docs MCP server and its client configs
-        run: pnpm docs:mcp-test
 
       # The RSI runners and the two checks they start freeze the built-in prototypes (P-POLL ruling 51); a genome's
       # policy env passes only its allowlist; the freeze imports no module a source promotion can edit (ruling 59 (7)).
@@ -194,11 +181,6 @@ jobs:
       # fake adapter skip here because OMEGA_G1_FAKE_ADAPTER_DIR is not set.
       - name: Check the RSI G1 entry
         run: pnpm test:rsi-g1
-
-      # Every demo's replay test (each test:demo-* script): recorded model replies, no key and no network. The runner
-      # keeps going past a failed demo and lists each result.
-      - name: Run the demo replay tests
-        run: pnpm test:demos
 
       # The ubuntu-24.04 image has a Docker daemon: run the live container suites in real containers. First
       # DockerSandbox's opt-in tests (network none, the memory and cpus limits); then the container
@@ -238,6 +220,63 @@ jobs:
       - name: Check for leaked managed Docker resources
         if: ${{ always() }}
         run: node scripts/check-docker-residue.mjs --ci
+
+  # Examples, clients and demos that need the built packages, beside verify because they take a third of its time.
+  verify-examples:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the docs build dates each page from git log
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Check the Python deployment client
+        run: pnpm test:python-client
+
+      - name: Run the SDK examples
+        run: pnpm test:sdk-examples
+
+      # tsc type-checks examples/docs/** strictly against the built .d.ts. The cookbook checkJs error
+      # count it also prints is a report, not a gate.
+      - name: Type-check the docs snippets (strict) and count cookbook checkJs errors (report only)
+        run: pnpm docs:typecheck
+
+      - name: Check the local docs MCP server and its client configs
+        run: pnpm docs:mcp-test
+
+      # Every demo's replay test (each test:demo-* script): recorded model replies, no key and no network. The runner
+      # keeps going past a failed demo and lists each result.
+      - name: Run the demo replay tests
+        run: pnpm test:demos
 
   # pnpm lint (Biome, biome.json) and pnpm format --check on the files the change adds, the same commands
   # CONTRIBUTING asks for and pnpm verify starts with, as a fast check of its own.

@@ -172,10 +172,11 @@ test("verify skips the root pnpm test, which the workspace-tests shards run once
 
 const DOCS_GATES = {
   verify: [
-    "pnpm verify", "pnpm docs:check", "pnpm docs:generated-check", "pnpm docs:typecheck",
-    "pnpm docs:mcp-test", "pnpm test:rsi-hardening", "pnpm test:sdk-examples", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench", "pnpm test:tui-harness",
+    "pnpm verify", "pnpm docs:check", "pnpm docs:generated-check",
+    "pnpm test:rsi-hardening", "pnpm test:rsi-g1", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench", "pnpm test:tui-harness",
     "pnpm test:dockerignore", "pnpm check:final50", "pnpm check:guide-examples", "pnpm check:rsi-firewall"
   ],
+  "verify-examples": ["pnpm test:python-client", "pnpm test:sdk-examples", "pnpm docs:typecheck", "pnpm docs:mcp-test", "pnpm test:demos"],
   "docs-cookbooks": ["pnpm docs:cookbooks", "pnpm docs:readme-examples", "pnpm docs:site-test", "pnpm test:python-fixtures"],
   "docs-snippets": ["pnpm docs:snippets"],
   "docs-examples": ["node scripts/docs/evidence/collect.mjs", "pnpm docs:site --evidence"],
