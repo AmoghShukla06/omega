@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  createProviderFailover,
   InMemoryTraceSink,
+  type ModelProvider,
   OmegaRuntime,
   PidBudgetController,
   ProviderRegistry,
   resolvePidBudgetControllerOptionsFromEnv,
   StructuredResponsesProvider,
+  withModelFallback,
 } from "./index.js";
 
 const agent = {
@@ -15,7 +18,10 @@ const agent = {
   model: "login-route",
 };
 
-function setup(honorsMaxOutputTokens: boolean) {
+function setup(
+  honorsMaxOutputTokens: boolean,
+  wrap: (route: ModelProvider) => ModelProvider = (route) => route,
+) {
   const bodies: Record<string, unknown>[] = [];
   const trace = new InMemoryTraceSink();
   const provider = new StructuredResponsesProvider({
@@ -24,7 +30,8 @@ function setup(honorsMaxOutputTokens: boolean) {
     baseUrl: "https://example.test/v1",
     honorsMaxOutputTokens,
     fetch: async (_url, init) => {
-      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
       const message = {
         id: "msg_1",
         type: "message",
@@ -32,6 +39,7 @@ function setup(honorsMaxOutputTokens: boolean) {
         content: [{ type: "output_text", text: "Hello." }],
       };
       const response = { id: "resp_1", model: "gpt-5.5", status: "completed", output: [message] };
+      if (body.stream !== true) return Response.json(response);
       const events = [
         {
           type: "response.output_text.delta",
@@ -50,7 +58,10 @@ function setup(honorsMaxOutputTokens: boolean) {
   return {
     bodies,
     trace,
-    runtime: new OmegaRuntime({ providers: new ProviderRegistry().register(provider), trace }),
+    runtime: new OmegaRuntime({
+      providers: new ProviderRegistry().register(wrap(provider)),
+      trace,
+    }),
   };
 }
 
@@ -119,4 +130,129 @@ describe("the budget controller's output cap", () => {
     ).rejects.toThrow("does not support provider-side maxOutputTokens");
     expect(bodies).toHaveLength(0);
   });
+
+  const backup = (declared: Pick<ModelProvider, "honorsMaxOutputTokens">): ModelProvider => ({
+    id: "backup",
+    supports: ["text"],
+    ...declared,
+    async generate() {
+      throw new Error("the first route answers");
+    },
+  });
+  const chains: [string, (members: readonly ModelProvider[]) => ModelProvider][] = [
+    ["withModelFallback", (members) => withModelFallback(members)],
+    ["createProviderFailover", (members) => createProviderFailover({ providers: members })],
+  ];
+
+  it.each(chains)(
+    "is still sent through %s when a backup says nothing about caps",
+    async (_name, chain) => {
+      const { bodies, runtime } = setup(true, (route) => chain([route, backup({})]));
+      const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+      await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+      expect(bodies[0]?.max_output_tokens).toEqual(expect.any(Number));
+    },
+  );
+
+  it.each(chains)(
+    "is left out through %s when one member refuses capped requests",
+    async (_name, chain) => {
+      const { bodies, runtime } = setup(false, (route) =>
+        chain([route, backup({ honorsMaxOutputTokens: true })]),
+      );
+      const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+      const result = await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+      expect(result.content).toBe("Hello.");
+      expect(bodies.length).toBeGreaterThan(0);
+      for (const body of bodies) expect(body).not.toHaveProperty("max_output_tokens");
+    },
+  );
+
+  it.each(chains)("%s claims a cap only when every member enforces it", (_name, chain) => {
+    const yes = backup({ honorsMaxOutputTokens: true });
+    expect(chain([yes, { ...yes, id: "b" }]).honorsMaxOutputTokens).toBe(true);
+    expect(chain([yes, { ...backup({}), id: "b" }]).honorsMaxOutputTokens).toBeUndefined();
+    expect(
+      chain([yes, { ...backup({ honorsMaxOutputTokens: false }), id: "b" }]).honorsMaxOutputTokens,
+    ).toBe(false);
+  });
+
+  it.each(chains)("a cap the caller set still goes through %s", async (_name, chain) => {
+    const { bodies, runtime } = setup(true, (route) => chain([route, backup({})]));
+    const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+    await runtime.run(
+      agent,
+      { input: "Say hello." },
+      { pidBudgetController, modelSettings: { maxOutputTokens: 321 } },
+    );
+
+    expect(bodies[0]?.max_output_tokens).toBe(321);
+  });
+
+  it.each(chains)("%s sees a refusing route inside another chain", (_name, chain) => {
+    const yes = backup({ honorsMaxOutputTokens: true });
+    const inner = withModelFallback([
+      yes,
+      { ...backup({ honorsMaxOutputTokens: false }), id: "b" },
+    ]);
+    expect(chain([{ ...yes, id: "c" }, inner]).honorsMaxOutputTokens).toBe(false);
+  });
+
+  it.each([
+    [
+      "withModelFallback",
+      (members: readonly ModelProvider[]) => withModelFallback(members, { retryOn: () => true }),
+    ],
+    [
+      "createProviderFailover",
+      (members: readonly ModelProvider[]) =>
+        createProviderFailover({ providers: members, isHardFailure: () => true }),
+    ],
+  ])(
+    "a money budget still limits the paid backup of a refusing route in %s",
+    async (_name, chain) => {
+      const caps: (number | undefined)[] = [];
+      const paid: ModelProvider = {
+        id: "paid",
+        supports: ["text"],
+        billing: "paid",
+        honorsMaxOutputTokens: true,
+        hardBudget: { estimateInputTokens: () => 100 },
+        async generate(request) {
+          caps.push(request.maxOutputTokens);
+          const outputTokens = request.maxOutputTokens ?? 1_000_000; // as long an answer as the request allows
+          return {
+            content: "A long answer.",
+            usage: { inputTokens: 100, outputTokens, totalTokens: 100 + outputTokens },
+          };
+        },
+      };
+      const refusing: ModelProvider = {
+        ...backup({ honorsMaxOutputTokens: false }),
+        id: "login",
+        billing: "paid",
+        hardBudget: { estimateInputTokens: () => 100 },
+      };
+      const price = { inputPerMillionUsd: 1, outputPerMillionUsd: 20 };
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(chain([refusing, paid])),
+        spendBudget: { maxRunUsd: 0.01, priceTable: { login: price, paid: price } },
+      });
+      const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+      await runtime.run(
+        { ...agent, model: "login" },
+        { input: "Say hello." },
+        { pidBudgetController },
+      );
+
+      // $0.01 less $0.0001 of input leaves 495 output tokens at $20 per million.
+      expect(caps).toEqual([495]);
+    },
+  );
 });
