@@ -39,9 +39,7 @@ afterAll(() => {
   if (root !== "") rmSync(root, { recursive: true, force: true });
 });
 
-function sessionTable(
-  options: Parameters<typeof createRunShellJobs>[0] = {},
-): SessionShellJobs {
+function sessionTable(options: Parameters<typeof createRunShellJobs>[0] = {}): SessionShellJobs {
   const jobs = createRunShellJobs({ ...options, persistent: true });
   tables.push(jobs);
   return jobs;
@@ -359,6 +357,20 @@ describe("what a host sees of a session's jobs", () => {
     expect(await eventually(() => !pidAlive(pid))).toBe(true);
     expect(Object.hasOwn(jobs.view()[0]!, "leftRunning")).toBe(false);
     await expect(jobs.stop("job_unknown")).rejects.toThrow(/not_found/u);
+  });
+
+  it("a full table drops the job that ended first, not a long one that just ended", async () => {
+    const go = join(root, "full-table.go"),
+      jobs = sessionTable({ maxRetained: 3 });
+    const long = await start(`while [ ! -e ${go} ]; do sleep 0.05; done; exit 3`, jobs);
+    const short = [await start("true", jobs), await start("true", jobs)];
+    const settled = (count: number) =>
+      eventually(() => jobs.view().filter((job) => job.endedAt !== undefined).length === count);
+    expect(await settled(2)).toBe(true);
+    writeFileSync(go, "");
+    expect(await settled(3)).toBe(true);
+    const next = await start("true", jobs);
+    expect(jobs.view().map((job) => job.jobId)).toEqual([long, short[1], next]);
   });
 
   it("says when a job ended, and only once nothing it left behind runs", async () => {

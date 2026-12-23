@@ -413,7 +413,7 @@ class ShellJobTable implements SessionShellJobs {
     const running = [...this.jobs.values()].filter((job) => job.state === "running").length;
     if (running >= maxRunning) throw new ShellJobError("too_many_jobs", `${running} background jobs are running (limit ${maxRunning}); wait for one or stop it with shell_kill.`);
     while (this.jobs.size >= this.maxRetained) {
-      const ended = [...this.jobs.values()].filter((job) => job.state !== "running");
+      const ended = [...this.jobs.values()].filter((job) => job.state !== "running").sort((a, b) => Date.parse(a.endedAt ?? a.startedAt) - Date.parse(b.endedAt ?? b.startedAt)); // the one that ended first makes room
       const finished = ended.find((job) => job.orphanGroup === undefined) ?? ended[0];
       if (finished === undefined) throw new ShellJobError("too_many_jobs", `${this.jobs.size} background jobs are kept and none has finished.`);
       this.jobs.delete(finished.id);
