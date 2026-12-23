@@ -279,6 +279,8 @@ class ShellLineWalk implements ShellProgramHost {
   private renamed = false;
   private functions: ReadonlySet<string> = new Set();
   private functionsFor: string | undefined;
+  private openFileFor: string | undefined;
+  private openFile = false;
   /** The answers of {@link namedAgain}, for the text they were given for. */
   private readonly again = new Map<string, boolean>();
   private againFor: string | undefined;
@@ -487,9 +489,8 @@ class ShellLineWalk implements ShellProgramHost {
     const mentions = output === undefined ? new Map<number, ShellMention>() : mentionedWords(words, output);
     const patterns = output === undefined ? (): PatternUse => "yes" : patternUse(words);
     const messages = output === undefined ? new Set<number>() : messageWords(words);
-    const reopens = regExpTest(/\/(?:dev|proc)\b(?!\/null\b)/, this.rawAll.replace(/['"\\]/g, "")); // `/dev/fd/3` reads a file that is open for writing
     const refused = this.paths.hit !== undefined;
-    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens });
+    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.namesOpenFile() });
     for (const [index, mention] of mentions) {
       const text = fields[index]!.literal ?? "";
       if (mention === "asks" && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention, inText: messages.has(index) });
@@ -497,7 +498,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
     for (const [redirect, targets] of redirected) {
       const mention = output !== undefined && />/.test(redirect.op) && !/[<]/.test(redirect.op) ? "writes" : undefined;
-      for (const field of targets) await this.checkPath(field, { opened: true, mention, reopens });
+      for (const field of targets) await this.checkPath(field, { opened: true, mention, reopens: mention !== undefined && this.namesOpenFile() });
       if (mention !== undefined) this.markMentioned([redirect.target!], [targets], new Set(targets));
     }
     if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal));
@@ -523,6 +524,15 @@ class ShellLineWalk implements ShellProgramHost {
       out.push([target.name, (assigned.get(target.word) ?? expandShellWord(target.word, scope, true).map(shellFieldInfo)[0])?.literal]);
     }
     return out;
+  }
+
+  /** Whether the line names an open file: `/dev/fd/3` reads a file that is open for writing. Looked up once for each text. */
+  private namesOpenFile(): boolean {
+    if (this.openFileFor !== this.rawAll) {
+      this.openFileFor = this.rawAll;
+      this.openFile = regExpTest(/\/(?:dev|proc)\b(?!\/null\b)/, this.rawAll.replace(/['"\\]/g, ""));
+    }
+    return this.openFile;
   }
 
   /** A variable's possible values before the line assigns it: its environment value, if it has one. */
