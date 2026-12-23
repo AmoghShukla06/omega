@@ -6,7 +6,7 @@
       "packages/core/src/sandbox-remote.ts:205-224": [{ "text": "const HOST_ONLY_POLICY_FIELDS = {", "sha": "dbdc87c114b7" }],
       "packages/core/src/schema.ts:2383-2395": [{ "text": "", "sha": "95bdf0a17e55" }],
       "packages/sandbox-hosted-provider/src/daytona.ts:136-154": [{ "text": "", "sha": "7e81d82ab447" }],
-      "packages/sandbox-hosted-provider/src/daytona.ts:180-198": [{ "text": "await backend.remove(id).catch(() => undefined); // never leave a half-started sandbox billing", "sha": "fa4e8ddcb9b7" }],
+      "packages/sandbox-hosted-provider/src/daytona.ts:180-198": [{ "text": "await backend.remove(id).catch(() => undefined); // never leave a half-started sandbox billing", "sha": "32e5307a2083" }],
       "packages/sandbox-hosted-provider/src/e2b-connect.ts:12-45": [{ "text": "export function encodeEnvelope(message: unknown): Uint8Array {", "sha": "e7f4c8da88ee" }],
       "packages/sandbox-hosted-provider/src/e2b.ts:100": [{ "text": "const body = {", "sha": "6fab38b4afb3" }],
       "packages/sandbox-hosted-provider/src/e2b.ts:122-150": [{ "text": "},", "sha": "56122dc2bf34" }],

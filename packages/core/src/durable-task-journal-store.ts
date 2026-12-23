@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFile, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { nowIso } from "./id.js";
@@ -269,7 +269,10 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   private dirEnsured = false;
   private lastIno: number | undefined;
   private lastSize = 0;
+  /** The file ends in part of a line: a save in progress, or one that stopped. Only a sync under the file lock can tell which. */
   private hasTornTail = false;
+  /** A whole line that is not a record; the next rewrite leaves it out. */
+  private hasBadLine = false;
   private inProcessQueue: Promise<void> = Promise.resolve();
 
   /** @param filePath the journal file; its directory is created on the first save. */
@@ -302,22 +305,21 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     return withFileStoreLock(this.filePath, "durable task journal store", () => this.runExclusive(async () => {
       await this.syncUnlocked();
       const record = normalizeOmegaDurableTaskJournalRecord(input);
-      const current = this.records.get(record.idempotencyKey);
-      const next = mergeOmegaDurableTaskJournalRecord(current, record);
-      this.records.set(next.idempotencyKey, next);
-      if (current !== undefined) this.deadLinesSinceCompact += 1;
-      let prunedExcess = false;
-      if (this.records.size > this.maxTerminalRecords && this.records.size >= this.nextEvictionCheckSize) {
-        prunedExcess = this.evictExcessTerminalUnlocked() > 0;
-        // nextEvictionCheckSize is updated inside evictExcessTerminalUnlocked to avoid skipping the cap boundary
-        // when active records pushed records.size past maxTerminalRecords before completedCount exceeded it.
-      }
-      if (this.legacyFormat || this.hasTornTail || prunedExcess || this.deadLinesSinceCompact >= this.autoCompactDeadLines) {
-        await this.compactUnlocked();
-      } else {
+      const next = this.placeUnlocked(record);
+      // The size check is updated inside evictExcessTerminalUnlocked to avoid skipping the cap boundary
+      // when active records pushed records.size past maxTerminalRecords before completedCount exceeded it.
+      const prunedExcess = this.records.size > this.maxTerminalRecords && this.records.size >= this.nextEvictionCheckSize
+        && this.evictExcessTerminalUnlocked() > 0;
+      if (!this.needsRewrite() && !prunedExcess && this.deadLinesSinceCompact < this.autoCompactDeadLines) {
         await this.appendUnlocked(next);
+        return next;
       }
-      return next;
+      // A rewrite starts from the whole file, read again under the lock: see loadUnlocked.
+      await this.loadUnlocked();
+      const kept = this.placeUnlocked(record);
+      if (prunedExcess) this.evictExcessTerminalUnlocked();
+      await this.compactUnlocked();
+      return kept;
     }));
   }
 
@@ -338,10 +340,12 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   async prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number> {
     return withFileStoreLock(this.filePath, "durable task journal store", () => this.runExclusive(async () => {
       await this.syncUnlocked();
-      const removed = pruneJournalRecordMap(this.records, filter);
-      if (removed > 0 || this.legacyFormat || this.hasTornTail) {
-        await this.compactUnlocked();
+      if (pruneJournalRecordMap(this.records, filter) === 0 && !this.needsRewrite()) {
+        return 0;
       }
+      await this.loadUnlocked();
+      const removed = pruneJournalRecordMap(this.records, filter);
+      await this.compactUnlocked();
       return removed;
     }));
   }
@@ -369,129 +373,124 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     return true;
   }
 
+  /** Adds one record to the index the way the file's own lines are added; counts the line it supersedes. */
+  private placeUnlocked(record: OmegaDurableTaskJournalRecord): OmegaDurableTaskJournalRecord {
+    const current = this.records.get(record.idempotencyKey);
+    const next = mergeOmegaDurableTaskJournalRecord(current, record);
+    this.records.set(next.idempotencyKey, next);
+    if (current !== undefined) this.deadLinesSinceCompact += 1;
+    return next;
+  }
+
+  private needsRewrite(): boolean {
+    return this.legacyFormat || this.hasTornTail || this.hasBadLine;
+  }
+
+  /**
+   * Applies the lines in `bytes`, which start at `offset` of the file. `lastSize` moves past whole lines only. What follows the
+   * last newline may be a line another process is still writing, so it stays unread: the next sync reads it again, finished.
+   */
+  private applyBytes(bytes: Buffer, offset: number): void {
+    const wholeEnd = bytes.lastIndexOf(0x0a) + 1;
+    for (const line of bytes.subarray(0, wholeEnd).toString("utf8").split("\n")) {
+      if (!this.applyLine(line, true)) this.hasBadLine = true;
+    }
+    this.lastSize = offset + wholeEnd;
+    const tail = bytes.subarray(wholeEnd).toString("utf8");
+    this.hasTornTail = tail.trim().length > 0;
+    // A record that only lacks its newline counts; reading it again changes nothing.
+    this.applyLine(tail, true);
+  }
+
+  private forgetFile(): void {
+    this.records.clear();
+    this.legacyFormat = false;
+    this.hasTornTail = false;
+    this.hasBadLine = false;
+    this.lastIno = undefined;
+    this.lastSize = 0;
+  }
+
+  /** Brings the index up to the file. `get` and `list` call this without the file lock, so a save may be half written. */
   private async syncUnlocked(): Promise<void> {
-    let st: Awaited<ReturnType<typeof stat>>;
-    try {
-      st = await stat(this.filePath);
-    } catch (error) {
-      if (isMissingFileError(error)) {
-        this.records.clear();
-        this.loaded = true;
-        this.legacyFormat = false;
-        this.lastIno = undefined;
-        this.lastSize = 0;
+    if (this.loaded && this.lastIno !== undefined) {
+      const seen = await stat(this.filePath).catch(ignoreMissingFile);
+      if (seen !== undefined && seen.ino === this.lastIno && seen.size === this.lastSize) {
+        this.hasTornTail = false;
         return;
       }
-      throw error;
-    }
-
-    if (this.loaded && st.ino === this.lastIno && st.size === this.lastSize) {
-      return;
-    }
-
-    if (this.loaded && !this.legacyFormat && st.ino === this.lastIno && st.size > this.lastSize) {
-      const delta = st.size - this.lastSize;
-      const fh = await open(this.filePath, "r");
+      const file = seen === undefined ? undefined : await open(this.filePath, "r").catch(ignoreMissingFile);
       try {
-        const buf = Buffer.allocUnsafe(delta);
-        const { bytesRead } = await fh.read(buf, 0, delta, this.lastSize);
-        const slice = buf.subarray(0, bytesRead);
-        const lastNl = slice.lastIndexOf(0x0a);
-        if (lastNl >= 0) {
-          const text = slice.subarray(0, lastNl + 1).toString("utf8");
-          const lines = text.split("\n");
-          for (let i = 0; i < lines.length; i += 1) {
-            const ok = this.applyLine(lines[i]!, true);
-            if (!ok) this.hasTornTail = true;
-          }
-          this.lastSize += lastNl + 1;
-          if (lastNl + 1 < bytesRead) {
-            this.hasTornTail = true;
-          }
-        } else if (bytesRead > 0) {
-          this.hasTornTail = true;
+        // The size and the bytes come from one open file, so a rewrite in between cannot mix two of them.
+        const st = await file?.stat();
+        if (file !== undefined && st !== undefined && !this.legacyFormat && st.ino === this.lastIno && st.size > this.lastSize) {
+          const bytes = Buffer.allocUnsafe(st.size - this.lastSize);
+          const { bytesRead } = await file.read(bytes, 0, bytes.length, this.lastSize);
+          this.applyBytes(bytes.subarray(0, bytesRead), this.lastSize);
+          // A bad line can mean another file: a rewrite can be given the old inode number again. Read it all then.
+          if (!this.hasBadLine) return;
         }
       } finally {
-        await fh.close();
+        await file?.close();
       }
-      return;
     }
+    await this.loadUnlocked();
+  }
 
-    // Full load (initial load, or file was compacted/replaced externally)
-    const content = await readFile(this.filePath, "utf8");
-    this.records.clear();
-    const trimmed = content.trim();
-    if (trimmed.length === 0) {
+  /**
+   * Reads the whole file again (the first load, and a file another process rewrote). Every rewrite calls it first, under the file
+   * lock, so what this instance misread or missed earlier can never remove a step another process saved.
+   */
+  private async loadUnlocked(): Promise<void> {
+    this.loaded = false; // until the read is complete, so a failed one is tried again
+    const file = await open(this.filePath, "r").catch(ignoreMissingFile);
+    this.forgetFile();
+    if (file === undefined) {
       this.loaded = true;
-      this.legacyFormat = false;
-      this.lastIno = st.ino;
-      this.lastSize = st.size;
       return;
     }
 
-    // Auto-detect JSONL vs legacy v1 JSON ({ version: 1, records: [...] } or [...])
-    let isJsonl = false;
-    if (!trimmed.startsWith("[")) {
-      const firstNl = trimmed.indexOf("\n");
-      const firstLine = firstNl === -1 ? trimmed : trimmed.slice(0, firstNl);
-      try {
-        const firstObj = JSON.parse(firstLine) as unknown;
-        if (
-          isJsonObject(firstObj)
-          && !Array.isArray(ownField(firstObj, "records"))
-          && ownField(firstObj, "protocol") === OMEGA_DURABLE_TASK_JOURNAL_RECORD_PROTOCOL
-        ) {
-          isJsonl = true;
-        }
-      } catch {
-        // Multi-line legacy pretty-printed JSON starts with "{" alone on line 1
-        isJsonl = false;
-      }
+    let ino: number;
+    let bytes: Buffer;
+    try {
+      ino = (await file.stat()).ino;
+      bytes = await file.readFile();
+    } finally {
+      await file.close();
     }
+    const content = bytes.toString("utf8");
+    const trimmed = content.trim();
 
-    if (isJsonl) {
-      let torn = !content.endsWith("\n");
-      const lines = content.split("\n");
-      for (let i = 0; i < lines.length; i += 1) {
-        const ok = this.applyLine(lines[i]!, true);
-        if (!ok) torn = true;
-      }
-      this.legacyFormat = false;
-      this.hasTornTail = torn;
+    if (holdsJournalLines(trimmed)) {
+      this.applyBytes(bytes, 0);
     } else {
       let raw: unknown;
-      let tornSingleLineJsonl = false;
       try {
         raw = JSON.parse(content) as unknown;
       } catch (error) {
         if (error instanceof SyntaxError && trimmed.startsWith("{") && !trimmed.includes("\n")) {
-          tornSingleLineJsonl = true;
-        } else {
-          throw error;
+          this.hasTornTail = true; // only part of a first line: `loaded` stays false, so the next sync reads the file again
+          return;
         }
+        throw error;
       }
-      if (tornSingleLineJsonl) {
-        this.legacyFormat = false;
-        this.hasTornTail = true;
-      } else {
-        const source = Array.isArray(raw)
-          ? raw
-          : isJsonObject(raw) && Array.isArray(ownField(raw, "records"))
-            ? (ownField(raw, "records") as unknown[])
-            : [];
-        for (const item of source) {
-          if (!isOmegaDurableTaskJournalRecordLike(item)) continue;
-          const record = normalizeOmegaDurableTaskJournalRecord(item);
-          const current = this.records.get(record.idempotencyKey);
-          this.records.set(record.idempotencyKey, mergeOmegaDurableTaskJournalRecord(current, record));
-        }
-        this.legacyFormat = true;
+      const source = Array.isArray(raw)
+        ? raw
+        : isJsonObject(raw) && Array.isArray(ownField(raw, "records"))
+          ? (ownField(raw, "records") as unknown[])
+          : [];
+      for (const item of source) {
+        if (!isOmegaDurableTaskJournalRecordLike(item)) continue;
+        const record = normalizeOmegaDurableTaskJournalRecord(item);
+        const current = this.records.get(record.idempotencyKey);
+        this.records.set(record.idempotencyKey, mergeOmegaDurableTaskJournalRecord(current, record));
       }
+      this.legacyFormat = true;
+      this.lastSize = bytes.length;
     }
 
     this.loaded = true;
-    this.lastIno = st.ino;
-    this.lastSize = st.size;
+    this.lastIno = ino;
   }
 
   private async appendUnlocked(record: OmegaDurableTaskJournalRecord): Promise<void> {
@@ -522,6 +521,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     this.lastSize = st.size;
     this.legacyFormat = false;
     this.hasTornTail = false;
+    this.hasBadLine = false;
     this.loaded = true;
     this.deadLinesSinceCompact = 0;
   }
@@ -917,8 +917,24 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
+function ignoreMissingFile(error: unknown): undefined {
+  if (error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+  throw error;
+}
+
+/** Tells JSONL (or an empty file) from a legacy v1 JSON file (`{ version: 1, records: [...] }` or `[...]`). */
+function holdsJournalLines(trimmed: string): boolean {
+  if (trimmed.length === 0) return true;
+  if (trimmed.startsWith("[")) return false;
+  try {
+    const first = JSON.parse(trimmed.split("\n", 1)[0]!) as unknown;
+    return isJsonObject(first)
+      && !Array.isArray(ownField(first, "records"))
+      && ownField(first, "protocol") === OMEGA_DURABLE_TASK_JOURNAL_RECORD_PROTOCOL;
+  } catch {
+    // Multi-line legacy pretty-printed JSON starts with "{" alone on line 1
+    return false;
+  }
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).

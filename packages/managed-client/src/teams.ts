@@ -10,6 +10,7 @@
 // core-free (fetch-only, structural types only), so the client half stays browser-safe.
 
 import type { OmegaApiPromise, OmegaClientRouteSpec, OmegaRequestOptions, OmegaTransport } from "./client.js";
+import { seg } from "./path-segment.js";
 
 /** The schema tag on every run-control record. */
 export type OmegaRunControlSchema = "omega.run-control/v1";
@@ -192,11 +193,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
-}
-
-/** Encode one path segment safely. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 /** Fold `OmegaRequestOptions` into the per-request overrides an `OmegaRequestInit` accepts. */

@@ -344,13 +344,11 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
     expect(after.credentials.openai).toBeUndefined();
   });
 
-  it("cleans replaced keys, strips Bearer prefix, validates id before storing, rolls back on overlay save failure, isolates --project defaults, and preserves copied-project keys", async () => {
+  it("cleans replaced keys, strips Bearer prefix, validates id before storing, rolls back on overlay save failure, refuses --key-stdin with --project, and deletes no key when a project entry is removed", async () => {
     const projectA = path.join(root, "proj-a");
     const projectB = path.join(root, "proj-b");
-    const brokenProject = path.join(root, "proj-broken");
     mkdirSync(projectA, { recursive: true });
     mkdirSync(projectB, { recursive: true });
-    mkdirSync(path.join(brokenProject, ".omega", "models.json"), { recursive: true });
     const store = new OmegaProviderStore({ env });
 
     const runReg = async (args: string[], opts: { cwd?: string; stdin?: string } = {}) => {
@@ -391,6 +389,8 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
     expect((await store.list()).accounts).toHaveLength(0);
 
     // 2. When saving the overlay fails, the newly stored account is rolled back.
+    const ownFile = path.join(env.OMEGA_HOME!, "models.json");
+    mkdirSync(ownFile, { recursive: true });
     const failedSave = await runReg(
       [
         "add",
@@ -399,12 +399,12 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
         "--id",
         "rollback-me",
         "--key-stdin",
-        "--project",
       ],
-      { cwd: brokenProject, stdin: "sk-must-be-rolled-back-1234567890" },
+      { stdin: "sk-must-be-rolled-back-1234567890" },
     );
     expect(failedSave.code).toBe(1);
     expect(await store.accountsFor("rollback-me")).toHaveLength(0);
+    rmSync(ownFile, { recursive: true });
 
     // 3. Bearer prefix stripped and plaintext storage notice printed.
     const first = await runReg(
@@ -443,7 +443,7 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
     expect(accountsAfterReplace[0]!.id).not.toBe(firstAcctId);
     const globalDefaultId = (await store.list()).defaults.acme;
 
-    // 5. --project does not steal global default.
+    // 5. --project takes no stored key: refused before one is stored, and the default stays.
     const projAdd = await runReg(
       [
         "add",
@@ -456,24 +456,44 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
       ],
       { cwd: projectA, stdin: "sk-acme-proj-a-777788889999" },
     );
-    expect(projAdd.code).toBe(0);
+    expect(projAdd.code).toBe(2);
+    expect(projAdd.stderr).toContain("drop --project");
+    expect(await store.accountsFor("acme")).toHaveLength(1);
     expect((await store.list()).defaults.acme).toBe(globalDefaultId);
 
-    // 6. Removing provider in a copied project does not delete the original project's stored key.
+    // 6. A project's entry only names a key, so removing it deletes none: not the person's own, and not one an
+    // earlier version stored for a project file, there or in a copy of the project.
     const projAConfig = path.join(projectA, ".omega", "models.json");
-    mkdirSync(path.join(projectB, ".omega"), { recursive: true });
-    writeFileSync(path.join(projectB, ".omega", "models.json"), readFileSync(projAConfig, "utf8"));
-    const projBRemove = await runReg(["remove", "acme", "--project"], { cwd: projectB });
-    expect(projBRemove.code).toBe(0);
-    expect(projBRemove.stdout).toContain("kept shared stored key");
+    const older = await store.addAccount({
+      providerId: "acme",
+      label: "acme key",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret("sk-acme-proj-a-777788889999", "acme-api-key"),
+      },
+      makeDefault: false,
+      meta: { overlayPath: projAConfig, layer: "project" },
+    });
+    for (const credential of [globalDefaultId, older.id]) {
+      for (const cwd of [projectA, projectB]) {
+        mkdirSync(path.join(cwd, ".omega"), { recursive: true });
+        const acme = { baseUrl: "https://api.example.test/v1", auth: { credential } };
+        writeFileSync(
+          path.join(cwd, ".omega", "models.json"),
+          JSON.stringify({ providers: { acme } }),
+        );
+        const removed = await runReg(["remove", "acme", "--project"], { cwd });
+        expect(removed.code).toBe(0);
+        expect(removed.stdout).toContain("kept shared stored key");
+        expect(await store.accountsFor("acme")).toHaveLength(2);
+      }
+    }
 
-    const projAccountsStillPresent = await store.accountsFor("acme");
-    expect(projAccountsStillPresent).toHaveLength(2);
-
-    // Removing in the original project deletes its own stored key.
-    const projARemove = await runReg(["remove", "acme", "--project"], { cwd: projectA });
-    expect(projARemove.code).toBe(0);
-    expect(projARemove.stdout).toContain("its stored key was deleted");
-    expect(await store.accountsFor("acme")).toHaveLength(1);
+    // Removing it from the person's own file deletes the key stored for it, and only that one.
+    const ownRemove = await runReg(["remove", "acme", "--global"]);
+    expect(ownRemove.code).toBe(0);
+    expect(ownRemove.stdout).toContain("its stored key was deleted");
+    expect((await store.accountsFor("acme")).map(({ id }) => id)).toEqual([older.id]);
   });
 });

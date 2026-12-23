@@ -28,6 +28,8 @@ export interface GatewayDedupeStore {
    * the runner reports an `error` event and runs the turn: a broken store never drops a message.
    */
   claim(key: string): boolean;
+  /** Forgets a claim, so the message runs when it is sent again. Without it, `GatewayRunner.release` changes nothing in the store. */
+  release?(key: string): void;
 }
 
 /**
@@ -72,6 +74,12 @@ export interface GatewayRunner {
    * `opts.onAdmitted` runs once the sender is admitted, before the brain.
    */
   handle(event: MessageEvent, opts?: GatewayHandleOptions): Promise<TurnResult>;
+  /**
+   * Gives up a message whose reply a stop left undelivered: the claim THIS runner made for it is released, so it
+   * runs when the platform sends it again. A message that never started, or that another process claimed, keeps
+   * its record. Pass the same event object that `handle` got.
+   */
+  release?(event: MessageEvent): void;
 }
 
 /** Per-message hooks for `GatewayRunner.handle`. */
@@ -128,6 +136,9 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
     }
   };
 
+  // The claims this runner made, by event. Another process's claim is never in here.
+  const claimed = new WeakMap<MessageEvent, string>();
+
   // Per-session tail: chain each turn after the prior one for that session (no interleave).
   const tails = new Map<string, Promise<TurnResult>>();
 
@@ -143,6 +154,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       if (dedupeStore === undefined || dedupeId === undefined) { return true; }
       try {
         duplicate = !dedupeStore.claim(dedupeId);
+        if (!duplicate) claimed.set(event, dedupeId);
       } catch (error) {
         emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
       }
@@ -171,6 +183,17 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   };
 
   return {
+    release(event: MessageEvent): void {
+      const id = claimed.get(event);
+      if (id === undefined) { return; }
+      claimed.delete(event);
+      seen.delete(id);
+      try {
+        dedupeStore?.release?.(id);
+      } catch (error) {
+        emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
+      }
+    },
     async handle(event: MessageEvent, opts?: GatewayHandleOptions): Promise<TurnResult> {
       emit({ kind: "received", source: event.source });
       const sessionKey = keyOf(event);

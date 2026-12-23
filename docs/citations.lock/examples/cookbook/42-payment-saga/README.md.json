@@ -4,9 +4,9 @@
   "docs": {
     "examples/cookbook/42-payment-saga/README.md": {
       "packages/core/src/durable-task-journal-store.ts:155-167": [{ "text": "}", "sha": "28dff9958aaa" }],
-      "packages/core/src/durable-task-journal-store.ts:372-414": [{ "text": "private async syncUnlocked(): Promise<void> {", "sha": "cd3354703558" }],
-      "packages/core/src/durable-task-journal-store.ts:447-454": [{ "text": "// Multi-line legacy pretty-printed JSON starts with \"{\" alone on line 1", "sha": "e4f17daf2e33" }],
-      "packages/core/src/durable-task-journal-store.ts:456-472": [{ "text": "const ok = this.applyLine(lines[i]!, true);", "sha": "705c97793feb" }],
+      "packages/core/src/durable-task-journal-store.ts:670-725": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "936e6750fa14" }],
+      "packages/core/src/durable-task-journal-store.ts:744-767": [{ "text": "function isStepClaimTakeover(current: OmegaDurableTaskJournalRecord, next: OmegaDurableTaskJournalRecord): boolean {", "sha": "1a7b3758dbe7" }],
+      "packages/core/src/durable-task-journal-store.ts:775-782": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
       "packages/core/src/durable-task.ts:1046-1055": [{ "text": "} catch (journalError) {", "sha": "6248050d7dfe" }],
       "packages/core/src/durable-task.ts:1360-1376": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "137bef1fb3e3" }],
       "packages/core/src/durable-task.ts:1388-1499": [{ "text": "export function createOmegaDurableTaskRecoveryPlan(", "sha": "565d5474af6a" }],

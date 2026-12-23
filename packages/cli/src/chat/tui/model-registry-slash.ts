@@ -13,7 +13,7 @@
  */
 import { isEnvironmentVariableName } from "../../environment-variable-name.js";
 import { looksLikeSecretValue } from "../credential-value.js";
-import { baseUrlProblem } from "../../connect/model-registry-overlay.js";
+import { baseUrlCharacterProblem, baseUrlProblem } from "../../connect/model-registry-overlay.js";
 import { providerIdFromBaseUrl } from "../../models-registry-command.js";
 
 export interface ModelRegistrySlashHost {
@@ -180,7 +180,7 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
         {
           key: "baseUrl",
           ask: "Base URL? (OpenAI-compatible, e.g. https://api.example.com/v1 or http://localhost:8000/v1)",
-          check: (answer) => baseUrlProblem(answer),
+          check: (answer) => baseUrlCharacterProblem(answer) ?? baseUrlProblem(answer),
         },
         { key: "id", ask: "Provider id? (Enter: from the host)", optional: "" },
         {
