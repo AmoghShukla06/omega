@@ -26,7 +26,7 @@ import {
   isProjectProviderConfirmed,
   PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
-  projectProviderDigest,
+  projectProviderEntry,
 } from "./project-provider-boundary.js";
 
 /** Why no request may go to an overlay provider, or undefined when one may. Everything that sends to one asks this. */
@@ -38,10 +38,10 @@ export function overlayProviderRefusal(
   if (provider.layer !== "project") return undefined;
   if (!directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env }))
     return "defined in this project's .omega/models.json, and this folder is not trusted (/trust)";
-  const digest = projectProviderDigest(provider.id, provider);
+  const entry = projectProviderEntry(provider.id, provider, registry, env);
   const why =
-    projectProviderConflict(provider.id, provider, registry, env) ??
-    (isProjectProviderConfirmed(registry.projectRoot, provider.id, digest, env)
+    entry.conflict ??
+    (isProjectProviderConfirmed(registry.projectRoot, entry, env)
       ? undefined
       : PROJECT_PROVIDER_UNCONFIRMED);
   return why !== undefined ? `defined in this project's .omega/models.json: ${why}` : undefined;

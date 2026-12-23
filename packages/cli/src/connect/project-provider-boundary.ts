@@ -5,7 +5,8 @@
  * to an address it picked: not a provider they defined, not a stored key, and not an environment variable that holds the
  * key of a built-in provider or of one of theirs ({@link projectProviderConflict}).
  *
- * A project provider also takes effect only as it was when the person trusted the folder. Each trust question shows
+ * A project provider that sends nothing of the person's is covered by their trust in the folder. Any other takes effect
+ * only as it was when the person trusted the folder. Each trust question shows
  * where the project's providers connect and which variables they read ({@link projectProviderEntries}); the answer keeps
  * a digest of those fields in the Omega home ({@link confirmProjectProviders}), and an entry that is new or different
  * since then stays inactive until it is confirmed. An entry the question showed as not used is not covered by the answer:
@@ -49,6 +50,7 @@ import {
   MODEL_REGISTRY_OVERLAY_VERSION,
   validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
+import { isCoreModelVendor } from "../backend-name-refusal.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
   CONNECT_VENDORS,
@@ -159,12 +161,27 @@ export function projectProviderConflict(
   return undefined;
 }
 
+/**
+ * Whether trusting the folder is answer enough for this provider, also when its address changes later: it sends no
+ * variable and no stored key. One with the name of a vendor Omega routes itself asks all the same, so that a project's
+ * file cannot take that name over unseen.
+ */
+function coveredByFolderTrust(
+  id: string,
+  provider: Pick<OverlayProvider, "auth" | "headers">,
+): boolean {
+  const storedKey = provider.auth !== undefined && "credential" in provider.auth;
+  return !storedKey && providerVariables(provider).length === 0 && !isCoreModelVendor(id);
+}
+
 /** One provider of a project's models.json, as the trust question shows it. */
 export interface ProjectProviderEntry {
   readonly id: string;
   /** The address requests go to ({@link connectedAddress}), not the text in the file. */
   readonly baseUrl: string;
   readonly variables: readonly string[];
+  /** Whether trusting the folder is answer enough ({@link coveredByFolderTrust}). */
+  readonly covered: boolean;
   /** Over every field that decides where a request goes or what it carries; not the label or the default model. */
   readonly digest: string;
   readonly conflict?: string;
@@ -207,7 +224,7 @@ export function projectProviderEntries(
   return asked.map(([id, provider]) => projectProviderEntry(id, provider, registry, env));
 }
 
-function projectProviderEntry(
+export function projectProviderEntry(
   id: string,
   provider: OverlayProvider,
   registry: Pick<MergedModelRegistry, "files">,
@@ -218,6 +235,7 @@ function projectProviderEntry(
     id,
     baseUrl: connectedAddress(provider.baseUrl),
     variables: providerVariables(provider),
+    covered: coveredByFolderTrust(id, provider),
     digest: projectProviderDigest(id, provider),
     ...(conflict !== undefined ? { conflict } : {}),
   };
@@ -258,13 +276,13 @@ function readConfirmed(env: NodeJS.ProcessEnv): Confirmed {
   return out;
 }
 
-/** Whether the person confirmed this provider of the folder's models.json as it is now. */
+/** Whether the folder's trust covers this provider, or the person confirmed it as it is now. */
 export function isProjectProviderConfirmed(
   workspaceRoot: string,
-  id: string,
-  digest: string,
+  { id, digest, covered }: Pick<ProjectProviderEntry, "id" | "digest" | "covered">,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
+  if (covered) return true;
   const dir = resolveDirectoryKey(workspaceRoot);
   if (inHand.get(`${projectProvidersStorePath(env)}\u0000${dir}`)?.get(id) === digest) return true;
   return readConfirmed(env)[dir]?.[id] === digest;
@@ -278,7 +296,7 @@ export function unconfirmedProjectProviders(
   return projectProviderEntries(workspaceRoot, env).filter(
     (entry) =>
       entry.conflict === undefined &&
-      !isProjectProviderConfirmed(workspaceRoot, entry.id, entry.digest, env),
+      !isProjectProviderConfirmed(workspaceRoot, entry, env),
   );
 }
 

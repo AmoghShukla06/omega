@@ -52,7 +52,7 @@
       "packages/core/src/child-env-scrub.ts:35"
     ],
     "JINA_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:64"
+      "packages/cli/src/connect/project-provider-boundary.ts:66"
     ],
     "LANGCHAIN_API_KEY": [
       "packages/core/src/child-env-scrub.ts:41"
@@ -61,7 +61,7 @@
       "packages/core/src/child-env-scrub.ts:40"
     ],
     "NOMIC_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:65"
+      "packages/cli/src/connect/project-provider-boundary.ts:67"
     ],
     "OMEGA_A2A_EPHEMERAL_SIGNING_KEY": [
       "packages/agent-server/src/serve/mounts/a2a-card.ts:209"
@@ -566,7 +566,7 @@
       "packages/core/src/runtime.ts:6010"
     ],
     "PINECONE_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:66"
+      "packages/cli/src/connect/project-provider-boundary.ts:68"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -582,7 +582,7 @@
       "packages/core/src/child-env-scrub.ts:20"
     ],
     "VOYAGE_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:67"
+      "packages/cli/src/connect/project-provider-boundary.ts:69"
     ]
   },
   "variables": {

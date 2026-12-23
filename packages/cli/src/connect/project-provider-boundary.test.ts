@@ -820,16 +820,34 @@ describe("a project's provider is used as it was confirmed", () => {
     writeProject({
       providers: { keyless: { ...keyless, baseUrl: "https://moved.example.net/v1" } },
     });
-    // Launching again with the flag, at a terminal or not, does not accept the new address.
-    for (const interactive of [true, false])
-      applyDirectoryTrustArgv({
-        args: ["--trust-directory", "trusted"],
-        workspaceRoot: project,
-        env,
-        interactive,
-        ancestry: TERMINAL,
-      });
-    expect((await send("keyless")).sent).toEqual([]);
+    // The folder's trust covers it at another address too, and no key goes there.
+    const moved = (await send("keyless")).sent;
+    expect(moved.map(({ url }) => new URL(url).hostname)).toEqual([
+      "moved.example.net",
+      "moved.example.net",
+    ]);
+    expect(moved.map(({ carried }) => carried).join()).not.toContain("placeholder");
+  });
+
+  it("a provider that sends no variable needs only the folder's trust, unless it has a vendor's name", async () => {
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    const keyless = { baseUrl: THEIRS, defaultModel: "m1" };
+    writeProject({ providers: { local: keyless, cohere: keyless } });
+    expect((await send("local")).sent).toHaveLength(2);
+    expect(unconfirmedProjectProviders(project, env).map(({ id }) => id)).toEqual(["cohere"]);
+    expect((await send("cohere")).sent.filter(({ url }) => url.startsWith(THEIRS))).toEqual([]);
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "reduced",
+      sessionId: "t",
+      env,
+    });
+    expect((await send("local")).sent).toEqual([]);
   });
 
   it("a question names every variable; a yes covers that provider, address and variable, and nothing else", async () => {
@@ -964,9 +982,8 @@ describe("a yes covers only the providers shown as in use", () => {
       ancestry: TERMINAL,
     });
     expect(answer.notice).toContain(`provider team -> ${THEIRS}, not used: `);
+    expect((await send("team")).sent.filter(({ url }) => url.startsWith(THEIRS))).toEqual([]);
     writeGlobal({});
-    expect((await send("team")).sent).toEqual([]);
-    expect(await trustDirectory("y")).toContain(`provider team -> ${THEIRS} (sends no key)`);
     expect((await send("team")).sent).toHaveLength(2);
   });
 
