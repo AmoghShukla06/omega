@@ -262,11 +262,11 @@ describe("every family alias is one the help layer knows", () => {
     for (const family of Object.values(subcommandHelp.REFERENCE_NAME ?? {})) expect(documented.has(family), family).toBe(true);
   });
 
-  it("counts the forms: 480 shared (every family is listed), 47 left to their own help (release's 46, and trace ship)", () => {
+  it("counts the forms: 482 shared (every family is listed), 47 left to their own help (release's 46, and trace ship)", () => {
     // omega export and omega eval runs|suites add three public forms (omega evaluators is not a shared form). The integrated context dispatch adds repair-policy-retire, retire-repair-policy and repair-policy-cross-user-opt-in. omega capability-packs check adds one, and omega capability-packs doctor and eval add two. omega experiment import adds one (experiments import), and omega personal service uninstall one.
     // `traces ship` left the shared forms: trace ship answers --help with its own page (trace-ship.ts TRACE_SHIP_HELP).
-    // omega receipts, and the new plugin and skill subcommands under their aliases, bring the shared forms to 480.
-    expect(sharedPublic).toHaveLength(480);
+    // omega receipts, and the new plugin and skill subcommands under their aliases, bring the shared forms to 480; omega provider edit and rotate under their alias make 482.
+    expect(sharedPublic).toHaveLength(482);
     expect(sharedPublic.filter((form) => form.alias !== "providers")).toHaveLength(471);
     expect(sharedInternal).toHaveLength(0);
     expect(ownHelp).toHaveLength(47);

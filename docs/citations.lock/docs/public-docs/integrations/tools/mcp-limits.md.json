@@ -9,11 +9,11 @@
       "packages/core/src/mcp.ts:1223-1285": [{ "text": "const min = field[bounds[0] ?? \"\"], max = field[bounds[1] ?? \"\"];", "sha": "43ed512f31d9" }],
       "packages/core/src/mcp.ts:1264-1273": [{ "text": "if (answer.action !== \"accept\") return { action: \"cancel\" };", "sha": "5ec24260b5f1" }],
       "packages/core/src/mcp.ts:1287-1326": [{ "text": "", "sha": "9b878aab9447" }],
-      "packages/core/src/mcp.ts:2401-2405": [{ "text": "private readonly elicitation: McpElicitationOptions | undefined;", "sha": "ed74a5b9d3e5" }],
-      "packages/core/src/mcp.ts:2785-2794": [{ "text": "cancelMcpHttpBody(res.body);", "sha": "0d910de876af" }],
-      "packages/core/src/mcp.ts:3325-3336": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
-      "packages/core/src/mcp.ts:3346-3353": [{ "text": "}", "sha": "53a8cfa604ee" }],
-      "packages/core/src/mcp.ts:3516-3545": [{ "text": "}", "sha": "1052a7f9ddfd" }],
+      "packages/core/src/mcp.ts:2433-2437": [{ "text": "private readonly elicitation: McpElicitationOptions | undefined;", "sha": "ed74a5b9d3e5" }],
+      "packages/core/src/mcp.ts:2822-2831": [{ "text": "cancelMcpHttpBody(res.body);", "sha": "0d910de876af" }],
+      "packages/core/src/mcp.ts:3375-3386": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
+      "packages/core/src/mcp.ts:3396-3403": [{ "text": "}", "sha": "53a8cfa604ee" }],
+      "packages/core/src/mcp.ts:3566-3595": [{ "text": "}", "sha": "1052a7f9ddfd" }],
       "packages/core/src/mcp.ts:891-918": [{ "text": "}", "sha": "12c0ecf17e5a" }]
     }
   }

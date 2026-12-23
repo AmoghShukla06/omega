@@ -83,6 +83,15 @@ describe("checkCredentials", () => {
       "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-4o --live"
     );
   });
+  it("fails when a secondary credential store cannot be read", () => {
+    const result = checkCredentials([], [], undefined, [{
+      path: "/tmp/providers.json",
+      file: { exists: true, parseError: "invalid JSON" }
+    }]);
+    expect(result.status).toBe("fail");
+    expect(result.measured).toContain("/tmp/providers.json");
+    expect(result.fixCommand).toBe("omega login");
+  });
   it("two vendors: not checked with either, and the check names the first one --live checks", () => {
     expect(checkCredentials(["google", "anthropic"]).measured).toBe(
       "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-5 --live"

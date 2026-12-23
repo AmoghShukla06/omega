@@ -70,7 +70,7 @@ connected true, 4 tools: close_issue, comment_on_issue, get_issue, list_issues
 
 <details><summary>Source</summary>
 
-`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:166-243` and `packages/cli/src/mcp-command.ts:533-571`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:583-587`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1273-1379`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
+`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:166-243` and `packages/cli/src/mcp-command.ts:533-571`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:589-593`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1273-1379`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
 
 </details>
 
@@ -142,7 +142,7 @@ Chat names a server's tools `<server>_<tool>`. When one of those names is a name
 
 <details><summary>Source</summary>
 
-Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:1251-1261`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
+Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:1257-1267`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
 
 </details>
 
@@ -170,7 +170,7 @@ Deselected tools are not bridged: no model offer, agent call or schema context c
 
 <details><summary>Source</summary>
 
-The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:22-89`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-170`.
+The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:28-95`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-170`.
 
 </details>
 
@@ -307,7 +307,7 @@ The server runs as its own process. [Plugins and capability packs](../integratio
 
 <details><summary>Source</summary>
 
-Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-255`. The CLI's description of the out-of-process rule is `omega plugins --help`.
+Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-257`. The CLI's description of the out-of-process rule is `omega plugins --help`.
 
 </details>
 
@@ -378,7 +378,7 @@ The `/skills` file inventory reads names and manifests, not a `SKILL.md` body, a
 
 <details><summary>Source</summary>
 
-The skill inventory, and the reason activation is not offered, are `packages/cli/src/chat/file-backed-inventory.ts:148-246` and `packages/cli/src/chat/file-backed-inventory.ts:394-445` and `packages/cli/src/chat/file-backed-inventory.ts:487-526`. The full-screen `/skills` is `packages/cli/src/chat/tui/slash.ts:152`. The skill folders, their order, the link and size checks and the skip reasons are `packages/cli/src/chat/skill-files.ts:1-560`; the withheld folder list is `packages/cli/src/chat/skill-files.ts:562-603`. What loads, and the admission and directory checks, are `packages/cli/src/chat/learned-skills-loader.ts:129-234`; the trust read at each use is `packages/cli/src/chat/learned-skills-loader.ts:350-413`; the index, the `/skills` rows and `load_skill` are `packages/cli/src/chat/learned-skills-loader.ts:415-647`. Line mode adds them at `packages/cli/src/chat-command.ts:1436` and lists them in `/skills` at `packages/cli/src/chat/capability-surface.ts:432`, the full-screen terminal adds them at `packages/cli/src/chat/tui/live-controller.ts:6344`, and `omega run` at `packages/cli/src/cli-main.ts:1523`.
+The skill inventory, and the reason activation is not offered, are `packages/cli/src/chat/file-backed-inventory.ts:148-246` and `packages/cli/src/chat/file-backed-inventory.ts:394-445` and `packages/cli/src/chat/file-backed-inventory.ts:487-526`. The full-screen `/skills` is `packages/cli/src/chat/tui/slash.ts:152`. The skill folders, their order, the link and size checks and the skip reasons are `packages/cli/src/chat/skill-files.ts:1-560`; the withheld folder list is `packages/cli/src/chat/skill-files.ts:562-603`. What loads, and the admission and directory checks, are `packages/cli/src/chat/learned-skills-loader.ts:129-234`; the trust read at each use is `packages/cli/src/chat/learned-skills-loader.ts:350-413`; the index, the `/skills` rows and `load_skill` are `packages/cli/src/chat/learned-skills-loader.ts:415-647`. Line mode adds them at `packages/cli/src/chat-command.ts:1463` and lists them in `/skills` at `packages/cli/src/chat/capability-surface.ts:432`, the full-screen terminal adds them at `packages/cli/src/chat/tui/live-controller.ts:6415`, and `omega run` at `packages/cli/src/cli-main.ts:1530`.
 
 </details>
 
@@ -420,7 +420,7 @@ The forge, tool memory and the tool lifecycle are on [Tool forge](../components/
 
 <details><summary>Source</summary>
 
-The forge the flag wires in is built by `createChatForgeWiring`, `packages/cli/src/chat/chat-forge-wiring.ts:321-443`, called at `packages/cli/src/chat/omega-runtime.ts:1078-1087`; the store is `packages/cli/src/chat/chat-forge-wiring.ts:95-145`, the approval policy `:95-98`, the threshold and the refusal `:68-70`, the directory rule `:354-365` and the `tool_search` sync `:366-381`. The full-screen terminal's store passes over the forge's records at `packages/cli/src/chat/forged-tools-store.ts:56`, and writes them back as-is, refusing a team tool named like one, at `:67-93`. `/forge` is `packages/cli/src/chat/forge-surface.ts:88-172`, and the transcript card `:180-198`. Governed adoption is `packages/cli/src/chat/forge-governed-wiring.ts:1-17`. The team-written tools are `packages/cli/src/chat/forged-tools.ts:1-28`, graded high risk at `packages/cli/src/chat/forged-tools.ts:247-262`, stored by `packages/cli/src/chat/forged-tools-store.ts:1-16`, and loaded at `packages/cli/src/chat/tui/live-controller.ts:6350-6352`. The format the members are asked for is `packages/cli/src/society/society-turn.ts:310-319`. The reserved names are `packages/core/src/built-in-tool-identity.ts:48-76`, checked by the admission check at `packages/cli/src/chat/forge-admission.ts:43-44`. The gate, its limits and its reasons are `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval is `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`, built at `packages/cli/src/chat/tui/live-controller.ts:7130`; a test's run, with the network denied, is `packages/cli/src/chat/forged-tools.ts:166-245`. The digest and the start checks are `packages/cli/src/chat/forged-tools.ts:289-321`, and the store saves and loads at `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them at `packages/cli/src/chat/tui/live-controller.ts:10534-10549`; the refusals reach the next turn at `packages/cli/src/chat/tui/live-controller.ts:10356-10357`, `packages/cli/src/society/society-turn.ts:624-627` and `packages/cli/src/society/elastic-turn.ts:431-432`; the records not attached are named at start at `packages/cli/src/chat/tui/live-controller.ts:6353`. The messages are `packages/cli/src/chat/forged-tool-tests.ts:125-145`.
+The forge the flag wires in is built by `createChatForgeWiring`, `packages/cli/src/chat/chat-forge-wiring.ts:321-443`, called at `packages/cli/src/chat/omega-runtime.ts:1078-1087`; the store is `packages/cli/src/chat/chat-forge-wiring.ts:95-145`, the approval policy `:95-98`, the threshold and the refusal `:68-70`, the directory rule `:354-365` and the `tool_search` sync `:366-381`. The full-screen terminal's store passes over the forge's records at `packages/cli/src/chat/forged-tools-store.ts:56`, and writes them back as-is, refusing a team tool named like one, at `:67-93`. `/forge` is `packages/cli/src/chat/forge-surface.ts:88-172`, and the transcript card `:180-198`. Governed adoption is `packages/cli/src/chat/forge-governed-wiring.ts:1-17`. The team-written tools are `packages/cli/src/chat/forged-tools.ts:1-28`, graded high risk at `packages/cli/src/chat/forged-tools.ts:247-262`, stored by `packages/cli/src/chat/forged-tools-store.ts:1-16`, and loaded at `packages/cli/src/chat/tui/live-controller.ts:6421-6423`. The format the members are asked for is `packages/cli/src/society/society-turn.ts:310-319`. The reserved names are `packages/core/src/built-in-tool-identity.ts:48-76`, checked by the admission check at `packages/cli/src/chat/forge-admission.ts:43-44`. The gate, its limits and its reasons are `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval is `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`, built at `packages/cli/src/chat/tui/live-controller.ts:7204`; a test's run, with the network denied, is `packages/cli/src/chat/forged-tools.ts:166-245`. The digest and the start checks are `packages/cli/src/chat/forged-tools.ts:289-321`, and the store saves and loads at `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them at `packages/cli/src/chat/tui/live-controller.ts:10812-10827`; the refusals reach the next turn at `packages/cli/src/chat/tui/live-controller.ts:10634-10635`, `packages/cli/src/society/society-turn.ts:624-627` and `packages/cli/src/society/elastic-turn.ts:432-433`; the records not attached are named at start at `packages/cli/src/chat/tui/live-controller.ts:6424`. The messages are `packages/cli/src/chat/forged-tool-tests.ts:125-145`.
 
 </details>
 
@@ -430,7 +430,7 @@ Full-screen `/import agents` scans Claude Code, Codex, Gemini CLI and Cursor con
 
 <details><summary>Source</summary>
 
-The command's summary is `packages/cli/src/chat/tui/slash.ts:156`. The readers are `packages/cli/src/import/index.ts:1-12`. The login lines: `packages/cli/src/chat/auth-actions.ts:97-114`, `packages/cli/src/chat/auth-actions.ts:139-142`; the `--reuse` import: `packages/cli/src/auth-command.ts:957-962`.
+The command's summary is `packages/cli/src/chat/tui/slash.ts:156`. The readers are `packages/cli/src/import/index.ts:1-12`. The login lines: `packages/cli/src/chat/auth-actions.ts:97-114`, `packages/cli/src/chat/auth-actions.ts:139-142`; the `--reuse` import: `packages/cli/src/auth-command.ts:982-987`.
 
 </details>
 
@@ -472,7 +472,7 @@ In chat:
 
 <details><summary>Source</summary>
 
-The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:877-881`, and the entry fields `packages/cli/src/chat/config.ts:22-89`. The server's minimal environment is `packages/core/src/mcp.ts:1041-1085`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:1173-1206`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:945-951`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:659-688`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1422-1496`. The subcommands are in `omega mcp --help`.
+The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:883-887`, and the entry fields `packages/cli/src/chat/config.ts:28-95`. The server's minimal environment is `packages/core/src/mcp.ts:1041-1085`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:1185-1218`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:945-951`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:659-688`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1422-1496`. The subcommands are in `omega mcp --help`.
 
 </details>
 
@@ -488,7 +488,7 @@ The docs tests cover the line-mode cases above.
 
 <details><summary>Source</summary>
 
-The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6498-6504`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-255`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:863-919`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:341-372`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:985-1024`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:937-970`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:4637-4668`.
+The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6571-6577`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-257`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:873-929`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:341-372`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:985-1024`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:937-970`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:4714-4745`.
 
 </details>
 

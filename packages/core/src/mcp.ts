@@ -2124,7 +2124,9 @@ function isMcpRootUri(uri: string): boolean {
 /** Why {@link McpHttpClientOptions.authTokenProvider} is being asked for a bearer token. */
 export interface McpHttpAuthTokenContext {
   /** `"initial"` before the client's first request; `"unauthorized"` after the server answered HTTP 401 to the current token. */
-  readonly reason: "initial" | "unauthorized";
+  readonly reason: "initial" | "unauthorized" | "insufficient_scope";
+  /** Scopes requested by the server for an `insufficient_scope` challenge. */
+  readonly scopes?: readonly string[];
   /** Aborts once every request waiting on this ask was cancelled or timed out; each waits at most `requestTimeoutMs`. */
   readonly signal?: AbortSignal;
 }
@@ -2369,7 +2371,37 @@ interface McpHttpFailureContext {
 const mcpDiscoverySessionChanged = new WeakSet<Error>();
 const mcpAuthRefreshed = new WeakSet<Error>();
 const mcpHttpStatusFailures = new WeakMap<Error, { readonly status: number; readonly session: string | undefined }>();
+const mcpHttpAuthChallenges = new WeakMap<Error, string>();
 const mcpHttpFailureContexts = new WeakMap<Error, McpHttpFailureContext>();
+
+/** Details from a remote MCP HTTP auth refusal, without copying credentials into the error message. */
+export interface McpHttpErrorDetails {
+  readonly status: number;
+  readonly wwwAuthenticate?: string;
+}
+
+/** Return the HTTP status and any WWW-Authenticate challenge recorded for a failed MCP HTTP request. */
+export function mcpHttpErrorDetails(error: unknown): McpHttpErrorDetails | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const status = mcpHttpStatusFailures.get(error)?.status;
+  if (status === undefined) return undefined;
+  const wwwAuthenticate = mcpHttpAuthChallenges.get(error);
+  return wwwAuthenticate === undefined ? { status } : { status, wwwAuthenticate };
+}
+
+/** Return the scopes in an RFC 6750 insufficient-scope challenge, if present. */
+export function mcpHttpInsufficientScope(error: unknown): readonly string[] | undefined {
+  const details = mcpHttpErrorDetails(error);
+  if (details?.status !== 403 || details.wwwAuthenticate === undefined) return undefined;
+  if (!/\berror\s*=\s*["']insufficient_scope["']/iu.test(details.wwwAuthenticate)) return undefined;
+  const scope = /\bscope\s*=\s*["']([^"']*)["']/iu.exec(details.wwwAuthenticate)?.[1];
+  return scope === undefined ? [] : scope.split(/\s+/u).filter(Boolean);
+}
+
+function recordMcpHttpAuthChallenge(error: Error, response: Response): void {
+  const challenge = response.headers.get("www-authenticate");
+  if (challenge !== null && challenge.length > 0) mcpHttpAuthChallenges.set(error, challenge);
+}
 
 /**
  * Remote MCP client over the Streamable-HTTP transport (the dominant pattern for HOSTED MCP servers,
@@ -2426,7 +2458,12 @@ export class McpHttpClient implements McpClient {
   private providerToken: { readonly value: string | undefined } | undefined;
   private initialTokenAsk: McpHttpTokenAsk | undefined;
   /** The single in-flight "unauthorized" ask, keyed by the token the server refused. */
-  private tokenRefresh: { readonly refused: string; readonly ask: McpHttpTokenAsk } | undefined;
+  private tokenRefresh: {
+    readonly refused: string;
+    readonly ask: McpHttpTokenAsk;
+    readonly reason: "unauthorized" | "insufficient_scope";
+    readonly scopeKey: string;
+  } | undefined;
   /** Counts settled "unauthorized" asks, so a 401 for a request sent before the last one settled reuses its answer. */
   private tokenAskEpoch = 0;
   private lastRefusal: { readonly refused: string; readonly epoch: number; readonly value: string | undefined } | undefined;
@@ -2969,17 +3006,22 @@ export class McpHttpClient implements McpClient {
     try {
       return await this.postOnce(generation, body, notification, signal, progress, bearer, timeoutMs, allowSessionRecovery, onActiveSession);
     } catch (error) {
-      if (!canRefreshAuth || bearer === undefined || mcpHttpStatusFailures.get(error as Error)?.status !== 401) throw error;
-      const fresh = await this.refreshProviderToken(bearer, askEpoch, signal);
-      if (fresh === undefined || fresh === bearer) throw error;
-      // A 401 means the server did not process the request: one retry with the new token is safe.
+      const failure = mcpHttpStatusFailures.get(error as Error);
+      const scopeChallenge = failure?.status === 403 ? mcpHttpInsufficientScope(error) : undefined;
+      const canStepUp = scopeChallenge !== undefined;
+      if (!canRefreshAuth || bearer === undefined || (failure?.status !== 401 && !canStepUp)) throw error;
+      const fresh = await this.refreshProviderToken(
+        bearer, askEpoch, signal, canStepUp ? "insufficient_scope" : "unauthorized", scopeChallenge
+      );
+      if (fresh === undefined || (!canStepUp && fresh === bearer)) throw error;
+      // A 401/403 means the server did not process the request: one retry with the new consent/token is safe.
       try {
         return await this.postOnce(
-          generation, body, notification, signal, progress, this.providerToken?.value ?? fresh, timeoutMs, allowSessionRecovery, onActiveSession
+          generation, body, notification, signal, progress, fresh, timeoutMs, allowSessionRecovery, onActiveSession
         );
       } catch (retryError) {
-        const failure = mcpHttpStatusFailures.get(retryError as Error);
-        if (failure?.status === 401) throw error;
+        const retryFailure = mcpHttpStatusFailures.get(retryError as Error);
+        if (retryFailure?.status === failure?.status) throw error;
         if (retryError instanceof Error) mcpAuthRefreshed.add(retryError);
         throw retryError;
       }
@@ -2988,7 +3030,7 @@ export class McpHttpClient implements McpClient {
 
   private async currentProviderToken(signal: AbortSignal | undefined): Promise<string | undefined> {
     if (this.providerToken !== undefined) return this.providerToken.value;
-    const ask = this.initialTokenAsk ??= this.startTokenAsk("initial", (value) => {
+    const ask = this.initialTokenAsk ??= this.startTokenAsk("initial", undefined, (value) => {
       this.providerToken ??= { value };
       return this.providerToken.value;
     }, () => {
@@ -2998,19 +3040,25 @@ export class McpHttpClient implements McpClient {
     return await this.awaitTokenAsk(ask, signal);
   }
 
-  private async refreshProviderToken(refused: string, askEpoch: number, signal: AbortSignal | undefined): Promise<string | undefined> {
+  private async refreshProviderToken(
+    refused: string, askEpoch: number, signal: AbortSignal | undefined,
+    reason: "unauthorized" | "insufficient_scope" = "unauthorized", scopes?: readonly string[]
+  ): Promise<string | undefined> {
     const current = this.providerToken?.value;
     // Another request already replaced the refused token.
     if (current !== undefined && current !== refused) return current;
     // Every request sent with the refused token shares one ask: the one in flight, or the one that settled after it was sent.
-    if (this.tokenRefresh?.refused === refused) return await this.awaitTokenAsk(this.tokenRefresh.ask, signal);
-    if (this.lastRefusal?.refused === refused && this.lastRefusal.epoch > askEpoch) return this.lastRefusal.value;
-    const ask = this.startTokenAsk("unauthorized", (value) => {
+    const scopeKey = scopes?.join(" ") ?? "";
+    if (this.tokenRefresh?.refused === refused && this.tokenRefresh.reason === reason && this.tokenRefresh.scopeKey === scopeKey) {
+      return await this.awaitTokenAsk(this.tokenRefresh.ask, signal);
+    }
+    if (reason === "unauthorized" && this.lastRefusal?.refused === refused && this.lastRefusal.epoch > askEpoch) return this.lastRefusal.value;
+    const ask = this.startTokenAsk(reason, scopes, (value) => {
       if (value !== undefined && value !== refused) this.providerToken = { value };
       this.settleRefusal(refused, ask, value);
       return value;
     }, () => this.settleRefusal(refused, ask, undefined), false);
-    this.tokenRefresh = { refused, ask };
+    this.tokenRefresh = { refused, ask, reason, scopeKey };
     return await this.awaitTokenAsk(ask, signal);
   }
 
@@ -3026,12 +3074,13 @@ export class McpHttpClient implements McpClient {
    * otherwise a rejection reads as "no new token".
    */
   private startTokenAsk(
-    reason: McpHttpAuthTokenContext["reason"], onValue: (value: string | undefined) => string | undefined,
+    reason: McpHttpAuthTokenContext["reason"], scopes: readonly string[] | undefined,
+    onValue: (value: string | undefined) => string | undefined,
     onRejected: () => void, rethrow: boolean
   ): McpHttpTokenAsk {
     const controller = new AbortController();
     const provider = this.tokenProvider!;
-    const promise = Promise.resolve().then(() => provider({ reason, signal: controller.signal })).then((value: unknown) => {
+    const promise = Promise.resolve().then(() => provider({ reason, ...(scopes !== undefined ? { scopes } : {}), signal: controller.signal })).then((value: unknown) => {
       if (value !== undefined && typeof value !== "string") throw new TypeError("MCP HTTP authTokenProvider returned a non-string token.");
       if (value === undefined || value.length === 0) return onValue(undefined);
       this.secretValues.add(value);
@@ -3155,6 +3204,7 @@ export class McpHttpClient implements McpClient {
         }
         const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${res.status}.`);
         mcpHttpStatusFailures.set(failure, { status: res.status, session: sentSession });
+        recordMcpHttpAuthChallenge(failure, res);
         mcpHttpFailureContexts.set(failure, {
           session: sentSession,
           generation,
@@ -5713,7 +5763,7 @@ export class McpSseClient implements McpClient {
       let bearer = await this.currentToken(deadline.signal).catch((error: unknown) => { providerFailure = error; throw error; });
       let response = await this.openStream(connection, bearer);
       if (response.status === 401 && bearer !== undefined) {
-        const fresh = await this.refreshToken(bearer, deadline.signal);
+        const fresh = await this.refreshToken(bearer, deadline.signal, "unauthorized");
         if (fresh !== undefined && fresh !== bearer) {
           cancelMcpHttpBody(response.body);
           bearer = fresh;
@@ -5725,6 +5775,7 @@ export class McpSseClient implements McpClient {
         if (response.status >= 300 && response.status < 400) throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
         const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${response.status}.`);
         mcpHttpStatusFailures.set(failure, { status: response.status, session: undefined });
+        recordMcpHttpAuthChallenge(failure, response);
         throw failure;
       }
       if (mcpHttpContentType(response.headers.get("content-type")) !== "sse" || response.body === null) {
@@ -6039,10 +6090,13 @@ export class McpSseClient implements McpClient {
       const bearer = await this.currentToken(requestSignal);
       const failure = await this.postOnce(connection, body, requestSignal, bearer);
       if (failure === undefined) return;
-      if (failure.status === 401 && bearer !== undefined) {
-        const fresh = await this.refreshToken(bearer, requestSignal);
-        // A 401 means the server did not process the message: one retry with the new token is safe.
-        if (fresh !== undefined && fresh !== bearer && (await this.postOnce(connection, body, requestSignal, fresh)) === undefined) return;
+      if ((failure.status === 401 || failure.status === 403) && bearer !== undefined) {
+        const scopes = failure.status === 403 ? mcpHttpInsufficientScope(failure.error) : undefined;
+        if (failure.status === 401 || scopes !== undefined) {
+          const fresh = await this.refreshToken(bearer, requestSignal, scopes === undefined ? "unauthorized" : "insufficient_scope", scopes);
+          // A 401/403 means the server did not process the message: one retry with new consent/token is safe.
+          if (fresh !== undefined && (scopes !== undefined || fresh !== bearer) && (await this.postOnce(connection, body, requestSignal, fresh)) === undefined) return;
+        }
       }
       // A session the server no longer knows: the next request opens a new stream.
       if (failure.status === 404) this.dropConnection(connection, failure.error);
@@ -6091,6 +6145,7 @@ export class McpSseClient implements McpClient {
     if (response.status >= 300 && response.status < 400) throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
     const error = new McpHttpTransportError(`MCP HTTP request failed with status ${response.status}.`);
     mcpHttpStatusFailures.set(error, { status: response.status, session: undefined });
+    recordMcpHttpAuthChallenge(error, response);
     return { status: response.status, error };
   }
 
@@ -6109,19 +6164,21 @@ export class McpSseClient implements McpClient {
     });
   }
 
-  /** Asks once with `reason: "unauthorized"` after `refused` met a 401; concurrent askers share it. */
-  private async refreshToken(refused: string, signal: AbortSignal): Promise<string | undefined> {
+  /** Asks once with `reason: "unauthorized"` or `"insufficient_scope"`; concurrent askers share it. */
+  private async refreshToken(
+    refused: string, signal: AbortSignal, reason: "unauthorized" | "insufficient_scope", scopes?: readonly string[]
+  ): Promise<string | undefined> {
     const current = this.providerToken?.value;
     if (current !== undefined && current !== refused) return current;
-    const ask = this.tokenAsk ??= this.askToken("unauthorized").catch(() => undefined).then((value) => {
+    const ask = this.tokenAsk ??= this.askToken(reason, scopes).catch(() => undefined).then((value) => {
       if (value !== undefined && value !== refused) this.providerToken = { value };
       return value;
     }).finally(() => { if (this.tokenAsk === ask) this.tokenAsk = undefined; });
     return await abortableMcpHttpOperation(ask, signal);
   }
 
-  private async askToken(reason: McpHttpAuthTokenContext["reason"]): Promise<string | undefined> {
-    const value: unknown = await this.tokenProvider!({ reason });
+  private async askToken(reason: McpHttpAuthTokenContext["reason"], scopes?: readonly string[]): Promise<string | undefined> {
+    const value: unknown = await this.tokenProvider!({ reason, ...(scopes !== undefined ? { scopes } : {}) });
     if (value !== undefined && typeof value !== "string") throw new TypeError("MCP HTTP authTokenProvider returned a non-string token.");
     if (value === undefined || value.length === 0) return undefined;
     this.secretValues.add(value);

@@ -5214,6 +5214,8 @@ type ModelCapabilitySource =
 | "builtin"
 /** models.dev ingest */
 | "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
 /** transport-wide default constraint */
 | "transport"
 /** endpoint constraint declared in-repo (a route forbids it) */
@@ -5249,7 +5251,7 @@ interface ModelContextWindow {
 }
 
 // @public
-type ModelContextWindowSource = "option" | "route" | "catalog" | "family" | "default";
+type ModelContextWindowSource = "option" | "route" | "provider" | "catalog" | "family" | "default";
 
 // @public
 interface ModelDecline {

@@ -1,4 +1,4 @@
-// What each of the twelve providers sends, and what it makes of the answer. Every provider in
+// What each of the thirteen providers sends, and what it makes of the answer. Every provider in
 // SEARCH_PROVIDERS is built from placeholder credentials with a fetch that records the request and
 // answers from a recorded response in that provider's own format, so nothing leaves the process.
 import { SEARCH_PROVIDERS } from "@omega/core";

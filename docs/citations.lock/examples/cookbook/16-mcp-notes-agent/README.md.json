@@ -3,28 +3,28 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
-      "packages/cli/src/chat/config.ts:863-881": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
-      "packages/cli/src/chat/mcp-bridge.ts:1095": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
-      "packages/cli/src/chat/mcp-bridge.ts:1173-1206": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
-      "packages/cli/src/chat/mcp-bridge.ts:583-587": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
-      "packages/cli/src/chat/mcp-bridge.ts:586": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
+      "packages/cli/src/chat/config.ts:873-891": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/mcp-bridge.ts:1107": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
+      "packages/cli/src/chat/mcp-bridge.ts:1185-1218": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
+      "packages/cli/src/chat/mcp-bridge.ts:589-593": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
+      "packages/cli/src/chat/mcp-bridge.ts:592": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
       "packages/cli/src/mcp-command.ts:26": [{ "text": "* `omega mcp` — manage the MCP (Model Context Protocol) servers whose tools the chat agent bridges", "sha": "b11a3483555c" }],
       "packages/cli/src/mcp-command.ts:570": [{ "text": "return result.connected ? 0 : 1;", "sha": "233a39410c9f" }],
-      "packages/cli/src/mcp-command.ts:740": [{ "text": "`omega mcp — manage Model Context Protocol servers for 'omega chat'.\\n\\n` +", "sha": "7921e1d2d047" }],
-      "packages/cli/src/mcp-command.ts:804": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/cli/src/mcp-command.ts:867": [{ "text": "};", "sha": "df3982fd6101" }],
+      "packages/cli/src/mcp-command.ts:746": [{ "text": "`omega mcp — manage Model Context Protocol servers for 'omega chat'.\\n\\n` +", "sha": "7921e1d2d047" }],
+      "packages/cli/src/mcp-command.ts:810": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/cli/src/mcp-command.ts:873": [{ "text": "};", "sha": "df3982fd6101" }],
       "packages/core/src/mcp-registry.ts:244": [{ "text": "export async function connectAndRegisterMcpServer(", "sha": "3c68e27161dd" }],
       "packages/core/src/mcp-registry.ts:250": [{ "text": "const { server, fromCatalog } = resolveAllowedServer(requestedId, options.allowlist ?? []);", "sha": "c0ef86407ab5" }],
       "packages/core/src/mcp.ts:1051": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "617eb49e4f86" }],
       "packages/core/src/mcp.ts:1391": [{ "text": "export class McpStdioClient implements McpClient {", "sha": "d73142e12425" }],
       "packages/core/src/mcp.ts:1423": [{ "text": "this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;", "sha": "a3f422a12714" }],
       "packages/core/src/mcp.ts:1743": [{ "text": "new Error(`MCP stdio server exited with code ${code ?? \"null\"} signal ${signal ?? \"null\"}.`)", "sha": "7db55ff6a9cf" }],
-      "packages/core/src/mcp.ts:3257": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
-      "packages/core/src/mcp.ts:4160": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
-      "packages/core/src/mcp.ts:4822-4860": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:11004-11020": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11765-11798": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:6168-6232": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
+      "packages/core/src/mcp.ts:3307": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
+      "packages/core/src/mcp.ts:4210": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
+      "packages/core/src/mcp.ts:4872-4910": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
+      "packages/core/src/runtime.ts:11016-11032": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11777-11810": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6180-6244": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
     }
   }
 }

@@ -3,14 +3,20 @@ import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
-import { connectHomeDir } from "../connect/store.js";
 import { applyConfigMigrations } from "./config-migrations.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
+import {
+  DEFAULT_PROFILE_NAME,
+  OMEGA_PROFILE_ENV,
+  connectHomeDir,
+  profileSlug
+} from "../connect/store.js";
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
-import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import type { ChatProfileSelection } from "./types.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js"; import { jsonReadErrorText } from "../json-read-error.js";
 import { normalizeChatLocale, type ChatLocale } from "./locale.js";
 
 export interface PluginFolder {
@@ -166,6 +172,8 @@ export interface ChatSandboxConfig {
 }
 
 export interface ChatConfig {
+  /** Profile selected by a project config; explicit OMEGA_PROFILE still wins. */
+  readonly profile?: string;
   readonly model?: string;
   readonly backend?: string;
   readonly maxRetries?: number;
@@ -277,7 +285,7 @@ function readJsonFileWithDiagnostics(
       }]
     };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = jsonReadErrorText(error);
     return {
       raw: undefined,
       diagnostics: [{
@@ -399,6 +407,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
     ? (raw.chat as Record<string, unknown>)
     : raw;
   const out: MutableChatConfig = {};
+  const profile = typeof chat.profile === "string" ? profileSlug(chat.profile) : undefined;
+  if (profile !== undefined) out.profile = profile;
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   if (typeof chat.model === "string") out.model = chat.model;
@@ -985,6 +995,57 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
 
 export function projectChatConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "chat.config.json");
+}
+
+/**
+ * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
+ * current project chat config or the compact `.omega/config.json` form; an explicit environment
+ * selection remains authoritative. The returned environment is immutable for this session, so
+ * background lanes and `/cd` relaunches cannot drift with the host-wide pointer.
+ *
+ * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
+ * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
+ */
+export function resolveChatProfileEnvironment(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): {
+  readonly env: NodeJS.ProcessEnv;
+  readonly profile: ChatProfileSelection;
+  readonly diagnostics: readonly ChatConfigDiagnostic[];
+} {
+  const explicit = profileSlug(env[OMEGA_PROFILE_ENV] ?? "");
+  if (explicit !== undefined) {
+    return { env, profile: { name: explicit, source: "environment" }, diagnostics: [] };
+  }
+
+  const diagnostics: ChatConfigDiagnostic[] = [];
+  for (const file of [projectChatConfigPath(workspaceRoot), path.join(workspaceRoot, ".omega", "config.json")]) {
+    const project = pickChatConfig(readJsonFileSafely(file));
+    if (project.profile === undefined) continue;
+    if (directoryTrustAllowsRelaxations({ workspaceRoot, env }) && getProfile(env, project.profile) !== undefined) {
+      return {
+        env: { ...env, [OMEGA_PROFILE_ENV]: project.profile },
+        profile: { name: project.profile, source: "project" },
+        diagnostics: []
+      };
+    }
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "profile",
+      message: "Project chat config profile not used: this directory is not trusted or the profile is not registered."
+    });
+    break;
+  }
+
+  const saved = resolveActiveProfileName(env);
+  return {
+    env,
+    profile: { name: saved, source: saved === DEFAULT_PROFILE_NAME ? "default" : "saved" },
+    diagnostics
+  };
 }
 
 /**

@@ -58,6 +58,7 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { withChatExplorationBudget } from "./exploration-budget.js";
 import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
 import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
@@ -78,6 +79,10 @@ export interface ChatToolRuntime {
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly mentionSandbox: LocalSandbox;
+  /** Rebuild provider-sensitive built-ins after a live model switch; callers merge these by tool name. */
+  readonly rebuildToolsForProvider: (provider: ModelProvider) => readonly ToolDefinition[];
+  /** Point the registered built-ins at the set the session now uses (a rebuild's tools, or the startup ones again). */
+  readonly useBaseToolsFrom: (tools: readonly ToolDefinition[]) => void;
   /** Add a named secret to this session's shell environment after `/secret` stores it. */
   readonly addChatSecret?: (name: string, value: string) => void;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
@@ -140,6 +145,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly mcpHintSurface?: McpFailureHintSurface;
   readonly discoverPlatformTools?: () => Promise<PlatformAgentTools>;
   readonly buildBaseTools?: (provider: ModelProvider) => ToolDefinition[];
+  /** Session spend reservation for orchestration tools constructed by the default base builder. */
+  readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "reserve"> | undefined;
   /**
    * Cooperative wiring for the direct `delegate_to_society` tool. It is threaded only through the
    * default base-tool builder; an explicitly supplied builder remains authoritative.
@@ -1393,6 +1400,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
+      ...(options.getSessionSpend !== undefined ? { getSessionSpend: options.getSessionSpend } : {}),
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }));
 
@@ -1441,16 +1449,49 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
 
-  const baseTools = filterBenchmarkIsolationTools(
+  // The runtime registers the startup built-ins once, and its registry refuses a second tool of the same name. A live
+  // model switch rebuilds them for the new route (their output caps scale with its context window), so each startup
+  // built-in runs the latest rebuild's executor: the registered tools follow the switch, inside the same wrappers.
+  // The switch takes effect when the caller applies the rebuilt set (`useBaseToolsFrom`), so a rebind that fails, or a
+  // failover rolled back to the earlier set, leaves the registered tools on the route the session is really on.
+  const latestBaseTools = new Map<string, ToolDefinition>();
+  const builtFrom = new WeakMap<ToolDefinition, ToolDefinition>();
+  const followRebuilds = (tools: readonly ToolDefinition[]): ToolDefinition[] => tools.map((tool) => {
+    latestBaseTools.set(tool.name, tool);
+    return { ...tool, execute: (input, context) => (latestBaseTools.get(tool.name) ?? tool).execute(input, context) };
+  });
+  const recordBuiltFrom = (provided: readonly ToolDefinition[], built: readonly ToolDefinition[]): void => {
+    const byName = new Map(built.map((tool) => [tool.name, tool] as const));
+    for (const tool of provided) {
+      const source = byName.get(tool.name);
+      if (source !== undefined) builtFrom.set(tool, source);
+    }
+  };
+  const useBaseToolsFrom = (tools: readonly ToolDefinition[]): void => {
+    for (const tool of tools) {
+      const source = builtFrom.get(tool);
+      if (source !== undefined) latestBaseTools.set(source.name, source);
+    }
+  };
+  const rebuildToolsForProvider = (provider: ModelProvider): readonly ToolDefinition[] => {
+    const rebuilt = buildBaseTools(provider);
+    const provided = withChatExplorationBudget(filterBenchmarkIsolationTools(rebuilt, runtimeEnv)
+      .map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
+    recordBuiltFrom(provided, rebuilt);
+    return provided;
+  };
+  const startupBaseTools = buildBaseTools(options.provider);
+  const baseTools = withChatExplorationBudget(filterBenchmarkIsolationTools(
     [
-      ...buildBaseTools(options.provider),
+      ...followRebuilds(startupBaseTools),
       ...mcp.tools,
       ...platform.tools,
       ...slackTools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ],
     runtimeEnv
-  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
+  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
+  recordBuiltFrom(baseTools, startupBaseTools);
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
   // Dedup-safe: agent-platform-tools already pushes a web_search when a provider's key is set, so only
   // fill the gap — exactly one web_search, working with no key.
@@ -1695,6 +1736,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
     mentionSandbox,
+    rebuildToolsForProvider,
+    useBaseToolsFrom,
     ...(benchmarkIsolation === undefined ? {
       addChatSecret: (name: string, value: string) => {
         const setter = (mentionSandbox as LocalSandbox & { setChatSecret?: (name: string, value: string) => void }).setChatSecret;

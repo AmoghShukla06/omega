@@ -185,6 +185,16 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     }
   }, 300_000);
 
+  it("--backend bedrock with no --model says to pass one, not to run `omega setup` and the same command again", () => {
+    const human = run(["chat", "--backend", "bedrock", "hello"]);
+    expect(human.status).toBe(1);
+    expect(human.stdout).toMatch(/next +omega chat --backend bedrock --model <id>/u);
+    const json = run(["chat", "--json", "--backend", "bedrock", "hello"]);
+    expect(records(json.stdout)[0]!.setupRequired).toMatchObject({ backend: "bedrock", model: "<id>" });
+    expect(records(json.stdout).at(-1)).toMatchObject({ recovery: { fix: "next: omega chat --backend bedrock --model <id>", next: [] } });
+    expect(`${human.stdout}${json.stdout}`).not.toMatch(/omega setup|--model bedrock/u);
+  }, 150_000);
+
   it("--model <vendor>/<model> with no key names that vendor, never echo, and a command that stores its key", () => {
     const json = run(["chat", "--json", "--model", "openai/gpt-4o-mini", "hello"]);
     expect(json.status).toBe(1);

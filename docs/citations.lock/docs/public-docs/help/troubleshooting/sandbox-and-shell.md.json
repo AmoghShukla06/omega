@@ -6,7 +6,7 @@
       "packages/core/src/harness-os/sandbox/local-provider.ts:140": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66": [{ "text": "export async function resolveLocalWorkspaceBase(", "sha": "31d3722e33ec" }],
       "packages/core/src/personal-tools.ts:1332-1335": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
-      "packages/core/src/runtime.ts:2394-2398": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
+      "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-linux-landlock.ts:58-92": [{ "text": "const UNIX_SOCKET_FILTER_LINES = [", "sha": "07d4b090bd5f" }],
       "packages/core/src/sandbox-network-confinement.ts:168-283": [{ "text": "export function probeSandboxNetworkNamespace(): SandboxNetworkNamespaceProbe {", "sha": "d5b1b75b5e73" }],
       "packages/core/src/sandbox-network-confinement.ts:327-330": [{ "text": "export function sandboxNetworkRefusedError(plan: SandboxNetworkConfinement): Error {", "sha": "0117b3fea27f" }],
@@ -34,7 +34,7 @@
       "packages/core/src/sandbox.ts:6705-6727": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "faae51941678" }],
       "packages/core/src/sandbox.ts:6719-6726": [{ "text": "* `sh -c` line, and through wrappers such as `env` or `xargs`) is matched against `commandDenylist`", "sha": "8802bbda9af1" }],
       "packages/core/src/sandbox.ts:7053-7121": [{ "text": "}", "sha": "d164beba1c33" }],
-      "packages/core/src/sandbox.ts:8039-8058": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
+      "packages/core/src/sandbox.ts:8061-8080": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
       "packages/core/src/sandbox.ts:923": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],
       "packages/core/src/terminal-exec-command.ts:264-270": [{ "text": "export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string {", "sha": "f9ecfef33f9f" }],
       "packages/core/src/worker-command-approval.ts:605-650": [{ "text": "*/", "sha": "e451fc9e7f9b" }]

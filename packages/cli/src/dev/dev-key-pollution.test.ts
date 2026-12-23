@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
@@ -25,4 +25,21 @@ it("replaces a malformed kept key despite replaced RegExp.test and exec methods"
     expect(readFileSync(path.join(root, STUDIO_KEY_FILE), "utf8").trim()).toBe(result!.key);
     expect(projectStudioKey(root)).toMatchObject({ key: result!.key, origin: "kept" });
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+it("keeps a valid Studio key when Windows reports shared POSIX mode bits", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "studio-key-win32-"));
+  const file = path.join(root, STUDIO_KEY_FILE);
+  const key = "a".repeat(43);
+  const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
+  try {
+    mkdirSync(path.dirname(file));
+    writeFileSync(file, `${key}\n`, { mode: 0o644 });
+    chmodSync(file, 0o644);
+    Object.defineProperty(process, "platform", { ...platformDescriptor, value: "win32" });
+    expect(projectStudioKey(root)).toMatchObject({ key, origin: "kept" });
+  } finally {
+    Object.defineProperty(process, "platform", platformDescriptor);
+    rmSync(root, { recursive: true, force: true });
+  }
 });

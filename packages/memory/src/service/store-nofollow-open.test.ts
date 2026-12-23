@@ -22,6 +22,7 @@ const hook = vi.hoisted(() => ({
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   return {
     ...actual,
     lstatSync: ((...args: Parameters<typeof actual.lstatSync>) => {
@@ -38,7 +39,7 @@ vi.mock("node:fs", async (importOriginal) => {
       return result;
     }) as typeof actual.lstatSync,
     openSync: (...args: Parameters<typeof actual.openSync>) => {
-      if (String(args[0]) === hook.log) hook.opens.push({ flags: args[1], mode: args[2] });
+      if (storePathOf(args[0]) === hook.log) hook.opens.push({ flags: args[1], mode: args[2] });
       return actual.openSync(...args);
     }
   };

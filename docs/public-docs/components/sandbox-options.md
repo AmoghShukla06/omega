@@ -172,11 +172,11 @@ The root default (`packages/core/src/sandbox.ts:654-656`) and the lexical and re
 
 These three decide which environment variables a command sees. In `local` mode they are built in this order: the base, then `env`, then `secretEnv`, then the command's own `env`, each overriding the one before.
 
-- `inheritEnv` picks the base. It defaults to `false` in both modes. In `local` mode the base is then only `PATH`, `HOME`, `TMPDIR`, `TMP` and `TEMP` (plus `SystemRoot` and `WINDIR` on Windows), and `true` makes it the whole environment of your process, API keys included. In `docker` mode `true` forwards every host variable with its own `--env` flag.
+- `inheritEnv` picks the base. It defaults to `false` in both modes. In `local` mode the base is then only `PATH`, `HOME`, `TMPDIR`, `TMP` and `TEMP` (plus `SystemRoot` and `WINDIR` on Windows), and `true` makes it the environment of your process without the provider credentials Omega knows, such as `OPENAI_API_KEY`; any other secret in it is passed on. In `docker` mode `true` passes the same variables to the container, except one that steers the Docker CLI or runs code (`DOCKER_*`, `PS1`, an exported bash function) when its value spans several lines. No value from the host appears in the `docker` command's arguments. To pass a provider credential, name it in `secretEnv`.
 - `env` sets fixed values for every command.
 - `secretEnv` names host variables to copy in even when `inheritEnv` is `false`. A name the host does not set is skipped. Because it comes after `env`, a host value wins over an `env` entry of the same name. In `docker` mode it is the other way round: `env` and the command's `env` win over any host value of the same name.
 
-Keep the default for any agent that runs commands, and list in `secretEnv` exactly what those commands need. `inheritEnv: true` hands every credential in your shell to every command the model writes.
+Keep the default for any agent that runs commands, and list in `secretEnv` exactly what those commands need. `inheritEnv: true` hands every other secret in your shell, such as a database password, to every command the model writes.
 
 `inheritEnv`, `secretEnv` and `root` apply only to `local` and `docker` mode. A remote machine gets none of the host's environment, its variables or a host folder under any setting, so a `remote` policy that sets one of them is refused, naming the field:
 
@@ -883,7 +883,7 @@ Unit tests in `packages/core/src/sandbox-temp-directory.test.ts`, `packages/core
 
 <details><summary>Source</summary>
 
-The field (`packages/core/src/sandbox.ts:531-552`); where a command gets the variables (`packages/core/src/sandbox.ts:1063-1064`, `packages/core/src/sandbox.ts:1197-1207`); the confinement per temp directory (`packages/core/src/sandbox.ts:724-756`); `describeTempDirectory` and `dispose` (`packages/core/src/sandbox.ts:877-898`); the directory's life, the variables, the Linux rule and the warnings (`packages/core/src/sandbox-temp-directory.ts:226-387`, `packages/core/src/sandbox-temp-directory.ts:75-105`); the runtime-directory test (`packages/core/src/sandbox-temp-directory.ts:389-403`); the cleanup at process exit and `releaseSandboxTempDirectories` (`packages/core/src/sandbox-temp-directory.ts:173-224`); the runtime's disposal (`packages/core/src/runtime.ts:9938-9964`); the society members' opt-in (`packages/agent-harness/src/agent/create-harness-agent.ts:286-290`, `packages/agent-harness/src/agent/create-harness-agent.ts:813-817`); the harness provider (`packages/core/src/harness-os/sandbox/local-provider.ts:797-823`), for a command (`packages/core/src/harness-os/sandbox/local-provider.ts:522`) and for a service (`packages/core/src/harness-os/sandbox/local-provider.ts:652-654`).
+The field (`packages/core/src/sandbox.ts:531-552`); where a command gets the variables (`packages/core/src/sandbox.ts:1063-1064`, `packages/core/src/sandbox.ts:1197-1207`); the confinement per temp directory (`packages/core/src/sandbox.ts:724-756`); `describeTempDirectory` and `dispose` (`packages/core/src/sandbox.ts:877-898`); the directory's life, the variables, the Linux rule and the warnings (`packages/core/src/sandbox-temp-directory.ts:226-387`, `packages/core/src/sandbox-temp-directory.ts:75-105`); the runtime-directory test (`packages/core/src/sandbox-temp-directory.ts:389-403`); the cleanup at process exit and `releaseSandboxTempDirectories` (`packages/core/src/sandbox-temp-directory.ts:173-224`); the runtime's disposal (`packages/core/src/runtime.ts:9950-9976`); the society members' opt-in (`packages/agent-harness/src/agent/create-harness-agent.ts:286-290`, `packages/agent-harness/src/agent/create-harness-agent.ts:813-817`); the harness provider (`packages/core/src/harness-os/sandbox/local-provider.ts:797-823`), for a command (`packages/core/src/harness-os/sandbox/local-provider.ts:522`) and for a service (`packages/core/src/harness-os/sandbox/local-provider.ts:652-654`).
 
 </details>
 
@@ -1697,7 +1697,7 @@ signal is the run cancellation signal when the runtime supplies one. DockerSandb
 
 <details><summary>Source</summary>
 
-The option types (`packages/core/src/types.ts:2385-2388`, `packages/core/src/types.ts:2401-2437`). `LocalSandbox` validates and applies them (`packages/core/src/sandbox.ts:1459-1620`, `packages/core/src/sandbox.ts:1667-1732`), and `DockerSandbox` passes them on (`packages/core/src/sandbox.ts:2636-2681`). The runtime passes the run's signal (`packages/core/src/runtime.ts:4252-4254`), and `DockerSandbox` checks it before staging and while staging (`packages/core/src/sandbox.ts:2695-2698`, `packages/core/src/sandbox.ts:4118-4188`).
+The option types (`packages/core/src/types.ts:2385-2388`, `packages/core/src/types.ts:2401-2437`). `LocalSandbox` validates and applies them (`packages/core/src/sandbox.ts:1459-1620`, `packages/core/src/sandbox.ts:1667-1732`), and `DockerSandbox` passes them on (`packages/core/src/sandbox.ts:2636-2681`). The runtime passes the run's signal (`packages/core/src/runtime.ts:4255-4257`), and `DockerSandbox` checks it before staging and while staging (`packages/core/src/sandbox.ts:2695-2698`, `packages/core/src/sandbox.ts:4118-4188`).
 
 </details>
 
@@ -2740,7 +2740,7 @@ What each Omega surface shows for a long command is in [Approvals and human in t
 
 A command's environment holds the caller's `env` entries, each one the map holds itself, and what the policy and the defaults add.
 
-For `LocalSandbox` and `DockerSandbox` that is the policy's own `env`, its `secretEnv` names and, when the policy sets `inheritEnv: true`, every host variable.
+For `LocalSandbox` and `DockerSandbox` that is the policy's own `env`, its `secretEnv` names and, when the policy sets `inheritEnv: true`, the host variables that [`inheritEnv` passes](#env-inheritenv-and-secretenv).
 
 Without `inheritEnv`, `LocalSandbox` adds the minimal host variables `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` (and its private temp directory's variables with `tempDirectory: "private"`), and `DockerSandbox` sets `HOME=/tmp` in the container.
 

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
@@ -17,18 +20,27 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
-function createSurface(globalJson = false, workflowReceipt?: ChatWorkflowTurnReceipt) {
+function createSurface(
+  globalJson = false,
+  workflowReceipt?: ChatWorkflowTurnReceipt,
+  options: {
+    readonly workspaceRoot?: string;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly startDeepResearchTask?: (question: string, json: boolean) => Promise<void>;
+  } = {}
+) {
   const out = capture();
   const registry = new ChatSlashRegistry<undefined>();
   registry.registerAll(createExternalPlatformSlashCommands<undefined>({
-    io: { stdout: out.stdout },
+    io: { stdout: out.stdout, ...(options.env !== undefined ? { env: options.env } : {}) },
     json: globalJson,
-    workspaceRoot: "/workspace",
+    workspaceRoot: options.workspaceRoot ?? "/workspace",
     sessionId: "session-a",
     projectId: "project-a",
     getModel: () => "fixture-model",
     getProviderId: () => "fixture-provider",
-    getLastWorkflowReceipt: () => workflowReceipt
+    getLastWorkflowReceipt: () => workflowReceipt,
+    ...(options.startDeepResearchTask !== undefined ? { startDeepResearchTask: options.startDeepResearchTask } : {})
   }));
   return { out, registry };
 }
@@ -161,7 +173,7 @@ describe("external platform slash commands", () => {
     expect(inventory.summary.commands).toBeGreaterThan(30);
     expect(inventory.summary.visible).toBe(inventory.summary.commands);
     expect(inventory.summary.compatibilityOnlyHidden).toBeGreaterThan(5);
-    expect(inventory.summary.aliases).toBeGreaterThanOrEqual(6);
+    expect(inventory.summary.aliases).toBeGreaterThanOrEqual(5);
     expect(inventory.summary.capabilities).toEqual(expect.arrayContaining([
       { id: "local-alternative-available", count: expect.any(Number) },
       { id: "external-action-required", count: expect.any(Number) },
@@ -246,11 +258,11 @@ describe("external platform slash commands", () => {
     }));
     expect(inventory.parityCoverage.total).toBeGreaterThan(80);
     expect(inventory.parityCoverage.missing).toBeGreaterThan(0);
-    expect(inventory.parityCoverage.covered).toBe(inventory.parityCoverage.total - inventory.parityCoverage.missing - 1);
+    expect(inventory.parityCoverage.covered).toBe(inventory.parityCoverage.total - inventory.parityCoverage.missing - 2);
     expect(inventory.parityCoverage.compatibilityOnlyHidden).toBeGreaterThan(5);
     expect(inventory.parityCoverage.counts.native).toBeGreaterThan(35);
     expect(inventory.parityCoverage.counts.posture).toBeGreaterThan(25);
-    expect(inventory.parityCoverage.counts["workflow-equivalent"]).toBe(1);
+    expect(inventory.parityCoverage.counts["workflow-equivalent"]).toBe(2);
     expect(inventory.parityCoverage.rows).toEqual(expect.arrayContaining([
       expect.objectContaining({
         externalCommand: "/add-dir",
@@ -346,8 +358,14 @@ describe("external platform slash commands", () => {
     ]));
     expect(inventory.parityCoverage.rows).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ externalCommand: "/install-slack-app" }),
-      expect.objectContaining({ externalCommand: "/ultraplan" }),
-      expect.objectContaining({ externalCommand: "/deep-research" })
+      expect.objectContaining({ externalCommand: "/ultraplan" })
+    ]));
+    expect(inventory.parityCoverage.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        externalCommand: "/deep-research",
+        omegaCommand: "/deep-research <question>",
+        coverage: "workflow-equivalent"
+      })
     ]));
     expect(inventory.parityCoverage.safety).toEqual({
       noRuntimeFetch: true,
@@ -561,7 +579,7 @@ describe("external platform slash commands", () => {
     expect(full.status).toBe("partial");
     expect(full.visible).toBeLessThan(full.total);
     expect(full.missing).toBeGreaterThan(0);
-    expect(full.covered).toBe(full.total - full.missing - 1);
+    expect(full.covered).toBe(full.total - full.missing - 2);
     expect(full.filters).toEqual({});
     expect(full.compatibilityOnlyHidden).toBeGreaterThan(5);
     expect(full.sources).toEqual(expect.arrayContaining([
@@ -678,11 +696,12 @@ describe("external platform slash commands", () => {
       visibleCounts: Record<string, number>;
     };
     expect(workflowOnly.filters).toEqual({ coverage: "workflow-equivalent" });
-    expect(workflowOnly.visible).toBe(1);
+    expect(workflowOnly.visible).toBe(2);
     expect(workflowOnly.visibleCounts["workflow-equivalent"]).toBe(workflowOnly.visible);
-    expect(workflowOnly.rows).toEqual([
-      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent" })
-    ]);
+    expect(workflowOnly.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent" }),
+      expect.objectContaining({ externalCommand: "/deep-research", omegaCommand: "/deep-research <question>", coverage: "workflow-equivalent" })
+    ]));
     expect(workflowOnly.rows).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ externalCommand: "/chrome" }),
       expect.objectContaining({ externalCommand: "/ultraplan" }),
@@ -882,7 +901,6 @@ describe("external platform slash commands", () => {
   it("shares canonical chat-only receipts across platform posture aliases", async () => {
     for (const group of [
       { command: "/desktop", aliases: ["/app"], lines: ["/desktop --json", "/app --json"] },
-      { command: "/teleport", aliases: ["/tp"], lines: ["/teleport --json", "/tp --json"] },
       { command: "/remote-control", aliases: ["/rc"], lines: ["/remote-control --json", "/rc --json"] },
       { command: "/mobile", aliases: ["/ios", "/android"], lines: ["/mobile --json", "/ios --json", "/android --json"] }
     ]) {
@@ -911,8 +929,6 @@ describe("external platform slash commands", () => {
     for (const { line, command, invokedAs, aliases } of [
       { line: "/desktop --json", command: "/desktop", invokedAs: "/desktop", aliases: ["/app"] },
       { line: "/app --json", command: "/desktop", invokedAs: "/app", aliases: ["/app"] },
-      { line: "/teleport --json", command: "/teleport", invokedAs: "/teleport", aliases: ["/tp"] },
-      { line: "/tp --json", command: "/teleport", invokedAs: "/tp", aliases: ["/tp"] },
       { line: "/remote-control --json", command: "/remote-control", invokedAs: "/remote-control", aliases: ["/rc"] },
       { line: "/rc --json", command: "/remote-control", invokedAs: "/rc", aliases: ["/rc"] },
       { line: "/mobile --json", command: "/mobile", invokedAs: "/mobile", aliases: ["/ios", "/android"] },
@@ -953,14 +969,11 @@ describe("external platform slash commands", () => {
     for (const token of [
       "/desktop",
       "/app",
-      "/teleport",
-      "/tp",
       "/remote-control",
       "/rc",
       "/mobile",
       "/ios",
-      "/android",
-      "/remote"
+      "/android"
     ]) {
       expect(completionNames).not.toContain(token);
     }
@@ -970,10 +983,8 @@ describe("external platform slash commands", () => {
     for (const { line, command, invokedAs } of [
       { line: "/desktop --json", command: "/desktop", invokedAs: "/desktop" },
       { line: "/app --json", command: "/desktop", invokedAs: "/app" },
-      { line: "/tp --json", command: "/teleport", invokedAs: "/tp" },
       { line: "/rc --json", command: "/remote-control", invokedAs: "/rc" },
-      { line: "/android --json", command: "/mobile", invokedAs: "/android" },
-      { line: "/remote ws://localhost:8787 --json", command: "/remote", invokedAs: "/remote" }
+      { line: "/android --json", command: "/mobile", invokedAs: "/android" }
     ]) {
       const receipt = await oneExternalPlatformReceipt(line);
       expect(receipt).toEqual(expect.objectContaining({
@@ -984,7 +995,7 @@ describe("external platform slash commands", () => {
     }
   });
 
-  it("emits session-aware native continuation setup receipts for desktop, mobile, teleport, and remote control", async () => {
+  it("emits session-aware native continuation setup receipts for desktop, mobile, and remote control", async () => {
     for (const { line, command, kind, aliases, localPreparation, verification } of [
       {
         line: "/desktop --json",
@@ -993,14 +1004,6 @@ describe("external platform slash commands", () => {
         aliases: ["/app"],
         localPreparation: ["/export --json", "/handoff --json", "/sessions --json"],
         verification: ["/status --json", "/sessions --json", "/handoff --json"]
-      },
-      {
-        line: "/tp --json",
-        command: "/teleport",
-        kind: "teleport",
-        aliases: ["/tp"],
-        localPreparation: ["/sessions --json", "/handoff --json", "/copy-context --json"],
-        verification: ["/sessions --json", "/status --json"]
       },
       {
         line: "/rc --json",
@@ -1200,12 +1203,81 @@ describe("external platform slash commands", () => {
     }
   });
 
+  it("starts deep research through the local background runtime", async () => {
+    const started: Array<{ question: string; json: boolean }> = [];
+    const surface = createSurface(false, undefined, {
+      startDeepResearchTask: async (question, json) => {
+        started.push({ question, json });
+      }
+    });
+
+    await expect(surface.registry.dispatch("/deep-research compare terminal agents --json", undefined)).resolves.toBe(true);
+    expect(started).toEqual([{ question: "compare terminal agents", json: true }]);
+    expect(surface.out.text()).toBe("");
+  });
+
+  it("shows the team folder inventory and missing connector next steps", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-team-onboarding-"));
+    mkdirSync(path.join(home, "skills", "release-review"), { recursive: true });
+    writeFileSync(path.join(home, "skills", "release-review", "SKILL.md"), [
+      "---",
+      "name: release-review",
+      "description: Review a release with the team tools.",
+      "---",
+      "Review GitHub issues before shipping."
+    ].join("\n"));
+    mkdirSync(path.join(home, "workflows"), { recursive: true });
+    writeFileSync(path.join(home, "workflows", "team-review.workflow.json"), JSON.stringify({
+      id: "team-review",
+      name: "Release review",
+      description: "Review a release in Notion.",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    }));
+
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "omega-team-workspace-"));
+    const surface = createSurface(false, undefined, {
+      workspaceRoot: workspace,
+      env: { HOME: home, OMEGA_HOME: home }
+    });
+    await expect(surface.registry.dispatch("/team-onboarding --json", undefined)).resolves.toBe(true);
+
+    const [line] = jsonLines(surface.out.text()) as Array<{
+      externalPlatform: {
+        teamOnboarding: {
+          protocol: string;
+          skills: Array<{ name: string; description: string; connectors: string[] }>;
+          workflows: Array<{ command: string; description: string; connectors: string[] }>;
+          connectors: Array<{ id: string; connected: boolean; referencedBy: string[]; connectCommand?: string }>;
+          tryFirst: string;
+        };
+      };
+    }>;
+    const inventory = line!.externalPlatform.teamOnboarding;
+    expect(inventory.protocol).toBe("omega-chat-team-onboarding/v1");
+    expect(inventory.skills).toEqual([
+      expect.objectContaining({ name: "release-review", description: "Review a release with the team tools.", connectors: expect.arrayContaining(["github"]) })
+    ]);
+    expect(inventory.workflows).toEqual([
+      expect.objectContaining({ command: "/team-review", description: "Review a release in Notion.", connectors: expect.arrayContaining(["notion"]) })
+    ]);
+    expect(inventory.connectors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "github", connected: false, referencedBy: ["release-review"], connectCommand: "/connect --json" }),
+      expect.objectContaining({ id: "notion", connected: false, referencedBy: ["/team-review"], connectCommand: "/connect --json" })
+    ]));
+    expect(inventory.tryFirst).toContain("/team-review");
+  });
+
   it("keeps hosted backend workflow commands inventory-only", async () => {
     const surface = createSurface();
 
     for (const line of [
       "/batch migrate src to new renderer --json",
-      "/deep-research compare terminal agents --json",
       "/routines 5m check release status --json",
       "/autofix-pr fix flaky tests --json",
       "/ultrareview 123 --json",
@@ -1433,7 +1505,7 @@ describe("external platform slash commands", () => {
     ]);
   });
 
-  it("says /setup-bedrock sets up nothing: the chat has no Amazon Bedrock backend", async () => {
+  it("explains /setup-bedrock's supported chat route and static auth", async () => {
     const surface = createSurface();
 
     await expect(surface.registry.dispatch("/setup-bedrock --json", undefined)).resolves.toBe(true);
@@ -1441,16 +1513,17 @@ describe("external platform slash commands", () => {
       externalPlatform: { purpose: string; commands: { local: string[]; external: string[] }; next: string[] };
     }>;
     const bedrock = receipt!.externalPlatform;
-    expect(bedrock.purpose).toContain("the chat has no Amazon Bedrock backend");
-    expect(bedrock.commands.external.join(" ")).not.toMatch(/configure Bedrock credentials/);
-    expect(bedrock.commands.external.join(" ")).toContain("OpenAI-compatible");
-    expect(bedrock.commands.local).toEqual(expect.arrayContaining(["/models --json", "/login --json"]));
-    expect(surface.registry.resolve("/setup-bedrock")?.command.summary).toMatch(/no Amazon Bedrock backend/);
+    expect(bedrock.purpose).toContain("supports Amazon Bedrock through --backend bedrock --model <id>");
+    expect(bedrock.commands.external.join(" ")).toContain("static-key AWS profile");
+    expect(bedrock.commands.external.join(" ")).toContain("AWS_BEARER_TOKEN_BEDROCK");
+    expect(bedrock.commands.external.join(" ")).toContain("omega chat --backend bedrock --model <model id>");
+    expect(bedrock.commands.local).toEqual(expect.arrayContaining(["/models --json", "/setup verify --json"]));
+    expect(surface.registry.resolve("/setup-bedrock")?.command.summary).toMatch(/Bedrock chat setup posture/);
     // TUI-B09 (X19): retired, so it is no longer offered in the catalog; typed, it answers in one line.
     expect(new Map(CHAT_COMMAND_PALETTE).get("/setup-bedrock")).toBeUndefined();
     const human = createSurface();
     await expect(human.registry.dispatch("/setup-bedrock", undefined)).resolves.toBe(true);
-    expect(human.out.text()).toBe("  /setup-bedrock → there is no Amazon Bedrock backend; /models lists the providers you can use\n");
+    expect(human.out.text()).toBe("  /setup-bedrock → use omega chat --backend bedrock --model <id> with static AWS credentials or AWS_BEARER_TOKEN_BEDROCK and a region\n");
   });
 
   it("covers current provider, diagnostic, account, and skill-helper parity commands as no-turn posture receipts", async () => {
@@ -1540,7 +1613,6 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     for (const line of [
-      "/remote ws://localhost:8787 --json",
       "/unarchive old-session --json",
       "/enable cloud-tasks --json",
       "/disable cloud-tasks --json",
@@ -1579,30 +1651,6 @@ describe("external platform slash commands", () => {
       };
     }>;
     expect(receipts.map((entry) => entry.externalPlatform)).toEqual([
-      expect.objectContaining({
-        command: "/remote",
-        category: "continue-session",
-        requestedArgs: ["ws://localhost:8787"],
-        capability: expect.objectContaining({
-          localAlternatives: expect.arrayContaining(["/realtime --json", "/remote-control --json"])
-        }),
-        continuationSetup: expect.objectContaining({
-          protocol: "omega-chat-session-continuation/v0",
-          kind: "remote",
-          currentSessionId: "session-a",
-          resumableSessionsCommand: "/sessions --json",
-          currentResumeCommand: "/resume session-a --json",
-          handoffCommand: "/handoff --json",
-          exportCommand: "/export --json",
-          copyContextCommand: "/copy-context --json",
-          remoteEndpoint: "ws://localhost:8787",
-          remoteAttachCommand: "/realtime attach session-a --server ws://localhost:8787 --json",
-          socketOpened: false,
-          modelTurn: false,
-          localPreparation: expect.arrayContaining(["/realtime attach session-a --server ws://localhost:8787 --json"]),
-          next: ["/realtime attach session-a --server ws://localhost:8787 --json", "/realtime --json", "/remote-control --json", "/handoff --json"]
-        })
-      }),
       expect.objectContaining({
         command: "/unarchive",
         category: "continue-session",
@@ -1678,7 +1726,6 @@ describe("external platform slash commands", () => {
   it("rejects extra args for no-arg platform aliases as typed command errors", async () => {
     for (const { line, token, args } of [
       { line: "/desktop launch --json", token: "/desktop", args: "launch --json" },
-      { line: "/tp cloud --json", token: "/tp", args: "cloud --json" },
       { line: "/rc connect --json", token: "/rc", args: "connect --json" },
       { line: "/android emulator --json", token: "/android", args: "emulator --json" }
     ]) {

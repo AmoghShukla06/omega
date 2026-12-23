@@ -3,16 +3,24 @@ import { InMemoryOmegaDurableTaskJournalStore } from "@omega/core";
 import {
   brownoutReason,
   countSucceededCheckpoints,
+  crossesPlanToMeteredFailover,
   decideTurnRecovery,
   durableTurnRunId,
   failoverChainEntryKey,
+  failoverContextWindow,
   formatFailoverReceipt,
   formatFailoverRollbackReceipt,
   formatResumeReceipt,
+  isModelFamilyFailure,
   isVendorBrownout,
+  meteredFailoverPermission,
+  modelSwitchCommand,
+  paidRouteCardDetail,
   pickFailoverChainCandidate,
   pickFailoverProvider,
   parseProviderFailoverChain,
+  remoteChatRouteBlockReason,
+  localOnlyChatEnabled,
   type TurnRecoveryInput
 } from "./durable-turn.js";
 import type { TuiModelOption } from "./tui/types.js";
@@ -22,6 +30,7 @@ const anthropic: TuiModelOption = { vendor: "anthropic", label: "Anthropic (Clau
 const anthropicOauth: TuiModelOption = { ...anthropic, authMode: "oauth" };
 const customEnv: TuiModelOption = { vendor: "custom", label: "Custom", defaultModel: "custom-model", configured: true, via: "env" };
 const openaiOff: TuiModelOption = { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: false };
+const ollama: TuiModelOption = { vendor: "ollama", label: "Ollama", defaultModel: "llama3.2", configured: true, via: "local" };
 
 function input(over: Partial<TurnRecoveryInput> = {}): TurnRecoveryInput {
   return {
@@ -50,6 +59,20 @@ describe("isVendorBrownout (W3-08)", () => {
     expect(isVendorBrownout(new Error("getaddrinfo ENOTFOUND api.host"))).toBe(false);
     expect(isVendorBrownout(new Error("socket hang up EPIPE"))).toBe(false);
     expect(isVendorBrownout(new Error("401 Unauthorized: invalid api key"))).toBe(false);
+  });
+});
+
+describe("isModelFamilyFailure", () => {
+  it("recognizes provider model and tool-schema failures", () => {
+    expect(isModelFamilyFailure(Object.assign(new Error("400 invalid tool schema"), { status: 400 }))).toBe(true);
+    expect(isModelFamilyFailure(Object.assign(new Error("400 unknown field: tools"), { status: 400 }))).toBe(true);
+    expect(isModelFamilyFailure(Object.assign(new Error("404 model not found"), { status: 404 }))).toBe(true);
+    expect(isModelFamilyFailure(new Error("model not supported by this deployment"))).toBe(true);
+  });
+
+  it("does not classify a plain user bad request as a family failure", () => {
+    expect(isModelFamilyFailure(new Error("400 invalid request: prompt is too long"))).toBe(false);
+    expect(isModelFamilyFailure(new Error("400 invalid request field: city"))).toBe(false);
   });
 });
 
@@ -109,6 +132,63 @@ describe("pickFailoverProvider", () => {
       currentVendor: "google",
       tried: new Set(),
     })).toBe(sameModelOnAnthropic);
+  });
+  it("skips a target whose context window cannot hold the current prompt", () => {
+    expect(failoverContextWindow(anthropic)).toBe(200_000);
+    expect(pickFailoverProvider({
+      options: [gemini, anthropic],
+      currentVendor: "google",
+      tried: new Set(),
+      currentContextTokens: 200_001,
+    })).toBeUndefined();
+  });
+  it("continues to a larger-window target after skipping a smaller one", () => {
+    const openai: TuiModelOption = {
+      vendor: "openai",
+      label: "OpenAI",
+      defaultModel: "gpt-5.5",
+      configured: true,
+      via: "env",
+    };
+    expect(pickFailoverProvider({
+      options: [anthropic, openai],
+      currentVendor: "google",
+      tried: new Set(),
+      currentContextTokens: 250_000,
+    })).toBe(openai);
+  });
+});
+
+describe("privacy-gated provider failover", () => {
+  it("does not move a local session to a remote vendor unless explicitly allowed", () => {
+    expect(pickFailoverProvider({
+      options: [ollama, anthropic],
+      currentVendor: "ollama",
+      currentOption: ollama,
+      tried: new Set(),
+      env: {},
+    })).toBeUndefined();
+    expect(pickFailoverProvider({
+      options: [ollama, anthropic],
+      currentVendor: "ollama",
+      currentOption: ollama,
+      tried: new Set(),
+      env: { OMEGA_ALLOW_REMOTE_FAILOVER: "1" },
+    })).toBe(anthropic);
+  });
+  it("keeps failover local under OMEGA_OFFLINE, blocks remote routes under OMEGA_LOCAL_ONLY, and preserves managed provider policy", () => {
+    expect(localOnlyChatEnabled({ OMEGA_OFFLINE: "1" })).toBe(true);
+    expect(remoteChatRouteBlockReason({ option: anthropic, env: { OMEGA_OFFLINE: "1" } })).toBeUndefined();
+    expect(remoteChatRouteBlockReason({ option: anthropic, env: { OMEGA_LOCAL_ONLY: "1" } })).toContain("Remote chat is disabled");
+    expect(remoteChatRouteBlockReason({ option: ollama, env: { OMEGA_LOCAL_ONLY: "1" } })).toBeUndefined();
+    expect(pickFailoverProvider({
+      options: [ollama, anthropic],
+      currentVendor: "ollama",
+      currentOption: ollama,
+      tried: new Set(),
+      env: { OMEGA_OFFLINE: "1", OMEGA_ALLOW_REMOTE_FAILOVER: "1" },
+      isProviderAllowed: () => false,
+    })).toBeUndefined();
   });
 });
 
@@ -207,6 +287,40 @@ describe("pickFailoverChainCandidate", () => {
     expect(pickFailoverChainCandidate({ chain: [], options: [openrouter], currentVendor: "openai", currentModel: "x", tried: new Set() }))
       .toBeUndefined();
   });
+  it("skips a chain model whose window cannot hold the current prompt", () => {
+    expect(pickFailoverChainCandidate({
+      chain: [{ vendor: "openrouter", model: "claude-opus-4-8" }],
+      options: [openrouter],
+      currentVendor: "google",
+      currentModel: "gemini-2.5-flash",
+      currentContextTokens: 200_001,
+      tried: new Set(),
+    })).toBeUndefined();
+  });
+});
+
+describe("crossesPlanToMeteredFailover", () => {
+  it("requires consent when a subscription route would switch to an env/API-key route", () => {
+    expect(crossesPlanToMeteredFailover({ sourceBilling: "plan", target: gemini })).toBe(true);
+    expect(crossesPlanToMeteredFailover({ sourceBilling: "plan", target: anthropic })).toBe(true);
+  });
+
+  it("does not gate metered-to-metered or subscription-only failover", () => {
+    expect(crossesPlanToMeteredFailover({ sourceBilling: undefined, target: gemini })).toBe(false);
+    expect(crossesPlanToMeteredFailover({ sourceBilling: "plan", target: anthropicOauth })).toBe(false);
+  });
+});
+
+describe("meteredFailoverPermission", () => {
+  it("asks interactively but denies headless crossings without explicit opt-in", () => {
+    expect(meteredFailoverPermission({ crossesBillingBoundary: true, explicitOptIn: false, headless: false, canAsk: true })).toBe("ask");
+    expect(meteredFailoverPermission({ crossesBillingBoundary: true, explicitOptIn: false, headless: true, canAsk: false })).toBe("deny");
+  });
+
+  it("allows an explicit opt-in and leaves same-billing recovery unchanged", () => {
+    expect(meteredFailoverPermission({ crossesBillingBoundary: true, explicitOptIn: true, headless: true, canAsk: false })).toBe("allow");
+    expect(meteredFailoverPermission({ crossesBillingBoundary: false, explicitOptIn: false, headless: true, canAsk: false })).toBe("allow");
+  });
 });
 
 describe("decideTurnRecovery", () => {
@@ -234,6 +348,25 @@ describe("decideTurnRecovery", () => {
   it("fails over in the clean window on a brownout with a configured alternate", () => {
     expect(decideTurnRecovery(input({ failoverProvider: anthropic })))
       .toEqual({ kind: "failover", provider: anthropic, reason: "rate limiting us" });
+  });
+
+  it("fails over a model-family rejection and names its cause", () => {
+    expect(decideTurnRecovery(input({
+      error: Object.assign(new Error("400 invalid tool schema"), { status: 400 }),
+      failoverProvider: anthropic,
+    }))).toEqual({ kind: "failover", provider: anthropic, reason: "tool schema rejected" });
+    expect(decideTurnRecovery(input({
+      error: Object.assign(new Error("404 model not found"), { status: 404 }),
+      failoverProvider: anthropic,
+    }))).toEqual({ kind: "failover", provider: anthropic, reason: "model unavailable" });
+  });
+
+  it("does not fail over a plain user bad request", () => {
+    expect(decideTurnRecovery(input({
+      error: new Error("400 invalid request: prompt is too long"),
+      failoverProvider: anthropic,
+      isTransient: () => true,
+    }))).toEqual({ kind: "rerequest" });
   });
 
   it("re-requests the same provider on a brownout with no configured alternate", () => {
@@ -281,6 +414,24 @@ describe("receipts", () => {
   it("names the outgoing model, the honest cause, and the provider switched to", () => {
     expect(formatFailoverReceipt({ from: "gemini-2.5-flash", to: "Anthropic (Claude)", reason: "rate limiting us" }))
       .toBe("⇄ failover — gemini-2.5-flash was rate limiting us; switched to Anthropic (Claude), re-running this turn");
+  });
+  it("says the chat stays on a paid route, and what to type to go back", () => {
+    const switchBack = modelSwitchCommand("openai", "gpt-5.4");
+    expect(switchBack).toBe("/model openai gpt-5.4");
+    expect(formatFailoverReceipt({ from: "gpt-5.4", to: "OpenRouter", reason: "at its limit", switchBack }))
+      .toBe("⇄ failover — gpt-5.4 was at its limit; switched to OpenRouter, re-running this turn · every later message also goes to OpenRouter, which may charge for it; type /model openai gpt-5.4 to go back to the subscription");
+    const detail = paidRouteCardDetail("OpenRouter", switchBack);
+    expect(detail).toContain("this message and every later one in this chat go to OpenRouter");
+    expect(detail).toContain("until you type /model openai gpt-5.4 to go back to the subscription");
+  });
+  it("names a smaller target context window so the switch is explicit", () => {
+    expect(formatFailoverReceipt({
+      from: "gemini-2.5-flash",
+      to: "Anthropic (Claude)",
+      reason: "rate limiting us",
+      targetContextWindow: 200_000,
+      currentContextWindow: 1_048_576,
+    })).toContain("switched to Anthropic (Claude) (200k context window)");
   });
   it("reports a failed alternate as a rollback instead of a committed switch", () => {
     expect(formatFailoverRollbackReceipt({ target: "OpenRouter", restored: "gpt-5.6-terra" }))

@@ -25,6 +25,11 @@ export const MAX_TELEMETRY_QUEUE_BYTES = 256 * 1024;
 export const MAX_TELEMETRY_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1_000;
 
 export interface QueuedTelemetryEvent {
+  /**
+   * Random id made when the event is recorded and kept across resends, so PostHog drops the copies when a batch it
+   * stored is sent again (its reply was late or lost). Absent on events an older version queued.
+   */
+  readonly uuid?: string;
   readonly event: TelemetryEventName;
   readonly distinct_id: string;
   readonly timestamp: string;
@@ -123,7 +128,7 @@ export function clearTelemetryQueue(env: NodeJS.ProcessEnv = process.env): void 
 }
 
 function eventKey(item: QueuedTelemetryEvent): string {
-  return `${item.event}:${item.timestamp}:${item.distinct_id}`;
+  return item.uuid ?? `${item.event}:${item.timestamp}:${item.distinct_id}`;
 }
 
 /** Add events to the disk queue, skipping any already there (a crash is persisted before it is buffered). */

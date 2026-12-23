@@ -141,7 +141,7 @@ describe("a session on the gateway, Vertex, echo or an injected provider takes n
       expect(compactArgsForModel(bare, "gpt-4o-mini", vendor)).toBe(bare);
 
       const view = modelRegistryConfigView("gpt-4o-mini", undefined, vendor);
-      expect(view.contextWindowSource).toBe("catalog");
+      expect(view.contextWindowSource).toBe("family");
       expect(view.compaction.source).toBe("default");
       expect(formatModelRegistryConfigLines(view)[0]).toContain("128k tokens (catalog)");
     },
@@ -303,7 +303,7 @@ describe("a project .omega/models.json applies only in a trusted folder", () => 
     expect(compactionKeepRecentTurnsFor("gpt-4o-mini", "openai")).toBeUndefined();
     expect(isModelHidden("openai", "gpt-4o")).toBe(false);
     const view = modelRegistryConfigView("gpt-4o-mini", undefined, "openai");
-    expect(view.contextWindowSource).toBe("catalog");
+    expect(view.contextWindowSource).toBe("family");
     expect(view.compaction.source).toBe("default");
     expect(formatModelRegistryConfigLines(view).join("\n")).toContain("not trusted");
     let validated = "";

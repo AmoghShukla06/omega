@@ -26,7 +26,7 @@ Supervise an outside coding CLI: describe it in a manifest, run a sandboxed task
 
 <details><summary>Source</summary>
 
-The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`).
+The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`).
 
 </details>
 
@@ -434,7 +434,7 @@ Every builder takes one input object. [Code worker options](code-workers-options
 
 <details><summary>Source</summary>
 
-The two runs build their sandbox from those flags (`packages/cli/src/delegated-work-run-command.ts:431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335`, `packages/cli/src/subagent-env-policy.ts:23-39`); `new LocalSandbox(root)` leaves the environment out by default (`packages/core/src/sandbox.ts:1059-1062`); `omega code-worker chat` sets `inheritEnv` from `--inherit-env` and `confineShell` from `--confine-shell` (`packages/cli/src/code-worker-chat-runtime.ts:1598-1599`, `packages/cli/src/shell-confinement-flag.ts:20-29`), and delivers a refuted answer with its receipt (`packages/cli/src/code-worker-chat-runtime.ts:501`). The root confines the working directory and the file tools, not the command (`packages/core/src/sandbox.ts:622-625`).
+The two runs build their sandbox from those flags (`packages/cli/src/delegated-work-run-command.ts:431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`); `new LocalSandbox(root)` leaves the environment out by default (`packages/core/src/sandbox.ts:1059-1062`); `omega code-worker chat` sets `inheritEnv` from `--inherit-env` and `confineShell` from `--confine-shell` (`packages/cli/src/code-worker-chat-runtime.ts:1598-1599`, `packages/cli/src/shell-confinement-flag.ts:20-29`), and delivers a refuted answer with its receipt (`packages/cli/src/code-worker-chat-runtime.ts:501`). The root confines the working directory and the file tools, not the command (`packages/core/src/sandbox.ts:622-625`).
 
 </details>
 

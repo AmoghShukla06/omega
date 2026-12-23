@@ -140,7 +140,7 @@ describe("omega web", () => {
     await expect(createWebChatServer({ backend: "cohere", model: "command-a", env: env() })).rejects.toThrow("COHERE_API_KEY");
     await expect(createWebChatServer({ backend: "cohere", env: env({ COHERE_API_KEY: "k" }) })).rejects.toThrow("--model");
     await expect(createWebChatServer({ backend: "nonsense", model: "m", env: env() })).rejects.toThrow("Unsupported omega web backend");
-    await expect(createWebChatServer({ backend: "bedrock", env: env() })).rejects.toThrow(/Unsupported omega web backend[\s\S]*--model/);
+    await expect(createWebChatServer({ backend: "bedrock", env: env() })).rejects.toThrow("--backend bedrock needs a model: pass --model <id>");
     const bedrock = await createWebChatServer({ backend: "bedrock", model: "amazon.nova-lite-v1:0", env: env({ AWS_REGION: "us-east-1", AWS_BEARER_TOKEN_BEDROCK: "k" }) });
     try {
       expect((await fetch(`${bedrock.url}/`)).status).toBe(200);

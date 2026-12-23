@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { modelRetryEnabled, type AgentSpec } from "@omega/core";
-import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider } from "@omega/core";
 import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
 import { RUN_FLAG_TABLE } from "./strict-flag-tables.js";
 
@@ -162,12 +162,12 @@ function specHereHint(command: string): string {
  * A provider from @omega/core's own `vendor:model` routes, for a `--backend` the connect store does not
  * know (cohere, bedrock, azure, ...). Never called for a vendor the store knows: a missing key there is the
  * store's own message. Returns the reason instead of a provider when `--model` is missing, a key variable
- * is unset (so the prompt is never sent unauthenticated), or core has no route. `maxRetries` 0 turns its retry off.
+ * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off.
  */
 export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
-  env: NodeJS.ProcessEnv, maxRetries?: number
+  env: NodeJS.ProcessEnv, { maxRetries, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & { readonly maxRetries?: number | undefined } = {}
 ): { readonly provider: ModelProvider } | { readonly reason: string } {
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
@@ -181,7 +181,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${model}`, { env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(maxRetries === undefined ? { connectionBackoff: {} } : { maxRetries, connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    return { provider: createProviderFromModel(`${backend}:${model}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(maxRetries === undefined ? { connectionBackoff: {} } : { maxRetries, connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }
@@ -192,3 +192,17 @@ import { maskCaughtErrorText } from "./environment-variable-name.js";
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
+
+/**
+ * Read a JSON file named on the command line of `command`. A leading UTF-8 BOM (Notepad, PowerShell) is dropped. Invalid
+ * JSON is reported by file name and position only: V8's own message quotes the start of the file. A missing file keeps
+ * its ENOENT error.
+ */
+export async function readJsonInput(filePath: string, command: string): Promise<unknown> {
+  const text = await readFile(filePath, "utf8");
+  try {
+    return JSON.parse(text.replace(/^\uFEFF/u, ""));
+  } catch (error) {
+    throw new Error(`${command}: invalid JSON in ${filePath}: ${sanitizeJsonParseError(error)}`);
+  }
+}

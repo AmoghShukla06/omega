@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ContextOverflowGuard, restoredRunStart, type ContextOverflowRequest } from "./context-overflow-guard.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
+import { requestLimitRefusal } from "./request-size-limit.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import type { JsonObject, Message } from "./types.js";
 
@@ -30,6 +31,11 @@ describe("contextOverflowRejection", () => {
     expect(contextOverflowRejection(new ModelProviderHttpError(throttled, 429))).toBeUndefined();
     expect(contextOverflowRejection(new Error('Model provider x failed: 400 {"error":{"code":"context_length_exceeded"}}'))).toBeUndefined();
     expect(contextOverflowRejection(undefined)).toBeUndefined();
+  });
+
+  it("recognizes generic context-length refusals without a stated window", () => {
+    expect(requestLimitRefusal(new ModelProviderHttpError("input is too long for this model", 400))).toEqual({ cause: "context_length", status: 400 });
+    expect(requestLimitRefusal(new ModelProviderHttpError("context window exceeded", 400))).toEqual({ cause: "context_length", status: 400 });
   });
 });
 
@@ -289,6 +295,16 @@ describe("ContextOverflowGuard", () => {
     second.fit(undercounted.request(window(40_000)));
     second.observeUsage(1_000);
     expect(second.fit(undercounted.read(2).request(window(40_000))).trim).toMatchObject({ fits: true });
+  });
+
+  it("refits an unstated context refusal to a smaller request", () => {
+    const run = new Run().read(20);
+    const guard = new ContextOverflowGuard();
+    const request = run.request(undefined);
+    expect(guard.fit(request).messages).toBe(run.transcript);
+    const refit = guard.refitAfterRejection(new ModelProviderHttpError("input is too long for this model", 400), request);
+    expect(refit?.trim).toMatchObject({ cause: "context_length", fits: true, receipted: expect.any(Number) });
+    expect(refit?.messages).not.toEqual(run.transcript);
   });
 
   it("refits after a refusal only when it states a window and the cut request fits it", () => {

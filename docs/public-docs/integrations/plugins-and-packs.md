@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:21-25`, `packages/core/src/plugin-manifest.ts:433-510`); the registry path and file mode (`packages/cli/src/plugin-store.ts:97-100`, `packages/cli/src/plugin-store.ts:570-584`, `packages/cli/src/connect/store.ts:196-226`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:234-346`, `packages/core/src/mcp.ts:1689-1711`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:191-198`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:21-25`, `packages/core/src/plugin-manifest.ts:433-510`); the registry path and file mode (`packages/cli/src/plugin-store.ts:97-100`, `packages/cli/src/plugin-store.ts:570-584`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:234-346`, `packages/core/src/mcp.ts:1689-1711`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:193-200`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 

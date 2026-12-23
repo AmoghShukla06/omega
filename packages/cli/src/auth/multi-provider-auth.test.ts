@@ -135,7 +135,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
               currency: "USD",
               balanceUsd: 38.4,
               monthlySpendUsd: 4.15,
-              topUpUrl: "https://app.futureagi.com/billing/credits",
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing",
               transactions: []
             })
           );
@@ -429,8 +429,8 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
             orgName: "Future AGI",
             balanceUsd: 38.4,
             monthlySpendUsd: 4.15,
-            subscribeUrl: "https://app.futureagi.com/billing/subscribe",
-            topUpUrl: "https://app.futureagi.com/billing/credits"
+            subscribeUrl: "https://app.futureagi.com/dashboard/settings/pricing",
+            topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
           },
           columns: 114
         })
@@ -458,8 +458,8 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
               orgName: "Future AGI",
               balanceUsd: 38.4,
               monthlySpendUsd: 4.15,
-              subscribeUrl: "https://app.futureagi.com/billing/subscribe",
-              topUpUrl: "https://app.futureagi.com/billing/credits"
+              subscribeUrl: "https://app.futureagi.com/dashboard/settings/pricing",
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
             },
             columns
           })

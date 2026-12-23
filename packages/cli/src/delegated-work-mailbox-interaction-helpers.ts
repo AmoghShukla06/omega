@@ -26,6 +26,7 @@ import {
 } from "./delegated-work-mailbox-control.js";
 import { SseDecoder, type SseEvent } from "./permission-watch.js";
 import { createIdentifierSuffix } from "./identifiers.js";
+import { omegaServerSignal } from "./omega-server-unreachable.js";
 import { pathSegment } from "./path-segment.js";
 
 interface DelegatedWorkMailboxInteractionServerAuth {
@@ -394,11 +395,13 @@ async function delegatedWorkMailboxStreamHostedWorkerControlAnswer(input: {
   url.searchParams.set("timeoutMs", String(delegatedWorkMailboxHostedWorkerControlTimeoutMs(input.args)));
   url.searchParams.set("pollMs", String(delegatedWorkMailboxHostedWorkerControlPollMs(input.args)));
 
+  const signal = omegaServerSignal();
   const response = await fetch(url, {
     headers: {
       accept: "text/event-stream",
       ...input.auth.headers
-    }
+    },
+    ...(signal !== undefined ? { signal } : {})
   });
   if (!response.ok || !response.body) {
     throw new Error(`Omega server ${url.pathname} stream failed with ${response.status}: ${await response.text()}`);

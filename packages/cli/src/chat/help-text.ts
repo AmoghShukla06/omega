@@ -71,13 +71,14 @@ export function chatHelpText(): string {
     ...helpOption("--no-forge-governed", "Keep governed adoption off, even when OMEGA_FORGE_GOVERNED is set."),
     ...helpOption("--orchestration-scripts, --no-orchestration-scripts", "Scripts; or OMEGA_ORCHESTRATION_SCRIPTS=1|0."),
     ...helpOption("--forged-tool-store <p>", "Forge store (default: <workspace>/.omega/forged-tools.json)."),
-    ...helpOption("--token-budget <n>", "Warn; stop new team-route/task-tree members, not the lead (teams the model starts through its own tools are not counted yet)."),
+    ...helpOption("--token-budget <n>", "Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead."),
     ...helpOption("--cost-budget-usd <n>", "Advisory USD warning budget (same rules as --token-budget; warns only and does not stop the lead — use --max-budget-usd for a hard cap)."),
     ...helpOption("--max-budget-usd <n>", "Hard USD spend cap across lead, delegates, verifiers and retries; stops new billable calls (exit 3) and refuses unpriced routes."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."),
     ...helpOption("--timeout <dur>", "Stop a headless run after a duration such as 30s, 5m, 2h or 1d (exit 124)."),
     ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
     ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
+    ...helpOption("--allow-metered-failover", "Full-screen chat: at a subscription's limit, move to a metered API-key route without asking (charges apply). No effect in -p, --json or --classic."),
     ...helpOption("--retry-window <seconds>", "After the normal retry/failover budget, keep a trace-free turn pending through transient provider errors for this many seconds. Off by default; capped at 24 hours."),
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
     ...helpOption("--no-record-tool-arguments", "Omit tool args from turn records. Default: kept, masked (OMEGA_RECORD_TOOL_ARGUMENTS=0)."),
@@ -93,7 +94,7 @@ export function chatHelpText(): string {
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
-    ...helpOption("--atif-path <file>", "Write an ATIF-v1.6 trajectory.json file (or set OMEGA_ATIF_PATH)."),
+    ...helpOption("--atif-path <file>", "Write an ATIF-v1.8 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
     ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
     ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."),
@@ -135,7 +136,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 158; // 158: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 160; // 160: `--allow-metered-failover` (+2). 158: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

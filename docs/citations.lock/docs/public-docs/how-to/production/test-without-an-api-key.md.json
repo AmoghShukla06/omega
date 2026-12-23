@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/test-without-an-api-key.md": {
-      "packages/cli/src/cli-main.ts:7799-7804": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
+      "packages/cli/src/cli-main.ts:7806-7811": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:315-332": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
-      "packages/core/src/runtime.ts:10153-10155": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
-      "packages/core/src/runtime.ts:8601-8608": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:10165-10167": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
+      "packages/core/src/runtime.ts:8613-8620": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
       "packages/core/src/types.ts:875-961": [{ "text": "export interface ModelProvider {", "sha": "6a478cdd150b" }]

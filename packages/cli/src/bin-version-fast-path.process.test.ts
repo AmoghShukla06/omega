@@ -1,7 +1,7 @@
 // `omega --version` and `omega -v` are answered by the bin (index.ts) itself, before the CLI's module graph loads
 // (#12848, startup slice 1). Every case starts a real bin from dist as its own process.
 //
-// "No full graph" is proved without timing: the bin and its two static imports (GATE-CT-004: they import nothing) are
+// "No full graph" is proved without timing: the bin and its three static imports (GATE-CT-004: they import nothing) are
 // copied, alone, into a scratch package that has no cli-main.js and no node_modules. `--version` there must still
 // answer. `--help` there must fail naming cli-main.js: that control shows the copy really lacks the graph, and that
 // every other command still loads it. A resolve-hook recorder (`--import`) is not used: a preload is foreign code in
@@ -16,8 +16,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 const CLI = path.join(DIST, "index.js");
-/** The bin and its static imports, which are Node builtins and these two files (GATE-CT-004). */
-const BIN_FILES = ["index.js", "quiet-sqlite-warning.js", "startup-progress.js"] as const;
+/** The bin and its static imports, which are Node builtins and these three files (GATE-CT-004). */
+const BIN_FILES = ["index.js", "quiet-sqlite-warning.js", "startup-progress.js", "broken-pipe.js"] as const;
 const TIMEOUT_MS = 120_000;
 
 let scratch = "";
