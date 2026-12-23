@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { firstElementContent, replaceElements, replaceSpans, replaceTags } from "./linear-text.js";
 import {
@@ -14,6 +14,9 @@ import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-patter
 import { createDuckDuckGoSearchPort } from "./web-search-providers.js";
 import { createHttpWebFetchPort, htmlToText } from "./web-research.js";
 import { classifyOmegaCommandRisk } from "./worker-command-approval.js";
+
+// The tests compare how the time grows; the limit only leaves room for a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const page = (html: string) => async (): Promise<Response> =>
   new Response(html, { status: 200, headers: { "content-type": "text/html" } });

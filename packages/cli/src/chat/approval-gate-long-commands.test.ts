@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   looksOpaqueOrEgressCapable,
@@ -6,6 +6,9 @@ import {
   looksUntrustedArtifactExecution,
   terminalCommandEscalation,
 } from "./approval-gate.js";
+
+// The tests compare how the time grows; the limit only leaves room for a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const LENGTH = 20_000;
 
