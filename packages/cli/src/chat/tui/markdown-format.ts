@@ -5,6 +5,8 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
+import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+
 export type TableAlign = "left" | "center" | "right";
 
 export interface ParsedTable {
@@ -522,6 +524,118 @@ export function osc8Link(label: string, url: string): string {
   return `\u001B]8;;${url}\u0007${label}\u001B]8;;\u0007`;
 }
 
+// ── Pictures in an answer ───────────────────────────────────────────────────
+
+/** Part of a line that holds a picture: prose as written, or a picture as its one line of text. */
+export interface PictureSegment {
+  readonly kind: "text" | "picture";
+  readonly text: string;
+}
+
+// A picture's path, with one level of brackets as in `plot (1).png`.
+const PICTURE_PATH = String.raw`((?:[^()]|\([^()]*\))+)`;
+// In order: inline code (a picture in backticks stays code), a picture that is a link's label, a picture, and a
+// `data:` picture whose closing bracket has not arrived.
+const PICTURE_RE = new RegExp([
+  "`[^`]+`",
+  String.raw`\[!\[([^\]]*)\]\(${PICTURE_PATH}\)\]\(([^)]+)\)`,
+  String.raw`!\[([^\]]*)\]\(${PICTURE_PATH}\)`,
+  String.raw`!\[([^\]]*)\]\((data:[^)]*)$`,
+].join("|"), "giu");
+/** A longer description or path keeps this much of its start and end; no terminal row is as wide. */
+const PICTURE_SOURCE_KEEP = 1024;
+/** Below this many cells for both, only the path is shown; below the second number, without the word `image`. */
+const PICTURE_BOTH_MIN = 12;
+const PICTURE_WORD_MIN = 16;
+
+/**
+ * Splits a line of an answer at its pictures, or returns undefined when it holds none. A picture becomes one line
+ * of text, at most `width` cells wide, with its description and its path as written. The path is only text: no
+ * file is opened or looked at.
+ */
+export function splitPictures(source: string, width: number): readonly PictureSegment[] | undefined {
+  if (!source.includes("![")) return undefined;
+  const line = sanitizeExternalTerminalText(source); // an escape sequence can hold a bracket
+  const segments: PictureSegment[] = [];
+  let last = 0;
+  let pictures = 0;
+  const prose = (text: string): void => {
+    if (text.trim().length > 0) segments.push({ kind: "text", text: text.trim() });
+  };
+  for (const match of line.matchAll(PICTURE_RE)) {
+    const written = match[2] ?? match[5] ?? match[7];
+    if (written === undefined) continue; // inline code
+    prose(line.slice(last, match.index));
+    segments.push({ kind: "picture", text: pictureText(match[1] ?? match[4] ?? match[6] ?? "", written, width) });
+    const link = match[3];
+    if (link !== undefined) prose(`[${link}](${link})`);
+    last = match.index + match[0].length;
+    pictures += 1;
+  }
+  if (pictures === 0) return undefined;
+  prose(line.slice(last));
+  return segments;
+}
+
+/** `[image: description · path]` on one line, at most `width` cells; the path keeps its start and its end. */
+function pictureText(description: string, source: string, width: number): string {
+  const room = Math.max(1, Math.floor(width));
+  const name = pictureWords(description).replace(/\s+/gu, " ").trim() || "untitled";
+  const written = pictureWords(source).trim();
+  const data = /^data:[^,]*/iu.exec(written);
+  const where = data === null ? written : `${elideMiddle(data[0], 40)},…`;
+  if (room < PICTURE_WORD_MIN) return clipLabel(`[${elideMiddle(where, Math.max(1, room - 2))}]`, room);
+  const free = room - terminalDisplayWidth("[image:  · ]");
+  if (free < PICTURE_BOTH_MIN) {
+    return `[image: ${elideMiddle(where, room - terminalDisplayWidth("[image: ]"))}]`;
+  }
+  const shownName = clipLabel(name, Math.max(Math.floor(free / 2), free - terminalDisplayWidth(where)));
+  return `[image: ${shownName} · ${elideMiddle(where, free - terminalDisplayWidth(shownName))}]`;
+}
+
+/** Text without control, formatting or unpaired characters, on one line. */
+function pictureWords(text: string): string {
+  const kept = text.length <= 2 * PICTURE_SOURCE_KEEP
+    ? text
+    : `${text.slice(0, PICTURE_SOURCE_KEEP)}…${text.slice(-PICTURE_SOURCE_KEEP)}`;
+  return sanitizeExternalTerminalText(kept).replace(/[\t\n]/gu, " ").replace(/[\p{Cf}\p{Cs}]/gu, "");
+}
+
+/** `text` in at most `width` cells, cut in the middle: a third for its start, the rest for its end. */
+function elideMiddle(text: string, width: number): string {
+  if (terminalDisplayWidth(text) <= width) return text;
+  if (width <= 1) return "…";
+  const clusters = splitGraphemes(text);
+  const take = (from: readonly string[], cells: number): string[] => {
+    const out: string[] = [];
+    let used = 0;
+    for (const cluster of from) {
+      used += graphemeDisplayWidth(cluster);
+      if (used > cells) break;
+      out.push(cluster);
+    }
+    return out;
+  };
+  const head = take(clusters, Math.floor((width - 1) / 3)).join("");
+  const tail = take([...clusters].reverse(), width - 1 - terminalDisplayWidth(head)).reverse().join("");
+  return `${head}…${tail}`;
+}
+
+/**
+ * The table with each picture as its one line of text, no wider than an equal share of the table, so the layout
+ * below never has to wrap it. A cell's text is still read as inline markdown, so markers that would restyle the
+ * picture's text are left out.
+ */
+function tableWithPictureText(table: ParsedTable, width: number): ParsedTable {
+  const columns = Math.max(1, table.headers.length);
+  const share = Math.max(MIN_WRAP_COL, Math.floor((width - SLIM_SEP.length * (columns - 1)) / columns));
+  const literal = (text: string): string =>
+    visibleInlineText(text) === text && !/\$.*\$|\]\(/u.test(text) ? text : text.replace(/[*`$]/gu, "").replaceAll("](", "] (");
+  const cell = (text: string): string => splitPictures(text, share)
+    ?.map((segment) => segment.kind === "picture" ? literal(segment.text) : segment.text).join(" ") ?? text;
+  return { ...table, headers: table.headers.map(cell), rows: table.rows.map((row) => row.map(cell)) };
+}
+
 // ── CommonMark fenced code block helpers ─────────────────────────────────────
 
 export interface FenceOpener {
@@ -772,8 +886,9 @@ function transposeTableLines(table: ParsedTable, maxWidth: number): TableLine[] 
  * grid is still feasible; else `transpose` (each row becomes `header │ value` lines with a rule
  * between records). Data cells are never truncated in any strategy. Pure + testable.
  */
-export function renderTableLines(table: ParsedTable, maxWidth: number): TableLayoutResult {
+export function renderTableLines(source: ParsedTable, maxWidth: number): TableLayoutResult {
   const w = Math.max(20, Math.floor(maxWidth));
+  const table = tableWithPictureText(source, w);
   const { strategy, widths } = pickTableStrategy(table, w);
   if (strategy === "natural") return { strategy, lines: gridTableLines(table, widths, WIDE_SEP, "─┼─", false) };
   if (strategy === "shrink") return { strategy, lines: gridTableLines(table, widths, SLIM_SEP, "┼", false) };

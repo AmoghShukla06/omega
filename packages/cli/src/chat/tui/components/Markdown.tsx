@@ -1,10 +1,9 @@
 import { Box, Text, useStdout } from "ink";
-import { memo, type ReactNode } from "react";
+import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
-import { detectTerminalImageProtocol, formatTerminalImageFallback, renderTerminalImage } from "../terminal-images.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
 
 export interface MarkdownProps extends WithTheme {
@@ -21,9 +20,9 @@ export interface MarkdownProps extends WithTheme {
 //   3  code   `code`
 //   4  bold   **bold**
 //   5  italic *italic*
-const INLINE_RE = /!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 
-/** Parse one line of inline markdown into styled <Text> fragments (images/link/bold/italic/code). */
+/** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
 function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   const parts: ReactNode[] = [];
   let last = 0;
@@ -35,22 +34,11 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
     }
 
     if (m[1] !== undefined && m[2] !== undefined) {
-      const alt = m[1];
-      const url = m[2];
-      // Ink strips APC sequences from <Text>, so a Kitty image would paint nothing at all: only iTerm2's
-      // OSC image survives Ink's text pipeline. Every other terminal gets the text fallback.
-      const rendered = detectTerminalImageProtocol() === "iterm2" ? renderTerminalImage(url) : undefined;
-      parts.push(
-        <Text key={parts.length} color={theme.accentBright} wrap="truncate-end">
-          {rendered ?? formatTerminalImageFallback(alt, url)}
-        </Text>
-      );
-    } else if (m[3] !== undefined && m[4] !== undefined) {
       // Link: underlined accent label; http/https labels also carry an OSC-8 hyperlink (clickable
       // in supporting terminals — the sequence is zero-width elsewhere). The bare URL stays as a
       // muted suffix when it isn't already the label, so non-supporting terminals lose nothing.
-      const label = m[3];
-      const url = m[4];
+      const label = m[1];
+      const url = m[2];
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
         <Text key={parts.length} color={theme.accent} underline>
@@ -64,23 +52,23 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
           </Text>
         );
       }
-    } else if (m[5] !== undefined) {
+    } else if (m[3] !== undefined) {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
         <Text key={parts.length} color={theme.accentBright}>
-          {bidiLtrText(m[5])}
+          {bidiLtrText(m[3])}
         </Text>
       );
-    } else if (m[6] !== undefined) {
+    } else if (m[4] !== undefined) {
       parts.push(
         <Text key={parts.length} bold>
-          {bidiVisualText(m[6])}
+          {bidiVisualText(m[4])}
         </Text>
       );
-    } else if (m[7] !== undefined) {
+    } else if (m[5] !== undefined) {
       parts.push(
         <Text key={parts.length} italic>
-          {bidiVisualText(m[7])}
+          {bidiVisualText(m[5])}
         </Text>
       );
     }
@@ -116,6 +104,25 @@ function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
     )
   );
   return parts;
+}
+
+/**
+ * A line's content: `prose` renders text, and each picture is a row of its own that never wraps. A picture is only
+ * its description and path: nothing is opened for it, in any terminal.
+ */
+function renderWithPictures(theme: WithTheme["theme"], line: string, width: number, prose: (text: string) => ReactNode, prefix = ""): ReactNode {
+  const segments = splitPictures(line, width - prefix.length);
+  if (segments === undefined) return prose(line);
+  return (
+    <Box flexDirection="column">
+      {segments.map((segment, k) => segment.kind === "text" ? <Fragment key={k}>{prose(segment.text)}</Fragment> : (
+        <Text key={k} color={theme.accentBright} wrap="truncate-end">
+          {prefix.length > 0 ? <Text color={theme.muted}>{prefix}</Text> : null}
+          {bidiLtrText(segment.text)}
+        </Text>
+      ))}
+    </Box>
+  );
 }
 
 /** Theme styling for a token-level syntax kind (W4-05). Every color is a theme role, so `plain`/NO_COLOR
@@ -204,7 +211,7 @@ const BOX_DRAWING_RE = /[─-▟]/u;
  * inside a <Text> (an Ink hard rule). Renders headings, emphasis/code, fenced blocks,
  * lists (bullet/numbered/task, nested with hanging indent), quotes, GitHub pipe tables,
  * hairline rules, and [label](url) links (styled label + an OSC-8 hyperlink for http/https
- * + the bare URL shown — nothing is fetched). Inline `$…$` and display `$$…$$` math render as
+ * + the bare URL shown — nothing is fetched), and pictures as one line of text. Inline `$…$` and display `$$…$$` math render as
  * LaTeX→unicode (W4-07); currency and other non-math `$` stay literal.
  */
 export const Markdown = memo(function Markdown({ theme, text, columns }: MarkdownProps) {
@@ -212,6 +219,8 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
   // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
   const blockWidth = Math.max(24, cols - 2);
+  // The live block passes the terminal width and indents by 2, so a picture leaves 2 cells too.
+  const pictureWidth = Math.max(1, (columns ?? stdout?.columns ?? 80) - 2);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
   const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
   const rows: ReactNode[] = [];
@@ -344,9 +353,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
     const heading = line.match(HEADING_RE);
     if (heading) {
       rows.push(
-        <Text key={`row-${rows.length}`} bold color={theme.accent} wrap="wrap">
-          {renderInlineMath(theme, heading[2] ?? "")}
-        </Text>
+        <Fragment key={`row-${rows.length}`}>
+          {renderWithPictures(theme, heading[2] ?? "", pictureWidth, (prose) => (
+            <Text bold color={theme.accent} wrap="wrap">
+              {renderInlineMath(theme, prose)}
+            </Text>
+          ))}
+        </Fragment>
       );
       i += 1;
       continue;
@@ -356,10 +369,14 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
     const quote = line.match(QUOTE_RE);
     if (quote) {
       rows.push(
-        <Text key={`row-${rows.length}`} color={theme.muted} wrap="wrap">
-          <Text color={theme.muted}>{"│ "}</Text>
-          {renderInlineMath(theme, quote[1] ?? "")}
-        </Text>
+        <Fragment key={`row-${rows.length}`}>
+          {renderWithPictures(theme, quote[1] ?? "", pictureWidth, (prose) => (
+            <Text color={theme.muted} wrap="wrap">
+              <Text color={theme.muted}>{"│ "}</Text>
+              {renderInlineMath(theme, prose)}
+            </Text>
+          ), "│ ")}
+        </Fragment>
       );
       i += 1;
       continue;
@@ -395,9 +412,11 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           <Box flexShrink={0}>
             <Text color={done ? theme.dim : theme.accent}>{item.marker}</Text>
           </Box>
-          <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
-            {renderInline(theme, item.text)}
-          </Text>
+          {renderWithPictures(theme, item.text, pictureWidth - item.indent - item.marker.length, (prose) => (
+            <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
+              {renderInline(theme, prose)}
+            </Text>
+          ))}
         </Box>
       );
       i += 1;
@@ -406,9 +425,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
 
     // ── Paragraph ──────────────────────────────────────────────────────
     rows.push(
-      <Text key={`row-${rows.length}`} color={theme.text} wrap="wrap">
-        {renderInlineMath(theme, line)}
-      </Text>
+      <Fragment key={`row-${rows.length}`}>
+        {renderWithPictures(theme, line, pictureWidth, (prose) => (
+          <Text color={theme.text} wrap="wrap">
+            {renderInlineMath(theme, prose)}
+          </Text>
+        ))}
+      </Fragment>
     );
     i += 1;
   }

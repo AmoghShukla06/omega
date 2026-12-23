@@ -39,7 +39,13 @@ const CORPUS: readonly string[] = [
   "```\n\n```\nstray empty fence above\n\n```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n```",
   '{\n  "json": true,\n  "list": [1, 2, 3]\n}',
   "wide glyphs: 日本語のテキストが折り返されるかどうかを確認するための長い文章です。さらに続きます。",
-  "exact fit edge " + "x".repeat(60) + " y " + "z".repeat(15)
+  "exact fit edge " + "x".repeat(60) + " y " + "z".repeat(15),
+  `![chart](./charts/${"quarter/".repeat(30)}total.png)`,
+  `Before ![a ${"long ".repeat(60)}description](a.png) after, with enough words behind the picture to wrap again at the narrow width.`,
+  `# ![logo](logo.png) Title\n> quoted ![q](${"q".repeat(200)}.png)\n- item ![i](${"i".repeat(200)}.png)\n  - [x] ![t](${"t".repeat(200)}.png) done`,
+  `![inline](data:image/png;base64,${"QUJD".repeat(500)})\n\n![cut](data:image/png;base64,${"QUJD".repeat(500)}`,
+  `| plot | notes |\n|---|---|\n| ![p](data:image/png;base64,${"QUJD".repeat(500)}) | ${"note ".repeat(20)}|\n| ![p](${"deep/".repeat(60)}p.png) | short |`,
+  "[![build](https://example.com/build.svg)](https://example.com/ci) `![not](a-picture.png)`"
 ];
 
 describe("live-viewport: row estimates match what Ink paints", () => {
@@ -62,6 +68,12 @@ describe("live-viewport: row estimates match what Ink paints", () => {
         expect(textRowCount(sample, width)).toBe(paintedTextRows(sample === "" ? " " : sample, width));
       }
     }
+  });
+
+  it("a live body with a very long picture path keeps its text, and the picture is one row", () => {
+    const stable = `Intro.\n![chart](data:image/png;base64,${"QUJD".repeat(2000)})`;
+    const fit = fitLiveBody({ stable, pending: [], width: 38, columns: 40, maxRows: 5 });
+    expect(fit).toMatchObject({ stable, hiddenLines: 0, rows: 2 });
   });
 
   it("a tail of wrapped rows re-wraps to exactly those rows", () => {
