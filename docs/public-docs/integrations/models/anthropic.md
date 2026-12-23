@@ -352,7 +352,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7221-7233`. The options: `packages/core/src/models.ts:3383-3656`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10234-10280`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7221-7233`. The options: `packages/core/src/models.ts:3465-3736`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10234-10280`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

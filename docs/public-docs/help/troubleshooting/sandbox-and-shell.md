@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:573-601`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6443-6446`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2397-2401`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:638-666`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6580-6583`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2397-2401`).
 
 </details>
 
