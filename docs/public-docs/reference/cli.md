@@ -1155,11 +1155,11 @@ Aliases: `omega mailbox`, `omega mailboxes`, `omega agent-bus`.
 omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]
 omega agent-mailbox get <sessionId> [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--caller agent:main] [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox deliveries [--session-id id] [--to agent:worker] [--status queued] [--available] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox delivery <deliveryId> [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--caller agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox ack <deliveryId> --by agent:worker [--caller agent:worker] [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox close <sessionId> [--status closed|archived|paused|open] [--store .omega/agent-mailboxes.json] [--json]
 ```
 
@@ -1371,7 +1371,7 @@ omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-t
 omega memory doctor [--store .omega/memory.json] [--fix] [--json]
 omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
 omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
-omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
 omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
 omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 omega memory put --content "..." --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note "..."] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]
@@ -1394,7 +1394,8 @@ omega eval runs compare <runA> <runB> [--eval-store <path>] [--json] [--fail-on-
 omega eval suites list [--eval-store <path>] [--json]
 omega eval suites get <recordId|suiteId> [--eval-store <path>] [--json]
   --provider defaults to echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal
-      to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). --base-url and --model fall back to OMEGA_MODEL_BASE_URL and
+      to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). Repeat --base-url to load-balance one model across multiple
+      OpenAI-compatible endpoints; OMEGA_MODEL_BASE_URLS accepts a comma-separated equivalent. --base-url and --model fall back to OMEGA_MODEL_BASE_URL and
       OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest
       kinds or, when none is close, every kind; nothing runs.
   --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and
@@ -1420,7 +1421,7 @@ Source: `omega help --all`.
 
 ```text
 omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
-omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
+omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
 ```
 
 Source: `omega help --all`.

@@ -197,6 +197,12 @@ describe("one session open in two windows", () => {
     expect(line.out).toContain(
       `This session is also open in another window (process ${process.ppid}).`,
     );
+    // The checkout warning names that window only to a chat that does not open its session.
+    expect(line.out).not.toContain("already running in this checkout");
+    const beside = await runLineChat(workspace, echo(), ["/exit"], ["--session", "own"]);
+    expect(beside.out).toContain(
+      `another Omega chat session is already running in this checkout (PID ${process.ppid})`,
+    );
     const window = await openWindow(workspace, echo(), ["--session", "shared"]);
     expect(printed(window.seen)).toContain(
       `This session is also open in another window (process ${process.ppid}).`,

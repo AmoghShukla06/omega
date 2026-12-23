@@ -107,7 +107,7 @@ describe("w9 feature polish: doctor feature health, TUI discovery, universal -h,
 
     const hooks = byId.get(DOCTOR_HOOKS_CONFIG_ID);
     expect(hooks?.status).toBe("ok");
-    expect(hooks?.measured).toBe("1 hook entry configured and valid");
+    expect(hooks?.measured).toBe("1 hook entry configured and valid · supported events: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, FileChanged, Stop, Notification, WorktreeCreate");
 
     const skills = byId.get(DOCTOR_SKILL_PACKS_ID);
     expect(skills?.status).toBe("ok");

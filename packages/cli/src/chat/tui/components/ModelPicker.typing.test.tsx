@@ -227,7 +227,7 @@ describe("automatic model choice is a row, not a letter", () => {
   it("the last row turns it on, and says what it does", async () => {
     const picker = openPicker();
     expect(picker.frame()).toContain("5. ↻ refresh model list");
-    expect(picker.frame()).toContain("6. ＋ connect another provider");
+    expect(picker.frame()).toContain("6. + connect another provider");
     expect(picker.frame()).toContain("7. automatic model choice: off");
     picker.stdin.write("7");
     await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ 7\. automatic model choice/u));

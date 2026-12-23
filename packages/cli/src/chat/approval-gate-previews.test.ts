@@ -273,6 +273,29 @@ describe("F4 — edit and write approvals carry the change", () => {
     expect(card.detail!.split("\n")).toEqual(expect.arrayContaining(["-beta", "+gamma", " alpha"]));
   });
 
+  it("an append's card adds the chunk to the existing file and /undo records the whole result", async () => {
+    const { approve, prompts } = gate({ files: { "log.md": "alpha\nbeta\n" } });
+    await approve(request("file_write", { path: "log.md", content: "gamma\n", mode: "append" }, { destructive: true, risk: "high" }));
+    const lines = prompts[0]!.detail!.split("\n");
+    expect(lines).toEqual(expect.arrayContaining(["+gamma"]));
+    expect(lines.filter((line) => line.startsWith("-"))).toEqual([]);
+
+    const edits: Array<{ before: string | null; after: string }> = [];
+    const autoEdit = makeChatApproveTool(
+      { confirm: async () => true },
+      true,
+      fakeSandbox({ "log.md": "alpha\nbeta\n" }),
+      true,
+      () => [],
+      (_path, before, after) => edits.push({ before, after }),
+      undefined,
+      () => "auto-edit"
+    );
+    const decision = await autoEdit(request("file_write", { path: "log.md", content: "gamma\n", mode: "append" }, { destructive: true, risk: "high" }));
+    expect(decision.approved).toBe(true);
+    expect(edits).toEqual([{ before: "alpha\nbeta\n", after: "alpha\nbeta\ngamma\n" }]);
+  });
+
   it("a new file's card shows its first lines and its length", async () => {
     const { approve, prompts } = gate();
     await approve(request("file_write", { path: "new.txt", content: "one\ntwo\nthree\n" }, { destructive: true, risk: "high" }));

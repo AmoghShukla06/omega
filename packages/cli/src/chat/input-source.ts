@@ -8,6 +8,7 @@ import {
   completeSlashCommand,
   type ChatCompletionSource
 } from "./input-completion.js";
+import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js";
 import type { ChatCommandIo } from "./types.js";
 
 export function lineSource(
@@ -57,12 +58,16 @@ function withBufferedQueue(source: AsyncIterable<string>, queue: ChatBufferedLin
 export interface ChatLineSourceOptions {
   readonly history?: readonly string[];
   readonly multiline?: boolean;
-  readonly onBufferedLine?: (line: string) => "queue" | "consume" | void;
+  readonly onBufferedLine?: (line: string, pasted: boolean) => "queue" | "consume" | void;
   readonly bufferedLineQueue?: ChatBufferedLineQueueController;
   /** Let the input coordinator drain buffered turns for the composer only. */
   readonly deferBufferedLines?: boolean;
   /** Address each physical submission as it happens. Queued synthetic lines are not stamped. */
   readonly onPhysicalSubmission?: (result: IteratorYieldResult<string>) => void;
+  /** Ctrl-C at the terminal. Return true when it stopped running work; otherwise it ends the input, as Ctrl-D does. */
+  readonly onInterrupt?: () => boolean;
+  /** Every line read here answers a question, so pasted lines are refused instead of being composed into a prompt. */
+  readonly answersOnly?: boolean;
   /**
    * Injectable seam for the `Ctrl-X Ctrl-E` "edit current input in $EDITOR" ergonomic.
    * Defaults to {@link editLineInEditor}; tests pass a stub to drive the round-trip
@@ -186,46 +191,47 @@ function openLineInRealEditor(currentLine: string, editorCommand: string): strin
 export interface ChatBufferedLineQueueController {
   readonly size: () => number;
   readonly snapshot: () => readonly string[];
-  readonly enqueue: (line: string) => void;
+  readonly enqueue: (line: string, pasted?: boolean) => void;
   readonly dequeue: () => string | undefined;
   readonly removeFirst: (predicate: (line: string, index: number) => boolean) => string | undefined;
   readonly removeMatching: (predicate: (line: string, index: number) => boolean) => string[];
   readonly clear: () => string[];
+  /** Remove the waiting lines that came from a paste. */
+  readonly clearPasted: () => string[];
 }
 
 export function createChatBufferedLineQueueController(
   initialLines: readonly string[] = []
 ): ChatBufferedLineQueueController {
-  const queue = [...initialLines];
+  const queue = initialLines.map((line) => ({ line, pasted: false }));
+  const removeWhere = (matches: (entry: { line: string; pasted: boolean }, index: number) => boolean): string[] => {
+    const removed: string[] = [];
+    for (let index = queue.length - 1; index >= 0; index -= 1) {
+      if (matches(queue[index]!, index)) {
+        removed.unshift(queue.splice(index, 1)[0]!.line);
+      }
+    }
+    return removed;
+  };
   return {
     size: () => queue.length,
-    snapshot: () => [...queue],
-    enqueue(line) {
-      queue.push(line);
+    snapshot: () => queue.map((entry) => entry.line),
+    enqueue(line, pasted = false) {
+      queue.push({ line, pasted });
     },
     dequeue() {
-      return queue.shift();
+      return queue.shift()?.line;
     },
     removeFirst(predicate) {
-      const index = queue.findIndex((line, currentIndex) => predicate(line, currentIndex));
+      const index = queue.findIndex((entry, currentIndex) => predicate(entry.line, currentIndex));
       if (index < 0) {
         return undefined;
       }
-      return queue.splice(index, 1)[0];
+      return queue.splice(index, 1)[0]?.line;
     },
-    removeMatching(predicate) {
-      const removed: string[] = [];
-      for (let index = queue.length - 1; index >= 0; index -= 1) {
-        const line = queue[index] as string;
-        if (predicate(line, index)) {
-          removed.unshift(...queue.splice(index, 1));
-        }
-      }
-      return removed;
-    },
-    clear() {
-      return queue.splice(0, queue.length);
-    }
+    removeMatching: (predicate) => removeWhere((entry, index) => predicate(entry.line, index)),
+    clear: () => removeWhere(() => true),
+    clearPasted: () => removeWhere((entry) => entry.pasted)
   };
 }
 
@@ -276,7 +282,11 @@ function interactiveLineSource(
   const queue = options.bufferedLineQueue ?? createChatBufferedLineQueueController();
   let pending: ((result: IteratorResult<string>) => void) | null = null;
   let closed = false;
+  // Pastes in the line being edited (or in the draft a question parked), so an interrupt can drop them.
+  let draftPastes: string[] = [];
   const submit = (line: string): void => {
+    const pasted = draftPastes.some((text) => line.includes(text));
+    if (parkedDraft === undefined) draftPastes = [];
     const result: IteratorYieldResult<string> = { value: line, done: false };
     options.onPhysicalSubmission?.(result);
     if (pending !== null) {
@@ -288,9 +298,9 @@ function interactiveLineSource(
     // Another Enter still belongs to the outgoing question until its owner lets go of the
     // editor, even though its one-shot waiter has already taken an answer.
     if (parkedDraft !== undefined) return;
-    const disposition = options.onBufferedLine?.(line) ?? "queue";
+    const disposition = options.onBufferedLine?.(line, pasted) ?? "queue";
     if (disposition !== "consume") {
-      queue.enqueue(line);
+      queue.enqueue(line, pasted);
     }
   };
   forwardReadlineInterrupt(rl);
@@ -298,10 +308,48 @@ function interactiveLineSource(
     // Readline also emits a line for an unsubmitted draft when the stream ends.
     if (!input.readableEnded) submit(line);
   });
-  const detachKeypress = bindEditorKeystroke(rl, submit, options.editInEditor, () => {
+  let question: object | undefined = options.answersOnly === true ? {} : undefined;
+  const paste = attachPasteInput(rl, { openQuestion: () => question, onRefused: (text) => {
+    if (parkedDraft !== undefined) {
+      const { line, cursor } = parkedDraft;
+      parkedDraft.line = line.slice(0, cursor) + text + line.slice(cursor);
+      parkedDraft.cursor += text.length;
+      draftPastes.push(text);
+    }
+    process.stdout.write(`  Pasted lines are not used as an answer${parkedDraft === undefined ? "" : "; they are kept for your next message"}.\n`);
+    rl.prompt(true);
+  }, onPaste: ({ text, entered }) => {
+    // A `!` line runs a shell command, so a block that starts with one always waits for Enter.
+    if (!entered || text.startsWith("!")) {
+      if (parkedDraft === undefined) draftPastes.push(text);
+      insertPaste(rl, text);
+      return;
+    }
+    for (const part of splitCommandLines(text)) {
+      draftPastes.push(part);
+      insertPaste(rl, part);
+      submitEditedLine(rl);
+    }
+  } });
+  rl.on("SIGINT", () => {
+    const draft = parkedDraft?.line ?? editor.line;
+    const dropped = draftPastes.some((text) => draft.includes(text));
+    draftPastes = [];
+    if (dropped && parkedDraft !== undefined) Object.assign(parkedDraft, { line: "", cursor: 0 });
+    else if (dropped) clearReadlineBuffer(rl);
+    if (options.onInterrupt?.() !== true && !dropped) rl.close();
+  });
+  const edit = options.editInEditor ?? ((line: string) => editLineInEditor(line));
+  const detachKeypress = bindEditorKeystroke(rl, submit, async (line) => {
+    try {
+      return await edit(line);
+    } finally {
+      paste.refresh();
+    }
+  }, () => {
     const generation = editGeneration;
     return () => !closed && generation === editGeneration;
-  });
+  }, paste.active);
   rl.on("close", () => {
     closed = true;
     detachKeypress();
@@ -325,6 +373,7 @@ function interactiveLineSource(
           if (closed) {
             return Promise.resolve({ value: undefined as unknown as string, done: true });
           }
+          paste.refresh();
           rl.prompt(true);
           return new Promise((resolve) => {
             pending = resolve;
@@ -334,6 +383,7 @@ function interactiveLineSource(
           const { line, cursor } = editor;
           const parked = parkedDraft ??= { line, cursor };
           editGeneration += 1;
+          question = {};
           // Swap the buffer without replaying keystrokes or adding the draft to history.
           editor.line = "";
           editor.cursor = 0;
@@ -342,6 +392,7 @@ function interactiveLineSource(
             if (parkedDraft !== parked) return;
             parkedDraft = undefined;
             editGeneration += 1;
+            question = options.answersOnly === true ? {} : undefined;
             // Discard any partial text typed after the question's first Enter.
             editor.line = parked.line;
             editor.cursor = parked.cursor;
@@ -352,6 +403,7 @@ function interactiveLineSource(
           const resolve = pending;
           pending = null;
           editGeneration += 1;
+          if (question !== undefined) question = {};
           try {
             clearReadlineBuffer(rl);
           } finally {
@@ -390,6 +442,30 @@ export function forwardReadlineInterrupt(
 }
 
 /**
+ * A block that came without paste markers may be typing or a script that arrived in one read, so its slash-command
+ * lines still run on their own. The lines between them are one prompt.
+ */
+function splitCommandLines(text: string): string[] {
+  const parts: string[] = [];
+  let prompt: string[] = [];
+  const flush = (): void => {
+    const joined = prompt.join("\n");
+    if (joined.trim().length > 0) parts.push(joined);
+    prompt = [];
+  };
+  for (const line of text.split("\n")) {
+    if (/^\/[a-z][a-z-]*(?:\s|$)/i.test(line)) {
+      flush();
+      parts.push(line);
+    } else {
+      prompt.push(line);
+    }
+  }
+  flush();
+  return parts;
+}
+
+/**
  * Minimal readline surface this module drives. Keyed off the live `createInterface` instance; the
  * line-buffer fields are part of readline's documented mutable state used by built-in editing keys.
  */
@@ -417,7 +493,8 @@ export function bindEditorKeystroke(
   rl: unknown,
   submit: (line: string) => void,
   editInEditor?: (currentLine: string) => string | Promise<string>,
-  captureEditValidity: () => () => boolean = () => () => true
+  captureEditValidity: () => () => boolean = () => () => true,
+  pasting: () => boolean = () => false
 ): () => void {
   const editable = rl as EditableReadline;
   const input = editable.input;
@@ -428,7 +505,7 @@ export function bindEditorKeystroke(
   let sawCtrlX = false;
   let busy = false;
   const onKeypress = (_str: string | undefined, key: Key | undefined): void => {
-    if (key === undefined) {
+    if (key === undefined || pasting()) {
       sawCtrlX = false;
       return;
     }

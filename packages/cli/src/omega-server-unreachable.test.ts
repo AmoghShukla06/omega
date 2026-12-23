@@ -48,6 +48,14 @@ describe("naming an unreachable Omega server (GATE-CT-006)", () => {
       .toContain("the connection failed.");
   });
 
+  it("does not claim a request was never sent when the connection was lost after it opened", () => {
+    for (const code of ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT"]) {
+      const message = omegaServerUnreachableMessage({ ...base, error: transportFailure(code) });
+      expect(message).toContain("POST /realtime/sessions may or may not have run");
+      expect(message).not.toContain("never sent");
+    }
+  });
+
   it("says an implicit port out loud instead of omitting it", () => {
     expect(omegaServerUnreachableMessage({ ...base, serverUrl: "https://omega.example", error: transportFailure("ECONNREFUSED") }))
       .toContain("port 443 (the https default)");

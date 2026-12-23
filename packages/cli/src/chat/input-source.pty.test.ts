@@ -1,5 +1,7 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,24 +38,28 @@ function setup(options: DriveOptions = {}): { ws: string; home: string; root: st
   return { ws, home, root };
 }
 
-interface DriveResult { ok: boolean; failedWait: string | null; exitStatus: number | null; transcript: string; home: string }
+interface Run { ok: boolean; failedWait: string | null; transcript: string; exitStatus: number | null; pasteMode: "on" | "off" | null }
 
-function drive(steps: unknown[], env: Record<string, string> = {}, options: DriveOptions = {}): DriveResult {
-  const { ws, home } = setup(options);
-  const result = spawnSync("python3", ["-I", DRIVER, CLI, ws, home, JSON.stringify(steps)], {
-    encoding: "utf8",
+// Asynchronous: a worker blocked for a minute by spawnSync loses its connection to vitest.
+async function runDriver(at: { readonly ws: string; readonly home: string }, steps: unknown[], childEnv: Record<string, string> = {}, driverEnv: Record<string, string> = {}): Promise<Run> {
+  const child = spawn("python3", ["-I", DRIVER, CLI, at.ws, at.home, JSON.stringify(steps)], {
+    stdio: ["ignore", "pipe", "inherit"],
     timeout: 120_000,
-    env: {
-      PATH: process.env.PATH ?? "",
-      LINE_PTY_ENV: JSON.stringify(env),
-      ...(options.args !== undefined ? { LINE_PTY_ARGS: JSON.stringify(options.args) } : {})
-    }
+    env: { PATH: process.env.PATH ?? "", LINE_PTY_ENV: JSON.stringify(childEnv), ...driverEnv }
   });
-  return { ...(JSON.parse(result.stdout) as Omit<DriveResult, "home">), home };
+  let output = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
+  await new Promise((resolve) => { child.once("close", resolve); });
+  return JSON.parse(output) as Run;
+}
+
+async function drive(steps: unknown[], env: Record<string, string> = {}, options: DriveOptions = {}): Promise<Run & { home: string }> {
+  const at = setup(options);
+  return { ...await runDriver(at, steps, env, options.args !== undefined ? { LINE_PTY_ARGS: JSON.stringify(options.args) } : {}), home: at.home };
 }
 
 /**
- * A local OpenAI-compatible model in its own process (the PTY driver blocks this one): it answers
+ * A local OpenAI-compatible model in its own process: it answers
  * `Stub: <text>`, but a message containing `slow-turn` gets response headers and then nothing.
  */
 const STUB_MODEL_SERVER = `
@@ -130,22 +136,25 @@ const server = http.createServer((req, res) => {
 server.listen(0, "127.0.0.1", () => console.log(String(server.address().port)));
 `;
 
-async function withStubModel<T>(run: (baseUrl: string) => T, script = STUB_MODEL_SERVER): Promise<T> {
+async function withStubModel<T>(run: (baseUrl: string) => Promise<T>, script = STUB_MODEL_SERVER): Promise<T> {
   const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "inherit"] });
   try {
     const port = await new Promise<string>((resolve, reject) => {
       child.stdout.once("data", (data: Buffer) => resolve(data.toString().trim()));
       child.once("exit", () => reject(new Error("stub model server exited")));
     });
-    return run(`http://127.0.0.1:${port}/v1`);
+    return await run(`http://127.0.0.1:${port}/v1`);
   } finally {
     child.kill();
   }
 }
 
+/** Text as a terminal in bracketed-paste mode sends it. */
+const paste = (text: string): string => `\u001b[200~${text.replaceAll("\n", "\r")}\u001b[201~`;
+
 describe("interactive line source (real PTY)", () => {
-  it("completes a slash command on Tab, lists candidates on a second Tab, and recalls history with Up", () => {
-    const run = drive([
+  it("completes a slash command on Tab, lists candidates on a second Tab, and recalls history with Up", async () => {
+    const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "/statusl\t"], ["wait", "/statusline", 5],       // only completion can produce 'ine'
       ["send", "\u0015"],
@@ -162,24 +171,23 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript.match(/Echo: first line/g)?.length).toBeGreaterThanOrEqual(2);
   }, 150_000);
 
-  it("Ctrl-X Ctrl-E round-trips the current line through $EDITOR and submits the edited text", () => {
+  it("Ctrl-X Ctrl-E round-trips the current line through $EDITOR and submits the edited text", async () => {
     const { ws, home, root } = setup();
     const editor = path.join(root, "fake-editor.sh");
     writeFileSync(editor, "#!/bin/sh\nprintf 'edited in the editor' > \"$1\"\n");
     chmodSync(editor, 0o755);
-    const result = spawnSync("python3", ["-I", DRIVER, CLI, ws, home, JSON.stringify([
+    const run = await runDriver({ ws, home }, [
       ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "draft text"], ["send", "\u0018\u0005"],
       ["sleep", 1.5], ["send", "\r"], ["wait", "Echo: edited in the editor", 20],
       ["send", "/exit\r"], ["wait", "ended", 20]
-    ])], { encoding: "utf8", timeout: 120_000, env: { PATH: process.env.PATH ?? "", LINE_PTY_ENV: JSON.stringify({ EDITOR: editor, VISUAL: "" }) } });
-    const run = JSON.parse(result.stdout) as { ok: boolean; failedWait: string | null; transcript: string };
+    ], { EDITOR: editor, VISUAL: "" });
     expect(run.failedWait).toBeNull();
     expect(run.transcript).not.toContain("Echo: draft text");
   }, 150_000);
 
-  it("a missing editor leaves the typed line intact", () => {
-    const run = drive([
+  it("a missing editor leaves the typed line intact", async () => {
+    const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "keep me"], ["send", "\u0018\u0005"], ["sleep", 1], ["send", "\r"],
       ["wait", "Echo: keep me", 20], ["send", "/exit\r"], ["wait", "ended", 20]
@@ -188,8 +196,8 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript).toContain("Echo: keep me");
   }, 150_000);
 
-  it("Ctrl-C stops a running ! command and keeps the chat open", () => {
-    const run = drive([
+  it("Ctrl-C stops a running ! command and keeps the chat open", async () => {
+    const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "! sleep 30\r"], ["wait", "running sleep 30", 20], ["sleep", 1],
       ["send", "\u0003"], ["sleep", 1],
@@ -200,8 +208,8 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript).not.toContain("exit 0");
   }, 150_000);
 
-  it("Ctrl-C at a ! command's risk confirmation cancels it and keeps the chat open", () => {
-    const run = drive([
+  it("Ctrl-C at a ! command's risk confirmation cancels it and keeps the chat open", async () => {
+    const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "! chmod -R 777 .\r"], ["wait", "world_writable_chmod", 20], ["sleep", 3],
       ["send", "\u0003"], ["wait", "not run", 10], ["sleep", 1],
@@ -267,8 +275,8 @@ describe("interactive line source (real PTY)", () => {
     expect(run.failedWait).toBeNull();
   }, 150_000);
 
-  it("Ctrl-C at the idle prompt ends the chat with exit status 130", () => {
-    const run = drive([
+  it("Ctrl-C at the idle prompt ends the chat with exit status 130", async () => {
+    const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "\u0003"], ["exit", 20]
     ]);
@@ -276,8 +284,8 @@ describe("interactive line source (real PTY)", () => {
     expect(run.exitStatus).toBe(130);
   }, 150_000);
 
-  it("an undecided folder asks for trust before the first prompt and, left undecided, runs the line source reduced", () => {
-    const run = drive([
+  it("an undecided folder asks for trust before the first prompt and, left undecided, runs the line source reduced", async () => {
+    const run = await drive([
       ["wait", "Trust this folder?", 60], ["sleep", 0.5],
       ["send", "\r"], ["wait", "complete", 60], ["sleep", 1.5],
       ["send", "hello\r"], ["wait", "Echo: hello", 20],
@@ -290,5 +298,74 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript).toContain("this directory is running REDUCED (directory trust)");
     expect(run.transcript.indexOf("Trust this folder?")).toBeLessThan(run.transcript.indexOf("Echo: hello"));
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
+  }, 150_000);
+
+  it("sends one bracketed paste as one prompt and turns paste mode off when a signal ends the chat", async () => {
+    const run = await drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", paste("first pasted line\nsecond\tpasted line\n\n/help\nlast pasted line\n")], ["sleep", 1],
+      ["send", "\r"], ["wait", "Echo: first pasted line", 20], ["sleep", 3]
+    ]);
+    expect(run.failedWait).toBeNull();
+    expect(run.transcript.match(/Echo: /g)).toHaveLength(1);
+    expect(run.transcript.slice(run.transcript.indexOf("Echo: "))).toMatch(/second\s+pasted line\s+\/help\s+last pasted line/);
+    expect(run.pasteMode).toBe("off");
+  }, 150_000);
+
+  it("sends a block without paste markers as one prompt, and still runs commands written in one go", async () => {
+    const run = await drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "first raw line\rsecond raw line\r"], ["wait", "Echo: first raw line", 20], ["sleep", 2],
+      ["send", "goodbye\r/exit\r"], ["wait", "ended (2 turns)", 20]
+    ]);
+    expect(run.failedWait).toBeNull();
+    expect(run.transcript).not.toContain("Echo: second raw line");
+    expect(run.pasteMode).toBe("off");
+  }, 150_000);
+
+  it("does not take pasted lines as the trust answer", async () => {
+    const run = await drive([
+      ["wait", "Trust this folder?", 60], ["sleep", 0.5],
+      ["send", paste("trust\nhello\n")], ["wait", "Pasted lines are not used as an answer", 10],
+      ["send", "trust\rhello\r"], ["wait", "Pasted lines are not used as an answer", 10],
+      ["send", "\r"], ["wait", "this folder stays undecided", 20]
+    ], {}, { trusted: false });
+    expect(run.failedWait).toBeNull();
+    expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
+  }, 150_000);
+
+  it.each([["Ctrl-C", "\u0003"], ["/stop", "/stop\r"]])("%s stops the turn, drops the paste waiting behind it and keeps the chat open", async (_name, stop) => {
+    const prompts: string[] = [];
+    const server = createServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk: Buffer) => { body += chunk.toString(); });
+      request.on("end", () => {
+        prompts.push(body);
+        // The first turn hangs until it is stopped.
+        if (body.includes("first turn") && !body.includes("after the stop")) return;
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.end(`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 1, model: "stub", choices: [{ index: 0, delta: { role: "assistant", content: "answered" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { ws, home } = setup();
+    const steps = [
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "first turn\r"], ["wait", "generating", 20], ["sleep", 1],
+      ["send", paste("waiting paste\nsecond line\n")], ["send", "\r"], ["sleep", 0.5],
+      ["send", stop], ["wait", "interrupted — stopped mid-turn", 20], ["sleep", 2],
+      ["send", "after the stop\r"], ["wait", "answered", 20]
+    ];
+    try {
+      const run = await runDriver({ ws, home }, steps, {
+        OMEGA_MODEL_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, OMEGA_MODEL: "stub", OMEGA_MODEL_API_KEY: "stub"
+      }, { LINE_PTY_BACKEND: "gateway" });
+      expect(run.failedWait, run.transcript.slice(-1500)).toBeNull();
+      expect(run.transcript).toContain("cleared 1 waiting pasted input");
+      expect(prompts.filter((body) => body.includes("waiting paste"))).toEqual([]);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   }, 150_000);
 });

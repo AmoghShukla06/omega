@@ -166,6 +166,7 @@ describe("help chat surface", () => {
     expect(homeText).toContain("/resume");
     expect(homeText).toContain("/model");
     expect(homeText).toContain("/login");
+    expect(homeText).toContain("/tour");
     expect(homeText).toContain("/add <path>");
     expect(homeText).toContain("/stop");
     expect(homeText).toContain("More: /help all shows every command · /help <word> searches");

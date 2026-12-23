@@ -3,8 +3,9 @@ import { useMemo, useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { modelRowsForVendor, modelsForVendor, isCustomModelEntry } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
-import { PASTE_STALE_MS } from "../terminal-input-guard.js";
+import { asConsentKey, PASTE_STALE_MS } from "../terminal-input-guard.js";
 import { carriesPasteMarker } from "../terminal-input.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
 import { filterChunkText } from "./SessionPicker.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
@@ -62,6 +63,26 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
   }
 
   return { kind: "noop" };
+}
+
+export type ExpensiveConfirmAction = "accept" | "cheaper" | "cancel" | "noop";
+
+/** Pure key dispatch for the one-key actions on the expensive-model confirmation card. */
+export function expensiveConfirmAction(
+  ch: string,
+  key: PickerKey,
+  armed: boolean,
+  hasCheaper: boolean
+): ExpensiveConfirmAction {
+  if (key.escape === true) { return "cancel"; }
+  if (key.ctrl === true && ch === "c") { return "cancel"; }
+  if (key.ctrl === true || key.meta === true) { return "noop"; }
+  // Enter picked the row that opened this card; a held or doubled Enter must not also accept it.
+  if (key.return === true) { return armed ? "accept" : "noop"; }
+  if (ch === "n" || ch === "N") { return "cancel"; }
+  if (armed && (ch === "y" || ch === "Y")) { return "accept"; }
+  if (armed && hasCheaper && (ch === "c" || ch === "C")) { return "cheaper"; }
+  return "noop";
 }
 
 /**
@@ -170,7 +191,7 @@ export interface ModelPickerProps extends WithTheme {
    */
   readonly onSelectModel?: (vendor: string, modelId: string) => void;
   /**
-   * When provided, the picker shows a final "＋ connect another provider" row (Hermes-style): selecting it opens
+   * When provided, the picker shows a final "+ connect another provider" row (Hermes-style): selecting it opens
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
    */
   readonly onLogin?: () => void;
@@ -259,6 +280,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const heldDigits = useRef("");
   // When a bracketed paste is under way, the time of its last event: a paste never presses a key.
   const pasteEventAt = useRef<number | undefined>(undefined);
+  /** When the expensive-pick confirm appeared: its keys wait for it to settle. */
+  const confirmShownAt = useRef(0);
   // The ids each connected provider lists, read once per picker and refresh, and only when a filter asks.
   const listedModels = useMemo(() => new Map<string, readonly string[]>(), [options, refreshNote]);
   const listedModelIds = (row: TuiModelOption): readonly string[] => {
@@ -302,7 +325,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     sum + textRowCount(`  ${option.configured ? "●" : "○"} ${i + 1}. ${option.label}  ${modelPickerDetail(option)}`, width), 0);
   const naturalModelRows = modelRows.reduce((sum, row, i) => sum + textRowCount(
     `    ${i + 1}. ${row.id}${row.cost ? `  ${row.cost.label}` : ""}${modelRowNote(row, usageVolume !== undefined)}${vendorForModels && isCurrentModel(vendorForModels.vendor, row.id) ? "  ● current" : ""}`, width), 0);
-  const vendors = modelPickerWindow(providerRows.length, sel, budget, 6 + (onLogin ? 1 : 0) + (onRefresh ? 1 : 0) + (onSelectAuto ? 1 : 0) + (refreshNote !== undefined ? 1 : 0), vendorRows);
+  const vendors = modelPickerWindow(providerRows.length, Math.min(sel, Math.max(0, providerRows.length - 1)), budget, 6 + (onLogin ? 1 : 0) + (onRefresh ? 1 : 0) + (onSelectAuto ? 1 : 0) + (refreshNote !== undefined ? 1 : 0), vendorRows);
   const modelWindow = modelPickerWindow(models.length, modelSel, budget, 6 + (anyProvisional ? 1 : 0), naturalModelRows);
 
   /**
@@ -332,7 +355,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     if (index === list.autoIndex) { onSelectAuto?.(); return; }
     const picked = list.rows[index];
     if (picked === undefined) return;
-    if (onSelectModel !== undefined) { openVendor(picked); } else { onSelect(picked.vendor); }
+    // A provider that waits for the person's answer has no model list yet: the caller says how to answer.
+    if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); } else { onSelect(picked.vendor); }
   }
 
   /** Enter or a click on a row of the open model list. */
@@ -396,7 +420,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       candidates: catalog.map((r) => r.id).filter((m) => !isCustomModelEntry(m)),
       rates: modelRates
     });
-    if (assessment.expensive) { setPosition({ confirm: { modelId, assessment } }); return; }
+    if (assessment.expensive) {
+      confirmShownAt.current = Date.now();
+      setPosition({ confirm: { modelId, assessment } });
+      return;
+    }
     onSelectModel?.(vendor, modelId);
   }
 
@@ -433,17 +461,23 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     }
     if (confirm !== undefined && vendorForModels !== undefined) {
       if (pasting) return; // pasted text answers nothing
-      // Expensive-pick confirm: enter/y proceeds, c switches to the cheaper suggestion, esc/n backs out.
-      if (key.escape || ch === "n" || ch === "N") { setPosition({ confirm: undefined }); return; }
-      if (key.return || ch === "y" || ch === "Y") {
+      // Expensive-pick confirm: Enter is explicit; one-key shortcuts wait for the card to settle so a
+      // key that arrived with the picker cannot switch models accidentally.
+      const armed = consentShortcutsArmed({
+        shownMs: Date.now() - confirmShownAt.current,
+        strayText: false,
+        arrivalBarrier: false
+      });
+      const action = expensiveConfirmAction(ch, asConsentKey(key), armed, confirm.assessment.cheaper !== undefined);
+      if (action === "cancel") { setPosition({ confirm: undefined }); return; }
+      if (action === "accept") {
         onSelectModel?.(vendorForModels.vendor, confirm.modelId);
         setPosition({ confirm: undefined });
         return;
       }
-      if (!key.ctrl && !key.meta && (ch === "c" || ch === "C") && confirm.assessment.cheaper !== undefined) {
+      if (action === "cheaper" && confirm.assessment.cheaper !== undefined) {
         onSelectModel?.(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
         setPosition({ confirm: undefined });
-        return;
       }
       return;
     }
@@ -456,6 +490,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     }
     if (modelFilter !== undefined) {
       if (key.escape) { filterTo(undefined); return; }
+      if (key.ctrl && ch.toLowerCase() === "u") { filterTo(""); return; }
       if (key.backspace || key.delete) { filterTo(modelFilter.slice(0, -1)); return; }
     }
     const action = vendorForModels !== undefined
@@ -480,7 +515,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       }
       return;
     }
-    // Level 1 — vendor list (+ optional trailing refresh, login and automatic-choice rows).
+    // Level 1 — provider list (+ optional trailing refresh, login and automatic-choice rows).
     if (action.kind === "select") {
       openRow(action.index);
     } else if (action.kind === "move") {
@@ -559,9 +594,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
         {providerFilter !== undefined
-          ? `select model${activeBadge} · showing ${providerRows.length} of ${options.length} vendors`
+          ? `select model${activeBadge} · showing ${providerRows.length} of ${options.length} providers`
           : vendors.windowed
-            ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length} vendors`
+            ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${providerRows.length} providers`
             : `select model${activeBadge}`}
       </Text>
       <Box flexDirection="column" marginTop={1}>
@@ -584,9 +619,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           <Text key="__login__" wrap={vendors.windowed ? "truncate-end" : "wrap"}>
             <Text color={sel === loginIndex ? theme.accentBright : theme.dim}>{sel === loginIndex ? "▸ " : "  "}</Text>
             <Text color={sel === loginIndex ? theme.accentBright : theme.success} bold={sel === loginIndex} inverse={sel === loginIndex}>
-              {/* S11: number the login row to match the vendor rows (the footer advertises 1-9 + this row IS
-                  reachable at digit options.length+1). The ＋ + success color keep it visually distinct. */}
-              {`${loginIndex + 1}. ＋ ${connectProviderRowLabel(options)}`}
+              {/* Keep the login row in the same one-based sequence as providers and refresh. ASCII + renders
+                  consistently in terminals whose fonts lack the fullwidth plus glyph. */}
+              {`${loginIndex + 1}. + ${connectProviderRowLabel(options)}`}
             </Text>
           </Text>
         ) : null}
@@ -608,7 +643,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         <Text color={theme.dim}>{level1Count === 0
           ? "esc cancel"
           : providerFilter !== undefined
-            ? `filter: ${providerFilter}▏ · ↑/↓ select · enter use · esc clear filter`
+            ? `filter: ${providerFilter}▏ · ↑/↓ select · enter use · ctrl-u empty · esc clear filter`
             : `↑/↓ or 1-9 select · enter ${onSelectModel !== undefined ? "▶ models" : "switch"} · type to filter · esc cancel`}</Text>
       </Box>
     </Box>

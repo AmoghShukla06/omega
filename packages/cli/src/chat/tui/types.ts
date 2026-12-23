@@ -11,7 +11,7 @@ import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-selection.js";
-import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
+import type { ScheduledTask, ScheduledWorkflowTarget, ScheduleTrigger } from "../scheduler.js";
 import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { SocietyTreeStreamEvent } from "@omega/core";
@@ -138,7 +138,11 @@ export interface TuiStatus {
    * `ChatBackendResolution.keylessFallback` (backend-resolution.ts).
    */
   readonly keylessFallback?: boolean;
+  /** Absolute directory the foreground agent writes in; rendered compactly in the always-on HUD. */
+  readonly workspacePath?: string;
   readonly branch?: string;
+  /** Number of running background lanes with isolated worktrees, which are editing somewhere else. */
+  readonly backgroundWorktrees?: number;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
   /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
@@ -224,6 +228,10 @@ export interface TuiStatus {
     readonly balanceUsd?: number;
     readonly sessionSpendUsd?: number;
     readonly monthlySpendUsd?: number;
+    readonly monthlyLimitUsd?: number;
+    readonly monthlyLimitSource?: string;
+    readonly monthlyRemainingUsd?: number;
+    readonly monthlyQuotaWarning?: boolean;
     readonly topUpUrl?: string;
     readonly gatewayUrl?: string;
   };
@@ -390,6 +398,8 @@ export interface TuiModelOption {
    * `not running: start it with \`ollama serve\``. Absent until the server has been asked.
    */
   readonly serverStatus?: string;
+  /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
+  readonly waiting?: true;
 }
 
 export type TuiOnboardingCompletion =
@@ -591,6 +601,8 @@ export interface ChatTuiController {
   setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
+  /** Add a named `/secret` value to this session's shell environment after storing it. */
+  addChatSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
   importProviderKeys?(tool: string): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
   /**
@@ -617,7 +629,7 @@ export interface ChatTuiController {
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
    * refusal REJECTS with the reason (`ScheduleRefusedError`) and nothing is scheduled.
    */
-  scheduleTask?(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
+  scheduleTask?(spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
   /** Phase V — list scheduled tasks (for `/schedule list` + the process panel). */
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
@@ -630,7 +642,7 @@ export interface ChatTuiController {
   fireSchedulerEvent?(name: string): readonly ScheduledTask[];
   /** Phase V — register the handler that runs a fired task's prompt (the App enqueues it as a turn). */
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
-  onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
+  onScheduledFire?(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
@@ -708,8 +720,16 @@ export interface ChatTuiController {
    * directory; the string is the reason.
    */
   setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
-  /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
-  cyclePermissionMode?(): ChatPermissionMode;
+  /**
+   * Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode.
+   * Undefined while the session starts: the controller then says itself what happened to the choice.
+   */
+  cyclePermissionMode?(): ChatPermissionMode | undefined;
+  /**
+   * True while the session starts. The mode in force is not known yet, and the controller itself says
+   * what happens to a mode chosen now.
+   */
+  permissionModePending?(): boolean;
   /** Current browser-autonomy posture. */
   browserAutonomy?(): "auto" | "approve";
   /** Update browser autonomy without changing file or shell permission policy. */
@@ -768,6 +788,11 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /**
+   * Text the user sent that did not run, because the session failed to start: put it back into the
+   * message box, before what is there now. Called once per text, in the order they were sent.
+   */
+  onTextReturned?(text: string): void;
   onExit(): void;
 }
 

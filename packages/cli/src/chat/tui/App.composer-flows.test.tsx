@@ -40,7 +40,7 @@ const STATUS: TuiStatus = {
 
 const UP = "\u001b[A";
 const CTRL_C = "\u0003";
-const CTRL_Z = "\u001a";
+const CTRL_SHIFT_Z = "\u001b[122;6u"; // kitty CSI-u; plain ⌃Z suspends
 const pause = (ms = 40): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** The composer's draft: the LAST bordered box, minus frame, prompt and caret. */
@@ -159,14 +159,14 @@ describe("two pastes of the same size", () => {
     expect(submitted).toEqual([log("first"), log("second"), log("first")]);
   });
 
-  it("⌃Z after a cleared paste and a new one brings back the first one's text", async () => {
+  it("⌃⇧Z after a cleared paste and a new one brings back the first one's text", async () => {
     const { view, submitted } = await mount();
     await paste(view, log("first"));
     view.stdin.write("\u0015");
     await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
     await paste(view, log("second"));
     for (let step = 0; step < 6 && draftOf(view.lastFrame) !== "[pasted 12 lines — sent in full]"; step += 1) {
-      view.stdin.write(CTRL_Z);
+      view.stdin.write(CTRL_SHIFT_Z);
       await pause();
     }
     expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]");
@@ -230,7 +230,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     expect(stop).not.toHaveBeenCalled();
   });
 
-  it("⌃Z also brings the cleared draft back", async () => {
+  it.each([["kitty", CTRL_SHIFT_Z], ["modifyOtherKeys", "\u001b[27;6;90~"]])("⌃⇧Z (%s) also brings the cleared draft back", async (_name, chord) => {
     const { controller } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -238,7 +238,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
     stdin.write(CTRL_C);
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
-    stdin.write(CTRL_Z);
+    stdin.write(chord);
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
   });
 

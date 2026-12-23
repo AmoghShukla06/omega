@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createCliModelProvider } from "./cli-model-providers.js";
 import { installDefaultMemoryEmbedder, resolveModelTiers, resolveDefaultEmbedder, semanticRecallEnabled } from "./model-resolver.js";
 import { resolveDefaultMemoryEmbedder, setDefaultMemoryEmbedderSource, type ModelProvider } from "@omega/core";
 
@@ -79,6 +80,27 @@ describe("resolveModelTiers — Gemini Flash → GPT-5.5 → Opus", () => {
     expect(built?.project).toBe("proj");
   });
 
+  it.each(["", "\r"])("reads a blank GOOGLE_CLOUD_LOCATION (%j) as global", (blank) => {
+    const saPath = writeSa();
+    const env = { GOOGLE_CLOUD_PROJECT: "proj\r", GOOGLE_CLOUD_LOCATION: blank };
+    let built: { project: string; location: string } | undefined;
+    resolveModelTiers({
+      env,
+      vertexSaPath: saPath,
+      providerFactory: factory,
+      vertexProviderFactory: (o) => {
+        built = o;
+        return { id: `vertex:${o.model}` } as unknown as ModelProvider;
+      },
+    });
+    expect(built).toMatchObject({ project: "proj", location: "global" });
+    // A provider at any other location carries it in its id, as `@<location>`.
+    expect(createCliModelProvider("vertex", ["--service-account", saPath], env)?.provider.id).toBe("vertex:gemini-3.5-flash");
+  });
+  it("a blank GOOGLE_CLOUD_PROJECT leaves the Vertex tier out and keeps the next one", () => {
+    const env = { GOOGLE_CLOUD_PROJECT: "\r", OPENAI_API_KEY: "o" };
+    expect(resolveModelTiers({ env, vertexSaPath: writeSa(), providerFactory: factory }).map((t) => t.name)).toEqual(["gpt-5.5"]);
+  });
   it("reads OMEGA_VERTEX_CREDS for the Vertex tier, ahead of OMEGA_VERTEX_SA", () => {
     const creds = writeSa({ client_email: "creds@y.iam.gserviceaccount.com" });
     const sa = writeSa({ client_email: "sa@y.iam.gserviceaccount.com" });

@@ -1,4 +1,5 @@
 import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@omega/core";
+import type { ChatCompletionFileCheck } from "./completion-contract-surface.js";
 import { outputTruncationNotice } from "../output-truncation.js";
 import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render.js";
 import { formatSocietyBudgetStops } from "./turn-cost.js";
@@ -20,6 +21,7 @@ import type {
   ChatToolCallRecord,
   ChatTurnRecord
 } from "./types.js";
+import type { ChatInitiator } from "./run-initiator.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { formatPostTurnActionFooter } from "./turn-actions-surface.js";
 import {
@@ -72,6 +74,7 @@ export interface RenderFailedTurnOutputInput {
   readonly turn: number;
   readonly line: string;
   readonly message: string;
+  readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
   /**
@@ -130,7 +133,9 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
   readonly content: string;
+  readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
+  readonly initiator?: ChatInitiator;
   readonly learned?: ChatLearnedRecord;
   /**
    * The records the chat wrote to memory itself this turn, outside the run: the project note `checkpointCompletedTurn`
@@ -208,7 +213,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -217,6 +222,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       error: input.message,
       recovery
     })}\n`);
@@ -317,8 +323,10 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
     const record: ChatTurnRecord = {
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       events: input.events,
       content: input.content,
+      ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
       runId: input.run.id,
@@ -340,6 +348,9 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   }
 
   renderAssistantReply(input);
+  if (input.completionFileCheck?.notice !== undefined) {
+    for (const line of input.completionFileCheck.notice.split("\n")) writeOut(input.io, `  ${line}\n`);
+  }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));

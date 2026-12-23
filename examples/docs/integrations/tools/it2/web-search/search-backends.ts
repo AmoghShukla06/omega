@@ -56,6 +56,7 @@ export const RESPONSES: Readonly<Record<string, unknown>> = {
     search_metadata: { status: "Success" },
     organic_results: RESULTS.map((r) => ({ title: r.title, link: r.url, snippet: r.snippet }))
   },
+  "api.context.dev": { results: RESULTS.map((r) => ({ title: r.title, url: r.url, description: r.snippet })) },
   "api.duckduckgo.com": { AbstractText: "", AbstractURL: "", Heading: "", Results: [], RelatedTopics: [] },
   "html.duckduckgo.com": DDG_HTML
 };
@@ -127,5 +128,6 @@ export const PLACEHOLDER_KEYS: Readonly<Record<string, string>> = {
   SEARXNG_URL: "https://searx.example.org",
   PERPLEXITY_API_KEY: "placeholder-key",
   SERPER_API_KEY: "placeholder-key",
-  SERPAPI_API_KEY: "placeholder-key"
+  SERPAPI_API_KEY: "placeholder-key",
+  CONTEXT_DEV_API_KEY: "placeholder-key"
 };

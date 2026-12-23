@@ -2,11 +2,11 @@
  * Vendor list prices: the price of each model Omega prices, with the public page it was read from. This is Omega's
  * one price table: every other table of model prices in `@omega/core` is derived from it.
  *
- * Every entry is the vendor's own list price for a standard, on-demand request (not batch, flex,
- * priority, provisioned throughput or a negotiated rate), in US dollars per million tokens, read signed
- * out from `source.url` on `source.accessed` (a UTC date). `model-list-prices.test.ts` compares every
- * entry with `model-list-prices.fixture.ts`, a pinned snapshot of the values on those pages, so a price
- * changes here only together with a new reading of its page.
+ * Every entry is the vendor's own list price for a standard, on-demand request (not batch, flex, priority, provisioned
+ * throughput or a negotiated rate), in US dollars per million tokens, read signed out from `source.url` on `source.accessed`
+ * (a UTC date), except the cache-write rate of an `openrouter:anthropic/*` entry, which that page does not print: it is
+ * derived from the input rate (`openRouterAnthropicCacheWrite`, at the end). `model-list-prices.test.ts` compares every entry
+ * with `model-list-prices.fixture.ts`, a pinned snapshot of those pages' values, so a read price changes only with a new reading.
  *
  * Two surfaces use the list:
  * - the entries marked `builtIn`, Gemini 3.5 Flash on Vertex AI and GLM-5 on Vertex AI's model-as-a-service
@@ -80,7 +80,7 @@ function entry(
   row: string,
   builtIn = true
 ): OmegaModelListPrice {
-  return Object.freeze({ ids: Object.freeze([...ids]), price: Object.freeze({ ...price }), source: Object.freeze({ ...source, row }), builtIn });
+  return Object.freeze({ ids: Object.freeze([...ids]), price: Object.freeze({ ...price, ...openRouterAnthropicCacheWrite(ids, price) }), source: Object.freeze({ ...source, row }), builtIn });
 }
 
 /** Both prefixes Omega accepts for an Anthropic model. */
@@ -280,4 +280,19 @@ export function modelListPrice(providerId: string): OmegaModelPrice | undefined 
     if (listed.ids.some((id) => wanted.includes(id.toLowerCase()))) return listed.price;
   }
   return undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The cache-write rate of an `openrouter:anthropic/*` entry, which OpenRouter's catalog does not print: 1.25 times input.
+ * OpenRouter's prompt-caching guide (https://openrouter.ai/docs/guides/best-practices/prompt-caching) says Anthropic
+ * "Cache writes (5-minute TTL): charged at 1.25x the price of the original input pricing"; it is also Anthropic's own
+ * 5-minute write rate, and `model-list-prices.test.ts` checks it against the rate Anthropic's page prints for the same
+ * model. The OpenRouter Anthropic default marks requests with `{ type: "ephemeral" }` (the 5-minute cache), so a spend
+ * budget reserves and settles its cache writes at this rate and `omega chat` prices them with it. Any other entry, or one
+ * that carries its own write rate, gets none.
+ */
+function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModelPrice): Pick<OmegaModelPrice, "cacheWritePerMillionUsd"> {
+  if (price.cacheWritePerMillionUsd !== undefined || !ids.every((id) => id.startsWith("openrouter:anthropic/"))) return {};
+  return { cacheWritePerMillionUsd: price.inputPerMillionUsd * 1.25 };
 }

@@ -7,8 +7,8 @@
       "packages/cli/src/learning-command.ts:223-288": [{ "text": "async function captureLearningFeedbackFromEval(args: string[], io: LearningCommandIo): Promise<void> {", "sha": "103c04f26ebb" }],
       "packages/cli/src/learning-command.ts:290-359": [{ "text": "async function captureLearningFeedbackFromTrace(args: string[], io: LearningCommandIo): Promise<void> {", "sha": "125ab26caf08" }],
       "packages/cli/src/learning-command.ts:761-862": [{ "text": "async function planLearningFeedbackArtifacts(", "sha": "c31518c19b60" }],
-      "packages/core/src/learning.ts:6029-6075": [{ "text": "function traceLearningEventSignal(event: TraceEvent, events: readonly TraceEvent[]): TraceLearningEventSignal | undefined {", "sha": "a0d74aeb3b24" }],
-      "packages/core/src/learning.ts:6150-6164": [{ "text": "if (event.kind === \"agent.contract.evaluated\") {", "sha": "2f3d853833e8" }],
+      "packages/core/src/learning.ts:6031-6077": [{ "text": "function traceLearningEventSignal(event: TraceEvent, events: readonly TraceEvent[]): TraceLearningEventSignal | undefined {", "sha": "a0d74aeb3b24" }],
+      "packages/core/src/learning.ts:6152-6166": [{ "text": "if (event.kind === \"agent.contract.evaluated\") {", "sha": "2f3d853833e8" }],
       "packages/core/src/regression.ts:221-348": [{ "text": "/**", "sha": "d010f73835c0" }]
     }
   }

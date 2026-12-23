@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { chatCommand } from "../chat-command.js";
 import { CHAT_STARTUP_RETRY_EXIT_CODE, runChatStartupRemediationShell } from "./startup-remediation-shell.js";
+import { PROJECT_PROVIDER_UNCONFIRMED } from "../connect/project-provider-boundary.js";
 import {
+  buildChatStartupActionableFailure,
   buildChatStartupLiveTerminalUx,
   type ChatStartupFailureContext
 } from "./startup-runtime.js";
@@ -565,6 +567,24 @@ describe("startup remediation shell: the cause and the exit code", () => {
     expect(code).toBe(1);
     expect(out.text()).toContain("⚠ Omega can't chat yet: openai could not start — No openai credential is configured here.");
     expect(out.text()).not.toContain("no working openai sign-in");
+  });
+
+  it("a project provider that waits for an answer: names the command that asks, not /trust or omega setup", async () => {
+    const out = capture();
+    await runChatStartupRemediationShell({
+      args: [],
+      io: { stdout: out.stdout, stdin: scriptedLines([]), isTty: false },
+      context: startupContext({ backend: "team" }),
+      message: "team could not start",
+      actionable: buildChatStartupActionableFailure({
+        backend: "team",
+        detail: `provider team is not in use: defined in this project's .omega/models.json: ${PROJECT_PROVIDER_UNCONFIRMED}`
+      } as Parameters<typeof buildChatStartupActionableFailure>[0]),
+      quitCommands: new Set(["/exit"])
+    });
+    expect(out.text()).toContain("check it and confirm with omega permissions trust-directory trusted");
+    expect(out.text()).toContain("Fix: run `omega permissions trust-directory trusted` in this folder in another terminal, then type /retry-start here.");
+    expect(out.text()).not.toMatch(/\/trust\b|omega setup/u);
   });
 
   it("keeps a stream open across repeated retries and closes it on quit", async () => {

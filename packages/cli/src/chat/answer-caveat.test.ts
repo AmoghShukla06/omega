@@ -1,3 +1,4 @@
+import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { answerCaveatOf, withAnswerCaveat, withCaveatsForModel } from "./answer-caveat.js";
 import {
@@ -9,6 +10,8 @@ import {
   ScriptedModel,
   sessionWorkspace,
 } from "./session-save-fixture.test-helper.js";
+import { persistTranscript, restoreTranscript } from "./session-controls.js";
+import { checkpointCompletedTurn, checkpointFailedTurn } from "./turn-checkpoint.js";
 
 afterEach(cleanSessionSaveFixtures);
 
@@ -67,6 +70,59 @@ describe("an answer an independent check did not confirm", () => {
     );
     expect(line.out).toContain(CAVEAT);
   }, 60_000);
+
+  it("a saved row keeps its caveat, synthetic mark and failure card through a second save", async () => {
+    const store = new InMemoryDurableRunStore();
+    const agent = { id: "omega-chat", name: "Omega Chat", instructions: "t", model: "fixture" };
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "s1" },
+      metadata: { chatSessionId: "s1", transcript: [] },
+    });
+    const history: Message[] = [];
+    await checkpointCompletedTurn({
+      history,
+      sessionStore: store,
+      sessionRecordId: record.id,
+      memory: new InMemoryMemoryStore(),
+      agentId: agent.id,
+      projectId: "p",
+      sessionId: "s1",
+      runId: "r",
+      userInputForMemory: "first",
+      transcriptUserContent: "first",
+      assistantContent: "checked answer",
+      caveat: CAVEAT,
+    });
+    history.push({
+      role: "user",
+      content: "keep going",
+      metadata: { omegaSyntheticTurn: "steering" },
+    });
+    await checkpointFailedTurn({
+      history,
+      sessionStore: store,
+      sessionRecordId: record.id,
+      userContent: "second",
+      assistantContent: "half",
+      error: new Error("connection lost"),
+      toolCalls: [],
+      toolResults: [],
+    });
+    const rows = async (): Promise<unknown> => (await store.get(record.id))!.metadata!.transcript;
+    const saved = await rows();
+    expect(saved).toMatchObject([
+      { role: "user", content: "first" },
+      { role: "assistant", content: "checked answer", caveat: CAVEAT },
+      { role: "user", content: "keep going", synthetic: "steering" },
+      { role: "user", content: "second" },
+      { role: "assistant", failedTurn: { error: "connection lost", partialText: "half" } },
+    ]);
+    const restored = restoreTranscript((await store.get(record.id))!);
+    expect(restored).toEqual(history);
+    await persistTranscript(store, record.id, restored);
+    expect(await rows()).toEqual(saved);
+  });
 
   it("the message itself is unchanged, and an answer without a caveat is sent as it is", () => {
     const plain = { role: "assistant" as const, content: "a" };

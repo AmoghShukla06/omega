@@ -138,7 +138,7 @@ export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): N
   if (ownField(options, "username") !== undefined && ownField(options, "password") !== undefined) {
     headers.authorization = `Basic ${Buffer.from(`${ownField(options, "username")}:${ownField(options, "password")}`).toString("base64")}`;
   }
-  const path = `/db/${encodeURIComponent(database)}/query/v2`;
+  const path = `/db/${pathSegment(database, "neo4j: the database name")}/query/v2`;
   return {
     async run(statement: string, parameters: Readonly<Record<string, unknown>> = {}): Promise<Neo4jRows> {
       const response = await doFetch(`${base}${path}`, {
@@ -492,3 +492,4 @@ export async function neo4jQueryApiPresent(url: string, doFetch: typeof fetch = 
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { pathSegment } from "./path-segment.js";

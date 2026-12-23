@@ -53,6 +53,7 @@ import {
   type ModelProvider
 } from "@omega/core";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
+import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js";
 
 /** The response header the gateway puts its billed cost of a reply that is not streamed in, in US dollars. */
 export const GATEWAY_COST_HEADER = "x-agentcc-cost";
@@ -270,7 +271,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
       if (code === "insufficient_credits") {
         const balanceUsd = Number(errObj?.["balanceUsd"] ?? parsed?.["balanceUsd"] ?? parseGatewayCost(response.headers.get(GATEWAY_FI_CREDITS_REMAINING_HEADER)) ?? 0);
         const requiredUsd = Number(errObj?.["requiredUsd"] ?? parsed?.["requiredUsd"] ?? 0);
-        const topUpUrl = String(errObj?.["topUpUrl"] ?? parsed?.["topUpUrl"] ?? "https://app.futureagi.com/billing/credits");
+        const topUpUrl = String(errObj?.["topUpUrl"] ?? parsed?.["topUpUrl"] ?? FUTURE_AGI_TOPUP_URL);
         const message = String(
           errObj?.["message"] ??
             parsed?.["message"] ??
@@ -546,7 +547,7 @@ export function createGatewayChatProvider(
       env: gatewayEnv,
       model: modelId,
       apiMode,
-      keepsTurnHints: true,
+      keepsTurnHints: true, ...modelRetryOption(options?.maxRetries, env), // this layer's count holds: the one added below never resends a failure this one ruled final
       fetch: recordingFetch,
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
@@ -595,3 +596,6 @@ export function createGatewayChatProvider(
     })
   );
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelRetryOption } from "./retry-policy.js";

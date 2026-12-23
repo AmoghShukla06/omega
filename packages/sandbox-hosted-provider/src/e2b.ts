@@ -162,7 +162,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
     async getInfo(id: string): Promise<HostedSandboxInfo> {
       const response = await hostedRequest(http, {
         method: "GET",
-        url: `${apiUrl}/sandboxes/${encodeURIComponent(id)}`,
+        url: `${apiUrl}/sandboxes/${pathSegment("e2b", id)}`,
         what: "get sandbox",
         timeoutMs: 30_000,
         headers: { "X-API-Key": apiKey }
@@ -183,7 +183,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
     async pause(id: string): Promise<void> {
       await hostedRequest(http, {
         method: "POST",
-        url: `${apiUrl}/sandboxes/${encodeURIComponent(id)}/pause`,
+        url: `${apiUrl}/sandboxes/${pathSegment("e2b", id)}/pause`,
         what: "pause sandbox",
         timeoutMs: 60_000,
         headers: { "X-API-Key": apiKey }
@@ -193,7 +193,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
     async resume(id: string): Promise<void> {
       await hostedRequest(http, {
         method: "POST",
-        url: `${apiUrl}/sandboxes/${encodeURIComponent(id)}/resume`,
+        url: `${apiUrl}/sandboxes/${pathSegment("e2b", id)}/resume`,
         what: "resume sandbox",
         timeoutMs: 60_000,
         headers: { "X-API-Key": apiKey, "Content-Type": "application/json" },
@@ -228,7 +228,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
       try {
         await hostedRequest(http, {
           method: "DELETE",
-          url: `${apiUrl}/sandboxes/${encodeURIComponent(id)}`,
+          url: `${apiUrl}/sandboxes/${pathSegment("e2b", id)}`,
           what: "delete sandbox",
           timeoutMs: 60_000,
           headers: { "X-API-Key": apiKey }
@@ -252,3 +252,4 @@ export function createE2BSandboxProvider(
 // PPOLL-SANDBOX-b: the options, the run request, host variables and E2B's answers as their owners hold them.
 import { ownField } from "./own-fields.js";
 import { hostVariable, ownOptionCopy, type EveryField } from "./own-request.js";
+import { pathSegment } from "./path-segment.js";

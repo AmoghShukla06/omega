@@ -2,16 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
+import { ModelPicker, modelPickerAction, expensiveConfirmAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
 import { CUSTOM_MODEL_ENTRY, modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { setManagedSettingsSystemPathForTests } from "../../managed-settings.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
+const waitForConsentArm = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
 afterEach(() => { cleanupInkRenders(); setManagedSettingsSystemPathForTests(undefined); });
 
 const options: readonly TuiModelOption[] = [
@@ -45,6 +47,22 @@ describe("modelPickerAction (pure reducer)", () => {
     expect(modelPickerAction("k", {}, 1, 3)).toEqual({ kind: "move", delta: -1 });
     expect(modelPickerAction("k", {}, 0, 3)).toEqual({ kind: "noop" }); // already at the top
     expect(modelPickerAction("j", {}, 2, 3)).toEqual({ kind: "noop" }); // already at the bottom
+  });
+});
+
+describe("expensive model confirmation key safety", () => {
+  it("requires the card to be armed and ignores Alt-held shortcuts", () => {
+    expect(expensiveConfirmAction("y", {}, false, true)).toBe("noop");
+    expect(expensiveConfirmAction("y", { meta: true }, true, true)).toBe("noop");
+    expect(expensiveConfirmAction("c", { meta: true }, true, true)).toBe("noop");
+    expect(expensiveConfirmAction("y", {}, true, true)).toBe("accept");
+    expect(expensiveConfirmAction("", { return: true }, false, true)).toBe("noop");
+    expect(expensiveConfirmAction("", { return: true }, true, true)).toBe("accept");
+  });
+
+  it("keeps explicit safe exits available before the card is armed", () => {
+    expect(expensiveConfirmAction("", { escape: true }, false, true)).toBe("cancel");
+    expect(expensiveConfirmAction("n", {}, false, true)).toBe("cancel");
   });
 });
 
@@ -138,13 +156,13 @@ describe("ModelPicker (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("openai"));
   });
 
-  it("shows a '＋ connect another provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
+  it("shows a '+ connect another provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
     const onLogin = vi.fn();
     const onSelect = vi.fn();
     const { lastFrame, stdin } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} />
     );
-    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
+    expect(lastFrame() ?? "").toContain("4. + connect another provider");
     // 3 vendors → the login row is the 4th: "4" highlights it and Enter selects it.
     stdin.write("4");
     stdin.write("\r");
@@ -155,7 +173,7 @@ describe("ModelPicker (render + keystrokes)", () => {
   it("does NOT show the login row when onLogin is absent", () => {
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} />);
     expect(lastFrame() ?? "").not.toContain("connect another provider");
-    expect(lastFrame() ?? "").not.toContain("＋");
+    expect(lastFrame() ?? "").not.toContain("+");
   });
 
   it("with no provider connected yet the row reads 'connect a provider'", () => {
@@ -164,7 +182,7 @@ describe("ModelPicker (render + keystrokes)", () => {
     expect(connectProviderRowLabel([...none, { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }])).toBe("connect a provider");
     expect(connectProviderRowLabel(options)).toBe("connect another provider");
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={none} onSelect={() => {}} onLogin={() => {}} />);
-    expect(lastFrame() ?? "").toContain("4. ＋ connect a provider");
+    expect(lastFrame() ?? "").toContain("4. + connect a provider");
   });
 });
 
@@ -333,7 +351,98 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
       expect(f).toContain("≈ $28.57/day at your last-7-day volume");
     });
     expect(onSelectModel).not.toHaveBeenCalled(); // NOT switched yet
+    stdin.write("\u001by"); // split Esc + y must stay a non-decision
+    stdin.write("y"); // too early: the card is not armed yet
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    await waitForConsentArm();
     stdin.write("y");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+  });
+
+  it("a pasted block does not answer the expensive confirm", async () => {
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={costOptions}
+        currentVendor="google"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        usageVolume={usageVolume}
+        modelRates={rates}
+      />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write(proRow);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
+    await waitForConsentArm();
+    for (const pasted of ["y", "c", "n"]) stdin.write(`\u001b[200~${pasted}\u001b[201~`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    expect(lastFrame() ?? "").toContain("confirm model switch");
+    stdin.write("y");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+  });
+
+  it("a provider that waits for an answer goes to its caller instead of opening a model list", async () => {
+    const onSelect = vi.fn();
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "team-gw", label: "Team gateway", defaultModel: "team-1", configured: false, waiting: true }]}
+        onSelect={onSelect}
+        onSelectModel={onSelectModel}
+      />
+    );
+    stdin.write("team");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: team"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("team-gw"));
+    expect(lastFrame() ?? "").not.toContain("pick a model");
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-U empties the filter of an open model list and keeps the list open", async () => {
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={costOptions} currentVendor="google" onSelect={() => {}} onSelectModel={() => {}} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write("2.5-pro");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("gemini-2.5-flash"));
+    stdin.write("\u0015");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("gemini-2.5-flash"));
+    expect(lastFrame() ?? "").toContain("filter: ▏");
+    expect(lastFrame() ?? "").toContain("pick a model");
+  });
+
+  it("a held or doubled Enter cannot accept the expensive confirm before it is armed", async () => {
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={costOptions}
+        currentVendor="google"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        usageVolume={usageVolume}
+        modelRates={rates}
+      />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write(proRow);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
+    stdin.write("\r"); // the repeated Enter lands as the card appears
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    await waitForConsentArm();
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
   });
 
@@ -355,6 +464,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write(proRow); // gemini-2.5-pro → confirm
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
+    await waitForConsentArm();
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
   });
@@ -551,7 +661,7 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
     );
     const frame = lastFrame() ?? "";
     expect(frame).toContain("4. ↻ refresh model list");
-    expect(frame).toContain("5. ＋ connect another provider");
+    expect(frame).toContain("5. + connect another provider");
     stdin.write("4"); // 3 vendors → the refresh row is the 4th
     stdin.write("\r");
     await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
@@ -568,7 +678,7 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
   it("does NOT show the refresh row when onRefresh is absent", () => {
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} onLogin={() => {}} />);
     expect(lastFrame() ?? "").not.toContain("refresh model list");
-    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
+    expect(lastFrame() ?? "").toContain("4. + connect another provider");
   });
 
   it("marks a model a refresh added as new, and says 'price unknown' when no rate is known", async () => {

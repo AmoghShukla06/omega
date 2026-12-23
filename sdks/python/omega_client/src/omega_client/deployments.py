@@ -10,6 +10,7 @@ import hashlib
 import io
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
@@ -21,6 +22,7 @@ import uuid
 from http.client import HTTPConnection, HTTPException, HTTPResponse, IncompleteRead
 from urllib.parse import quote, unquote, urlsplit
 
+_LOG = logging.getLogger(__name__)
 _COLLECTION, _ANSWER_LIMIT, _SAFE, _MAX_TIMEOUT = "/workspace/deployments", 1_048_576, 2 ** 53 - 1, 2_147_483.647
 _REFUSAL_LIMIT, _CODE, _FRAGMENT = 65_536, re.compile(r"[a-z][a-z0-9_]{0,63}"), 4
 # One log event (as in the JavaScript client), and a whole log read, may hold at most this many characters.
@@ -290,11 +292,16 @@ class DeploymentClient:
         view = _summary(body, "deployment")
         return {key: value for key, value in view.items() if key not in ("liveRevision", "revisionCount", "createdAt", "updatedAt")}
 
-    def create_from_directory(self, name, path, **options):
+    def create_from_directory(self, name, path, *, allow_secret_files=(), **options):
         """Bundle the folder as the JavaScript bundler does (omega_client.bundle), then create(); a folder the bundler
-        refuses raises its BundleError before any request."""
+        refuses raises its BundleError before any request. The files and folders left out are logged as a warning on the
+        `omega_client.deployments` logger, which Python prints to stderr unless the program sets up logging."""
         from .bundle import bundle_project
-        bundle = bundle_project(path)
+        bundle = bundle_project(path, allow_secret_files=allow_secret_files)
+        if bundle.excluded:
+            shown = ", ".join(f"{json.dumps(item, ensure_ascii=False)} ({reason})" for item, reason in bundle.excluded[:20])
+            more = f", and {len(bundle.excluded) - 20} more" if len(bundle.excluded) > 20 else ""
+            _LOG.warning("Left out of the bundle: %s%s", shown, more)
         return self.create(name, bundle.archive, content_sha256=bundle.content_sha256, **options)
 
     def revisions(self, id):

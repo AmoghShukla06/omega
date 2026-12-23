@@ -52,6 +52,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
   // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
   "terminal-input-guard.ts",
+  // Non-animation: the Ctrl-Z suspend restores the TUI when the stop was dropped (an orphaned process
+  // group), so the screen and raw mode come back with motion off too.
+  "suspend-to-shell.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
@@ -61,6 +64,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
+  // Non-animation: how long the trust card's Enter must not send the kept text. The motion clock ticks slower
+  // at reduced and off, which would make this hold longer and swallow an Enter the person meant.
+  "trust-enter-hold.ts",
   "turn-retry.ts",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",

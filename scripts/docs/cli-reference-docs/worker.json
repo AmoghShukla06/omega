@@ -17,6 +17,10 @@
       "summary": "The most runs to drain before exiting. With `--watch` there is no limit unless you set one.",
       "default": "1"
     },
+    "--concurrency": {
+      "summary": "How many claimed runs to execute at once. Not with `--server`, where a worker executes one run at a time.",
+      "default": "1"
+    },
     "--watch": "Keep polling for new runs until `--max-runs` is reached or the process is stopped.",
     "--idle-timeout-ms": "Stop at the first empty poll this many milliseconds after the worker starts.",
     "--poll-ms": {

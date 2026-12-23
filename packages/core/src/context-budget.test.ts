@@ -14,6 +14,7 @@ import {
 const msg = (role: Message["role"], content: string): Message => ({ role, content });
 const convo = (n: number): Message[] =>
   Array.from({ length: n }, (_, i) => (i % 2 === 0 ? msg("user", `q${i} ${"x".repeat(40)}`) : msg("assistant", `a${i} ${"y".repeat(40)}`)));
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 describe("context-budget governor", () => {
   it("estimates tokens roughly as chars/4 + per-message overhead", () => {
@@ -21,6 +22,15 @@ describe("context-budget governor", () => {
     const est = estimateContextTokens(m); // ~100 + overhead
     expect(est).toBeGreaterThan(95);
     expect(est).toBeLessThan(120);
+  });
+
+  it("estimates inline images from their dimensions, not their base64 length", () => {
+    const image: Message = { role: "user", content: [{ type: "image", mimeType: "image/png", data: PIXEL }] };
+    const padded: Message = { role: "user", content: [{ type: "image", mimeType: "image/png", data: `${PIXEL}${"A".repeat(100_000)}` }] };
+    const textOnly = estimateContextTokens([msg("user", "image")]);
+    const imageEstimate = estimateContextTokens([image]);
+    expect(imageEstimate).toBeGreaterThan(textOnly + 1_000);
+    expect(estimateContextTokens([padded])).toBe(imageEstimate);
   });
 
   it("under budget + not forced → keep everything, nothing to summarize", () => {

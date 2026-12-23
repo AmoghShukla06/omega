@@ -14,7 +14,18 @@
     "route-policy compare-production": "Compare a routing policy with what production traces show.",
     "route-policy drift-worker": "Check routing policies for drift against production traces.",
     "route-policy drift-worker-runs": "List the drift checks that have run.",
-    "catalog": "List the models in the model catalog, grouped by provider. Same as `list`."
+    "catalog": "List the models in the model catalog, grouped by provider. Same as `list`.",
+    "add": "Add a model to your model registry, or a model your provider serves that the catalog does not list.",
+    "edit": "Change a model's registry entry.",
+    "remove": "Remove a model from your registry. A catalog model is hidden instead.",
+    "hide": "Hide models from the model lists.",
+    "unhide": "Show hidden models again.",
+    "show": "Show what Omega knows about one model: its catalog status, registry entry and compaction settings.",
+    "validate": "Check the model registry files for errors.",
+    "compaction": "Show or change when and how chat folds older turns to save context.",
+    "import": "Add models from a published model list.",
+    "import https-url": "Import from an `https` address.",
+    "import file": "Import from a local file."
   },
   "subcommandFlags": {
     "route-optimize": {
@@ -52,6 +63,57 @@
     "catalog": {
       "--provider": "List only this provider's models. An id the catalog does not have exits 2.",
       "--grep": "List only model ids that contain this text, ignoring case."
+    },
+    "add": {
+      "--provider": "The provider the model belongs to. Needed when the id alone does not name one.",
+      "--context": "The model's context window in tokens, such as `200000`, `200k` or `1m`.",
+      "--max-output": "The most tokens the model can write in one reply, such as `32k`.",
+      "--input-price": "The price of input in US dollars per million tokens. Give it with `--output-price`.",
+      "--output-price": "The price of output in US dollars per million tokens. Give it with `--input-price`.",
+      "--project": "Edit this project's `.omega/models.json`, which wins over `~/.omega/models.json`, instead of the global file."
+    },
+    "edit": {
+      "--provider": "The provider the model belongs to. Needed when the id alone does not name one.",
+      "--context": "The model's context window in tokens, such as `200000`, `200k` or `1m`.",
+      "--reasoning": "The reasoning levels the model accepts, separated by commas, or `on` or `off`.",
+      "--default-effort": "The reasoning level to use when none is chosen: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.",
+      "--compact-at": "Fold older turns when the context window is this full, a percentage from 1 to 100, for this model.",
+      "--price-unknown": "Remove the model's price, so its cost is reported as unknown."
+    },
+    "remove": {
+      "--provider": "The provider the model belongs to. Needed when the id alone does not name one.",
+      "--project": "Edit this project's `.omega/models.json`, which wins over `~/.omega/models.json`, instead of the global file."
+    },
+    "show": {
+      "--provider": "The provider the model belongs to. Needed when the id alone does not name one."
+    },
+    "hide": {
+      "--project": "Edit this project's `.omega/models.json`, which wins over `~/.omega/models.json`, instead of the global file."
+    },
+    "unhide": {
+      "--project": "Edit this project's `.omega/models.json`, which wins over `~/.omega/models.json`, instead of the global file."
+    },
+    "import": {
+      "--format": "The format of the list: `openai`, `openrouter`, `models-dev` or `litellm`. Without it, the format is detected.",
+      "--provider": "The provider to add the models under.",
+      "--source-provider": "The provider to take from a list that covers several, such as models.dev or LiteLLM.",
+      "--only": "Import only the model ids that match this glob. Separate several with commas."
+    },
+    "compaction": {
+      "--auto-compact": {
+        "summary": "Fold older turns when the context window is this full, a percentage from 1 to 100.",
+        "default": "90"
+      },
+      "--forecast": {
+        "summary": "Print a forecast of the fold when the context window is this full, a percentage below `--auto-compact`.",
+        "default": "70"
+      },
+      "--strategy": {
+        "summary": "How to fold: `summarize` turns older turns into one summary, `keep-recent` keeps the last turns as written, and `tool-gist` adds one line for every tool result.",
+        "default": "summarize"
+      },
+      "--keep-recent": "How many of the last turns to keep as written, from 0 to 1000.",
+      "--reset": "Go back to the built-in settings."
     }
   },
   "flags": {
@@ -106,5 +168,25 @@
   "arguments": {
     "kit-module": "The conformance kit module to run.",
     "policyRecordId": "The routing policy's id. `omega model route-policy list` shows them."
+  },
+  "subcommandArguments": {
+    "add": {
+      "id": "The model id, as the provider's API spells it."
+    },
+    "edit": {
+      "id": "The id of the model to change."
+    },
+    "remove": {
+      "id": "The id of the model to remove."
+    },
+    "show": {
+      "id": "The id of the model to show."
+    },
+    "hide": {
+      "provider/model|glob": "A model as `<provider>/<model>`, or a glob such as `openai/gpt-*`."
+    },
+    "unhide": {
+      "provider/model|glob": "The entry to show again, as it was hidden."
+    }
   }
 }

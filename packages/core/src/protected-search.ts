@@ -213,11 +213,11 @@ export async function allowedGrepOutput(
  * (1) is success; its errors reach stderr and make xargs exit non-zero.
  */
 export const PROTECTED_POSIX_GREP = [
-  'cap="$1"; n="$2"; k="$3"; shift 3',
   "command -v grep >/dev/null 2>&1 || exit 127",
-  'root="${@: -1}"; walk=("${@:1:n}"); set -- "${@:n+1:k}"',
+  // The numbers and lists are read in place: a sandbox that asks before a deploy cannot tell what a command runs
+  // when its words come from variables the line itself sets, so it would ask before every search.
   // A grep stopped by `head` closing its pipe ends the walk (255); xargs's own remark about that is not an error of the search.
-  `find -H "$root" "\${walk[@]}" -print0 | xargs -0 bash -c 'k="$1"; shift; [ "$#" -gt "$k" ] || exit 0; grep "$@" 2>&3; rc=$?; [ "$rc" -le 1 ] && exit 0; [ "$rc" -eq 2 ] && exit 1; exit 255' grep "$k" "$@" 3>&2 2>/dev/null | head -n "$cap"`,
+  `find -H "\${@: -1}" "\${@:4:$2}" -print0 | xargs -0 bash -c 'k="$1"; shift; [ "$#" -gt "$k" ] || exit 0; grep "$@" 2>&3; rc=$?; [ "$rc" -le 1 ] && exit 0; [ "$rc" -eq 2 ] && exit 1; exit 255' grep "$3" "\${@:4+$2:$3}" 3>&2 2>/dev/null | head -n "$1"`,
   'exit "${PIPESTATUS[1]}"',
 ].join("; ");
 

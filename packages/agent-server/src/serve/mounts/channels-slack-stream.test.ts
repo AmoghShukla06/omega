@@ -103,7 +103,7 @@ async function serve(options: { dm?: boolean; approval?: boolean; indicators?: b
   }));
   const chat = options.dm ? "D-fixture" : "C-fixture";
   const mount: Mount = module!.createSlackChannelMount({ deploymentId: "fixture-deployment", entryId: "greet", teamId: "T0FIXTURE", appId: "A-fixture",
-    botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"], indicators: options.indicators === true,
+    botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"], indicators: options.indicators === true,
     ...(options.dm ? { allowDirectMessages: true } : {}), ...(options.streaming === undefined ? {} : { streaming: options.streaming }),
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }, apiBaseUrl: `http://127.0.0.1:${slackPort}/api/` },
     { env: { FIXTURE_SLACK_SIGNING_SECRET: signingSecret, FIXTURE_SLACK_BOT_TOKEN: botToken }, upstream: { host: "127.0.0.1", port, token: upstreamToken }, draining: () => false,

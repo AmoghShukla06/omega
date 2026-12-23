@@ -252,7 +252,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1694-1702`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
+`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1696-1704`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -309,6 +309,8 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 | `oneKey` | `boolean` | No | — | The one-key gateway route: a Future AGI Gateway API key (`sk-agentcc-...`) in `AGENTCC_API_KEY`, read from `env`. When absent: a call with no `apiKey`, whose vendor has no key of its own set, goes through the gateway's OpenAI-compatible endpoint when that key is set, and only when the gateway catalogue (`GET /v1/models`) lists the model as `<vendor>/<model>` exactly (`claude:` -> `anthropic/`, `gemini:` -> `google/`, `grok:` -> `xai/`); a vendor's own key always wins, `azure:` never goes through the gateway, `bedrock:` only with `true` (its AWS keys can sit in shared profile files no variable names), and with no key nothing changes. `false` never goes through the gateway. `true` always does for a vendor the gateway serves (`bedrock:` included, its own key set or not; never `azure:`), and throws when the key is not set, when `apiKey` is passed, or for a vendor the gateway does not serve (a local endpoint such as `ollama:`). A `futureagi:<catalogue-id>` spec always goes through the gateway with that id as written. |
 
 <!-- /fields -->
+
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off, or set `providerDefaults: false` to turn them all off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
 
