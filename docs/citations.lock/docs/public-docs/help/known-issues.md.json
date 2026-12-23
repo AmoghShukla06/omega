@@ -16,7 +16,7 @@
       "packages/agent-server/src/serve/agent-server.ts:388-414": [{ "text": "// With a run store URL the run path is on Postgres (opened before the SQLite file, so a bad URL fails first).", "sha": "242c7f2173f7" }],
       "packages/agent-server/src/serve/front-server.ts:636": [{ "text": "req.headers[\"idempotency-key\"] = principalIdempotencyKey(principal.id, key, dispatch?.tenant, keyedCronWrite ? undefined : { filter: threadScope, stamp: threadStamp });", "sha": "7cd5a2b09fcf" }],
       "packages/cli/src/adapter-manifest-secret-scan.ts:69": [{ "text": "export function refuseManifestCarryingLiteralSecrets(manifest: unknown, allow: readonly string[] = []): void {", "sha": "e4a45b68ceb2" }],
-      "packages/cli/src/chat/config.ts:828-859": [{ "text": "const merged = mergeBrowserConfig(user.browser, project.browser, diagnostics);", "sha": "785b89c6ff58" }],
+      "packages/cli/src/chat/config.ts:849-880": [{ "text": "const merged = mergeBrowserConfig(user.browser, project.browser, diagnostics);", "sha": "785b89c6ff58" }],
       "packages/cli/src/chat/memory-transparency-surface.ts:815": [{ "text": "removed = await ctx.memory.delete(id, { actor, identity: record }); // as the record's own owner: it removes that record and no other", "sha": "65e4713ed380" }],
       "packages/cli/src/chat/project-init-surface.ts:677": [{ "text": "const records = await memory.list(\"workspace\", { identity: { workspaceId: projectId } });", "sha": "266d54f5a968" }],
       "packages/cli/src/chat/session-store-v2.ts:391": [{ "text": "}", "sha": "d10b36aa74a5" }],
