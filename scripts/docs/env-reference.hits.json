@@ -9,7 +9,7 @@
     "namedOnly": 294,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 140,
+    "literalOnlyNotShown": 144,
     "readSites": 689,
     "namedSites": 866
   },
@@ -54,11 +54,17 @@
     "HUGGINGFACE_API_KEY": [
       "packages/core/src/child-env-scrub.ts:35"
     ],
+    "JINA_API_KEY": [
+      "packages/cli/src/connect/project-provider-boundary.ts:57"
+    ],
     "LANGCHAIN_API_KEY": [
       "packages/core/src/child-env-scrub.ts:41"
     ],
     "LANGSMITH_API_KEY": [
       "packages/core/src/child-env-scrub.ts:40"
+    ],
+    "NOMIC_API_KEY": [
+      "packages/cli/src/connect/project-provider-boundary.ts:58"
     ],
     "OMEGA_A2A_EPHEMERAL_SIGNING_KEY": [
       "packages/agent-server/src/serve/mounts/a2a-card.ts:209"
@@ -562,6 +568,9 @@
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
       "packages/core/src/runtime.ts:6010"
     ],
+    "PINECONE_API_KEY": [
+      "packages/cli/src/connect/project-provider-boundary.ts:59"
+    ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
     ],
@@ -574,6 +583,9 @@
     ],
     "VERCEL_AI_GATEWAY_API_KEY": [
       "packages/core/src/child-env-scrub.ts:20"
+    ],
+    "VOYAGE_API_KEY": [
+      "packages/cli/src/connect/project-provider-boundary.ts:60"
     ]
   },
   "variables": {
@@ -4611,9 +4623,7 @@
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
       ],
-      "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:41"
-      ]
+      "literals": []
     },
     "OMEGA_GATEWAY_URL": {
       "group": "Undocumented",
@@ -5366,7 +5376,6 @@
         "packages/model-response-provider/src/index.ts:229"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:41",
         "packages/cli/src/first-run-checks.ts:88"
       ]
     },

@@ -57,7 +57,7 @@ export interface FastAuthStatusReport {
   readonly vendors: readonly FastAuthVendorStatus[];
 }
 
-const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
+export const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
   ["anthropic", "ANTHROPIC_API_KEY"],
   ["openai", "OPENAI_API_KEY"],
   ["google", "GEMINI_API_KEY"],
