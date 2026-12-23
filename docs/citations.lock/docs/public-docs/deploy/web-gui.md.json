@@ -13,7 +13,7 @@
       "packages/cli/src/web-agent-spec.ts:16-35": [{ "text": "export async function loadWebAgentSpec(specPath: string): Promise<AgentSpec> {", "sha": "57a1ad8a22bc" }],
       "packages/cli/src/web-agent-spec.ts:37-46": [{ "text": "/** `omega web --backend vertex`: Gemini on Vertex AI from a service-account key, as `omega chat` resolves it. */", "sha": "936a8c80e0e3" }, { "text": "/** `omega web --backend vertex`: Gemini on Vertex AI from a service-account key, as `omega chat` resolves it. */", "sha": "936a8c80e0e3" }],
       "packages/cli/src/web-approval-gate.ts:217-226": [{ "text": "/**", "sha": "da1269fc6338" }],
-      "packages/cli/src/web-approval-gate.ts:88-201": [{ "text": "export function createWebApprovalHandler(", "sha": "70c37c195490" }],
+      "packages/cli/src/web-approval-gate.ts:88-201": [{ "text": "export function createWebApprovalHandler(", "sha": "639b7c8183c4" }],
       "packages/cli/src/web-command.ts:112-136": [{ "text": "* Native multimodal input: build the turn input from a text message + an optional attached image", "sha": "743dac9a3fcb" }],
       "packages/cli/src/web-command.ts:138-150": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
       "packages/cli/src/web-command.ts:141-157": [{ "text": "// \"automatic\" preset would wait for promoteAfter: 3 captures, so this policy sets 1.", "sha": "edaa15450403" }],
