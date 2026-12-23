@@ -89,6 +89,8 @@ New models and providers arrive faster than releases. The model registry lets yo
 | `~/.omega/models.json` (or `models.yaml`, `models.yml`) | your user, in the active profile's Omega home | the catalog |
 | `<project>/.omega/models.json` (or `.yaml`, `.yml`) | one project | the global file, field by field, except where a provider of yours connects |
 
+The `omega models` and `omega providers` commands change a YAML file in place: your comments, order and layout stay. When a command cannot do that safely, it changes nothing and says why.
+
 The file can add OpenAI-compatible providers, add or change models (context window, output limit, price, capabilities, default effort), hide models, and set compaction overall or per model:
 
 <!-- include: examples/docs/reference/configuration/models.yaml -->
