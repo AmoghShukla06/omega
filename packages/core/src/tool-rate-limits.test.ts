@@ -740,4 +740,161 @@ describe("OmegaRuntime toolRateLimits against an MCP HTTP server that answers 42
       calls.map((call) => [call.id, true]),
     );
   });
+
+  it("with toolRetry too, a 429 waits the server's Retry-After: toolRetry does not resend it at once", async () => {
+    const stub = await startStubServer({ maxConcurrent: 0, delayMs: 0, retryAfter: "1" });
+    opened.push(stub);
+    const client = new McpHttpClient({ url: stub.url });
+    opened.push(client);
+    const tools = await importMcpTools(client, { source: "stub", trustedServer: true });
+    const { runtime, agent } = runtimeFor(tools, burst(tools[0]!.name, 1), {
+      toolRateLimits: { perServer: { stub: 4 }, rateLimitRetries: 1 },
+    });
+    const output = await runtime.run(
+      agent,
+      { input: "go" },
+      { toolRetry: { maxRetries: 2, initialDelayMs: 0, jitter: false } },
+    );
+    expect(output.toolResults[0]?.ok).toBe(false);
+    // One send and one retry from the limiter, a second after the first: no extra sends from toolRetry.
+    expect(stub.stats.callTimes).toHaveLength(2);
+    expect(stub.stats.callTimes[1]! - stub.stats.callTimes[0]!).toBeGreaterThanOrEqual(950);
+  });
+});
+
+/** A tool on the `SEARCH_API_KEY` key (or on no key) that throws what `outcomes` says, one entry per run of its body. */
+function scriptedKeyTool(
+  outcomes: Array<"429" | "error" | "ok">,
+  options: { readonly readOnly?: boolean; readonly keyed?: boolean } = {},
+) {
+  const runs = { count: 0 };
+  const definition = tool({
+    name: "search",
+    description: "Search one term.",
+    inputSchema: { q: "string" },
+    annotations: {
+      readOnly: options.readOnly ?? true,
+      approval: { mode: "never", reason: "test fixture" },
+      ...(options.keyed === false ? {} : { metadata: { rateLimitKey: "SEARCH_API_KEY" } }),
+    },
+    execute: async ({ q }: { q: string }) => {
+      const outcome = outcomes[Math.min(runs.count, outcomes.length - 1)];
+      runs.count += 1;
+      if (outcome === "429") throw rateLimitedError(null);
+      if (outcome === "error") throw new Error("The search backend failed.");
+      return { q };
+    },
+  });
+  return { definition, runs };
+}
+
+function keyToolRuntime(
+  definition: ToolDefinition,
+  options: {
+    readonly toolRateLimits?: OmegaRuntimeOptions["toolRateLimits"];
+    readonly middleware?: OmegaRuntimeOptions["middleware"];
+  } = {},
+) {
+  if (options.middleware === undefined)
+    return runtimeFor([definition], burst(definition.name, 1), options);
+  const { agent } = runtimeFor([definition], burst(definition.name, 1));
+  const registry = new ToolRegistry();
+  registry.register(definition);
+  const provider = scriptedModel({
+    id: "rate-limit-model",
+    turns: [{ content: "", toolCalls: burst(definition.name, 1) }, "Done."],
+  });
+  const wrapped = new OmegaRuntime({
+    autoTracing: false,
+    providers: new ProviderRegistry().register(provider),
+    tools: registry,
+    middleware: options.middleware,
+    ...(options.toolRateLimits === undefined ? {} : { toolRateLimits: options.toolRateLimits }),
+  });
+  return { runtime: wrapped, agent };
+}
+
+describe("OmegaRuntime toolRateLimits with toolRetry", () => {
+  const toolRetry = { maxRetries: 2, initialDelayMs: 0, jitter: false } as const;
+  const limits = () =>
+    createToolRateLimiter({
+      perApiKey: { SEARCH_API_KEY: 1 },
+      rateLimitRetries: 2,
+      baseRetryDelayMs: 1,
+      maxRetryDelayMs: 5,
+    });
+
+  it("leaves a 429 to the limiter: it is sent rateLimitRetries + 1 times, each retry after the limiter's wait", async () => {
+    const { definition, runs } = scriptedKeyTool(["429"]);
+    const limiter = limits();
+    const { runtime, agent } = keyToolRuntime(definition, { toolRateLimits: limiter });
+    const output = await runtime.run(agent, { input: "go" }, { toolRetry });
+    expect(output.toolResults[0]?.ok).toBe(false);
+    expect(runs.count).toBe(3);
+    expect(limiter.stats()["apiKey:SEARCH_API_KEY"]).toMatchObject({ rateLimited: 3, retries: 2 });
+  });
+
+  it("retries a 429 for a tool toolRetry does not cover (not read-only), and the call can then succeed", async () => {
+    const { definition, runs } = scriptedKeyTool(["429", "ok"], { readOnly: false });
+    const limiter = limits();
+    const { runtime, agent } = keyToolRuntime(definition, { toolRateLimits: limiter });
+    const output = await runtime.run(agent, { input: "go" }, { toolRetry });
+    expect(output.toolResults[0]?.ok).toBe(true);
+    expect(runs.count).toBe(2);
+    expect(limiter.stats()["apiKey:SEARCH_API_KEY"]).toMatchObject({ rateLimited: 1, retries: 1 });
+  });
+
+  it("does the same when the runtime runs the toolRetry loop for wrapToolExecution hooks", async () => {
+    const { definition, runs } = scriptedKeyTool(["429"]);
+    const limiter = limits();
+    let executions = 0;
+    const { runtime, agent } = keyToolRuntime(definition, {
+      toolRateLimits: limiter,
+      middleware: [
+        {
+          name: "count",
+          async wrapToolExecution(_call, next) {
+            executions += 1;
+            return next();
+          },
+        },
+      ],
+    });
+    const output = await runtime.run(agent, { input: "go" }, { toolRetry });
+    expect(output.toolResults[0]?.ok).toBe(false);
+    expect(runs.count).toBe(3);
+    expect(executions).toBe(1);
+    expect(limiter.stats()["apiKey:SEARCH_API_KEY"]).toMatchObject({ rateLimited: 3, retries: 2 });
+  });
+
+  it("still lets toolRetry retry any other failure of a limited call", async () => {
+    const { definition, runs } = scriptedKeyTool(["error", "ok"]);
+    const limiter = limits();
+    const { runtime, agent } = keyToolRuntime(definition, { toolRateLimits: limiter });
+    const output = await runtime.run(agent, { input: "go" }, { toolRetry });
+    expect(output.toolResults[0]?.ok).toBe(true);
+    expect(runs.count).toBe(2);
+    expect(limiter.stats()["apiKey:SEARCH_API_KEY"]).toMatchObject({ rateLimited: 0, retries: 0 });
+  });
+
+  it("a tool with no server and no rateLimitKey is not limited: its marked 429 is not retried by the limiter, only by toolRetry", async () => {
+    const alone = scriptedKeyTool(["429"], { keyed: false });
+    const limiter = limits();
+    const first = keyToolRuntime(alone.definition, { toolRateLimits: limiter });
+    expect((await first.runtime.run(first.agent, { input: "go" })).toolResults[0]?.ok).toBe(false);
+    expect(alone.runs.count).toBe(1);
+    const retried = scriptedKeyTool(["429"], { keyed: false });
+    const second = keyToolRuntime(retried.definition, { toolRateLimits: limiter });
+    await second.runtime.run(second.agent, { input: "go" }, { toolRetry });
+    expect(retried.runs.count).toBe(3);
+    expect(limiter.stats()).toEqual({});
+  });
+
+  it("changes nothing for toolRetry without toolRateLimits", async () => {
+    const { definition, runs } = scriptedKeyTool(["429"]);
+    const { runtime, agent } = keyToolRuntime(definition);
+    const output = await runtime.run(agent, { input: "go" }, { toolRetry });
+    expect(output.toolResults[0]?.ok).toBe(false);
+    expect(runs.count).toBe(3);
+  });
 });

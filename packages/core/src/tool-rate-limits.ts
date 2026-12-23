@@ -14,6 +14,8 @@
  *   other call to the same server or key starts, so one 429 holds back the whole burst, not just the call that got it.
  *   A server that asks for a longer wait than `maxRetryDelayMs` gets no retry: the call fails with the 429 it got.
  *   Only a refusal the server did not process is sent again (see {@link markToolCallRateLimited}).
+ * - A call with no server and no key (a tool of your own with no `rateLimitKey`) is not limited: it runs at once, and
+ *   a 429 it gets is never retried here. The runtime's `toolRetry` does not send again a 429 that a limiter handles.
  *
  * Calls wait for a slot first in, first out. A call holds its slots only while its tool body runs, never while it
  * waits for approval. A call that needs several slots takes them in one fixed order, so two calls cannot each hold
@@ -431,6 +433,8 @@ const rateLimitedErrors = new WeakMap<object, number | null>();
  * Marks `error` as a rate-limit refusal (HTTP 429) of a request the server did not process, so a limiter may send
  * the call again. `retryAfterMs` is the wait the server asked for (`null` when it did not say). Omega's MCP HTTP
  * clients mark their 429 failures; a tool of your own that calls an API can mark the error it throws for a 429.
+ * Such a tool must also name its key in `annotations.metadata.rateLimitKey`: a limiter covers only calls with a server
+ * or a key, so without it the mark is ignored and the call is not retried.
  * Mark only a request that was not processed: the call is sent again as it was.
  */
 export function markToolCallRateLimited(error: object, retryAfterMs: number | null = null): void {

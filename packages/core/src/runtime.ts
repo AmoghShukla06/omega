@@ -2688,7 +2688,7 @@ export class OmegaRuntime {
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
     const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"); // read before any copy of the options can turn an accessor into data
     const toolErrors = ownField(options, "toolErrors");
-    const toolRetry = ownField(options, "toolRetry");
+    const toolRetry = runtimeToolRetryUnderLimits(this, ownField(options, "toolRetry"), (name) => this.tools.get(name)); // leaves a 429 to toolRateLimits (at the end of this file)
     const onModelRefusal = ownField(options, "onModelRefusal");
     const continueOnOutputTruncation = !this.unboundedTurns && ownField(options, "continueOnOutputTruncation") === true;
     const failOnOutputTruncation = ownField(options, "failOnOutputTruncation") === true;
@@ -8665,13 +8665,13 @@ export class OmegaRuntime {
             const onRetryAttempt = (attempt: JsonObject) => { retryAttempts.push(attempt); };
             // `attemptErrors` is set for one toolRetry attempt the runtime runs itself (see executeToolChecked): the registry
             // then runs the body once, with that attempt's error capture, and does not retry.
-            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => runtimeToolRateLimited(this, toolDefinition, runSignal, () => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
+            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => runtimeToolRateLimited(this, toolDefinition, runSignal, (limited) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
                 { ...runArguments, callId: call.id },
                 toolContext,
                 {
                   mediaAdmission: toolMediaAdmission,
-                  ...(attemptErrors !== undefined ? { toolErrors: attemptErrors } : toolErrors !== undefined ? { toolErrors } : {}),
+                  ...(attemptErrors !== undefined ? { toolErrors: attemptErrors } : limited !== undefined && toolRetry !== undefined ? { toolErrors: limited.noteFailure(registryToolErrorPolicy(this.tools, toolErrors)) } : toolErrors !== undefined ? { toolErrors } : {}),
                   ...(toolRetry !== undefined && attemptErrors === undefined ? { toolRetry, onRetryAttempt } : {}),
                   supportsResultMedia: (modalities) =>
                     providerSupportsToolResultMedia(runProvider, modalities),
@@ -14193,6 +14193,10 @@ export interface OmegaRuntimeOptions {
    * slots first in, first out. Results still come back in call order. A 429 retry waits the server's `Retry-After`
    * (else an exponential backoff), and no other call to that server or key starts meanwhile; it is sent again only
    * when the server did not process it. Without this option nothing changes.
+   *
+   * Only a call with a server or a key is limited: an imported MCP tool, or a tool that names its key in
+   * `annotations.metadata.rateLimitKey`. With `toolRetry` set too, `toolRetry` does not send such a call's 429 again
+   * (these limits do), so a refused call is sent at most `rateLimitRetries` more times; other failures retry as before.
    */
   readonly toolRateLimits?: ToolRateLimitsOptions | ToolRateLimiter;
 }
@@ -14208,20 +14212,70 @@ function registerRuntimeToolRateLimits(runtime: object, options: OmegaRuntimeOpt
   runtimeToolRateLimiters.set(runtime, isToolRateLimiter(value) ? value : createToolRateLimiter(value as ToolRateLimitsOptions));
 }
 
-/** A tool call's registry execution, run under the runtime's `toolRateLimits` when it has them; else run as it is. */
+/** What one limited execution of a call gives the registry options it builds (see runtimeToolRateLimited). */
+interface RuntimeToolRateLimitedExecution {
+  /**
+   * The error policy for a call the registry's `toolRetry` retries: it notes the failure the last attempt threw, which
+   * the result `toolRetry` returns does not keep, so the limiter reads its 429; then it applies `policy`.
+   */
+  noteFailure(policy: ToolErrorPolicy): ToolErrorPolicy;
+}
+
+/**
+ * A tool call's registry execution, run under the runtime's `toolRateLimits` when they cover the call (it has a
+ * server or a key); else run as it is, with no `limited`.
+ */
 function runtimeToolRateLimited(
   runtime: object,
   tool: ToolDefinition | undefined,
   signal: AbortSignal | undefined,
-  execute: () => Promise<ToolResult>
+  execute: (limited?: RuntimeToolRateLimitedExecution) => Promise<ToolResult>
 ): Promise<ToolResult> {
   const limiter = runtimeToolRateLimiters.get(runtime);
   if (limiter === undefined) return execute();
-  return limiter.run(limiter.keysFor(tool), execute, { ...(signal === undefined ? {} : { signal }), rateLimit: runtimeToolRateLimit });
+  const keys = limiter.keysFor(tool);
+  if (keys.length === 0) return execute();
+  let noted: unknown;
+  const limited: RuntimeToolRateLimitedExecution = {
+    noteFailure: (policy) => (error, call) => {
+      noted = error;
+      return typeof policy === "function" ? policy(error, call) : policy;
+    }
+  };
+  // A 429 the tool body threw: raised, kept by the registry behind the failed result it returned, or noted above.
+  const rateLimit = (settled: ToolCallSettlement<ToolResult>): ToolRateLimitReading => {
+    if (!settled.ok) return toolRateLimitReading(settled.error);
+    return settled.value.ok ? undefined : toolRateLimitReading(toolResultFailure(settled.value) ?? noted);
+  };
+  return limiter.run(keys, () => {
+    noted = undefined;
+    return execute(limited);
+  }, { ...(signal === undefined ? {} : { signal }), rateLimit });
 }
 
-/** A 429 the tool body threw: raised, or kept by the registry behind the failed result it returned. */
-function runtimeToolRateLimit(settled: ToolCallSettlement<ToolResult>): ToolRateLimitReading {
-  if (!settled.ok) return toolRateLimitReading(settled.error);
-  return settled.value.ok ? undefined : toolRateLimitReading(toolResultFailure(settled.value));
+/**
+ * The run's `toolRetry`, made to leave a 429 to the runtime's `toolRateLimits`: a failure `markToolCallRateLimited`
+ * marked, on a call the limiter covers, is not retried by `toolRetry`. The limiter sends it again after the server's
+ * `Retry-After`, with the call's server and key paused; `toolRetry` would send it again at once, inside the held slot,
+ * and each limiter retry would repeat every `toolRetry` attempt. Any other failure retries as `toolRetry` says. The
+ * copy keeps the caller's own fields, as the retry loop reads them, with only `retryOn` wrapped.
+ */
+function runtimeToolRetryUnderLimits(
+  runtime: object,
+  toolRetry: ToolRetryOptions | undefined,
+  toolNamed: (name: ToolCall["name"]) => ToolDefinition | undefined
+): ToolRetryOptions | undefined {
+  const limiter = runtimeToolRateLimiters.get(runtime);
+  if (limiter === undefined || toolRetry === null || typeof toolRetry !== "object") return toolRetry;
+  const copy: Record<string, unknown> = Object.create(null);
+  for (const key of ["maxRetries", "initialDelayMs", "backoffFactor", "maxDelayMs", "jitter", "retryOn", "tools", "sleep", "random"] as const) {
+    const value = ownField(toolRetry, key);
+    if (value !== undefined) copy[key] = value;
+  }
+  const retryOn = copy.retryOn;
+  copy.retryOn = function (this: unknown, error: unknown, call: ToolCall): boolean {
+    if (toolRateLimitReading(error) !== undefined && limiter.keysFor(toolNamed(call.name)).length > 0) return false;
+    return retryOn === undefined ? true : (retryOn as (error: unknown, call: ToolCall) => boolean).call(this, error, call);
+  };
+  return copy as unknown as ToolRetryOptions;
 }
