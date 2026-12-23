@@ -24,6 +24,8 @@ export interface DiffEdit {
   readonly previousNotUtf8?: true;
   /** The id of the tool call. A provider can repeat one, or send none. */
   readonly callId?: string;
+  /** Made by file_write. The chat holds old bytes only for those. */
+  readonly write?: true;
 }
 export interface DiffTurn {
   readonly turn: number;
@@ -75,6 +77,7 @@ export function diffEditOf(
     ...(typeof previous === "string" || previous === null ? { previousSha256: previous } : {}),
     ...(ownField(evidence, "previousNotUtf8") === true ? { previousNotUtf8: true } : {}),
     ...(result.id !== undefined ? { callId: result.id } : {}),
+    ...(result.name === "file_write" ? { write: true } : {}),
   };
 }
 
@@ -101,6 +104,7 @@ export function noteUndoneFromBytes(
   const at = later
     .map(
       (edit) =>
+        edit.write === true &&
         edit.previousSha256 === before &&
         (edit.callId === undefined || write.callId === undefined || edit.callId === write.callId),
     )
@@ -173,9 +177,15 @@ export function undoDiffTurn(
 }
 
 /** The part of a turn that `undoDiffTurn` left alone and that can work later; undefined when there is none. */
-export function turnToRetry(turn: DiffTurn, left: readonly LeftFile[]): DiffTurn | undefined {
-  const names = new Set(left.filter((file) => file.retry).map((file) => file.path));
-  const edits = turn.edits.filter((edit) => names.has(edit.path));
+export function turnToRetry(
+  turn: DiffTurn,
+  left: readonly LeftFile[],
+  workspaceRoot: string,
+): DiffTurn | undefined {
+  // One file can be written as `a` and as `./a`.
+  const at = (file: { readonly path: string }): string => path.resolve(workspaceRoot, file.path);
+  const files = new Set(left.filter((file) => file.retry).map(at));
+  const edits = turn.edits.filter((edit) => files.has(at(edit)));
   return edits.length === 0 ? undefined : { turn: turn.turn, edits };
 }
 

@@ -31,11 +31,15 @@ afterEach(async () => {
 });
 
 type Call = readonly [tool: string, input: JsonObject];
-/** Answers `turn N` with the calls of turn N, one at a time. */
+/** Answers `turn N` with the calls of turn N, one at a time. With `sameId` every call of the chat has the same id. */
 class ScriptedProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly turns: readonly (readonly Call[])[]) {}
+  private readonly asked: number[] = [];
+  constructor(
+    private readonly turns: readonly (readonly Call[])[],
+    private readonly sameId = false,
+  ) {}
   async generate(request: ModelRequest): Promise<ModelResponse> {
     if (/skeptic|verifier|monitor|critic/u.test(request.agent.id)) {
       return {
@@ -47,14 +51,21 @@ class ScriptedProvider implements ModelProvider {
     const turn = this.turns
       .map((_calls, index) => all.includes(`turn ${index + 1}:`))
       .lastIndexOf(true);
-    const next = (this.turns[turn] ?? []).findIndex(
-      (_call, index) => !all.includes(`call-${turn}-${index}`),
+    const next = (this.turns[turn] ?? []).findIndex((_call, index) =>
+      this.sameId ? index >= (this.asked[turn] ?? 0) : !all.includes(`call-${turn}-${index}`),
     );
     if (all.includes("continuation]") || next < 0) return { content: "FINAL ANSWER: done" };
     const [tool, input] = this.turns[turn]![next]!;
+    this.asked[turn] = next + 1;
     return {
       content: "",
-      toolCalls: [{ id: `call-${turn}-${next}`, name: tool as ToolCall["name"], arguments: input }],
+      toolCalls: [
+        {
+          id: this.sameId ? "call" : `call-${turn}-${next}`,
+          name: tool as ToolCall["name"],
+          arguments: input,
+        },
+      ],
     };
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
@@ -72,6 +83,7 @@ async function chat(
   files: Record<string, string | Buffer>,
   turns: readonly (readonly Call[])[],
   flags: readonly string[],
+  sameId = false,
 ) {
   const home = mkdtempSync(path.join(tmpdir(), "omega-undo-diff-home-"));
   const workspace = mkdtempSync(path.join(tmpdir(), "omega-undo-diff-ws-"));
@@ -96,7 +108,7 @@ async function chat(
   let settled = 0;
   const controller = createLiveTuiController({
     io: {
-      provider: new ScriptedProvider(turns),
+      provider: new ScriptedProvider(turns, sameId),
       memory: new InMemoryMemoryStore(),
       workspace,
       env: process.env,
@@ -329,6 +341,44 @@ describe("/undo and /redo of more than one change", () => {
     redo();
     redo();
     expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["a1\n", "b1\n"]);
+  }, 120_000);
+
+  it("tries the whole file again when its edits named it in two ways", async () => {
+    const lines = Array.from({ length: 24 }, (_line, index) => `line ${index}\n`).join("");
+    const { undo, read, put } = await chat(
+      { "a.txt": lines, "b.txt": "b0\n" },
+      [
+        [
+          write("b.txt", "b1\n"),
+          ["edit_file", { path: "a.txt", oldString: "line 2\n", newString: "two\n" }],
+          ["edit_file", { path: "./a.txt", oldString: "line 12\n", newString: "twelve\n" }],
+        ],
+      ],
+      FULL_ACCESS,
+    );
+    put("a.txt", `${read("a.txt").toString()}mine\n`);
+    expect(undo()).toContain("undid 1 file change");
+    expect(undo(true)).toContain("undid 1 file change");
+    expect(read("a.txt").toString()).toBe(`${lines}mine\n`);
+  }, 120_000);
+
+  it("knows which edit it took back when every call has the same id", async () => {
+    const { undo, read } = await chat(
+      { "a.txt": "one\n", "b.txt": "b0\n" },
+      [
+        [["edit_file", { path: "b.txt", oldString: "b0", newString: "b1" }]],
+        [write("a.txt", "x\n")],
+        [["edit_file", { path: "a.txt", oldString: "x", newString: "one" }]],
+        [["edit_file", { path: "a.txt", oldString: "one", newString: "y" }]],
+      ],
+      [],
+      true,
+    );
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["y\n", "b1\n"]);
+    undo();
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["one\n", "b1\n"]);
+    undo();
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["one\n", "b0\n"]);
   }, 120_000);
 
   it("puts an edit_file and a file_write of one file back in the order they were made", async () => {
