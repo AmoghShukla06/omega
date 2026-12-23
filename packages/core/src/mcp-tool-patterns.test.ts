@@ -86,6 +86,8 @@ describe("the patterns in an MCP server's tool schema", () => {
   });
 
   it("are left to the server for a copy of the tool and for arguments an approver edits", async () => {
+    // The edited arguments first: no call has read this tool's schema yet.
+    expect(editedArgumentsProblem((await serverTool()).tool, { code: "nope" })).toBeUndefined();
     const { tool, asked } = await serverTool();
     await call({ ...tool, description: "Shorter." }, { code: "nope" });
     await call({ ...tool, inputSchema: schema() }, { code: "nope" });

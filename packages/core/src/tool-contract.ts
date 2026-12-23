@@ -32,7 +32,7 @@ import type { JsonObject, JsonValue } from "./types.js";
  *
  * `pattern` is compiled as an unanchored JavaScript regex with the `u` flag (without it when only that
  * compiles) and cached; a pattern that does not compile either way is ignored. The patterns in the schema of an MCP server's
- * tool are never run here: they are the server's own, and it checks its input by them. Do not pass another schema from an untrusted source.
+ * tool are not run when it is called: they are the server's own, and it checks its input by them. Do not pass another schema from an untrusted source.
  */
 
 export interface SchemaValidationError {
