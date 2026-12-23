@@ -152,7 +152,7 @@ export const SECTIONS = [
         args: ["release", "promote", "{blockedReleaseId}", "--environment", "production", "--promoted-by", "ci"],
         expect: 1,
         says: "blocked",
-        note: "Promotion re-checks the record and the spec's contract, and refuses a blocked or `review_required` release with exit 1 (`packages/cli/src/release-command.ts:1433`)."
+        note: "Promotion re-checks the record and the spec's contract, and refuses a blocked or `review_required` release with exit 1 (`packages/cli/src/release-command.ts:1443`)."
       },
       { args: ["release", "promote"], expect: 1, says: "Expected release id", note: "A missing argument here is exit 1, not 2." }
     ]
@@ -465,7 +465,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--receipt-dir", "erase-receipts"],
         expect: 0,
         says: "2 erased, 2 verified · 2 receipts in erase-receipts/",
-        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:253`)."
+        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:227`)."
       },
       {
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
@@ -495,7 +495,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-copy.json", "--receipt-dir", "erase-receipts"],
         expect: 3,
         says: "1 receipt(s) read verified=false: another record outside this request holds the same text",
-        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:253`)."
+        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:254`)."
       },
       {
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],

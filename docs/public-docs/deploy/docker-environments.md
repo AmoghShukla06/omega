@@ -40,7 +40,7 @@ Environments of api:
   staging  api-staging  revision 1  live  http://127.0.0.1:4502
 ```
 
-If a deployment also exists under `api` alone, its detail appears before the environment list. Status exits 0 only when at least one matching deployment exists and all displayed deployments pass their health and running checks; otherwise it exits 1. If there are no matches, check the project directory or `--project` and the base `--name`.
+If a deployment also exists under `api` alone, its detail appears before the environment list. Status exits 0 when a deployment matches and all displayed ones pass health and running checks, 3 when the `api` deployment's live container is missing, else 1. With no matches, check the project directory or `--project` and the base `--name`.
 
 Run `omega deploy status --local-docker --name api --env-name staging` to inspect staging alone. It prints `environment: staging` alongside the deployment's status and exits 0 if it is running, healthy and not stopped.
 

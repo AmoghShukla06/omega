@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory.ts:12687-12873": [{ "text": "}", "sha": "9b3072f638ca" }],
       "packages/memory/src/stores/memory.ts:15066-15141": [{ "text": "weights: cleanObject({", "sha": "ee1c1ff2eb1e" }],
       "packages/memory/src/stores/memory.ts:15314-15356": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }],
-      "packages/memory/src/stores/memory.ts:3522-3567": [{ "text": "after: memoryRecordToJson(saved)", "sha": "22138a181362" }],
+      "packages/memory/src/stores/memory.ts:3527-3588": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "92c2994c55c3" }],
       "packages/memory/src/stores/memory.ts:3547-3565": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "3e3465331f3f" }],
       "packages/memory/src/stores/memory.ts:403-410": [{ "text": "function resolveMemoryGraphRecall(", "sha": "585954299060" }],
       "packages/memory/src/stores/memory.ts:711": [{ "text": "const DEFAULT_MEMORY_SEARCH_LIMIT = 8;", "sha": "fd39db56d6b8" }]

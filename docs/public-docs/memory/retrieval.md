@@ -327,7 +327,7 @@ A store's `search` runs these stages in order; after admission, a stage may reor
 
 <details><summary>Source</summary>
 
-`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3522-3567`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:11910-12606`).
+`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:3527-3588`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:11910-12606`).
 
 </details>
 

@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5636-5642`, `packages/core/src/runtime.ts:12588-12595`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5643-5644`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9664-9702`, `packages/core/src/runtime.ts:9789-9806`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5819-5824`, `packages/core/src/runtime.ts:12588-12595`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5825-5826`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:10039-10072`, `packages/core/src/runtime.ts:10179-10196`).
 
 </details>
 

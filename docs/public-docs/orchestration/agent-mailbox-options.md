@@ -1024,7 +1024,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:348-366`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:826-843`).
+`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:348-366`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:354`, `:805`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:1318-1326`, `:1009-1017`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:1052-1069`).
 
 </details>
 
