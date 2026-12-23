@@ -773,7 +773,7 @@ export async function main(
 
 <!-- annotations -->
 1. The health check reads the database, so a database the server cannot read answers 500 instead of 200.
-2. 127.0.0.1 by default, so nothing outside the machine reaches a server you are trying out. In a container, set `HOST=0.0.0.0`, and set `PAGE_ORIGIN` to the address people open, such as `https://chat.example.com`.
+2. 127.0.0.1 by default, so nothing outside the machine reaches a server you are trying out. In a container, set `HOST=0.0.0.0`. When people open the app at another address, set `PAGE_ORIGIN` to it, such as `https://chat.example.com` with no slash at the end, or `server.ts` answers 403.
 3. `server.close()` refuses new connections and lets the turns in flight finish; then the database closes.
 4. No decision can reach a server that has stopped listening, so `approvals.close()` refuses the approvals that wait, and any asked later. The run goes on at once instead of waiting for the approval timeout, 5 minutes by default, so the model answers the customer and the turn ends.
 

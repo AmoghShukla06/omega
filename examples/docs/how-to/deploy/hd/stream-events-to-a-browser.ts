@@ -75,12 +75,12 @@ async function readMessage(req: IncomingMessage): Promise<string | undefined> {
   }
 }
 
-export const PAGE_ORIGIN = "http://127.0.0.1:3000"; // the origin your page is served from
+export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
 
 export function createStreamingServer(): Server {
   return createServer(async (req, res) => {
     const { origin } = req.headers;
-    if (origin !== undefined && origin !== PAGE_ORIGIN) return void res.writeHead(403).end(); // (1)
+    if (origin !== undefined && !PAGE_ORIGINS.includes(origin)) return void res.writeHead(403).end(); // (1)
     if (req.method !== "POST" || req.url !== "/chat") return void res.writeHead(404).end();
     const message = await readMessage(req);
     if (message === undefined) return void res.writeHead(400).end(); // (2)

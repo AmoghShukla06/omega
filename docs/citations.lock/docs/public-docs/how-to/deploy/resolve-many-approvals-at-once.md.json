@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/deploy/resolve-many-approvals-at-once.md": {
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24": [{ "text": "export const refundOrder = tool({", "sha": "ed8ec50e949b" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53": [{ "text": "export function askTheBrowser(send: Send, signal: AbortSignal, timeoutMs = 300_000) {", "sha": "b5522966b3da" }],
-      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:90-119": [{ "text": "export function createApprovalServer(timeoutMs?: number): Server {", "sha": "47d270978ef9" }],
+      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:90-119": [{ "text": "export function createApprovalServer(timeoutMs?: number): Server {", "sha": "d82301ab3a7a" }],
       "packages/agent-server/src/serve/front-server.ts:516-522": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "53d5bbe1fa0a" }],
       "packages/sdk/src/remote/client.ts:1092-1102": [{ "text": "", "sha": "8de9ee340d75" }],
       "packages/sdk/src/remote/client.ts:1103-1105": [{ "text": "checkRunChoices(copy, threadId);", "sha": "dc77a0c840ce" }],

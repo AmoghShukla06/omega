@@ -502,7 +502,7 @@ export function chatServer(): Server {
 ```
 
 <!-- annotations -->
-1. A browser says which site a request comes from, so another site cannot start a run.
+1. Over https or on 127.0.0.1, a browser says which site a request comes from, so another site's page is refused. Over plain http the header is missing: put the route behind your sign-in.
 2. The server-sent events content type, which a browser's EventSource reads.
 3. A closed connection aborts the run, and the abort cancels the model request.
 4. One event per piece of text.

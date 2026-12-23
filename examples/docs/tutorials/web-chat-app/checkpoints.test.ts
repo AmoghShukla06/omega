@@ -245,11 +245,13 @@ test("step 4: a decision or a message from another site's page is refused, and t
         assert.equal((await from(origin, "/chat", { message: WHERE })).status, 403);
       }
       assert.equal(approvals.waiting(), 1);
-      assert.equal((await from(base, "/approvals/a1", { approved: true })).status, 200, "the app's own page decides");
+      const { port } = new URL(base);
+      assert.equal((await from(base, "/approvals/a1", {})).status, 400, "the app's own page gets through");
+      assert.equal((await from(`http://localhost:${port}`, "/approvals/a1", { approved: true })).status, 200, "under both names");
       process.env.PAGE_ORIGIN = "https://chat.example.com";
       try {
         assert.equal((await from("https://chat.example.com", "/approvals/a1", {})).status, 404, "nothing waits any more");
-        assert.equal((await from(base, "/approvals/a1", {})).status, 403);
+        assert.equal((await from("https://other.example", "/approvals/a1", {})).status, 403);
       } finally {
         delete process.env.PAGE_ORIGIN;
       }

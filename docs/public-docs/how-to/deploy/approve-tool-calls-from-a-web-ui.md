@@ -145,12 +145,12 @@ export async function decide(req: IncomingMessage, res: ServerResponse, id: stri
 <!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L87-L126 -->
 ```ts
 // Step 4: stream the run, with the approval handler for this request.
-export const PAGE_ORIGIN = "http://127.0.0.1:3000"; // the origin your page is served from
+export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
 
 export function createApprovalServer(timeoutMs?: number): Server {
   return createServer(async (req, res) => {
     const { origin } = req.headers;
-    if (origin !== undefined && origin !== PAGE_ORIGIN) return json(res, 403, { error: "Wrong origin." }); // (1)
+    if (origin !== undefined && !PAGE_ORIGINS.includes(origin)) return json(res, 403, { error: "Wrong origin." }); // (1)
     const decision = /^\/approvals\/([\w-]+)$/.exec(req.url ?? "");
     if (req.method === "POST" && decision !== null) return decide(req, res, decision[1]!);
     if (req.method !== "POST" || req.url !== "/chat") return json(res, 404, { error: "No route." });
@@ -274,7 +274,7 @@ first decision: 200
 second decision on the same id: 404
 ```
 
-A timeout refuses the call with `refusedBy: "no_answer"`. A closed page aborts the run and withdraws the approval. An unknown id gets 404, and so does a second decision.
+A timeout refuses the call with `refusedBy: "no_answer"`. A closed page aborts the run.
 
 <details><summary>Source</summary>
 
@@ -301,13 +301,14 @@ The controller's store lists requests, and `approve` and `reject` decide one: `p
 > **Limits.**
 > - The waiting approvals live in the server's memory, and a restart loses them with the runs that wait on them. Run one server process, or route each decision to the process that holds its run.
 > - This page's buttons approve or refuse a call as the model made it. A decision can also carry edited `arguments` ([Edit a call before it runs](../../components/approvals-and-hitl.md#edit-a-call-before-it-runs)), and a handler can answer in the tool's place ([how](../tools/require-approval.md#answer-in-the-tools-place)); this page's `decide` route passes no such answer. [Details](../../help/known-issues.md#an-approval-cannot-answer-in-the-tools-place)
-> - The routes do not check who sent the decision. Put them behind your authentication.
+> - The routes do not check who decides: put them behind your authentication.
 
 ## If something goes wrong
 
 - **The run ends with the call refused as `Tool approval is required, but no approval handler is configured.`** The run had no `approveTool`.
+- **403 `Wrong origin.`** The address in your browser is not in `PAGE_ORIGINS`: add it. Behind a proxy, use the public one.
 - **The decision gets 404 `No approval waits with that id.`** The approval was already decided, timed out, or its page closed, or the decision reached another server process.
-- **An `error` event with `The agent could not answer.`** The model call failed and the cause is in the server's log: see [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
+- **An `error` event with `The agent could not answer.`** The model call failed: see the server's log and [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
 
 <details><summary>Source</summary>
 

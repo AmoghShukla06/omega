@@ -10,7 +10,7 @@ import { ANSWER, collect, fixture, main as check } from "./stream-events-to-a-br
 import {
   createStreamingServer,
   main,
-  PAGE_ORIGIN,
+  PAGE_ORIGINS,
   streamWorkflow,
   weatherHelper
 } from "./stream-events-to-a-browser.ts";
@@ -68,12 +68,12 @@ test("another site's page cannot start a run; the page's own origin can", async 
   try {
     const { result } = await withReplay({ exchanges: [] }, async () => {
       const statuses = [];
-      for (const [origin, body] of [["https://other.example", '{"message":"hi"}'], ["null", '{"message":"hi"}'], [PAGE_ORIGIN, "{}"]] as const) {
+      for (const [origin, body] of [["https://other.example", '{"message":"hi"}'], ["null", '{"message":"hi"}'], [PAGE_ORIGINS[0]!, "{}"], [PAGE_ORIGINS[1]!, "{}"]] as const) {
         statuses.push((await fetch(url, { method: "POST", headers: { origin }, body })).status);
       }
       return statuses;
     });
-    assert.deepEqual(result, [403, 403, 400]);
+    assert.deepEqual(result, [403, 403, 400, 400]);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

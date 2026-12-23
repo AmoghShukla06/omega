@@ -128,12 +128,12 @@ async function readMessage(req: IncomingMessage): Promise<string | undefined> {
   }
 }
 
-export const PAGE_ORIGIN = "http://127.0.0.1:3000"; // the origin your page is served from
+export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
 
 export function createStreamingServer(): Server {
   return createServer(async (req, res) => {
     const { origin } = req.headers;
-    if (origin !== undefined && origin !== PAGE_ORIGIN) return void res.writeHead(403).end(); // (1)
+    if (origin !== undefined && !PAGE_ORIGINS.includes(origin)) return void res.writeHead(403).end(); // (1)
     if (req.method !== "POST" || req.url !== "/chat") return void res.writeHead(404).end();
     const message = await readMessage(req);
     if (message === undefined) return void res.writeHead(400).end(); // (2)
@@ -296,6 +296,7 @@ The providers emit each tool call after the vendor's stream ends: `packages/core
 ## If something goes wrong
 
 - **The page receives everything at once, at the end.** The model's provider does not stream (see Limits), or a proxy between the page and the server holds the response back; check that it passes this route through unbuffered.
+- **`The server answered 403.`** The page's address is not in `PAGE_ORIGINS`: add it.
 - **`The server answered 400.`** The request body is not JSON with a non-empty `message` string, or is over 16 KiB.
 - **An `error` event with `The agent could not answer.`** The model call failed and the cause is in the server's log: see [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
 

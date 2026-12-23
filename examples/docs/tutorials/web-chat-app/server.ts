@@ -20,8 +20,9 @@ export function createAppServer(routes: Routes): Server {
   return createServer(async (req, res) => {
     // A browser sends the calling page's Origin, so another site can neither chat nor approve.
     const { origin } = req.headers;
-    const page = process.env.PAGE_ORIGIN ?? `http://127.0.0.1:${req.socket.localPort}`;
-    if (origin !== undefined && origin !== page) return json(res, 403, { error: "Wrong origin." });
+    const { localAddress, localPort } = req.socket;
+    const own = ["127.0.0.1", "localhost", localAddress].map((host) => `http://${host}:${localPort}`);
+    if (origin !== undefined && ![...own, process.env.PAGE_ORIGIN].includes(origin)) return json(res, 403, { error: "Wrong origin." });
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
     const route = table.find((entry) => entry.method === req.method && entry.pattern.test(path));
     if (route === undefined) return json(res, 404, { error: "No route." });
