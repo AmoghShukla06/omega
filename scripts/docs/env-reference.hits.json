@@ -4998,7 +4998,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/second-signal.ts:122",
+        "packages/cli/src/second-signal.ts:119",
         "packages/core/src/sandbox-orphan-reap.ts:18",
         "packages/core/src/shell-background-jobs.ts:26"
       ],

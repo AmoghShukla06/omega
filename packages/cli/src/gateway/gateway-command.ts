@@ -178,7 +178,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   // The stop handlers go in before the live line: whoever runs the bot may signal it as soon as that line shows.
 
   await new Promise<void>((resolve) => {
-    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); void stopping.stop(poller, (line) => writeOut(io, line)).finally(resolve); };
+    const onStop = (): void => { const stopped = stopping.stop(poller, (line) => writeOut(io, line)); process.off("SIGINT", onStop); process.off("SIGTERM", onStop); void stopped.finally(resolve); };
     process.on("SIGINT", onStop);
     process.on("SIGTERM", onStop);
     writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
