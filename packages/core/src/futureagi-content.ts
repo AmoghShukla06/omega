@@ -68,7 +68,7 @@ export class ContentEncoder {
   private encodeText(value: string): string {
     // JSON is read whole, before any cut, so its keys are seen (a cut document no longer parses); JSON over the parse cap
     // is withheld. Of other text only what can be sent, plus the margin, is scanned; the rest is counted, never read.
-    const json = /^\s*[[{]/.test(value);
+    const json = /^\s*(?:\{\s*(?:["}]|$)|\[\s*(?:["{[\]]|(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\s*[,\]]|$))/.test(value);
     if (json && value.length > JSON_TEXT_REDACTION_MAX_CHARS) return "[redacted oversized JSON]";
     const scanned = !json && value.length > this.maxChars + this.margin ? value.slice(0, this.maxChars + this.margin) : value;
     // JSON sent as text (a tool result) is then masked by key, LAST, on the free-text redactor's output, so that step

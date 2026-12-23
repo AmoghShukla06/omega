@@ -110,7 +110,7 @@ function maskSecretMembers(text: string): string {
   MEMBER_NAME.lastIndex = 0;
   for (let member = regExpExec(MEMBER_NAME, text); member !== null; member = regExpExec(MEMBER_NAME, text)) {
     const [whole, escapes, secretName] = member as unknown as readonly [string, string, string];
-    if (!isSensitiveSecretFieldName(secretName)) continue;
+    if (!isSensitiveSecretFieldName(secretName) || isConditionInCode(text, member.index, whole)) continue;
     const quote = `${escapes}"`;
     let at = member.index + whole.length;
     let depth = 0;
@@ -188,4 +188,13 @@ function redactJsonLine(line: string): string | undefined {
  */
 export function redactSecretsInTextAndJson(text: string, options: SecretTextRedactionOptions = {}): string {
   return redactSecretsInJsonText(redactSecretsInText(text, options));
+}
+
+/** Whether `"name" : ` at `at` is the first of the two values of a condition in code (`ok ? "pass" : "fail"`), not a member. */
+function isConditionInCode(text: string, at: number, written: string): boolean {
+  return isSpace(written[written.lastIndexOf("\"") + 1]) && text.slice(Math.max(0, at - 8), at).trimEnd().endsWith("?");
+}
+
+function isSpace(char: string | undefined): boolean {
+  return char === " " || char === "\n" || char === "\t" || char === "\r";
 }

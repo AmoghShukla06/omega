@@ -124,7 +124,7 @@ describe("the model reads that Omega masked a secret in a tool result", () => {
       { Contents: [{ Key: "reports/2026/q4.csv", Size: 12 }] },
       { content: [{ type: "text", text: "1 issue" }], structuredContent: { issues: [{ key: "PROJ-1" }] } },
       { pass: 12, fail: 0, first_pass: "11 of 12", auth: "none", basicAuth: "on", pwd: "/repo", jwt: "enabled" },
-      { envs: [{ key: "DATABASE_URL", type: "encrypted" }], PRIMARY_KEY: "id", sessionKey: "s-1", accessKey: "k" },
+      { envs: [{ key: "DATABASE_URL", type: "encrypted" }], PRIMARY_KEY: "id", keyId: "s-1", publicKey: "k" },
       { tokens: ["the", "cat"], secrets: [{ name: "tls", namespace: "prod" }], token: { text: "cat", tag: "NOUN" } },
       { rows: [["password", "varchar(255)", "NO"], ["pass", "12"]], fields: [{ name: "password", value: "required" }] },
       { changed: { "src/auto/kendo.ts": "added" } },
@@ -141,6 +141,14 @@ describe("the model reads that Omega masked a secret in a tool result", () => {
     const seen = await modelSees(() => ({ list: [{ apiKey: "plain-a", db_password: "plain-b", access_token: "plain-c", Authorization: "plain-d", clientSecret: 77 }] }));
     for (const value of ["plain-a", "plain-b", "plain-c", "plain-d", "77"]) expect(seen).not.toContain(value);
     expect(seen).toContain("[Omega masked 5 secret-named fields in this result");
+  });
+
+  it("a scalar under a name for key material, or cookies, is masked for the model", async () => {
+    for (const name of ["private_key", "privateKeyPem", "signingKey", "ENCRYPTION_KEY", "aws_access_key", "sessionKey", "master-key", "hmacKeyHex", "cookies"]) {
+      const seen = await modelSees(() => ({ rows: [{ [name]: "plain words here", id: 7 }] }));
+      expect(seen, name).not.toContain("plain words here");
+      expect(seen, name).toContain("[Omega masked 1 secret-named field in this result");
+    }
   });
 
   it("a leaf the screen read through toJSON (a Date) is not taken for the masked content", async () => {

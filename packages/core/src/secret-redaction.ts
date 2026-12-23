@@ -481,7 +481,7 @@ function isKeyMaterialName(normalized: string): boolean {
 function moreSecretTextRedactionRules(): ReadonlyArray<readonly [RegExp, string]> {
   const masked = `$1${REDACTED_PLACEHOLDER}`, word = secretWord();
   return [
-    [new RegExp(String.raw`((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*(?:[A-Za-z]{2,20}[ \t]+)?)${word}`, "gim"), masked],
+    [new RegExp(String.raw`((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*(?:[A-Za-z]{2,20}[ \t]+)?)(?!\{(?:\s|\\+[nrt]|$))${word}`, "gim"), masked],
     [/(^[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)[^\r\n]+/gim, masked],
     [/((\\{0,7}['"])[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)(?:(?!(?<!\\)\2)[^\r\n])+/gi, masked],
     [/([?&](?:sig|signature|x-amz-signature|x-goog-signature)=)(?:[^&\s"'#\\]|\\[^\s"'])+/gi, masked],
@@ -749,9 +749,9 @@ function yamlValueSpan(line: string, from: number): readonly [start: number, end
   return [start, start + line.slice(start, comment === -1 ? line.length : comment).trimEnd().length];
 }
 
-/** Whether a value is a marker already, so redacting a text twice changes nothing. */
+/** Whether a value starts with a marker already, so redacting a text twice changes nothing and a marker opens no list. */
 function yamlMasked(value: string): boolean {
-  return value === REDACTED_PLACEHOLDER || value.startsWith("[REDACTED");
+  return value.startsWith(REDACTED_PLACEHOLDER) || value.startsWith("[REDACTED");
 }
 
 /** Where the `]` that ends a list stands in `value`, -1 when the list goes on (the `]` of a marker ends none). */
@@ -823,7 +823,7 @@ function isVerdictOrCount(key: string, value: JsonValue): boolean {
 
 /**
  * `value` with the secrets its field names give away masked for a model that works with the value: a scalar right under a
- * name that says it holds a secret (`apiKey`, `password`, `token`), and nothing else. A name that is ordinary in tool
+ * name that says it holds a secret (`apiKey`, `password`, `token`, `privateKey`), and nothing else. A name that is ordinary in tool
  * output (an issue's `key`, a test run's `pass`, a shell's `pwd`) and data below a secret name (`tokens: ["the", "cat"]`)
  * stay as the tool returned them. Content that is sent or stored goes through {@link redactSecretsInJsonValue}.
  */
@@ -835,10 +835,10 @@ export function redactNamedSecretsForModel(value: JsonValue, key?: string): Json
   return Object.fromEntries(Object.entries(read as JsonObject).map(([name, item]) => [name, redactNamedSecretsForModel(item as JsonValue, name)]));
 }
 
-/** {@link saysSecret} on a name read with only its `-`, `_` and spaces dropped, so a path used as a map key (`auto/kendo.ts`) names nothing. */
+/** {@link saysSecret}, or a name for key material or cookies, on a name read with only its `-`, `_` and spaces dropped, so a path used as a map key (`auto/kendo.ts`) names nothing. */
 function saysSecretAsWritten(key: string): boolean {
   const name = regExpReplace(key, NAME_SEPARATORS, "").toLowerCase();
-  return saysSecret(name) && !isReferenceEnding(name) && !isSecretReferenceFieldName(key);
+  return (saysSecret(name) || name === "cookies" || isKeyMaterialName(name)) && !isReferenceEnding(name) && !isSecretReferenceFieldName(key);
 }
 
 /**
@@ -858,10 +858,12 @@ const ASSIGNED_VALUE_MARKER = "[REDACTED:secret.assigned-value]";
 const ASSIGNED_VALUE_TAIL = String.raw`|\\[^\s"'])+`;
 /** Quotes before a value of 8 or more characters with a letter and a digit, which may start with a few marks (`="]<value>`). */
 const QUOTED_VALUE = String.raw`(?:\\{0,7}["'])+)(?=[^\sA-Za-z0-9"'&\\]{0,8}(?=[0-9_-]{0,64}[A-Za-z])(?=[A-Za-z_-]{0,64}\d)[A-Za-z0-9+/_.~-]{8})(?:[^`;
+/** What a value in quotes does not hold: the marks that end a bare one (`&` before the next query parameter) are part of it. */
+const QUOTED_CLASS = String.raw`\s"'\\`;
 const ASSIGNMENT_RULES: ReadonlyArray<readonly [RegExp, string]> = [...SECRET_TEXT_REDACTION_RULES, [PASSPHRASE_ASSIGNMENT, `$1${REDACTED_PLACEHOLDER}`]];
 /** The rules of {@link redactSecretsInText}: the shared table, `passphrase=`, and each rule that stops at quotes for a value that starts with one. */
 const FREE_TEXT_RULES: ReadonlyArray<readonly [RegExp, string]> = ASSIGNMENT_RULES.flatMap((rule) => !rule[0].source.endsWith(ASSIGNED_VALUE_TAIL) ? [rule]
-  : [rule, [new RegExp(splitLiteral(rule[0].source, ")(?:[^").join(QUOTED_VALUE), "gi"), rule[1]] as const]);
+  : [rule, [new RegExp(splitLiteral(rule[0].source, ")(?:[^").map((part, index) => index === 0 ? part : `${QUOTED_CLASS}${part.slice(part.indexOf("]"))}`).join(QUOTED_VALUE), "gi"), rule[1]] as const]);
 /** The token shapes but the private-key block, which the table of rules has with its own marker. */
 const TOKEN_PATTERNS = GLOBAL_SECRET_VALUE_PATTERNS.filter(({ source }) => !source.includes("PRIVATE KEY"));
 
@@ -874,22 +876,28 @@ function secretSpans(text: string): SecretSpan[] {
   const lines = withRealLineBreaks(text);
   const reads = lines === text ? [text] : [text, lines];
   const found = reads.map((read) => FREE_TEXT_RULES.flatMap((rule) => ruleSpans(read, rule)));
-  const spans = found.flat();
-  // A value that a rule above reads ends where that rule ends it: at the `&` before the next query parameter.
-  const read = new Set(spans.map(({ start }) => start));
+  const tokens = reads.flatMap(tokenSpans);
+  // A value that a rule above reads ends where that rule ends it: at the `&` before the next query parameter. In quotes, it
+  // ends at the quote.
+  const read = new Set(found.flat().map(({ start }) => start));
+  const assigned: SecretSpan[] = [];
   // The names are read in the text as it is, where no rule has taken one, and without the values the rules found, which end
   // the value before them (`--password <value>&token=<value>`).
-  const blanked = maskSpans(text, found[found.length - 1]!, ({ start, end }) => "[".repeat(end - start));
+  const blanked = maskSpans(text, [...found[found.length - 1]!, ...tokens], ({ start, end }) => "[".repeat(end - start));
   for (const findings of [text, ...(blanked === text ? [] : [blanked])].flatMap((names) => [assignedValueFindings(names), commandLineSecretFindings(names)])) {
     let covered = 0;
     for (const { span } of findings) {
-      if (span === undefined || read.has(span.start) || span.end <= covered) continue;
+      if (span === undefined || span.end <= covered) continue;
       const quoted = span.start > 0 && "\"'".includes(text[span.start - 1]!);
+      if (read.has(span.start) && !quoted) continue;
       covered = quoted ? span.end : endThroughQuotes(text, span.end);
-      spans.push({ start: span.start, end: covered, marker: ASSIGNED_VALUE_MARKER });
+      assigned.push({ start: span.start, end: covered, marker: ASSIGNED_VALUE_MARKER });
     }
   }
-  return spans.concat(reads.flatMap(tokenSpans), reads.flatMap(base64PrivateKeySpans));
+  // What the rules and the names found in the text as it is goes on through written line breaks, each on its own.
+  const spans = [found[0]!, assigned].flatMap((group) => lines === text ? group : mergeSpans(group).flatMap((span) => withoutNextNames(lines, span)));
+  if (lines !== text) spans.push(...found[1]!);
+  return withValuesAfterNames(text, lines, mergeSpans([...spans, ...tokens, ...reads.flatMap(base64PrivateKeySpans)]));
 }
 
 const WRITTEN_BREAK = /(?<!\\)\\+[nrt]/g;
@@ -907,8 +915,8 @@ function tokenSpans(text: string): SecretSpan[] {
   return found.map(([start, end]) => ({ start, end, marker: REDACTED_PLACEHOLDER }));
 }
 
-/** `text` with every span masked. Spans that meet are one, under the marker that says most. */
-function maskSpans(text: string, spans: readonly SecretSpan[], mask: (span: SecretSpan) => string = ({ marker }) => marker): string {
+/** The spans in their order. Spans that meet are one, under the marker that says most. */
+function mergeSpans(spans: readonly SecretSpan[]): SecretSpan[] {
   const merged: { start: number; end: number; marker: string }[] = [];
   for (const { start, end, marker } of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) {
     const last = merged[merged.length - 1];
@@ -920,9 +928,14 @@ function maskSpans(text: string, spans: readonly SecretSpan[], mask: (span: Secr
     last.end = Math.max(last.end, end);
     if (last.marker === ASSIGNED_VALUE_MARKER || marker === PRIVATE_KEY_MARKER) last.marker = marker;
   }
+  return merged;
+}
+
+/** `text` with every span masked ({@link mergeSpans}). */
+function maskSpans(text: string, spans: readonly SecretSpan[], mask: (span: SecretSpan) => string = ({ marker }) => marker): string {
   let out = "";
   let kept = 0;
-  for (const span of merged) {
+  for (const span of mergeSpans(spans)) {
     out += text.slice(kept, span.start) + mask(span);
     kept = span.end;
   }
@@ -962,8 +975,10 @@ function ruleSpans(text: string, [rule, replacement]: readonly [RegExp, string])
 
 /**
  * Where the values that `rule` finds in `text` stand. A value read to the next white space may hold the start of the next
- * match (`-p<value>;mysql -p<value>`), so the search goes on from where the value starts. The rules with a name right
- * before the value (`token=`) go on after it: it holds no other name whose value it does not hold too.
+ * match (`-p<value>;mysql -p<value>`), so the search goes on inside the value, near enough to its end
+ * ({@link LONGEST_LEAD}) for a match whose own value stands after it; any other is masked with the value it is in. So a long
+ * value is read a bounded number of times. The rules with a name right before the value (`token=`) go on after it: it holds
+ * no other name whose value it does not hold too.
  */
 function ruleMatches(text: string, rule: RegExp, replacement: string, goesOnAfter: boolean): Array<readonly [start: number, end: number]> {
   const matches: Array<readonly [number, number]> = [];
@@ -972,11 +987,14 @@ function ruleMatches(text: string, rule: RegExp, replacement: string, goesOnAfte
     const end = match.index + match[0].length;
     const start = replacement.startsWith("$1") ? match.index + match[1]!.length : match.index;
     matches.push([start, end]);
-    rule.lastIndex = goesOnAfter || start === match.index ? end : start;
+    rule.lastIndex = goesOnAfter || start === match.index ? end : Math.max(start, end - LONGEST_LEAD);
   }
   rule.lastIndex = 0;
   return matches;
 }
+
+/** Longer than what a rule reads before a value that starts after white space (`mysql`, up to 256 characters, then ` -p`). */
+const LONGEST_LEAD = 300;
 
 /** What follows a quote that does not end the value it is in: more of the value, not what stands after a string. */
 const VALUE_GOES_ON = /(?:\\{0,7}["']){0,3}[^\s,:;)}\]<>|/&?"'\\]/y;
@@ -1270,3 +1288,121 @@ function redactJsonWebTokens(text: string, mode: SecretRedactionMode): string {
   }
   return kept === 0 ? text : out + text.slice(kept);
 }
+
+/** The words before a credential in a header, which a rule for the name before them (`token=Bearer <value>`) reads as its value. */
+const SCHEME_WORDS = new Set(["bearer", "basic", "token"]);
+/** A longer name is not read: no rule of any surface reads one. */
+const LONGEST_NAME = 256;
+
+/** Whether what stands before a value names a secret: in a field (`DB_PASS`), in text or on a command line. */
+function namesSecret(name: string): boolean {
+  return name.length <= LONGEST_NAME && (isSensitiveSecretFieldName(name) || isCommandLineSecretName(name));
+}
+
+/** A name, with the quotes around it and the `:` or `=` after it, or the brackets that open a document. */
+const NAME_OR_BRACKETS = /(\\{0,7}["'])?(?<![\w.-])([\w.-]+)(?:\\{0,7}["'])?([:=]?)|[{[]+(?=\\*"|\s|$)/g;
+/** What follows a name that a value ends with, when that name has a value of its own. */
+const SEPARATOR_FOLLOWS = /[ \t]*[:=]/y, SPACE_FOLLOWS = /\s/y;
+
+/**
+ * What `span`, found in the text as it is, masks when it goes on through a written line break (`\n`): all of it but the names
+ * of secrets and the start of a document below the break, so that whatever reads the text next still finds them, and masks
+ * the values they give away. `lines` is the text with real line breaks.
+ */
+function withoutNextNames(lines: string, span: SecretSpan): SecretSpan[] {
+  const { start, end, marker } = span;
+  let below = marker === PRIVATE_KEY_MARKER ? end : start;
+  while (below < end && lines[below] !== "\n" && lines[below] !== "\t") below += 1;
+  if (below === end) return [span];
+  const spans: SecretSpan[] = [];
+  let kept = start;
+  const maskTo = (to: number): void => {
+    let from = kept;
+    while (from < to && isWhitespace(lines[from]!)) from += 1;
+    let until = to;
+    while (until > from && isWhitespace(lines[until - 1]!)) until -= 1;
+    if (until > from) spans.push({ start: from, end: until, marker });
+  };
+  const follows = (pattern: RegExp): boolean => { pattern.lastIndex = end; return regExpExec(pattern, lines) !== null; };
+  for (const { 0: whole, 1: quote, 2: name, 3: separator, index } of regExpMatchAll(lines.slice(below, end), NAME_OR_BRACKETS)) {
+    const at = below + index;
+    const isLast = at + whole.length === end;
+    if (name === undefined || (quote?.endsWith("\"") === true && separator === ":")) {
+      maskTo(at); // a document, or a member of one: it is masked by its keys
+      return spans;
+    }
+    if (separator !== "" ? !namesSecret(name) : !isLast || !((SCHEME_WORDS.has(name.toLowerCase()) && follows(SPACE_FOLLOWS))
+      || (namesSecret(name) && follows(name[0] === "-" ? SPACE_FOLLOWS : SEPARATOR_FOLLOWS)))) continue;
+    maskTo(at);
+    kept = at + whole.length;
+  }
+  maskTo(end);
+  return spans;
+}
+
+/** The value after a name that a rule took for a value: after white space, in quotes or not. It starts with no mark that JSON has between strings. */
+const VALUE_AFTER_NAME = /(\s+(?:\\{0,7}["'])?)[^\s"'`\\,;:=|&(){}[\]<>](?:[^\s"'`\\]|\\[^\s"'])*/y;
+/** The same for a name whose `:` or `=` stands after it, or after the quote that closes it (then the value is in quotes too: a number may be a member's). */
+const VALUE_AFTER_SEPARATOR = /([ \t]*[:=][ \t]*(?:\\{0,7}["'])?|\\{0,7}["'][ \t]*[:=][ \t]*\\{0,7}["'])[^\s"'`\\,;:=|&(){}[\]<>](?:[^\s"'`\\]|\\[^\s"'])*/y;
+/** The credential after a scheme: long, or with a digit, so not a word of a sentence (`token=basic use only`). */
+const VALUE_AFTER_SCHEME = /(\s+)(?:[\w.~+/=-]{8}|(?=[\w.~+/=-]{0,7}\d)[\w.~+/=-]{4})(?:[^\s"'`\\]|\\[^\s"'])*/y;
+
+/** The rest of a word, as a rule that reads a value to the next white space or quote reads on over it. */
+const REST_OF_WORD = /[^\s"']*/y;
+
+/**
+ * `spans`, in their order, with the value after each one that ends in a name of a secret (`sshpass -p password: <value>`) or in
+ * a scheme (`token=Bearer <value>`): the name is masked as a value, so no later reader finds the value it gives away. The word
+ * a span stands in may also end in such a name (`token=[redacted]|password: <value>`): a later rule for the name before the span
+ * reads on over it, so the value after it is masked too when it has a digit. `lines` is `text` with real line breaks.
+ */
+function withValuesAfterNames(text: string, lines: string, spans: readonly SecretSpan[]): SecretSpan[] {
+  const out: SecretSpan[] = [];
+  let covered = 0;
+  for (const span of spans) {
+    out.push(span);
+    if (span.end <= covered || span.marker === PRIVATE_KEY_MARKER) continue;
+    for (let last: SecretSpan | undefined = span; last !== undefined; ) {
+      REST_OF_WORD.lastIndex = last.end;
+      const wordEnd = last.end + regExpExec(REST_OF_WORD, text)![0].length;
+      let value = valueAfterName(text, lines, last.start, last.end);
+      covered = Math.max(wordEnd, value?.end ?? 0);
+      if (value === undefined && wordEnd > last.end) {
+        value = valueAfterName(text, lines, last.start, wordEnd);
+        covered = Math.max(wordEnd, value?.end ?? 0);
+        if (value !== undefined && !hasDigit(text.slice(value.start, value.end))) value = undefined;
+      }
+      if (value !== undefined) out.push(...withoutNextNames(lines, value));
+      last = value;
+    }
+  }
+  return out;
+}
+
+/** The value of the name, or after the scheme, that `text` has right before `end` and after `start`. */
+function valueAfterName(text: string, lines: string, start: number, end: number): SecretSpan | undefined {
+  let nameEnd = end;
+  const separated = ":=".includes(text[end - 1]!);
+  if (separated) nameEnd -= 1;
+  while (separated && nameEnd > start && "\"'\\".includes(text[nameEnd - 1]!)) nameEnd -= 1;
+  let nameStart = nameEnd;
+  while (nameStart > start && nameEnd - nameStart <= LONGEST_NAME && isNameChar(lines[nameStart - 1]!)) nameStart -= 1;
+  if (nameStart === nameEnd) return undefined;
+  const name = lines.slice(nameStart, nameEnd);
+  const read = (pattern: RegExp): SecretSpan | undefined => {
+    pattern.lastIndex = end;
+    const value = regExpExec(pattern, text);
+    if (value === null) return undefined;
+    const gap = value[1]!;
+    const joined = !["\"", "'", "\n"].some((mark) => gap.includes(mark)); // one stretch, or two with the quote or the line break between them
+    return { start: joined ? end : end + gap.length, end: endThroughQuotes(text, end + value[0]!.length), marker: REDACTED_PLACEHOLDER };
+  };
+  const credential = !separated && SCHEME_WORDS.has(name.toLowerCase()) ? read(VALUE_AFTER_SCHEME) : undefined;
+  if (credential !== undefined) return credential;
+  return namesSecret(name) ? read(separated || name[0] === "-" ? VALUE_AFTER_NAME : VALUE_AFTER_SEPARATOR) : undefined;
+}
+
+let digitTest: ((value: string) => boolean) | undefined;
+const hasDigit = (value: string): boolean => (digitTest ??= regExpTester(/\d/))(value);
+let nameCharTest: ((value: string) => boolean) | undefined;
+const isNameChar = (value: string): boolean => (nameCharTest ??= regExpTester(/^[\w.-]$/))(value);

@@ -680,7 +680,7 @@ describe("free text: JSON held in text, lists under a secret name, and the time 
     expect(redactSecretsInText(prose)).toBe(prose);
   });
 
-  it("redacts a megabyte of crafted text in linear time", () => {
+  it("redacts a megabyte of crafted text in linear time", async () => {
     const seeds = [
       "secretkey",
       "password ",
@@ -704,6 +704,7 @@ describe("free text: JSON held in text, lists under a secret name, and the time 
       const started = performance.now();
       redactSecretsInTextAndJson(text);
       expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(5_000);
+      await new Promise(setImmediate);
     }
   }, 300_000);
 });
@@ -1141,7 +1142,7 @@ describe("argument lists: the password flag", () => {
 });
 
 describe("time: a megabyte of any repeated text", () => {
-  it("stays linear for the seeds each rule starts on", () => {
+  it("stays linear for the seeds each rule starts on", async () => {
     const seeds = [
       "\\",
       '\\"',
@@ -1200,6 +1201,17 @@ describe("time: a megabyte of any repeated text", () => {
       fake("secret: ", 'Ab1cdefghijk"'),
       "\\u0022,",
       fake("LS0tLS1CRUd", "JTi"),
+      '"authorization:',
+      '{"id":1,"h":"authorization:abc"},',
+      '\\"cookie:a',
+      "'cookie:\"a",
+      "secret=token: ",
+      "token=Bearer abcdefgh",
+      "mysql -ptoken: ",
+      'token="a1b2c3d4&',
+      "\\npassword:",
+      'abcd1234.://password:\\"',
+      "\\n{\\n",
     ];
     // JSON is read only in text that holds a credential, so each text ends with one.
     const credential = " Authorization: Bearer x";
@@ -1208,6 +1220,7 @@ describe("time: a megabyte of any repeated text", () => {
       const started = performance.now();
       redactSecretsInTextAndJson(text);
       expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(5_000);
+      await new Promise(setImmediate);
     }
     const closing = `"[\\"x\\"${"]".repeat(1_000_000)}x${credential}`;
     const started = performance.now();
@@ -1402,4 +1415,170 @@ describe("free text held in JSON: each line is read as it would be on its own", 
       }
     }
   }, 60_000);
+});
+
+describe("free text: what a value stands next to", () => {
+  const SHORT = fake("hunter", "2x");
+  const FIRST = [
+    `Authorization: Token ${GENERATED}`,
+    `curl https://api.example.test -u ada:${GENERATED}`,
+    `mysql -uroot -p${SHORT}`,
+    `sshpass -p ${SHORT}`,
+    `redis-cli -a ${SHORT}`,
+    `webhook: https://hooks.slack.com/services/T0/B0/${GENERATED}`,
+    `blob: https://x.blob.test/c?sv=1&sig=${GENERATED}`,
+    `token=${SHORT}`,
+  ];
+  const held = (content: string): string => JSON.stringify({ path: "x", content });
+
+  it("keeps the names and documents that start the lines below a value", () => {
+    for (const first of FIRST) {
+      for (const line of ["\n", "\r\n", "\n\n", "\n  ", "\t"]) {
+        for (const name of ["password", "client_secret", "DB_PASS"]) {
+          for (const next of [`${name}: on`, `${name} = on`, `ok;${name}: on`, `--${name} on`]) {
+            const masked = redactSecretsInTextAndJson(held(`${first}${line}${next}\nend`));
+            const { content } = JSON.parse(masked) as { content: string };
+            expect(content, masked).toContain(next.replace(/^ok;/, ""));
+            expect(content, masked).not.toContain(SHORT);
+            expect(content, masked).not.toContain(GENERATED);
+            expect(content.split("\n").pop(), masked).toBe("end");
+          }
+        }
+      }
+      const phrase = "correct horse battery staple";
+      for (const write of [JSON.stringify({ password: phrase }), `{ "password": "${phrase}" }`]) {
+        const { content } = JSON.parse(redactSecretsInTextAndJson(held(`${first}\n${write}`)));
+        const [, second] = (content as string).split("\n");
+        expect(JSON.parse(second!), first).toEqual({ password: R });
+      }
+      const document = held(`${first}\\n|${JSON.stringify({ secret: GENERATED })}`);
+      expect(redactSecretsInText(document), first).not.toContain(GENERATED);
+    }
+  });
+
+  it("masks a value that goes on through a written line break, on its own and in JSON", () => {
+    const tail = fake("tail", "9xyz");
+    for (const text of [`password=ab\\n${tail} end`, `token=${SHORT}\\n${tail}\\r${tail} end`]) {
+      for (const input of [text, held(text)]) {
+        const masked = redactSecretsInTextAndJson(input);
+        expect(masked, input).not.toContain(tail);
+        expect(masked, input).not.toContain(SHORT);
+        expect(masked, input).toContain(" end");
+      }
+    }
+  });
+
+  it("masks the value after a scheme or a name that a rule reads as the value", () => {
+    const VALUE = fake("7f3a", "9c21d");
+    for (const text of [
+      ...["Bearer", "Basic", "Token", "bearer"].flatMap((scheme) => [
+        `401 for token=${scheme} ${VALUE}`,
+        `api_key=${scheme}  ${VALUE} sent`,
+        `Authorization: Token ${scheme} ${VALUE}`,
+      ]),
+      `sshpass -p password: ${VALUE} ssh host`,
+      `redis-cli -a token= "${VALUE}" ping`,
+      `mysql -pclient_secret : ${VALUE}`,
+      `sshpass -p --password ${VALUE} ssh host`,
+      `sshpass -p password: token: ${VALUE}`,
+    ]) {
+      for (const input of [text, held(text), JSON.stringify([held(text), 1])]) {
+        for (const mask of [redactSecretsInText, redactSecretsInTextAndJson]) {
+          expect(mask(input), input).not.toContain(VALUE);
+          expect(mask(mask(input)), input).toBe(mask(input));
+          if (input !== text) expect(() => JSON.parse(mask(input)), input).not.toThrow();
+        }
+        expect(scrubTelemetryString(input), input).not.toContain(VALUE);
+      }
+    }
+    for (const [text, masked] of [
+      [`token=Bearer ${VALUE}`, `token=${R}`],
+      ["secret=basic use only", `secret=${R} use only`],
+      ['["sshpass -p password: ", "b", 5]', `["sshpass -p ${R} ", "b", 5]`],
+      ['{"mysql -ppassword": 5}', `{"mysql -p${R}": 5}`],
+    ] as const) {
+      expect(redactSecretsInText(text)).toBe(masked);
+    }
+  });
+
+  it("masks the value of a name that ends the word of another value", () => {
+    for (const next of [`secret='${SHORT}'`, `secret = ${SHORT}`, `secret: "${SHORT}"`]) {
+      for (const joint of ["|", "]", "%26", "\\u0022"]) {
+        const text = `retry with private_key = ${SHORT}${joint}${next} end`;
+        for (const input of [text, held(text)]) {
+          expect(scrubTelemetryString(input), input).not.toContain(SHORT);
+        }
+        expect(redactSecretsInText(`token=${GENERATED}${joint}${next}`)).not.toContain(SHORT);
+      }
+    }
+    expect(scrubTelemetryString("Unexpected token: none: expected a name")).toBe(
+      "Unexpected <redacted-secret> expected a name",
+    );
+  });
+
+  it("masks a quoted value whole, whatever marks it holds", () => {
+    const parts = [fake("aB3xKqTn", "9wLm"), fake("yLdJ", "Dhja72")] as const;
+    const encoder = new ContentEncoder({ captureContent: true });
+    for (const mark of ["&", "&&", ";", ",", "#", "&x=", "?a=1&"]) {
+      for (const quote of ['"', "'"]) {
+        const value = `${quote}${parts.join(mark)}${quote}`;
+        const texts = [
+          `DB_PASSWORD=${value}`,
+          `export API_TOKEN=${value} # ci`,
+          `docker run -e DB_PASSWORD=${value} app`,
+          `passphrase=${value}`,
+        ];
+        if (/^&+$/.test(mark)) texts.push(`DB_PASSWORD: ${value}`);
+        for (const text of texts) {
+          for (const input of [text, held(text), JSON.stringify({ body: held(text) })]) {
+            for (const masked of [redactSecretsInTextAndJson(input), encoder.text(input)]) {
+              for (const part of parts) expect(masked, input).not.toContain(part);
+              if (input !== text) expect(() => JSON.parse(masked), input).not.toThrow();
+            }
+          }
+        }
+      }
+    }
+    expect(redactSecretsInText(`<a href="/?token=${PLAIN}&page=2">`)).toBe(
+      `<a href="/?token=${R}&page=2">`,
+    );
+  });
+
+  it("masks a value joined to a token shape by an equals sign", () => {
+    const jwt = fake("eyJhbGciOiJub25lIn0", ".eyJzdWIiOiJmYWtlIn0", ".ZmFrZWZha2Vz");
+    for (const next of [jwt, armor(fake("PRIVATE", " KEY"), "FAKEFAKE0123")]) {
+      expect(redactSecretsInText(`--password ${GENERATED}=${next}`)).not.toContain(GENERATED);
+    }
+  });
+
+  it("reads a masked header in code as a value, not as the start of a list", () => {
+    const code = "{\n  Authorization: `Token token=${key}`,\n  Accept: `a/b`,\n};\nconst body = 1;";
+    expect(redactSecretsInText(code).split("\n").slice(2)).toEqual(code.split("\n").slice(2));
+  });
+
+  it("reads the two sides of a condition in code as strings, not as a member", () => {
+    const code = 'const label = ok ? "pass" : "fail";\nconst kind = b\n  ? "token"\n  : "word";';
+    expect(redactSecretsInTextAndJson(code)).toBe(code);
+    for (const text of [`code: {"pass" : "${PLAIN}" ...`, `is it? "password": "${PLAIN}"`]) {
+      expect(redactSecretsInTextAndJson(text)).not.toContain(PLAIN);
+    }
+  });
+
+  it("keeps the bracket that opens an object after a header's name in code", () => {
+    const code = "  authorization: {\n    type: 'apiKey',\n  }";
+    expect(redactSecretsInText(code)).toBe(code);
+    expect(redactSecretsInTextAndJson(held(code))).toBe(held(code));
+  });
+
+  it("sends the first part of a long log that starts with a bracket", () => {
+    const encoder = new ContentEncoder({ captureContent: true, maxValueChars: 200 });
+    for (const lead of ["[INFO] ", "[2026-12-22T10:00:00Z] ", "[12:00:01] ", "{x} "]) {
+      const log = `${lead}token=${GENERATED} started\n${"line\n".repeat(60_000)}`;
+      expect(encoder.text(log).startsWith(`${lead}token=${R} started`), lead).toBe(true);
+    }
+    for (const lead of ['{"a":"', '[ "', "[1, ", "[[", "[{", "[true,", "[-1.5e3 ,", "{ }"]) {
+      const json = `${lead}${" x".repeat(140_000)}`;
+      expect(encoder.text(json), lead).toBe("[redacted oversized JSON]");
+    }
+  });
 });
