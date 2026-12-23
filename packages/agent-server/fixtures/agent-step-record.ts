@@ -16,3 +16,8 @@ export function agentStepRecord(content: string | ContentPart[], agentId = "gree
     ...(outputTruncation === undefined ? {} : { outputTruncation }),
   });
 }
+/** What a join of two parallel agent steps gives: the first answer was cut at the model's output limit. */
+export const joinedRecords = (): JsonObject => ({ inputs: [
+  agentStepRecord("Plan A costs", "price_check", { reason: "output_limit", providerStopReason: "max_tokens" }),
+  agentStepRecord("Both are legal.", "legal")
+] });

@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
+import { agentStepRecord, joinedRecords } from "../../../fixtures/agent-step-record.js";
 import { startFrontServer } from "../front-server.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import { SERVE_MOUNTS } from "./index.js";
@@ -171,6 +171,13 @@ describe("Slack streamed replies", () => {
     f.release(); await f.settle();
     expect(f.of("chat.stopStream").map(call => call.body)).toEqual([{ channel: "D-fixture", ts: STREAM_TS, markdown_text: " costs less\n\nCut at the model's output limit." }]);
     expect(f.of("chat.update")).toHaveLength(0);
+  });
+  it("joined agent answers replace the streamed draft, which names no agent, in the same message", async () => {
+    const f = await serve({ dm: true }); f.state.output = joinedRecords();
+    await f.post(); await f.connected(); await f.emit({ text: "Plan A costs" }); await f.advance(1500);
+    f.release(); await f.settle();
+    expect(f.calls.map(call => call.method)).toEqual(["chat.startStream", "chat.stopStream", "chat.update"]);
+    expect(f.of("chat.update")[0]?.body).toMatchObject({ ts: STREAM_TS, text: "*price_check*\n\nPlan A costs\n\nCut at the model's output limit.\n\n*legal*\n\nBoth are legal." });
   });
   it("passes recipient_user_id and recipient_team_id when streaming in a channel thread", async () => {
     const f = await serve(); await f.post(); await f.connected();

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { StudioDevStore } from "@omega/studio";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
+import { agentStepRecord, joinedRecords } from "../../../fixtures/agent-step-record.js";
 import { startFrontServer } from "../front-server.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import type { ServeAuthHandlers } from "../auth/actions.js";
@@ -180,6 +180,14 @@ describe("Telegram streamed replies", () => {
     await whole.emit({ text: "Plan A." }); await whole.advance(1000);
     whole.release(); await whole.settle();
     expect(whole.posts.map(post => [post.method, post.body.text])).toEqual([["sendMessage", "Plan A."]]);
+  });
+  it("joined agent answers replace the streamed draft, which names no agent, in the same message", async () => {
+    const f = await serve(); f.state.output = joinedRecords(); await f.post(); await f.connected();
+    await f.emit({ text: "Plan A costs" }); await f.advance(1000);
+    f.release(); await f.settle();
+    expect(f.calls("sendMessage")).toHaveLength(1);
+    expect(f.calls("editMessageText").at(-1)?.body).toEqual({ chat_id: "555", message_id: 900, parse_mode: "HTML",
+      text: "<b>price_check</b>\n\nPlan A costs\n\nCut at the model's output limit.\n\n<b>legal</b>\n\nBoth are legal." });
   });
   it("replaces a retracted draft at the next tick with the following text or an ellipsis", async () => {
     const f = await serve(); await f.post(); await f.connected();

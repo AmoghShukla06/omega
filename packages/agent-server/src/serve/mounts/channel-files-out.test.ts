@@ -173,13 +173,14 @@ describe("channel reply files", () => {
   });
 
   it("a generated parallel team replies under its members' names, without the team run's id", async () => {
-    const plan = { architecture: "parallel", agents: ["pricing", "legal"].map(id => ({ id, description: `Role ${id}`, instructions: `Answer as ${id}.` })) };
+    const plan = { architecture: "parallel", agents: ["pricing", "european-market-research-lead"].map(id => ({ id, description: `Role ${id}`, instructions: `Answer as ${id}.` })) };
     const model = functionModel({ id: "team-script", respond: request => request.agent.id === "planner" ? JSON.stringify(plan) : `${request.agent.name} answered` });
     const app = createOmega({ providers: [model], trace: new InMemoryTraceSink(), agents: [{ id: "planner", name: "Planner", model: "team-script", instructions: "Plan a team.", tools: [] }] });
     const { result } = await buildAgentTeam("Compare", { app, plannerAgentId: "planner", maxAgents: 2, execute: true });
     const inbox = new ChannelInbox();
+    // The execution id core gives a member keeps the first 20 characters of its id.
     expect(JSON.stringify(result?.output)).toContain(":team_");
-    expect(inbox.recordOutput(admitted(inbox), result?.output)).toBe("**pricing**\n\npricing answered\n\n**legal**\n\nlegal answered");
+    expect(inbox.recordOutput(admitted(inbox), result?.output)).toBe("**pricing**\n\npricing answered\n\n**european-market-rese**\n\neuropean-market-research-lead answered");
   });
 
   it("a restart sends the recorded answer of an agent step again", async () => {
