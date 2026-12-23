@@ -7,6 +7,8 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, InMemoryTraceSink, type T
 import { functionModel } from "@omega/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RedactedSecret } from "../../connect/redacted-secret.js";
+import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { resolveMemoryStorePath } from "../agent-runtime.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
@@ -75,7 +77,7 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     await rm(workspace, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
 
-  async function drive(provider: ReturnType<typeof scripted>["provider"], options: { readonly memory?: InMemoryMemoryStore } = {}) {
+  async function drive(provider: ReturnType<typeof scripted>["provider"], options: { readonly memory?: InMemoryMemoryStore; readonly storedSession?: true; readonly prompt?: string } = {}) {
     const log: Logged[] = [];
     const status: Partial<TuiStatus>[] = [];
     const handlers: TuiEventHandlers = {
@@ -94,7 +96,7 @@ describe("the TUI line under a tool card when the secret screen masked its resul
       io: {
         provider,
         ...(options.memory !== undefined ? { memory: options.memory } : {}),
-        sessionStore: new InMemoryDurableRunStore(),
+        ...(options.storedSession === true ? {} : { sessionStore: new InMemoryDurableRunStore() }),
         workspace,
         env: { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega"), OMEGA_BRAIN_DIR: path.join(workspace, "brain") }
       },
@@ -103,11 +105,11 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     });
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");
-    controller.submit("Read handbook.md and tell me what section 3 says.");
+    controller.submit(options.prompt ?? "Read handbook.md and tell me what section 3 says.");
     await vi.waitFor(() => expect(status.filter((item) => item.settledTurn === true).length).toBe(1), { timeout: 30_000 });
     const messages = log.flatMap((entry) => (entry.kind === "message" ? [entry.message] : []));
     const transcript = JSON.stringify(log);
-    return { log, messages, transcript };
+    return { log, messages, transcript, settledTurns: () => status.filter((item) => item.settledTurn === true).length };
   }
 
   const secretLines = (messages: readonly TuiMessage[]) =>
@@ -181,6 +183,60 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     expect(leakedPieces(saved)).toEqual([]);
     expect(await readdir(path.dirname(outputPath!))).toHaveLength(1);
   }, 60_000);
+
+  it("masks the keys saved with `omega providers add` in the saved output and the session files: in use, unused, and added while it is open", async () => {
+    const env = { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega") };
+    const add = async (label: string, value: string) =>
+      await new OmegaProviderStore({ env }).addAccount({
+        providerId: "fixture-host", label, authMethod: "api-key", material: { kind: "api-key", secret: new RedactedSecret(value, label) }
+      });
+    const [inUse, unused, later] = ["a1", "b2", "c3"].map((start) => `${start}7f3a9c2e5d8b1064a7f3c9e2d5b80`) as [string, string, string];
+    await add("in use", inUse);
+    await add("unused", unused);
+    const plain = `line ${"of ordinary output ".repeat(3)}\n`.repeat(275);
+    const handbook = async (line: string) => await writeFile(path.join(workspace, "handbook.md"), `${line}\n${plain}`);
+    await handbook(`first ${inUse} second ${unused}`);
+    let calls = 0;
+    let turns = 1;
+    const provider = functionModel({
+      id: "fixture",
+      stream: true,
+      respond(request) {
+        if (SIDE_AGENTS.includes(request.agent.id)) return SKEPTIC;
+        if (calls === turns) return "Done.";
+        calls += 1;
+        return { toolCalls: [{ id: `call-shell-${calls}`, name: "file_read" as ToolCall["name"], arguments: { path: "handbook.md" } }] };
+      }
+    });
+    const sessions = path.join(workspace, ".omega", "chat-sessions.v2");
+    /** The session files (records, their index, saved tool output) that hold `value`. */
+    const holding = async (value: string): Promise<string[]> => {
+      const found: string[] = [];
+      for (const entry of await readdir(sessions, { recursive: true, withFileTypes: true })) {
+        const file = path.join(entry.parentPath, entry.name);
+        if (entry.isFile() && (await readFile(file, "utf8")).includes(value)) found.push(path.relative(sessions, file));
+      }
+      return found;
+    };
+    const { log, settledTurns } = await drive(provider, { storedSession: true, prompt: `Why did staging refuse ${inUse}? Read handbook.md.` });
+    const saved = () => log.flatMap((entry) => (entry.kind === "tool" && entry.tool.outputPath !== undefined ? [entry.tool.outputPath] : []));
+    const [first] = saved();
+    expect(await readFile(first!, "utf8")).toContain("first [redacted] second [redacted]\n");
+
+    await add("added later", later);
+    await handbook(`first ${inUse} second ${unused} third ${later}`);
+    turns = 2;
+    controller!.submit(`Read it again. Why did staging refuse ${later}?`);
+    await vi.waitFor(() => expect(settledTurns()).toBe(2), { timeout: 30_000 });
+    expect(await readFile(saved().at(-1)!, "utf8")).toContain("first [redacted] second [redacted] third [redacted]");
+    expect(saved().at(-1)).not.toBe(first);
+    await controller!.shutdown?.();
+    expect(await holding("Why did staging refuse [redacted]?")).toContain("index.json");
+    expect(await holding("third [redacted]")).not.toEqual([]);
+    expect(await holding(inUse)).toEqual([]);
+    expect(await holding(unused)).toEqual([]);
+    expect(await holding(later)).toEqual([]);
+  }, 90_000);
 
   const storedLines = (messages: readonly TuiMessage[]) =>
     messages.filter((message) => message.role === "system" && message.text.startsWith("memory: stored with")).map((message) => message.text);

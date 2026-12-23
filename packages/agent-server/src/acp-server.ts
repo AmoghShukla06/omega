@@ -36,6 +36,7 @@ import {
   createCorePersonalTools,
   LocalSandbox,
   createProviderFromModel,
+  knownSecretValuesNow,
   redactSecretsInText,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
@@ -1680,10 +1681,11 @@ export class AcpServer {
       const temporary = `${file}.${process.pid}.tmp`;
       const { sessionId, cwd, mode, createdAt, updatedAt } = session;
       // A key typed into a prompt or echoed in a reply must not outlive the turn in a plaintext file.
+      const values = knownSecretValuesNow();
       // Only the redacted text is stored: `content` repeats the prompt as sent, attachments included.
       const history = session.history.map(({ role, text, timestamp }) => ({
         role,
-        text: redactSecretsInText(text),
+        text: redactSecretsInText(text, { values }),
         timestamp,
       }));
       writeFileSync(

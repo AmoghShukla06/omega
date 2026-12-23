@@ -27,7 +27,7 @@ See [Tests](#tests) for Docker real-launcher results. Real bubblewrap checks req
 
 The launcher looks for `bwrap`, `prlimit`, `env`, `ldd`, `docker` and `podman` in a predefined set of system directories. A candidate must resolve to a regular executable owned by root or the current user, with no group or world write permission.
 
-`OMEGA_CONTAINER_RUNTIME` selects `docker`, `podman` or `auto`, the default. With `auto`, Podman is used only where no Docker CLI is installed. A Docker CLI that fails the checks is not replaced by Podman, and the Docker sandbox is unavailable until it is fixed.
+`OMEGA_CONTAINER_RUNTIME` selects `docker`, `podman` or `auto`, the default. With `auto`, Podman is used only where no Docker CLI is installed. Podman is not started when the settings and images it reads from the home folder are inside the chat folder or reached through a link there. A Docker CLI that fails the checks is not replaced by Podman, and the Docker sandbox is unavailable until it is fixed.
 
 For bubblewrap, the launcher also checks that the Node binary and shared libraries it binds resolve to regular files with the same ownership and write permissions. A required file that fails these checks makes bubblewrap unavailable. The optional loader cache is omitted if it fails the checks.
 

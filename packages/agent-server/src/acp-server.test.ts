@@ -12,13 +12,14 @@ import {
 import os, { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
-import type {
-  ModelProvider,
-  ModelRequest,
-  ModelResponse,
-  ModelStreamEvent,
-  ToolCall,
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  registerKnownSecretValuesSource,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type ToolCall,
 } from "@omega/core";
 import {
   ACP_ERROR_CODES,
@@ -748,6 +749,34 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(stored).toContain("[image: image/png]");
       expect(stored).not.toContain("aW1hZ2UtYnl0ZXM="); // the attachment itself stays in the live session
     } finally {
+      rmSync(path.dirname(sessionDir), { recursive: true, force: true });
+    }
+  });
+
+  it("masks the keys this process knows before the session is stored, whatever their shape", async () => {
+    const sessionDir = path.join(mkdtempSync(path.join(tmpdir(), "omega-acp-sessions-")), "acp-sessions");
+    const [fromEnvironment, fromSource] = ["a17f3a9c2e5d8b1064a7f3c9e2d5b80", "b27f3a9c2e5d8b1064a7f3c9e2d5b80"] as const;
+    vi.stubEnv("MISTRAL_API_KEY", fromEnvironment);
+    const unregister = registerKnownSecretValuesSource(() => [fromSource]);
+    try {
+      const h = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(h.server);
+      h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/repo", mcpServers: [] } });
+      const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+      const text = `the logs show ${fromEnvironment} and ${fromSource} today`;
+      h.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text }] } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      h.server.close();
+
+      const stored = readFileSync(path.join(sessionDir, `${sessionId}.json`), "utf8");
+      expect(stored).toContain("the logs show [redacted] and [redacted] today");
+      expect(stored).not.toContain(fromEnvironment);
+      expect(stored).not.toContain(fromSource);
+    } finally {
+      unregister();
+      vi.unstubAllEnvs();
       rmSync(path.dirname(sessionDir), { recursive: true, force: true });
     }
   });

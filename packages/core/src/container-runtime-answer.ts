@@ -1,4 +1,4 @@
-/** Asks a container CLI whether it is Docker or Podman. Internal: no package index exports it. */
+/** Asks a container CLI whether it is Docker or Podman. The package index exports `usableContainerRuntime` alone. */
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,8 +8,10 @@ import {
   insideRoot,
   pathsFollowed,
   podmanHomeInside,
+  refusePodmanHomeInside,
 } from "./container-runtime-trust.js";
 import { containerRuntimeFromExecutable, type ContainerRuntime } from "./container-runtime.js";
+import { ownField } from "./own-fields.js";
 import { hostVariable } from "./sandbox-request.js";
 
 /** Where a container CLI Omega starts finds other programs: system folders alone, never the host's own PATH. */
@@ -54,6 +56,24 @@ export function askContainerRuntime(executable: string, root?: string): Containe
   const { again, ...answer } = ask(file, home, root);
   answers.set(key, { answer, until: again ? Date.now() + ASK_AGAIN_MS : Infinity });
   return answer;
+}
+
+/**
+ * Which runtime the container CLI `executable` is, for a caller that is about to start it with the user's HOME. The
+ * caller has checked the file already: a CLI not named `podman` is asked for its version, once for each version of the
+ * file.
+ *
+ * @throws Error when it is Podman, or may be, and the settings and images Podman reads from the home folder are inside
+ * `root`, the folder sandboxed commands can write, or reached through a link there.
+ */
+export function usableContainerRuntime(
+  executable: string,
+  options: { readonly root?: string } = {},
+): ContainerRuntime {
+  const root = ownField(options, "root");
+  const answer = askContainerRuntime(executable, root);
+  refusePodmanHomeInside(root, containerCliHome(hostVariable("HOME")), answer);
+  return answer.runtime;
 }
 
 /** The user's home folder when Podman may run with it. It is not known yet whether this is Podman. */
