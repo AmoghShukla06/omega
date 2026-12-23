@@ -400,7 +400,7 @@ export async function main() {
 
 <!-- /fields -->
 
-`databasePath` is the database file; its directory is created, and `:memory:` keeps the events in memory. `timeoutMs` (default 5,000) is how long a statement waits for a lock held by another connection. Pass the store as `eventStore` to `createWorkQueue`, and call the queue's `close()` when you are done. [Persistence](scheduling-and-queues.md#persistence-filepath-and-eventstore) opens one.
+`databasePath` is the database file; its directory is created, and `:memory:` keeps the events in memory. `timeoutMs` (default 5,000) is how long a statement waits for a lock held by another connection. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long, then throws a `WorkQueueError` with the code `lock_timeout`. Pass the store as `eventStore` to `createWorkQueue`, and call the queue's `close()` when you are done. [Persistence](scheduling-and-queues.md#persistence-filepath-and-eventstore) opens one.
 
 <!-- evidence: unit -->
 ### WorkQueuePostgresEventStoreOptions

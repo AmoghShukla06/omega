@@ -3,10 +3,14 @@ import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
 import { shellProgramName } from "./shell-line-wrappers.js";
 
+/** The shells Omega can run commands with. */
 export const SUPPORTED_SHELL_NAMES = ["bash", "zsh"] as const;
+/** One of {@link SUPPORTED_SHELL_NAMES}. */
 export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
+/** Where a shell choice came from: the Omega override, the login shell, or the bash default. */
 export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
 
+/** The shell a command runs with, and where that choice came from. */
 export interface ResolvedShell {
   readonly name: SupportedShellName;
   /** The executable as it should be passed to spawn (a name or an absolute path). */
@@ -14,6 +18,7 @@ export interface ResolvedShell {
   readonly source: ShellResolutionSource;
 }
 
+/** Options for {@link resolveShell}: the environment to read, this process's by default, and the executable check. */
 export interface ShellResolutionOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Test seam for executable lookup; production checks the executable on PATH or at its path. */
@@ -23,6 +28,7 @@ export interface ShellResolutionOptions {
 /** The execution target matters because a host login shell path is not a path inside a container. */
 export type ShellExecutionTarget = "local" | "sandbox";
 
+/** Whether a sandbox runs its shell on this host (`local`) or inside the sandbox. */
 export function shellResolutionTarget(sandbox: {
   readonly mode: string;
   readonly shellExecutionTarget?: unknown;
@@ -32,6 +38,7 @@ export function shellResolutionTarget(sandbox: {
     : "sandbox";
 }
 
+/** Thrown when the chosen shell is not bash or zsh (`unsupported`), or is not an executable file (`missing`). */
 export class ShellResolutionError extends Error {
   readonly code: "unsupported" | "missing";
   readonly source: Exclude<ShellResolutionSource, "default"> | "default";
@@ -157,6 +164,7 @@ export function resolveShellForTarget(
   return resolveShell({ ...options, hasExecutable: () => true });
 }
 
+/** The executable to run: the resolved one locally; in a sandbox, bash, or the shell the Omega override names. */
 export function shellExecutableForSandbox(
   shell: ResolvedShell,
   target: ShellExecutionTarget,
@@ -168,10 +176,12 @@ export function shellExecutableForSandbox(
   return shell.source === "OMEGA_SHELL" ? shell.name : DEFAULT_SHELL;
 }
 
+/** One line naming the shell, its executable and where the choice came from. */
 export function shellResolutionDescription(shell: ResolvedShell): string {
   return `${shell.name} (${shell.executable}, from ${shell.source})`;
 }
 
+/** The message to show for an error from {@link resolveShell}. */
 export function shellResolutionErrorDescription(error: unknown): string {
   return error instanceof ShellResolutionError
     ? error.message

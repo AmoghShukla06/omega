@@ -164,6 +164,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/scripts", "code scripts: on, list, inspect or cancel runs — /scripts [on|list|inspect <runId|row number|last>|cancel <runId>]"],
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
+  ["/deep-research", "start a cited research brief in the background — /deep-research <question>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
   ["/share", "share this chat as a read-only, redacted local page and link — /share · /share list · /share revoke <id>"],
   ["/bug", "record a local bug report — /bug <summary>"],
@@ -180,6 +181,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/recap", "recap what happened this session"],
   ["/export", "export the current transcript as markdown — /export [workspace-relative-file]"],
   ["/fork", "fork this transcript into a new resumable session — /fork [session-id]"],
+  ["/checkpoint-fresh", "checkpoint this task and continue in a fresh session from a compact brief"],
   ["/archive", "archive/checkpoint this session transcript"],
   // GATE-TUI-001/004 — both commands are REGISTERED and answer correctly, but had no palette entry,
   // so the menu's entry list did not know them: typing either opened `No command /x — did you mean:`
@@ -192,6 +194,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/privacy", "what Omega stores on this machine and where; toggle opt-in diagnostics (/privacy diagnostics on)"],
   ["/profiles", "named tenants — separate credentials, budget, memory (one local user; not a security boundary); /profiles [new|use|budget|connection|export]"],
   ["/offload", "hand this session to the personal service to run without a terminal — /offload <task> | confirm | list | review [id]"],
+  ["/cloud", "queue this session for an E2B or Daytona sandbox; runs only when a runner is armed — /cloud <task>"],
   ["/delete", "clear this session transcript — requires /delete confirm"],
   ["/resume", "load another session transcript into this chat — /resume <n|session-id> · omega chat --continue reopens the last"],
   ["/title", "set or show the session title — /title <title|clear>"],
@@ -316,7 +319,6 @@ const CHAT_COMMAND_DISCOVERY_HIDDEN_TOKENS = new Set([
   "/android",
   "/remote",
   "/remotes",
-  "/deep-research",
   "/run-skill-generator",
   "/routines",
   "/ultraplan",
@@ -804,12 +806,6 @@ const HOSTED_BACKEND_UNAVAILABLE_COMMANDS: readonly HostedBackendUnavailableComm
     label: "remote app-server handoff",
     alternatives: ["/handoff --json", "/sessions --json", "/activity --json"],
     inspectCommand: "/platforms remote --json"
-  },
-  {
-    token: "/deep-research",
-    label: "hosted deep research workflow",
-    alternatives: ["/background researcher <question>", "/resources --json", "/prompts --json"],
-    inspectCommand: "/platforms deep-research --json"
   },
   {
     token: "/run-skill-generator",
@@ -2508,6 +2504,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/agents": "team",
   "/society": "team",
   "/background": "team",
+  "/deep-research": "team",
   "/tasks": "team",
   "/task-tree": "team",
   "/resume-task": "team",
@@ -3070,6 +3067,7 @@ const CHAT_COMMAND_TURN_EFFECT_BY_NAME: Partial<Record<string, ChatCommandTurnEf
   "/compact": "model-workflow",
   "/retry": "model-turn",
   "/background": "model-workflow",
+  "/deep-research": "model-workflow",
   "/task-tree": "model-workflow",
   "/resume-task": "model-workflow",
   "/continue-task": "model-workflow",

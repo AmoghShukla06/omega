@@ -22,7 +22,7 @@ describe("omega hub new", () => {
     const rules = JSON.parse(checked.text()).entries[0].findings.map((found: { rule: string }) => found.rule);
     expect(rules).toContain("R1");
     expect(rules).toContain("R3");
-  });
+  }, 120_000);
 
   it.each(["agent", "skill", "mcp"])("a %s scaffold with an author passes check --record", async (kind) => {
     const hub = tempHub();

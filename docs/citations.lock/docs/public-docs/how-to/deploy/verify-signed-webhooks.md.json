@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/deploy/verify-signed-webhooks.md": {
       "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
-      "packages/gateway/src/runner.ts:115": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
-      "packages/gateway/src/runner.ts:137-164": [{ "text": "const runOne = async (event: MessageEvent, sessionKey: string, accountId: string | undefined, onProgress: ((partial: string) => void) | undefined, dedupeId: string | undefined): Promise<TurnResult> => {", "sha": "6d88b9bd05df" }],
-      "packages/gateway/src/runner.ts:179-194": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "b699f1e52192" }],
+      "packages/gateway/src/runner.ts:123": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
+      "packages/gateway/src/runner.ts:148-176": [{ "text": "const runOne = async (event: MessageEvent, sessionKey: string, accountId: string | undefined, onProgress: ((partial: string) => void) | undefined, dedupeId: string | undefined): Promise<TurnResult> => {", "sha": "1c97b4f4b33f" }],
       "packages/gateway/src/runner.ts:20-21": [{ "text": "/** How many recent message ids to remember for dedupe (bounded so a long-lived bot never grows unbounded). */", "sha": "195d6ffd5f73" }],
+      "packages/gateway/src/runner.ts:202-217": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "b699f1e52192" }],
       "packages/gateway/src/signature.ts:43-44": [{ "text": "* @remarks Security: this checks integrity only. It carries no timestamp, so it does not stop a replay", "sha": "128a208e91e2" }],
       "packages/gateway/src/signature.ts:46-76": [{ "text": "export function verifyHmacSignature(secret: string, rawBody: string | Uint8Array, signatureHeader: string | undefined): boolean {", "sha": "e868fb117ff6" }],
       "packages/gateway/src/webhook-registry.ts:14-16": [{ "text": "* becomes the runner's error reply. It does NOT catch everything: errors thrown by the platform's `verify` or", "sha": "2eb2dca44d98" }],

@@ -175,6 +175,10 @@ export function createFsGatewayDedupeStore(
         save(next);
         return true;
       });
+    },
+    release(id): void {
+      const key = prefix + id;
+      withFileLock(file, "gateway dedupe store", () => save(load().filter((row) => row.key !== key)));
     }
   };
 }

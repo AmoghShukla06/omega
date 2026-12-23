@@ -12,5 +12,20 @@
   },
   "arguments": {
     "omega.framework.json": "The framework bundle manifest."
+  },
+  "subcommandFlags": {
+    "bundle": {
+      "--id": "The bundle's id.",
+      "--name": "The bundle's name. Without it, the name comes from the agent and workflow specs.",
+      "--description": "A description of the bundle.",
+      "--version": "The bundle's version.",
+      "--case-input": "The input of one check case to include in the bundle.",
+      "--case-id": {
+        "summary": "The id of the check case that `--case-input` adds.",
+        "default": "smoke"
+      },
+      "--expected-output-contains": "Text the answer to the `--case-input` case must contain.",
+      "--team-protocol": "The communication profile to include: `compact`, `handoff-review` or `governed-deliberation`."
+    }
   }
 }

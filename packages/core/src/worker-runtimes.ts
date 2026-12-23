@@ -373,8 +373,8 @@ export async function runOmegaWorkerRuntimeSession(
     ...(input.env !== undefined || controlState !== undefined ? { env: commandEnv } : {}),
     ...(contract.taskDelivery === "stdin" ? { stdin: input.task } : {}),
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
-    onStdoutChunk: (chunk) => parser.onChunk("stdout", chunk),
-    onStderrChunk: (chunk) => parser.onChunk("stderr", chunk)
+    onStdoutChunk: (chunk) => { void parser.onChunk("stdout", chunk); }, // not returned: a sandbox drops output behind a slow observer
+    onStderrChunk: (chunk) => { void parser.onChunk("stderr", chunk); } // parser.close() below waits for all of it
   });
   await parser.close();
   const endedAt = nowIso();

@@ -44,7 +44,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 
 <details><summary>Source</summary>
 
-The prefix: `packages/core/src/models.ts:7199`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:307-326`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10533-10536`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
+The prefix: `packages/core/src/models.ts:7244`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:307-326`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10545-10548`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
 
 </details>
 
@@ -270,7 +270,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7199`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7244`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
 
 </details>
 
@@ -344,7 +344,7 @@ The test runs the example against a stand-in that checks each signature: four si
 
 <details><summary>Source</summary>
 
-The embedder: `packages/core/src/bedrock-embedder.ts:133-248`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:159-187`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:203`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:211-237`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
+The embedder: `packages/core/src/bedrock-embedder.ts:133-249`. The known lengths: `packages/core/src/bedrock-embedder.ts:34-53`. The region and credentials, and a failed read tried again: `packages/core/src/bedrock-embedder.ts:160-188`. The credentials read again after a 401 or 403: `packages/core/src/bedrock-embedder.ts:204`, asserted by `packages/core/src/bedrock-embedder.test.ts:143-164`. One signed request per text: `packages/core/src/bedrock-embedder.ts:212-238`. Asserted by `packages/core/src/bedrock-embedder.test.ts:1-173` and `examples/docs/integrations/models/im1/aws-bedrock-embedder.test.ts:1-39`.
 
 </details>
 
@@ -380,7 +380,7 @@ The region and credential errors: `packages/core/src/bedrock-provider.ts:356-360
 > - A request's `reasoningEffort` is not sent. Turn Claude's thinking on with `additionalModelRequestFields`; its text arrives as `model.stream.reasoning` events.
 > - A guardrail skips tool arguments, results and schemas.
 > - Prompt-cache points are on by default for the models that take them (see [Prompt caching](#prompt-caching)). Service tiers are not sent. Only the [embedder](#embeddings) uses the InvokeModel API.
-> - The terminal chat and `omega provider` do not list Bedrock; the `bedrock:` prefix is for the SDK.
+> - The terminal chat and `omega provider` do not list Bedrock; use `omega chat --backend bedrock --model <id>`.
 
 <details><summary>Source</summary>
 

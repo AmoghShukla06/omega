@@ -62,6 +62,31 @@ describe("the contributor test command", () => {
     expect(existsSync(fileURLToPath(new URL("./src/society/liveproof.live.test.ts", import.meta.url)))).toBe(true);
   });
 
+  function runShard(file: string, shard: string) {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:VITEST|TINYPOOL)/.test(name)));
+    const vitest = fileURLToPath(new URL("../../node_modules/vitest/vitest.mjs", import.meta.url));
+    return spawnSync(process.execPath, [vitest, "run", file, `--shard=${shard}`, "--reporter=json"], {
+      cwd: fileURLToPath(new URL(".", import.meta.url)),
+      encoding: "utf8",
+      env,
+      timeout: 60_000,
+    });
+  }
+
+  it("runs a one-at-a-time file in exactly one of more shards than there are such files", () => {
+    const passed = ["1/6", "6/6"].map((shard) => {
+      const result = runShard("src/chat/tui/components/ApiKeyOverlay.test.tsx", shard);
+      expect(result.status, result.stderr).toBe(0);
+      return JSON.parse(result.stdout.slice(result.stdout.indexOf("{"))).numPassedTests as number;
+    });
+    expect(passed[0]).toBeGreaterThan(0);
+    expect(passed[1]).toBe(0);
+  }, 130_000);
+
+  it("fails every shard when the file filter matches nothing", () => {
+    for (const shard of ["1/6", "6/6"]) expect(runShard("src/no-such-file.test.ts", shard).status).toBe(1);
+  }, 130_000);
+
   it("retains explicit live discovery and the existing keyless setup guards", () => {
     expect(cli.scripts["test:live"]).toBe("vitest run --config vitest.live.config.ts");
     expect(liveConfig.test?.include).toEqual(["src/**/*.live.test.ts"]);

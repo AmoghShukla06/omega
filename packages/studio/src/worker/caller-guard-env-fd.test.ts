@@ -210,13 +210,14 @@ function ownDescriptors(): Record<string, string> {
   return found;
 }
 /** The SAME no-forbidden-inherited-descriptor assertion for the safe launcher and the faulty one. */
-function descriptorViolations(child: Readonly<Record<string, string>>, parent: Readonly<Record<string, string>>, sentinels: readonly string[]): string[] {
+function descriptorViolations(child: Readonly<Record<string, string>>, parent: Readonly<Record<string, string>>, sentinels: readonly string[], baseline: Readonly<Record<string, string>> = {}): string[] {
   const violations: string[] = [];
   for (const fd of ["0", "1", "2"]) {
     const target = child[fd];
     if (target === undefined || !/^(pipe|socket):\[\d+\]$/.test(target) || target === parent[fd]) violations.push(`fd${fd} is not a fresh pipe`);
   }
-  const parentTargets = new Set(Object.values(parent).filter((target) => !IGNORED_TARGET(target)));
+  const baselineTargets = new Set(Object.values(baseline));
+  const parentTargets = new Set(Object.values(parent).filter((target) => !IGNORED_TARGET(target) && !baselineTargets.has(target)));
   for (const [fd, target] of Object.entries(child)) {
     if (IGNORED_TARGET(target)) continue;
     if (sentinels.includes(target) || parentTargets.has(target)) violations.push(`fd${fd} inherited from the parent`);
@@ -238,13 +239,14 @@ describe.skipIf(process.platform !== "linux")("C-FD: only fresh stdio pipes and 
 
   it("C-FD the safe launcher gives fresh fd0-2 pipes and fd3 IPC, inherits no parent handle, and its pipes and IPC work", async () => {
     const root = scratch();
+    const baseline = ownDescriptors();
     const { file } = await sentinels(root);
     const parent = ownDescriptors();
     const worker = await spawnFixture(root, { HOME: root, CALLER_GUARD_REPORT_DIR: root, CALLER_GUARD_STDOUT: "1" });
     expect(worker.child.stdout, "stdout is a fresh pipe Studio forwards, not the parent's").not.toBeNull();
     const seen = (worker.project as unknown as { readonly report: FixtureReport }).report;
-    // Node's own internal descriptors (event loop, wakeups) are not inherited handles; only parent handles are refused.
-    expect(descriptorViolations(seen.descriptors!, parent, [file])).toEqual([]);
+    // Node's own internal descriptors (event loop, wakeups) and pre-existing runner FDs are not Studio-leaked handles; sentinels and newly opened parent handles are refused.
+    expect(descriptorViolations(seen.descriptors!, parent, [file], baseline)).toEqual([]);
     let printed = "";
     worker.child.stdout?.on("data", (chunk: Buffer) => { printed += chunk.toString("utf8"); });
     expect(await worker.ipc.call("shutdown", {})).toEqual({ errors: [] });

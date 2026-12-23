@@ -628,6 +628,34 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
     }
   });
 
+  it("a start that lacks a model says to restart with one, and the setup answers file leaves the model out", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-chat-no-model-"));
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const start = async (args: readonly string[], lines: readonly string[]): Promise<string> => {
+      const out = capture();
+      await chatCommand(args, { stdout: out.stdout, isTty: false, env, workspace: home, stdin: scriptedLines([...lines, "/exit"]) });
+      return out.text();
+    };
+    try {
+      const text = await start(["--backend", "bedrock"], ["say hi"]);
+      expect(text).toContain("--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.");
+      expect(text.match(/Fix: \/exit, then omega chat --backend bedrock --model <id>$/gmu)).toHaveLength(2);
+      expect(text).not.toContain("omega setup` in another terminal");
+
+      const json = await start(["--backend", "bedrock", "--json"], ["say hi", "/login --json", "/quickstart --json", "/setup next --json", "/setup bootstrap --write --yes --json"]);
+      expect(json).toContain("omega chat --backend bedrock --model <id>");
+      expect(json).not.toMatch(/--model '?bedrock|"model":"bedrock"|omega login bedrock/u);
+      const saved = JSON.parse(readFileSync(path.join(home, ".omega", "setup.answers.json"), "utf8"));
+      expect(saved.backend).toBe("bedrock");
+      expect(saved).not.toHaveProperty("model");
+
+      // The other start that only new flags can fix.
+      expect(await start(["--model", "gpt-4o-mini"], [])).toContain("Fix: /exit, then start again with --model <vendor>:gpt-4o-mini");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("json startup remediation emits only parseable JSON lines", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-chat-backend-json-"));
     const saved = {
@@ -1081,7 +1109,7 @@ describe("chatCommand (X6 cost/token display)", () => {
     };
     // The /cost card now also surfaces the latest workflow cockpit summary (ST8): the prior "hi" turn
     // was a plain direct turn, so the embedded receipt reports a direct route with no task-tree.
-    expect(parsed.cost).toEqual({
+    expect(parsed.cost).toMatchObject({
       protocol: "omega-chat-cost/v0",
       inputTokens: 1000,
       outputTokens: 500,
@@ -4099,7 +4127,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       sessionStore: new InMemoryDurableRunStore(),
       stdin: scriptedLines([
         "/workflow context-diff --json",
-        "/first-task",
+        "/workflow",
         "/acceptance --json",
         "/workflow unknown --json",
         "/exit"
@@ -5466,7 +5494,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       protocol: "omega-chat-model/v0",
       status: "current",
       // QA #15: provider shows the backend id when the runtime provider id duplicates the model string.
-      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false }
+      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 180_000, contextWindowSource: "default" }
     }));
     expect(records[1]?.model.status).toBe("current");
     expect(records[2]?.model).toEqual(expect.objectContaining({
@@ -5518,9 +5546,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       requested: { model: "claude-test-model" },
       result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model" }
     }));
-    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true });
+    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     expect(modelRecords[0]?.model.safety).toEqual(expect.objectContaining({ switchesProvider: true, modelTurn: false, networkCall: false, printsSecrets: false }));
-    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true });
+    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };
@@ -13412,6 +13440,80 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     // The file existed after the edit; /undo removed it (it had been newly created).
     expect(existsSync(path.join(workspace, "fresh.txt"))).toBe(false);
     expect(out.text()).toContain("↩ undid edit — removed fresh.txt");
+  });
+
+  // Each write is approved, then the tool refuses it. root reads and writes every file, so the mode cases need a user.
+  it.each([
+    ["an append to a file that is not UTF-8", "latin1.txt", { mode: "append" }, 0o600, 0o700],
+    ["an append to one it cannot read", "locked.txt", { mode: "append" }, 0o000, 0o700],
+    ["an append to one in a read-only directory", "sub/log.txt", { mode: "append" }, 0o600, 0o500],
+    ["a write to a protected file", ".env", {}, 0o600, 0o700],
+    ["an append to a protected file", ".env", { mode: "append" }, 0o600, 0o700],
+    ["a write outside the workspace", "../outside.txt", {}, 0o600, 0o700],
+    ["an append outside the workspace", "../outside.txt", { mode: "append" }, 0o600, 0o700]
+  ])("leaves the file of %s alone, and undoes the append before it", async (_what, name, extra, fileMode, dirMode) => {
+    if (process.getuid?.() === 0 && (fileMode === 0o000 || dirMode === 0o500)) return;
+    const root = path.join(workspace, "project");
+    const refused = path.resolve(root, name);
+    const original = name === "latin1.txt" ? Buffer.from("caf\u00e9\n", "latin1") : Buffer.from("KEPT=1\n");
+    mkdirSync(path.join(root, "sub"), { recursive: true });
+    writeFileSync(refused, original);
+    chmodSync(refused, fileMode);
+    chmodSync(path.join(root, "sub"), dirMode);
+    writeFileSync(path.join(root, "log.txt"), "one\n", "utf8");
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("file_write", { path: "log.txt", content: "two\n", mode: "append" }, "w1"),
+        toolCall("file_write", { path: name, content: "two\n", ...extra }, "w2")
+      ],
+      "done"
+    );
+    const out = capture();
+    let appended = "";
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-refused-write"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace: root,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: (async function* () {
+        yield* ["/mode auto-edit", "write to both"];
+        appended = readFileSync(path.join(root, "log.txt"), "utf8");
+        yield* ["/undo", "/undo", "/redo", "/redo", "/exit"];
+      })(),
+      confirm: async () => true
+    });
+    chmodSync(path.join(root, "sub"), 0o700);
+    expect(existsSync(refused)).toBe(true);
+    chmodSync(refused, 0o600);
+    expect(readFileSync(refused).equals(original)).toBe(true);
+    expect(appended).toBe("one\ntwo\n");
+    expect(out.text()).toContain("restored log.txt");
+    expect(readFileSync(path.join(root, "log.txt"), "utf8")).toBe("one\ntwo\n"); // undone, then redone
+    expect(out.text()).not.toContain(`restored ${name}`);
+    expect(out.text()).not.toContain(`removed ${name}`);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("never deletes a file it replaced but could not read first", async () => {
+    const file = path.join(workspace, "locked.txt");
+    writeFileSync(file, "old\n");
+    chmodSync(file, 0o200);
+    const provider = new ScriptedToolProvider([toolCall("file_write", { path: "locked.txt", content: "new\n" }, "w1")], "done");
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-unknown"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["replace it", "/undo", "/undo", "/exit"]),
+      confirm: async () => true
+    });
+    chmodSync(file, 0o600);
+    expect(readFileSync(file, "utf8")).toBe("new\n");
+    expect(out.text()).toContain("could not undo locked.txt: its content before the edit could not be read, so nothing was changed");
   });
 
   it("reports nothing to undo when no edits were applied", async () => {

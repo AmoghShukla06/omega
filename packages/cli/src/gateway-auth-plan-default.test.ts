@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadGatewayAuth } from "./gateway-auth-store.js";
+import { FUTURE_AGI_SUBSCRIBE_URL, FUTURE_AGI_TOPUP_URL } from "./auth/plans.js";
 import { MULTI_PROVIDER_PROFILES } from "./auth/oauth.js";
 
 describe("Pricing V2 plan defaults", () => {
@@ -20,6 +21,11 @@ describe("Pricing V2 plan defaults", () => {
     );
     const auth = loadGatewayAuth({ OMEGA_HOME: home });
     expect(auth?.org.plan).toBe("developer");
+  });
+
+  it("uses the live dashboard routes for subscription and credit actions", () => {
+    expect(FUTURE_AGI_SUBSCRIBE_URL).toBe("https://app.futureagi.com/dashboard/settings/pricing");
+    expect(FUTURE_AGI_TOPUP_URL).toBe("https://app.futureagi.com/dashboard/settings/billing");
   });
 
   it("does not advertise per-seat pricing in the Future AGI provider note", () => {

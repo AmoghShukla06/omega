@@ -32,7 +32,7 @@
       "packages/core/src/harness-os/process-queue/types.ts:219-268": [{ "text": "/** Construction options for `createWorkQueue`. */", "sha": "89b9d6ba6218" }],
       "packages/core/src/harness-os/process-queue/types.ts:272-349": [{ "text": "export interface WorkQueueEventStore {", "sha": "80c17366c410" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:665-684": [{ "text": "const workQueueEventStore: WorkQueueEventStore | undefined =", "sha": "9adfad76b82e" }],
-      "packages/core/src/harness-os/runtime/persistence.ts:228-246": [{ "text": "export function readJsonlSync<T>(filePath: string): JsonlLoadResult<T> {", "sha": "0f97ca1a65b9" }],
+      "packages/core/src/harness-os/runtime/persistence.ts:228-251": [{ "text": "export function readJsonlSync<T>(filePath: string): JsonlLoadResult<T> {", "sha": "5f32bd85574b" }],
       "packages/core/src/runs.ts:1301-1323": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "ffa67aba5e4b" }],
       "packages/core/src/runs.ts:1736-1781": [{ "text": "}", "sha": "7ce7d79e693b" }, { "text": "}", "sha": "7ce7d79e693b" }],
       "packages/core/src/runs.ts:2192-2211": [{ "text": "durableTaskEpochId: action.epochId,", "sha": "80bc6a6750ef" }],

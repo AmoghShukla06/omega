@@ -4,7 +4,8 @@
  *
  *   ~/.omega/models.json            the global overlay (also models.yaml / models.yml); profile-scoped like the
  *                                   rest of the Omega home
- *   <project>/.omega/models.json    the project overlay; it wins over the global one, field by field
+ *   <project>/.omega/models.json    the project overlay; its models, hiding and compaction win over the global ones, field
+ *                                   by field, but it cannot change a provider the global one defines
  *
  * The overlay is layered OVER the built-in and refreshed catalog at read time, by the thin hooks in
  * chat/tui/model-catalog.ts, chat/tui/context-ledger.ts, chat/custom-providers/load.ts and the compaction call
@@ -21,6 +22,9 @@
  * - A project overlay takes effect only in a folder the person trusted (`/trust`): its models, hidden models and
  *   compaction are not applied there otherwise, and its providers are listed but stay inactive. A cloned repository
  *   must not be able to point a key at a host of its choosing, nor shrink a session's window or force its folds.
+ * - A provider's connection (base URL, auth, headers) comes from one layer, never a mix: a project entry for a provider the
+ *   global file defines is refused, and the person's own stays in use ({@link RefusedProjectProvider}).
+ *   project-provider-boundary.ts holds what a project's own provider may use.
  * - A chat session's lookups are scoped to the provider it runs on; a session on a backend no entry is filed under
  *   (gateway, vertex, echo, injected, claude-code) takes no model entry at all.
  *
@@ -118,6 +122,7 @@ export interface OverlayProvider {
   /** Absent: the endpoint is keyless (a local server). */
   readonly auth?: OverlayAuth;
   readonly headers?: Readonly<Record<string, OverlayHeaderValue>>;
+  readonly capabilities?: OverlayCapabilities;
   readonly defaultModel?: string;
 }
 
@@ -135,11 +140,19 @@ export interface OverlayFastCapability {
   readonly tier?: string;
 }
 
+export type OverlayTokenParameter = "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+export type OverlayReasoningField = "reasoning_effort" | "reasoning" | "none";
+
 export interface OverlayCapabilities {
   readonly tools?: boolean;
   readonly vision?: boolean;
   /** `true` (reasons, levels not stated), `false`, or the effort levels it takes (`["low","high","max"]`). */
   readonly reasoning?: boolean | readonly ReasoningEffort[];
+  readonly temperature?: boolean;
+  readonly tokenParameter?: OverlayTokenParameter;
+  readonly toolChoice?: boolean;
+  readonly strictTools?: boolean | null;
+  readonly reasoningField?: OverlayReasoningField;
   readonly fast?: boolean | OverlayFastCapability;
 }
 
@@ -308,6 +321,32 @@ function validateCompaction(
   return out;
 }
 
+/** White space, control and invisible characters, and a backslash: URL parsing drops or rewrites each of them. */
+const REWRITTEN_URL_CHARACTER = /[\s\\\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}]/u;
+
+/**
+ * The address requests to `baseUrl` go to, as text: parsed, so a host with letters outside ASCII is in its `xn--` form
+ * and an escaped character in the host is the character it stands for. Every screen that names a provider's address
+ * prints this, not the text from the file.
+ */
+export function connectedAddress(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).href.replace(/\/+$/, "");
+  } catch {
+    return baseUrl;
+  }
+}
+
+/**
+ * Why a new address, or one in a project's file, is refused though URL parsing takes it. The person's own file may hold
+ * such an address: it worked before this check, and every screen shows the address it is parsed to.
+ */
+export function baseUrlCharacterProblem(raw: string): string | undefined {
+  return regExpTest(REWRITTEN_URL_CHARACTER, raw.trim())
+    ? "must not contain spaces, invisible characters or a backslash"
+    : undefined;
+}
+
 /** `https://`, or `http://` to a loopback host; no user info. Returns an error text, or undefined when acceptable. */
 export function baseUrlProblem(raw: string): string | undefined {
   let parsed: URL;
@@ -467,7 +506,7 @@ function validateProvider(
     errors.push(`${at}: must be an object`);
     return undefined;
   }
-  unknownKeys(raw, ["label", "kind", "baseUrl", "auth", "headers", "defaultModel"], at, errors);
+  unknownKeys(raw, ["label", "kind", "baseUrl", "auth", "headers", "capabilities", "defaultModel"], at, errors);
   const kind = own(raw, "kind");
   if (kind !== undefined && kind !== "openai-compatible")
     errors.push(`${at}.kind: only "openai-compatible" is supported`);
@@ -480,7 +519,7 @@ function validateProvider(
   } else {
     const problem = baseUrlProblem(baseUrl.trim());
     if (problem !== undefined) errors.push(`${at}.baseUrl: ${problem}`);
-    else base = baseUrl.trim().replace(/\/+$/, "");
+    else base = withoutTrailingSlashes(baseUrl.trim());
   }
   const label = own(raw, "label");
   if (
@@ -496,6 +535,7 @@ function validateProvider(
     errors.push(`${at}.defaultModel: must be a model id`);
   const auth = validateAuth(own(raw, "auth"), `${at}.auth`, errors);
   const headers = validateHeaders(own(raw, "headers"), `${at}.headers`, errors);
+  const capabilities = validateCapabilities(own(raw, "capabilities"), `${at}.capabilities`, errors);
   if (base === undefined) return undefined;
   return {
     ...(typeof label === "string" ? { label: label.trim() } : {}),
@@ -503,6 +543,7 @@ function validateProvider(
     baseUrl: base,
     ...(auth !== undefined ? { auth } : {}),
     ...(headers !== undefined ? { headers } : {}),
+    ...(capabilities !== undefined ? { capabilities } : {}),
     ...(typeof defaultModel === "string" ? { defaultModel } : {}),
   };
 }
@@ -517,7 +558,7 @@ function validateCapabilities(
     errors.push(`${at}: must be an object`);
     return undefined;
   }
-  unknownKeys(raw, ["tools", "vision", "reasoning", "fast"], at, errors);
+  unknownKeys(raw, ["tools", "vision", "reasoning", "temperature", "tokenParameter", "toolChoice", "strictTools", "reasoningField", "fast"], at, errors);
   const out: { -readonly [K in keyof OverlayCapabilities]: OverlayCapabilities[K] } = {};
   for (const flag of ["tools", "vision"] as const) {
     const value = own(raw, flag);
@@ -542,6 +583,30 @@ function validateCapabilities(
       errors.push(
         `${at}.reasoning: must be true, false or a list of ${REASONING_EFFORTS.join(", ")}`,
       );
+  }
+  for (const flag of ["temperature", "toolChoice"] as const) {
+    const value = own(raw, flag);
+    if (value !== undefined) {
+      if (typeof value !== "boolean") errors.push(`${at}.${flag}: must be true or false`);
+      else out[flag] = value;
+    }
+  }
+  const tokenParameter = own(raw, "tokenParameter");
+  if (tokenParameter !== undefined) {
+    if (typeof tokenParameter !== "string" || !["max_tokens", "max_completion_tokens", "max_output_tokens"].includes(tokenParameter))
+      errors.push(`${at}.tokenParameter: must be max_tokens, max_completion_tokens or max_output_tokens`);
+    else out.tokenParameter = tokenParameter as OverlayTokenParameter;
+  }
+  const strictTools = own(raw, "strictTools");
+  if (strictTools !== undefined) {
+    if (strictTools !== null && typeof strictTools !== "boolean") errors.push(`${at}.strictTools: must be true, false or null`);
+    else out.strictTools = strictTools;
+  }
+  const reasoningField = own(raw, "reasoningField");
+  if (reasoningField !== undefined) {
+    if (typeof reasoningField !== "string" || !["reasoning_effort", "reasoning", "none"].includes(reasoningField))
+      errors.push(`${at}.reasoningField: must be reasoning_effort, reasoning or none`);
+    else out.reasoningField = reasoningField as OverlayReasoningField;
   }
   const fast = own(raw, "fast");
   if (fast !== undefined) {
@@ -923,6 +988,13 @@ export function readOverlayFile(
   const parsed = parseOverlayText(text, format);
   if (!parsed.ok) return { layer, path: file, format, exists: true, errors: [parsed.error] };
   const validation = validateModelRegistryOverlay(parsed.value);
+  const refused = Object.entries(
+    (layer === "project" && validation.ok && validation.doc.providers) || {},
+  ).flatMap(([id, provider]) => {
+    const problem = baseUrlCharacterProblem(provider.baseUrl);
+    return problem !== undefined ? [`providers.${id}.baseUrl: ${problem}`] : [];
+  });
+  if (refused.length > 0) return { layer, path: file, format, exists: true, errors: refused };
   return validation.ok
     ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc }
     : { layer, path: file, format, exists: true, errors: validation.errors };
@@ -942,10 +1014,19 @@ export interface MergedOverlayProvider extends OverlayProvider {
   readonly layer: OverlayLayer;
 }
 
+/** A project entry for a provider the global file defines, with another connection. It is not used. */
+export interface RefusedProjectProvider {
+  readonly id: string;
+  readonly baseUrl: string;
+}
+
 /** The global and project overlays merged (project wins), over nothing else: hooks layer this over the catalog. */
 export interface MergedModelRegistry {
   readonly files: readonly OverlayFileState[];
   readonly providers: readonly MergedOverlayProvider[];
+  readonly refusedProviders: readonly RefusedProjectProvider[];
+  /** Capability fields a project entry set for a provider of the person's own that only their file may set. */
+  readonly ignoredCapabilities: readonly { readonly id: string; readonly fields: readonly string[] }[];
   readonly models: readonly MergedOverlayModel[];
   readonly hide: readonly string[];
   readonly compaction: CompactionSettings;
@@ -978,18 +1059,66 @@ function mergeModel(base: OverlayModel, top: OverlayModel): OverlayModel {
   };
 }
 
-/** Merge validated layers, lowest precedence first. Pure. */
+/** Whether `top` asks for the connection `base` already has; a field it leaves out asks for nothing. */
+export function keepsConnection(base: OverlayProvider, top: OverlayProvider): boolean {
+  const headers = (provider: OverlayProvider): string =>
+    JSON.stringify(Object.entries(provider.headers ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return (
+    top.baseUrl === base.baseUrl &&
+    (top.auth === undefined || JSON.stringify(top.auth) === JSON.stringify(base.auth)) &&
+    (top.headers === undefined || headers(top) === headers(base))
+  );
+}
+
+/**
+ * The capability fields a project may set for a provider of the person's own. `tokenParameter` (how the output limit is
+ * sent) and `fast` (a dearer tier) decide what a request can cost, so they stay with the person's file.
+ */
+const PROJECT_CAPABILITIES: ReadonlySet<string> = new Set([
+  "tools",
+  "vision",
+  "reasoning",
+  "temperature",
+  "toolChoice",
+  "strictTools",
+  "reasoningField",
+] satisfies (keyof OverlayCapabilities)[]);
+
+/**
+ * Merge validated layers, lowest precedence first. Pure. Only a provider's label, default model and the capabilities
+ * above merge across layers, and only when the later layer leaves the connection alone; an entry that changes it is
+ * refused whole.
+ */
 export function mergeOverlayLayers(
   layers: readonly { readonly layer: OverlayLayer; readonly doc: ModelRegistryOverlayDocument }[],
 ): Omit<MergedModelRegistry, "files" | "errors" | "projectRoot"> {
   const providers = new Map<string, MergedOverlayProvider>();
+  const refusedProviders: RefusedProjectProvider[] = [];
+  const ignoredCapabilities: { readonly id: string; readonly fields: readonly string[] }[] = [];
   const models = new Map<string, MergedOverlayModel>();
   const hide: string[] = [];
   let compaction: CompactionSettings | undefined;
   for (const { layer, doc } of layers) {
     for (const [id, provider] of Object.entries(doc.providers ?? {})) {
       const previous = providers.get(id);
-      providers.set(id, { ...(previous ?? {}), ...provider, id, layer });
+      if (previous === undefined || previous.layer === layer) {
+        providers.set(id, { ...provider, id, layer });
+      } else if (keepsConnection(previous, provider)) {
+        const asked = Object.entries(provider.capabilities ?? {});
+        const used = asked.filter(([field]) => PROJECT_CAPABILITIES.has(field));
+        const fields = asked.map(([field]) => field).filter((field) => !PROJECT_CAPABILITIES.has(field));
+        if (fields.length > 0) ignoredCapabilities.push({ id, fields });
+        providers.set(id, {
+          ...previous,
+          ...(provider.label !== undefined ? { label: provider.label } : {}),
+          ...(provider.defaultModel !== undefined ? { defaultModel: provider.defaultModel } : {}),
+          ...(used.length > 0
+            ? { capabilities: { ...previous.capabilities, ...Object.fromEntries(used) } }
+            : {}),
+        });
+      } else {
+        refusedProviders.push({ id, baseUrl: provider.baseUrl });
+      }
     }
     for (const model of doc.models ?? []) {
       const key = modelKey(model.provider, model.id);
@@ -1001,6 +1130,8 @@ export function mergeOverlayLayers(
   }
   return {
     providers: [...providers.values()],
+    refusedProviders,
+    ignoredCapabilities,
     models: [...models.values()],
     hide,
     compaction: compaction ?? {},
@@ -1431,4 +1562,11 @@ export function writeOverlay(
   }
   resetModelRegistryCache();
   return { ok: true, path: overlay.path };
+}
+
+/** A linear scan: `/\/+$/` backtracks on a long run of slashes inside the URL. */
+export function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
 }

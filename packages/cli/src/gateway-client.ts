@@ -4,6 +4,7 @@ import {
   type GatewayAuthUserProfile,
   type GatewayMonthlyQuota
 } from "./gateway-auth-store.js";
+import { FUTURE_AGI_TOPUP_URL } from "./auth/plans.js";
 
 export interface GatewayDeviceStartResponse {
   readonly deviceCode: string;
@@ -108,7 +109,7 @@ function authHeaders(accessToken?: string): Record<string, string> {
   return accessToken ? { authorization: `Bearer ${accessToken}` } : {};
 }
 
-const DEFAULT_TOP_UP_URL = "https://app.futureagi.com/billing/credits";
+const DEFAULT_TOP_UP_URL = FUTURE_AGI_TOPUP_URL;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

@@ -64,6 +64,8 @@ export interface RunClthFusionPhase2Input {
   readonly phase1PidSnapshot?: PidBudgetTelemetrySnapshot;
   readonly signal?: AbortSignal;
   readonly fetch?: typeof fetch;
+  /** Counts the phase's model calls like the chat's own; `/cost` and `--max-budget-usd` must see them. */
+  readonly meterProvider?: (provider: ModelProvider) => ModelProvider;
   /** Optional provider factory override for deterministic unit tests. */
   readonly createProvider?: (config: ClthFusionConfig) => ModelProvider;
 }
@@ -214,7 +216,7 @@ export async function executeClthFusionPhase2(
   let phase2ModelTurns = 0;
   let fusionPid: PidBudgetController | undefined;
   try {
-    const baseProvider =
+    const phaseProvider =
       input.createProvider !== undefined
         ? input.createProvider(config)
         : (() => {
@@ -244,6 +246,7 @@ export async function executeClthFusionPhase2(
     const policy = checkCurrentModelPolicy(input.env, config.model);
     if (!policy.allowed) throw new Error(policy.reason);
 
+    const baseProvider = input.meterProvider?.(phaseProvider) ?? phaseProvider;
     const providers = new ProviderRegistry();
     providers.register(baseProvider);
 
