@@ -112,7 +112,7 @@ A result is text (non-strings as JSON); an object is also `structuredContent`. A
 
 <details><summary>Source</summary>
 
-The server registers the tools with input validation on and decides what it withholds at creation (`packages/core/src/mcp-server.ts:184-226`). A call is refused when the tool is withheld, checked against the schema, sent to `approveTool` when it needs approval, then run (`packages/core/src/mcp-server.ts:249-295`). The approval rule mirrors the runtime's (`packages/core/src/mcp-server.ts:441-459`, `packages/core/src/runtime.ts:11724-11757`). The listing and the result shape are `packages/core/src/mcp-server.ts:463-490`, and the methods `packages/core/src/mcp-server.ts:297-377`.
+The server registers the tools with input validation on and decides what it withholds at creation (`packages/core/src/mcp-server.ts:184-226`). A call is refused when the tool is withheld, checked against the schema, sent to `approveTool` when it needs approval, then run (`packages/core/src/mcp-server.ts:249-295`). The approval rule mirrors the runtime's (`packages/core/src/mcp-server.ts:441-459`, `packages/core/src/runtime.ts:11726-11759`). The listing and the result shape are `packages/core/src/mcp-server.ts:463-490`, and the methods `packages/core/src/mcp-server.ts:297-377`.
 
 </details>
 

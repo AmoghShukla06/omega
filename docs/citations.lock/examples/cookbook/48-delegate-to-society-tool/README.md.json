@@ -24,7 +24,7 @@
       "packages/core/src/delegate-society-tool.ts:869-882": [{ "text": "// ----- DRIVE the recursive executor. FAIL-SOFT around any throw. -----", "sha": "f4e7fb64d37d" }],
       "packages/core/src/delegate-society-tool.ts:889-904": [{ "text": "const receiptCollection = collectCriterionVerificationReceipts(rootResult);", "sha": "a463ab4d0135" }],
       "packages/core/src/delegate-society-tool.ts:978-1125": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "fb3fa5367bab" }],
-      "packages/core/src/runtime.ts:9742-9745": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
+      "packages/core/src/runtime.ts:9744-9747": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
       "packages/core/src/society-answer-qualification.ts:389-391": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
       "packages/core/src/society-runtime.ts:4177-4195": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "5249090c731a" }],
       "packages/core/src/society-runtime.ts:4492-4518": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }]

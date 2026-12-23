@@ -15,7 +15,7 @@
       "packages/core/src/models.ts:8216-8232": [{ "text": ": extraContent !== undefined", "sha": "159e75b261b7" }],
       "packages/core/src/models.ts:8245-8323": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "49a660150b83" }],
       "packages/core/src/models.ts:8391-8404": [{ "text": "call_id: call.id,", "sha": "55b7adf67300" }],
-      "packages/core/src/runtime.ts:10510": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }]
+      "packages/core/src/runtime.ts:10512": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }]
     }
   }
 }

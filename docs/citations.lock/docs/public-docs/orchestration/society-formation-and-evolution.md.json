@@ -8,7 +8,7 @@
       "packages/core/src/agent-society-session.ts:1152-1159": [{ "text": "function agentSocietyMemberCarriesDissent(role: string): boolean {", "sha": "585521808cf0" }],
       "packages/core/src/agent-society-session.ts:327-410": [{ "text": "export function createAgentSocietySessionPlan(input: CreateAgentSocietySessionPlanInput): AgentSocietySessionPlan {", "sha": "35ce876bec1c" }],
       "packages/core/src/harness-os/promotion/engine.ts:205-224": [{ "text": "export function decideRollback(input: DecideRollbackInput): PromotionDecision {", "sha": "88a19264edac" }],
-      "packages/core/src/runtime.ts:9742-9745": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
+      "packages/core/src/runtime.ts:9744-9747": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
       "packages/core/src/society-answer-qualification.ts:208-214": [{ "text": "function tallyReceipt(tally: ReceiptTally, value: Record<string, JsonValue>, scope: string): void {", "sha": "490d5760aede" }],
       "packages/core/src/society-answer-qualification.ts:273-277": [{ "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }],
       "packages/core/src/society-answer-qualification.ts:531-588": [{ "text": "export function societyAnswerQualification(", "sha": "46157c857e07" }],

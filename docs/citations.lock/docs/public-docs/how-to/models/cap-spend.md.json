@@ -14,7 +14,7 @@
       "packages/core/src/runtime.ts:3933-3947": [{ "text": "// Tool stages (`tool_call`, `tool_result`): a run-scoped check over one value; `denied` is set on a block-severity block.", "sha": "770f61fe7005" }],
       "packages/core/src/runtime.ts:3934-3948": [{ "text": "const guardTool = async (stage: \"tool_call\" | \"tool_result\", value: JsonValue, call: ToolCall): Promise<{ value: JsonValue; denied?: { guardrailId: string; reason: string } }> => {", "sha": "b0c990777931" }],
       "packages/core/src/runtime.ts:4041-4052": [{ "text": "}", "sha": "9ea4cb34016c" }],
-      "packages/core/src/runtime.ts:5462-5479": [{ "text": "}", "sha": "149a7109c91e" }],
+      "packages/core/src/runtime.ts:5464-5481": [{ "text": "}", "sha": "149a7109c91e" }],
       "packages/core/src/spend-budget.ts:1005-1007": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "cc2042f757e6" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:1045-1111": [{ "text": "/** Create a validated task-scoped ledger. */", "sha": "4ea7946f170b" }],

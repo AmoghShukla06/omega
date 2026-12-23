@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:2996-3002": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
       "packages/core/src/runtime.ts:2417": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
       "packages/core/src/runtime.ts:2754": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9721-9770": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/core/src/runtime.ts:9723-9772": [{ "text": "}", "sha": "062e5467b22d" }],
       "packages/memory/src/stores/memory.ts:13161-13172": [{ "text": "", "sha": "749aced4c94a" }],
       "packages/memory/src/stores/memory.ts:13208-13218": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
       "packages/memory/src/stores/memory.ts:13239-13249": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],

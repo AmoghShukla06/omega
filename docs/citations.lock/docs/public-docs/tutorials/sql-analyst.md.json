@@ -4,19 +4,19 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10846": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:11724-11757": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:11742-11745": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
-      "packages/core/src/runtime.ts:11840-11861": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
+      "packages/core/src/runtime.ts:10848": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11726-11759": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11744-11747": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
+      "packages/core/src/runtime.ts:11842-11863": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
       "packages/core/src/runtime.ts:1909": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5144-5155": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
       "packages/core/src/runtime.ts:5286-5290": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:6134-6142": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "927e44a9a4be" }],
-      "packages/core/src/runtime.ts:7732-7746": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
-      "packages/core/src/runtime.ts:8560-8567": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
-      "packages/core/src/runtime.ts:8658-8707": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
-      "packages/core/src/runtime.ts:8709-8715": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
+      "packages/core/src/runtime.ts:6136-6144": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "927e44a9a4be" }],
+      "packages/core/src/runtime.ts:7734-7748": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
+      "packages/core/src/runtime.ts:8562-8569": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:8660-8709": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
+      "packages/core/src/runtime.ts:8711-8717": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
     }
   }

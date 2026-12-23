@@ -10,8 +10,8 @@
       "packages/core/src/models.ts:1126": [{ "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }, { "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }],
       "packages/core/src/models.ts:1242-1247": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }, { "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],
       "packages/core/src/models.ts:1409-1411": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
-      "packages/core/src/models.ts:1674-1684": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "cda404f1cb73" }],
-      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }],
+      "packages/core/src/models.ts:1674-1684": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "0bdd8b8f70c3" }],
+      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "bf805739da5c" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7169-7182": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
@@ -19,7 +19,7 @@
       "packages/core/src/models.ts:8072-8086": [{ "text": "const serialized: JsonValue[] = [];", "sha": "049404616a65" }],
       "packages/core/src/models.ts:937-948": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:949-954": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }],
       "packages/core/src/spend-budget.ts:1017-1021": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }
   }

@@ -27,7 +27,7 @@
       "packages/core/src/runtime-adversarial-evidence.ts:61-90": [{ "text": "export function adversarialVerificationEvidence(", "sha": "f605cb36a4b5" }],
       "packages/core/src/runtime.ts:3300-3335": [{ "text": "readonly executedCompletionToolEvidence: ExecutedCompletionToolEvidence[];", "sha": "6bf8d71aaff5" }],
       "packages/core/src/runtime.ts:3303-3321": [{ "text": "/**", "sha": "b896cc630c9b" }],
-      "packages/core/src/runtime.ts:8802-8805": [{ "text": "}), runCall));", "sha": "2a6360570715" }],
+      "packages/core/src/runtime.ts:8804-8807": [{ "text": "}), runCall));", "sha": "2a6360570715" }],
       "packages/core/src/spec-grounded-verify.ts:1084-1097": [{ "text": "const STRONG_PROPERTY_KINDS: ReadonlySet<SpecProperty[\"kind\"]> = new Set([", "sha": "80446615162a" }],
       "packages/core/src/spec-grounded-verify.ts:1612-1614": [{ "text": "function publicSpecContains(value: string, sourceSpec?: string): boolean {", "sha": "dacee1fc0e86" }],
       "packages/core/src/spec-grounded-verify.ts:1808-1830": [{ "text": "export function parseContract(text: string | undefined, sourceSpec?: string): SpecContract | undefined {", "sha": "1b1bb48ae1b8" }],

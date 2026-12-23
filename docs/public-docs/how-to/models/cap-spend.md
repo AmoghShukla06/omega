@@ -174,7 +174,7 @@ export async function warnOnly(maxRunUsd: number) {
 
 <details><summary>Source</summary>
 
-A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1017-1025`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5462-5479`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3933-3947`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1045-1111`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:64-65`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:105-260`.
+A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1017-1025`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5464-5481`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3933-3947`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1045-1111`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:64-65`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:105-260`.
 
 </details>
 

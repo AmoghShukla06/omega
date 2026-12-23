@@ -8,10 +8,10 @@
       "packages/core/src/framework.ts:2026-2028": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
       "packages/core/src/framework.ts:5207-5218": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
       "packages/core/src/framework.ts:5495-5499": [{ "text": "}", "sha": "36677566f6cc" }],
-      "packages/core/src/runtime.ts:11188-11229": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
-      "packages/core/src/runtime.ts:11407-11427": [{ "text": "/** Convert a reserved-handoff tool call into a HandoffRequest, enforcing the allowlist. */", "sha": "f1b7b9e1d8b6" }],
+      "packages/core/src/runtime.ts:11190-11231": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
+      "packages/core/src/runtime.ts:11409-11429": [{ "text": "/** Convert a reserved-handoff tool call into a HandoffRequest, enforcing the allowlist. */", "sha": "f1b7b9e1d8b6" }],
       "packages/core/src/runtime.ts:4831-4840": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:9124-9138": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
+      "packages/core/src/runtime.ts:9126-9140": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/types.ts:963-968": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }

@@ -96,7 +96,7 @@
       "packages/core/src/harness-os/sdk/internal.ts:127-146": [{ "text": "export function resolveSandboxProvider(config: HarnessConfig, os: HarnessOs): SandboxProvider {", "sha": "cc67cb970eb4" }, { "text": "export function resolveSandboxProvider(config: HarnessConfig, os: HarnessOs): SandboxProvider {", "sha": "cc67cb970eb4" }],
       "packages/core/src/harness-os/sdk/types.ts:163-167": [{ "text": "/** Container runtime selection for `sandbox: \"container\"`; a structural mirror of the provider config. */", "sha": "a62d1e333e16" }],
       "packages/core/src/runtime.ts:4217-4219": [{ "text": "}", "sha": "5440cb6d1e99" }],
-      "packages/core/src/runtime.ts:9897-9923": [{ "text": "// A `{ jumpTo: \"end\" }` answer settles like a final answer: its claims pass the completion contract and the verifier.", "sha": "bd6b16bce951" }],
+      "packages/core/src/runtime.ts:9899-9925": [{ "text": "// A `{ jumpTo: \"end\" }` answer settles like a final answer: its claims pass the completion contract and the verifier.", "sha": "bd6b16bce951" }],
       "packages/core/src/sandbox-docker-preflight.ts:46-85": [{ "text": "export function resolveConfiguredDockerExecutableSymlink(", "sha": "6dce1d77224d" }],
       "packages/core/src/sandbox-docker-preflight.ts:88-105": [{ "text": "export const dockerExecutableRefusal = {", "sha": "a7b29a505261" }],
       "packages/core/src/sandbox-egress-allowlist.ts:39-138": [{ "text": "[100, 100, 100, 200],", "sha": "03ccd691bfed" }],

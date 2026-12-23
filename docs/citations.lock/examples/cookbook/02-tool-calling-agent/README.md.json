@@ -12,10 +12,10 @@
       "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:4041-4052": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/runtime.ts:4527-4529": [{ "text": "const repeatGuardResults = new Map<string, { readonly epoch: number; readonly callId: string }>(); const turnHintMemory = newTurnHintMemory();", "sha": "34b7dd4542b4" }],
-      "packages/core/src/runtime.ts:6134-6147": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "099f0b98adca" }],
-      "packages/core/src/runtime.ts:7228-7246": [{ "text": "metadata: {", "sha": "e8bc674bfc28" }],
-      "packages/core/src/runtime.ts:7257-7266": [{ "text": "};", "sha": "58533886839d" }],
-      "packages/core/src/runtime.ts:8283-8285": [{ "text": "}", "sha": "56e49069204e" }],
+      "packages/core/src/runtime.ts:6136-6149": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "099f0b98adca" }],
+      "packages/core/src/runtime.ts:7230-7248": [{ "text": "metadata: {", "sha": "e8bc674bfc28" }],
+      "packages/core/src/runtime.ts:7259-7268": [{ "text": "};", "sha": "58533886839d" }],
+      "packages/core/src/runtime.ts:8285-8287": [{ "text": "}", "sha": "56e49069204e" }],
       "packages/core/src/tool-contract.ts:61-69": [{ "text": "/**", "sha": "08e623df5821" }, { "text": "/**", "sha": "08e623df5821" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }]
     }

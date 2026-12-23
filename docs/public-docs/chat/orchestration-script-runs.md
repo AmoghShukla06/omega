@@ -66,7 +66,7 @@ To compare the full tool surface with the default while diagnosing missing schem
 
 Opt-in and off switch: `packages/cli/src/chat/orchestration-script-tool.ts:56-60` and `packages/cli/src/chat/orchestration-script-limits.ts:86-92`. Off notice: `packages/cli/src/chat/orchestration-script-slash.ts:509-522`, shown at `packages/cli/src/chat/orchestration-script-slash.ts:591-617`. Gateway settings: `packages/cli/src/chat/backend-resolution.ts:110-112` and `packages/cli/src/chat/backend-resolution.ts:373-377`. Deferred tools: `packages/cli/src/chat/tool-surface.ts:173-186`, `packages/cli/src/chat/deferred-tools-provider.ts:186-188` and `packages/cli/src/chat/deferred-tools-provider.ts:209-217`. Search input and result: `packages/core/src/tool-search.ts:123-137`, `packages/core/src/tool-search.ts:157-163` and `packages/core/src/tool-search.ts:183-203`.
 
-Startup trust: `packages/cli/src/chat/tui/entry.tsx:728-730` and `packages/cli/src/chat/tui/App.tsx:873-879`. Prompt title, choices and keys: `packages/cli/src/chat/tui/components/TrustPrompt.tsx:116-120`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:188-223`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:354-380` and `packages/cli/src/chat/tui/components/TrustPrompt.tsx:405-407`. Reduced session and `/trust`: `packages/cli/src/chat/tui/App.tsx:2113-2140`, `packages/cli/src/chat/tui/App.tsx:2182-2188` and `packages/cli/src/chat/directory-trust.ts:682-684`.
+Startup trust: `packages/cli/src/chat/tui/entry.tsx:702-704` and `packages/cli/src/chat/tui/App.tsx:873-879`. Prompt title, choices and keys: `packages/cli/src/chat/tui/components/TrustPrompt.tsx:116-120`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:188-223`, `packages/cli/src/chat/tui/components/TrustPrompt.tsx:354-380` and `packages/cli/src/chat/tui/components/TrustPrompt.tsx:405-407`. Reduced session and `/trust`: `packages/cli/src/chat/tui/App.tsx:2113-2140`, `packages/cli/src/chat/tui/App.tsx:2182-2188` and `packages/cli/src/chat/directory-trust.ts:682-684`.
 
 </details>
 
@@ -319,7 +319,7 @@ Plan mode: `packages/cli/src/chat/approval-gate.ts:544-546`, `packages/cli/src/c
 
 Full-screen review and choice: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:664-751`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:763-810` and `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:837-844`. Card order and key handling: `packages/cli/src/chat/tui/components/approval-keys.ts:30-49`, `packages/cli/src/chat/tui/components/approval-keys.ts:80-91`, `packages/cli/src/chat/tui/components/approval-keys.ts:255-304` and `packages/cli/src/chat/tui/consent-gesture.ts:168-186`, `packages/cli/src/chat/tui/consent-gesture.ts:234-308`. Line-mode choices and input: `packages/cli/src/chat/approval-gate.ts:2326-2344` and `packages/cli/src/chat/approval-gate.ts:2359-2368`.
 
-Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:89` and `packages/cli/src/chat/tui/turn-error-copy.ts:283`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:744-752`. Tool result and attribution: `packages/core/src/runtime.ts:11829-11861`.
+Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:89` and `packages/cli/src/chat/tui/turn-error-copy.ts:283`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:744-752`. Tool result and attribution: `packages/core/src/runtime.ts:11831-11863`.
 
 </details>
 

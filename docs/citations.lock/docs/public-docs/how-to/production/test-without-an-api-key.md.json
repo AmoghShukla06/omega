@@ -6,8 +6,8 @@
       "packages/cli/src/cli-main.ts:7732-7737": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:315-332": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
-      "packages/core/src/runtime.ts:10112-10114": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
-      "packages/core/src/runtime.ts:8560-8567": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:10114-10116": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
+      "packages/core/src/runtime.ts:8562-8569": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
       "packages/core/src/types.ts:875-961": [{ "text": "export interface ModelProvider {", "sha": "6a478cdd150b" }]

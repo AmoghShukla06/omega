@@ -8,7 +8,7 @@
       "packages/cli/src/cli-main.ts:2121-2138": [{ "text": "if (agent.deniedTools !== undefined && agent.deniedTools.length > 0) process.stdout.write(`Denied tools: ${agent.deniedTools.join(\", \")}\\n`);", "sha": "db9614b5cefb" }],
       "packages/core/src/framework.ts:2442-2453": [{ "text": "attachCarriedGuardrailChecks(this.runtime.guardrailChecks, carried, normalized.workflow);", "sha": "4dcadb31d267" }],
       "packages/core/src/framework.ts:3895-3897": [{ "text": "export function defineWorkflow(options: DefineWorkflowOptions): OmegaWorkflow {", "sha": "2aa8859f55ed" }],
-      "packages/core/src/runtime.ts:7139-7166": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
+      "packages/core/src/runtime.ts:7141-7168": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
       "packages/core/src/workflow.ts:1528-1530": [{ "text": "const executed = this.maxConcurrency === undefined", "sha": "e8535ffc0282" }],
       "packages/core/src/workflow.ts:1722-1724": [{ "text": "const checkpoint = createWorkflowCheckpoint(\"failed\", superstep, state, completed, scheduled, matchedEdges, []);", "sha": "0b165cb084d5" }],

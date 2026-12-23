@@ -146,7 +146,7 @@ export async function main(maxTurns = 8) {
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/runtime.ts:913-942`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5286-5287`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6350-6360`), and a second empty turn throws (`packages/core/src/runtime.ts:6394`).
+The error: `packages/core/src/runtime.ts:913-942`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5286-5287`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6352-6362`), and a second empty turn throws (`packages/core/src/runtime.ts:6396`).
 
 </details>
 
@@ -169,7 +169,7 @@ model calls: 4
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2383`). The skipped call and the second one: `packages/core/src/runtime.ts:6134-6152`.
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2383`). The skipped call and the second one: `packages/core/src/runtime.ts:6136-6154`.
 
 </details>
 

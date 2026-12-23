@@ -15,7 +15,7 @@
       "packages/core/src/model-list-prices.ts:264-283": [{ "text": "/**", "sha": "64328d5f5f2f" }],
       "packages/core/src/model-list-prices.ts:295-298": [{ "text": "function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModelPrice): Pick<OmegaModelPrice, \"cacheWritePerMillionUsd\"> {", "sha": "0ec9bca61e77" }],
       "packages/core/src/model-registry/builtin-models.ts:140-189": [{ "text": "export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([", "sha": "c94b13315f1b" }],
-      "packages/core/src/model-registry/builtin-providers.ts:36-572": [{ "text": "const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [", "sha": "9b05a3495116" }],
+      "packages/core/src/model-registry/builtin-providers.ts:36-572": [{ "text": "const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [", "sha": "07c35172d2ed" }],
       "packages/core/src/model-registry/transport-flags.ts:82-89": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "443717134365" }],
       "packages/core/src/model-registry/transport-flags.ts:9-10": [{ "text": "* Every flag is derived with the `!== \"yes\"` test, never `=== \"no\"`: an UNKNOWN capability must", "sha": "694c6b80c468" }],
       "packages/core/src/models.ts:10031-10086": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],

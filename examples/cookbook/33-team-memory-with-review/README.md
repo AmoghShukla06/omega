@@ -74,7 +74,7 @@ The agent usually makes two model calls and three at most. A live model words it
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/33-team-memory-with-review/index.mjs:101`, and the fallback to the audit agent's candidate is at `examples/cookbook/33-team-memory-with-review/index.mjs:165-166`. The answer-turn retry is at `packages/core/src/runtime.ts:6350-6360`.
+The live model is capped at three calls at `examples/cookbook/33-team-memory-with-review/index.mjs:101`, and the fallback to the audit agent's candidate is at `examples/cookbook/33-team-memory-with-review/index.mjs:165-166`. The answer-turn retry is at `packages/core/src/runtime.ts:6352-6362`.
 
 </details>
 

@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/how-to/tools/run-read-only-tools-in-parallel.md": {
       "packages/core/src/runtime.ts:2413": [{ "text": "this.tools = options.tools ?? new ToolRegistry({ validateInput: ownField(options, \"validateToolInput\") !== false }); // the caller's own flag only: absent, input is validated (PPOLL-RUNTIME-OPTS-b)", "sha": "3574cb874fd4" }],
-      "packages/core/src/runtime.ts:8686-8707": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
-      "packages/core/src/runtime.ts:8709-8715": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
-      "packages/core/src/runtime.ts:8719-8756": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/runtime.ts:8688-8709": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:8711-8717": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
+      "packages/core/src/runtime.ts:8721-8758": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/tool-dispatch.ts:34-57": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "d1ad7d34b204" }]
     }
   }

@@ -11,7 +11,7 @@
       "packages/cli/src/chat/compact-surface.ts:678-758": [{ "text": "export function buildCompactPrompt(", "sha": "b63aff8f6825" }],
       "packages/cli/src/chat/slash-command-composition.ts:1651-1661": [{ "text": "get sessionId() { return liveSessionId(); },", "sha": "268eef8d5d4c" }],
       "packages/cli/src/chat/slash-command-composition.ts:1653-1806": [{ "text": "usingReadline: input.usingReadline,", "sha": "b6bdb07e0769" }],
-      "packages/cli/src/chat/tui/live-controller.ts:3997-4024": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
+      "packages/cli/src/chat/tui/live-controller.ts:3999-4026": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
       "packages/core/src/summarizer-transcript-mask.ts:21-49": [{ "text": "const PROTECTED_ROLES: ReadonlySet<unknown> = new Set([\"tool\", \"system\", \"developer\"]);", "sha": "5c1eab116150" }]
     }
   }

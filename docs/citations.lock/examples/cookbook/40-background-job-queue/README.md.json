@@ -29,7 +29,7 @@
       "packages/core/src/runs.ts:654-664": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "f7d2f0326470" }],
       "packages/core/src/runs.ts:791-797": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "615d99fc90c3" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
-      "packages/core/src/runtime.ts:6134-6146": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/core/src/runtime.ts:6136-6148": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
       "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "afb3aea82b18" }],
       "packages/core/src/sqlite.ts:1626-1637": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }],
       "packages/core/src/sqlite.ts:2539-2552": [{ "text": "try {", "sha": "ffda07dc4477" }]

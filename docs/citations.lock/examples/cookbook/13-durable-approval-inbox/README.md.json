@@ -15,7 +15,7 @@
       "packages/core/src/permissions.ts:719": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/permissions.ts:766": [{ "text": "async resolveToolApproval(", "sha": "79c2d9941afe" }],
       "packages/core/src/permissions.ts:826": [{ "text": "export function createPermissionApprovalHandler(", "sha": "4c7ac7060f01" }],
-      "packages/core/src/runtime.ts:6134-6146": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/core/src/runtime.ts:6136-6148": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
       "packages/core/src/types.ts:1932": [{ "text": "export interface ToolPermissionRequirement {", "sha": "a32cf8c178a2" }]
     }
   }

@@ -5,7 +5,7 @@
     "examples/cookbook/34-portable-memory-and-byo-backend/README.md": {
       "examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:170": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
       "examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:186": [{ "text": "{ providers: [model], maxTurns: 1 }", "sha": "3e6195b393b6" }],
-      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:6136-6200": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
       "packages/memory/src/eval/held-out.ts:292": [{ "text": "export function holdoutDataset(): MemoryEvalDataset {", "sha": "9b5e322d0f21" }],
       "packages/memory/src/eval/retrieval.ts:187": [{ "text": "export async function runRetrieval(", "sha": "7679e7f275b2" }],
       "packages/memory/src/memory-portability-transfer.ts:127-155": [{ "text": "export async function importPortableMemoryBundle(", "sha": "3cd1909c96b9" }],

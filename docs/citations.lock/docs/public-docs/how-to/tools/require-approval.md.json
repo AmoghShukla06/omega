@@ -5,15 +5,15 @@
     "docs/public-docs/how-to/tools/require-approval.md": {
       "packages/core/src/approval-arguments.ts:277-286": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
       "packages/core/src/approval-arguments.ts:90-96": [{ "text": "/** Reviewer text is content, never edit/trace data. Invalid decisions fail closed without echoing it. */", "sha": "4228844d5363" }],
-      "packages/core/src/runtime.ts:10845-10980": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "1c6d0718229b" }],
-      "packages/core/src/runtime.ts:10963-10968": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
-      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11724-11757": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:11750-11754": [{ "text": "if (!policy && (annotationField(annotations, \"destructive\") || isRiskAtLeast(annotationField(annotations, \"risk\"), threshold))) {", "sha": "428e7277ad19" }],
+      "packages/core/src/runtime.ts:10847-10982": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "1c6d0718229b" }],
+      "packages/core/src/runtime.ts:10965-10970": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
+      "packages/core/src/runtime.ts:10965-10981": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11726-11759": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11752-11756": [{ "text": "if (!policy && (annotationField(annotations, \"destructive\") || isRiskAtLeast(annotationField(annotations, \"risk\"), threshold))) {", "sha": "428e7277ad19" }],
       "packages/core/src/runtime.ts:2454": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7678-7682": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7694-7705": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
-      "packages/core/src/runtime.ts:8686-8707": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:7680-7684": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7696-7707": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
+      "packages/core/src/runtime.ts:8688-8709": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
       "packages/core/src/tool-dispatch.ts:34-48": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "3313ee82fc24" }]
     }
   }

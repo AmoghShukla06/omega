@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/reference/cli/society.md": {
       "packages/cli/src/chat/config.ts:755-775": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "557f4991192b" }],
-      "packages/cli/src/chat/startup-runtime.ts:439-450": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "241da168c70e" }],
+      "packages/cli/src/chat/startup-runtime.ts:439-450": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "8a717d71028b" }],
       "packages/cli/src/chat/turn-cost.ts:129-163": [{ "text": "/**", "sha": "da3bc1460de7" }],
       "packages/cli/src/chat/turn-cost.ts:399-409": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "3493f34fb252" }],
       "packages/cli/src/cli-subcommand-help.ts:29-41": [{ "text": "/**", "sha": "e0d6df871800" }],

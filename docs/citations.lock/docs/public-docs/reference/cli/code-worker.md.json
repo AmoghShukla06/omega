@@ -134,7 +134,7 @@
       "packages/core/src/runtime.ts:2490-2505": [{ "text": "this.toolForgeEngine = runtimeGateOption(options, \"toolForgeEngine\");", "sha": "6f99633b8211" }],
       "packages/core/src/runtime.ts:4522-4524": [{ "text": "// The forge's tools this run offers: every tool it holds (restored, or adopted in an earlier run) joins before the first", "sha": "b490b36550ff" }],
       "packages/core/src/runtime.ts:4820-4901": [{ "text": "// VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a", "sha": "1104948a3f1e" }],
-      "packages/core/src/runtime.ts:9305-9317": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
+      "packages/core/src/runtime.ts:9307-9319": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-515": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "7980db564d49" }],
       "packages/core/src/sandbox.ts:627-639": [{ "text": "/**", "sha": "9f51f88387e2" }],
       "packages/core/src/sandbox.ts:922-925": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]

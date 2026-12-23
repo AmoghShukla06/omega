@@ -1896,7 +1896,7 @@ export async function sendClip(adapter: RealtimeRoomDataChannelAdapter, pcm: Uin
 
 <details><summary>Source</summary>
 
-`appendMediaFrame` is `packages/core/src/realtime.ts:2945-2970` and `commitMediaTurn` `packages/core/src/realtime.ts:2972-2978`. The part and its `media` record are built at `packages/core/src/realtime.ts:4677-4689` and `packages/core/src/realtime.ts:4718-4763`, and bytes are encoded at `packages/core/src/realtime.ts:4765-4776`. The runtime transcribes an audio part only when it carries `data` (`packages/core/src/speech-audio-parts.ts:69-71`, `packages/core/src/runtime.ts:9998-10036`).
+`appendMediaFrame` is `packages/core/src/realtime.ts:2945-2970` and `commitMediaTurn` `packages/core/src/realtime.ts:2972-2978`. The part and its `media` record are built at `packages/core/src/realtime.ts:4677-4689` and `packages/core/src/realtime.ts:4718-4763`, and bytes are encoded at `packages/core/src/realtime.ts:4765-4776`. The runtime transcribes an audio part only when it carries `data` (`packages/core/src/speech-audio-parts.ts:69-71`, `packages/core/src/runtime.ts:10000-10038`).
 
 </details>
 

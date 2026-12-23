@@ -22,7 +22,7 @@
       "packages/core/src/capability-packs.ts:488-495": [{ "text": "const sourceRef: CapabilityPackSourceRef = cleanObject({", "sha": "b532122eaa68" }],
       "packages/core/src/plugin-manifest.ts:454-474": [{ "text": "export function omegaPluginIntegrity(", "sha": "690f0e6912b1" }],
       "packages/core/src/project-capabilities.ts:7-23": [{ "text": "* PROJECT-LOCAL CAPABILITIES: the declarative bridge between a spec and the registries it runs with.", "sha": "7bec5fadd4d8" }],
-      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/core/src/runtime.ts:3925-3927": [{ "text": "// `resultMediaRetention: \"recent\"` tool is evicted to make room instead; the window takes each", "sha": "58a2067cfcb5" }],
       "packages/core/src/skills.ts:40-45": [{ "text": "instructions(names?: readonly SkillName[]): string {", "sha": "f1fc8a993a61" }],
       "packages/core/src/types.ts:875-877": [{ "text": "export interface ModelProvider {", "sha": "0f104e9f223b" }],

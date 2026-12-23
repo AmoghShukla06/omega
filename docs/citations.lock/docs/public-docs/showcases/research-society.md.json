@@ -17,7 +17,7 @@
       "packages/core/src/runtime-tool-forge.ts:220-224": [{ "text": "/** The policy of a forge's tools when it has `governedAdmission` and no `forgedToolApproval`. */", "sha": "2546138e3a4b" }],
       "packages/core/src/runtime.ts:4467-4469": [{ "text": "}", "sha": "4d1552e082ef" }],
       "packages/core/src/runtime.ts:4747-4761": [{ "text": "", "sha": "4f1e3623fc2c" }],
-      "packages/core/src/runtime.ts:8918-8932": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
+      "packages/core/src/runtime.ts:8920-8934": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
       "packages/memory/src/event-log/translator.ts:141-147": [{ "text": "const tier = log.effectiveTier(event.id) ?? \"unverified\";", "sha": "19c53049e091" }],
       "packages/memory/src/graph/sources.ts:48-55": [{ "text": "/** One runtime memory record as a graph source. */", "sha": "10ab1d99289b" }],
       "packages/memory/src/ontology/ontology.ts:234-239": [{ "text": "if (subjectSide === \"refused\") {", "sha": "91748dc07e6c" }]

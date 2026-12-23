@@ -37,7 +37,7 @@
       "packages/core/src/models.ts:1298-1356": [{ "text": "}", "sha": "96bd2931c8b7" }],
       "packages/core/src/models.ts:1309-1315": [{ "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }, { "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }],
       "packages/core/src/models.ts:1409-1411": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
-      "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }],
+      "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "c409c744c037" }],
       "packages/core/src/models.ts:303": [{ "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }, { "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }],
       "packages/core/src/models.ts:6975-7071": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
       "packages/core/src/models.ts:7119": [{ "text": "* `cohere:` (`response_format` with a `json_schema`) send nothing for the schema when this is absent or", "sha": "4c1a4f29c769" }],
@@ -50,10 +50,10 @@
       "packages/core/src/models.ts:8923-9029": [{ "text": "readonly index: number;", "sha": "f3a3e018029f" }],
       "packages/core/src/models.ts:9078-9087": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/runtime.ts:10492-10495": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
-      "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
-      "packages/core/src/runtime.ts:5402-5439": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "b0ad0a307b58" }],
-      "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:10494-10497": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }, { "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }],
+      "packages/core/src/runtime.ts:5402-5439": [{ "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "3a6fa999e281" }],
+      "packages/core/src/runtime.ts:5428-5430": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

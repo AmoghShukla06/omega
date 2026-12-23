@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1061-1063`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1242-1247`. The streaming body fields: `packages/core/src/models.ts:1674-1684`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10510`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1061-1063`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1242-1247`. The streaming body fields: `packages/core/src/models.ts:1674-1684`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10512`.
 
 </details>
 

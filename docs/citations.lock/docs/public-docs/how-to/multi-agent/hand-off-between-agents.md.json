@@ -7,9 +7,9 @@
       "packages/core/src/framework.ts:2787-2793": [{ "text": "clear(): Promise<void> { return this.app[clearThread](this.id, this.editActor()); } private editActor(): JsonObject { return { ...(this.userId !== undefined ? { userId: this.userId } : {}), ...(this.orgId !== undefined ? { orgId: this.orgId } : {}), ...(this.workspaceId !== undefined ? { workspaceId: this.workspaceId } : {}) }; }", "sha": "31ff326344bb" }],
       "packages/core/src/framework.ts:3000-3005": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "cabed977fdb2" }],
       "packages/core/src/framework.ts:5235-5256": [{ "text": "", "sha": "c1c91622ec1f" }],
-      "packages/core/src/runtime.ts:11188-11229": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
+      "packages/core/src/runtime.ts:11190-11231": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
       "packages/core/src/runtime.ts:4831-4840": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:9124-9138": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }]
+      "packages/core/src/runtime.ts:9126-9140": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }]
     }
   }
 }

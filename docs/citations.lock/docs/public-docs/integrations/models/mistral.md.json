@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/models/mistral.md": {
       "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }],
-      "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "686fd4ca1268" }],
+      "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "bd48a147bc38" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "37e0e0dff756" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }, { "text": "*/", "sha": "c8ccdbd4c28b" }],
@@ -18,14 +18,14 @@
       "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
       "packages/core/src/models.ts:10182-10228": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1121-1126": [{ "text": "* provider.", "sha": "0844dea76727" }],
-      "packages/core/src/models.ts:1141-1158": [{ "text": "readonly limits?: ModelLimits;", "sha": "3ef739727cd1" }],
+      "packages/core/src/models.ts:1141-1158": [{ "text": "readonly limits?: ModelLimits;", "sha": "d61cea965554" }],
       "packages/core/src/models.ts:1242-1247": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],
       "packages/core/src/models.ts:1286-1288": [{ "text": "headers,", "sha": "11dd1b2137c3" }, { "text": "headers,", "sha": "11dd1b2137c3" }],
       "packages/core/src/models.ts:1298-1356": [{ "text": "}", "sha": "96bd2931c8b7" }],
       "packages/core/src/models.ts:1309-1315": [{ "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }, { "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }],
       "packages/core/src/models.ts:1409-1411": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }, { "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
-      "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }],
-      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }, { "text": "...(() => {", "sha": "ef0e53680c53" }, { "text": "...(() => {", "sha": "ef0e53680c53" }],
+      "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "c409c744c037" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "c409c744c037" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "c409c744c037" }],
+      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "bf805739da5c" }, { "text": "...(() => {", "sha": "bf805739da5c" }, { "text": "...(() => {", "sha": "bf805739da5c" }],
       "packages/core/src/models.ts:303": [{ "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }, { "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }],
       "packages/core/src/models.ts:6940-6955": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
       "packages/core/src/models.ts:6954": [{ "text": "resultMetadata: mergeJsonObjects(options.metadata, {", "sha": "1795f573b75f" }],
@@ -43,11 +43,11 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:10492-10495": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
-      "packages/core/src/runtime.ts:5399-5447": [{ "text": "// A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is", "sha": "f4ede55a80a6" }],
-      "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
-      "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
-      "packages/core/src/runtime.ts:5429": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
+      "packages/core/src/runtime.ts:10494-10497": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:5399-5449": [{ "text": "// A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is", "sha": "d4c76ddc4fc5" }],
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }, { "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }],
+      "packages/core/src/runtime.ts:5428-5430": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:5431": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

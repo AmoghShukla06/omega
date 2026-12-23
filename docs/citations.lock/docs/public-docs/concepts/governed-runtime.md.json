@@ -27,7 +27,7 @@
       "packages/core/src/harness-os/syscall/table.ts:1-27": [{ "text": "/**", "sha": "e93f7734971e" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
       "packages/core/src/runtime.ts:1936-1948": [{ "text": "* consecutive inline audio parts with the same media type as one recording, one request: raw PCM", "sha": "bb00e2c651fd" }],
-      "packages/core/src/runtime.ts:7848-7858": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
+      "packages/core/src/runtime.ts:7850-7860": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/task-tree-lifecycle.ts:4-18": [{ "text": "export const ORGAN_HOOK_CONTRACT_VERSION = \"omega-organ-hook/v1\" as const;", "sha": "06bea192e3fb" }],
       "packages/memory/src/event-log/event-log.ts:1-4": [{ "text": "/**", "sha": "21a1b2e5dd07" }]
     }

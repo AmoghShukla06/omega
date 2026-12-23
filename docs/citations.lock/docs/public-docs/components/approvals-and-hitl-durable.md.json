@@ -9,7 +9,7 @@
       "packages/core/src/permissions.ts:737-749": [{ "text": "async revokeGrant(id: string, reason = \"Permission grant revoked.\"): Promise<PermissionGrantRecord> {", "sha": "c3d0911e9be4" }],
       "packages/core/src/permissions.ts:755-788": [{ "text": "agentId: runAgentId(context, approval.toolName), // the run's own agent id (PPOLL-GRANTS-c)", "sha": "1d917329dbe5" }],
       "packages/core/src/pre-action-authorization.ts:80-166": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "7f4cc2a53644" }],
-      "packages/core/src/runtime.ts:7023-7064": [{ "text": "? await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"output\", content: response.content, context, signal: runSignal })", "sha": "6b712898165c" }],
+      "packages/core/src/runtime.ts:7025-7066": [{ "text": "? await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"output\", content: response.content, context, signal: runSignal })", "sha": "6b712898165c" }],
       "packages/core/src/sandbox.ts:1733": [{ "text": "* pristine-copy grading is the real guarantee. No-op without a policy.", "sha": "e8ad3d8cc93e" }],
       "packages/core/src/sandbox.ts:549": [{ "text": "* Runs commands and file operations on the host, rooted at `root`. Paths are resolved and checked", "sha": "5e146ab9e7ad" }],
       "packages/core/src/sandbox.ts:758-782": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "13b2190d09b9" }],

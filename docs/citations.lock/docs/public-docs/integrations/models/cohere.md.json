@@ -27,8 +27,8 @@
       "packages/core/src/native-provider-support.ts:22-27": [{ "text": "export function nativeRequestSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | undefined): AbortSignal | undefined {", "sha": "93df48bba1d3" }],
       "packages/core/src/native-provider-support.ts:40-66": [{ "text": "export function sanitizeNativeToolName(name: string): string {", "sha": "83fcdd19f2e2" }],
       "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }],
-      "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
-      "packages/core/src/runtime.ts:5439-5447": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "8eca873fa73b" }]
+      "packages/core/src/runtime.ts:5428-5430": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:5441-5449": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "8eca873fa73b" }]
     }
   }
 }

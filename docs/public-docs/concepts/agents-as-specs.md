@@ -173,7 +173,7 @@ The blueprint's node kinds: `packages/core/src/builder.ts:26-41`; a spec becomes
 
 <details><summary>Source</summary>
 
-Declared guardrails run through checks attached by id or through a built-in declaration, on the stages those checks cover (`packages/core/src/guardrails.ts:244-250`). With `strictGuardrails` enabled by default, an unchecked `block` guardrail refuses the run; other unchecked rules are reported as `unenforced` (`packages/core/src/runtime.ts:11908-11917`, `packages/core/src/guardrails.ts:589-603`). The blueprint supplies its memory and learning defaults when those policies are absent (`packages/core/src/builder.ts:1996-2022`). The test beside the example checks the misspelled field and the blueprint round trip (`examples/docs/concepts/a/agent-spec.test.ts:80-99`, `examples/docs/concepts/a/agent-spec.test.ts:111-119`).
+Declared guardrails run through checks attached by id or through a built-in declaration, on the stages those checks cover (`packages/core/src/guardrails.ts:244-250`). With `strictGuardrails` enabled by default, an unchecked `block` guardrail refuses the run; other unchecked rules are reported as `unenforced` (`packages/core/src/runtime.ts:11910-11919`, `packages/core/src/guardrails.ts:589-603`). The blueprint supplies its memory and learning defaults when those policies are absent (`packages/core/src/builder.ts:1996-2022`). The test beside the example checks the misspelled field and the blueprint round trip (`examples/docs/concepts/a/agent-spec.test.ts:80-99`, `examples/docs/concepts/a/agent-spec.test.ts:111-119`).
 
 </details>
 

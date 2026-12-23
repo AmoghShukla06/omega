@@ -7,10 +7,10 @@
       "packages/core/src/runtime.ts:2766-2769": [{ "text": "const tools = agent.tools.filter((name) => !BLOCK_EDITOR_NAMES.has(name) || this.tools.get(name));", "sha": "8655e5c2b2e5" }],
       "packages/core/src/runtime.ts:4942-4956": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
       "packages/core/src/runtime.ts:5214-5222": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
-      "packages/core/src/runtime.ts:5417": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
-      "packages/core/src/runtime.ts:5674-5685": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "828c0304b142" }],
-      "packages/core/src/runtime.ts:6804-6824": [{ "text": "}));", "sha": "a6c6450ececd" }],
-      "packages/core/src/runtime.ts:6892-6940": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
+      "packages/core/src/runtime.ts:5419": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
+      "packages/core/src/runtime.ts:5676-5687": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "828c0304b142" }],
+      "packages/core/src/runtime.ts:6806-6826": [{ "text": "}));", "sha": "a6c6450ececd" }],
+      "packages/core/src/runtime.ts:6894-6942": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }
   }
 }

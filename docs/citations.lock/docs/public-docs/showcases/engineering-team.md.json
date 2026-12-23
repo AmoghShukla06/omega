@@ -14,7 +14,7 @@
       "packages/core/src/personal-tools.ts:475-479": [{ "text": "annotations: annotationsForTool(\"file_list\", {", "sha": "35334f299af2" }],
       "packages/core/src/personal-tools.ts:586-590": [{ "text": "annotations: annotationsForTool(\"file_read\", {", "sha": "bd85a65869d9" }],
       "packages/core/src/route-control.ts:64-79": [{ "text": "decide(outcome: AttemptOutcome): RouteDecision {", "sha": "cdfa78602776" }],
-      "packages/core/src/runtime.ts:11746-11749": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"on-risk\" && isRiskAtLeast(annotationField(annotations, \"risk\"), threshold)) {", "sha": "acfc5048e5c3" }],
+      "packages/core/src/runtime.ts:11748-11751": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"on-risk\" && isRiskAtLeast(annotationField(annotations, \"risk\"), threshold)) {", "sha": "acfc5048e5c3" }],
       "packages/core/src/runtime.ts:1844-1851": [{ "text": "/**", "sha": "7191ef1b8c80" }],
       "packages/core/src/spend-budget.ts:1062-1073": [{ "text": "export function createSpendBudgetedModelProvider(", "sha": "b713a1072758" }],
       "packages/core/src/spend-budget.ts:1265": [{ "text": "const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens });", "sha": "73ea31bc8c84" }],

@@ -28,9 +28,9 @@
       "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5286-5287": [{ "text": "turn,", "sha": "eb369dd6fc70" }],
-      "packages/core/src/runtime.ts:6134-6152": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "b4961c3aec96" }],
-      "packages/core/src/runtime.ts:6350-6360": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
-      "packages/core/src/runtime.ts:6394": [{ "text": "// A reply the provider stopped at the context window: none of its tool calls may run (a call can be cut anywhere), and the run", "sha": "2e946e95ab77" }],
+      "packages/core/src/runtime.ts:6136-6154": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "b4961c3aec96" }],
+      "packages/core/src/runtime.ts:6352-6362": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
+      "packages/core/src/runtime.ts:6396": [{ "text": "// A reply the provider stopped at the context window: none of its tool calls may run (a call can be cut anywhere), and the run", "sha": "2e946e95ab77" }],
       "packages/core/src/runtime.ts:913-942": [{ "text": "\"[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.\";", "sha": "4f3caa0acc77" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:107-127": [{ "text": "const BUILT_IN_LIST_PRICES = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);", "sha": "cbe738a46384" }]

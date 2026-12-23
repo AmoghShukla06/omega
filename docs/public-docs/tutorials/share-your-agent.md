@@ -388,7 +388,7 @@ npx skills add your-account/translation-team --list
 
 <details><summary>Source</summary>
 
-The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11091`).
+The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11093`).
 
 </details>
 

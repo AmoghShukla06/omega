@@ -33,7 +33,7 @@
       "packages/core/src/models.ts:1656-1659": [{ "text": "// OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),", "sha": "7b9668ca6345" }],
       "packages/core/src/models.ts:3188-3193": [{ "text": "const toolNames = chatCompletionsToolNameMaps(request.tools, `responses:${this.id}`, commitToolNames);", "sha": "264f13e46069" }],
       "packages/core/src/models.ts:5288-5296": [{ "text": "// Anthropic tool names must match ^[a-zA-Z0-9_-]{1,128}$, but Omega tools use dotted namespaces", "sha": "e716b7b89017" }],
-      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:10965-10981": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:2454": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }]
     }
   }

@@ -260,7 +260,7 @@ The test beside the example sends each of these and checks the status, the body 
 
 <details><summary>Source</summary>
 
-With no `providers`, `runAgent` builds the provider from the model string for each call (`packages/core/src/framework.ts:2991-2995`), and provider construction selects the explicit key or the vendor's environment variable (`packages/core/src/models.ts:7199-7200`). An already-aborted `signal` rejects before any model call. The runtime throws the signal's reason when it is an `Error`; otherwise it throws `Error("Runtime run aborted.")` (`packages/core/src/types.ts:1518-1522`, `packages/core/src/runtime.ts:11558-11566`).
+With no `providers`, `runAgent` builds the provider from the model string for each call (`packages/core/src/framework.ts:2991-2995`), and provider construction selects the explicit key or the vendor's environment variable (`packages/core/src/models.ts:7199-7200`). An already-aborted `signal` rejects before any model call. The runtime throws the signal's reason when it is an `Error`; otherwise it throws `Error("Runtime run aborted.")` (`packages/core/src/types.ts:1518-1522`, `packages/core/src/runtime.ts:11560-11568`).
 
 </details>
 

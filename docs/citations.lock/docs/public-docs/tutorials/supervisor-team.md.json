@@ -24,7 +24,7 @@
       "packages/core/src/runtime.ts:3251": [{ "text": "const hardBudgetEnabled = this.spendBudget !== undefined && (this.spendBudget.mode ?? \"block\") === \"block\";", "sha": "3ee77da4aa82" }, { "text": "const hardBudgetEnabled = this.spendBudget !== undefined && (this.spendBudget.mode ?? \"block\") === \"block\";", "sha": "3ee77da4aa82" }],
       "packages/core/src/runtime.ts:4015-4028": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "ca2681214647" }],
       "packages/core/src/runtime.ts:4835-4840": [{ "text": "const availabilityExempt = availabilityExemptForgeNames();", "sha": "2956e20751b2" }],
-      "packages/core/src/runtime.ts:9742-9745": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
+      "packages/core/src/runtime.ts:9744-9747": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
       "packages/core/src/society-answer-qualification.ts:273-277": [{ "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }, { "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }],
       "packages/core/src/society-answer-qualification.ts:389-391": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
       "packages/core/src/society-criterion-contract.ts:87-91": [{ "text": "export function societyCriterionIsMachineCheckable(successCriterion: string): boolean {", "sha": "869c4a0b8fb3" }],

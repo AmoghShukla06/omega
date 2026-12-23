@@ -58,7 +58,7 @@ The live budget is three calls rather than two because a model sometimes asks fo
 
 <details><summary>Source</summary>
 
-The refused tool call on the answer turn and the one extra turn (`packages/core/src/runtime.ts:5674-5686`); the recipe's call cap (`examples/cookbook/66-voice-turn/index.mjs:78`).
+The refused tool call on the answer turn and the one extra turn (`packages/core/src/runtime.ts:5676-5688`); the recipe's call cap (`examples/cookbook/66-voice-turn/index.mjs:78`).
 
 </details>
 

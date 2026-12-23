@@ -6,7 +6,7 @@
       "examples/cookbook/66-voice-turn/index.mjs:78": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
       "packages/core/src/realtime-latency-governor.ts:187-233": [{ "text": "evaluate(samples: readonly VoiceStageSample[]): LatencyDecision {", "sha": "1714b14ef81b" }],
       "packages/core/src/realtime-latency-governor.ts:34-40": [{ "text": "export const VOICE_TURN_STAGES: readonly VoiceTurnStage[] = [", "sha": "4934c03b9660" }],
-      "packages/core/src/runtime.ts:5674-5686": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "75f004017b0f" }],
+      "packages/core/src/runtime.ts:5676-5688": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "75f004017b0f" }],
       "packages/core/src/speech.ts:1031-1043": [{ "text": "function* voiceModelStreamEvents(event: ModelStreamEvent): Iterable<OmegaVoiceTurnStreamEvent> {", "sha": "307439cf331f" }],
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
       "packages/core/src/speech.ts:243": [{ "text": "const response = await fetchImpl(`${baseUrl}/audio/transcriptions`, {", "sha": "fb0019646778" }],

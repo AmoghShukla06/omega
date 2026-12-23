@@ -34,12 +34,12 @@
       "packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365": [{ "text": "if (!permitted(target)) {", "sha": "9f2ff047e4c5" }, { "text": "if (!permitted(target)) {", "sha": "9f2ff047e4c5" }],
       "packages/core/src/personal-tools.ts:209-215": [{ "text": "surfaces: [\"browser\", \"network\", \"screen\"],", "sha": "e16c2823a61b" }],
       "packages/core/src/personal-tools.ts:214-215": [{ "text": "approval: { mode: \"on-risk\", reason: \"Browser control can use logged-in sessions and external services.\" },", "sha": "42283b24344f" }],
-      "packages/core/src/runtime.ts:11470-11491": [{ "text": "", "sha": "86acbd9cfa9e" }],
-      "packages/core/src/runtime.ts:11724-11757": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }, { "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11472-11493": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:11726-11759": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }, { "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
       "packages/core/src/runtime.ts:2454": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }, { "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7678-7733": [{ "text": "taskId: journalTaskId,", "sha": "6490eefb31a2" }],
-      "packages/core/src/runtime.ts:7747-7795": [{ "text": "// Never restart a completed physical step. Only a safe media replay gets a companion", "sha": "773bcf43e69e" }],
-      "packages/core/src/runtime.ts:7782-7839": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
+      "packages/core/src/runtime.ts:7680-7735": [{ "text": "taskId: journalTaskId,", "sha": "6490eefb31a2" }],
+      "packages/core/src/runtime.ts:7749-7797": [{ "text": "// Never restart a completed physical step. Only a safe media replay gets a companion", "sha": "773bcf43e69e" }],
+      "packages/core/src/runtime.ts:7784-7841": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
       "packages/core/src/types.ts:2797-2805": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
     }
   }

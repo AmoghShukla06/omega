@@ -22,7 +22,7 @@
       "packages/core/src/harness-os/runtime/verified-memory-promotion.ts:79-100": [{ "text": "export interface PromoteMemoryVerifiedInput {", "sha": "1aad86198eaf" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
       "packages/core/src/harness-os/sdk/define-memory-view.ts:79": [{ "text": "includeUnverified: config.includeUnverified ?? false", "sha": "a59dc458fe5e" }],
-      "packages/core/src/runtime.ts:6134-6146": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/core/src/runtime.ts:6136-6148": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
       "packages/memory/src/event-log/event-log.ts:368-374": [{ "text": "effectiveTier(eventId: string): MemoryTruthTier | undefined {", "sha": "2a2a50ac200b" }],
       "packages/memory/src/event-log/event-log.ts:530-544": [{ "text": "private promotionIdFor(eventId: string): string | undefined {", "sha": "7280401a3531" }, { "text": "private promotionIdFor(eventId: string): string | undefined {", "sha": "7280401a3531" }],
       "packages/memory/src/event-log/event-log.ts:595": [{ "text": "fail(\"MEV_DECISION_NOT_PROMOTING\", \"MemoryEvent promote requires a PromotionDecision that allows promotion.\", { targetEventId: target.id });", "sha": "3079c9846de6" }],

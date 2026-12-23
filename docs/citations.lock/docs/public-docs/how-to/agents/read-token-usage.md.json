@@ -8,7 +8,7 @@
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "97fb672fe8f0" }],
       "packages/core/src/models.ts:8738-8805": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
-      "packages/core/src/runtime.ts:12219-12223": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
+      "packages/core/src/runtime.ts:12221-12225": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
       "packages/core/src/runtime.ts:4041-4052": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],

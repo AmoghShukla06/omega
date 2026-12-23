@@ -10,7 +10,7 @@
       "packages/core/src/runtime.ts:3202-3224": [{ "text": "let acceptedExecutedSpecObservation: AcceptedExecutedSpecObservation | undefined;", "sha": "a998b3f099ae" }],
       "packages/core/src/runtime.ts:3934-3948": [{ "text": "const guardTool = async (stage: \"tool_call\" | \"tool_result\", value: JsonValue, call: ToolCall): Promise<{ value: JsonValue; denied?: { guardrailId: string; reason: string } }> => {", "sha": "b0c990777931" }],
       "packages/core/src/runtime.ts:3934-4028": [{ "text": "const guardTool = async (stage: \"tool_call\" | \"tool_result\", value: JsonValue, call: ToolCall): Promise<{ value: JsonValue; denied?: { guardrailId: string; reason: string } }> => {", "sha": "a6b3ca32533a" }],
-      "packages/core/src/runtime.ts:5462-5479": [{ "text": "}", "sha": "149a7109c91e" }],
+      "packages/core/src/runtime.ts:5464-5481": [{ "text": "}", "sha": "149a7109c91e" }],
       "packages/core/src/spend-budget.ts:1005-1023": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "aaf12e6b7320" }],
       "packages/core/src/spend-budget.ts:1045-1047": [{ "text": "/** Create a validated task-scoped ledger. */", "sha": "3fb571345b3f" }],
       "packages/core/src/spend-budget.ts:1062-1106": [{ "text": "export function createSpendBudgetedModelProvider(", "sha": "cea5deaacbe4" }],

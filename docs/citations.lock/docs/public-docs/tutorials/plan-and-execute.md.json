@@ -8,7 +8,7 @@
       "packages/core/src/adversarial-verify.ts:466-473": [{ "text": "if (adversarialVerifyResponseWithheldJudgement(text)) {", "sha": "9332e9b4c79e" }],
       "packages/core/src/adversarial-verify.ts:536-574": [{ "text": "export function createModelAdversarialVerifier(options: ModelAdversarialVerifierOptions): AdversarialVerifier {", "sha": "277f0c8c4da1" }],
       "packages/core/src/framework.ts:3803-3874": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "7eee201ce3e7" }],
-      "packages/core/src/runtime.ts:11948-11950": [{ "text": "// Gather every tenant's records (allTenants: a multi-tenant store refuses a list with no identity), then review only", "sha": "bfa13328f747" }],
+      "packages/core/src/runtime.ts:11950-11952": [{ "text": "// Gather every tenant's records (allTenants: a multi-tenant store refuses a list with no identity), then review only", "sha": "bfa13328f747" }],
       "packages/core/src/runtime.ts:3502": [{ "text": "traceEvent(traceId, runId, \"model.adversarial_verify.exhausted\", {", "sha": "ded5efb7e557" }],
       "packages/core/src/runtime.ts:3636-3644": [{ "text": "}", "sha": "8584ee514f53" }],
       "packages/core/src/task-tree-lifecycle.test.ts:134": [{ "text": "it(\"rejects gates outside certify/verdict and detects producer-lineage overlap\", () => {", "sha": "517397155e01" }],

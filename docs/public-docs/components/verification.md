@@ -770,7 +770,7 @@ charge_card fails fail_fast; search_orders fails forgiving
 
 <details><summary>Source</summary>
 
-The claim check (`packages/core/src/executed-completion-claim.ts:25-84`), where the runtime applies it (`packages/core/src/runtime.ts:3303-3321`) and sets `mutating` (`packages/core/src/runtime.ts:8802-8805`). The refusal patterns (`packages/core/src/agent-task-refusal.ts:38-57`). The judge's penalties and its repeat signature (`packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:496-502`). The reliability lookup (`packages/core/src/reliability-policy.ts:19-27`).
+The claim check (`packages/core/src/executed-completion-claim.ts:25-84`), where the runtime applies it (`packages/core/src/runtime.ts:3303-3321`) and sets `mutating` (`packages/core/src/runtime.ts:8804-8807`). The refusal patterns (`packages/core/src/agent-task-refusal.ts:38-57`). The judge's penalties and its repeat signature (`packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:496-502`). The reliability lookup (`packages/core/src/reliability-policy.ts:19-27`).
 
 </details>
 

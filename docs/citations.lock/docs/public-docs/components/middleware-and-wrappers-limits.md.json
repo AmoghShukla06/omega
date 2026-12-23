@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/components/middleware-and-wrappers-limits.md": {
       "packages/core/src/runtime.ts:4262-4263": [{ "text": "});", "sha": "b6bcd5a0323e" }],
-      "packages/core/src/runtime.ts:5981-5983": [{ "text": "// A request that names another model goes to that model's provider, after the same selection check a run-level", "sha": "efac8ff917fa" }],
-      "packages/core/src/runtime.ts:5985-5986": [{ "text": "validateModelSelection(sendRequest.agent.model, configuredModels(this.providers));", "sha": "7e6bc1590945" }]
+      "packages/core/src/runtime.ts:5983-5985": [{ "text": "// A request that names another model goes to that model's provider, after the same selection check a run-level", "sha": "efac8ff917fa" }],
+      "packages/core/src/runtime.ts:5987-5988": [{ "text": "validateModelSelection(sendRequest.agent.model, configuredModels(this.providers));", "sha": "7e6bc1590945" }]
     }
   }
 }

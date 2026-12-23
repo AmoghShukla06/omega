@@ -349,7 +349,7 @@ The robotics packages do not create agent tools. These are ordinary `tool()`s ov
 
 <details><summary>Source</summary>
 
-The runtime refuses a tool the agent was not given (`packages/core/src/runtime.ts:7139-7166`); the recipe's test sends that call and checks that the robot received nothing (`examples/cookbook/68-ros2-robot-safe-conformance/index.test.mjs:160-171`).
+The runtime refuses a tool the agent was not given (`packages/core/src/runtime.ts:7141-7168`); the recipe's test sends that call and checks that the robot received nothing (`examples/cookbook/68-ros2-robot-safe-conformance/index.test.mjs:160-171`).
 
 </details>
 

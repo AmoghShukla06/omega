@@ -118,7 +118,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-`vertex:` is a model-string prefix registered in `packages/core/src/native-protocol-routes.ts`, built by `packages/core/src/model-spec-routes.ts`. Only Vertex AI has built-in prices: `packages/core/src/spend-budget.ts:109-127`. The budget's output cap on each request: `packages/core/src/runtime.ts:5406-5408`. Thinking spends the output cap: `packages/core/src/vertex-auth.ts:182-194`. The token is fetched per request, not when the provider is built: `packages/core/src/vertex-auth.ts:146-158`, `packages/core/src/models.ts:1244-1247`.
+`vertex:` is a model-string prefix registered in `packages/core/src/native-protocol-routes.ts`, built by `packages/core/src/model-spec-routes.ts`. Only Vertex AI has built-in prices: `packages/core/src/spend-budget.ts:109-127`. The budget's output cap on each request: `packages/core/src/runtime.ts:5408-5410`. Thinking spends the output cap: `packages/core/src/vertex-auth.ts:182-194`. The token is fetched per request, not when the provider is built: `packages/core/src/vertex-auth.ts:146-158`, `packages/core/src/models.ts:1244-1247`.
 
 </details>
 

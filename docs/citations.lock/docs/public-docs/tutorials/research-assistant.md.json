@@ -8,7 +8,7 @@
       "packages/core/src/harness-os/promotion/rules.ts:176-185": [{ "text": "{", "sha": "f7f23d1b2a2a" }],
       "packages/core/src/harness-os/promotion/rules.ts:344-357": [{ "text": "{", "sha": "de326c7950c4" }],
       "packages/core/src/runtime.ts:2413": [{ "text": "this.tools = options.tools ?? new ToolRegistry({ validateInput: ownField(options, \"validateToolInput\") !== false }); // the caller's own flag only: absent, input is validated (PPOLL-RUNTIME-OPTS-b)", "sha": "3574cb874fd4" }],
-      "packages/core/src/runtime.ts:8686-8707": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:8688-8709": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
       "packages/core/src/society-default-bidder.ts:68-81": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "75b197965f4d" }],
       "packages/core/src/society-runtime.ts:1014-1024": [{ "text": "if (artifact.startsWith(\"worker-error:\")) {", "sha": "0a7f72678326" }],
       "packages/core/src/society-runtime.ts:2440-2441": [{ "text": "/** The interaction trace (deliveryLog + AgentMessages → trace). */", "sha": "b1b3f93865ce" }],

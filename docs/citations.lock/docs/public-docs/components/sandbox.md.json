@@ -15,7 +15,7 @@
       "packages/core/src/harness-os/sdk/types.ts:139-160": [{ "text": "/**", "sha": "c9273f843a9e" }],
       "packages/core/src/runtime.ts:1740-1744": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2391-2395": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/runtime.ts:9897-9923": [{ "text": "// A `{ jumpTo: \"end\" }` answer settles like a final answer: its claims pass the completion contract and the verifier.", "sha": "bd6b16bce951" }],
+      "packages/core/src/runtime.ts:9899-9925": [{ "text": "// A `{ jumpTo: \"end\" }` answer settles like a final answer: its claims pass the completion contract and the verifier.", "sha": "bd6b16bce951" }],
       "packages/core/src/sandbox-docker-preflight.ts:134-170": [{ "text": "export async function probeDockerWorkspaceMount(", "sha": "08bc11053de3" }],
       "packages/core/src/sandbox-docker-preflight.ts:173-182": [{ "text": "export function unsharedDockerRootMessage(hostRoot: string, containerRoot: string): string {", "sha": "6bb5edaf3d84" }],
       "packages/core/src/sandbox-kernel-rules.test.ts:196-205": [{ "text": "it(\"the workspace root cannot be renamed or removed, whatever the destination\", () => {", "sha": "d27004968c03" }],

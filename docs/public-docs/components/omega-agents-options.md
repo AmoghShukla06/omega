@@ -281,7 +281,7 @@ In `result.traceEvents`, a fold after a turn appears as a trace event with `kind
 
 <details><summary>Source</summary>
 
-The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:304-316`, `packages/core/src/runtime-context-manager.ts:1449`, `packages/core/src/runtime-context-manager.ts:1465-1469`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9317-9325`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
+The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:304-316`, `packages/core/src/runtime-context-manager.ts:1449`, `packages/core/src/runtime-context-manager.ts:1465-1469`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9319-9327`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
 
 </details>
 

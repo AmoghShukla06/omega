@@ -98,7 +98,7 @@
       "packages/core/src/rsi-pr-gate.ts:96-124": [{ "text": "export const SELF_IMPROVE_NO_REGRESSION_EPSILON = 1e-9;", "sha": "00e138cec17c" }],
       "packages/core/src/runtime-tool-forge.ts:935-962": [{ "text": "export class RuntimeToolForge {", "sha": "2f58ecf37682" }],
       "packages/core/src/runtime.ts:3828-3863": [{ "text": "const replacementVerification = await verifyFinalAnswer(Object.assign(Object.create(null), { content: answer }), {", "sha": "16ed94f04a3e" }],
-      "packages/core/src/runtime.ts:9502-9503": [{ "text": "// Stop on a rotten context or a fail-fast tool error. The assistant turn that emitted the calls", "sha": "ca2596866131" }],
+      "packages/core/src/runtime.ts:9504-9505": [{ "text": "// Stop on a rotten context or a fail-fast tool error. The assistant turn that emitted the calls", "sha": "ca2596866131" }],
       "packages/core/src/schema.ts:2275-2289": [{ "text": "function validateLearningPolicy(value: JsonValue | undefined, path: string, issues: ValidationIssue[]): void {", "sha": "25ef2d560b2a" }],
       "packages/core/src/self-improving-agent.ts:118-191": [{ "text": "export interface SelfImproveAgentSpecInput {", "sha": "c7786a935d86" }],
       "packages/core/src/self-improving-agent.ts:48-81": [{ "text": "export function deriveAgentSpecModificationSignalsFromTrace(", "sha": "fb637300baa9" }],

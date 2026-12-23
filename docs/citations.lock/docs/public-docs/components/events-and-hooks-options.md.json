@@ -145,8 +145,8 @@
       "packages/core/src/output-byte-cap.ts:10-21": [{ "text": "const LIMIT_ERROR = \"outputTruncation must be a positive integer byte limit or false.\";", "sha": "57823a07cf43" }],
       "packages/core/src/runtime.ts:1782-1791": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
       "packages/core/src/runtime.ts:2514-2516": [{ "text": "const callControls = resolveRuntimeCallControls(options, this.dualProcess !== undefined);", "sha": "3dbbc46c86f4" }],
-      "packages/core/src/runtime.ts:7066-7114": [{ "text": "// Never publish a capped draft as the answer: fail before output checks and run.finished.", "sha": "b0c4d24e4453" }],
-      "packages/core/src/runtime.ts:7658-7684": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "38a1f5897bc8" }],
+      "packages/core/src/runtime.ts:7068-7116": [{ "text": "// Never publish a capped draft as the answer: fail before output checks and run.finished.", "sha": "b0c4d24e4453" }],
+      "packages/core/src/runtime.ts:7660-7686": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "38a1f5897bc8" }],
       "packages/core/src/spend-budget.ts:124-127": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/subagent-model-messages.ts:4-14": [{ "text": "export function subagentModelNotAllowedMessage(", "sha": "a515ceb68090" }],
       "packages/core/src/surface-parity-attestation.ts:280-312": [{ "text": "export function normalizeDeclaredDivergences(", "sha": "5cd7f8045144" }]

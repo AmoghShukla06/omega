@@ -22,7 +22,7 @@
       "packages/core/src/models.ts:5824-5833": [{ "text": "// tools it used, only its text is sent, and a turn with no text is left out.", "sha": "38e744615f7c" }],
       "packages/core/src/models.ts:7781-7790": [{ "text": "* The block is emitted in `messageToAnthropicContent`, `messageToChatCompletionsContent`, and", "sha": "462832dfe083" }],
       "packages/core/src/models.ts:8381-8390": [{ "text": ")", "sha": "48b4287cf499" }],
-      "packages/core/src/runtime.ts:10107-10110": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
+      "packages/core/src/runtime.ts:10109-10112": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
       "packages/core/src/runtime.ts:5280-5296": [{ "text": "if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {", "sha": "6f3871a922c0" }],
       "packages/core/src/standard-schema.ts:79-102": [{ "text": "/**", "sha": "25486cc89b80" }],
       "packages/core/src/structured-output-native.ts:17-35": [{ "text": "export function modelResponseFormatForAgent(agent: AgentSpec): ModelResponseFormat | undefined {", "sha": "b57cbeb1dbb0" }],

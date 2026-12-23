@@ -23,7 +23,7 @@
       "packages/cli/src/chat/sandbox-policy.ts:334-351": [{ "text": "/**", "sha": "f6218d172ce0" }, { "text": "/**", "sha": "f6218d172ce0" }],
       "packages/cli/src/chat/spend-cap-guard.ts:1-32": [{ "text": "/**", "sha": "b471a8b49bea" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:128-181": [{ "text": "/**", "sha": "9ff8a6708b3c" }],
-      "packages/cli/src/chat/tui/live-controller.ts:8936-8941": [{ "text": "if (resumedTranscript.length === 0) {", "sha": "d407c9233664" }],
+      "packages/cli/src/chat/tui/live-controller.ts:8942-8947": [{ "text": "if (resumedTranscript.length === 0) {", "sha": "d407c9233664" }],
       "packages/core/src/sandbox-network-fix.ts:213-224": [{ "text": "* One line, without a trailing period: the alternatives that make a refused setting work on this host.", "sha": "ecd85ad2f05c" }],
       "packages/core/src/sandbox-network-host.ts:154-209": [{ "text": "/** `docker info`'s `SecurityOptions` (5 s at most), or `undefined` where it does not answer with a JSON list. */", "sha": "c55ca759a9e3" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }, { "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }]

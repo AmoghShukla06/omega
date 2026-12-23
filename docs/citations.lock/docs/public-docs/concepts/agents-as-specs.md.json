@@ -32,7 +32,7 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:151": [{ "text": "graduate(opts: GraduationOptions): ManagedAgentSpecInput {", "sha": "60b8d748addc" }],
       "packages/core/src/harness-os/sdk/graduate.ts:62-112": [{ "text": "export function toManagedAgentSpec(", "sha": "e2eb0d533deb" }],
       "packages/core/src/project-capabilities.ts:130-151": [{ "text": "metadata: {", "sha": "17b9b30e732c" }],
-      "packages/core/src/runtime.ts:11908-11917": [{ "text": "}", "sha": "3b0689d40d84" }],
+      "packages/core/src/runtime.ts:11910-11919": [{ "text": "}", "sha": "3b0689d40d84" }],
       "packages/core/src/runtime.ts:3118-3136": [{ "text": "if (multipartCopy !== undefined) setOwn(multipartCopy, \"input\", inputGuard.content);", "sha": "9e969710c3c2" }],
       "packages/core/src/schema.ts:1378-1422": [{ "text": "export function validateAgentSpec(value: unknown, options?: { readonly baseDir?: string }): ValidationResult {", "sha": "d761ee3d16b6" }],
       "packages/core/src/schema.ts:1492-1509": [{ "text": "export function assertAgentSpec(value: unknown, options?: { readonly baseDir?: string }): asserts value is AgentSpec {", "sha": "d14543ae2a35" }],

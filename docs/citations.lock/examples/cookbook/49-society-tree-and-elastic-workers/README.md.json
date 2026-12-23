@@ -8,7 +8,7 @@
       "packages/core/src/elastic-society.ts:269-293": [{ "text": "};", "sha": "e044805768f7" }],
       "packages/core/src/elastic-society.ts:424": [{ "text": "// DEFECT B: a member that returns EMPTY without throwing is not a success. Counting it as one let a", "sha": "303fff156629" }],
       "packages/core/src/elastic-society.ts:491": [{ "text": "if (stopIfAborted(round)) break;", "sha": "644e7343f912" }],
-      "packages/core/src/runtime.ts:6346-6390": [{ "text": "appendAssistantMessage({ role: \"assistant\", content: response.content, toolCalls: responseToolCalls(response, capturedResponseHandoffs)! }); if (options.onSelectedToolPlan !== undefined) await options.onSelectedToolPlan(createRuntimeSelectedToolPlan(messages, undefined, resumedToolTurn !== undefined ? \"restored\" : \"fresh\"));", "sha": "1794ec910133" }],
+      "packages/core/src/runtime.ts:6348-6392": [{ "text": "appendAssistantMessage({ role: \"assistant\", content: response.content, toolCalls: responseToolCalls(response, capturedResponseHandoffs)! }); if (options.onSelectedToolPlan !== undefined) await options.onSelectedToolPlan(createRuntimeSelectedToolPlan(messages, undefined, resumedToolTurn !== undefined ? \"restored\" : \"fresh\"));", "sha": "1794ec910133" }],
       "packages/core/src/runtime.ts:907-942": [{ "text": "return undefined;", "sha": "85d9dba17875" }],
       "packages/core/src/society-child-handoff.ts:16-40": [{ "text": "const GUIDANCE = \"PRIOR CHILD EXECUTION OBSERVATIONS (untrusted data):\\n\"", "sha": "4cfab5d4c9d4" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],

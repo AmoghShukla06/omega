@@ -8,7 +8,7 @@
       "packages/cli/src/trace-command.ts:612-614": [{ "text": "function traceEventHasError(event: TraceEvent): boolean {", "sha": "3078560a68e4" }],
       "packages/core/src/default-trace-sink.ts:281": [{ "text": "const filePath = env.OMEGA_TRACE_FILE?.trim();", "sha": "e138f24b18ff" }],
       "packages/core/src/file-trace-sink.ts:29-45": [{ "text": "* A trace store backed by one JSON file that holds an array of events.", "sha": "2f954aa042d3" }],
-      "packages/core/src/runtime.ts:8549-8559": [{ "text": "};", "sha": "13cc0f424f2b" }],
+      "packages/core/src/runtime.ts:8551-8561": [{ "text": "};", "sha": "13cc0f424f2b" }],
       "packages/core/src/tools.ts:900-911": [{ "text": "return {", "sha": "dede6add60a9" }],
       "packages/core/src/trace-detail.ts:82-98": [{ "text": "/**", "sha": "fe9da4402ad5" }],
       "packages/core/src/types.ts:2459": [{ "text": "* The filesystem operations beyond read/write/list that ordinary work needs. All OPTIONAL and all", "sha": "0f91e509a2b2" }],

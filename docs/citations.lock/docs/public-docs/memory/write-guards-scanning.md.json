@@ -8,7 +8,7 @@
       "packages/core/src/harness-os/runtime/guarded-memory.ts:25-54": [{ "text": "export function createGuardedMemoryEventLog(log: MemoryEventLog, options: GuardedMemoryEventLogOptions = {}): MemoryEventLog {", "sha": "9ba46d9f8358" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:292-308": [{ "text": "memory: {", "sha": "ac50d91039c6" }],
       "packages/core/src/runtime.ts:2285": [{ "text": "readonly conversationParticipants: readonly ConversationParticipant[]; private readonly conversationProvenance: boolean; private provenanceTurn: { readonly sessionId: string; readonly next: number } | undefined; // own data `true` only; the last session's next turn index", "sha": "5704973810f4" }],
-      "packages/core/src/runtime.ts:9515-9534": [{ "text": "const payload = ownField(requestedHandoff, \"payload\");", "sha": "74582701e690" }],
+      "packages/core/src/runtime.ts:9517-9536": [{ "text": "const payload = ownField(requestedHandoff, \"payload\");", "sha": "74582701e690" }],
       "packages/memory/src/guards/gate.ts:14-19": [{ "text": "* Policy defaults follow the PRD routing: SECRETS BLOCK (refused outright, redacted copy still", "sha": "1fbc15313df8" }],
       "packages/memory/src/guards/gate.ts:276-280": [{ "text": "if (text !== undefined) {", "sha": "3076eca04fe2" }],
       "packages/memory/src/guards/gate.ts:332-342": [{ "text": "const guardMetadata: JsonObject = {", "sha": "df9959aa9222" }],

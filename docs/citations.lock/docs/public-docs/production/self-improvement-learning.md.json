@@ -11,7 +11,7 @@
       "packages/cli/src/chat/learned-skills-loader.ts:127-232": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "f6b825116396" }],
       "packages/cli/src/chat/learned-skills-loader.ts:416-644": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "2b5dbecba335" }],
       "packages/cli/src/chat/learned-skills-loader.ts:660-697": [{ "text": "export async function applyLearnedSkillsToRunSpec(agent: AgentSpec, tools: ToolRegistry, options: RunSpecLearnedSkillsOptions): Promise<AgentSpec> {", "sha": "01563860ef8f" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5914": [{ "text": "provider: \"openai\",", "sha": "29f67481e174" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5917": [{ "text": "provider: \"openai\",", "sha": "29f67481e174" }],
       "packages/cli/src/cli-main.ts:1458": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/learn-loop-command.ts:179-246": [{ "text": "function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | { readonly error: string } {", "sha": "417f7495b7a8" }],
       "packages/cli/src/learn-loop-command.ts:89-167": [{ "text": "if (args.includes(\"--dry-run\")) {", "sha": "8ba45fdfba41" }],

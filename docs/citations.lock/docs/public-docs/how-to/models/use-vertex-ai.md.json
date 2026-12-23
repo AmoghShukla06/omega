@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/use-vertex-ai.md": {
       "packages/core/src/models.ts:1244-1247": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],
-      "packages/core/src/runtime.ts:5406-5408": [{ "text": "const requestOutputCap = spendPlan?.maxOutputTokens === undefined", "sha": "e5ea67d23ebd" }],
+      "packages/core/src/runtime.ts:5408-5410": [{ "text": "const requestOutputCap = spendPlan?.maxOutputTokens === undefined", "sha": "e5ea67d23ebd" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }, { "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/vertex-auth.ts:146-158": [{ "text": "const source = async (): Promise<string> => {", "sha": "d0418f0f03a3" }],
       "packages/core/src/vertex-auth.ts:182-194": [{ "text": "/**", "sha": "c75b73f09a44" }],

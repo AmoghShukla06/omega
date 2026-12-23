@@ -6,7 +6,7 @@
       "packages/cli/src/release-command.ts:2480-2493": [{ "text": "async function roboticsProviderConformanceEvidenceFromArgs(args: string[], evidenceReader: ReleaseEvidenceReader): Promise<AgentReleaseEvidence[]> {", "sha": "7f97487d8553" }],
       "packages/cli/src/release-command.ts:3971-3979": [{ "text": "const requireRoboticsProviderEvidence =", "sha": "277afce16036" }],
       "packages/core/src/runtime.ts:4901-4914": [{ "text": "});", "sha": "f28137566909" }],
-      "packages/core/src/runtime.ts:7136-7166": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
+      "packages/core/src/runtime.ts:7138-7168": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
       "packages/robotics-adapter/package.json:12-14": [{ "text": "\"bin\": {", "sha": "60b8521809e4" }],
       "packages/robotics-adapter/package.json:4": [{ "text": "\"private\": true,", "sha": "3aa57759f9e4" }],
       "packages/robotics-adapter/src/capability-evidence.ts:117-148": [{ "text": "export async function roboticsCapabilityEvidenceGates(", "sha": "7ca64a6ba7fb" }],

@@ -66,7 +66,7 @@ The auditor usually makes two model calls: one turn to record claims and one to 
 
 <details><summary>Source</summary>
 
-The answer-turn retry is at `packages/core/src/runtime.ts:6134-6146`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
+The answer-turn retry is at `packages/core/src/runtime.ts:6136-6148`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
 
 </details>
 

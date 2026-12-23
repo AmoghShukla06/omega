@@ -10,13 +10,13 @@
       "packages/core/src/models.ts:1065-1117": [{ "text": "}", "sha": "374236026f76" }],
       "packages/core/src/models.ts:1121-1122": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1160": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/models.ts:1242-1288": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "551f40510c93" }],
-      "packages/core/src/models.ts:1589-1695": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "baf131fc5f4f" }],
-      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }],
+      "packages/core/src/models.ts:1242-1288": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af8ddd921c3a" }],
+      "packages/core/src/models.ts:1589-1695": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "15ff868e0a21" }],
+      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "bf805739da5c" }],
       "packages/core/src/models.ts:8189-8209": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:937-948": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:949-954": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }]
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }]
     }
   }
 }

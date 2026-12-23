@@ -16,7 +16,7 @@
       "packages/core/src/openapi.ts:926": [{ "text": "function applyAuthCredential(", "sha": "7b80a6481c24" }],
       "packages/core/src/openapi.ts:988-996": [{ "text": "function runtimeCredentialBindings(executionContext: ToolExecutionContext): Readonly<Record<string, OpenApiCredentialBinding>> {", "sha": "71a309580b74" }],
       "packages/core/src/runtime.ts:447-465": [{ "text": "", "sha": "367cb2a59d8c" }],
-      "packages/core/src/runtime.ts:5674-5686": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "75f004017b0f" }]
+      "packages/core/src/runtime.ts:5676-5688": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "75f004017b0f" }]
     }
   }
 }

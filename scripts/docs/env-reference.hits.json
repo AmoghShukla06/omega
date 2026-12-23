@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5066,
+    "filesScanned": 5067,
     "variables": 650,
     "documented": 521,
     "undocumented": 129,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 678,
+    "readSites": 680,
     "namedSites": 844
   },
   "describedButNotFound": [
@@ -226,7 +226,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11704"
+      "packages/core/src/runtime.ts:11706"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:92"
@@ -556,7 +556,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5971"
+      "packages/core/src/runtime.ts:5973"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -3250,6 +3250,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/backend-resolution.ts:609",
+        "packages/cli/src/chat/unnamed-model.ts:46",
         "packages/cli/src/web-command.ts:187"
       ],
       "named": [],
@@ -8901,6 +8902,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:321",
         "packages/cli/src/chat/model-effort-profile.ts:66",
+        "packages/cli/src/chat/unnamed-model.ts:112",
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/connect/backend.ts:1047",

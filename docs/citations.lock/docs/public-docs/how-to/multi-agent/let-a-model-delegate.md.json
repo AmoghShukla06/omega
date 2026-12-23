@@ -16,7 +16,7 @@
       "packages/core/src/delegate-society-tool.ts:784-842": [{ "text": "// ----- Forward the providers so MEMBERS actually run. -----", "sha": "8a8de498e295" }],
       "packages/core/src/delegate-society-tool.ts:978-985": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "61065d58ebb6" }],
       "packages/core/src/fan-out-limits.ts:48": [{ "text": "export const OMEGA_FAN_OUT_MAX_CONCURRENCY = 32;", "sha": "19ef6082e73c" }],
-      "packages/core/src/runtime.ts:9743-9745": [{ "text": "progressed,", "sha": "8beaf5ce4af1" }],
+      "packages/core/src/runtime.ts:9745-9747": [{ "text": "progressed,", "sha": "8beaf5ce4af1" }],
       "packages/core/src/society-answer-qualification.ts:389-391": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
       "packages/core/src/society-runtime.ts:3046-3050": [{ "text": "// The planner defaults to the worker model, as the bidder does: a society given a model plans with it.", "sha": "59bf136ede39" }],
       "packages/core/src/society-runtime.ts:3343-3396": [{ "text": "// The fallback emits exactly `minimumSubtasks` lanes (at most 3), each a materially different stage", "sha": "f8074a3de976" }]

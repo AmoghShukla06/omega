@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/concepts/agent-loop.md": {
       "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
-      "packages/core/src/runtime.ts:11044-11065": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
-      "packages/core/src/runtime.ts:11153-11161": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "7579c3f32b9c" }],
+      "packages/core/src/runtime.ts:11046-11067": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
+      "packages/core/src/runtime.ts:11155-11163": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "7579c3f32b9c" }],
       "packages/core/src/runtime.ts:1479-1484": [{ "text": "/**", "sha": "35809d5e1cb1" }],
       "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:3073": [{ "text": "} }, traceId, runId, outcomes);", "sha": "266edf9eba4a" }],
@@ -15,15 +15,15 @@
       "packages/core/src/runtime.ts:5144-5155": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
       "packages/core/src/runtime.ts:5286-5290": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
       "packages/core/src/runtime.ts:5400": [{ "text": "// taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers", "sha": "acf3d5063d27" }],
-      "packages/core/src/runtime.ts:6005": [{ "text": "};", "sha": "df3982fd6101" }],
-      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:6319-6394": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "16ac996a66d9" }],
-      "packages/core/src/runtime.ts:8104": [{ "text": "context", "sha": "ea7792a26f40" }],
-      "packages/core/src/runtime.ts:8709-8756": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
-      "packages/core/src/runtime.ts:8719-8756": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/runtime.ts:6007": [{ "text": "};", "sha": "df3982fd6101" }],
+      "packages/core/src/runtime.ts:6136-6200": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:6321-6396": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "16ac996a66d9" }],
+      "packages/core/src/runtime.ts:8106": [{ "text": "context", "sha": "ea7792a26f40" }],
+      "packages/core/src/runtime.ts:8711-8758": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
+      "packages/core/src/runtime.ts:8721-8758": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/runtime.ts:898-899": [{ "text": "}", "sha": "412ca345ccf7" }],
-      "packages/core/src/runtime.ts:9496-9498": [{ "text": ");", "sha": "3ce2b15c4667" }],
-      "packages/core/src/runtime.ts:9946": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
+      "packages/core/src/runtime.ts:9498-9500": [{ "text": ");", "sha": "3ce2b15c4667" }],
+      "packages/core/src/runtime.ts:9948": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
       "packages/core/src/types.ts:1575-1681": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
     }
   }

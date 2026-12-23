@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/index.md": {
       "packages/core/src/framework.ts:7631-7641": [{ "text": "const value = framework?.[key];", "sha": "6998f327ba9d" }],
-      "packages/core/src/runtime.ts:12288-12300": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
+      "packages/core/src/runtime.ts:12290-12302": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/core/src/runtime.ts:2417": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
       "packages/memory/src/backends/memory-pgvector.ts:458-482": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/rank/resolution.ts:108": [{ "text": "export const DEFAULT_MEMORY_RANK_RESOLUTION = true;", "sha": "b7c14a2ded3d" }],

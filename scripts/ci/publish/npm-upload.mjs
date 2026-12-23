@@ -31,12 +31,18 @@ export const RETRY = { retries: 2, factor: 10, minTimeout: 10_000, maxTimeout: 6
 export function redact(text, secrets = []) {
   let clean = String(text);
   for (const secret of secrets.filter(Boolean)) clean = clean.replaceAll(secret, "[redacted]");
-  return clean.replace(/\bnpm_[\w-]{8,}/g, "[redacted]").replace(/\beyJ[\w-]+(?:\.[\w-]+)*/g, "[redacted]");
+  return clean
+    .replace(/\bnpm_[\w-]{8,}/g, "[redacted]")
+    .replace(/\beyJ[\w-]+(?:\.[\w-]+)*/g, "[redacted]");
 }
 
 /** One JSON request. A redirect is refused: the request may carry a token. */
 async function requestJson(url, { fetchImpl, ...init }) {
-  const response = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), ...init });
+  const response = await fetchImpl(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    ...init,
+  });
   const text = await response.text();
   let body = null;
   try {
@@ -67,18 +73,26 @@ async function getJson(url, { retry = RETRY, ...init }) {
  * npm's public document of a package, or null when npm has no such package. Any other answer throws
  * (fail closed): an unread registry never counts as "not published yet".
  */
-export async function packageDocument(name, { registry = PUBLIC_NPM_REGISTRY, fetchImpl = fetch, retry } = {}) {
+export async function packageDocument(
+  name,
+  { registry = PUBLIC_NPM_REGISTRY, fetchImpl = fetch, retry } = {},
+) {
   const unclear = (why) => new Error(`could not tell what npm holds of ${name}: ${why}`);
   let answer;
   try {
-    answer = await getJson(new URL(name.replace("/", "%2f"), registry), { headers: { accept: "application/json" }, fetchImpl, retry });
+    answer = await getJson(new URL(name.replace("/", "%2f"), registry), {
+      headers: { accept: "application/json" },
+      fetchImpl,
+      retry,
+    });
   } catch (error) {
     throw unclear(redact(error.message));
   }
   if (answer.status === 404) return null;
   if (answer.status !== 200) throw unclear(`HTTP ${answer.status}`);
   const { versions } = answer.body ?? {};
-  if (answer.body?.name !== name || !versions || typeof versions !== "object") throw unclear("the answer is not this package's document");
+  if (answer.body?.name !== name || !versions || typeof versions !== "object")
+    throw unclear("the answer is not this package's document");
   return answer.body;
 }
 
@@ -86,9 +100,13 @@ export async function packageDocument(name, { registry = PUBLIC_NPM_REGISTRY, fe
 async function githubIdToken({ registry, env, fetchImpl, retry }) {
   const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
   url.searchParams.append("audience", `npm:${new URL(registry).hostname}`);
-  const headers = { accept: "application/json", authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` };
+  const headers = {
+    accept: "application/json",
+    authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`,
+  };
   const { status, body } = await getJson(url, { headers, fetchImpl, retry });
-  if (status !== 200 || typeof body?.value !== "string" || !body.value) throw new Error(`GitHub gave no OIDC token (HTTP ${status})`);
+  if (status !== 200 || typeof body?.value !== "string" || !body.value)
+    throw new Error(`GitHub gave no OIDC token (HTTP ${status})`);
   return body.value;
 }
 
@@ -96,19 +114,34 @@ async function githubIdToken({ registry, env, fetchImpl, retry }) {
  * A short-lived npm token that can publish `name` and nothing else, in exchange for the job's OIDC
  * token. npm gives one only to the trusted publisher registered for that package.
  */
-export async function exchangeToken(name, { registry = PUBLIC_NPM_REGISTRY, env = process.env, fetchImpl = fetch, retry } = {}) {
+export async function exchangeToken(
+  name,
+  { registry = PUBLIC_NPM_REGISTRY, env = process.env, fetchImpl = fetch, retry } = {},
+) {
   let idToken = "";
   try {
     idToken = await githubIdToken({ registry, env, fetchImpl, retry });
-    const url = new URL(`/-/npm/v1/oidc/token/exchange/package/${name.replace("/", "%2f")}`, registry);
+    const url = new URL(
+      `/-/npm/v1/oidc/token/exchange/package/${name.replace("/", "%2f")}`,
+      registry,
+    );
     const headers = { accept: "application/json", authorization: `Bearer ${idToken}` };
     const { status, body } = await requestJson(url, { method: "POST", headers, fetchImpl });
-    if (status < 200 || status > 299) throw new Error(`npm refused the exchange: HTTP ${status} ${body?.message ?? body?.error ?? ""}`.trim());
-    if (typeof body?.token !== "string" || !body.token) throw new Error("npm's answer to the exchange has no token");
+    if (status < 200 || status > 299)
+      throw new Error(
+        `npm refused the exchange: HTTP ${status} ${body?.message ?? body?.error ?? ""}`.trim(),
+      );
+    if (typeof body?.token !== "string" || !body.token)
+      throw new Error("npm's answer to the exchange has no token");
     return body.token;
   } catch (error) {
-    const why = redact(error.cause?.code ?? error.message, [idToken, env.ACTIONS_ID_TOKEN_REQUEST_TOKEN]);
-    throw new Error(`no publish credential for ${name}: ${why} (its trusted publisher on npm must name this repository, publish.yml and the environment npm-publish)`);
+    const why = redact(error.cause?.code ?? error.message, [
+      idToken,
+      env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
+    ]);
+    throw new Error(
+      `no publish credential for ${name}: ${why} (its trusted publisher on npm must name this repository, publish.yml and the environment npm-publish)`,
+    );
   }
 }
 
@@ -127,11 +160,22 @@ export async function readManifest(file, integrity) {
 }
 
 /** Publishes one tarball. Resolves to its name, version and transparency log entry; throws without a token in the message. */
-export async function upload(tarball, integrity, { registry = PUBLIC_NPM_REGISTRY, env = process.env, fetchImpl = fetch, retry = RETRY, sigstore = {} } = {}) {
+export async function upload(
+  tarball,
+  integrity,
+  {
+    registry = PUBLIC_NPM_REGISTRY,
+    env = process.env,
+    fetchImpl = fetch,
+    retry = RETRY,
+    sigstore = {},
+  } = {},
+) {
   const file = resolve(tarball);
   const data = readFileSync(file);
   const actual = `sha512-${createHash("sha512").update(data).digest("base64")}`;
-  if (actual !== integrity) throw new Error(`${tarball} has integrity ${actual}, not the plan's ${integrity}`);
+  if (actual !== integrity)
+    throw new Error(`${tarball} has integrity ${actual}, not the plan's ${integrity}`);
   const { publish } = require("libnpmpublish");
   const manifest = await readManifest(file, integrity);
   const token = await exchangeToken(manifest.name, { registry, env, fetchImpl, retry });
@@ -148,10 +192,16 @@ export async function upload(tarball, integrity, { registry = PUBLIC_NPM_REGISTR
       timeout: TIMEOUT_MS,
       [`//${new URL(registry).host}/:_authToken`]: token,
     });
-    return { name: manifest.name, version: manifest.version, transparencyLogUrl: result.transparencyLogUrl };
+    return {
+      name: manifest.name,
+      version: manifest.version,
+      transparencyLogUrl: result.transparencyLogUrl,
+    };
   } catch (error) {
     const why = [error.code, error.message, error.cause?.message].filter(Boolean).join(": ");
-    throw new Error(`${manifest.name}@${manifest.version} was not published: ${redact(why, [token, env.ACTIONS_ID_TOKEN_REQUEST_TOKEN])}`);
+    throw new Error(
+      `${manifest.name}@${manifest.version} was not published: ${redact(why, [token, env.ACTIONS_ID_TOKEN_REQUEST_TOKEN])}`,
+    );
   }
 }
 
@@ -173,4 +223,5 @@ async function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exit(await main());

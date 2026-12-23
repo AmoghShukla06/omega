@@ -5,8 +5,8 @@
     "docs/developer-guide/03-tools.md": {
       "packages/core/src/framework.ts:1738-1761": [{ "text": "private readonly workflowToolNames = new Set<ToolName>();", "sha": "96801719fb69" }],
       "packages/core/src/framework.ts:5515-5527": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
-      "packages/core/src/runtime.ts:11214": [{ "text": "},", "sha": "e52a1813c460" }],
-      "packages/core/src/runtime.ts:7139-7147": [{ "text": "finalizationPending = true;", "sha": "158e2420a423" }],
+      "packages/core/src/runtime.ts:11216": [{ "text": "},", "sha": "e52a1813c460" }],
+      "packages/core/src/runtime.ts:7141-7149": [{ "text": "finalizationPending = true;", "sha": "158e2420a423" }],
       "packages/core/src/tools.ts:528-540": [{ "text": "register(tool: ToolDefinition): this {", "sha": "7264725179ef" }],
       "packages/core/src/tools.ts:631-653": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "e5d5f3a09501" }],
       "packages/core/src/tools.ts:934-948": [{ "text": "const toolErrors = executionOptions.toolErrors ?? this.options.toolErrors ?? \"return\";", "sha": "fb77dcce84b5" }]

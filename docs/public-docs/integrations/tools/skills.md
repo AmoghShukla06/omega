@@ -37,7 +37,7 @@ A skill is a named set of instructions that an agent adds to its system prompt w
 
 <details><summary>Source</summary>
 
-The runtime reads only the instructions of the skills an agent names (`packages/core/src/skills.ts:39-45`, `packages/core/src/runtime.ts:11033`, `packages/core/src/runtime.ts:11091`). The install gates are `packages/core/src/capability-packs.ts:545-620`, the artifact authorizer `packages/core/src/skill-artifact.ts:131-165`, and the harness admission `packages/core/src/harness-os/sdk/define-skill.ts:51-169`.
+The runtime reads only the instructions of the skills an agent names (`packages/core/src/skills.ts:39-45`, `packages/core/src/runtime.ts:11035`, `packages/core/src/runtime.ts:11093`). The install gates are `packages/core/src/capability-packs.ts:545-620`, the artifact authorizer `packages/core/src/skill-artifact.ts:131-165`, and the harness admission `packages/core/src/harness-os/sdk/define-skill.ts:51-169`.
 
 </details>
 
@@ -153,7 +153,7 @@ The skill's body follows the agent's instructions in the system message. The fro
 
 <details><summary>Source</summary>
 
-The pack is read and each file normalised into a skill at `packages/core/src/capability-packs.ts:460-525` and `packages/core/src/capability-packs.ts:1732-1786`. The plan's gates are `packages/core/src/capability-packs.ts:545-620`, and `registerCapabilityPackSkills` throws for a blocked plan (`packages/core/src/capability-packs.ts:622-648`). The runtime adds the named skills' instructions only (`packages/core/src/skills.ts:27-45`, `packages/core/src/runtime.ts:11033`, `packages/core/src/runtime.ts:11091`).
+The pack is read and each file normalised into a skill at `packages/core/src/capability-packs.ts:460-525` and `packages/core/src/capability-packs.ts:1732-1786`. The plan's gates are `packages/core/src/capability-packs.ts:545-620`, and `registerCapabilityPackSkills` throws for a blocked plan (`packages/core/src/capability-packs.ts:622-648`). The runtime adds the named skills' instructions only (`packages/core/src/skills.ts:27-45`, `packages/core/src/runtime.ts:11035`, `packages/core/src/runtime.ts:11093`).
 
 </details>
 
@@ -869,7 +869,7 @@ Fallback discovery uses `stat` at `packages/core/src/capability-packs.ts:1716-17
 
 <details><summary>Source</summary>
 
-The runtime joins the full `instructions` of every skill the agent names (`packages/core/src/skills.ts:27-45`, `packages/core/src/runtime.ts:11091`); `triggers` are read from the front matter into the manifest and nothing else reads them (`packages/core/src/capability-packs.ts:1747`). Admission is a flag on the handle and an entry in the runtime's in-memory skill registry (`packages/core/src/harness-os/sdk/define-skill.ts:70-71`, `packages/core/src/harness-os/sdk/define-skill.ts:110-114`, `packages/core/src/harness-os/sdk/define-harness.ts:124`, `packages/core/src/skills.ts:3-4`).
+The runtime joins the full `instructions` of every skill the agent names (`packages/core/src/skills.ts:27-45`, `packages/core/src/runtime.ts:11093`); `triggers` are read from the front matter into the manifest and nothing else reads them (`packages/core/src/capability-packs.ts:1747`). Admission is a flag on the handle and an entry in the runtime's in-memory skill registry (`packages/core/src/harness-os/sdk/define-skill.ts:70-71`, `packages/core/src/harness-os/sdk/define-skill.ts:110-114`, `packages/core/src/harness-os/sdk/define-harness.ts:124`, `packages/core/src/skills.ts:3-4`).
 
 </details>
 

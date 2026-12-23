@@ -19,8 +19,8 @@
       "packages/core/src/framework.ts:4968-4970": [{ "text": "const prior: unknown = receipt && Object.hasOwn(receipt, \"value\") ? receipt.value : undefined;", "sha": "ba217e10e441" }],
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
       "packages/core/src/models.ts:7199-7200": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
-      "packages/core/src/runtime.ts:11868-11912": [{ "text": "function modelResponseRouteEvidence(response: ModelResponse): JsonObject {", "sha": "8c49735a9e80" }],
-      "packages/core/src/runtime.ts:6200": [{ "text": "...modelResponseRouteEvidence(response),", "sha": "b39fe84ad129" }]
+      "packages/core/src/runtime.ts:11870-11914": [{ "text": "function modelResponseRouteEvidence(response: ModelResponse): JsonObject {", "sha": "8c49735a9e80" }],
+      "packages/core/src/runtime.ts:6202": [{ "text": "...modelResponseRouteEvidence(response),", "sha": "b39fe84ad129" }]
     }
   }
 }

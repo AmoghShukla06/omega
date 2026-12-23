@@ -41,7 +41,7 @@
       "packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9": [{ "text": "/**", "sha": "2a9023ccc680" }],
       "packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5": [{ "text": "/**", "sha": "a52ab05e0061" }],
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7": [{ "text": "/**", "sha": "5f3511305676" }],
-      "packages/cli/src/chat/tui/entry.tsx:545-557": [{ "text": "export function shouldOnboard(", "sha": "6aa3e32dd4ce" }],
+      "packages/cli/src/chat/tui/entry.tsx:541-553": [{ "text": "export function shouldOnboard(", "sha": "6aa3e32dd4ce" }],
       "packages/cli/src/chat/tui/keybindings.ts:55-56": [{ "text": "// CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.", "sha": "89c1c2da33ec" }],
       "packages/cli/src/chat/tui/workspace-controller.ts:73-75": [{ "text": "const explicitUrl = valueAfter(args, \"--workspace-server\") ??", "sha": "defc2599512c" }],
       "packages/cli/src/chat/workflow-route-override.ts:3-60": [{ "text": "export const CHAT_WORKFLOW_ROUTE_OVERRIDES = [\"auto\", \"direct\", \"organism\", \"society\", \"elastic\"] as const;", "sha": "9a7d8e6d4588" }],

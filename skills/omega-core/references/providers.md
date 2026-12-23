@@ -13,7 +13,7 @@ The `vendor:` prefixes `createProviderFromModel` routes. With `runAgent` and no 
 | `deepseek:` | Chat Completions (OpenAI-compatible) | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` | `deepseek:deepseek-flash` |
 | `gemini:` | Chat Completions (OpenAI-compatible) | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY`, then `GOOGLE_API_KEY` | `gemini:gemini-3.5-flash` |
 | `google:` | Chat Completions (OpenAI-compatible) | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY`, then `GOOGLE_API_KEY` | `google:gemini-3.5-flash` |
-| `grok:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `grok:grok-4` |
+| `grok:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `grok:grok-4.3` |
 | `groq:` | Chat Completions (OpenAI-compatible) | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | `groq:openai/gpt-oss-120b` |
 | `mistral:` | Chat Completions (OpenAI-compatible) | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | `mistral:mistral-large-latest` |
 | `openai:` | OpenAI Responses API | `https://api.openai.com/v1` | `OPENAI_API_KEY` | `openai:gpt-4o-mini` |
