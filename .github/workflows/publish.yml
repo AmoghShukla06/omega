@@ -262,7 +262,7 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      - name: Install the pinned npm CLI (11.21.2; trusted publishing needs 11.5.1 or later)
+      - name: Install npm's pinned publishing library (libnpmpublish, by integrity)
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci/publish
 
       - name: Publish in plan order with provenance

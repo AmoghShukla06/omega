@@ -15,7 +15,7 @@ import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
 import { MAX_MAJOR, plannedVersionOf, pushRelease, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
-import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
+import { decide, decideAll, environmentRefusals, uploadEnvironment } from "./publish-npm.mjs";
 import { approvalProblems, environmentProblems, verifyApproval } from "./verify-approval.mjs";
 
 const POLICY = loadPublishPolicy();
@@ -480,18 +480,43 @@ test("the build step builds every shipped library, not only what the CLI inlines
   for (const name of libraries) assert.ok(filters.includes(`${name}...`), `${name} is built before packing`);
 });
 
-test("npm publishing refuses, before publishing anything, a package that does not exist on npm yet (fix round 2)", () => {
+const ON_NPM = (versions) => ({ versions: Object.fromEntries(Object.entries(versions).map(([version, integrity]) => [version, { dist: { integrity } }])) });
+const ITEM = { published: "@futureagi/omega", version: "1.2.3", integrity: "sha512-ours" };
+
+test("npm publishing refuses, before publishing anything, a package that does not exist on npm yet (fix round 2)", async () => {
   // npm has no pending trusted publisher (docs.npmjs.com/trusted-publishers and npm-trust, read
   // 2026-10-20): one can be added only to an existing package, so the owner bootstraps each package.
-  const answers = { "@futureagi/omega": { status: 0, stderr: "" }, "@futureagi/omega-core": { status: 1, stderr: "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@futureagi%2fomega-core - Not found\n" } };
+  const core = { ...ITEM, published: "@futureagi/omega-core" };
   const asked = [];
-  const view = (name) => {
+  const read = (document) => async (name) => {
     asked.push(name);
-    return answers[name];
+    return name === core.published ? null : document;
   };
-  assert.deepEqual(missingPackages(["@futureagi/omega-core", "@futureagi/omega", "@futureagi/omega-core"], view), ["@futureagi/omega-core"]);
-  assert.deepEqual(asked, ["@futureagi/omega-core", "@futureagi/omega"], "each package is asked once");
-  assert.throws(() => missingPackages(["@futureagi/omega"], () => ({ status: 1, stderr: "npm error code ETIMEDOUT\n" })), /could not tell whether @futureagi\/omega exists on npm/);
+  await assert.rejects(decideAll([core, ITEM, core], read(ON_NPM({ "0.0.0": "sha512-placeholder" }))), /^Error: @futureagi\/omega-core not on npm yet.*owner step 4/);
+  assert.deepEqual(asked, [core.published, ITEM.published], "each package is asked once");
+  await assert.rejects(decideAll([ITEM], async () => Promise.reject(new Error("could not tell"))), /could not tell/, "an unclear answer refuses the run");
+});
+
+test("npm publishing skips what npm holds with the same bytes, in the plan's order, and refuses other bytes", async () => {
+  const items = ["c", "a", "b"].map((name) => ({ ...ITEM, published: name }));
+  const documents = { a: ON_NPM({ "1.2.2": "x" }), b: ON_NPM({ "1.2.2": "x" }), c: ON_NPM({ "1.2.2": "x", "1.2.3": ITEM.integrity }) };
+  const decided = await decideAll(items, async (name) => documents[name]);
+  assert.deepEqual(decided.map((item) => [item.published, item.action]), [["c", "skip"], ["a", "publish"], ["b", "publish"]]);
+  documents.b = ON_NPM({ "1.2.3": "sha512-theirs" });
+  await assert.rejects(decideAll(items, async (name) => documents[name]), /b@1\.2\.3 is already on npm with integrity sha512-theirs, not the plan's sha512-ours/);
+  assert.throws(() => decide(ITEM, { versions: { "1.2.3": {} } }), /without an integrity to compare/);
+});
+
+test("npm publishing never moves npm's latest to a pre-release or back to an older release, as npm itself refuses", () => {
+  assert.throws(() => decide({ ...ITEM, version: "1.3.0-rc.1" }, ON_NPM({ "1.2.2": "x" })), /pre-release/);
+  for (const higher of ["1.2.4", "1.10.0", "2.0.0"]) assert.throws(() => decide(ITEM, ON_NPM({ [higher]: "x" })), new RegExp(`although ${higher} is already published`));
+  assert.equal(decide(ITEM, ON_NPM({ "1.2.2": "x", "1.1.9": "x", "0.9.9": "x", "9.0.0-rc.1": "x" })), "publish");
+  assert.equal(decide(ITEM, { versions: { "2.0.0": { deprecated: "published by mistake", dist: {} } } }), "publish");
+});
+
+test("the upload gets the runner's facts and no other variable", () => {
+  const env = { PATH: "/bin", HOME: "/home/runner", NODE_OPTIONS: "--require ./x.js", NPM_ID_TOKEN: "x", SIGSTORE_ID_TOKEN: "x", HTTPS_PROXY: "http://proxy", npm_config_registry: "https://other", GITHUB_TOKEN: "x", ACTIONS_RUNTIME_TOKEN: "x", GITHUB_SHA: SHA, GITHUB_ACTOR: "", RUNNER_ENVIRONMENT: "github-hosted", ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.test" };
+  assert.deepEqual(uploadEnvironment(env, "/tmp/home"), { PATH: "/bin", HOME: "/tmp/home", TMPDIR: "/tmp/home", GITHUB_SHA: SHA, RUNNER_ENVIRONMENT: "github-hosted", ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.test" });
 });
 
 
