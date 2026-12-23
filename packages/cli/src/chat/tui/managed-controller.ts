@@ -4,7 +4,7 @@ import path from "node:path";
 
 import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
-import { detectLocalImageAttachmentRefs } from "../image-input.js";
+import { detectLocalAttachmentRefs } from "../image-input.js";
 import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import type { SocietyEvent, SocietyTree } from "../../society/contract.js";
 import { createSocietyTreeFold, type SocietyTreeFold } from "../../society/fold-tree.js";
@@ -33,6 +33,7 @@ import type {
   TuiStatus,
   TuiTool
 } from "./types.js";
+import { isPathSegment, pathSegment } from "../../path-segment.js";
 
 type ManagedConversationStatus = "active" | "waiting_approval" | "done" | "error" | "canceled";
 
@@ -292,7 +293,7 @@ function normalizeBaseUrl(value: string): string {
 }
 
 function managedUrl(baseUrl: string, conversationId: string, suffix: string): string {
-  return `${baseUrl}/workspace/conversations/${encodeURIComponent(conversationId)}${suffix}`;
+  return `${baseUrl}/workspace/conversations/${pathSegment(conversationId)}${suffix}`;
 }
 
 function statusLabel(status: ManagedConversationStatus, phase?: string): string {
@@ -427,7 +428,7 @@ function managedArtifact(event: ManagedStreamEvent): ManagedArtifact | undefined
   const artifact = asRecord(event.artifact);
   if (
     artifact === undefined ||
-    typeof artifact.id !== "string" ||
+    typeof artifact.id !== "string" || !isPathSegment(artifact.id) ||
     typeof artifact.name !== "string" ||
     typeof artifact.sha256 !== "string"
   ) return undefined;
@@ -1156,11 +1157,11 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       if (stopped) return;
       const input = text.trim();
       if (input.length === 0) return;
-      const localImages = detectLocalImageAttachmentRefs(input);
-      if (localImages.length > 0) {
+      const localAttachments = detectLocalAttachmentRefs(input);
+      if (localAttachments.length > 0) {
         emitSystem(
-          "managed tasks cannot read local image paths; attach the image from the managed Library, " +
-          "or relaunch with --local for workspace image input"
+          "managed tasks cannot read local attachments; attach the file from the managed Library, " +
+          "or relaunch with --local for workspace file input"
         );
         return;
       }

@@ -14,9 +14,14 @@ export const BRIDGE_PROTOCOL = "omega-bridge/1" as const;
 export const BRIDGE_DESCRIBE_ROUTE = "/omega-bridge/v1/describe";
 export const BRIDGE_RUNS_ROUTE = "/omega-bridge/v1/runs";
 export const BRIDGE_HEALTH_ROUTE = "/omega-bridge/v1/health";
-export function bridgeCancelRoute(runId: string): string { return `${BRIDGE_RUNS_ROUTE}/${encodeURIComponent(runId)}/cancel`; }
+/** One path segment. The URL parser drops an empty id, "." and "..", so the request would go to a parent route: they are refused. */
+function segment(id: string): string {
+  if (id === "" || id === "." || id === "..") throw new BridgeProtocolError('An id in a request path must not be empty, "." or "..".');
+  return encodeURIComponent(id);
+}
+export function bridgeCancelRoute(runId: string): string { return `${BRIDGE_RUNS_ROUTE}/${segment(runId)}/cancel`; }
 /** Optional DELETE with BridgeForgetRequest: forget only that entry's thread state. A 404 or 405 means it keeps none. */
-export function bridgeThreadRoute(threadId: string): string { return `/omega-bridge/v1/threads/${encodeURIComponent(threadId)}`; }
+export function bridgeThreadRoute(threadId: string): string { return `/omega-bridge/v1/threads/${segment(threadId)}`; }
 export function bridgeHistoryRoute(threadId: string): string { return `${bridgeThreadRoute(threadId)}/history`; }
 export function bridgeSubgraphsRoute(threadId: string): string { return `${bridgeThreadRoute(threadId)}/subgraphs`; }
 export function bridgeReplayRoute(threadId: string): string { return `${bridgeThreadRoute(threadId)}/replay`; }
@@ -27,7 +32,7 @@ export function bridgeSeedRoute(threadId: string): string { return `${bridgeThre
  * checkpoints, pending writes and interrupt markers to before the run; `wait=true` answers once the run has settled.
  */
 export function bridgeThreadCancelRoute(threadId: string, runId: string, action: "interrupt" | "rollback", wait: boolean): string {
-  return `${bridgeThreadRoute(threadId)}/runs/${encodeURIComponent(runId)}/cancel?action=${action}&wait=${String(wait)}`;
+  return `${bridgeThreadRoute(threadId)}/runs/${segment(runId)}/cancel?action=${action}&wait=${String(wait)}`;
 }
 
 export const BRIDGE_STORE_SEARCH_ROUTE = "/omega-bridge/v1/store/search";

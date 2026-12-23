@@ -1,6 +1,7 @@
 import type {
   AgentSpec,
   ContentPart,
+  ModelProvider,
   JsonObject,
   Message,
   RunInput,
@@ -39,7 +40,10 @@ export interface ToolCapableMemberRuntime {
       readonly suppressEmbodimentEpisodeWrites?: boolean;
       readonly suppressAdaptiveToolObservations?: boolean;
       /** Called after each of the run's model responses (the society usage ledger counts the member's calls). */
-      readonly onModelResponse?: (response: { readonly usage?: RunOutput["usage"] }) => Promise<void> | void;
+      readonly onModelResponse?: (
+        response: { readonly usage?: RunOutput["usage"] },
+        context: { readonly providerId: string; readonly model: string; readonly route?: ModelProvider["route"] }
+      ) => Promise<void> | void;
     }
   ): Promise<RunOutput>;
 }
@@ -121,7 +125,10 @@ export interface FixedSocietyMemberRunnerInput {
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
   readonly signal?: AbortSignal;
   /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
-  readonly onUsage?: (usage: RunOutput["usage"]) => void;
+  readonly onUsage?: (
+    usage: RunOutput["usage"],
+    attribution?: { readonly providerId: string; readonly model?: string; readonly route?: ModelProvider["route"] }
+  ) => void;
 }
 
 export type FixedSocietyMemberRunner = (input: FixedSocietyMemberRunnerInput) => Promise<string>;
@@ -389,7 +396,11 @@ export function createToolCapableElasticMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Raw member arguments are subtask-local orchestration data, not reusable global recipes.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response, context) => input.onUsage?.(response.usage, {
+        providerId: context.providerId,
+        model: context.model,
+        ...(context.route !== undefined ? { route: context.route } : {})
+      }),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         for (const call of calls) {
@@ -463,7 +474,11 @@ export function createToolCapableSocietyMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Preserve existing adaptive recall without teaching global organs provisional member args.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response, context) => input.onUsage?.(response.usage, {
+        providerId: context.providerId,
+        model: context.model,
+        ...(context.route !== undefined ? { route: context.route } : {})
+      }),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         const plannedAtMs = Date.now();

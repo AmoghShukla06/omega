@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isTransientModelError, createRetryingModelProvider } from "./model-retry.js";
-import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
+import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, modelProviderRateLimitFromHeaders, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import type { ModelProvider } from "./types.js";
 
 const reply = (status: number, headers: Record<string, string> = {}, body = '{"error":{"message":"slow down"}}') =>
@@ -21,6 +21,22 @@ describe("retryAfterMsFromHeaders", () => {
     expect(retryAfterMsFromHeaders(new Headers())).toBeUndefined();
     expect(retryAfterMsFromHeaders(new Headers({ "retry-after": "soon" }))).toBeUndefined();
   });
+  it("captures request and token allowance headers without exposing their values in the error message", () => {
+    const now = Date.parse("2026-10-08T10:00:00Z");
+    expect(modelProviderRateLimitFromHeaders(new Headers({
+      "x-ratelimit-limit-requests": "100",
+      "x-ratelimit-remaining-requests": "7",
+      "x-ratelimit-limit-tokens": "10000",
+      "x-ratelimit-remaining-tokens": "250",
+      "x-ratelimit-reset-requests": "2m"
+    }), now)).toEqual({
+      limitRequests: 100,
+      remainingRequests: 7,
+      limitTokens: 10000,
+      remainingTokens: 250,
+      resetAtMs: now + 120_000
+    });
+  });
 });
 
 describe("modelProviderHttpError", () => {
@@ -30,6 +46,7 @@ describe("modelProviderHttpError", () => {
     expect(error.message).toBe('Model provider groq:x failed: 429 {"error":{"message":"slow down"}}');
     expect(error.status).toBe(429);
     expect(error.retryAfterMs).toBe(2000);
+    expect(error.rateLimit).toEqual({ resetAtMs: expect.any(Number) });
     expect(error.refused).toBe(true);
     expect(error.replaySafe).toBeUndefined();
     expect(isTransientModelError(error)).toBe(true);

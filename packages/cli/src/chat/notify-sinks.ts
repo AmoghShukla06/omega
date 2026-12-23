@@ -1,4 +1,4 @@
-import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
+import { hasHiddenApprovalText, redactApprovalTextWithCount, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 /**
  * W2-15 — notification routing sinks. One concern: take a notify-worthy event, run it through the
  * pure policy (tui/notify-policy.ts) gated by durable per-event toggles, and fan the decision out
@@ -290,7 +290,8 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   const runHook = deps.runHook ?? spawnNotifyCommandHook;
   const env = deps.env ?? process.env;
   const now = deps.now ?? (() => new Date());
-  return (event) => {
+  return (rawEvent) => {
+    const event = sanitizeNotifyEvent(rawEvent);
     let settings: NotifySettings;
     try {
       settings = deps.loadSettings();
@@ -323,4 +324,27 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     }
     return decision;
   };
+}
+
+function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
+  switch (event.kind) {
+    case "approval": {
+      const hasHidden = event.hasHiddenControlCharacters === true || hasHiddenApprovalText(event.command);
+      return {
+        ...event,
+        command: redactApprovalTextWithCount(event.command).text,
+        ...(hasHidden ? { hasHiddenControlCharacters: true } : {})
+      };
+    }
+    case "lane-settled":
+      return { ...event, task: redactApprovalTextWithCount(event.task).text };
+    case "schedule-fired":
+      return { ...event, prompt: redactApprovalTextWithCount(event.prompt).text };
+    case "turn-complete":
+      return { ...event, replyPreview: redactApprovalTextWithCount(event.replyPreview).text };
+    case "turn-failed":
+      return { ...event, headline: redactApprovalTextWithCount(event.headline).text };
+    case "merge-pending":
+      return event;
+  }
 }

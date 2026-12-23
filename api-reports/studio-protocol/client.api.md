@@ -2598,6 +2598,9 @@ export const STUDIO_SOCIETY_CONTROL_ACTIONS: readonly ["pause", "resume", "stop"
 // @public
 export const STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS = 2000;
 
+// @public
+export const STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS = 500;
+
 // @public (undocumented)
 export const STUDIO_SOCIETY_ENTRY_KIND = "society";
 
@@ -8239,6 +8242,7 @@ export interface StudioSocietyControlRequest {
     // (undocumented)
     readonly action: StudioSocietyControlAction;
     readonly note?: string;
+    readonly society?: string;
 }
 
 // @public

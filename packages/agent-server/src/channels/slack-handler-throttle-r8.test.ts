@@ -45,7 +45,7 @@ async function rig(options: { throttle: { method: string; nth: number; retryAfte
     async listApprovals() { return []; }, async getApproval() { return null; }, async resolveApproval() { throw new Error("not used"); }
   };
   const handler: SlackChannelHandler = createSlackChannelHandler({
-    config: { deploymentId: "scope-1", entryId: "agent-1", teamId: team, appId: "A-fixture", botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false } as never,
+    config: { deploymentId: "scope-1", entryId: "agent-1", teamId: team, appId: "A-fixture", botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false } as never,
     secrets: { signingSecret: () => signing, botToken: () => randomBytes(8).toString("hex") }, upstream, fetch: slackFetch } as never);
   closers.push(() => handler.close(10));
   const raw = JSON.stringify({ type: "event_callback", team_id: team, api_app_id: "A-fixture", event_id: "Ev-r8",

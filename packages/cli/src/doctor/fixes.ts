@@ -50,9 +50,9 @@ export function applyChatBackendFix(configPath: string, vendor: string): FixOutc
     writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
     return { ok: true, model, ...(backupPath !== undefined ? { backupPath } : {}) };
   } catch (error) {
-    return { ok: false, error: maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)) };
+    return { ok: false, error: maskCaughtErrorText(error, jsonReadErrorText(error)) };
   }
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { maskCaughtErrorText } from "../environment-variable-name.js"; import { jsonReadErrorText } from "../json-read-error.js";

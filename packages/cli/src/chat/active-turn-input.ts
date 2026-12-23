@@ -103,7 +103,8 @@ export function resolveActiveTurnInputLine(
   };
 }
 
-function preview(value: string, max = 80): string {
+function preview(input: string, max = 80): string {
+  const value = input.replace(/\s*\n\s*/g, " ");
   if (value.length <= max) {
     return value;
   }

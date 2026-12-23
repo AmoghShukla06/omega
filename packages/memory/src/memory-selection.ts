@@ -4,7 +4,7 @@
  *
  * CURRENT POLICY: selection is opt-in with a configured selector; local in-memory/file stores supply
  * a fresh live check and backend live adoption remains a caller obligation. Default pool and cap are
- * 100, with a configurable wait (five seconds by default), JSON-escaped data and one protected live
+ * 100, with a configurable wait (20 seconds by default), JSON-escaped data and one protected live
  * retrieval-head slot for cuts of at least two. With one slot, the selector's live named choice wins.
  * The measurements below describe the HISTORICAL unbounded prompt and unfloored parse, not this revision;
  * the changed instrument needs a fresh product-path comparison before those gains can be claimed.

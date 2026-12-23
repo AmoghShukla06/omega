@@ -49,6 +49,8 @@ export interface ProviderAccount {
   readonly createdAt: string;
   readonly lastUsedAt?: string;
   readonly status: ProviderAccountStatus;
+  /** Epoch milliseconds until which this account is skipped after a quota exhaustion. */
+  readonly quotaExhaustedUntil?: number;
   /** Last 4 characters ONLY — the existing `preview()` contract, never more. */
   readonly hint?: string;
   /** A non-secret principal (the ChatGPT account id sent as a header). */

@@ -29,11 +29,11 @@ function isValidServeAuthHandlerKey(key: string): boolean {
 export function validateServeAuthHandlerKeys(auth: ServeAuthHandlers | undefined): void {
   if (auth === undefined) return;
   for (const key of Reflect.ownKeys(auth)) {
+    const descriptor = Object.getOwnPropertyDescriptor(auth, key);
+    if (descriptor === undefined || !descriptor.enumerable) continue;
     if (typeof key !== "string") {
       throw new Error("Invalid serve auth handler key: symbol keys are not supported.");
     }
-    const descriptor = Object.getOwnPropertyDescriptor(auth, key);
-    if (descriptor === undefined || !descriptor.enumerable) continue;
     if (descriptor.value === undefined) continue;
     if (!isValidServeAuthHandlerKey(key)) {
       throw new Error(

@@ -70,7 +70,7 @@ export type ManagedLaunchEvaluationResult =
       readonly reason: string;
     };
 
-function launchArgValue(args: readonly string[], flagName: string): string | undefined {
+export function launchArgValue(args: readonly string[], flagName: string): string | undefined {
   const eqPrefix = `${flagName}=`;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];

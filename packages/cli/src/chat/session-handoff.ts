@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { execFile as execFileCallback } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import type { Message } from "@omega/core";
@@ -33,13 +35,36 @@ const KEY_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
 /** Where a handoff runs: the local personal-service daemon, or a hosted runtime (same transfer unit). */
 export type SessionHandoffTarget = "daemon" | "hosted";
-/** pending → dispatched (claimed by a drain) → completed | failed. Never re-run once terminal/claimed. */
+export type SessionHandoffHostedProvider = "e2b" | "daytona";
+/**
+ * pending → dispatched (claimed by a drain) → completed | failed. Never re-run once terminal/claimed; a claimed
+ * run known not to have started goes back to pending. No new status for that: an older Omega refuses the whole
+ * queue when it meets a status it does not know.
+ */
 export type SessionHandoffStatus = "pending" | "dispatched" | "completed" | "failed";
+
+/** What is known about an attempt to run a handoff. Only `not-started` is ever retried. */
+export type SessionHandoffAttemptState = "not-started" | "started" | "unknown";
+
+/** The latest attempt. Each claim replaces it whole, so nothing from an earlier attempt lingers. */
+export interface SessionHandoffAttempt {
+  readonly count: number;
+  readonly state: SessionHandoffAttemptState;
+  /** Set when the attempt never started and the handoff went back to `pending`: it waits until this time. */
+  readonly retryAt?: string;
+  /** Why the attempt that will be retried did not start. */
+  readonly detail?: string;
+}
 
 /** The return-channel artifact a completed handoff brings home (never a direct merge). */
 export interface SessionHandoffArtifactRef {
   readonly runId: string;
   readonly summary?: string;
+  /** Workspace-relative path to the patch pulled back from the hosted run. */
+  readonly patchPath?: string;
+  readonly baseSha?: string;
+  readonly headSha?: string;
+  readonly changedFiles?: number;
   readonly worktree?: string;
   readonly mergeReceiptId?: string;
   /** Aligns with the background-merge-review contract so the same review UI applies. */
@@ -61,6 +86,10 @@ export interface SessionHandoffSpec {
   readonly createdAt: string;
   readonly turns: number;
   readonly transcriptDigest: string;
+  /** Repository metadata captured when the handoff is sealed, so a hosted runner never guesses a checkout. */
+  readonly repositoryUrl?: string;
+  readonly commitSha?: string;
+  readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly title?: string;
 }
 
@@ -69,6 +98,7 @@ export interface SessionHandoffRecord extends SessionHandoffSpec {
   readonly prevHash: string;
   readonly hash: string;
   readonly status: SessionHandoffStatus;
+  readonly attempt?: SessionHandoffAttempt;
   readonly dispatchedAt?: string;
   readonly settledAt?: string;
   readonly runId?: string;
@@ -79,6 +109,7 @@ export interface SessionHandoffRecord extends SessionHandoffSpec {
 /** Mutable state a drain writes back (never touches the hashed spec fields). */
 export interface SessionHandoffStatePatch {
   readonly status?: SessionHandoffStatus;
+  readonly attempt?: SessionHandoffAttempt;
   readonly dispatchedAt?: string;
   readonly settledAt?: string;
   readonly runId?: string;
@@ -102,6 +133,9 @@ export interface AppendSessionHandoffInput {
   readonly target: SessionHandoffTarget;
   readonly turns: number;
   readonly transcriptDigest: string;
+  readonly repositoryUrl?: string;
+  readonly commitSha?: string;
+  readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly title?: string;
 }
 
@@ -157,11 +191,15 @@ function loadOrCreateHandoffKey(env: NodeJS.ProcessEnv): Buffer {
 
 /** HMAC over the sealed spec + prevHash — the mutable state fields are intentionally excluded. */
 function handoffHash(key: Buffer, spec: SessionHandoffSpec, prevHash: string): string {
+  const legacyFields = [
+    SESSION_HANDOFF_PROTOCOL, spec.id, spec.sessionId, spec.projectId, spec.instruction, spec.target,
+    String(spec.artifactOnly), spec.createdAt, String(spec.turns), spec.transcriptDigest
+  ];
+  const sealedFields = spec.repositoryUrl !== undefined || spec.commitSha !== undefined || spec.hostedProvider !== undefined
+    ? [spec.repositoryUrl ?? "", spec.commitSha ?? "", spec.hostedProvider ?? ""]
+    : [];
   return createHmac("sha256", key)
-    .update([
-      SESSION_HANDOFF_PROTOCOL, spec.id, spec.sessionId, spec.projectId, spec.instruction, spec.target,
-      String(spec.artifactOnly), spec.createdAt, String(spec.turns), spec.transcriptDigest, spec.title ?? "", prevHash
-    ].join("\n"))
+    .update([...legacyFields, ...sealedFields, spec.title ?? "", prevHash].join("\n"))
     .digest("hex");
 }
 
@@ -203,6 +241,38 @@ function messageText(content: Message["content"] | undefined): string {
   return typeof content === "string" ? content : JSON.stringify(content);
 }
 
+export interface SessionHandoffRepository {
+  readonly repositoryUrl: string;
+  readonly commitSha: string;
+}
+
+const execFile = promisify(execFileCallback);
+const COMMIT_SHA_PATTERN = /^[0-9a-f]{40}$/i;
+
+/** Capture only public checkout metadata; credentials embedded in a remote URL are never sealed. */
+export async function resolveSessionHandoffRepository(workspaceRoot: string): Promise<SessionHandoffRepository | undefined> {
+  try {
+    const [shaResult, remoteResult] = await Promise.all([
+      execFile("git", ["rev-parse", "HEAD"], { cwd: workspaceRoot, maxBuffer: 4096 }),
+      execFile("git", ["remote", "get-url", "origin"], { cwd: workspaceRoot, maxBuffer: 4096 })
+    ]);
+    const commitSha = shaResult.stdout.trim();
+    const remote = remoteResult.stdout.trim();
+    if (!COMMIT_SHA_PATTERN.test(commitSha)) return undefined;
+    const url = new URL(remote);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    url.username = "";
+    url.password = "";
+    // A token can also sit in the query (`?private_token=...`) or the fragment; a clone needs neither.
+    url.search = "";
+    url.hash = "";
+    return { repositoryUrl: url.toString(), commitSha };
+  } catch {
+    // A non-git workspace can still use the local daemon target; hosted execution fails closed later.
+    return undefined;
+  }
+}
+
 function sealHandoffRecord(input: AppendSessionHandoffInput, prevHash: string, key: Buffer, at: Date): SessionHandoffRecord {
   const spec: SessionHandoffSpec = {
     id: randomUUID(),
@@ -214,6 +284,9 @@ function sealHandoffRecord(input: AppendSessionHandoffInput, prevHash: string, k
     createdAt: at.toISOString(),
     turns: input.turns,
     transcriptDigest: input.transcriptDigest,
+    ...(input.repositoryUrl !== undefined ? { repositoryUrl: input.repositoryUrl } : {}),
+    ...(input.commitSha !== undefined ? { commitSha: input.commitSha } : {}),
+    ...(input.hostedProvider !== undefined ? { hostedProvider: input.hostedProvider } : {}),
     ...(input.title !== undefined ? { title: input.title } : {})
   };
   return { ...spec, prevHash, hash: handoffHash(key, spec, prevHash), status: "pending" };
@@ -223,12 +296,35 @@ function applyStatePatch(record: SessionHandoffRecord, patch: SessionHandoffStat
   return {
     ...record,
     ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.attempt !== undefined ? { attempt: patch.attempt } : {}),
     ...(patch.dispatchedAt !== undefined ? { dispatchedAt: patch.dispatchedAt } : {}),
     ...(patch.settledAt !== undefined ? { settledAt: patch.settledAt } : {}),
     ...(patch.runId !== undefined ? { runId: patch.runId } : {}),
     ...(patch.artifact !== undefined ? { artifact: patch.artifact } : {}),
     ...(patch.detail !== undefined ? { detail: patch.detail } : {})
   };
+}
+
+function isAttemptState(value: unknown): value is SessionHandoffAttemptState {
+  return value === "not-started" || value === "started" || value === "unknown";
+}
+
+/** Absent on records from before attempts were counted. The count bounds the retries, so it must be a real count. */
+function isAttemptShape(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  const count = ownField(value, "count");
+  const retryAt = ownField(value, "retryAt");
+  const detail = ownField(value, "detail");
+  return (
+    Number.isSafeInteger(count) && (count as number) >= 1 && isAttemptState(ownField(value, "state")) &&
+    (retryAt === undefined || (typeof retryAt === "string" && Number.isFinite(Date.parse(retryAt)))) &&
+    (detail === undefined || typeof detail === "string")
+  );
 }
 
 function isRecordShape(value: unknown): value is SessionHandoffRecord {
@@ -239,7 +335,8 @@ function isRecordShape(value: unknown): value is SessionHandoffRecord {
     typeof r.instruction === "string" && (r.target === "daemon" || r.target === "hosted") && r.artifactOnly === true &&
     typeof r.createdAt === "string" && typeof r.turns === "number" && typeof r.transcriptDigest === "string" &&
     typeof r.prevHash === "string" && typeof r.hash === "string" &&
-    (r.status === "pending" || r.status === "dispatched" || r.status === "completed" || r.status === "failed")
+    (r.status === "pending" || r.status === "dispatched" || r.status === "completed" || r.status === "failed") &&
+    isAttemptShape(ownField(r, "attempt"))
   );
 }
 
@@ -396,10 +493,15 @@ export function memorySessionHandoffStore(options: SessionHandoffStoreOptions = 
 /** The terminal outcome the daemon's runtime reports for one handoff. */
 export interface SessionHandoffFireOutcome {
   readonly status: "completed" | "failed";
+  /** On a failure: `not-started` ONLY when the runner knows nothing ran — the handoff is then fired again. */
+  readonly attemptState?: SessionHandoffAttemptState;
   readonly runId?: string;
   readonly artifact?: SessionHandoffArtifactRef;
   readonly detail?: string;
 }
+
+/** The wait before each retry of an attempt that never started; when the list runs out the handoff fails. */
+export const SESSION_HANDOFF_RETRY_DELAYS_MS: readonly number[] = [1_000, 5_000];
 
 export interface DrainSessionHandoffsOptions {
   readonly store: SessionHandoffStore;
@@ -407,6 +509,8 @@ export interface DrainSessionHandoffsOptions {
   readonly now: number;
   readonly fire: (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome>;
   readonly limit?: number;
+  /** Claim only records for this target; the others stay pending for a runner that executes them. */
+  readonly target?: SessionHandoffTarget;
 }
 
 export interface SessionHandoffDrainRecord {
@@ -425,40 +529,75 @@ export interface SessionHandoffDrainSummary {
   readonly drained: number;
   readonly completed: number;
   readonly failed: number;
+  /** Attempts that never started and went back to `pending` for a later drain. */
+  readonly retrying: number;
   readonly records: readonly SessionHandoffDrainRecord[];
+}
+
+function isDue(record: SessionHandoffRecord, now: number): boolean {
+  const retryAt = ownField(record, "attempt")?.retryAt;
+  return retryAt === undefined || Date.parse(retryAt) <= now;
+}
+
+/** A run that left a run id or an artifact did start, whatever else it reports; a throw says nothing, so it is unknown. */
+function attemptStateOf(outcome: SessionHandoffFireOutcome): SessionHandoffAttemptState {
+  if (outcome.status === "completed" || outcome.runId !== undefined || outcome.artifact !== undefined) {
+    return "started";
+  }
+  const state = ownField(outcome, "attemptState");
+  return isAttemptState(state) ? state : "unknown";
 }
 
 /**
  * Drain pending handoffs into durable runs. FAIL-CLOSED: a queue whose chain does not verify runs
  * nothing. Each pending record is CLAIMED (`dispatched`) before firing so a re-entrant drain never
  * double-executes it, then settled to `completed`/`failed`. A `fire` THROW settles the record
- * `failed` (never silently retried) — a side-effecting run must not be blindly re-executed.
+ * `failed` (never silently retried) — a side-effecting run must not be blindly re-executed. Only a
+ * failure the runner reports as `not-started` goes back to `pending`, for a bounded number of retries.
  */
 export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsOptions): Promise<SessionHandoffDrainSummary> {
   const snapshot = options.store.load();
   const at = new Date(options.now).toISOString();
-  const pendingRecords = snapshot.records.filter((record) => record.status === "pending");
+  const pendingRecords = snapshot.records.filter(
+    (record) => record.status === "pending" && (options.target === undefined || record.target === options.target)
+  );
   if (!snapshot.chainOk) {
-    return { chainOk: false, pending: pendingRecords.length, drained: 0, completed: 0, failed: 0, records: [] };
+    return { chainOk: false, pending: pendingRecords.length, drained: 0, completed: 0, failed: 0, retrying: 0, records: [] };
   }
-  const batch = options.limit !== undefined ? pendingRecords.slice(0, Math.max(0, options.limit)) : pendingRecords;
+  const dueRecords = pendingRecords.filter((record) => isDue(record, options.now));
+  const batch = options.limit !== undefined ? dueRecords.slice(0, Math.max(0, options.limit)) : dueRecords;
   const results: SessionHandoffDrainRecord[] = [];
   let completed = 0;
   let failed = 0;
+  let retrying = 0;
   for (const record of batch) {
-    options.store.patch(record.id, { status: "dispatched", dispatchedAt: at });
+    const count = (ownField(record, "attempt")?.count ?? 0) + 1;
+    // Claimed as `unknown`: if this process dies mid-run, nobody can say whether the run started.
+    options.store.patch(record.id, { status: "dispatched", dispatchedAt: at, attempt: { count, state: "unknown" } });
     let outcome: SessionHandoffFireOutcome;
     try {
       outcome = await options.fire(record);
     } catch (err) {
       outcome = { status: "failed", detail: err instanceof Error ? err.message : String(err) };
     }
+    const state = attemptStateOf(outcome);
+    // Runners are plugged in, so check: a saved attempt whose detail is not a string makes the whole queue refuse to load.
+    const detail = typeof outcome.detail === "string" ? { detail: outcome.detail } : {};
+    const retryDelay = state === "not-started" ? SESSION_HANDOFF_RETRY_DELAYS_MS[count - 1] : undefined;
+    if (retryDelay !== undefined) {
+      const retryAt = new Date(options.now + retryDelay).toISOString();
+      options.store.patch(record.id, { status: "pending", attempt: { count, state, retryAt, ...detail } });
+      retrying += 1;
+      results.push({ id: record.id, sessionId: record.sessionId, status: "pending", ...detail });
+      continue;
+    }
     options.store.patch(record.id, {
       status: outcome.status,
       settledAt: at,
+      attempt: { count, state },
       ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
       ...(outcome.artifact !== undefined ? { artifact: outcome.artifact } : {}),
-      ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
+      ...detail
     });
     if (outcome.status === "completed") {
       completed += 1;
@@ -471,10 +610,10 @@ export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsO
       status: outcome.status,
       ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
       ...(outcome.artifact?.runId !== undefined ? { artifactRunId: outcome.artifact.runId } : {}),
-      ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
+      ...detail
     });
   }
-  return { chainOk: true, pending: pendingRecords.length, drained: batch.length, completed, failed, records: results };
+  return { chainOk: true, pending: pendingRecords.length, drained: batch.length, completed, failed, retrying, records: results };
 }
 
 /**
@@ -494,4 +633,4 @@ export function sessionHandoffReturnReview(record: SessionHandoffRecord): ChatBa
   };
 }
 // P-POLL B2 close-out (R57-1): the key check above calls the RegExp method own-fields.ts captured at load.
-import { regExpTest } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";

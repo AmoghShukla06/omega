@@ -25,12 +25,15 @@ export const CHAT_FAILURE_RECOVERY_COMMANDS = [
 
 export interface RetrySlashContext {
   pendingTurnInput: string | undefined;
+  replaceLatestTurn?: boolean | undefined;
 }
 
 export interface RetrySlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getHistory: () => readonly Message[];
+  /** Removes the latest assistant turn while leaving its prompt queued for replacement. */
+  readonly replaceLatestTurn?: (target: { readonly historyIndex: number }) => Promise<boolean> | boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -45,8 +48,8 @@ export interface ChatRetryRecoveryCard {
     readonly excerpt: string;
   };
   readonly primary: {
-    readonly command: "/retry";
-    readonly detail: "start a fresh model turn from this target";
+    readonly command: "/retry" | "/retry --replace";
+    readonly detail: "start a fresh model turn from this target" | "replace the latest assistant turn with a fresh attempt";
     readonly startsModelTurn: true;
   };
   readonly preview: {
@@ -72,7 +75,7 @@ export interface ChatRetryReceipt {
   readonly invokedAs: string;
   readonly ok: true;
   readonly status: "preview" | "queued";
-  readonly mode: "latest-user-turn";
+  readonly mode: "latest-user-turn" | "latest-user-turn-replaced";
   readonly replay: {
     readonly historyIndex: number;
     readonly turn: number;
@@ -83,7 +86,7 @@ export interface ChatRetryReceipt {
   readonly execution: {
     readonly modelTurn: boolean;
     readonly pendingTurnQueued: boolean;
-    readonly historyMutation: "append-new-attempt";
+    readonly historyMutation: "append-new-attempt" | "replace-latest-attempt";
   };
   readonly safety: ChatRetryRecoveryCard["safety"];
   readonly workflow?: ChatWorkflowCockpitSummary;
@@ -107,7 +110,7 @@ export function createRetrySlashCommand<Ctx extends RetrySlashContext>(
     acceptsArgs: true,
     source: "builtin",
     match: (line) => ["/retry", "/again", "/rerun", "/regenerate"].includes(slashToken(line)),
-    run: (line, ctx) => {
+    run: async (line, ctx) => {
       const parsed = parseRetryArgs(line, input.json);
       if (!parsed.ok) {
         writeOut(input.io, formatRetryArgumentError(parsed));
@@ -121,8 +124,17 @@ export function createRetrySlashCommand<Ctx extends RetrySlashContext>(
         writeOut(input.io, formatRetryUnavailable(parsed, workflow));
         return;
       }
+      if (parsed.replace) {
+        if (input.replaceLatestTurn === undefined || !(await input.replaceLatestTurn(target))) {
+          writeOut(input.io, formatRetryUnavailable(parsed, workflow, "replacement_unavailable"));
+          return;
+        }
+      }
       const receipt = buildRetryReceipt(parsed, target, parsed.preview ? "preview" : "queued", workflow);
-      if (!parsed.preview) ctx.pendingTurnInput = target.prompt;
+      if (!parsed.preview) {
+        ctx.pendingTurnInput = target.prompt;
+        ctx.replaceLatestTurn = parsed.replace;
+      }
       if (parsed.json) {
         writeOut(input.io, `${JSON.stringify({ retry: receipt })}\n`);
         return;
@@ -133,32 +145,31 @@ export function createRetrySlashCommand<Ctx extends RetrySlashContext>(
 }
 
 type ParsedRetryArgs =
-  | { readonly ok: true; readonly input: string; readonly invokedAs: string; readonly args: readonly string[]; readonly json: boolean; readonly preview: boolean }
+  | { readonly ok: true; readonly input: string; readonly invokedAs: string; readonly args: readonly string[]; readonly json: boolean; readonly preview: boolean; readonly replace: boolean }
   | { readonly ok: false; readonly input: string; readonly invokedAs: string; readonly args: readonly string[]; readonly json: boolean; readonly reason: "invalid-arguments" };
 
 function parseRetryArgs(line: string, globalJson: boolean): ParsedRetryArgs {
   const input = line.trim();
   const invokedAs = slashToken(input) || "/retry";
   const args = input.split(/\s+/).slice(1);
-  let start = 0;
-  let end = args.length;
   let json = globalJson;
-  let preview = false;
-  while (start < end && args[start] === "--json") {
-    json = true;
-    preview = true;
-    start += 1;
+  let replace = false;
+  const values: string[] = [];
+  for (const arg of args) {
+    if (arg === "--json") {
+      json = true;
+      continue;
+    }
+    if (arg === "--replace") {
+      replace = true;
+      continue;
+    }
+    values.push(arg);
   }
-  while (end > start && args[end - 1] === "--json") {
-    json = true;
-    preview = true;
-    end -= 1;
-  }
-  const values = args.slice(start, end);
   if (values.length > 0) {
     return { ok: false, input, invokedAs, args, json, reason: "invalid-arguments" };
   }
-  return { ok: true, input, invokedAs, args, json, preview };
+  return { ok: true, input, invokedAs, args, json, preview: !replace && args.includes("--json"), replace };
 }
 
 interface RetryTarget {
@@ -217,8 +228,8 @@ function buildRetryReceipt(
       excerpt
     },
     primary: {
-      command: "/retry",
-      detail: "start a fresh model turn from this target",
+      command: parsed.replace ? "/retry --replace" : "/retry",
+      detail: parsed.replace ? "replace the latest assistant turn with a fresh attempt" : "start a fresh model turn from this target",
       startsModelTurn: true
     },
     preview: {
@@ -237,7 +248,7 @@ function buildRetryReceipt(
     invokedAs: parsed.invokedAs,
     ok: true,
     status,
-    mode: "latest-user-turn",
+    mode: parsed.replace ? "latest-user-turn-replaced" : "latest-user-turn",
     replay: {
       historyIndex: target.historyIndex,
       turn: target.turn,
@@ -248,13 +259,15 @@ function buildRetryReceipt(
     execution: {
       modelTurn: status === "queued",
       pendingTurnQueued: status === "queued",
-      historyMutation: "append-new-attempt"
+      historyMutation: parsed.replace ? "replace-latest-attempt" : "append-new-attempt"
     },
     safety,
     ...(workflow !== undefined ? { workflow } : {}),
     recovery: {
       afterFailure: true,
-      summary: "/retry queues the latest user request as a fresh model turn; --json previews the target only",
+      summary: parsed.replace
+        ? "/retry --replace removes the latest assistant turn and queues its user request as a fresh model turn"
+        : "/retry queues the latest user request as a fresh model turn; --json previews the target only",
       commands: CHAT_FAILURE_RECOVERY_COMMANDS,
       commandOnlyPreview: "/retry --json",
       card: recoveryCard
@@ -274,7 +287,7 @@ function formatRetryQueuedHuman(receipt: ChatRetryReceipt): string {
     `    preview ${card.preview.command} - ${card.preview.detail}`,
     `    inspect ${card.inspect.join(" | ")}`,
     `    edit    ${card.editHistory} before retrying if the prompt should change`,
-    "    policy  no automatic replay; /retry appends a new attempt and leaves prior transcript intact",
+    `    policy  no automatic replay; ${receipt.mode === "latest-user-turn-replaced" ? "/retry --replace removes the prior assistant attempt before replaying" : "/retry appends a new attempt and leaves prior transcript intact"}`,
     "    safety  no shell | no network | no workspace writes | no secret reads",
     ""
   ].join("\n");
@@ -282,7 +295,8 @@ function formatRetryQueuedHuman(receipt: ChatRetryReceipt): string {
 
 function formatRetryUnavailable(
   parsed: Extract<ParsedRetryArgs, { ok: true }>,
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  reason: "no_user_turn" | "replacement_unavailable" = "no_user_turn"
 ): string {
   const receipt = {
     protocol: RETRY_PROTOCOL,
@@ -290,7 +304,7 @@ function formatRetryUnavailable(
     invokedAs: parsed.invokedAs,
     ok: false,
     status: "unavailable",
-    reason: "no_user_turn",
+    reason,
     execution: {
       modelTurn: false,
       pendingTurnQueued: false,
@@ -310,7 +324,9 @@ function formatRetryUnavailable(
   }
   return [
     "",
-    "  Nothing to retry yet. Ask a question first, then run /retry.",
+    reason === "replacement_unavailable"
+      ? "  Cannot replace the latest response in this chat surface. Run /retry for an appended attempt."
+      : "  Nothing to retry yet. Ask a question first, then run /retry.",
     ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
     ""
   ].join("\n");
@@ -324,9 +340,9 @@ function formatRetryArgumentError(parsed: Extract<ParsedRetryArgs, { ok: false }
     token: parsed.invokedAs,
     reason: parsed.reason,
     ...(args.length > 0 ? { args } : {}),
-    detail: "/retry accepts only --json",
-    valid: ["/retry", "/retry --json", "/again", "/rerun", "/regenerate"],
-    examples: ["/retry", "/retry --json"],
+    detail: "/retry accepts --replace and --json",
+    valid: ["/retry", "/retry --replace", "/retry --json", "/retry --replace --json", "/again", "/rerun", "/regenerate"],
+    examples: ["/retry --replace", "/retry --json"],
     next: {
       help: "/help retry",
       commandsJson: "/commands retry --json"
@@ -337,7 +353,7 @@ function formatRetryArgumentError(parsed: Extract<ParsedRetryArgs, { ok: false }
   }
   return [
     "",
-    "  Command not run: /retry accepts only --json.",
+    "  Command not run: /retry accepts --replace and --json.",
     args.length > 0 ? `  Extra arguments: ${args}` : "  Extra arguments: none",
     "  Try: /retry",
     "  Search: /help retry",

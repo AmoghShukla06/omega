@@ -35,6 +35,7 @@ import type {
   TaskTreeDispatchPlanningContext,
   TaskTreeDispatchStarter,
 } from "./types.js";
+import type { TaskTreeClaimCoordinator } from "../task-tree-claims.js";
 
 export async function dispatchTaskPlanTree(input: {
   readonly rootTask: string;
@@ -43,6 +44,7 @@ export async function dispatchTaskPlanTree(input: {
   readonly start: TaskTreeDispatchStarter;
   readonly planningContext?: TaskTreeDispatchPlanningContext;
   readonly tools?: readonly ToolDefinition[];
+  readonly claims?: TaskTreeClaimCoordinator;
   /** Once it fires, no further lane starts: the remaining nodes are deferred as `interrupted`. */
   readonly signal?: AbortSignal;
 }): Promise<JsonObject> {
@@ -64,17 +66,32 @@ export async function dispatchTaskPlanTree(input: {
       continue;
     }
     try {
+      const origin = originForTaskPlanNode(input.rootTask, node);
+      const admission = await input.claims?.admit(origin);
+      if (admission !== undefined && !admission.ok) {
+        failed.push(failedNode(node, admission.reason ?? "claim_conflict", admission.claim as unknown as JsonObject));
+        continue;
+      }
       const result = await input.start({
         agentId: lane,
         task: nodeBackgroundTask(input.rootTask, node),
-        origin: originForTaskPlanNode(input.rootTask, node),
+        origin,
+        ...(node.writeScope !== undefined || node.resourceClaims !== undefined
+          ? { worktreeScope: {
+              ...(node.writeScope !== undefined ? { writeScope: [...node.writeScope] } : {}),
+              ...(node.resourceClaims !== undefined ? { resourceClaims: [...node.resourceClaims] } : {}),
+            } }
+          : {}),
       });
+      const resultWithClaim = admission?.claim === undefined
+        ? result
+        : { ...result, claim: admission.claim as unknown as JsonObject };
       if (result.ok) {
-        started.push(startedNode(node, result));
+        started.push(startedNode(node, resultWithClaim));
       } else if (result.deferred === true) {
         deferred.push(deferredNode(node, result.reason ?? "background_start_deferred"));
       } else {
-        failed.push(failedNode(node, result.reason ?? "background_start_failed"));
+        failed.push(failedNode(node, result.reason ?? "background_start_failed", result.claim));
       }
     } catch (err) {
       failed.push(failedNode(node, err instanceof Error ? err.message : String(err)));
@@ -125,6 +142,7 @@ export async function dispatchChatTaskTree(input: {
   readonly planningIntent?: TaskTreePlanningIntent;
   readonly workstreamContract?: OrganismEntryWorkstreamContract;
   readonly tools?: readonly ToolDefinition[];
+  readonly claims?: TaskTreeClaimCoordinator;
   readonly maxLaunches?: number;
   readonly allowedAgents?: ReadonlySet<BackgroundLane>;
   /** The caller's cancel: aborts planning and stops any further lane launch. */
@@ -167,6 +185,7 @@ export async function dispatchChatTaskTree(input: {
     start: input.start,
     ...(planningContext !== undefined ? { planningContext } : {}),
     ...(input.tools !== undefined ? { tools: input.tools } : {}),
+    ...(input.claims !== undefined ? { claims: input.claims } : {}),
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 }

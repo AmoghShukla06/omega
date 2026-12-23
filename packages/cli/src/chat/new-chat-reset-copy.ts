@@ -23,9 +23,9 @@ export function formatChatResetOutcomeLines(
   if (reset === undefined || reset.kind === "reused") {
     return [`  ${headline} Project memory is preserved; this session transcript was reset.`];
   }
-  if (reset.kind === "fresh") {
+  if (reset.kind === "fresh" || reset.kind === "carried") {
     return [
-      `  ${headline} Project memory is preserved.`,
+      `  ${headline} Project memory is preserved${reset.kind === "carried" ? " and the reviewed brief was carried forward" : ""}.`,
       `  Previous conversation kept as ${reset.preserved.sessionId} (${formatTurns(reset.preserved.turns)})`
         + ` — /resume ${reset.preserved.sessionId} returns to it.`,
       `  New turns save in ${reset.sessionId}.`
@@ -46,14 +46,15 @@ export function chatResetOutcomeJson(
   if (reset === undefined) {
     return {};
   }
-  if (reset.kind === "fresh") {
+  if (reset.kind === "fresh" || reset.kind === "carried") {
     return {
       reset: {
-        mode: "fresh",
+        mode: reset.kind,
         sessionId: reset.sessionId,
         preservedSessionId: reset.preserved.sessionId,
         preservedTurns: reset.preserved.turns,
         preservedTranscript: true,
+        ...(reset.kind === "carried" ? { brief: reset.brief } : {}),
         resume: `/resume ${reset.preserved.sessionId}`
       }
     };

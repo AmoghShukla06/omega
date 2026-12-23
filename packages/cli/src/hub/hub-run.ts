@@ -189,6 +189,11 @@ export async function runEntry(located: { dir: string; label: string }, checkout
     }
     out(`Warning: ${manifest.id} was not written for ${model}; its prompts and call budget were set for ${listed.join(", ") || "no live model"}.\n`);
   }
+  const refusal = modelRefusal(io.env, model);
+  if (refusal !== undefined) {
+    out(`${refusal}\n`);
+    return 2;
+  }
   if (options.envFile !== undefined && !existsSync(path.resolve(io.cwd, options.envFile))) {
     out(`--env-file ${maskEchoedValue(options.envFile)} does not exist.\n`);
     return 2;
@@ -233,3 +238,4 @@ const normalizeExit = (code: number) => (code === 0 ? 0 : 1);
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedValue } from "../environment-variable-name.js";
+import { modelRefusal } from "../model-policy.js";

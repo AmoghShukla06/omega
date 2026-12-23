@@ -1110,3 +1110,6 @@ export function erasureSubjectRecord(copy: ErasureCopyScope, recordId: string, i
   const place = copy.live?.get(id), erased = copy.identity;
   return place !== undefined && erased[2] !== "" && place[2] === erased[2] && erasureCouldOwn(erased, place);
 }
+
+// After the code so no cited line above moves: a delete's options copy keeps the tenant view's mark (memory-tombstones.ts).
+export { ERASURE_TENANT_REDACTION_GUARD, erasureCallViaTenantView };

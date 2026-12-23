@@ -268,6 +268,11 @@ async function stampCommand(ids: readonly string[], checkout: HubCheckout, optio
     out(`${id} does not list ${model} in models.live; a stamp records a model the entry is written for.\n`);
     return 2;
   }
+  const refusal = modelRefusal(io.env, model);
+  if (refusal !== undefined) {
+    out(`${refusal}\n`);
+    return 2;
+  }
   const statuses = keyStatus(manifest, model, io.env);
   for (const status of statuses) out(`  ${status.name}  ${status.set ? "set" : "missing"}\n`);
   if (statuses.some((status) => !status.set)) return 2;
@@ -292,6 +297,7 @@ async function stampCommand(ids: readonly string[], checkout: HubCheckout, optio
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { modelRefusal } from "../model-policy.js";
 // appended so no cited line above moves
 import { cutForDisplay } from "../display-cut.js";
 

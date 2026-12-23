@@ -1,13 +1,6 @@
-import {
-  keepInternalCallsOnGenerate,
-  memorySelectionProviderDeclaration,
-  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
-  OMEGA_MODEL_PROVIDER_SPEND_BINDING,
-  type ModelProvider,
-  type ModelRequest,
-  type ModelResponse,
-  type ModelStreamEvent,
-} from "@omega/core";
+import type { ModelProvider } from "@omega/core";
+import type { ModelCallRecord } from "./model-call-account.js";
+import { createModelCallMeter, type ModelCallContext, type ModelCallPricing } from "./model-call-meter.js";
 import { priceChatTurn, type TurnUsageTokens } from "./turn-cost.js";
 
 /** Dedicated non-zero exit code when `--max-budget-usd` stops a chat session (matches society run budget exit). */
@@ -144,98 +137,41 @@ export interface ChatHardBudgetController {
     usage: TurnUsageTokens | undefined,
     routeOverride?: ModelProvider["route"],
   ) => void;
+  /** Refuses a call, before any spend, once the cap is reached or on a route the cap cannot price. */
+  readonly beforeCall: (pricing: ModelCallPricing) => void;
+  /** Adds one finished call to the total. An answered call the cap cannot price stops further calls. */
+  readonly recordCall: (call: ModelCallRecord | undefined, pricing: ModelCallPricing) => void;
+  /** `inner` metered for this cap alone. A chat meters its calls once and hands them to `beforeCall` and `recordCall`. */
   readonly wrapProvider: (inner: ModelProvider) => ModelProvider;
-}
-
-function ownRecordField(value: unknown, key: string): unknown {
-  return value !== null && typeof value === "object" && Object.hasOwn(value, key)
-    ? (value as Record<string, unknown>)[key]
-    : undefined;
-}
-
-function extractUsageTokens(value: unknown): TurnUsageTokens | undefined {
-  if (value === null || typeof value !== "object") return undefined;
-  const inputTokens = ownRecordField(value, "inputTokens");
-  const outputTokens = ownRecordField(value, "outputTokens");
-  const reasoningTokens = ownRecordField(value, "reasoningTokens");
-  const cacheReadInputTokens = ownRecordField(value, "cacheReadInputTokens");
-  const cacheWriteInputTokens = ownRecordField(value, "cacheWriteInputTokens");
-  const cacheWrite1hInputTokens = ownRecordField(value, "cacheWrite1hInputTokens");
-  if (
-    typeof inputTokens !== "number" &&
-    typeof outputTokens !== "number" &&
-    typeof reasoningTokens !== "number"
-  ) {
-    return undefined;
-  }
-  return {
-    ...(typeof inputTokens === "number" ? { inputTokens } : {}),
-    ...(typeof outputTokens === "number" ? { outputTokens } : {}),
-    ...(typeof reasoningTokens === "number" ? { reasoningTokens } : {}),
-    ...(typeof cacheReadInputTokens === "number" ? { cacheReadInputTokens } : {}),
-    ...(typeof cacheWriteInputTokens === "number" ? { cacheWriteInputTokens } : {}),
-    ...(typeof cacheWrite1hInputTokens === "number" ? { cacheWrite1hInputTokens } : {}),
-  };
 }
 
 export function createChatHardBudgetController(input: {
   readonly budgetUsd: number;
-  readonly getContext: () => {
-    readonly providerId: string;
-    readonly model: string;
-    readonly route?: ModelProvider["route"];
-  };
+  readonly getContext: () => ModelCallContext;
 }): ChatHardBudgetController {
   let totalSpentUsd = 0;
   let calls = 0;
-  let exceeded: ChatHardBudgetExceededError | undefined;
-  const wrappedCache = new WeakSet<ModelProvider>();
+  let stop: { readonly spentUsd: number; readonly message?: string } | undefined;
+
+  const latch = (message?: string): void => {
+    stop ??= { spentUsd: totalSpentUsd, ...(message !== undefined ? { message } : {}) };
+  };
+  // A new error for every refusal: a run writes its own usage onto the error it fails with, and a stored error would
+  // carry the first run's total into every later one.
+  const stopError = (): ChatHardBudgetExceededError | undefined => {
+    if (stop === undefined && totalSpentUsd >= input.budgetUsd) latch();
+    return stop === undefined
+      ? undefined
+      : new ChatHardBudgetExceededError(input.budgetUsd, stop.spentUsd, stop.message);
+  };
 
   const assertCanSpend = (): void => {
-    if (exceeded !== undefined) throw exceeded;
-    if (totalSpentUsd >= input.budgetUsd) {
-      exceeded = new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd);
-      throw exceeded;
-    }
-  };
-
-  /**
-   * The identity a physical call is priced by. The lead (the leaf the chat's active provider id names) keeps the
-   * chat's own provider id and `--model`; any other leaf (a delegate, verifier or fallback on another model) is
-   * priced by its own id, wire model and route, never by the lead's.
-   */
-  const pricingFor = (
-    leaf: ModelProvider,
-  ): {
-    readonly providerId: string;
-    readonly model: string;
-    readonly route?: ModelProvider["route"];
-  } => {
-    const ctx = input.getContext();
-    if (leaf.id === ctx.providerId) {
-      const route = leaf.route ?? ctx.route;
-      return {
-        providerId: ctx.providerId,
-        model: ctx.model,
-        ...(route !== undefined ? { route } : {}),
-      };
-    }
-    return {
-      providerId: leaf.id,
-      model: leaf.requestModel ?? leaf.route?.modelId ?? leaf.id,
-      ...(leaf.route !== undefined ? { route: leaf.route } : {}),
-    };
-  };
-
-  const latch = (message: string): void => {
-    if (exceeded === undefined) {
-      exceeded = new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd, message);
-    }
+    const error = stopError();
+    if (error !== undefined) throw error;
   };
 
   /** Refuses, before any spend, a call on a route the cap cannot price (a `/model` switch or a delegate on an unpriced route). */
-  const assertLeafPriced = (leaf: ModelProvider): void => {
-    const pricing = pricingFor(leaf);
+  const assertPriced = (pricing: ModelCallPricing): void => {
     const check = checkHardBudgetRoutePricing({ budgetUsd: input.budgetUsd, ...pricing });
     if (!check.ok) {
       throw new ChatHardBudgetExceededError(
@@ -247,23 +183,27 @@ export function createChatHardBudgetController(input: {
     }
   };
 
-  /** Adds one finished physical call to the total. A completed call the cap cannot price stops further calls. */
-  const recordLeafUsage = (
-    leaf: ModelProvider,
-    usage: TurnUsageTokens | undefined,
-    completed: boolean,
-  ): void => {
-    const pricing = pricingFor(leaf);
-    if (usage === undefined) {
-      if (completed) {
-        latch(
-          `Hard spend cap (--max-budget-usd) cannot meter a call on ${pricing.model}: the provider reported no token usage; ` +
-            "stopped without further billable model calls.",
-        );
-      }
+  const addSpend = (usd: number): void => {
+    if (!(usd > 0)) return;
+    totalSpentUsd += usd;
+    if (totalSpentUsd >= input.budgetUsd) latch();
+  };
+
+  const beforeCall = (pricing: ModelCallPricing): void => {
+    assertCanSpend();
+    assertPriced(pricing);
+    calls += 1;
+  };
+
+  const recordCall = (call: ModelCallRecord | undefined, pricing: ModelCallPricing): void => {
+    if (call === undefined) {
+      latch(
+        `Hard spend cap (--max-budget-usd) cannot meter a call on ${pricing.model}: the provider reported no token usage; ` +
+          "stopped without further billable model calls.",
+      );
       return;
     }
-    const priced = priceChatTurn({ ...pricing, usage });
+    const priced = priceChatTurn({ ...pricing, usage: call.usage });
     if (priced?.usd === undefined || !Number.isFinite(priced.usd)) {
       latch(
         `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${priced?.unpricedReason ?? "price unknown for this model"}); ` +
@@ -271,12 +211,7 @@ export function createChatHardBudgetController(input: {
       );
       return;
     }
-    if (priced.usd > 0) {
-      totalSpentUsd += priced.usd;
-      if (totalSpentUsd >= input.budgetUsd && exceeded === undefined) {
-        exceeded = new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd);
-      }
-    }
+    addSpend(priced.usd);
   };
 
   const recordUsage = (
@@ -285,144 +220,26 @@ export function createChatHardBudgetController(input: {
   ): void => {
     if (usage === undefined) return;
     const ctx = input.getContext();
+    const route = routeOverride ?? ctx.route;
     const priced = priceChatTurn({
       providerId: ctx.providerId,
       model: ctx.model,
-      ...((routeOverride ?? ctx.route) !== undefined ? { route: routeOverride ?? ctx.route } : {}),
+      ...(route !== undefined ? { route } : {}),
       usage,
     });
-    if (priced?.usd !== undefined && Number.isFinite(priced.usd) && priced.usd > 0) {
-      totalSpentUsd += priced.usd;
-      if (totalSpentUsd >= input.budgetUsd && exceeded === undefined) {
-        exceeded = new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd);
-      }
-    }
-  };
-
-  const wrapLeaf = (leaf: ModelProvider): ModelProvider => {
-    if (wrappedCache.has(leaf)) return leaf;
-    const spendBinding = leaf[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
-    const wrapped: ModelProvider = {
-      id: leaf.id,
-      ...(leaf.limits !== undefined ? { limits: leaf.limits } : {}),
-      get supports() {
-        return leaf.supports;
-      },
-      get toolResultMedia() {
-        return leaf.toolResultMedia;
-      },
-      ...(leaf.capabilities !== undefined ? { capabilities: leaf.capabilities } : {}),
-      ...(leaf.requestModel !== undefined ? { requestModel: leaf.requestModel } : {}),
-      ...(leaf.billingSource !== undefined ? { billingSource: leaf.billingSource } : {}),
-      ...(leaf.cacheWriteTtl !== undefined ? { cacheWriteTtl: leaf.cacheWriteTtl } : {}),
-      ...(leaf.keepsTurnHints !== undefined ? { keepsTurnHints: leaf.keepsTurnHints } : {}),
-      ...(leaf.honorsMaxOutputTokens !== undefined
-        ? { honorsMaxOutputTokens: leaf.honorsMaxOutputTokens }
-        : {}),
-      ...(leaf.hardBudget !== undefined ? { hardBudget: leaf.hardBudget } : {}),
-      ...(leaf.billing !== undefined ? { billing: leaf.billing } : {}),
-      ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
-      ...memorySelectionProviderDeclaration(leaf, true),
-      ...(leaf.countTokens !== undefined ? { countTokens: leaf.countTokens.bind(leaf) } : {}),
-      [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => wrapLeaf(map(leaf)),
-      async generate(request: ModelRequest): Promise<ModelResponse> {
-        assertCanSpend();
-        assertLeafPriced(leaf);
-        calls += 1;
-        try {
-          const response = await leaf.generate(request);
-          recordLeafUsage(leaf, extractUsageTokens(response.usage), true);
-          return response;
-        } catch (err) {
-          recordLeafUsage(leaf, extractUsageTokens(ownRecordField(err, "usage")), false);
-          throw err;
-        }
-      },
-    };
-
-    if (leaf.stream !== undefined) {
-      const innerStream = leaf.stream.bind(leaf);
-      (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
-        request: ModelRequest,
-      ): AsyncIterable<ModelStreamEvent> {
-        assertCanSpend();
-        assertLeafPriced(leaf);
-        calls += 1;
-        let lastUsage: TurnUsageTokens | undefined;
-        let recorded = false;
-        let completed = false;
-        try {
-          for await (const event of innerStream(request)) {
-            // Providers report usage on the completed event's response (`event.response.usage`); a top-level
-            // `event.usage` is read too.
-            const eventUsage =
-              extractUsageTokens(ownRecordField(event, "usage")) ??
-              extractUsageTokens(ownRecordField(ownRecordField(event, "response"), "usage"));
-            if (eventUsage !== undefined) {
-              lastUsage = eventUsage;
-            }
-            if (ownRecordField(event, "kind") === "model.stream.completed") {
-              completed = true;
-              if (lastUsage !== undefined && !recorded) {
-                recorded = true;
-                recordLeafUsage(leaf, lastUsage, true);
-              }
-            }
-            yield event;
-          }
-          completed = true;
-        } catch (err) {
-          if (!recorded) {
-            const errUsage = extractUsageTokens(ownRecordField(err, "usage")) ?? lastUsage;
-            if (errUsage !== undefined) {
-              recorded = true;
-              recordLeafUsage(leaf, errUsage, false);
-            }
-          }
-          throw err;
-        } finally {
-          if (!recorded && (lastUsage !== undefined || completed)) {
-            recorded = true;
-            recordLeafUsage(leaf, lastUsage, completed);
-          }
-        }
-      };
-    }
-
-    const result = keepInternalCallsOnGenerate(leaf, wrapped);
-    wrappedCache.add(result);
-    return result;
-  };
-
-  const wrapProvider = (inner: ModelProvider): ModelProvider => {
-    if (wrappedCache.has(inner)) return inner;
-    const physicalMap =
-      ownRecordField(inner, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP as unknown as string) ??
-      (Object.hasOwn(inner, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP)
-        ? inner[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]
-        : undefined);
-    if (typeof physicalMap === "function") {
-      const mapped = (physicalMap as (fn: (leaf: ModelProvider) => ModelProvider) => ModelProvider)(
-        (leaf) => wrapLeaf(leaf),
-      );
-      wrappedCache.add(mapped);
-      return mapped;
-    }
-    return wrapLeaf(inner);
+    if (priced?.usd !== undefined && Number.isFinite(priced.usd)) addSpend(priced.usd);
   };
 
   return {
     budgetUsd: input.budgetUsd,
     spentUsd: () => totalSpentUsd,
     callCount: () => calls,
-    isExceeded: () => exceeded !== undefined || totalSpentUsd >= input.budgetUsd,
-    exceededError: () =>
-      exceeded ??
-      (totalSpentUsd >= input.budgetUsd
-        ? new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd)
-        : undefined),
+    isExceeded: () => stop !== undefined || totalSpentUsd >= input.budgetUsd,
+    exceededError: stopError,
     assertCanSpend,
     recordUsage,
-    wrapProvider,
+    beforeCall,
+    recordCall,
+    wrapProvider: createModelCallMeter({ getContext: input.getContext, beforeCall, onCall: recordCall }).wrapProvider,
   };
 }

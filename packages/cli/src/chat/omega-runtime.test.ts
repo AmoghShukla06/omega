@@ -318,7 +318,6 @@ describe("chat omega runtime wiring", () => {
       "pressure",
       "rotDetector",
       "sideCalls",
-      "toolForge",
       "toolSkill"
     ]);
     expect(wiring.toolForgeEngine).toBeUndefined();
@@ -597,7 +596,7 @@ describe("chat omega runtime wiring", () => {
         metacognition: true,
         curiosity: true,
         toolSkill: true,
-        embodiedToolLoop: true,
+        embodiedToolLoop: false,
         pressure: true,
         embodiment: true,
         embodiedCuriosity: true,

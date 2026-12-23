@@ -6110,7 +6110,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     save(receipt: DreamReceipt): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export interface FileDreamReceiptStoreOptions {
     readonly key?: string | Uint8Array;
     readonly keyFile?: string;
@@ -7390,7 +7390,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public (undocumented)
+// @public
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -9035,6 +9035,7 @@ export interface MediaVaultCascadeEraseResult {
     readonly erasedArtifactRefs: readonly string[];
     // (undocumented)
     readonly retainedArtifactRefs: readonly string[];
+    readonly unerasedArtifactRefs?: readonly string[];
 }
 
 // @public
@@ -16276,7 +16277,6 @@ export interface MultimodalEmbeddingInput {
 
 // @public
 export interface MultimodalErasureReceipt {
-    // (undocumented)
     readonly allVerified: boolean;
     // (undocumented)
     readonly deletionReceipts: readonly MemoryDeletionReceipt[];

@@ -188,7 +188,7 @@ export function oneShotSetupRequiredRecord(
       project: guidance?.project ?? context.projectId,
       workspace: guidance?.workspace ?? context.workspaceRoot,
       backend: unknown,
-      model: unknown !== backend && (guidance?.model ?? context.model) === backend ? unknown : guidance?.model ?? context.model, // a model defaulted to the backend's name
+      model: unknown !== backend && (guidance?.model ?? context.model) === backend ? unknown : guidance?.model ?? context.model, // the same text given for both
       ...(guidance?.detail !== undefined ? { detail: unknown === backend ? guidance.detail : `unknown custom provider: ${unknown}` } : {}),
     },
   };

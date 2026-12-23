@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { startAgentServer } from "../agent-server.js";
 import { decideServeRequest, type ServeAuthHandlers, type ServeAuthRequest } from "./actions.js";
 import {
   SERVE_UNMATCHED_AUTH_DENY_REASON,
@@ -7,6 +12,15 @@ import {
   validateServeAuthHandlerKeys,
   withDenyUnmatchedServeAuth,
 } from "./policy-checks.js";
+
+const FIXTURE = fileURLToPath(new URL("../../../fixtures/serve-fixture", import.meta.url));
+const TEST_TOKEN = "synthetic-policy-wiring-token-00000000000000";
+const cleanups: Array<() => Promise<unknown>> = [];
+
+afterEach(async () => {
+  for (const close of cleanups.splice(0).reverse()) await close();
+  vi.restoreAllMocks();
+});
 
 function sampleRequest(
   resource: ServeAuthRequest["resource"],
@@ -23,7 +37,7 @@ function sampleRequest(
 }
 
 describe("serve custom auth policy checks", () => {
-  it("accepts valid resource, resource:action, wildcard, deployment, share, null, and getRunAnalytics keys", () => {
+  it("accepts valid resource, resource:action, wildcard, deployment, share, null, module namespace, and getRunAnalytics keys", () => {
     expect(() =>
       validateServeAuthHandlerKeys({
         "*": () => ({ allow: true }),
@@ -41,9 +55,20 @@ describe("serve custom auth policy checks", () => {
       }),
     ).not.toThrow();
     expect(() => validateServeAuthHandlerKeys(undefined)).not.toThrow();
+
+    // Module namespace objects carry a non-enumerable Symbol.toStringTag property.
+    const moduleNamespace: ServeAuthHandlers = {
+      threads: () => ({ allow: true }),
+      runs: () => ({ allow: false, status: 403 }),
+    };
+    Object.defineProperty(moduleNamespace, Symbol.toStringTag, {
+      value: "Module",
+      enumerable: false,
+    });
+    expect(() => validateServeAuthHandlerKeys(moduleNamespace)).not.toThrow();
   });
 
-  it("refuses unknown handler keys and non-function handler values", () => {
+  it("refuses unknown handler keys, enumerable symbol keys, and non-function handler values", () => {
     expect(() =>
       validateServeAuthHandlerKeys({
         "thread:read": () => ({ allow: true }),
@@ -59,6 +84,13 @@ describe("serve custom auth policy checks", () => {
         "runs:bogus": null,
       } as unknown as ServeAuthHandlers),
     ).toThrow(/Invalid serve auth handler key "runs:bogus"/);
+    const withEnumerableSymbol: Record<PropertyKey, unknown> = {
+      threads: () => ({ allow: true }),
+    };
+    withEnumerableSymbol[Symbol("custom")] = () => ({ allow: true });
+    expect(() =>
+      validateServeAuthHandlerKeys(withEnumerableSymbol as unknown as ServeAuthHandlers),
+    ).toThrow(/symbol keys are not supported/);
     expect(() =>
       validateServeAuthHandlerKeys({ threads: "not-a-function" } as unknown as ServeAuthHandlers),
     ).toThrow(/expected a function/);
@@ -121,5 +153,42 @@ describe("serve custom auth policy checks", () => {
       status: 403,
       reason: "Custom fallback.",
     });
+  });
+
+  it("wires startAgentServer to refuse unknown auth keys at startup and deny unmatched routes with no auth table", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-serve-policy-wire-"));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+
+    await expect(
+      startAgentServer({
+        projectPath: FIXTURE,
+        token: TEST_TOKEN,
+        port: 0,
+        storePath: path.join(dir, "bad.sqlite"),
+        env: {},
+        auth: {
+          "thread:read": () => ({ allow: true }),
+        } as unknown as ServeAuthHandlers,
+      }),
+    ).rejects.toThrow(/Invalid serve auth handler key "thread:read"/);
+
+    const handle = await startAgentServer({
+      projectPath: FIXTURE,
+      token: TEST_TOKEN,
+      port: 0,
+      storePath: path.join(dir, "deny.sqlite"),
+      env: {},
+      authenticate: () => ({ id: "alice" }),
+      unmatchedAuthPolicy: "deny",
+    });
+    cleanups.push(() => handle.close());
+
+    const health = await fetch(`${handle.url}/health`);
+    expect(health.status).toBe(200);
+
+    const runs = await fetch(`${handle.url}/studio/v1/runs`, {
+      headers: { authorization: "Bearer caller-token" },
+    });
+    expect(runs.status).toBe(403);
   });
 });

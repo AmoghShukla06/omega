@@ -14,7 +14,7 @@ const FILES = "https://files.slack.com/files-pri/T-F/download/";
 const secret = () => randomBytes(32).toString("hex");
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const png = Buffer.concat([PNG_MAGIC, Buffer.from("fixture-png-bytes")]), pdf = Buffer.from("%PDF-fixture");
-const baseConfig: SlackChannelHandlerConfig = { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+const baseConfig: SlackChannelHandlerConfig = { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
   allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false };
 const file = (name: string, mimetype: string, extra: Record<string, unknown> = {}) =>
   ({ id: `F-${name}`, name, mimetype, size: 10, url_private_download: `${FILES}${name}`, ...extra });

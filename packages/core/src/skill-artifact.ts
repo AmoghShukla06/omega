@@ -300,7 +300,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
   },
 ];
 
-const CARD_CANDIDATE_RE = /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g;
+const CARD_CANDIDATE_RE = /(?<![\d-])(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g; // not inside a UUID
 
 function luhnValidCard(digits: string): boolean {
   if (digits.length < 13 || digits.length > 19) return false;
