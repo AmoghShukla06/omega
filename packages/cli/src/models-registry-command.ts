@@ -281,6 +281,7 @@ async function changeOverlay<T>(
   io: ModelRegistryCommandIo,
   out: Out,
   change: (overlay: EditableOverlay) => T | undefined | Promise<T | undefined>,
+  attempt = 1,
 ): Promise<T | undefined> {
   const dir = overlayDirectory(layer, locationOf(io));
   let started = false;
@@ -303,6 +304,9 @@ async function changeOverlay<T>(
   } catch (error) {
     if (started) throw error;
     const { code, message } = error as NodeJS.ErrnoException;
+    // A refused command that made the folder took it away again before this one had its lock in it.
+    if (code === "ENOENT" && attempt < 5)
+      return await changeOverlay(layer, io, out, change, attempt + 1);
     out.warn(`Not saved: could not lock the model registry in ${dir}: ${code ?? message}`);
     return undefined;
   } finally {

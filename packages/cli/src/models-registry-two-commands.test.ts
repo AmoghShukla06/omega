@@ -7,13 +7,14 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  rmdirSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   openOverlayForEdit,
   resetModelRegistryCache,
@@ -22,6 +23,16 @@ import {
 } from "./connect/model-registry-overlay.js";
 import { modelsRegistryCommand, providersRegistryCommand } from "./models-registry-command.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
+
+const beforeLock = vi.hoisted(() => ({ run: undefined as (() => void) | undefined }));
+vi.mock("./connect/core-file-lock.js", async (original) => {
+  const real = await original<typeof import("./connect/core-file-lock.js")>();
+  const withFileLock: typeof real.withFileLock = async (...input) => {
+    beforeLock.run?.();
+    return await real.withFileLock(...input);
+  };
+  return { ...real, withFileLock };
+});
 
 const KEY = "sk-test-two-commands-0123456789abcdef";
 const URL_ONE = "https://one.example.test/v1";
@@ -252,6 +263,23 @@ describe("the lock on models.json", () => {
     expect(result.code).toBe(1);
     expect(result.text).toBe(`Not saved: could not lock the model registry in ${home}: EACCES\n`);
     expect(saved().hide).toEqual(["a"]);
+  });
+
+  it("makes the folder again when a refused command removed it first", async () => {
+    const folder = path.join(project, ".omega");
+    let removals = 2;
+    beforeLock.run = () => {
+      if (removals > 0) rmdirSync(folder);
+      removals -= 1;
+    };
+    try {
+      const result = await models(["hide", "a", "--project"]);
+      expect(result.text).not.toContain("could not lock");
+      expect(result.code).toBe(0);
+    } finally {
+      beforeLock.run = undefined;
+    }
+    expect(readdirSync(folder)).toContain("models.json");
   });
 
   it("leaves no folder in a project for a refused change, a dry run or a question", async () => {
