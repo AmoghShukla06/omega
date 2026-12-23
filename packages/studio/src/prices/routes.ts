@@ -3,7 +3,7 @@
 
 import { parseStudioPriceModel, parseStudioPriceRates } from "@omega/studio-protocol";
 import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
-import { changeStudioPrices } from "./price-book.js";
+import { changeStudioPrices, requireYourPrice } from "./price-book.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 
 const modelOf = (context: StudioRouteContext) => decodePathSegment(context.params.model ?? "", "model id");
@@ -27,7 +27,7 @@ export const priceRoutes: readonly StudioRoute[] = [
     handle: async (context) => {
       const model = modelOf(context);
       const { prices } = context.state.calls;
-      prices.rowsWithYours(model); // a price you never set is a 404 at once, and nothing is created on disk
+      requireYourPrice(prices, model); // a price you never set is a 404 at once, and nothing is created on disk
       context.reply.json(200, await changeStudioPrices(prices, () => prices.remove(model)));
     }
   }

@@ -95,17 +95,10 @@ export class StudioPriceBook implements StudioPriceLookup {
 
   /** Removes your price for a model (404 when you set none) and writes the file. Call it through changeStudioPrices. */
   remove(model: string): StudioPriceTable {
-    const rows = this.rowsWithYours(model);
-    rows.delete(model);
+    const rows = this.writable();
+    if (!rows.delete(model)) throw neverSet(model);
     this.save(rows);
     return this.table();
-  }
-
-  /** Every row of yours, to change; throws (404) when you set no price for `model`. */
-  rowsWithYours(model: string): Map<string, YourRow> {
-    const rows = this.writable();
-    if (!rows.has(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
-    return rows;
   }
 
   private writable(): Map<string, YourRow> {
@@ -163,6 +156,21 @@ export async function changeStudioPrices(book: StudioPriceBook, change: () => St
     if (locked || (error as NodeJS.ErrnoException).code !== undefined) throw error;
     throw new StudioProtocolError("storage_unavailable", `Another process is changing ${FILE}, so nothing was changed. Try again.`, 503);
   }
+}
+
+/**
+ * Refuses (404) a model you set no price for, from the file as it is now and without the lock, so that the answer does not
+ * wait for another process and creates nothing on disk. `remove` looks again under the lock.
+ */
+export function requireYourPrice(book: StudioPriceBook, model: string): void {
+  if (book.file === undefined) return; // in memory there is no lock to wait for: `remove` answers at once
+  if (!existsSync(book.file)) throw neverSet(model);
+  const { rows, problem } = readRows(book.file, FILE);
+  if (problem === null && !rows.has(model)) throw neverSet(model);
+}
+
+function neverSet(model: string): StudioProtocolError {
+  return new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
 }
 
 /** The file's identity for change detection (size and modification time), or "" when it does not exist. */
