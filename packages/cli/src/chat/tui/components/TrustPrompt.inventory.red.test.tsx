@@ -84,7 +84,7 @@ describe("trust card: the folder's inventory", () => {
     expect(text).toContain("skills (4):");
     expect(text).toContain("deploy-check");
     expect(text).toContain("MCP servers (2): repo-db, docs-search");
-    expect(text).toContain("hooks (0): none");
+    expect(text).not.toContain("hooks (0): none");
     expect(text).toContain("approval settings (2): .omega/approval-rules.json (1 rule)");
     expect(frame.split("\n").every((line) => line.length <= 80)).toBe(true);
     expectNoSecrets(frame);

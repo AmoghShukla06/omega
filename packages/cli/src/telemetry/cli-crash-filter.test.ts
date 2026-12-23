@@ -3,12 +3,33 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mintServeToken, startAgentServer } from "@omega/agent-server";
-import { describe, expect, it } from "vitest";
+import { type AgentSpec, ToolRegistry, assertAgentContractPolicy, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
+import { describe, expect, it, vi } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
+import { claimRemoteRun } from "../omega-server-client.js";
+import { buildScrubbedCrashReport } from "./crash-scrub.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
 
 const SERVE_FIXTURE = fileURLToPath(new URL("../../../agent-server/fixtures/serve-fixture", import.meta.url));
+
+const thrownBy = (run: () => void): Error => {
+  try {
+    run();
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("expected a refusal");
+};
+const invalidSpec = (spec: unknown = { id: "demo", name: "Demo" }): Error => thrownBy(() => assertAgentSpec(spec));
+const blockedContract = (tool = "search_docs"): Error =>
+  thrownBy(() =>
+    assertAgentContractReady(
+      createAgentContract({ id: "demo", name: "Demo", model: "echo", instructions: "Help.", tools: [tool] } as AgentSpec, {
+        tools: new ToolRegistry(),
+      }),
+    ),
+  );
 
 describe("isExpectedCliUserError", () => {
   it("classifies unknown commands and usage errors as expected user errors", () => {
@@ -89,6 +110,101 @@ describe("isExpectedCliUserError", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  describe("core's refusal of an agent spec", () => {
+    it("is an expected user error in a command that takes the user's spec", () => {
+      expect(invalidSpec().message).toMatch(/^Invalid AgentSpec:\n/u);
+      expect(blockedContract().message).toMatch(/^Agent contract blocked:\n/u);
+      for (const command of ["run", "contract", "eval", "simulate", "optimize", "release"]) {
+        expect(isExpectedCliUserError(invalidSpec(), command)).toBe(true);
+        expect(isExpectedCliUserError(blockedContract(), command)).toBe(true);
+      }
+    });
+
+    it("is a crash in a command whose agent Omega builds", () => {
+      for (const command of ["bench", "chat", "code-worker", "society", "worker", "unlisted", undefined]) {
+        expect(isExpectedCliUserError(invalidSpec(), command)).toBe(false);
+        for (const tool of ["search_docs", "network_probe", "cancel_order", "wait_timeout"]) {
+          expect(isExpectedCliUserError(blockedContract(tool), command)).toBe(false);
+        }
+      }
+    });
+
+    it("is a crash when the same text is on a runtime bug, a wrapper or another failure", () => {
+      const { message } = blockedContract();
+      class WrappedError extends Error {
+        override readonly name = "WrappedError";
+      }
+      expect(isExpectedCliUserError(new TypeError(message), "run")).toBe(false);
+      expect(isExpectedCliUserError(new WrappedError(message), "run")).toBe(false);
+      expect(isExpectedCliUserError(new Error(`Worker died: ${message}`), "run")).toBe(false);
+      const withCode = Object.assign(new Error(message), { code: "EIO" });
+      expect(isExpectedCliUserError(withCode, "run")).toBe(false);
+      const withCause = new Error(message, { cause: new TypeError("x is not a function") });
+      expect(isExpectedCliUserError(withCause, "run")).toBe(false);
+    });
+
+    it("is reported as its heading and frames, without the reasons", () => {
+      const refusals: ReadonlyArray<readonly [Error, string]> = [
+        [invalidSpec({ id: "demo", name: "Demo", acmeKey: 1 }), "Invalid AgentSpec"],
+        [blockedContract("acme_tool"), "Agent contract blocked"],
+        [thrownBy(() => assertAgentWorkflow({ id: "demo", acmeKey: 1 })), "Invalid AgentWorkflow"],
+        [
+          thrownBy(() =>
+            assertAgentContractPolicy({
+              status: "failed",
+              policyId: "acme\nreview",
+              effectiveIssues: [{ severity: "error", code: "policy.x", path: "$.tools", message: "acme" }],
+            } as never),
+          ),
+          "Agent contract policy",
+        ],
+      ];
+      for (const [error, heading] of refusals) {
+        expect(error.message.startsWith(heading)).toBe(true);
+        for (const reported of [error, new Error(`Worker died: ${error.message}`), new TypeError(error.message)]) {
+          const report = buildScrubbedCrashReport(reported);
+          const prefix = reported.message.slice(0, reported.message.indexOf(heading));
+          expect(report.errorMessage).toBe(`${prefix}${heading}`);
+          expect(report.stackTrace.startsWith(`${reported.name}: ${prefix}${heading}\n    at `)).toBe(true);
+          expect(JSON.stringify(report)).not.toMatch(/acme|\$\./iu);
+        }
+      }
+    });
+
+    it("leaves the reasons out of a stack that no longer matches the message", () => {
+      const error = invalidSpec({ id: "demo", name: "Demo", "acme\n    at acme (acme.js:1:2)": 1 });
+      expect(JSON.stringify(buildScrubbedCrashReport(error))).not.toContain("acme");
+      error.message = "Invalid AgentSpec:\n$: changed";
+      const report = buildScrubbedCrashReport(error);
+      expect(report.stackTrace).toBe("Error: Invalid AgentSpec");
+      expect(report.errorMessage).toBe("Invalid AgentSpec");
+    });
+  });
+
+  it("keeps an invalid agent spec in a server's run record as a crash that names the server", async () => {
+    const agent = {
+      id: "demo",
+      name: "Demo",
+      model: "echo",
+      instructions: "Help.",
+      sandbox: { mode: "local", network: 1, timeoutMs: "x" },
+    };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ record: { id: "run_demo", agent } })));
+    try {
+      const error = await claimRemoteRun("http://127.0.0.1:8787", { headers: {} } as never, {}).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(
+        /^Omega server returned a run record with an invalid agent spec: Invalid AgentSpec:\n/u,
+      );
+      for (const command of ["worker", "run", undefined]) expect(isExpectedCliUserError(error, command)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("classifies missing required CLI flags and missing/invalid spec files as expected user errors", () => {
     expect(

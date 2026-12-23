@@ -13,5 +13,8 @@
   },
   "arguments": {
     "alias:": "Help-header alias token for `omega memory evolve`."
+  },
+  "subcommands": {
+    "status": "Show the saved evolution state. It runs no cycle and writes nothing."
   }
 }

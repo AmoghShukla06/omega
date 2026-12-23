@@ -82,6 +82,20 @@ describe("a failed persist does not re-open the ceremony for the launching proce
     });
   });
 
+  it("--trust-directory trusted that cannot be written still names where a project's provider connects", () => {
+    const env = homeEnv();
+    const workspaceRoot = workspace();
+    mkdirSync(path.join(workspaceRoot, ".omega"));
+    const team = { baseUrl: "https://LLM.example.net:443/v1", auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+    writeFileSync(path.join(workspaceRoot, ".omega", "models.json"), JSON.stringify({ providers: { team } }));
+    blockStoreWrites(env);
+
+    const { error } = applyDirectoryTrustArgv({ args: [DIRECTORY_TRUST_ARGV_FLAG, "trusted"], workspaceRoot, env });
+
+    expect(error).toContain("could not be saved");
+    expect(error).toContain("provider team -> https://llm.example.net/v1 (sends $TEAM_LLM_KEY)");
+  });
+
   it("--trust-directory trusted that cannot be written applies as trusted for this process", () => {
     const env = homeEnv();
     const workspaceRoot = workspace();

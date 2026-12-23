@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/deployments-api.md": {
-      "packages/agent-server/src/deploy/protocol.ts:190-204": [{ "text": "return {", "sha": "d479e813b769" }],
+      "packages/agent-server/src/deploy/protocol.ts:193-207": [{ "text": "return {", "sha": "771b3317e98b" }],
       "packages/cli/src/deploy-connection-output.ts:45-50": [{ "text": "export interface DeployOutputRedactor {", "sha": "2092b5a9643c" }],
       "packages/cli/src/deploy-connection-output.ts:59-101": [{ "text": "export function createDeployOutputRedactor(): DeployOutputRedactor {", "sha": "2ace58f95ebb" }],
       "packages/cli/src/deploy-control-plane.ts:131": [{ "text": "output.remember(accessToken);", "sha": "3b4a2b581980" }],

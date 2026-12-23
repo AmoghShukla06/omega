@@ -113,7 +113,7 @@ describe("durable local gateway dedupe", () => {
     );
   });
 
-  it("does not run again a message whose turn was cut off by a stop", async () => {
+  it("does not run again a message whose turn a crash cut off", async () => {
     let calls = 0;
     let started!: () => void;
     const running = new Promise<void>((resolve) => {
@@ -131,6 +131,25 @@ describe("durable local gateway dedupe", () => {
 
     expect((await runner(stuck).handle(message("m1"))).status).toBe("duplicate");
     expect(calls).toBe(1);
+  });
+
+  it("releases only a claim this runner made", async () => {
+    const answers: GatewayBrain = { runTurn: async () => "ok" };
+    const first = runner(answers);
+    const own = message("m1");
+    expect((await first.handle(own)).status).toBe("ok");
+    const second = runner(answers);
+    const copy = message("m1");
+    expect((await second.handle(copy)).status).toBe("duplicate");
+
+    second.release?.(copy); // the first runner's claim
+    second.release?.(message("m1")); // never handled here
+    expect((await runner(answers).handle(message("m1"))).status).toBe("duplicate");
+
+    first.release?.(own);
+    expect((await runner(answers).handle(message("m1"))).status).toBe("ok");
+    first.release?.(own); // released already: the newer claim stays
+    expect((await runner(answers).handle(message("m1"))).status).toBe("duplicate");
   });
 
   it("falls back to the in-memory ring, and still answers, when the store cannot take its lock", async () => {

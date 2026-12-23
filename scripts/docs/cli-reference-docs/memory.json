@@ -59,9 +59,28 @@
     "dream rollback": "Roll back a completed memory-dreaming run by ID.",
     "dream run": "Execute a memory-dreaming consolidation pass now.",
     "dream schedule": "Configure or toggle the automatic memory-dreaming schedule.",
-    "dream status": "Show the current memory-dreaming state and next scheduled run."
+    "dream status": "Show the current memory-dreaming state and next scheduled run.",
+    "brief": "Print a short brief of what the memory store knows, for the start of a session.",
+    "doctor": "Check a memory store for problems and print a health report.",
+    "evolve": "Run one self-improvement cycle over the memory store. Same as `omega evolve`.",
+    "ingest": "Add a file, such as a document or an image, to memory. Same as `memory multimodal ingest`.",
+    "mcp": "Serve the memory store to MCP clients over standard input and output.",
+    "multimodal": "Inspect, add, search and erase memories made from files such as documents, images, audio and video.",
+    "multimodal inspect": "Show what kind of file this is, without storing anything.",
+    "multimodal ingest": "Add a file to memory.",
+    "multimodal recall": "Search the memories made from files.",
+    "multimodal erase": "Erase records and the stored files only they use, and verify that they are gone.",
+    "proxy": "Start an OpenAI-compatible proxy that adds memory to the requests it forwards."
   },
   "subcommandFlags": {
+    "mcp": {
+      "--list-tools": "Print the tools the server offers and exit.",
+      "--request": "Answer this one JSON-RPC request and exit.",
+      "--org": "Serve only this organization: a request that names none uses it, and one that names another is refused.",
+      "--workspace": "Serve only this workspace: a request that names none uses it, and one that names another is refused.",
+      "--agent": "Serve only this agent: a request that names none uses it, and one that names another is refused.",
+      "--user": "Serve only this user: a request that names none uses it, and one that names another is refused."
+    },
     "export": {
       "--out": "The file to write the bundle to."
     },
@@ -213,6 +232,29 @@
     },
     "block delete": {
       "--label": "Select the one block with this label to erase in place of `<blockId>`, narrowed by `--workspace-id` or `--scope` when given, and print its erasure receipt. Zero matches (`MEMORY_BLOCK_NOT_FOUND`) or multiple matches (`MEMORY_BLOCK_LABEL_AMBIGUOUS`) erase nothing and exit 1 with a refusal."
+    },
+    "brief": {
+      "--max-tokens": {
+        "summary": "The most tokens the brief may use; at least 64.",
+        "default": "1200"
+      },
+      "--out": "Also write the brief to this file."
+    },
+    "doctor": {
+      "--fix": "Repair the problems that can be repaired automatically."
+    },
+    "evolve": {
+      "--apply": "Write the improved agent spec back when the cycle accepts a change."
+    },
+    "proxy": {
+      "--port": {
+        "summary": "The port to listen on.",
+        "default": "8789"
+      },
+      "--upstream": {
+        "summary": "The model API to forward requests to. Without it, `OMEGA_MEMORY_PROXY_UPSTREAM` is read.",
+        "default": "https://api.openai.com"
+      }
     }
   },
   "flags": {
@@ -292,5 +334,10 @@
     "path": "The shared memory folder.",
     "principal": "The user or agent the rights are for.",
     "dreamId": "The ID of the memory-dreaming run to roll back."
+  },
+  "subcommandArguments": {
+    "ingest": {
+      "file": "The file to add."
+    }
   }
 }

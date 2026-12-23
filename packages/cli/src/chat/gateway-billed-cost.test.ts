@@ -20,6 +20,7 @@ import {
   GATEWAY_STREAM_METADATA_FIELD,
   gatewayCostRecordingFetch,
   gatewayTurnCost,
+  mergeGatewayRunTallies,
   parseGatewayCost,
   parseGatewayStreamCost,
   withGatewayRunBilling
@@ -103,6 +104,27 @@ describe("the gateway's per-run tally of x-agentcc-cost", () => {
     expect(gatewayTurnCost({ inputTokens: 1 })).toEqual({ unpricedReason: GATEWAY_NO_COST_REASON });
     const none = await withGatewayRunBilling(async () => ({ usage: { inputTokens: 1 } }));
     expect(gatewayTurnCost(none.usage)).toEqual({ unpricedReason: GATEWAY_NO_COST_REASON });
+  });
+
+  it("prices a recovered turn's merged usage at the calls of every pass, including a failed one", async () => {
+    const fetchStub = gatewayCostRecordingFetch((async () => new Response("{}", { headers: { [GATEWAY_COST_HEADER]: "0.100000" } })) as unknown as typeof fetch);
+    // The first pass answered one call, then failed; the continuation answered two.
+    const failure = await withGatewayRunBilling(async () => {
+      await fetchStub("http://127.0.0.1:1/");
+      throw new Error("stream cut");
+    }).catch((error: unknown) => error);
+    const failedPassUsage = { inputTokens: 1 };
+    mergeGatewayRunTallies(failedPassUsage, new Error("wrapped", { cause: failure }));
+    const continuation = await withGatewayRunBilling(async () => {
+      await fetchStub("http://127.0.0.1:1/");
+      await fetchStub("http://127.0.0.1:1/");
+      return { usage: { inputTokens: 2 } };
+    });
+    const merged = { inputTokens: 3 };
+    mergeGatewayRunTallies(merged, failedPassUsage, continuation.usage);
+    const cost = gatewayTurnCost(merged);
+    expect("usd" in cost ? cost.usd : undefined).toBeCloseTo(0.3, 10);
+    expect(gatewayTurnCost({ inputTokens: 3 })).toEqual({ unpricedReason: GATEWAY_NO_COST_REASON });
   });
 
   it("keeps a run's calls in that run: a nested run counts its own, and a call outside every run counts in none", async () => {

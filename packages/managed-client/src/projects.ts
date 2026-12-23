@@ -10,6 +10,7 @@
 // types only): no `@omega/core` type leaks in, so the client half stays browser-safe.
 
 import type { OmegaApiPromise, OmegaClientRouteSpec, OmegaRequestOptions, OmegaTransport } from "./client.js";
+import { seg } from "./path-segment.js";
 
 /** A grouped conversation, resolved live from the workspace (owner-scoped). */
 export interface OmegaProjectConversation {
@@ -118,11 +119,6 @@ export class OmegaProjectsResource {
   ): OmegaApiPromise<T> {
     return this.t.request<T>({ method: "POST", path: `/workspace/projects/${seg(id)}/tasks`, body, ...overrides(options) });
   }
-}
-
-/** Encode one path segment safely. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 /** Fold `OmegaRequestOptions` into the per-request overrides an `OmegaRequestInit` accepts. */

@@ -117,9 +117,12 @@ export function chatProviderBackendId(backend: string | undefined, fallback = "e
   return trimmed !== undefined && trimmed.length > 0 ? trimmed.toLowerCase() : fallback;
 }
 
+/** Printed where a command needs a model id only the operator can name. Not a model id: setup never saves it. */
+export const CHAT_MODEL_PLACEHOLDER = "<id>";
+
+/** The model a backend runs without `--model`: {@link CHAT_MODEL_PLACEHOLDER} for one the catalog has no default for. */
 export function chatProviderDefaultModel(backend: string | undefined): string {
   const entry = chatProviderCatalogEntryForBackend(backend);
   if (entry !== undefined) return entry.defaultModel;
-  const trimmed = backend?.trim();
-  return trimmed !== undefined && trimmed.length > 0 ? trimmed.toLowerCase() : "echo";
+  return backend?.trim() ? CHAT_MODEL_PLACEHOLDER : "echo";
 }

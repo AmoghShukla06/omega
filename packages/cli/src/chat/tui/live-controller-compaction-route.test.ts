@@ -42,7 +42,14 @@ const started: { controller: ChatTuiController; root: string }[] = [];
 /** Usage a turn reports to push the context past the automatic fold's 90%. */
 const HIGH_PRESSURE = 100_000_000;
 
-async function createController(overlayModels: readonly object[] = []) {
+async function createController(
+  overlayModels: readonly object[] = [],
+  chat: { readonly backend: string; readonly model: string; readonly fast: string } = {
+    backend: "route-local",
+    model: "route-local-model",
+    fast: "route-local-fast",
+  },
+) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-tui-compaction-route-"));
   const workspaceRoot = path.join(root, "ws");
   const home = path.join(root, "omega-home");
@@ -51,7 +58,7 @@ async function createController(overlayModels: readonly object[] = []) {
   await mkdir(home, { recursive: true });
   await writeFile(
     path.join(home, "models.json"),
-    `${JSON.stringify({ compaction: { fastModel: "route-local-fast" }, ...(overlayModels.length > 0 ? { models: overlayModels } : {}) })}\n`,
+    `${JSON.stringify({ compaction: { fastModel: chat.fast }, ...(overlayModels.length > 0 ? { models: overlayModels } : {}) })}\n`,
   );
   const providersFile = path.join(root, "providers.json");
   await writeFile(
@@ -75,8 +82,10 @@ async function createController(overlayModels: readonly object[] = []) {
   const models: string[] = [];
   /** The models asked to write a summary, and what the next calls do. */
   const summaries: string[] = [];
+  const billed: { readonly model: string; readonly input: number }[] = [];
   const route = {
     promptTokens: 12,
+    summaryTokens: 12,
     fast: async (_signal?: AbortSignal): Promise<Response | string> =>
       "Summary of the earlier harbour notes.",
   };
@@ -87,13 +96,17 @@ async function createController(overlayModels: readonly object[] = []) {
     const summary = body.includes("Summarize the conversation so far");
     if (summary) summaries.push(model);
     const content =
-      model === "route-local-fast"
+      model === chat.fast
         ? await route.fast(init?.signal ?? undefined)
         : summary
           ? "Main summary of the harbour notes."
           : "ok";
     if (typeof content !== "string") return content;
-    const usage = { prompt_tokens: summary ? 12 : route.promptTokens, completion_tokens: 4 };
+    const usage = {
+      prompt_tokens: summary ? route.summaryTokens : route.promptTokens,
+      completion_tokens: 4,
+    };
+    billed.push({ model, input: usage.prompt_tokens });
     if ((JSON.parse(body) as { stream?: unknown }).stream !== true) {
       return Response.json({ choices: [{ message: { content }, finish_reason: "stop" }], usage });
     }
@@ -102,6 +115,8 @@ async function createController(overlayModels: readonly object[] = []) {
       headers: { "content-type": "text/event-stream" },
     });
   }) as typeof fetch;
+  // A built-in vendor's startup provider reads the global fetch.
+  vi.stubGlobal("fetch", fetchImpl);
   const c = collector();
   const controller = createLiveTuiController({
     io: {
@@ -113,16 +128,10 @@ async function createController(overlayModels: readonly object[] = []) {
         OMEGA_HOME: home,
         OMEGA_PROVIDERS_FILE: providersFile,
         ROUTE_LOCAL_KEY: "route-local-test-key",
+        OPENROUTER_API_KEY: "test-key",
       } as NodeJS.ProcessEnv,
     },
-    args: [
-      "--backend",
-      "route-local",
-      "--model",
-      "route-local-model",
-      "--no-society-auto",
-      "--lean",
-    ],
+    args: ["--backend", chat.backend, "--model", chat.model, "--no-society-auto", "--lean"],
     workspaceRoot,
   });
   started.push({ controller, root });
@@ -139,7 +148,7 @@ async function createController(overlayModels: readonly object[] = []) {
       ).toBe(true),
     { timeout: 20_000 },
   );
-  return { controller, c, models, summaries, route, root };
+  return { controller, c, models, summaries, billed, route, root };
 }
 
 async function compact(
@@ -183,6 +192,7 @@ async function foldAutomatically({
 afterEach(async () => {
   setManagedSettingsSystemPathForTests(undefined);
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   resetModelRegistryCache();
   while (started.length > 0) {
     const entry = started.pop()!;
@@ -193,6 +203,56 @@ afterEach(async () => {
 });
 
 describe("/compact on a configured fast tier", () => {
+  it.each(["/compact", "the automatic fold"])(
+    "%s counts the fast model's call in /cost at the fast model's price",
+    async (how) => {
+      // $0.15 in and $0.60 out a million for the chat's model, $3 and $15 for the fast one.
+      const session = await createController([], {
+        backend: "openrouter",
+        model: "openai/gpt-4o-mini",
+        fast: "anthropic/claude-sonnet-4.5",
+      });
+      session.route.summaryTokens = 10_000;
+      const out =
+        how === "/compact"
+          ? await compact(session.controller, session.c)
+          : await foldAutomatically(session);
+      expect(session.summaries, out).toEqual(["anthropic/claude-sonnet-4.5"]);
+      const floor = session.c.messages.length;
+      session.controller.dispatchSlash!("/cost --json");
+      let cost: { inputTokens: number; outputTokens: number; usd: number } | undefined;
+      await vi.waitFor(() => {
+        const text = session.c.messages
+          .slice(floor)
+          .map((m) => m.text)
+          .find((t) => t.includes("omega-chat-cost"))!;
+        cost = (
+          JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as {
+            cost: typeof cost;
+          }
+        ).cost;
+      });
+      const billed = session.billed;
+      expect(new Set(billed.map((call) => call.model)).size).toBe(2);
+      expect(cost).toMatchObject({
+        inputTokens: billed.reduce((sum, call) => sum + call.input, 0),
+        outputTokens: billed.length * 4,
+      });
+      const usd = billed.reduce(
+        (sum, call) =>
+          sum +
+          (call.model === "openai/gpt-4o-mini"
+            ? call.input * 0.15 + 4 * 0.6
+            : call.input * 3 + 4 * 15) /
+            1_000_000,
+        0,
+      );
+      expect(usd).toBeGreaterThan(0.03);
+      expect(cost!.usd).toBeCloseTo(usd, 3);
+    },
+    120_000,
+  );
+
   it("sends the summary to the fast model", async () => {
     const { controller, c, models } = await createController();
     const turnCalls = models.length;

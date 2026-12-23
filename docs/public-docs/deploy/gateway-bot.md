@@ -121,7 +121,7 @@ Run one copy per token. When Telegram refuses a second poller, the bot silently 
 kill -TERM <pid of omega gateway>
 ```
 
-`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0, so the supervisor sees a clean stop. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
+`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0. Allow 10 seconds: the running turn gets 5, and Telegram resends unanswered messages. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -161,10 +161,10 @@ The scripted model reports how many of your messages it was shown. After the res
 
 ## What the bot does with each message
 
-- **Only allowed users are answered.** Any other user id does not reach the agent. The console prints `ignored a message from non-allowlisted user <id>`.
+- **Only allowed users are answered.** Other ids never reach the agent. The console prints `ignored a message from non-allowlisted user <id>`.
 - **One conversation per sender.** DMs and group members get separate conversations. Turns are serial; no reply after 10 minutes abandons one (`--turn-timeout <seconds>`). A sender may have 4 requests; the next gets a fixed line.
 Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brain limits to 0 to disable either.
-- **No approvals.** A DM cannot answer an approval prompt, so every tool call that needs approval is denied. Tools that need none run.
+- **No approvals.** A DM cannot answer an approval prompt, so tool calls that need approval are denied. The rest run.
 - **No repeats.** The same Telegram message delivered twice is answered once. The bot remembers the last 4,096 message ids.
 - **Failure details are withheld.** When a turn fails, the chat gets only a fixed headline, such as `Message failed.`. The bot's terminal shows that headline, any fix hint and `Details withheld.`, not the provider's error or your endpoint's URL. It keeps polling.
 
@@ -204,7 +204,7 @@ omega gateway --platform telegram --allow <your user id> --allow <their user id>
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all`, `--session`, store-flag and Omega-home checks at `packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:61-66` and `packages/cli/src/gateway/gateway-command.ts:78-83`. Several users: each user's project, stores and the slash refusal at `packages/cli/src/gateway/gateway-command.ts:128-131` and `packages/cli/src/gateway/gateway-command.ts:140`, the args per user at `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`, the project and directory names at `packages/cli/src/gateway/gateway-turn-policy.ts:92-107`, the refusal text at `packages/cli/src/gateway/gateway-turn-policy.ts:147-148` and `packages/cli/src/gateway/gateway-sessions.ts:206-208`, the default project at `packages/cli/src/chat/agent-runtime.ts:1047-1063`. Separate group conversations kept across a restart are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`; the refused slash command is asserted in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85`, and memory kept in each user's own directory in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116`. The failed connection: `packages/cli/src/gateway/gateway-command.ts:172-177`.
+`packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all`, `--session`, store-flag and Omega-home checks at `packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:61-66` and `packages/cli/src/gateway/gateway-command.ts:78-83`. Several users: each user's project, stores and the slash refusal at `packages/cli/src/gateway/gateway-command.ts:128-131` and `packages/cli/src/gateway/gateway-command.ts:140`, the args per user at `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`, the project and directory names at `packages/cli/src/gateway/gateway-turn-policy.ts:92-107`, the refusal text at `packages/cli/src/gateway/gateway-turn-policy.ts:147-148` and `packages/cli/src/gateway/gateway-sessions.ts:206-208`, the default project at `packages/cli/src/chat/agent-runtime.ts:1075-1091`. Separate group conversations kept across a restart are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`; the refused slash command is asserted in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85`, and memory kept in each user's own directory in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116`. The failed connection: `packages/cli/src/gateway/gateway-command.ts:172-177`.
 
 </details>
 

@@ -2,6 +2,7 @@ import { copiedToolReviewForms } from "./copy-provenance.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cleanMcpApprovalReason } from "@omega/core";
 import { regExpReplace } from "../own-fields.js";
+import { boundApprovals } from "../interrupts/bound-approvals.js";
 import type { StudioToolAsk } from "../tool-approvals/attempt-scope.js";
 import type { ReviewNotes } from "./review-decision-view.js";
 import type { StudioServerState } from "../routes/route.js";
@@ -40,6 +41,7 @@ export class StudioReviewerNotes {
   }
 
   private readApprovalBag(metadata: unknown): void {
+    for (const { decision } of boundApprovals(metadata).values()) this.readDecision(decision);
     const bag = field(metadata, "workflowApprovals");
     if (!record(bag)) return;
     for (const value of Object.values(bag)) {

@@ -111,7 +111,8 @@ export const NON_GATING_READERS: Readonly<Record<string, string>> = {
   "chat/directory-trust-command.ts": "omega permissions trust-directory compares the decision being recorded with the one recorded",
   "chat/tui/App.tsx": "the /trust card's current-state line and the note after a choice (wording only)",
   "chat/directory-trust-line-card.ts": "line mode's trust card: which note follows the operator's answer (wording only)",
-  "chat/tui/components/TrustPrompt.tsx": "where a trust card opens, through trustResolutionAllowsRelaxations (the predicate over a resolution in hand)"
+  "chat/tui/components/TrustPrompt.tsx": "where a trust card opens, through trustResolutionAllowsRelaxations (the predicate over a resolution in hand)",
+  "chat/tui/trust-restart.ts": "after an answer on the /trust card: whether to try a refused start again (the start reads trust through the predicate) and the note that follows (wording only)"
 };
 
 /** The predicate and the gate constructor that wraps it: the only ways a gated site may read trust. */

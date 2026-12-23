@@ -108,3 +108,11 @@ it("masks short review text inside outputs without changing the enclosing status
     status: "succeeded", id: "succeeded", output: { status: WITHHELD, id: WITHHELD, vendorIds: [WITHHELD], type: WITHHELD }
   });
 });
+
+it("masks the notes of decisions kept by bound ID", () => {
+  const notes = new StudioReviewerNotes({ studioBoundApprovals: {
+    "approval:v1:a": { approvalId: "release", decision: { approved: false, reason: REASON } },
+    "approval:v1:b": { approvalId: "release", decision: { approved: false, response: NOTE } }
+  } });
+  expect(notes.redact({ output: `${REASON} ${NOTE}` })).toEqual({ output: `${WITHHELD} ${WITHHELD}` });
+});

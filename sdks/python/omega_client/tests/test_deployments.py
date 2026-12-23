@@ -680,6 +680,39 @@ class DeploymentClientTests(unittest.TestCase):
         self.assertEqual(body["serve"], {"studio": True})
         self.assertEqual(len(server.calls), 1)
 
+    def test_create_from_directory_reports_what_it_leaves_out(self):
+        import tempfile
+        logger = "omega_client.deployments"
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "agent.py").write_text("print('hi')\n")
+            server = self.fixture([json_reply(self.created(), 201)] * 3)
+            with self.assertNoLogs(logger):
+                self.client(server).create_from_directory("fixture", root)
+            Path(root, "dist").mkdir()
+            Path(root, ".env").write_text("A=1\n")
+            with self.assertLogs(logger, "WARNING") as logs:
+                self.client(server).create_from_directory("fixture", root)
+            self.assertEqual([record.getMessage() for record in logs.records],
+                             ['Left out of the bundle: ".env" (secret), "dist/" (local-state)'])
+            for index in range(20):
+                Path(root, f"{index:02}.pem").write_text("1\n")
+            with self.assertLogs(logger, "WARNING") as logs:
+                self.client(server).create_from_directory("fixture", root)
+            self.assertTrue(logs.records[0].getMessage().endswith('"18.pem" (secret), and 2 more'), logs.output)
+        self.assertEqual(len(server.calls), 3)
+
+    def test_create_from_directory_refuses_a_secret_before_any_request(self):
+        import tempfile
+        bundle_module = importlib.import_module("omega_client.bundle")
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "notes.txt").write_text("postgres://svc:" + "made-up@db.example/app\n")
+            server = self.fixture([json_reply(self.created(), 201)])
+            with self.assertRaisesRegex(bundle_module.BundleError, "Refusing to bundle notes.txt"):
+                self.client(server).create_from_directory("fixture", root)
+            self.assertEqual(server.calls, [])
+            self.assertEqual(self.client(server).create_from_directory("fixture", root, allow_secret_files=["notes.txt"]),
+                             self.created())
+
     # ---- regions: a trusted endpoint map picks the control plane; wrong_region is a referral, never followed ----
 
     def regional(self, server, region="eu", base_url=None, endpoints=None):

@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2394-2398`, `packages/core/src/runtime.ts:1743-1747`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2142-2146`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2142-2146`).
 
 </details>
 
@@ -244,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2443-2520`). Which members each class implements (`packages/core/src/sandbox.ts:638-666`, `packages/core/src/sandbox.ts:1025`, `packages/core/src/sandbox.ts:1460-1749`, `packages/core/src/sandbox.ts:2680-2762`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9938-9964`).
+The interface (`packages/core/src/types.ts:2443-2520`). Which members each class implements (`packages/core/src/sandbox.ts:638-666`, `packages/core/src/sandbox.ts:1025`, `packages/core/src/sandbox.ts:1460-1749`, `packages/core/src/sandbox.ts:2680-2762`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9950-9976`).
 
 </details>
 
@@ -529,7 +529,7 @@ The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and
 - `--memory` and `--cpus` only when the policy sets `memory` (for example `"512m"`) or `cpus` (for example `1.5`); unset means no limit, and a value Docker would not accept is refused when the sandbox is built;
 - `--network none` only when `network` is `"none"`; any other value, or none, gives `bridge`;
 - read-only mounts of the existing `antiLeak.readOnlyPaths`;
-- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and the whole host environment only when `inheritEnv` is `true`.
+- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and [most host variables](sandbox-options.md#env-inheritenv-and-secretenv) when `inheritEnv` is `true`.
 
 The container runtime must share `root` with its VM, or the first command throws before it starts ([When the runtime does not share root](#when-the-runtime-does-not-share-root)). `dockerExecutable` may be a symlink, as Homebrew's `docker` is; the sandbox resolves it to the real file ([Sandbox options](sandbox-options.md#dockersandboxpolicy)).
 
@@ -719,7 +719,7 @@ The messages are thrown in `packages/core/src/sandbox.ts:1751-1792`, `packages/c
 > - Where neither Landlock nor Seatbelt is active, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
 > - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
 > - `.env` and `secrets/` are readable by a command that does not name them.
-> - `inheritEnv: true` passes the whole host environment, API keys included; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
+> - `inheritEnv: true` passes the host environment except known provider credentials; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
 > - Locally, `network: "egress"` holds on macOS only. See [Known issues](../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
 > - Without a `commandApprover`, a line `commandApproval` grades `requires_approval` is refused unless `ask: "approveTool"` is set.
 > - Where kernel write confinement is inactive, a write to a protected path is reported after the command: a read-only path is put back.

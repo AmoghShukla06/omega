@@ -61,6 +61,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
 export interface ApplyTuiProviderRebindOptions {
   readonly rebind: TuiResolvedProviderRebind;
   readonly tools: readonly ToolDefinition[];
+  /** Rebuild provider-sensitive built-ins while preserving MCP and platform tools. */
+  readonly rebuildToolsForProvider?: (provider: ModelProvider) => readonly ToolDefinition[];
   readonly viewImageTool?: ToolDefinition;
   readonly getProjectInstructionText: () => string | undefined;
   /** Optional live session context for rebuilding an agent after a model switch. */
@@ -254,6 +256,7 @@ export function applyTuiProviderRebind(
     options.rebind.provider,
     options.tools,
     options.viewImageTool,
+    options.rebuildToolsForProvider,
   );
   const agent = chatAgent(
     options.rebind.providerId,

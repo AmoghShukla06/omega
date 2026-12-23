@@ -79,7 +79,7 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   // A STRING cause is an already-rendered failure message (a `ToolResult.error`); a thrown value gets the
   // `name: message` labelling. Both take the identical redaction, collapse, and cap.
   const detail = typeof cause === "string" ? safeTuiDetailText(cause) : safeTuiErrorDetail(cause);
-  return `${head} ${detail}\n${tail}`;
+  return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
 }
 
 function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
@@ -366,3 +366,5 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
     }
   };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { managedRefusalAdvice } from "../managed-settings.js";

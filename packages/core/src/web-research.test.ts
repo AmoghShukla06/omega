@@ -827,3 +827,80 @@ describe("web-research — helpers", () => {
     expect(isSuccessfulForage(null)).toBe(false);
   });
 });
+
+describe("web-research — app shell pages", () => {
+  const words = "word ".repeat(60).trim();
+  const kindOf = (rawBody: string, text = words) =>
+    diagnoseWebFetchPage({ contentType: "text/html", rawBody, text, title: "Page" })?.kind;
+  const script = '<script src="/a.js"></script>';
+
+  it.each([
+    ["an app container", `<div id="app"></div>${script}`, true],
+    ["upper case", '<DIV CLASS="Main-Root"></DIV><SCRIPT SRC="/a.js"></SCRIPT>', true],
+    ["single quotes", `<main class='svelte-x'></main>${script}`, true],
+    ["another attribute first", `<div data-x="1" id="__next"></div>${script}`, true],
+    ["a line break in the tag", `<div\n  id="root"\n></div><script\n  defer\n  src = "/a.js"></script>`, true],
+    ["a > inside the value", `<div id="a>app"></div>${script}`, true],
+    ["a > inside an earlier value", `<div title="a>b" id="app"></div>${script}`, false],
+    ["a comment", `<!-- <div id="app"></div> -->${script}`, true],
+    ["a later script with a source", `<div id="app"></div><script>x</script>${script}`, true],
+    ["no quotes", `<div id=app></div>${script}`, false],
+    ["no id or class", `<div></div>${script}`, false],
+    ["another name", `<div id="content"></div>${script}`, false],
+    ["another element", `<span id="app"></span>${script}`, false],
+    ["no script source", '<div id="app"></div><script>x</script>', false],
+    ["a source outside the script tag", '<div id="app"></div><script>src="/a.js"</script>', false],
+    ["a value that never closes", `${script}<div id="app`, false],
+    ["a page without any >", '<script src=x <div id="app" ', false],
+    ["a tag that never closes", `${script}<div id="app"`, false],
+  ])("reads %s", (_name, rawBody, shell) => {
+    expect(kindOf(rawBody)).toBe(shell ? "javascript-shell" : undefined);
+  });
+
+  it("gives the answer of the plain patterns on mixed markup", () => {
+    const element = /<(?:div|main|body)[^>]*(?:id|class)=["'][^"']*(?:app|root|next|svelte)[^"']*["'][^>]*>/iu;
+    const source = /<script\b[^>]*\bsrc\s*=/iu;
+    const parts = ["<div", "<main", "<BODY", "<script", "<scripts", "</div>", "<!--", "-->", ">", " ", "\n", " id=", " class=", "data-id=", '<div id="', "<body class='", '"', "'", '"', "'", "app", "Root", "x", " src", "src=", " src =", "<script src=", "=", "\u017F", "\u0130"];
+    let seed = 7;
+    const next = (): number => (seed = (seed * 48_271) % 2_147_483_647);
+    let shells = 0;
+    for (let round = 0; round < 20_000; round += 1) {
+      const mixed = Array.from({ length: 1 + (next() % 24) }, () => parts[next() % parts.length]).join("");
+      const body = round % 2 === 0 ? mixed : `${script}${mixed}`;
+      const plain = source.test(body) && element.test(body);
+      if (plain) shells += 1;
+      expect(kindOf(body), JSON.stringify(body)).toBe(plain ? "javascript-shell" : undefined);
+      expect(kindOf(body, "short"), JSON.stringify(body)).toBe(source.test(body) ? "javascript-shell" : undefined);
+    }
+    expect(shells).toBeGreaterThan(500);
+    expect(shells).toBeLessThan(19_500);
+  });
+
+  it.each([
+    ["script tags", "", "<script "],
+    ["element tags", script, "<div "],
+    ["open values", script, '<div id="app'],
+    ["one long value", `${script}<div id="`, "app"],
+    ["repeated attributes", `${script}<div `, "id='x' "],
+    ["repeated names", "<script ", "src "],
+  ])("reads a page of unfinished %s in time that follows its size", (_name, head, part) => {
+    const time = (bytes: number): number => {
+      const body = head + part.repeat(Math.ceil(bytes / part.length));
+      let best = Number.POSITIVE_INFINITY;
+      for (let round = 0; round < 3; round += 1) {
+        const started = performance.now();
+        kindOf(body);
+        best = Math.min(best, performance.now() - started);
+      }
+      return best;
+    };
+    // Four times the page may take at most eight times as long. Small steps, so a slow reading fails within seconds.
+    let previous = time(8_192);
+    expect(previous).toBeLessThan(1_000);
+    for (const bytes of [32_768, 131_072, 524_288, 2_097_152]) {
+      const current = time(bytes);
+      expect(current, `${bytes} bytes`).toBeLessThan(previous * 8 + 250);
+      previous = current;
+    }
+  });
+});

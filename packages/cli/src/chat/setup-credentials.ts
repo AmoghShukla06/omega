@@ -1,6 +1,8 @@
 import { readFile, stat } from "node:fs/promises";
 import { API_KEY_ENV, CONNECT_VENDORS, vendorForBackend } from "../connect/backend.js";
 import { connectStorePath, isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
+import { jsonReadErrorText } from "../json-read-error.js";
+import { hasPrivateFilePermissions } from "../private-file-permissions.js";
 import type {
   ChatSetupSmoke,
   ChatSetupSmokeCheck
@@ -28,7 +30,7 @@ export async function inspectSetupStoredCredentials(
   }
 
   const mode = info.mode & 0o777;
-  if ((mode & 0o077) !== 0) {
+  if (!hasPrivateFilePermissions(mode)) {
     return credentialStoreFailure(
       `credential store permissions are unsafe (mode ${mode.toString(8)}); run chmod 600 ${file}`
     );
@@ -57,7 +59,7 @@ export async function inspectSetupStoredCredentials(
       backends: vendors
     };
   } catch (error) {
-    return credentialStoreFailure(`credential store metadata is unreadable: ${safeErrorMessage(error)}`);
+    return credentialStoreFailure(`credential store metadata is unreadable: ${redactCredentialLikeText(jsonReadErrorText(error))}`);
   }
 }
 

@@ -3,14 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TraceEvent } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import {
   ATIF_LICENSE,
-  ATIF_SCHEMA_VERSION,
+  createAtifTrajectoryRecorder,
   resolveAtifPath,
   resolveLaunchReasoningEffort,
   resolvePositiveIntLaunchOption,
+  type AtifRecorderOptions,
 } from "./atif-trajectory.js";
+
+type AtifPriceUsage = NonNullable<AtifRecorderOptions["priceUsage"]>;
 
 describe("atif-trajectory", () => {
   let workspace: string;
@@ -60,7 +64,106 @@ describe("atif-trajectory", () => {
     ).toBe(16384);
   });
 
-  it("emits valid ATIF-v1.6 trajectory from shipped omega chat over gateway with reasoning_effort, max_tokens, tool calls, observations, per-turn usage, and USD cost", async () => {
+  describe("recorder", () => {
+    const runId = "run-1";
+    const record = (
+      events: readonly Pick<TraceEvent, "kind" | "data">[],
+      priceUsage?: AtifPriceUsage,
+    ) => {
+      const recorder = createAtifTrajectoryRecorder({
+        outputPath: join(workspace, "trajectory.json"),
+        sessionId: "session-1",
+        agentVersion: "0.0.1",
+        modelName: "model-a",
+        ...(priceUsage !== undefined ? { priceUsage } : {}),
+      });
+      recorder.beginTurn("Do it.");
+      for (const [index, event] of [
+        { kind: "run.started" as const, data: {} },
+        ...events,
+      ].entries()) {
+        recorder.observeTrace({
+          id: `event-${index}`,
+          traceId: "trace-1",
+          runId,
+          timestamp: "2026-12-22T00:00:00.000Z",
+          ...event,
+        });
+      }
+      recorder.dispose();
+      return recorder;
+    };
+
+    it("counts reasoning in completion_tokens and prices it once", () => {
+      const priced: unknown[] = [];
+      const recorder = record(
+        [
+          {
+            kind: "model.responded",
+            data: { usage: { inputTokens: 100, outputTokens: 20, reasoningTokens: 30 } },
+          },
+        ],
+        (usage) => {
+          priced.push(usage);
+          return { usd: 0.01 };
+        },
+      );
+      expect(priced).toEqual([{ inputTokens: 100, outputTokens: 20, reasoningTokens: 30 }]);
+      const { steps, final_metrics } = recorder.build();
+      expect(steps[1]!.metrics).toEqual({
+        prompt_tokens: 100,
+        completion_tokens: 50,
+        cached_tokens: 0,
+        cost_usd: 0.01,
+        extra: { reasoning_tokens: 30 },
+      });
+      expect(final_metrics).toMatchObject({ total_completion_tokens: 50, total_cost_usd: 0.01 });
+    });
+
+    it("leaves counts and prices nobody reported out instead of writing 0", () => {
+      const noUsage = record([{ kind: "model.responded", data: {} }]).build();
+      expect(noUsage.steps[1]).not.toHaveProperty("metrics");
+      expect(noUsage.final_metrics).toEqual({ total_steps: 2 });
+
+      const usage = { inputTokens: 10, outputTokens: 5 };
+      const partlyPriced = record([
+        { kind: "model.responded", data: { usage, providerReportedCost: 0.02 } },
+        { kind: "model.responded", data: { usage } },
+      ]).build();
+      expect(partlyPriced.steps[1]!.metrics).toMatchObject({ cost_usd: 0.02 });
+      expect(partlyPriced.steps[2]!.metrics).toEqual({
+        prompt_tokens: 10,
+        completion_tokens: 5,
+        cached_tokens: 0,
+      });
+      expect(partlyPriced.final_metrics).toEqual({
+        total_prompt_tokens: 20,
+        total_completion_tokens: 10,
+        total_cached_tokens: 0,
+        total_steps: 3,
+      });
+    });
+
+    it("uses the settled turn cost when no step could be priced", () => {
+      const recorder = record([
+        { kind: "model.responded", data: { usage: { inputTokens: 10, outputTokens: 5 } } },
+      ]);
+      recorder.endTurn({ costUsd: 0.03 });
+      expect(recorder.build().final_metrics.total_cost_usd).toBe(0.03);
+    });
+
+    it("records the call beside a tool result no model response announced", () => {
+      const { steps } = record([
+        { kind: "tool.finished", data: { callId: "call-1", name: "file_read", ok: true } },
+      ]).build();
+      expect(steps[1]!.tool_calls).toEqual([
+        { tool_call_id: "call-1", function_name: "file_read", arguments: {} },
+      ]);
+      expect(steps[1]!.observation?.results[0]?.source_call_id).toBe("call-1");
+    });
+  });
+
+  it("emits valid ATIF-v1.8 trajectory from shipped omega chat over gateway with reasoning_effort, max_tokens, tool calls, observations, per-turn usage, and USD cost", async () => {
     const outPath = join(workspace, "logs", "agent", "trajectory.json");
     const wireBodies: Record<string, unknown>[] = [];
     let callCount = 0;
@@ -298,11 +401,11 @@ describe("atif-trajectory", () => {
     expect(wireBodies[0]!.reasoning_effort).toBe("high");
     expect(wireBodies[0]!.max_tokens).toBe(16384);
 
-    // Verify ATIF-v1.6 trajectory.json
+    // Verify ATIF-v1.8 trajectory.json
     const raw = readFileSync(outPath, "utf8");
     expect(raw).not.toContain("hlb-sandbox-dummy-key");
     const traj = JSON.parse(raw);
-    expect(traj.schema_version).toBe(ATIF_SCHEMA_VERSION);
+    expect(traj.schema_version).toBe("ATIF-v1.8");
     expect(traj.agent.name).toBe("omega");
     expect(traj.agent.model_name).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
     expect(traj.agent.extra.license).toBe(ATIF_LICENSE);
