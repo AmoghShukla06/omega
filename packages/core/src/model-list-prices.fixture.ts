@@ -81,6 +81,7 @@ export interface VendorPricePageSnapshot {
 
 const ANTHROPIC_ROW = "Model pricing: Base input tokens, 5m cache writes, Cache hits and refreshes, Output tokens";
 const OPENAI_ROW = "Standard: Input, Output, Cached input";
+const OPENAI_GPT6_ROW = "Standard pricing data, up to 272,000 input tokens: Short context input, output, cached input, 30m write";
 const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
@@ -218,6 +219,87 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
         cacheReadPerMillionUsd: 0.15,
         // The page prints $0.08333; the machine-readable list gives 1/12 of a dollar per million (rounded on the page).
         cacheWritePerMillionUsd: 0.08333
+      }
+    ]
+  },
+  {
+    vendor: "OpenRouter",
+    url: "https://openrouter.ai/openai/gpt-6.2-astra",
+    accessedAt: "2026-12-23T03:07:33Z",
+    sha256: "2d99f91e86b4075959450c3c3266dbb63a416953522cfbb097d71b16c9678888",
+    header: "How much does GPT-6.2 Astra cost?",
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M input tokens" },
+      outputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M output tokens" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "Cache Read at \\$([0-9.]+)/M tokens" },
+      cacheWritePerMillionUsd: { line: 0, pattern: "Cache Write at \\$([0-9.]+)/M tokens" }
+    },
+    rows: [
+      {
+        row: "How much does GPT-6.2 Astra cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)",
+        quote: ["GPT-6.2 Astra costs $8.00/M input tokens and $40.00/M output tokens, with separate rates for Cache Read at $0.40/M tokens, Cache Write at $10.00/M tokens,"],
+        perToken: {
+          url: "https://openrouter.ai/api/v1/models",
+          sha256: "9f0f8a83135542ba7dd50c42a6461295d3458ddfb3ee17c80e44f406d47a410b",
+          id: "openai/gpt-6.2-astra",
+          pricing: { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001" }
+        },
+        ids: ["openrouter:openai/gpt-6.2-astra", "openrouter:openai/gpt-6.2"],
+        inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10
+      }
+    ]
+  },
+  {
+    vendor: "OpenRouter",
+    url: "https://openrouter.ai/openai/gpt-6.1-terra",
+    accessedAt: "2026-12-23T03:07:34Z",
+    sha256: "acc36707a589aea3f65955574b7ed5d87ed625584a238e803e90909f9e147ce7",
+    header: "How much does GPT-6.1 Terra cost?",
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M input tokens" },
+      outputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M output tokens" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "Cache Read at \\$([0-9.]+)/M tokens" },
+      cacheWritePerMillionUsd: { line: 0, pattern: "Cache Write at \\$([0-9.]+)/M tokens" }
+    },
+    rows: [
+      {
+        row: "How much does GPT-6.1 Terra cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)",
+        quote: ["GPT-6.1 Terra costs $1.00/M input tokens and $5.00/M output tokens, with separate rates for Cache Read at $0.05/M tokens, Cache Write at $1.25/M tokens,"],
+        perToken: {
+          url: "https://openrouter.ai/api/v1/models",
+          sha256: "9f0f8a83135542ba7dd50c42a6461295d3458ddfb3ee17c80e44f406d47a410b",
+          id: "openai/gpt-6.1-terra",
+          pricing: { prompt: "0.000001", completion: "0.000005", input_cache_read: "0.00000005", input_cache_write: "0.00000125" }
+        },
+        ids: ["openrouter:openai/gpt-6.1-terra"],
+        inputPerMillionUsd: 1, outputPerMillionUsd: 5, cacheReadPerMillionUsd: 0.05, cacheWritePerMillionUsd: 1.25
+      }
+    ]
+  },
+  {
+    vendor: "OpenRouter",
+    url: "https://openrouter.ai/openai/gpt-6-luna",
+    accessedAt: "2026-12-23T03:07:35Z",
+    sha256: "2b2573d25cf801137afcf21838d62915ef88163859de12dc215eaa2192b9456f",
+    header: "How much does GPT-6 Luna cost?",
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M input tokens" },
+      outputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M output tokens" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "Cache Read at \\$([0-9.]+)/M tokens" },
+      cacheWritePerMillionUsd: { line: 0, pattern: "Cache Write at \\$([0-9.]+)/M tokens" }
+    },
+    rows: [
+      {
+        row: "How much does GPT-6 Luna cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)",
+        quote: ["GPT-6 Luna costs $0.10/M input tokens and $0.50/M output tokens, with separate rates for Cache Read at $0.01/M tokens, Cache Write at $0.125/M tokens,"],
+        perToken: {
+          url: "https://openrouter.ai/api/v1/models",
+          sha256: "9f0f8a83135542ba7dd50c42a6461295d3458ddfb3ee17c80e44f406d47a410b",
+          id: "openai/gpt-6-luna",
+          pricing: { prompt: "0.0000001", completion: "0.0000005", input_cache_read: "0.00000001", input_cache_write: "0.000000125" }
+        },
+        ids: ["openrouter:openai/gpt-6-luna"],
+        inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5, cacheReadPerMillionUsd: 0.01, cacheWritePerMillionUsd: 0.125
       }
     ]
   },
@@ -381,7 +463,6 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       cacheReadPerMillionUsd: { line: 0, column: "Cached input" }
     },
     rows: [
-      { row: `${OPENAI_ROW}: gpt-6.2`, quote: ["gpt-6.2 | $3.00 | $18.00 | $0.30"], ids: ["openai:gpt-6.2", "openai:gpt-6.2-astra"], inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 },
       { row: `${OPENAI_ROW}: gpt-5.4`, quote: ["gpt-5.4 | $2.50 | $15.00 | $0.25"], ids: ["openai:gpt-5.4"], inputPerMillionUsd: 2.5, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.25 },
       { row: `${OPENAI_ROW}: gpt-5.4-mini`, quote: ["gpt-5.4-mini | $0.75 | $4.50 | $0.075"], ids: ["openai:gpt-5.4-mini"], inputPerMillionUsd: 0.75, outputPerMillionUsd: 4.5, cacheReadPerMillionUsd: 0.075 },
       { row: `${OPENAI_ROW}: gpt-5.4-nano`, quote: ["gpt-5.4-nano | $0.20 | $1.25 | $0.02"], ids: ["openai:gpt-5.4-nano"], inputPerMillionUsd: 0.2, outputPerMillionUsd: 1.25, cacheReadPerMillionUsd: 0.02 },
@@ -398,6 +479,27 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       { row: `${OPENAI_ROW}: o3`, quote: ["o3 | $2.00 | $8.00 | $0.50"], ids: ["openai:o3"], inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.5 },
       { row: `${OPENAI_ROW}: o3-mini`, quote: ["o3-mini | $1.10 | $4.40 | $0.55"], ids: ["openai:o3-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.55 },
       { row: `${OPENAI_ROW}: o4-mini`, quote: ["o4-mini | $1.10 | $4.40 | $0.275"], ids: ["openai:o4-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.275 }
+    ]
+  },
+  {
+    vendor: "OpenAI",
+    // The Markdown form of the pricing page. Above 272,000 input tokens the whole request costs the long-context rates; the
+    // list carries the short-context rates only, and the 30-minute cache write.
+    url: "https://developers.openai.com/api/docs/pricing.md",
+    accessedAt: "2026-12-23T03:07:33Z",
+    sha256: "6afeb283f6b6c552a91a5157be8b1c81dc9090d0f189e1f7ad8988fbf4917030",
+    header: "Standard pricing data | Model | Short context input | Short context output | Short context cached input | Short context 30m write | Short context 12h write | Long context input | Long context output | Long context cached input | Long context 30m write | Long context 12h write",
+    columns: ["Model", "Short context input", "Short context output", "Short context cached input", "Short context 30m write", "Short context 12h write", "Long context input", "Long context output", "Long context cached input", "Long context 30m write", "Long context 12h write"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Short context input" },
+      outputPerMillionUsd: { line: 0, column: "Short context output" },
+      cacheReadPerMillionUsd: { line: 0, column: "Short context cached input" },
+      cacheWritePerMillionUsd: { line: 0, column: "Short context 30m write" }
+    },
+    rows: [
+      { row: `${OPENAI_GPT6_ROW}: gpt-6.2-astra`, quote: ["gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00"], ids: ["openai:gpt-6.2-astra", "openai:gpt-6.2"], inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
+      { row: `${OPENAI_GPT6_ROW}: gpt-6.1-terra`, quote: ["gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 | $2.50 | $2.00 | $7.50 | $0.10 | $2.50 | $5.00"], ids: ["openai:gpt-6.1-terra"], inputPerMillionUsd: 1, outputPerMillionUsd: 5, cacheReadPerMillionUsd: 0.05, cacheWritePerMillionUsd: 1.25 },
+      { row: `${OPENAI_GPT6_ROW}: gpt-6-luna`, quote: ["gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50"], ids: ["openai:gpt-6-luna"], inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5, cacheReadPerMillionUsd: 0.01, cacheWritePerMillionUsd: 0.125 }
     ]
   },
   {
@@ -635,7 +737,6 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       cacheReadPerMillionUsd: { line: 0, column: "Cached input" }
     },
     rows: [
-      { row: `${OPENROUTER_ROW}: openai/gpt-6.2`, quote: ["openai/gpt-6.2 | $3.00 | $18.00 | $0.30"], ids: ["openrouter:openai/gpt-6.2", "openrouter:openai/gpt-6.2-astra"], inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 },
       { row: `${OPENROUTER_ROW}: openai/gpt-5.4`, quote: ["openai/gpt-5.4 | $2.50 | $15.00 | $0.25"], ids: ["openrouter:openai/gpt-5.4"], inputPerMillionUsd: 2.5, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.25 },
       { row: `${OPENROUTER_ROW}: openai/gpt-5.4-mini`, quote: ["openai/gpt-5.4-mini | $0.75 | $4.50 | $0.075"], ids: ["openrouter:openai/gpt-5.4-mini"], inputPerMillionUsd: 0.75, outputPerMillionUsd: 4.5, cacheReadPerMillionUsd: 0.075 },
       { row: `${OPENROUTER_ROW}: openai/gpt-5.4-nano`, quote: ["openai/gpt-5.4-nano | $0.20 | $1.25 | $0.02"], ids: ["openrouter:openai/gpt-5.4-nano"], inputPerMillionUsd: 0.2, outputPerMillionUsd: 1.25, cacheReadPerMillionUsd: 0.02 },

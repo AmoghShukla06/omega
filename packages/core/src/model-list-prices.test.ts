@@ -179,11 +179,11 @@ describe("the two readers of the list", () => {
     expect(knownModelPrice("google:gemini-3.5-flash-lite")).toEqual({ inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.03 });
     expect(knownModelPrice("anthropic:claude-opus-5-5")).toEqual({ inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2 });
     expect(knownModelPrice("anthropic:claude-sonnet-5-5")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.1 });
-    expect(knownModelPrice("openai:gpt-6.2")).toEqual({ inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 });
+    expect(knownModelPrice("openai:gpt-6.2-astra")).toEqual({ inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 });
     expect(knownModelPrice("google:gemini-4")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 });
     expect(knownModelPrice("vertex:gemini-4@us-central1")).toEqual({ inputPerMillionUsd: 2.2, outputPerMillionUsd: 13.2, cacheReadPerMillionUsd: 0.22 });
     expect(knownModelPrice("openrouter:anthropic/claude-opus-5-5")?.inputPerMillionUsd).toBe(4);
-    expect(knownModelPrice("openrouter:openai/gpt-6.2")?.inputPerMillionUsd).toBe(3);
+    for (const id of ["openai:gpt-6.2", "openrouter:openai/gpt-6.2", "openrouter:openai/gpt-6.2-astra"]) expect(knownModelPrice(id)?.inputPerMillionUsd, id).toBe(8); // 1.9.0 priced the short name too
     expect(knownModelPrice("openrouter:google/gemini-4")?.inputPerMillionUsd).toBe(2);
     expect(knownModelPrice("deepseek:deepseek-chat")?.inputPerMillionUsd).toBe(0.28);
     expect(knownModelPrice("openrouter:openai/gpt-4o-mini")).toEqual({ inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6, cacheReadPerMillionUsd: 0.075 });

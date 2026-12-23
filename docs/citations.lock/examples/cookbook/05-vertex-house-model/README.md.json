@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/05-vertex-house-model/README.md": {
-      "packages/core/src/model-list-prices.ts:119-126": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
+      "packages/core/src/model-list-prices.ts:126-133": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
       "packages/core/src/models.ts:1345-1347": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:6992-7007": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
       "packages/core/src/models.ts:8180-8189": [{ "text": "));", "sha": "402248994467" }],

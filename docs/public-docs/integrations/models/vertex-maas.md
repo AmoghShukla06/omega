@@ -35,7 +35,7 @@ Run agents on the open models that Google Cloud's Vertex AI serves as model-as-a
 
 The spec, the region, the project and the provider: `packages/agent-harness/src/agent/provider.ts:212-257`. The prefix: `packages/agent-harness/src/agent/provider.ts:273`. The same resolution in `createHarnessAgent`, `createOmegaAgent` and `omega agents run`: `packages/agent-harness/src/agent/create-harness-agent.ts:215-218`, `packages/agent-harness/src/agents/create.ts:113`, `packages/agent-harness/src/agents/cli.ts:220-221`. The key file and project variables: `packages/agent-harness/src/agent/provider.ts:40-42`, `packages/agent-harness/src/agent/provider.ts:138-160`.
 
-The built-in GLM-5 price, global route only: `packages/core/src/model-list-prices.ts:125-126`, `packages/core/src/spend-budget.ts:130-138`.
+The built-in GLM-5 price, global route only: `packages/core/src/model-list-prices.ts:132-133`, `packages/core/src/spend-budget.ts:130-138`.
 
 </details>
 

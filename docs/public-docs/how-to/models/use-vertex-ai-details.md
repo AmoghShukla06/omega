@@ -97,7 +97,7 @@ For text as the model writes it, build `createVertexGeminiStreamingProvider` wit
 
 <details><summary>Source</summary>
 
-The regional host and id: `packages/core/src/vertex-auth.ts:30-44`, `packages/core/src/vertex-auth.ts:257-259`. The regional price: `packages/core/src/model-list-prices.ts:122-124`, `packages/core/src/spend-budget.ts:128-138`. Thinking off: `packages/core/src/vertex-auth.ts:264-272`. The only built-in prices: `packages/core/src/model-list-prices.ts:119-126`, `packages/core/src/spend-budget.ts:107-127`. The two ways to authenticate, and `tokenSource` used when set: `packages/core/src/vertex-auth.ts:225-255`. The token is asked for on every request: `packages/core/src/models.ts:1252-1257`. An empty `reasoningEffort` turns thinking off on the streaming provider too: `packages/core/src/vertex-gemini-stream.ts:108-117`, `packages/core/src/vertex-gemini-stream.ts:395-396`.
+The regional host and id: `packages/core/src/vertex-auth.ts:30-44`, `packages/core/src/vertex-auth.ts:257-259`. The regional price: `packages/core/src/model-list-prices.ts:129-131`, `packages/core/src/spend-budget.ts:128-138`. Thinking off: `packages/core/src/vertex-auth.ts:264-272`. The only built-in prices: `packages/core/src/model-list-prices.ts:126-133`, `packages/core/src/spend-budget.ts:107-127`. The two ways to authenticate, and `tokenSource` used when set: `packages/core/src/vertex-auth.ts:225-255`. The token is asked for on every request: `packages/core/src/models.ts:1252-1257`. An empty `reasoningEffort` turns thinking off on the streaming provider too: `packages/core/src/vertex-gemini-stream.ts:108-117`, `packages/core/src/vertex-gemini-stream.ts:395-396`.
 
 </details>
 

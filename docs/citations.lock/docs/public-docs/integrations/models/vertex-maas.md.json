@@ -18,7 +18,7 @@
       "packages/agent-harness/src/agent/provider.ts:95-121": [{ "text": "export interface ResolveProviderOptions {", "sha": "de0d4d78a044" }],
       "packages/agent-harness/src/agents/cli.ts:220-221": [{ "text": "const handle = await createOmegaAgent({ model: values.get(\"--model\")!, workspaceRoot: resolve(values.get(\"--workspace\")!),", "sha": "ccde23d0da5a" }],
       "packages/agent-harness/src/agents/create.ts:113": [{ "text": "const provider = options.provider ?? options.providers?.find((candidate) => candidate.id === options.model) ?? resolveModelProvider(options.model!, { env, ...longHorizonModelIdleOptions(options.model!) });", "sha": "a242adcd58e0" }],
-      "packages/core/src/model-list-prices.ts:125-126": [{ "text": "entry([\"vertex-maas:zai-org/glm-5-maas\", \"vertex-maas:zai-org/glm-5-maas@global\"],", "sha": "23441f08c4cb" }],
+      "packages/core/src/model-list-prices.ts:132-133": [{ "text": "entry([\"vertex-maas:zai-org/glm-5-maas\", \"vertex-maas:zai-org/glm-5-maas@global\"],", "sha": "23441f08c4cb" }],
       "packages/core/src/spend-budget.ts:130-138": [{ "text": "export function knownModelPrice(modelId: string): OmegaModelPrice | undefined {", "sha": "0ce87127f9c3" }]
     }
   }
