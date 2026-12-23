@@ -80,17 +80,20 @@ export function openFence(text: string): string | undefined {
   return open;
 }
 
+/** Every field core's `runOutputToJson` can write; the last two only when they apply. */
+const RECORD_FIELDS = new Set(["id", "agentId", "sessionId", "traceId", "content", "toolResults", "learningItems", "memoriesWritten", "outputTruncation", "guardrails"]);
 /**
  * The answer in an agent step's output record, as content parts. Core's `runOutputToJson` writes that record: the run's ids, its
  * `content` and tool results, and counts of learning items and written memories. The ids are the runtime's, so a chat reply shows
- * the answer alone. Every field core always writes must be there, so an object a workflow returns on purpose is undefined here and
- * keeps its JSON text. An answer with no text gives an empty text part, which each channel handles as it does an empty output.
+ * the answer alone. Every field core always writes must be there and no other, so an object a workflow returns on purpose, also a
+ * record with a field added, is undefined here and keeps its JSON text. An answer with no text gives an empty text part, which each channel handles as it does an empty output.
  * A part a reply cannot show (a search result) is left out. An answer cut at a length limit ends with a line that says so, after a
  * code block the cut left open is closed.
  */
 function agentStepContent(output: unknown): readonly unknown[] | undefined {
   const all = (keys: readonly string[], type: string) => keys.every(key => typeof ownDataField(output, key) === type);
   if (!all(["id", "agentId", "sessionId", "traceId"], "string") || !all(["learningItems", "memoriesWritten"], "number")) return undefined;
+  if (Object.keys(output as object).some(key => !RECORD_FIELDS.has(key))) return undefined;
   const content = ownDataField(output, "content");
   if (!Array.isArray(ownDataField(output, "toolResults")) || (typeof content !== "string" && !Array.isArray(content))) return undefined;
   const parts = typeof content === "string" ? [{ type: "text", text: content.trim() === "" ? "" : content }] : content.filter(part => contentParts([part]) !== undefined);

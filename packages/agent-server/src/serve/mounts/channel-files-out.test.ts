@@ -136,6 +136,8 @@ describe("channel reply files", () => {
     expect(filesOf(inbox, withFile).map(value => value.filename)).toEqual(["chart.png"]);
     const cited = agentStepRecord([{ type: "text", text: "Rows: 3" }, { type: "search_result", source: "kb-1", title: "Rows", content: [{ type: "text", text: "a source" }] }]);
     expect(inbox.recordOutput(admitted(inbox, "telegram", "event-cited"), cited)).toBe("Rows: 3");
+    const checked = agentStepRecord("Plan A.", "pricing", { guardrails: [{ guardrailId: "tone", stage: "output", severity: "warn", action: "redacted", reason: "tone" }] });
+    expect(checked).toHaveProperty("guardrails"); expect(inbox.recordOutput(admitted(inbox, "telegram", "event-checked"), checked)).toBe("Plan A.");
   });
 
   it("an agent step's record with no text is recorded as an empty answer, which each channel already handles", () => {
@@ -147,7 +149,7 @@ describe("channel reply files", () => {
     const inbox = new ChannelInbox(), record = agentStepRecord("Hello, Ada");
     // Each record that misses one field core always writes, or has it as another type, is the author's own object.
     const partial = Object.keys(record).flatMap(key => [Object.fromEntries(Object.entries(record).filter(([name]) => name !== key)), { ...record, [key]: null }]);
-    const outputs = [{ answer: "Hello, Ada" }, { id: "ticket-7", agentId: "greeter", content: "Hello, Ada" }, { inputs: [] }, { inputs: [record, "Hello"] }, { inputs: [record, { answer: "Hello" }] }, { inputs: [record], note: "both" }, { inputs: record }, [record], Object.create(record), ...partial];
+    const outputs = [{ answer: "Hello, Ada" }, { id: "ticket-7", agentId: "greeter", content: "Hello, Ada" }, { inputs: [] }, { inputs: [record, "Hello"] }, { inputs: [record, { answer: "Hello" }] }, { inputs: [record], note: "both" }, { inputs: record }, { ...record, confidence: 0.4 }, { inputs: [record, { ...record, confidence: 0.4 }] }, [record], Object.create(record), ...partial];
     outputs.forEach((output, index) => { expect(inbox.recordOutput(admitted(inbox, "telegram", `event-${index}`), output)).toBe(JSON.stringify(output)); });
   });
 
@@ -160,10 +162,10 @@ describe("channel reply files", () => {
   });
 
   it("an answer cut at a length limit says so on a line of its own, outside an open code block", () => {
-    const inbox = new ChannelInbox(), model = { reason: "output_limit", providerStopReason: "max_tokens" } as const;
+    const inbox = new ChannelInbox(), model = { outputTruncation: { reason: "output_limit", providerStopReason: "max_tokens" } } as const;
     const reply = (id: string, output: unknown) => inbox.recordOutput(admitted(inbox, "telegram", id), output);
     expect(reply("model", agentStepRecord("Plan A is", "pricing", model))).toBe("Plan A is\n\nCut at the model's output limit.");
-    expect(reply("bytes", agentStepRecord("Plan A is", "pricing", { reason: "byte_limit", limitBytes: 9, keptBytes: 9, originalBytes: 40 }))).toBe("Plan A is\n\nOutput cut at 9 bytes (of 40)");
+    expect(reply("bytes", agentStepRecord("Plan A is", "pricing", { outputTruncation: { reason: "byte_limit", limitBytes: 9, keptBytes: 9, originalBytes: 40 } }))).toBe("Plan A is\n\nOutput cut at 9 bytes (of 40)");
     expect(reply("code", agentStepRecord("Run:\n```sh\nnpm te", "pricing", model))).toBe("Run:\n```sh\nnpm te\n\n```\n\nCut at the model's output limit.");
     expect(reply("joined", { inputs: [agentStepRecord("Plan A is", "pricing", model), agentStepRecord("It is legal.", "legal")] }))
       .toBe("**pricing**\n\nPlan A is\n\nCut at the model's output limit.\n\n**legal**\n\nIt is legal.");

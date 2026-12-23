@@ -2,7 +2,7 @@
 import { type ContentPart, type JsonObject, type RunOutput, runOutputToJson } from "@omega/core";
 
 /** Core's own writer builds the record, so a change to its fields reaches every channel test that uses it. */
-export function agentStepRecord(content: string | ContentPart[], agentId = "greeter", outputTruncation?: RunOutput["outputTruncation"]): JsonObject {
+export function agentStepRecord(content: string | ContentPart[], agentId = "greeter", extra: Pick<Partial<RunOutput>, "outputTruncation" | "guardrails"> = {}): JsonObject {
   return runOutputToJson({
     id: "run_internal",
     agentId,
@@ -13,11 +13,11 @@ export function agentStepRecord(content: string | ContentPart[], agentId = "gree
     toolResults: [{ id: "call_internal", name: "lookup", ok: true, content: "3 rows" }],
     learningItems: [],
     memoriesWritten: [],
-    ...(outputTruncation === undefined ? {} : { outputTruncation }),
+    ...extra,
   });
 }
 /** What a join of two parallel agent steps gives: the first answer was cut at the model's output limit. */
 export const joinedRecords = (): JsonObject => ({ inputs: [
-  agentStepRecord("Plan A costs", "price_check", { reason: "output_limit", providerStopReason: "max_tokens" }),
+  agentStepRecord("Plan A costs", "price_check", { outputTruncation: { reason: "output_limit", providerStopReason: "max_tokens" } }),
   agentStepRecord("Both are legal.", "legal")
 ] });
