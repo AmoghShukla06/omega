@@ -201,37 +201,42 @@ describe.skipIf(process.platform === "win32")("the container provider's runtime"
   it.each([
     ["OMEGA_CONTAINER_SANDBOX_DOCKER_HOST", "unix:///run/omega-test.sock"],
     ["OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT", "omega-test"],
-  ])("does not swap the engine %s names for local Podman", async (name, value) => {
-    const podman = stub(folder("bin"), "podman");
-    process.env["PATH"] = path.dirname(podman);
-    process.env[name] = value;
-    const baseDir = folder("base");
-    expect(() => createContainerSandboxProvider({ baseDir })).toThrow(name);
-    expect(() => createContainerSandboxProvider({ baseDir, binaryPath: podman })).toThrow(name);
-    expect(() => createContainerSandboxProvider({ baseDir, binaryPath: "podman" })).toThrow(name);
-    for (const says of [
-      "podman-docker's script",
-      "a renamed Podman",
-      "a program that does not say",
-    ] as const) {
-      const other = stub(folder(says), "docker", says);
-      const refusal =
-        says === "a program that does not say" ? "may be Podman, as its version" : "is Podman";
-      process.env["PATH"] = path.dirname(other);
-      expect(await firstUse({ baseDir }), says).toContain(refusal);
-      for (const binaryPath of [other, "docker"]) {
-        expect(await firstUse({ baseDir, binaryPath }), says).toContain(refusal);
+    // Starts eighteen programs one after the other.
+  ])(
+    "does not swap the engine %s names for local Podman",
+    { timeout: 30_000 },
+    async (name, value) => {
+      const podman = stub(folder("bin"), "podman");
+      process.env["PATH"] = path.dirname(podman);
+      process.env[name] = value;
+      const baseDir = folder("base");
+      expect(() => createContainerSandboxProvider({ baseDir })).toThrow(name);
+      expect(() => createContainerSandboxProvider({ baseDir, binaryPath: podman })).toThrow(name);
+      expect(() => createContainerSandboxProvider({ baseDir, binaryPath: "podman" })).toThrow(name);
+      for (const says of [
+        "podman-docker's script",
+        "a renamed Podman",
+        "a program that does not say",
+      ] as const) {
+        const other = stub(folder(says), "docker", says);
+        const refusal =
+          says === "a program that does not say" ? "may be Podman, as its version" : "is Podman";
+        process.env["PATH"] = path.dirname(other);
+        expect(await firstUse({ baseDir }), says).toContain(refusal);
+        for (const binaryPath of [other, "docker"]) {
+          expect(await firstUse({ baseDir, binaryPath }), says).toContain(refusal);
+        }
       }
-    }
-    expect(calls()).toEqual([]);
+      expect(calls()).toEqual([]);
 
-    process.env["PATH"] = path.dirname(podman);
-    const docker = stub(path.dirname(podman), "docker");
-    expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(docker);
-    delete process.env[name];
-    rmSync(docker);
-    expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(podman);
-  });
+      process.env["PATH"] = path.dirname(podman);
+      const docker = stub(path.dirname(podman), "docker");
+      expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(docker);
+      delete process.env[name];
+      rmSync(docker);
+      expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(podman);
+    },
+  );
 });
 
 describe("names that steer Podman", () => {
