@@ -25,7 +25,7 @@ Some commands exit 0 even though the result is negative. They are marked **Exits
 | `omega serve` | 1 | `omega serve needs a bearer token` | `omega serve` serves a Studio project and never starts without a token from `--token-file` or `OMEGA_SERVE_TOKEN` (`packages/agent-server/src/serve/token.ts:82`). |
 | `omega serve --help` | 0 | `Serve a Studio project over /studio/v1` | Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:208-210`). |
 | `omega deploy` | 1 | `omega deploy needs a target` | Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:865-868`). |
-| `omega doctor` | 0 | `omega doctor` | Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:269`). In the scratch HOME the one warning is `credentials: none connected`. |
+| `omega doctor` | 0 | `omega doctor` | Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:268`). In the scratch HOME the one warning is `credentials: none connected`. |
 
 ## Build, run and evaluate an agent spec
 

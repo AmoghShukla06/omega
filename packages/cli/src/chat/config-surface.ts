@@ -37,9 +37,8 @@ import { applyFastModePosture, readEffortPosture, writeEffortPosture } from "./o
 import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
 import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
-  mergeChatConfigs,
-  pickChatConfig,
   projectChatConfigPath,
+  readChatConfigScopes,
   readJsonFileSafely,
   userChatConfigPath
 } from "./config.js";
@@ -246,7 +245,7 @@ function collectConfigEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 
 /**
  * W3-09 — build the `/debug-config` provenance view from the same files/merge the loader uses.
- * Read-only: re-reads user + project config, replays `mergeChatConfigs` to recover safety-floor
+ * Read-only: re-reads user + project config, merges them as the chat does to recover safety-floor
  * clamps, treats the running effective values (which already reflect launch flags/env) as the top
  * layer, and joins the recorded change history. No model turn, no writes, no secret reads.
  */
@@ -260,9 +259,7 @@ function renderDebugConfigForensics(
   const userConfigPath = userChatConfigPath(env);
   const projectConfigPath = projectChatConfigPath(workspaceRoot);
   const projectRaw = readJsonFileSafely(projectConfigPath);
-  const user = pickChatConfig(readJsonFileSafely(userConfigPath));
-  const project = pickChatConfig(projectRaw);
-  const merged = mergeChatConfigs(user, project);
+  const { user, project, ...merged } = readChatConfigScopes(workspaceRoot, env);
   const floorKeys = new Set(
     merged.diagnostics
       .filter((diagnostic) => diagnostic.code === "safety-floor" && diagnostic.path !== undefined)
@@ -297,7 +294,8 @@ function renderDebugConfigForensics(
     configVersion: readConfigVersion(projectTarget),
     currentVersion: CURRENT_CONFIG_VERSION,
     historyChainOk: historySnapshot.chainOk,
-    envLayer: collectConfigEnv(env)
+    envLayer: collectConfigEnv(env),
+    warnings: merged.diagnostics.map((diagnostic) => diagnostic.message)
   }, json);
 }
 
