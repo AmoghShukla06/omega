@@ -124,7 +124,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:794-795`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:437-452` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:233-237`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:795-796`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:678-700` and `packages/cli/src/connect/known-secret-values.ts:16-35`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:233-237`.
 
 </details>
 
@@ -196,7 +196,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:635-659`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1871-2111`.
+Title matching: `packages/cli/src/chat-command.ts:635-659`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1870-2110`.
 
 </details>
 

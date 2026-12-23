@@ -236,7 +236,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1555`).
+`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1556`).
 
 </details>
 

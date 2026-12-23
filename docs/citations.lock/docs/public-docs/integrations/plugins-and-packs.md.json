@@ -32,7 +32,7 @@
       "packages/core/src/plugin-manifest.ts:470-495": [{ "text": "export function parseOmegaEngineRange(range: string): EngineRange | undefined {", "sha": "d7d270eaad45" }],
       "packages/core/src/plugin-manifest.ts:524-545": [{ "text": "export function omegaPluginIntegrity(", "sha": "03f5e381f3a8" }],
       "packages/core/src/plugin-manifest.ts:547-555": [{ "text": "export function resolveOmegaPluginPlaceholders(", "sha": "e34a868e3353" }],
-      "packages/core/src/plugin-manifest.ts:557-582": [{ "text": "/**", "sha": "36889197264f" }],
+      "packages/core/src/plugin-manifest.ts:567-592": [{ "text": "/** Control characters, line separators and text-direction controls: a name holding one can move, hide or reorder the line it is printed on. */", "sha": "0d55c5a933dc" }],
       "packages/core/src/plugin-registry.ts:200-324": [{ "text": "export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOptions {", "sha": "7ccba333f8a4" }],
       "packages/core/src/plugin-registry.ts:216-324": [{ "text": "export function resolveOmegaPluginMcpServers(", "sha": "cef4eaa52436" }],
       "packages/core/src/plugin-registry.ts:224-249": [{ "text": "for (const plugin of plugins) {", "sha": "7fc8b1f7ff41" }],

@@ -7,7 +7,7 @@
       "packages/cli/src/chat/mcp-tool-selection.ts:88-101": [{ "text": "/**", "sha": "a3de8e9bc4ee" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:67-80": [{ "text": "const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);", "sha": "e9c675109a06" }],
       "packages/cli/src/plugin-command.ts:278-492": [{ "text": "function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {", "sha": "65bba3b043a1" }],
-      "packages/cli/src/plugin-command.ts:363-373": [{ "text": "const target = positionalWithoutOption(args, \"--registry\")[0];", "sha": "07d1dd7da062" }],
+      "packages/cli/src/plugin-command.ts:331-337": [{ "text": "export function nestedPluginManifestHint(", "sha": "e1691048296e" }],
       "packages/cli/src/plugin-command.ts:380-381": [{ "text": "out(`Nothing was installed — ${OMEGA_PLUGIN_MANIFEST_FILE} is not valid:\\n`);", "sha": "c892eb973863" }],
       "packages/cli/src/plugin-command.ts:494-504": [{ "text": "async function askConfirm(io: PluginCommandIo, question: string, list: ConsentCommandList, out: (t: string) => void): Promise<boolean> {", "sha": "83082fb39fe6" }],
       "packages/cli/src/plugin-command.ts:594-729": [{ "text": "async function verifyPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "22b278e6fb8b" }],

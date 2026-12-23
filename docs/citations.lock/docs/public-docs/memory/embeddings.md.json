@@ -5,7 +5,7 @@
     "docs/public-docs/memory/embeddings.md": {
       "examples/docs/memory/embeddings/cli-recall.test.ts:1-23": [{ "text": "// The CLI's semantic recall on a stand-in for Ollama: storing sends nothing, the search embeds the", "sha": "821a2c2dd283" }],
       "packages/cli/src/chat/omega-runtime.ts:1068-1072": [{ "text": "sandbox: { mode: \"none\" }", "sha": "5ab240763f4e" }],
-      "packages/cli/src/cli-main.ts:851": [{ "text": "// instead of failing. See `installDefaultMemoryEmbedder` for why core cannot do this itself.", "sha": "e9527eb2799c" }],
+      "packages/cli/src/cli-main.ts:852": [{ "text": "// instead of failing. See `installDefaultMemoryEmbedder` for why core cannot do this itself.", "sha": "e9527eb2799c" }],
       "packages/cli/src/code-worker-tool-forge.ts:91-94": [{ "text": "// The forge's SkillLibrary embeds tool descriptions and gaps with a model only under OMEGA_SEMANTIC_RECALL=1, the", "sha": "a10ed5edd85e" }],
       "packages/cli/src/forge-embedder-consent.test.ts:224-316": [{ "text": "describe(\"omega code-worker's forge (on by default): a key alone is not consent to embed\", () => {", "sha": "01c92ff72141" }],
       "packages/cli/src/forge-embedder-consent.test.ts:364-479": [{ "text": "describe(\"the forge as the CLI builds it: credentials in the environment, no opt-in, zero dials\", () => {", "sha": "fda561535444" }],

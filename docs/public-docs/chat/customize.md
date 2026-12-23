@@ -84,7 +84,7 @@ This is the message the model received when the session above asked "What is lef
 
 <details><summary>Source</summary>
 
-`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:331-359`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2501` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:10710`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:355` and `:256`.
+`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:331-359`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2501` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:10711`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:355` and `:256`.
 
 </details>
 
@@ -210,7 +210,7 @@ Each notification goes to three places: the terminal (a desktop notification whe
 
 <details><summary>Source</summary>
 
-The settings file, the payload and the router are `packages/cli/src/chat/notify-sinks.ts:2-36`, `packages/cli/src/chat/notify-sinks.ts:206-244` and `createNotifyRouter`, `packages/cli/src/chat/notify-sinks.ts:288-326`. The events are `NOTIFY_EVENT_KINDS`, `packages/cli/src/chat/tui/notify-policy.ts:28-35`, and the 10-second rule is `packages/cli/src/chat/tui/notify-policy.ts:48` and `packages/cli/src/chat/tui/notify-policy.ts:146-148`; a cancelled lane returns no notification at `packages/cli/src/chat/tui/notify-policy.ts:122-124`. The full-screen terminal is the caller: `packages/cli/src/chat/tui/live-controller.ts` and `packages/cli/src/chat/tui/App.tsx` import the router, and nothing in line mode does.
+The settings file, the payload and the router are `packages/cli/src/chat/notify-sinks.ts:2-36`, `packages/cli/src/chat/notify-sinks.ts:206-244` and `createNotifyRouter`, `packages/cli/src/chat/notify-sinks.ts:288-327`. The events are `NOTIFY_EVENT_KINDS`, `packages/cli/src/chat/tui/notify-policy.ts:28-35`, and the 10-second rule is `packages/cli/src/chat/tui/notify-policy.ts:48` and `packages/cli/src/chat/tui/notify-policy.ts:146-148`; a cancelled lane returns no notification at `packages/cli/src/chat/tui/notify-policy.ts:122-124`. The full-screen terminal is the caller: `packages/cli/src/chat/tui/live-controller.ts` and `packages/cli/src/chat/tui/App.tsx` import the router, and nothing in line mode does.
 
 </details>
 
@@ -419,7 +419,7 @@ Other commands that shape answers for the session:
 
 <details><summary>Source</summary>
 
-The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:98-193`, parsed at `packages/cli/src/chat/config.ts:374-520` and `packages/cli/src/chat/config.ts:1384-1417`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:277-279`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:487-499`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:31-61`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:193-228`: `packages/cli/src/chat/config.ts:527-529`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:79-81` and `packages/cli/src/chat/tui/keymap.ts:183-185`. Effort and the fast tier reach the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:48-82`. The levels and fast tier of a model come from `chatModelEffortProfile`, `packages/cli/src/chat/model-effort-profile.ts:378-398`, and `/effort`, `/fast` and `/config effort=|fast=` write through `packages/cli/src/chat/operator-effort-selection.ts:57-144`.
+The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:98-193`, parsed at `packages/cli/src/chat/config.ts:374-520` and `packages/cli/src/chat/config.ts:1389-1422`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:277-279`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:487-499`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:31-63`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:193-228`: `packages/cli/src/chat/config.ts:527-529`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:81-83` and `packages/cli/src/chat/tui/keymap.ts:183-185`. Effort and the fast tier reach the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:48-82`. The levels and fast tier of a model come from `chatModelEffortProfile`, `packages/cli/src/chat/model-effort-profile.ts:379-399`, and `/effort`, `/fast` and `/config effort=|fast=` write through `packages/cli/src/chat/operator-effort-selection.ts:57-151`.
 
 </details>
 
@@ -436,7 +436,7 @@ The docs tests check the first three and the last one.
 
 <details><summary>Source</summary>
 
-Parse failures become warnings at `packages/cli/src/chat/config.ts:238-271`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:1069-1096`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:139-170`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
+Parse failures become warnings at `packages/cli/src/chat/config.ts:238-271`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:1069-1096`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:144-189`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
 
 </details>
 

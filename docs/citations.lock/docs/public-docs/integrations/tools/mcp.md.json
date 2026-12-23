@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/mcp.md": {
-      "packages/cli/src/chat/mcp-bridge.ts:542": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
-      "packages/cli/src/cli-main.ts:1558": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:1584": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
-      "packages/cli/src/cli-main.ts:5952": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/chat/mcp-bridge.ts:561": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
+      "packages/cli/src/cli-main.ts:1559": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:1585": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
+      "packages/cli/src/cli-main.ts:5953": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/cli/src/mcp-command.ts:109-140": [{ "text": "out(unknownFlagError(\"omega mcp list\", unknown, MCP_LIST_FLAGS, \"listed\"));", "sha": "8bf6c188b5c5" }],
       "packages/cli/src/mcp-command.ts:174-249": [{ "text": "if (sub === \"add\") {", "sha": "bc676ede2ef7" }],
       "packages/cli/src/mcp-command.ts:24-35": [{ "text": "/**", "sha": "70f2e5317dc0" }],
