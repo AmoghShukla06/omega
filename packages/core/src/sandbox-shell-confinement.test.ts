@@ -1,12 +1,13 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
+  SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   SANDBOX_SHELL_READS_UNCONFINED_WARNING,
   SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING,
   SANDBOX_SHELL_WRITES_UNCONFINED_WARNING,
@@ -400,10 +401,17 @@ describe.skipIf(!seatbeltHost)("LocalSandbox shell confinement on a seatbelt hos
     const report = sandbox.describeConfinement();
     expect(report.shell.policyEnforcement).toBe("kernel-and-text-guard");
     // Before its first command the sandbox has no private temp directory, so no scratch space is writable.
-    expect(report.shell.kernelRules).toEqual(resolveSandboxShellConfinement({ root, mode: "auto", ...policy, scratchDirectories: [] }).kernelRules);
+    const resolved = resolveSandboxShellConfinement({ root, mode: "auto", ...policy, scratchDirectories: [] }).kernelRules!;
+    expect(report.shell.kernelRules).toEqual(resolved);
+    // Beside the workspace's own `.ssh`, the rules name the credential stores of this machine's home, every one of them.
+    const roots = [root, realpathSync(root)];
+    const stores = resolved.secretPaths.filter((entry) => !roots.some((base) => entry === path.join(base, ".ssh")));
+    for (const home of [homedir(), userInfo().homedir]) {
+      expect(stores).toEqual(expect.arrayContaining(SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((store) => path.join(home, store))));
+    }
     // The fixture lives under tmpdir(), which is no longer writable scratch space: the only anchor is the root.
     expect(report.summary).toContain(
-      "no read or write: .ssh; no write: .env, .git; no move or delete: the workspace root; no exec: sudo; left to the text guard: rm"
+      `no read or write: ${[".ssh", ...stores].sort().join(", ")}; no write: .env, .git; no move or delete: the workspace root; no exec: sudo; left to the text guard: rm`
     );
   });
 

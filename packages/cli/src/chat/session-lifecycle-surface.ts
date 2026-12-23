@@ -556,7 +556,7 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
   return {
     name: "/offload",
     aliases: ["/cloud"],
-    summary: "queue this session to run without a terminal (/cloud: in an E2B or Daytona sandbox); runs only when a runner is armed — /offload <task> | /cloud <task> | confirm | list | review [id]",
+    summary: "queue a task to run without a terminal (/cloud: in an E2B or Daytona sandbox); this version has no runner, so it stays queued — /offload <task> | /cloud <task> | confirm | list | review [id]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/offload" || slashToken(line) === "/cloud",
@@ -686,7 +686,9 @@ function shortHandoffId(id: string): string {
   return id.slice(0, 8);
 }
 
-const SHIPPED_OFFLOAD_RUNNER_HINT = "omega worker --watch or omega run --spec <file> --input \"<task>\"";
+const RUN_TASK_DIRECTLY = "omega run --spec <file> --input \"<task>\"";
+/** Said wherever a task waits and no runner is alive. `omega worker` drains another queue, so it is not named here. */
+const NO_OFFLOAD_RUNNER = "This version of Omega has no runner for this queue";
 
 function formatOffloadPushReceipt(
   record: SessionHandoffRecord,
@@ -716,7 +718,7 @@ function formatOffloadPushReceipt(
         instruction: truncate(record.instruction, 200),
         next: runnerArmed
           ? ["/offload list", `/offload review ${short}`]
-          : ["/offload list", `/offload review ${short}`, "omega worker --watch", "omega run --spec <file> --input \"<task>\""]
+          : ["/offload list", `/offload review ${short}`, RUN_TASK_DIRECTLY]
       }
     })}\n`;
   }
@@ -724,15 +726,15 @@ function formatOffloadPushReceipt(
     "",
     runnerArmed
       ? `  ⇢ offloaded to background queue — pending run ${short}${persistent ? " (saved)" : ""}`
-      : `  ⇢ recorded in the local handoff queue — pending ${short}${persistent ? " (saved)" : ""} (record-only; no runner is armed)`,
+      : `  ⇢ queued, not started: ${short}${persistent ? " (saved)" : ""}`,
     `  session ${record.sessionId} · ${record.turns} turn(s) · target ${record.target}`,
     `  task: "${truncate(record.instruction, 160)}"`,
     runnerArmed
       ? "  runner: armed — runs without your terminal; results return as a reviewable artifact (never a direct merge)."
-      : "  no background runner is armed in this CLI, so this handoff is record-only and will stay pending until a runner drains it.",
+      : `  ${NO_OFFLOAD_RUNNER}: the task stays queued and nothing runs it.`,
     runnerArmed
       ? `  check back: /offload list · review: /offload review ${short}`
-      : `  run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT} · inspect: /offload list · review: /offload review ${short}`,
+      : `  to run it now: ${RUN_TASK_DIRECTLY} · see the queue: /offload list`,
     ...(quarantinedTo !== undefined ? [`  ⚠ a prior handoff queue failed verification — moved aside to ${quarantinedTo}`] : []),
     ...(persistent ? [] : ["  (in-memory — not saved; this build has no durable handoff queue)"]),
     ""
@@ -796,7 +798,7 @@ function formatOffloadList(
     ...(awaiting
       ? [runnerArmed
         ? "  runner: armed — pending runs start on its next tick"
-        : `  runner: not armed — pending handoffs are record-only until a runner drains them (run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT})`]
+        : `  runner: none. ${NO_OFFLOAD_RUNNER}: pending tasks stay queued and nothing runs them. To run one now: ${RUN_TASK_DIRECTLY}`]
       : []),
     ...snapshot.records.map((record, index) => `  ${index + 1}. ${shortHandoffId(record.id)} · ${record.status} · session ${record.sessionId} · ${record.target}${offloadTail(record)}`),
     ""
@@ -894,11 +896,11 @@ function formatOffloadReview(
   if (retry !== undefined) {
     return `\n  offload ${short} — pending: attempt ${retry.count} did not start${retry.detail !== undefined ? `: ${retry.detail}` : ""}\n  ${runnerArmed
       ? `the runner tries it again after ${retry.retryAt}.`
-      : `no runner is armed, so nothing will retry it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}`}\n`;
+      : `${NO_OFFLOAD_RUNNER}, so nothing retries it. To run it now: ${RUN_TASK_DIRECTLY}`}\n`;
   }
   return runnerArmed
     ? `\n  offload ${short} — pending: not started yet — the runner is armed and picks it up on its next tick.\n`
-    : `\n  offload ${short} — pending: not started — no runner is armed, so this handoff is record-only and nothing is running it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}\n`;
+    : `\n  offload ${short} — pending: not started. ${NO_OFFLOAD_RUNNER}: the task stays queued and nothing runs it.\n  To run it now: ${RUN_TASK_DIRECTLY}\n`;
 }
 
 function formatOffloadConfirmRequest(
@@ -925,12 +927,12 @@ function formatOffloadConfirmRequest(
   return [
     "",
     changed
-      ? `  Command not run: your last message changed since the /offload preview — nothing was queued. It would now ${runnerArmed ? "push" : "record"} (target ${target}):`
-      : `  Command not run: /offload with no task would ${runnerArmed ? "push your last message to the background queue" : "record your last message in the local handoff queue (record-only; no runner is armed)"} (target ${target}):`,
+      ? `  Command not run: your last message changed since the /offload preview — nothing was queued. It would now ${runnerArmed ? "push" : "queue"} (target ${target}):`
+      : `  Command not run: /offload with no task would ${runnerArmed ? "push your last message to the background queue" : "queue your last message"} (target ${target}):`,
     `    "${truncate(instruction, 160)}"`,
     runnerArmed
       ? "  The background runner is armed and will execute it without your terminal. To push exactly that: /offload confirm · or name the task: /offload <task>"
-      : `  No background runner is armed in this CLI, so confirming records a pending handoff only (to run tasks directly: ${SHIPPED_OFFLOAD_RUNNER_HINT}). To record it: /offload confirm · or name the task: /offload <task>`,
+      : `  ${NO_OFFLOAD_RUNNER}: the task would stay queued and nothing would run it. To run it now: ${RUN_TASK_DIRECTLY}\n  To queue it anyway: /offload confirm · or name the task: /offload <task>`,
     ""
   ].join("\n");
 }

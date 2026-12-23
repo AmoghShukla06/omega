@@ -17,7 +17,7 @@
       "packages/cli/src/chat/chat-forge-wiring.ts:321-443": [{ "text": "const storePath = location.explicit || input.workspaceRoot !== undefined ? location.path : undefined;", "sha": "d5a3b2682559" }],
       "packages/cli/src/chat/chat-forge-wiring.ts:95-145": [{ "text": "return { path: path.join(resolveChatStateDirectory(workspaceRoot, env), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };", "sha": "6f1d13f5be68" }],
       "packages/cli/src/chat/config.ts:22-67": [{ "text": "export interface ChatMcpServerConfig {", "sha": "751aa0968c59" }, { "text": "export interface ChatMcpServerConfig {", "sha": "751aa0968c59" }],
-      "packages/cli/src/chat/config.ts:845-901": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "0bbf30049b33" }],
+      "packages/cli/src/chat/config.ts:866-922": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "0bbf30049b33" }],
       "packages/cli/src/chat/file-backed-inventory.ts:148-246": [{ "text": "/**", "sha": "c5559972bba6" }],
       "packages/cli/src/chat/file-backed-inventory.ts:394-445": [{ "text": "function skillArtifactRow(value: unknown, filePath: string): ChatSkillInventoryRow | undefined {", "sha": "45da3ebac13b" }],
       "packages/cli/src/chat/file-backed-inventory.ts:487-526": [{ "text": "function skillActivationPlan(input: {", "sha": "0f5a881d26fa" }],

@@ -1,7 +1,10 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import {
   mcpStdioSpawnPlan,
   resolveWindowsCommand,
+  terminateMcpStdioChild,
   type McpStdioSpawnHost,
 } from "./mcp-stdio-spawn.js";
 
@@ -130,5 +133,27 @@ describe("mcpStdioSpawnPlan", () => {
     const started = performance.now();
     expect(mcpStdioSpawnPlan(command, [], host)).toEqual({ command, args: [] });
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("terminateMcpStdioChild", () => {
+  it.each([
+    ["kills a server that ignores SIGTERM and the end of its input", "", [null, "SIGKILL"]],
+    [
+      "lets a server that ignores SIGTERM save when its input ends",
+      'process.stdin.resume().on("end", () => setTimeout(() => process.exit(7), 200));',
+      [7, null],
+    ],
+    [
+      "lets a server take 2.5 seconds to save after SIGTERM",
+      'process.on("SIGTERM", () => setTimeout(() => process.exit(7), 2_500));',
+      [7, null],
+    ],
+  ])("%s", { timeout: 30_000 }, async (_name, saves, exit) => {
+    const script = `process.on("SIGTERM", () => {}); setInterval(() => {}, 60_000); ${saves} console.log("up");`;
+    const child = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "ignore"] });
+    await once(child.stdout, "data");
+    terminateMcpStdioChild(child);
+    expect(await once(child, "exit")).toEqual(exit);
   });
 });

@@ -169,15 +169,15 @@
     },
     "AZURE_OPENAI_ENDPOINT": {
       "group": "Model endpoints",
-      "description": "Azure OpenAI resource endpoint for `azure:<deployment>` model specs, such as `https://<resource>.openai.azure.com`; a path ending in `/openai/v1` selects the v1 API. Required: without it, building the provider throws. The CLI's semantic recall reads it too, with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
+      "description": "Azure OpenAI resource endpoint for `azure:<deployment>` model specs, such as `https://<resource>.openai.azure.com`; a path ending in `/openai/v1` selects the v1 API. Required: without it, building the provider throws. The CLI reads it for `--backend azure` and `--model azure/<deployment>`, and semantic recall reads it with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
     },
     "AZURE_OPENAI_API_KEY": {
       "group": "Model endpoints",
-      "description": "Azure OpenAI API key for `azure:<deployment>` model specs, sent as the `api-key` header. Unset, no key is sent and Azure answers 401. The CLI's semantic recall sends it to `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
+      "description": "Azure OpenAI API key for `azure:<deployment>` model specs, sent as the `api-key` header. Unset, no key is sent and Azure answers 401. The CLI sends it for `--backend azure` and `--model azure/<deployment>`, and semantic recall sends it to `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
     },
     "AZURE_OPENAI_API_VERSION": {
       "group": "Model endpoints",
-      "description": "The `api-version` query for `azure:<deployment>` model specs. Unset, the deployments API sends `2024-10-21` and the v1 API sends none. The CLI's Azure OpenAI embedder sends it too."
+      "description": "The `api-version` query for `azure:<deployment>` model specs. Unset, the deployments API sends `2024-10-21` and the v1 API sends none. The CLI sends it for `--backend azure` and `--model azure/<deployment>`, and its Azure OpenAI embedder sends it too."
     },
     "AZURE_OPENAI_EMBEDDING_DEPLOYMENT": {
       "group": "Model endpoints",
@@ -321,11 +321,11 @@
     },
     "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS": {
       "group": "Model endpoints",
-      "description": "The first-byte limit of a streaming model call, in milliseconds, when the provider's `firstByteTimeoutMs` option is absent. Default 60000. The call is aborted when no byte of the answer body has arrived that long after the request went out, sent once more with the status line `Model stream stalled; retrying (1/1)…`, and a second stall fails it with `MODEL_STREAM_STALLED`. 0 turns the limit off (`packages/core/src/model-stream-stall.ts`)."
+      "description": "The first-byte limit of a streaming model call, in milliseconds, when the provider's `firstByteTimeoutMs` option is absent. Default 60000. The call is aborted when no byte of the answer body has arrived that long after the request went out, sent once more (unless the provider runs a tool in the call) with the status line `Model stream stalled; retrying (1/1)…`, and a second stall fails it with `MODEL_STREAM_STALLED`. 0 turns the limit off (`packages/core/src/model-stream-stall.ts`)."
     },
     "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS": {
       "group": "Model endpoints",
-      "description": "The idle limit inside a streaming model answer, in milliseconds, when the provider's `streamIdleTimeoutMs` option is absent. Default 180000. The call is aborted when the answer body has sent nothing for that long, sent once more with the status line `Model stream stalled; retrying (1/1)…`, and a second stall fails it with `MODEL_STREAM_STALLED`. A stream that keeps sending bytes is not cut. 0 turns the limit off (`packages/core/src/model-stream-stall.ts`)."
+      "description": "The idle limit inside a streaming model answer, in milliseconds, when the provider's `streamIdleTimeoutMs` option is absent. Default 180000. The call is aborted when the answer body has sent nothing for that long, sent once more (unless the provider runs a tool in the call) with the status line `Model stream stalled; retrying (1/1)…`, and a second stall fails it with `MODEL_STREAM_STALLED`. A stream that keeps sending bytes is not cut. 0 turns the limit off (`packages/core/src/model-stream-stall.ts`)."
     },
     "OMEGA_MODEL_TOTAL_TIMEOUT_MS": {
       "group": "Model endpoints",

@@ -199,7 +199,7 @@ export interface DelegatedWorkDispatchCommandDeps {
   readonly executeDelegatedWorkLaneJob: (job: {
     readonly runArgs: readonly string[];
     readonly executor: DelegatedWorkLaneExecutor;
-  }) => Promise<number>;
+  }, onDeliveryFailed: (failure: { readonly stops: boolean; readonly lasts: boolean }) => void) => Promise<number>;
 }
 
 export async function delegatedWorkDispatchPlanCommand(
