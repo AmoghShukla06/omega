@@ -320,8 +320,7 @@ export function chatSlashCompletionNames<Ctx>(
   registry: ChatSlashRegistry<Ctx>,
   env: NodeJS.ProcessEnv = process.env
 ): readonly string[] {
-  return registry.completionNames()
-    .filter((name) => !isUnlistedByDesignCommand(registry.resolve(name)?.command.name ?? name, env));
+  return registry.completionNames((commandName) => !isUnlistedByDesignCommand(commandName, env));
 }
 
 /** Versioned protocol id for a `/skill-name` invocation receipt (--json). */

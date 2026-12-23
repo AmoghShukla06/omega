@@ -405,10 +405,10 @@ export class ChatSlashRegistry<Ctx> {
       }));
   }
 
-  /** Every command name plus aliases for non-hidden commands — what the Tab-completer offers. */
-  completionNames(): string[] {
+  /** Every name plus aliases of each non-hidden command whose name `listed` accepts — what the Tab-completer offers. */
+  completionNames(listed: (commandName: string) => boolean = () => true): string[] {
     return this.ordered()
-      .filter((command) => command.hidden !== true)
+      .filter((command) => command.hidden !== true && listed(command.name))
       .flatMap((command) => {
         const hiddenAliases = new Set((command.hiddenCompletionAliases ?? []).map((alias) => alias.toLowerCase()));
         return [

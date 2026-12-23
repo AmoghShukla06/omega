@@ -7,9 +7,9 @@ import { chatSandboxPolicy } from "./sandbox-policy.js";
 import {
   estimateInputCost,
   estimateInputTokens,
-  formatInputCostPreview,
   previewInputCost,
 } from "./input-cost-preview.js";
+import { formatInputCostPreview } from "./input-cost-text.js";
 
 describe("input cost preview", () => {
   it("uses a stable conservative four-characters-per-token estimate", () => {

@@ -1,4 +1,4 @@
-import { formatOmegaShellArgv, type JsonObject, type JsonValue, type ModelStreamEvent, type RunOutput } from "@omega/core";
+import type { JsonObject, JsonValue, ModelStreamEvent, RunOutput } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -43,18 +43,6 @@ export function commandLineFromArgs(args: JsonObject, preserveWhitespace = false
   const tail = Array.isArray(list) ? list.filter((value): value is string => typeof value === "string") : [];
   const raw = [command, ...tail].join(" ");
   return preserveWhitespace ? raw : raw.trim();
-}
-
-/**
- * An argument-list call as one shell line that keeps every word's boundaries, or undefined when there
- * is no argument list. {@link commandLineFromArgs} joins with spaces, so `["restore", ":!x -S"]` would
- * read as a `-S` flag: a risk grader rates both lines and keeps the higher.
- */
-export function quotedCommandLineFromArgs(args: JsonObject): string | undefined {
-  const command = stringArg(args, "command");
-  const list = args.args;
-  if (command === undefined || !Array.isArray(list) || list.length === 0) return undefined;
-  return formatOmegaShellArgv([command, ...list.filter((value): value is string => typeof value === "string")]);
 }
 
 export function stringArg(args: JsonObject, key: string): string | undefined {

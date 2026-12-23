@@ -9,10 +9,12 @@ import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../
 import { directoryTrustPreview } from "../../directory-trust-preview.js";
 import {
   CONSENT_DISARM_NOTICE,
+  CONSENT_SHORTCUT_ARM_MS,
   type ConsentKey,
   consentGesture,
   consentShortcutsArmed,
-  safeDefaultIndex
+  safeDefaultIndex,
+  isNavigationKey
 } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { useShownMs } from "./use-shown-ms.js";
@@ -88,6 +90,11 @@ export interface TrustPromptProps extends WithTheme {
   readonly current?: string;
   /** Clock seam for the remember toggle's arming (ms). Defaults to `Date.now`. */
   readonly now?: () => number;
+  /**
+   * The card replaces a screen that was already taking keys (the first chat screen): a key that
+   * arrives within {@link CONSENT_SHORTCUT_ARM_MS} was pressed for that screen, so it answers nothing.
+   */
+  readonly keysWereTaken?: boolean;
   /** The option the card opens on, from {@link trustCardOpensOn} (lead rulings 270, 307), read once. Absent ⇒ `trusted`. */
   readonly opensOn?: DirectoryTrustDecision;
   /** `/trust`: the SAVED decision (`savedDirectoryTrustDecision`), which the remember row names. Absent ⇒ none saved. */
@@ -256,7 +263,10 @@ export const PREVIEW_KEY_PROSE_MS = 1_000;
 /** A Space right after a `p` may be text, so it never saves "trust this directory": the person presses it again. */
 export const TRUST_REMEMBER_UNSURE = "remember is off; press space to save";
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+/** Shown when a key pressed before the card could be read was not used. */
+export const TRUST_CARD_JUST_OPENED = "this card just opened, so that key was not used — press it again to choose";
+
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -285,6 +295,27 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const pastingRef = useRef(false);
   const [locked, setLocked] = useState(false);
   const shownMs = useShownMs("trust", now);
+  /**
+   * True once a key can be an answer: {@link CONSENT_SHORTCUT_ARM_MS} after the card appeared, and after one more read of
+   * the keyboard. Timers run before waiting input is read, so on a busy start the timer alone would let an old key through.
+   * Two turns, because Ink holds a lone Esc back for one.
+   */
+  const answerableRef = useRef(!keysWereTaken);
+  useEffect(() => {
+    if (answerableRef.current) return;
+    let afterInput: NodeJS.Immediate | undefined;
+    const timer = setTimeout(() => {
+      afterInput = setImmediate(() => {
+        afterInput = setImmediate(() => {
+          answerableRef.current = true;
+        });
+      });
+    }, CONSENT_SHORTCUT_ARM_MS);
+    return () => {
+      clearTimeout(timer);
+      if (afterInput !== undefined) clearImmediate(afterInput);
+    };
+  }, []);
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
   /** The `p` keys that just drove the preview: kept text if a sentence follows them ({@link PREVIEW_KEY_PROSE_MS}). */
@@ -332,8 +363,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       pastingRef.current = input.lastIndexOf("[200~") > input.lastIndexOf("[201~");
       markStray();
     }
+    if (!answerableRef.current && (key.return === true || key.escape === true || isNavigationKey(key))) {
+      setRefusal(TRUST_CARD_JUST_OPENED);
+      return;
+    }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const armed = consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
+    const armed = answerableRef.current && consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
     const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });

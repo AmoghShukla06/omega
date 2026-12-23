@@ -24,6 +24,10 @@ vi.mock("ink", async (original) => ({
 vi.mock("../../chat-command/update-notice.js", () => ({
   maybeShowChatUpdateNotice: async () => {},
 }));
+vi.mock("./load-app.js", async (original) => ({
+  ...(await original<typeof import("./load-app.js")>()),
+  loadChatApp: () => import("./entry.js"),
+}));
 vi.mock("./entry.js", () => ({
   prepareChatTuiLaunch: async () => {
     await new Promise<void>((resolve) => {

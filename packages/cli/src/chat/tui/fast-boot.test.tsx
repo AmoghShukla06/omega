@@ -9,8 +9,10 @@ import {
   FAST_BOOT_ALLOWED_BOOL_FLAGS,
   FAST_BOOT_ALLOWED_VALUE_FLAGS,
   hasOnlyFastBootAllowedArgs,
+  startupFailureText,
   tryRunFastChatTui,
 } from "./fast-boot.js";
+import { formatTuiStartupException } from "./turn-error-copy.js";
 
 const tempDirs: string[] = [];
 
@@ -253,5 +255,29 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     expect(await chatCommand(["--max-budget-usd", "abc"], io)).toBe(2);
     expect(await chatCommand(["--backend", "nosuchvendor"], io)).toBe(2);
     expect(outChunks.join("")).toContain("it has no backend");
+  });
+});
+
+describe("startupFailureText", () => {
+  it("says what turn-error-copy says about the failure", async () => {
+    const error = new Error("EACCES: permission denied, open 'config.json'");
+    expect(await startupFailureText(error)).toBe(formatTuiStartupException(error));
+  });
+
+  it("still answers when omega's own files cannot be loaded, with the error's code and none of its text", async () => {
+    const missing = Object.assign(new Error("Cannot find module '/home/user/omega/dist/core.js'"), {
+      code: "ERR_MODULE_NOT_FOUND",
+    });
+    const cannotLoad = async (): Promise<never> => {
+      throw missing;
+    };
+    const text = await startupFailureText(missing, cannotLoad);
+    expect(text).toContain("could not load its own files");
+    expect(text).toContain("details: ERR_MODULE_NOT_FOUND");
+    expect(text).toContain("[TUI-STARTUP-002]");
+    expect(text).not.toContain("/home/user");
+    for (const other of ["a string", undefined, { code: "not a code /home/user" }]) {
+      expect(await startupFailureText(other, cannotLoad)).not.toContain("details:");
+    }
   });
 });

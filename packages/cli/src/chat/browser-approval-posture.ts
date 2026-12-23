@@ -1,6 +1,6 @@
 import { confirmAddressed, hasControlPromptTransport } from "./terminal-io.js";
 import type { ToolApprovalRequest } from "@omega/core";
-import { BROWSER_ACTING_TOOLS } from "./browser-driver-status.js";
+import { BROWSER_ACTING_TOOLS } from "./browser-acting-tools.js";
 import { currentLaneApprovalScope, laneAwareConfirm } from "./lane-approval-origin.js";
 import type { ChatBrowserAutonomy } from "./operator-state.js";
 
