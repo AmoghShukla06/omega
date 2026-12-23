@@ -5,8 +5,8 @@
     "docs/public-docs/chat/sandbox-and-safety.md": {
       "packages/cli/src/chat-command.ts:1703-1707": [{ "text": "", "sha": "103c3563999c" }],
       "packages/cli/src/chat-command.ts:524-536": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "8231dddb0c5f" }],
-      "packages/cli/src/chat/approval-gate.ts:1135-1139": [{ "text": "// SAFETY NET (the heuristic-classifier follow-up, UX §6 \"unknown destructive → gate\"): core has", "sha": "ed35fac9f587" }],
-      "packages/cli/src/chat/approval-gate.ts:1280-1304": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "32e2386e7eb6" }],
+      "packages/cli/src/chat/approval-gate.ts:1129-1133": [{ "text": "// SAFETY NET (the heuristic-classifier follow-up, UX §6 \"unknown destructive → gate\"): core has", "sha": "ed35fac9f587" }],
+      "packages/cli/src/chat/approval-gate.ts:1274-1298": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "32e2386e7eb6" }],
       "packages/cli/src/chat/approval-rules.ts:20-25": [{ "text": "*", "sha": "26afa0436e24" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-worktrees.ts:40-77": [{ "text": "export async function prepareBackgroundWorktree(input: {", "sha": "c2855241d3de" }],
