@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { A2AHttpClient } from "./a2a-client.js";
 import { agent, createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep } from "./framework.js";
 import { McpHttpClient } from "./mcp.js";
@@ -41,11 +41,12 @@ const CALLS: Array<[string, Call]> = [
 
 // A run whose model calls `probe` once; `probe` makes the outgoing call. Returns the exported spans and what was sent.
 async function runProbe(call: Call, traceParent?: { traceId: string; spanId: string; sampled: boolean; traceState?: string },
-  answer?: (index: number, url: string) => Response | undefined) {
+  answer?: (index: number, url: string) => Response | undefined, asRuntimeFetch = false) {
   const bodies: string[] = [];
   const sink = new OtelEgressSink({ endpoint: "http://127.0.0.1:4318", flushOnExit: false, flushIntervalMs: 60_000,
     fetch: async (_url, init) => { bodies.push(String(init?.body)); return new Response("{}", { status: 200 }); } });
   const { sent, fetchImpl } = endpoint(answer);
+  if (asRuntimeFetch) vi.stubGlobal("fetch", fetchImpl);
   try {
     const probe = tool({ name: "probe", description: "Makes one outgoing call", inputSchema: {},
       execute: async (_input, context) => { await call(fetchImpl, context).catch(() => undefined); return { ok: true }; } });
@@ -60,7 +61,7 @@ async function runProbe(call: Call, traceParent?: { traceId: string; spanId: str
     expect(toolSpan).toBeDefined();
     expect(sent.length).toBeGreaterThan(0);
     return { toolSpan: toolSpan!, sent };
-  } finally { sink.close(); }
+  } finally { sink.close(); vi.unstubAllGlobals(); }
 }
 
 describe("outbound W3C context from the active tool span", () => {
@@ -95,11 +96,17 @@ describe("outbound W3C context from the active tool span", () => {
 
   it.each([CALLS[0]!, CALLS[2]!])("a %s request redirected to another origin loses its trace headers on the next hop", async (_name, call) => {
     const { sent } = await runProbe(call, { traceId: TRACE, spanId: PARENT, sampled: true, traceState: STATE },
-      (index, url) => index === 0 && !url.startsWith("http://moved.invalid/") ? redirectTo("http://moved.invalid/next") : undefined);
+      (index, url) => index === 0 && !url.startsWith("http://moved.invalid/") ? redirectTo("http://moved.invalid/next") : undefined, true);
     expect(sent[0]!.headers.has("traceparent")).toBe(true);
     const moved = sent.filter((request) => request.url.startsWith("http://moved.invalid/"));
     expect(moved.length).toBe(1);
     expect(moved[0]!.headers.has("traceparent")).toBe(false); expect(moved[0]!.headers.has("tracestate")).toBe(false);
+  });
+
+  it.each([CALLS[0]!, CALLS[2]!])("a %s request through a fetch of the caller's own is not redirected to another origin", async (_name, call) => {
+    const { sent } = await runProbe(call, { traceId: TRACE, spanId: PARENT, sampled: true, traceState: STATE }, () => redirectTo("http://moved.invalid/next"));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter((request) => request.url.startsWith("http://moved.invalid/"))).toEqual([]);
   });
 
   it.each([CALLS[0]!, CALLS[2]!])("a %s request redirected on its own origin keeps its trace headers", async (_name, call) => {
