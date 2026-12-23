@@ -36,6 +36,7 @@
       "packages/cli/src/chat/delegate-society-wiring.ts:1-12": [{ "text": "/**", "sha": "bfb6e06142b4" }],
       "packages/cli/src/chat/directory-trust.ts:20-30": [{ "text": "* OMEGA_HOME/OMEGA_PROFILE), NEVER in the workspace — a cloned repo could ship a `.omega/…` file", "sha": "b4e5dd1b2ba0" }],
       "packages/cli/src/chat/directory-trust.ts:414-420": [{ "text": "* ITS BLINDNESS, stated rather than implied: in LINE MODE nothing says the log failed verification. Line mode's", "sha": "a753d3d216a0" }],
+      "packages/cli/src/chat/managed-policy-requirement.ts:65-91": [{ "text": "export function managedPolicyApprovalRequirement(", "sha": "c6afa3affa27" }],
       "packages/cli/src/chat/mcp-bridge.ts:488-492": [{ "text": "return fromMeta;", "sha": "74038aef89a2" }],
       "packages/cli/src/chat/omega-runtime.ts:457-477": [{ "text": "...(options.getTurnReview !== undefined ? { getTurnReview: options.getTurnReview } : {}),", "sha": "7c1848476624" }],
       "packages/cli/src/chat/omega-runtime.ts:479-491": [{ "text": "const raw = cfgArgs[index + 1];", "sha": "e149954918db" }, { "text": "const raw = cfgArgs[index + 1];", "sha": "e149954918db" }],
