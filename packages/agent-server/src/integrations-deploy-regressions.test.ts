@@ -29,6 +29,17 @@ describe("agent-server deploy and ACP regressions", () => {
     expect(provider.id).toBe("openrouter:openai/gpt-4o-mini");
   });
 
+  // Groq shut down llama-3.3-70b-versatile and OpenRouter removed anthropic/claude-sonnet-4.
+  it.each([
+    ["groq", "GROQ_API_KEY", "groq:openai/gpt-oss-120b"],
+    ["openrouter", "OPENROUTER_API_KEY", "openrouter:anthropic/claude-sonnet-4.6"],
+  ])("defaults ACP on %s to a model the provider still serves", (backend, keyName, id) => {
+    // A home with no saved logins, so only the key below decides.
+    const env = { OMEGA_HOME: path.join(tmpdir(), "omega-acp-no-logins"), [keyName]: "test-key" };
+    expect(resolveOmegaAcpProvider({ env }).id).toBe(id);
+    expect(resolveOmegaAcpProvider({ env: { ...env, OMEGA_BACKEND: backend } }).id).toBe(id);
+  });
+
   it("fails fast in waitForHealth when /health reports terminal entryDiagnostics (env_unreadable)", async () => {
     let hits = 0;
     const server = createServer((req, res) => {

@@ -1060,7 +1060,7 @@ async function storeApiKey(
     writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
-    }
+    } else if (verification.note !== undefined) writeOut(io, `${verification.note}\n`);
   }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);

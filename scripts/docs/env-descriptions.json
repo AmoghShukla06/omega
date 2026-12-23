@@ -169,15 +169,15 @@
     },
     "AZURE_OPENAI_ENDPOINT": {
       "group": "Model endpoints",
-      "description": "Azure OpenAI resource endpoint for `azure:<deployment>` model specs, such as `https://<resource>.openai.azure.com`; a path ending in `/openai/v1` selects the v1 API. Required: without it, building the provider throws. The CLI's semantic recall reads it too, with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
+      "description": "Azure OpenAI resource endpoint for `azure:<deployment>` model specs, such as `https://<resource>.openai.azure.com`; a path ending in `/openai/v1` selects the v1 API. Required: without it, building the provider throws. The CLI reads it for `--backend azure` and `--model azure/<deployment>`, and semantic recall reads it with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
     },
     "AZURE_OPENAI_API_KEY": {
       "group": "Model endpoints",
-      "description": "Azure OpenAI API key for `azure:<deployment>` model specs, sent as the `api-key` header. Unset, no key is sent and Azure answers 401. The CLI's semantic recall sends it to `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
+      "description": "Azure OpenAI API key for `azure:<deployment>` model specs, sent as the `api-key` header. Unset, no key is sent and Azure answers 401. The CLI sends it for `--backend azure` and `--model azure/<deployment>`, and semantic recall sends it to `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
     },
     "AZURE_OPENAI_API_VERSION": {
       "group": "Model endpoints",
-      "description": "The `api-version` query for `azure:<deployment>` model specs. Unset, the deployments API sends `2024-10-21` and the v1 API sends none. The CLI's Azure OpenAI embedder sends it too."
+      "description": "The `api-version` query for `azure:<deployment>` model specs. Unset, the deployments API sends `2024-10-21` and the v1 API sends none. The CLI sends it for `--backend azure` and `--model azure/<deployment>`, and its Azure OpenAI embedder sends it too."
     },
     "AZURE_OPENAI_EMBEDDING_DEPLOYMENT": {
       "group": "Model endpoints",

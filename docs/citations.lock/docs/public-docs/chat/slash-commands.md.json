@@ -27,7 +27,7 @@
       "packages/cli/src/chat/slash-command-registration.ts:198-205": [{ "text": "}", "sha": "72ba34ada845" }],
       "packages/cli/src/chat/slash-command-runtime.ts:319-325": [{ "text": "export function chatSlashCompletionNames<Ctx>(", "sha": "8f72770816bb" }],
       "packages/cli/src/chat/startup-runtime.ts:305-316": [{ "text": "function unknownModelParts(detail: string, fallback: { readonly model: string; readonly backend: string }): {", "sha": "507bd1b988c8" }],
-      "packages/cli/src/chat/startup-runtime.ts:359-363": [{ "text": "if (isUnknownModelResolutionMessage(detail)) {", "sha": "4ab6c6a40cf0" }],
+      "packages/cli/src/chat/startup-runtime.ts:361-365": [{ "text": "if (isUnknownModelResolutionMessage(detail)) {", "sha": "4ab6c6a40cf0" }],
       "packages/cli/src/chat/tui/App.tsx:2109-2110": [{ "text": "// TUI-B06 (FR-02): the first-run chooser can offer a local model server only once it has been asked.", "sha": "ee8505a25c4a" }],
       "packages/cli/src/chat/tui/App.tsx:2769-2774": [{ "text": "const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: \"system\", text: `${waiting}.` }); return; }", "sha": "f99390bf407a" }],
       "packages/cli/src/chat/tui/App.tsx:3674-3676": [{ "text": "// TUI-B06 (FR-02): a local model server that is running shows as ready, with its installed models.", "sha": "e293009f6818" }],

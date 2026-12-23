@@ -121,7 +121,7 @@ The example's test runs without Google: the watch fails and an unsigned push get
 
 <details><summary>Source</summary>
 
-`examples/docs/integrations/channels/gmail-channel.test.ts` runs the example. The channel's own tests stand in for Google and Studio: `packages/agent-server/src/serve/mounts/channels-gmail.test.ts:351-367` answers an allowed sender in the Gmail thread.
+`examples/docs/integrations/channels/gmail-channel.test.ts` runs the example. The channel's own tests stand in for Google and Studio: `packages/agent-server/src/serve/mounts/channels-gmail.test.ts:352-368` answers an allowed sender in the Gmail thread.
 
 </details>
 
@@ -210,7 +210,7 @@ The agent writes Markdown. A reply that uses it (bold, italic, strikethrough, co
 
 When a run's output is a list of content parts, or an object whose `content` holds one, the text parts become the reply text and each image, audio, video or file part with base64 `data` goes as an attachment. The reply is one `multipart/mixed` email, sent through Gmail's upload endpoint. Attachments go up to 20 MiB in all per reply, which keeps the email within Gmail's 35 MB message limit; a file past that is named in a `Not attached:` notice in the text, after the text when some file is attached and before it when none is.
 
-A part with only a `url` adds a labelled link to the text (`[name](url)`), and the server does not download it. The file's MIME type comes from its bytes, not from the declared `mimeType`. A reply sends up to 10 files, each up to 20 MiB and 25 MiB in all; any other file is named in a `Not attached:` notice that names the file, says why and what to ask for, with its type and size when size is the reason. Every file name that goes out, as an attachment, in a `Not attached:` notice or as a link label, has its invisible and bidirectional characters removed, lookalike characters folded (NFKC) and known credential values masked, before and after markup characters are dropped, so a name such as `invoice` + U+202E + `fdp.exe` reads as written. Files are stored with the reply before sending, so a restart sends the same reply with the same attachments. Any other output keeps its text or JSON reply.
+A part with only a `url` adds a labelled link to the text (`[name](url)`), and the server does not download it. The file's MIME type comes from its bytes, not from the declared `mimeType`. A reply sends up to 10 files, each up to 20 MiB and 25 MiB in all; any other file is named in a `Not attached:` notice that names the file, says why and what to ask for, with its type and size when size is the reason. Every file name that goes out, as an attachment, in a `Not attached:` notice or as a link label, has its invisible and bidirectional characters removed, lookalike characters folded (NFKC) and known credential values masked, before and after markup characters are dropped, so a name such as `invoice` + U+202E + `fdp.exe` reads as written. Files are stored with the reply before sending, so a restart sends the same reply with the same attachments. When the output is an agent step's record, which holds the run's ids beside the answer, the reply is the answer alone. When parallel agent steps join into one output, the reply is each agent's answer under its agent's id, in the order of the join. An answer cut at a length limit ends with a line such as `Cut at the model's output limit.` Any other output keeps its text or JSON reply. A reply with no text and no file is mailed as `No answer was written this time. Send your message again to retry.`
 
 ## The mailbox watch
 
@@ -227,7 +227,7 @@ Without `watchTopic`, the server does not call the watch API. Register the watch
 
 The mount's watch is `packages/agent-server/src/serve/mounts/channels-gmail.ts:136-167`, and close stops it in `packages/agent-server/src/serve/mounts/channels-gmail.ts:350-355`. Renewal is `createGmailWatch` from `@omega/gateway`: the renewal time is `packages/gateway/src/adapters/gmail-watch.ts:86` and the retries `packages/gateway/src/adapters/gmail-watch.ts:94-107`; stop waits for a watch already under way before its own deadline (`packages/gateway/src/adapters/gmail-watch.ts:136-150`).
 
-Tested in `packages/agent-server/src/serve/mounts/channels-gmail.test.ts`: registration at startup (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:172-187`), the bounded stop (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:252-262`), no watch without `watchTopic` (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:277-280`) and the 30-minute retry (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:311-327`).
+Tested in `packages/agent-server/src/serve/mounts/channels-gmail.test.ts`: registration at startup (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:173-188`), the bounded stop (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:253-263`), no watch without `watchTopic` (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:278-281`) and the 30-minute retry (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:312-328`).
 
 </details>
 
