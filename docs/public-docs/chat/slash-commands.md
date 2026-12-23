@@ -158,8 +158,8 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/changelog` | `/whatsnew` | what changed in this build — `/changelog [all\|<version>]` | instant |
 | `/privacy` |  | what Omega stores on this machine and where; toggle opt-in diagnostics (`/privacy diagnostics on`) | instant |
 | `/profiles` |  | named tenants — separate credentials, budget, memory (one local user; not a security boundary); `/profiles [new\|use\|budget\|connection\|export]` | instant |
-| `/offload` | `/cloud` | hand this session to the personal service to run without a terminal — `/offload <task> \| confirm \| list \| review [id]` | instant |
-| `/cloud` |  | queue this session for an E2B or Daytona sandbox; runs only when a runner is armed — `/cloud <task>` | instant |
+| `/offload` | `/cloud` | queue a task to run without a terminal; this version has no runner, so it stays queued — `/offload <task> \| confirm \| list \| review [id]` | instant |
+| `/cloud` |  | queue a task for an E2B or Daytona sandbox; this version has no runner, so it stays queued — `/cloud <task>` | instant |
 | `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
