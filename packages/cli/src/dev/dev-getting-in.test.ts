@@ -261,7 +261,14 @@ describe("opening the browser", () => {
     expect([httpHandler("{}"), httpHandler("not json"), httpHandler(JSON.stringify({ LSHandlers: [{ LSHandlerURLScheme: "http", LSHandlerRoleAll: "a b; rm" }] }))])
       .toEqual([undefined, undefined, undefined]);
     expect(openCommand("file:///p/x.html", {}, "linux")).toEqual({ command: "xdg-open", args: ["file:///p/x.html"] });
-    expect(openCommand("file:///p/x.html", {}, "win32")).toEqual({ command: "cmd", args: ["/c", "start", '""', "file:///p/x.html"] });
+    expect(openCommand("file:///p/x.html", {}, "win32")).toEqual({
+      command: "C:\\Windows\\System32\\rundll32.exe",
+      args: ["url.dll,FileProtocolHandler", "file:///p/x.html"]
+    });
+    expect(openCommand("https://auth.example.test/?a=1&b=2%22%26calc", { SystemRoot: "D:\\Win" }, "win32")).toEqual({
+      command: "D:\\Win\\System32\\rundll32.exe",
+      args: ["url.dll,FileProtocolHandler", "https://auth.example.test/?a=1&b=2%22%26calc"]
+    });
   });
 
   it("hands the opener a 0600 page that forwards to the link, so the key is never on a command line; removed on close", async () => {
