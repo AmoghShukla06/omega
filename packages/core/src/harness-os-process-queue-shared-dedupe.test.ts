@@ -1,9 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import {
   createWorkQueue,
   createWorkQueueSqliteEventStore,
   type WorkQueueEventStore
 } from "./harness-os-process-queue.js";
+
+const log = vi.hoisted(() => ({ afterRead: undefined as (() => void) | undefined }));
+vi.mock("./harness-os/runtime/persistence.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./harness-os/runtime/persistence.js")>();
+  return {
+    ...actual,
+    readJsonlSync: (filePath: string) => {
+      const loaded = actual.readJsonlSync(filePath);
+      const afterRead = log.afterRead;
+      log.afterRead = undefined;
+      afterRead?.();
+      return loaded;
+    }
+  };
+});
 
 // Independent queue views share the shipped SQLite adapter without a database server or disk fixture.
 function sharedStore(readMode: "incremental" | "load-only"): WorkQueueEventStore {
@@ -73,6 +91,23 @@ describe.each(["incremental", "load-only"] as const)("shared-store enqueue dedup
       expect(createWorkQueue({ eventStore }).size()).toBe(1);
     } finally {
       eventStore.close?.();
+    }
+  });
+});
+
+describe("a queue file opened while another process writes it", () => {
+  it.each([0, 1])("dedupes a key appended between the open's read and its end (%i events before it)", (before) => {
+    const directory = mkdtempSync(path.join(tmpdir(), "omega-queue-open-"));
+    try {
+      const filePath = path.join(directory, "queue.jsonl");
+      const writer = createWorkQueue({ filePath });
+      if (before > 0) writer.enqueue({ ...job, idempotencyKey: "earlier" });
+      log.afterRead = () => void writer.enqueue(job);
+      const opened = createWorkQueue({ filePath });
+      expect(opened.enqueue(job)).toMatchObject({ deduped: true });
+      expect(createWorkQueue({ filePath }).list()).toHaveLength(before + 1);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 });

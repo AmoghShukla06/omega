@@ -328,6 +328,8 @@ export function createWorkQueue(options: WorkQueueOptions = {}): ShardWorkQueue 
   if (eventStore !== undefined) {
     ingest(eventStore.load());
   } else if (filePath !== undefined) {
+    // The size is taken before the read, so an event another process appends in between is read again, never missed.
+    const before = statSync(filePath, { bigint: true, throwIfNoEntry: false });
     const loaded = readJsonlSync<unknown>(filePath);
     for (const [index, record] of loaded.records.entries()) {
       if (!isWorkQueueEvent(record)) {
@@ -337,13 +339,8 @@ export function createWorkQueue(options: WorkQueueOptions = {}): ShardWorkQueue 
       applyEvent(record);
       remember(record);
     }
-    try {
-      const st = statSync(filePath, { bigint: true });
-      lastFileIno = st.ino;
-      lastFileOffset = loaded.skipped > 0 ? Math.max(0, Number(st.size) - 1) : Number(st.size);
-    } catch {
-      lastFileOffset = 0;
-    }
+    lastFileIno = before?.ino;
+    lastFileOffset = Math.max(0, Number(before?.size ?? 0n) - (loaded.skipped > 0 ? 1 : 0));
   }
 
   /** A takeover gets a fresh in-memory grace window for leases that were already past their old deadline. */
