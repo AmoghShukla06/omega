@@ -480,7 +480,7 @@ describe("resolveOrchestrationLauncher", () => {
     expect(choice.message).toContain(`docker pull ${IMAGE}`);
     expect(choice.tried).toEqual([
       "bwrap: bubblewrap (bwrap) is not installed in /usr/bin, /bin, /usr/local/bin, /usr/sbin, /sbin",
-      `docker/podman: docker is not installed; run docker pull ${IMAGE}`
+      `docker: docker is not installed; run docker pull ${IMAGE}`
     ]);
     expect(fake.spawns).toEqual([]);
     expect(fake.dockerCalls).toBe(1);

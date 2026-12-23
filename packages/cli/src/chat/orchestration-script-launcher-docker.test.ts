@@ -44,6 +44,7 @@ const fakeCli = vi.hoisted(() => ({
   files: undefined as { readonly docker?: string; readonly podman?: string } | undefined,
   version: "Docker version 29.1.3, build f52814d"
 }));
+const DOCKER_VERSION = fakeCli.version;
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
@@ -90,27 +91,26 @@ describe.runIf(process.platform !== "win32")("container CLI discovery", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("prefers Docker, and uses Podman where no Docker CLI is installed", () => {
+  it.each([0o775, 0o757])("rejects a writable Docker CLI with mode %i", (mode) => {
     fakeCli.files = { docker: cli("docker"), podman: cli("podman") };
     expect(findDockerCli()).toBe(found("docker"));
-    fakeCli.files = { podman: cli("podman") };
-    expect(findDockerCli()).toBe(found("podman"));
-    fakeCli.files = {};
-    expect(findDockerCli()).toBeUndefined();
-  });
-
-  it.each([0o775, 0o757])("rejects a writable Docker CLI with mode %i, and does not use Podman instead", (mode) => {
     fakeCli.files = { docker: cli("docker", mode), podman: cli("podman") };
     expect(findDockerCli()).toBeUndefined();
-    vi.stubEnv("OMEGA_CONTAINER_RUNTIME", "podman");
-    expect(findDockerCli()).toBe(found("podman"));
   });
 
-  it.each([0o775, 0o757])("rejects a writable Podman CLI with mode %i", (mode) => {
-    fakeCli.files = { podman: cli("podman", mode) };
-    expect(findDockerCli()).toBeUndefined();
+  it("says that Podman does not run scripts, and starts nothing, where it is the runtime", async () => {
+    const refused = { ok: false, message: expect.stringContaining("they do not run with Podman") };
+    fakeCli.files = { podman: cli("podman") };
+    expect(await probeDockerOrchestrationLauncher()).toMatchObject(refused);
+    fakeCli.files = { docker: cli("docker") };
+    fakeCli.version = "podman version 4.9.3"; // podman-docker's script
+    const renamed = await probeDockerOrchestrationLauncher();
+    expect(renamed).toMatchObject(refused);
+    expect(renamed.ok ? "" : renamed.message).toContain(`${found("docker")} is Podman.`);
+    fakeCli.version = DOCKER_VERSION;
     vi.stubEnv("OMEGA_CONTAINER_RUNTIME", "podman");
-    expect(findDockerCli()).toBeUndefined();
+    expect(await probeDockerOrchestrationLauncher()).toMatchObject(refused);
+    expect(childProcess.spawn).not.toHaveBeenCalled();
   });
 
   it("names the ownership rule when no CLI is usable", async () => {
@@ -131,33 +131,25 @@ describe.runIf(process.platform !== "win32")("a home folder in the chat's folder
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
-  const probe = async (name: "docker" | "podman", home: string, version = "Docker version 29.1.3, build f52814d") => {
+  const probe = async (version: string) => {
     fakeCli.version = version;
-    const file = path.join(root, name);
-    writeFileSync(file, "");
+    const file = path.join(root, "docker");
+    writeFileSync(file, version); // The answer is kept for each version of the file.
     chmodSync(file, 0o755);
-    fakeCli.files = { [name]: file };
-    vi.stubEnv("HOME", home);
-    vi.mocked(childProcess.spawn).mockClear();
+    fakeCli.files = { docker: file };
+    vi.stubEnv("HOME", path.join(root, "home"));
     return await probeDockerOrchestrationLauncher({ workspaceRoot: root });
   };
 
-  it.each(["podman", "docker"] as const)("stops Podman, which reads its settings there, before it is started as %s", async (name) => {
-    expect(await probe(name, path.join(root, "home"), "podman version 4.9.3")).toMatchObject({ ok: false, message: expect.stringContaining("Podman is refused: it reads its settings") });
+  it("stops a docker that is Podman, which reads its settings there", async () => {
+    expect(await probe("podman version 4.9.3")).toMatchObject({ ok: false, message: expect.stringMatching(/Podman is refused: it reads its settings.*they do not run with Podman/u) });
     expect(childProcess.spawn).not.toHaveBeenCalled();
   });
 
-  it("stops neither Podman with another home nor Docker", async () => {
-    const other = mkdtempSync(path.join(tmpdir(), "omega-container-home-other-"));
-    try {
-      for (const [name, home] of [["podman", other], ["docker", path.join(root, "home")]] as const) {
-        const result = await probe(name, home);
-        expect(result.ok ? "" : result.message, name).not.toContain("is refused");
-        expect(childProcess.spawn, name).toHaveBeenCalled();
-      }
-    } finally {
-      rmSync(other, { recursive: true, force: true });
-    }
+  it("does not stop Docker", async () => {
+    const result = await probe(DOCKER_VERSION);
+    expect(result.ok ? "" : result.message).not.toMatch(/is refused|Podman/u);
+    expect(childProcess.spawn).toHaveBeenCalled();
   });
 });
 
@@ -241,19 +233,6 @@ describe("docker launcher argv", () => {
     expect(args.join(" ")).not.toMatch(/docker\.sock|unconfined|--privileged/u);
     expect(args.filter((arg) => arg === "-e")).toHaveLength(1);
     expect(args.at(-2)).toBe("-e");
-  });
-
-  it("runs a Podman launch as nobody too, never as the host user", () => {
-    const command = dockerOrchestrationLauncher("/usr/bin/podman").command(SPEC);
-    try {
-      const options = command.args.slice(0, command.args.indexOf(ORCHESTRATION_DOCKER_IMAGE));
-      expect(options.join(" ")).toContain("--user 65534:65534");
-      expect(options.some((arg) => arg.startsWith("--userns"))).toBe(false);
-    } finally {
-      command.cleanup?.();
-    }
-    const report = { env: 0, uid: 1000, gid: 1000, input: ORCHESTRATION_DOCKER_PROBE_INPUT, spawn: "EPERM", tmp: "EROFS", tcp: "EPERM" };
-    expect(dockerProbeReportProblem(JSON.stringify(report))).toMatch(/runs as 1000:1000, expected 65534:65534/u);
   });
 
   it("refuses a limit that is not a positive integer", () => {
