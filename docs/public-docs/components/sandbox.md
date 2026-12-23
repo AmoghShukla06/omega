@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2394-2398`, `packages/core/src/runtime.ts:1743-1747`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2142-2146`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2142-2146`).
 
 </details>
 
@@ -244,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2443-2520`). Which members each class implements (`packages/core/src/sandbox.ts:573-601`, `packages/core/src/sandbox.ts:966`, `packages/core/src/sandbox.ts:1402-1691`, `packages/core/src/sandbox.ts:2555-2637`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9938-9964`).
+The interface (`packages/core/src/types.ts:2443-2520`). Which members each class implements (`packages/core/src/sandbox.ts:573-601`, `packages/core/src/sandbox.ts:966`, `packages/core/src/sandbox.ts:1402-1691`, `packages/core/src/sandbox.ts:2555-2637`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9950-9976`).
 
 </details>
 

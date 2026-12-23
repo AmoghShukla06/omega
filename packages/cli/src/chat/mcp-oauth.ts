@@ -520,6 +520,7 @@ export function classifyMcpReauth(error: unknown): boolean {
     message.includes("token expired") ||
     message.includes("token_expired") ||
     message.includes("invalid_grant") ||
+    message.includes("insufficient_scope") ||
     message.includes("www-authenticate")
   );
 }

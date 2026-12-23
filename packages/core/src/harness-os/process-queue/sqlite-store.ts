@@ -83,7 +83,7 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, databasePath, options.timeoutMs ?? 5_000);
     }
     setupWorkQueueEventSchema(db);
     return new WorkQueueSqliteEventStore(db, databasePath);
@@ -224,3 +224,36 @@ function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 import { ownField } from "../../own-fields.js";
+
+const SQLITE_BUSY = 5;
+const WAL_RETRY_MS = 5;
+
+/**
+ * Put the database in WAL mode. The switch needs the file to itself for a moment. When several processes open a new
+ * file together, SQLite answers all but one of them "database is locked" at once, without waiting out the busy timeout.
+ * Only that answer is retried, for up to `timeoutMs`; any other error is rethrown as it is. On a failure the handle is
+ * closed. A file already in WAL mode needs no switch.
+ */
+function switchToWal(db: WorkQueueSqliteDatabase, databasePath: string, timeoutMs: number): void {
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    try {
+      db.exec("PRAGMA journal_mode = WAL;");
+      return;
+    } catch (error) {
+      const errcode = (error as { readonly errcode?: unknown } | null)?.errcode;
+      const busy = typeof errcode === "number" && (errcode & 0xff) === SQLITE_BUSY; // the low byte is the primary code
+      if (busy && performance.now() < deadline) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, WAL_RETRY_MS);
+        continue;
+      }
+      db.close();
+      if (!busy) throw error;
+      throw new WorkQueueError(
+        "lock_timeout",
+        `Could not switch the work-queue SQLite database to WAL mode within ${timeoutMs} ms: another connection holds it (${errorSummary(error)}).`,
+        { databasePath, timeoutMs }
+      );
+    }
+  }
+}

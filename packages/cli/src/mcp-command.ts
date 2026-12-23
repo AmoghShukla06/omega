@@ -608,10 +608,16 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`${maskEchoedSpan(resolved.reason)}\n`);
       return 2;
     }
+    // `--oauth-scope` without `--url` adds scopes to this sign-in (a server that asked for more), on top of the
+    // configured ones and those the stored token already holds; the saved config is left as it is.
+    const extraScopes = sub === "login" && loginUrl === undefined ? valuesFor(rest, "--oauth-scope") : [];
+    const provider = extraScopes.length === 0
+      ? resolved.provider
+      : { ...resolved.provider, scopes: [...new Set([...(getMcpToken(entry.name, env)?.scopes ?? []), ...resolved.provider.scopes, ...extraScopes])] };
     try {
       const result: McpLoginResult = await loginMcpServer({
         server: entry.name,
-        provider: resolved.provider,
+        provider,
         env,
         paste: rest.includes("--paste"),
         openBrowser: io.openBrowser ?? defaultOpenBrowser,
@@ -1309,3 +1315,4 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
+import { getMcpToken } from "./chat/mcp-token-store.js";

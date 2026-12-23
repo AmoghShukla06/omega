@@ -1,3 +1,4 @@
+import { formatFailoverReceipt } from "../durable-turn.js";
 import { describe, expect, it } from "vitest";
 import {
   appendedChars,
@@ -169,6 +170,16 @@ describe("parsers", () => {
         "⇄ failover — gpt-5 was rate limited; switched to claude-opus-4-8, re-running this turn",
       ),
     ).toEqual({ from: "gpt-5", reason: "rate limited", to: "claude-opus-4-8" });
+    expect(
+      parseFailoverNotice(
+        formatFailoverReceipt({
+          from: "gpt-5",
+          to: "OpenRouter",
+          reason: "rate limited",
+          switchBack: "/model openai gpt-5",
+        }),
+      ),
+    ).toEqual({ from: "gpt-5", reason: "rate limited", to: "OpenRouter" });
     expect(parseFailoverNotice("hello")).toBeUndefined();
   });
 

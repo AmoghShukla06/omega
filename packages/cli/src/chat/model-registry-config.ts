@@ -2,7 +2,7 @@
  * What `/config` (and `/settings`) shows about the model registry overlay: the active model's context window and
  * where it came from, its compaction settings, and the overlay files. Read-only; nothing here prints a key.
  */
-import type { ModelProvider } from "@omega/core";
+import { modelContextWindow, type ModelProvider } from "@omega/core";
 import {
   effectiveCompactionSettings,
   loadModelRegistry,
@@ -13,8 +13,8 @@ import { contextWindowForModel } from "./tui/context-ledger.js";
 
 export interface ChatModelRegistryConfigView {
   readonly contextWindow: number;
-  /** `overlay` when ~/.omega/models.json or the project file sets the window, else `catalog`. */
-  readonly contextWindowSource: "overlay" | "catalog";
+  /** Where the active context window came from. */
+  readonly contextWindowSource: "overlay" | "option" | "provider" | "route" | "catalog" | "family" | "default";
   readonly compaction: ResolvedCompactionSettings;
   readonly files: readonly {
     readonly layer: "global" | "project";
@@ -40,10 +40,10 @@ export function modelRegistryConfigView(
   const registry = loadModelRegistry();
   return {
     contextWindow: contextWindowForModel(model, provider, vendor),
-    contextWindowSource:
-      overlaySessionContextWindow(model, provider, vendor, registry) !== undefined
-        ? "overlay"
-        : "catalog",
+    contextWindowSource: (() => {
+      if (overlaySessionContextWindow(model, provider, vendor, registry) !== undefined) return "overlay" as const;
+      return modelContextWindow(provider ?? model).source;
+    })(),
     compaction: effectiveCompactionSettings(model, vendor, registry),
     files: registry.files
       .filter((file) => file.exists)

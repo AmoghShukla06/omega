@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-
-const load = () => import("./orchestration-script-scan.js");
+// Imported here, not inside the first test: vitest transforms every built core module this reaches, about 2,000, and
+// that takes longer than a test's limit. The limit is for the scan.
+import {
+  loadOrchestrationScriptParser,
+  readOrchestrationScriptAgents,
+  scanOrchestrationScript,
+} from "./orchestration-script-scan.js";
 
 describe("scanOrchestrationScript refusals", () => {
   it.each([
@@ -26,27 +31,23 @@ describe("scanOrchestrationScript refusals", () => {
     ["queueMicrotask(() => 1);", "queueMicrotask", "timer", 1, 1],
     ['eval("1");', "eval", "codegen", 1, 1],
     ['const f = Function("x");', "Function", "codegen", 1, 11]
-  ])("refuses %s as %s (%s)", async (source, token, reason, line, column) => {
-    const { scanOrchestrationScript } = await load();
+  ])("refuses %s as %s (%s)", (source, token, reason, line, column) => {
     const findings = scanOrchestrationScript(source);
     expect(findings[0]).toMatchObject({ token, reason, line, column });
     expect(typeof findings[0]?.hint).toBe("string");
   });
 
-  it("reports the line and column of a refusal on a later line", async () => {
-    const { scanOrchestrationScript } = await load();
+  it("reports the line and column of a refusal on a later line", () => {
     const findings = scanOrchestrationScript('const a = await agent("x");\n  const b = Date.now();\n');
     expect(findings).toEqual([expect.objectContaining({ token: "Date", reason: "clock", line: 2, column: 13 })]);
   });
 
-  it("returns at most ten findings", async () => {
-    const { scanOrchestrationScript } = await load();
+  it("returns at most ten findings", () => {
     const findings = scanOrchestrationScript(Array.from({ length: 15 }, () => "Date.now();").join("\n"));
     expect(findings).toHaveLength(10);
   });
 
-  it("flags code inside template substitutions", async () => {
-    const { scanOrchestrationScript } = await load();
+  it("flags code inside template substitutions", () => {
     const findings = scanOrchestrationScript("const s = `at ${Date.now()} and ${`${Math.random()}`}`;");
     expect(findings.map((finding) => finding.token)).toEqual(["Date", "Math.random"]);
   });
@@ -60,16 +61,14 @@ describe("scanOrchestrationScript refusals through unicode escapes (lens sandbox
     ["const r = M\\u0061th.random();", "Math.random", "randomness"],
     ['const m = await imp\\u006frt("fs");', "import", "fs"],
     ["const p = pro\\u0063ess.env;", "process", "process"]
-  ])("refuses the escaped identifier in %s as %s (%s)", async (source, token, reason) => {
-    const { scanOrchestrationScript } = await load();
+  ])("refuses the escaped identifier in %s as %s (%s)", (source, token, reason) => {
     const findings = scanOrchestrationScript(source);
     expect(findings[0]).toMatchObject({ token, reason, line: 1 });
   });
 });
 
 describe("scanOrchestrationScript allowances", () => {
-  it("does not flag the words inside strings, comments, template text or regex literals", async () => {
-    const { scanOrchestrationScript } = await load();
+  it("does not flag the words inside strings, comments, template text or regex literals", () => {
     const source = [
       'const a = "import require process Date.now() Math.random() eval";',
       "const b = 'globalThis setTimeout Function fs';",
@@ -82,8 +81,7 @@ describe("scanOrchestrationScript allowances", () => {
     expect(scanOrchestrationScript(source)).toEqual([]);
   });
 
-  it("does not refuse constructor, random or other member names, self or Buffer", async () => {
-    const { scanOrchestrationScript } = await load();
+  it("does not refuse constructor, random or other member names, self or Buffer", () => {
     const source = [
       "const o = { random: 1, constructor: 2, process: 3, Date: 4 };",
       "const r = o.random + o.constructor + o.process + o.Date;",
@@ -94,8 +92,7 @@ describe("scanOrchestrationScript allowances", () => {
     expect(scanOrchestrationScript(source)).toEqual([]);
   });
 
-  it("accepts an ordinary orchestration script", async () => {
-    const { scanOrchestrationScript } = await load();
+  it("accepts an ordinary orchestration script", () => {
     const source = [
       "const files = args.files;",
       "const notes = await parallel(files, (file) => agent(`Summarise ${file}`, { label: file }));",
@@ -113,13 +110,11 @@ describe("readOrchestrationScriptAgents", () => {
     'const { method: agent } = { method: (value) => value }; return agent("local", { agent: "editor" });',
     'try { throw (value) => value; } catch (agent) { return agent("local", { agent: "editor" }); }'
   ])("does not read agent options from a local binding in %s", async (source) => {
-    const { loadOrchestrationScriptParser, readOrchestrationScriptAgents } = await load();
     await loadOrchestrationScriptParser();
     expect(readOrchestrationScriptAgents(source)).toEqual({ ids: [], computed: false });
   });
 
   it("reads unshadowed agent calls outside a local binding's block", async () => {
-    const { loadOrchestrationScriptParser, readOrchestrationScriptAgents } = await load();
     await loadOrchestrationScriptParser();
     expect(readOrchestrationScriptAgents(`{
       const agent = (value) => value;

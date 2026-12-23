@@ -258,7 +258,7 @@ class MemoryEventLogImpl implements MemoryEventLog {
     if (this.filePath !== undefined && this.eventStore !== undefined) {
       fail("MEV_INVALID_PERSISTENCE", "MemoryEventLog cannot use both filePath and eventStore persistence.");
     }
-    this.vectorCache = resolveMemoryVectorCache(options.vectorCache, this.filePath);
+    const own = this.filePath === undefined ? undefined : pinEventLogDirectory(this.filePath); if (own !== undefined) logPins.set(this, own); this.vectorCache = resolveMemoryVectorCache(options.vectorCache, this.filePath, own); // r8 P1-a: the log directory is pinned once, here; every read and write of this log and of its cache stays inside it
     if (this.eventStore !== undefined) {
       const loaded = this.eventStore.load(options.strictLoad ?? false);
       for (const event of loaded.events) {
@@ -270,7 +270,7 @@ class MemoryEventLogImpl implements MemoryEventLog {
         this.unverified = this.report.verified === false && !this.acknowledged;
       }
     } else if (this.filePath !== undefined) {
-      const filePath = this.filePath, own = pinEventLogDirectory(filePath); if (own !== undefined) logPins.set(this, own); // r8 P1-a: the log directory is pinned once, here; every read and write of this log stays inside it
+      const filePath = this.filePath;
       if (existsSync(filePath)) {
         this.report = hydrateMemoryLog(
           filePath,

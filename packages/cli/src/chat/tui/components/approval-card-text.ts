@@ -372,12 +372,12 @@ export function approvalDiffHiddenLine(window: ApprovalDiffWindow, viewKey: bool
 }
 
 /** Card kinds the overlay renders differently; anything else is a command line. */
-export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "command";
+export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "command";
 
 export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {
   // A script card that offers deny only is a refusal: the gate found the script cannot run, so no approve key exists.
   if (kind === "orchestration-script" && allowedDecisions?.length === 1 && allowedDecisions[0] === "deny") return "orchestration-script-refusal";
-  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" ? kind : "command";
+  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" ? kind : "command";
 }
 
 /** The headline — what Omega wants, in words, before the factor gloss. */
@@ -391,6 +391,8 @@ export function approvalHeadline(kind: ApprovalCardKind): string {
       return "⚠ Omega wants to run an orchestration script";
     case "orchestration-script-refusal":
       return "⚠ Omega will not run this orchestration script";
+    case "paid-route":
+      return "⚠ Omega wants to move this chat to a paid route";
     default:
       return "⚠ Omega wants to run this command";
   }
@@ -406,6 +408,8 @@ export function approvalBodyLabel(kind: ApprovalCardKind): string {
     case "orchestration-script":
     case "orchestration-script-refusal":
       return "tool";
+    case "paid-route":
+      return "switch";
     default:
       return "command";
   }
@@ -424,6 +428,8 @@ export function approvalDetailLabel(kind: ApprovalCardKind): string {
  */
 export function approvalKindGloss(kind: ApprovalCardKind, option: TuiApprovalDecision): string | undefined {
   if (kind === "orchestration-script-refusal") return option === "deny" ? "closes this card · nothing runs (⏎ or Esc)" : undefined;
+  // Approving once moves every later message too, so the default "run it just this time" would be untrue here.
+  if (kind === "paid-route") return option === "deny" ? "stay on the subscription; this message stops here (Esc)" : "send this message and every later one to the paid route";
   if (kind === "orchestration" && option === "session") {
     return "run it, and stop asking about task-tree orchestration until you close Omega — lane edits and shell commands stay behind the approval gate";
   }
@@ -438,6 +444,7 @@ export function approvalKindGloss(kind: ApprovalCardKind, option: TuiApprovalDec
  * "this exact command": it turns on `auto-edit` for the session, so its pill says what it covers.
  */
 export function approvalOptionLabel(kind: ApprovalCardKind, option: TuiApprovalDecision): string | undefined {
+  if (kind === "paid-route" && option === "once") return "switch";
   return kind === "file_edit" && option === "session" ? "allow edits this session" : undefined;
 }
 
@@ -445,6 +452,7 @@ export function approvalOptionLabel(kind: ApprovalCardKind, option: TuiApprovalD
 export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offersSession = false, typedAtCard = false): string | undefined {
   switch (kind) {
     case "orchestration-script-refusal":
+    case "paid-route":
       return undefined;
     case "orchestration":
       return "tip: ask for a task tree in your message (or /workflow organism) and this step won't ask";
