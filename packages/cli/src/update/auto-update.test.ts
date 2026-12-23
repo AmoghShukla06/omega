@@ -469,6 +469,9 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
       expect(await take(), String(owner)).toEqual(free);
       expect(readdirSync(env.OMEGA_HOME)).toEqual([]);
     }
+    mkdirSync(lockDir); // made before the clock was set back
+    utimesSync(lockDir, new Date(Date.now() + 3_600_000), new Date(Date.now() + 3_600_000));
+    expect(await take()).toEqual(free);
     // An update that was killed while it took a lock over does not block for long either.
     mkdirSync(lockDir);
     writeFileSync(`${lockDir}.takeover`, "");
