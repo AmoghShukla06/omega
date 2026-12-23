@@ -1556,7 +1556,7 @@ async function editProvider(args: readonly string[], io: ModelRegistryCommandIo,
     if (existing === undefined) throw new UsageError(`No custom provider "${id}" in ${overlay.path}.`);
     const baseUrl = (flagValue(args, "--openai-compatible") ?? flagValue(args, "--base-url"))?.trim();
     if (baseUrl !== undefined && baseUrl !== "") {
-      const problem = baseUrlProblem(baseUrl);
+      const problem = baseUrlCharacterProblem(baseUrl) ?? baseUrlProblem(baseUrl);
       if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
     }
     const label = flagValue(args, "--label");

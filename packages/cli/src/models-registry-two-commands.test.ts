@@ -318,6 +318,22 @@ describe("omega providers edit", () => {
     });
   });
 
+  it.each([
+    ["global", "https://one.example.test/v1/a b"],
+    ["project", "https://one.example.test/v1/a b"],
+    ["project", "https://one.example.test\\v1"],
+  ] as const)("in the %s file, refuses %s as `providers add` does", async (layer, address) => {
+    const where = layer === "project" ? ["--project"] : [];
+    expect((await providers([...addOne("one", "--keyless"), ...where])).code).toBe(0);
+    const before = saved(layer);
+    const change = ["--openai-compatible", address, ...where];
+    const added = await providers(["add", "--id", "two", "--keyless", ...change]);
+    const edited = await providers(["edit", "one", ...change]);
+    expect([added.code, edited.code]).toEqual([2, 2]);
+    expect(edited.text).toBe(added.text);
+    expect(saved(layer)).toEqual(before);
+  });
+
   it("changes one line of a models.yaml", async () => {
     const text = (label: string) => `# the lab's box
 version: 1
