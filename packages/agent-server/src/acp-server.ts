@@ -28,6 +28,7 @@ import {
   createCorePersonalTools,
   LocalSandbox,
   createProviderFromModel,
+  knownSecretValuesNow,
   redactSecretsInText,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
@@ -1399,7 +1400,8 @@ export class AcpServer {
       const temporary = `${file}.${process.pid}.tmp`;
       const { sessionId, cwd, mode, createdAt, updatedAt } = session;
       // A key typed into a prompt or echoed in a reply must not outlive the turn in a plaintext file.
-      const history = session.history.map((turn) => ({ ...turn, text: redactSecretsInText(turn.text) }));
+      const values = knownSecretValuesNow();
+      const history = session.history.map((turn) => ({ ...turn, text: redactSecretsInText(turn.text, { values }) }));
       writeFileSync(temporary, JSON.stringify({ sessionId, cwd, mode, history, createdAt, updatedAt }), { mode: 0o600 });
       renameSync(temporary, file);
     } catch {
