@@ -75,11 +75,19 @@ function closedFolderOn(absolute: string): string | undefined {
   return undefined;
 }
 
+/**
+ * A path for the end of a refusal, quoted for a shell and on one line. What a refusal says after " Cause: " stays on this host:
+ * both crash report scrubbers (core's oss-telemetry/scrub.ts, the CLI's telemetry/crash-scrub.ts) cut it.
+ */
+function quoted(target: string): string {
+  return `'${target.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?").replace(/'/gu, "'\\''")}'`;
+}
+
 /** The refusal when it cannot be found out what is at a path that may have to be hidden. */
 export class LinuxPathUnsettledError extends Error {
   constructor(target: string, code: unknown) {
     super(
-      `Sandbox command is refused: Omega could not find out what is at ${target} (${String(code)}), so it cannot hide it from the command. If another command is changing the permissions on the way there, try again when it has ended; else look at them with: ls -ld '${target.replace(/'/gu, "'\\''")}'`,
+      `Sandbox command is refused: Omega could not find out what is at a path that it may have to hide. If another command is changing the permissions on the way there, try again when it has ended. Cause: ${String(code)} for ${quoted(target)}.`,
     );
     this.name = "LinuxPathUnsettledError";
   }
@@ -185,13 +193,18 @@ export function linuxStorePaths(store: string): {
   if (!lost || paths.size > 0 || now.closed !== undefined) return { paths: [...paths] };
   return {
     paths: [],
-    refusal: `Sandbox command is refused: the folder that held ${store} was moved or removed since this session started, so what was in it cannot be hidden from the command. If you did that yourself, start Omega again.`,
+    refusal: linuxLostStoreRefusal(store),
   };
+}
+
+/** The refusal when the folder an earlier command found a credential store in is gone or is another one. */
+export function linuxLostStoreRefusal(store: string): string {
+  return `Sandbox command is refused: the folder that held a credential store was moved or removed since this session started, so what was in it cannot be hidden from the command. If you did that yourself, start Omega again. Cause: ${quoted(store)} is gone.`;
 }
 
 /** The refusal when a folder of the caller's own is closed and cannot be hidden itself, or holds the workspace. */
 export function linuxClosedFolderRefusal(folder: string): string {
-  return `Sandbox command is refused: the folder ${folder} is closed to its own user, so what is below it can be neither used nor hidden. Open it again with: chmod u+rwx '${folder.replace(/'/gu, "'\\''")}'`;
+  return `Sandbox command is refused: a folder of your own is closed to you, so what is below it can be neither used nor hidden. Cause: ${quoted(folder)}. Open it again with: chmod u+rwx ${quoted(folder)}`;
 }
 
 /** For a lookup in the workspace that failed: throws {@link linuxClosedFolderRefusal} when a closed folder of the caller's own is the reason, else the error itself. */

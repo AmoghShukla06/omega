@@ -126,7 +126,7 @@ describe.runIf(LINUX)("the plan", () => {
     () => {
       close(home);
       expect(plan().refusal).toBe(
-        `Sandbox command is refused: the folder ${home} is closed to its own user, so what is below it can be neither used nor hidden. Open it again with: chmod u+rwx '${home}'`,
+        `Sandbox command is refused: a folder of your own is closed to you, so what is below it can be neither used nor hidden. Cause: '${home}'. Open it again with: chmod u+rwx '${home}'`,
       );
     },
   );
@@ -147,7 +147,7 @@ describe.runIf(LINUX)("the plan", () => {
       const runtimeSockets = { environments: [{ XDG_RUNTIME_DIR: runtime }] };
       expect(plan({ runtimeSockets }).hidden).toContain(runtime);
       expect(plan({ runtimeSockets, socketCensusRoots: [base] }).refusal).toContain(
-        `the folder ${runtime} is closed`,
+        `Cause: '${runtime}'. Open it again`,
       );
     },
   );
@@ -236,7 +236,7 @@ describe.runIf(LINUX && !ROOT_USER)("a path that cannot be looked at", () => {
     chmodSync(gnupg, 0o100);
     const runtimeSockets = { environments: [{ XDG_RUNTIME_DIR: path.join(base, "runtime") }] };
     expect(plan({ runtimeSockets }).refusal).toContain(
-      `could not find out what is at ${path.join(gnupg, "S.gpg-agent")} (EACCES)`,
+      `Cause: EACCES for '${path.join(gnupg, "S.gpg-agent")}'.`,
     );
   });
   it("hides the closed folder that a link among the sockets leads into", () => {
@@ -271,10 +271,10 @@ describe.runIf(LINUX)("what an earlier command found", () => {
     expect(linuxStorePaths(store()).paths).toEqual([store()]);
     renameSync(path.join(home, ".config"), path.join(home, "elsewhere"));
     expect(linuxStorePaths(store()).refusal).toContain(
-      `the folder that held ${store()} was moved or removed`,
+      `start Omega again. Cause: '${store()}' is gone.`,
     );
     mkdirSync(path.join(home, ".config"));
-    expect(plan().refusal).toContain("If you did that yourself, start Omega again.");
+    expect(plan().refusal).toContain("was moved or removed since this session started");
   });
   it("says nothing about a store it never found", () => {
     expect(linuxStorePaths(path.join(home, "none/store"))).toEqual({ paths: [] });
