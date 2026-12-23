@@ -5244,6 +5244,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 type ToolErrorPolicy = "return" | "raise" | ((error: unknown, call: ToolCall) => "return" | "raise");
 
 // @public (undocumented)

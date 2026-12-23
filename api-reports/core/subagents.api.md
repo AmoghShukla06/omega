@@ -899,6 +899,11 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
     readonly returnsCommand?: true;
 }
 
+// @public
+interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
 // @public (undocumented)
 type ToolEvidenceKind = "argument_keys" | "path" | "command" | "stdout" | "stderr" | "content_preview" | "screenshot" | "transcript" | "diff" | "artifact_uri" | "permission_decision";
 

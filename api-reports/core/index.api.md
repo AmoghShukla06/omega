@@ -99187,6 +99187,11 @@ export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput 
 }
 
 // @public
+export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+    readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}
+
+// @public
 interface ToolDefinition_2<I = unknown, O = unknown> {
     readonly capability?: string;
     // (undocumented)

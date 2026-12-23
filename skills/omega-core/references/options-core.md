@@ -5726,7 +5726,7 @@ Fields: `id`, `name`, `direction`, `numbers`, `domain`, `region`, `credentialIds
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `seed type`.
 
-Fields: `inputSchema`, `execute (from ToolDefinition)`, `name (from ToolDefinition)`, `description (from ToolDefinition)`, `annotations (from ToolDefinition)`, `mutating (from ToolDefinition)`, `deferLoading (from ToolDefinition)`, `returnsCommand (from ToolDefinition)`, `format (from ToolDefinition)`, `projectResultForModel (from ToolDefinition)`, `describeInputError (from ToolDefinition)`, `isAvailable (from ToolDefinition)`.
+Fields: `inputSchema`, `execute (from ToolDefinition)`, `name (from ToolDefinition)`, `description (from ToolDefinition)`, `annotations (from ToolDefinition)`, `mutating (from ToolDefinition)`, `deferLoading (from ToolDefinition)`, `returnsCommand (from ToolDefinition)`, `format (from ToolDefinition)`, `projectResultForModel (from ToolDefinition)`, `describeInputError (from ToolDefinition)`, `isAvailable (from ToolDefinition)`, `isConcurrencySafe (from ToolDefinition)`.
 
 ## OmegaToolWorkflowStepOptions
 
@@ -8168,7 +8168,7 @@ Fields: `id`, `name`, `arguments`, `argumentsError`, `providerMetadata`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `seed type`.
 
-Fields: `name`, `description`, `inputSchema`, `annotations`, `mutating`, `deferLoading`, `returnsCommand`, `format`, `projectResultForModel`, `describeInputError`, `isAvailable`, `execute`.
+Fields: `name`, `description`, `inputSchema`, `annotations`, `mutating`, `deferLoading`, `returnsCommand`, `format`, `projectResultForModel`, `describeInputError`, `isAvailable`, `execute`, `isConcurrencySafe (from ToolDefinition)`.
 
 ## ToolEvidencePolicy
 
