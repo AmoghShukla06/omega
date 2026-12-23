@@ -182,6 +182,8 @@ it.each([
   "npm test --workspace='*env*'",
   "docker ps --filter 'name=*env*'",
   "redis-cli keys '*env*'",
+  "jq '.env?' app.js",
+  "yq '.env.*' app.js",
   "find . -name 's*'",
 ])("a pattern that the program does not expand runs: %s", async (text) =>
   expect(await outcome(text)).toBe("runs"),

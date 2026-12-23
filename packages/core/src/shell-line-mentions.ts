@@ -40,7 +40,7 @@ const PROGRAMS: readonly ProgramWords[] = [
     program: /^(?:bun|npm|pnpm|yarn) (?:run|t|test) /,
     passesOn: /^(?:-[gkt]|--(?:grep|testNamePattern))$/,
   },
-  { program: /^(?:awk|gawk|mawk|redis-cli|sed) /, noPattern: "all" },
+  { program: /^(?:awk|gawk|jq|mawk|redis-cli|sed|yq) /, noPattern: "all" },
   { program: /^perl /, noPattern: /^-\w*[np]\w*e$/ },
   { program: /^npm /, noPattern: /^(?:-w|--workspace)$/ },
   { program: /^pnpm /, noPattern: /^(?:-F|--filter|--filter-prod)$/ },
