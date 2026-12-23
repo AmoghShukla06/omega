@@ -2,7 +2,7 @@
 
 Runs the real shipped `@future-agi/omega` CLI (`omega chat`) directly inside the
 isolated Harbor task container — zero host relays, zero research-only forks,
-zero hidden solver flags — and emits native ATIF-v1.6 `trajectory.json` with
+zero hidden solver flags — and emits native ATIF-v1.8 `trajectory.json` with
 non-null `model_info`, per-turn prompt/completion/cached token counts, exact
 USD cost accounting, and Apache-2.0 metadata.
 
@@ -69,7 +69,7 @@ def _resolve_default_omega_version() -> str:
 OMEGA_DEFAULT_VERSION = _resolve_default_omega_version()
 OMEGA_INSTALL_DIR = "/opt/omega"
 OMEGA_NODE_VERSION = "v22.23.3"
-ATIF_SCHEMA_VERSION = "ATIF-v1.6"
+ATIF_SCHEMA_VERSION = "ATIF-v1.8"
 OMEGA_REPOSITORY = "https://github.com/future-agi/omega"
 OMEGA_LICENSE = "Apache-2.0"
 
@@ -148,6 +148,12 @@ def _resolve_backend_and_model(
     return "gateway", model_name or bare_model
 
 
+def _total(metrics: list[Metrics], key: str) -> float | None:
+    """Sum the reported values of one metric; None when no turn reported it."""
+    known = [value for m in metrics if (value := getattr(m, key)) is not None]
+    return sum(known) if known else None
+
+
 def _reconstruct_atif_from_events(
     events_path: Path,
     instruction: str,
@@ -155,7 +161,7 @@ def _reconstruct_atif_from_events(
     agent_version: str,
     reasoning_effort: str | None = None,
 ) -> Trajectory | None:
-    """Fallback ATIF-v1.6 builder from `omega-events.jsonl` if the process exited before writing `trajectory.json`."""
+    """Fallback ATIF-v1.8 builder from `omega-events.jsonl` if the process exited before writing `trajectory.json`."""
     if not events_path.is_file():
         return None
     lines = [ln.removesuffix("\r") for ln in events_path.read_text(encoding="utf-8", errors="replace").split("\n")]
@@ -173,10 +179,7 @@ def _reconstruct_atif_from_events(
     pending_calls: dict[str, tuple[int, ToolCall]] = {}
     step_observations: dict[int, list[ObservationResult]] = {}
     step_tool_calls: dict[int, list[ToolCall]] = {}
-    total_prompt = 0
-    total_completion = 0
-    total_cached = 0
-    total_cost = 0.0
+    turn_metrics: list[Metrics] = []
     last_agent_idx: int | None = None
 
     def flush_agent(ts: str | None = None) -> int | None:
@@ -242,7 +245,7 @@ def _reconstruct_atif_from_events(
             pending_calls[call_id] = (idx, tc)
         elif kind == "tool.finished":
             call_id = str(ev.get("call_id") or "")
-            owner_idx = pending_calls.pop(call_id, (last_agent_idx, None))[0]
+            owner_idx, call = pending_calls.pop(call_id, (last_agent_idx, None))
             if owner_idx is None:
                 continue
             out = ev.get("output")
@@ -251,32 +254,26 @@ def _reconstruct_atif_from_events(
             if err:
                 content = f"{content}\nError: {err}".strip()
             obs = ObservationResult(
-                source_call_id=call_id or None,
+                source_call_id=call.tool_call_id if call else None,  # Harbor rejects an id with no recorded call
                 content=content,
                 extra={"ok": bool(ev.get("ok", True))},
             )
             step_observations.setdefault(owner_idx, []).append(obs)
         elif kind == "turn.completed":
             usage = ev.get("usage") if isinstance(ev.get("usage"), dict) else {}
-            p = int(usage.get("inputTokens") or 0)
-            c = int(usage.get("outputTokens") or 0)
-            cached = int(usage.get("cacheReadInputTokens") or 0)
-            cost = float(ev.get("cost_usd") or 0.0)
-            total_prompt += max(p, cached)
-            total_completion += c
-            total_cached += cached
-            total_cost += cost
-            if last_agent_idx is not None:
-                steps[last_agent_idx] = steps[last_agent_idx].model_copy(
-                    update={
-                        "metrics": Metrics(
-                            prompt_tokens=max(p, cached),
-                            completion_tokens=c,
-                            cached_tokens=cached,
-                            cost_usd=round(cost, 10),
-                        )
-                    }
-                )
+            prompt, cached = usage.get("inputTokens"), usage.get("cacheReadInputTokens")
+            # Omega counts reasoning beside outputTokens; ATIF completion_tokens is every generated token.
+            generated = [n for n in (usage.get("outputTokens"), usage.get("reasoningTokens")) if n is not None]
+            has_prompt = prompt is not None or cached is not None
+            metrics = Metrics(
+                prompt_tokens=max(prompt or 0, cached or 0) if has_prompt else None,
+                completion_tokens=sum(generated) if generated else None,
+                cached_tokens=(cached or 0) if has_prompt else None,
+                cost_usd=ev.get("cost_usd"),
+            )
+            turn_metrics.append(metrics)
+            if last_agent_idx is not None and metrics != Metrics():
+                steps[last_agent_idx] = steps[last_agent_idx].model_copy(update={"metrics": metrics})
         elif kind == "run.finished":
             out = ev.get("output")
             if isinstance(out, str) and out.strip() and last_agent_idx is None:
@@ -306,10 +303,10 @@ def _reconstruct_atif_from_events(
         ),
         steps=steps,
         final_metrics=FinalMetrics(
-            total_prompt_tokens=total_prompt,
-            total_completion_tokens=total_completion,
-            total_cached_tokens=total_cached,
-            total_cost_usd=round(total_cost, 10),
+            total_prompt_tokens=_total(turn_metrics, "prompt_tokens"),
+            total_completion_tokens=_total(turn_metrics, "completion_tokens"),
+            total_cached_tokens=_total(turn_metrics, "cached_tokens"),
+            total_cost_usd=_total(turn_metrics, "cost_usd"),
             total_steps=len(steps),
         ),
         extra={"license": OMEGA_LICENSE, "repository": OMEGA_REPOSITORY, "reconstructed_from_events": True},
@@ -583,7 +580,7 @@ class OmegaHarborAgent(BaseInstalledAgent):
             self.populate_context_post_run(context)
 
     def populate_context_post_run(self, context: AgentContext) -> None:
-        """Load/validate ATIF-v1.6 `trajectory.json` and populate Harbor AgentContext metrics."""
+        """Load/validate ATIF-v1.8 `trajectory.json` and populate Harbor AgentContext metrics."""
         traj_path = self.logs_dir / "trajectory.json"
         events_path = self.logs_dir / "omega-events.jsonl"
         trajectory: Trajectory | None = None
@@ -591,6 +588,9 @@ class OmegaHarborAgent(BaseInstalledAgent):
         if traj_path.is_file() and traj_path.stat().st_size > 0:
             raw = json.loads(traj_path.read_text(encoding="utf-8"))
             trajectory = Trajectory.model_validate(raw)
+            # Omega releases up to 1.9 label the same document v1.6, although it uses v1.7 fields.
+            if trajectory.schema_version == "ATIF-v1.6":
+                trajectory.schema_version = ATIF_SCHEMA_VERSION
         elif events_path.is_file():
             trajectory = _reconstruct_atif_from_events(
                 events_path=events_path,
@@ -610,10 +610,11 @@ class OmegaHarborAgent(BaseInstalledAgent):
 
         fm = trajectory.final_metrics
         if fm is not None:
-            context.n_input_tokens = fm.total_prompt_tokens or 0
-            context.n_output_tokens = fm.total_completion_tokens or 0
-            context.n_cache_tokens = fm.total_cached_tokens or 0
-            context.cost_usd = fm.total_cost_usd if fm.total_cost_usd is not None else 0.0
+            # None means unknown, not free: an unpriced model must not be reported as costing $0.
+            context.n_input_tokens = fm.total_prompt_tokens
+            context.n_output_tokens = fm.total_completion_tokens
+            context.n_cache_tokens = fm.total_cached_tokens
+            context.cost_usd = fm.total_cost_usd
         else:
             prompt_sum = sum((s.metrics.prompt_tokens or 0) for s in trajectory.steps if s.metrics)
             comp_sum = sum((s.metrics.completion_tokens or 0) for s in trajectory.steps if s.metrics)

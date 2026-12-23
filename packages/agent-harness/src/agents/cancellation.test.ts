@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { functionModel } from "@omega/core/testing";
 import type { ModelResponse } from "@omega/core";
 import { createOmegaAgent } from "./create.js";
@@ -9,7 +9,24 @@ import { observeOmegaAgent, type OmegaAgentObservation } from "./observe.js";
 import type { OmegaAgentEvent } from "./types.js";
 
 const dirs: string[] = [];
-afterEach(async () => { await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
+afterEach(async () => { vi.restoreAllMocks(); await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
+
+/** A run deadline for tests that decide when it passes. No other timer in those tests has this length. */
+const RUN_DEADLINE_MS = 61_007;
+/**
+ * Returns a function that fires the run's own deadline timer, so a test can pass the deadline exactly when the run has
+ * reached the model. A short real deadline can pass before that on a slow machine, and the test then waits for a
+ * call that never comes. Every timer stays real. afterEach removes the spy.
+ */
+function controlRunDeadline(): () => void {
+  const realSetTimeout = globalThis.setTimeout;
+  const deadlines: Array<() => void> = [];
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    if (ms === RUN_DEADLINE_MS) deadlines.push(() => callback(...args));
+    return realSetTimeout(callback, ms, ...args);
+  }) as typeof setTimeout);
+  return () => { expect(deadlines).toHaveLength(1); deadlines[0]?.(); };
+}
 async function promptly<T>(work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -28,7 +45,8 @@ for (const stream of [false, true]) for (const api of ["run", "stream"] as const
     const provider = functionModel({ stream, respond: (request) => {
       providerSignal = request.signal; entered(); return new Promise(() => undefined);
     } });
-    const handle = await createOmegaAgent({ provider, workspaceRoot: root, persistence: "ephemeral", maxDurationMs: mode === "deadline" ? 40 : 5000 });
+    const passDeadline = controlRunDeadline();
+    const handle = await createOmegaAgent({ provider, workspaceRoot: root, persistence: "ephemeral", maxDurationMs: RUN_DEADLINE_MS });
     const stop = new AbortController();
     const events: OmegaAgentEvent[] = [];
     const input = { task: "Wait without completing", signal: stop.signal };
@@ -40,6 +58,7 @@ for (const stream of [false, true]) for (const api of ["run", "stream"] as const
     })();
     await promptly(began);
     if (mode === "abort") stop.abort(new Error("stop"));
+    if (mode === "deadline") passDeadline();
     const closing = mode === "close" ? handle.close() : Promise.resolve();
     try {
       const [result] = await promptly(Promise.all([running, closing]));

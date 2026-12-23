@@ -509,7 +509,7 @@ const EMAIL_SCRUB_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[
 const SSN_SCRUB_RE = /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/g;
 const PHONE_E164_SCRUB_RE = /(?<!\d)\+[1-9]\d{7,14}(?!\d)/g;
 const PHONE_US_SCRUB_RE = /(?<!\d)(?:\+1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}(?!\d)/g;
-const CARD_SCRUB_RE = /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g;
+const CARD_SCRUB_RE = /(?<![\d-])(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g; // not inside a UUID
 const SECRET_VALUE_PLACEHOLDER_RE = /^(?:\[REDACTED|true$|false$|null$|undefined$|none$|redacted$|placeholder$)/i;
 const SENSITIVE_OBJECT_KEY_RE =
   /^(?:[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret|credential|authorization)|(?:[A-Za-z0-9_.-]*[_-])?token)$/i;

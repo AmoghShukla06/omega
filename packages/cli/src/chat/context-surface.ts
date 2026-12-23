@@ -36,6 +36,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInputCostPreview } from "./input-cost-preview.js";
 import type { ChatCommandIo } from "./types.js";
 import { importAutoMemory, inspectAutoMemorySources, type AutoMemoryImportResult, type AutoMemoryPlatform, type AutoMemoryStatus } from "./memory-import-surface.js";
 import { writeOut } from "./utils.js";
@@ -157,6 +158,7 @@ export interface ContextSlashCommandsInput {
   readonly listMemoryBlocks?: () => Promise<readonly MemoryBlock[] | undefined>;
   /** whether each turn sends the project blocks to the model, and the per-turn cap; absent reads as not sent. */
   readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting;
+  readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
 }
 
 interface ChatContextNextReceipt {
@@ -1385,23 +1387,28 @@ async function loadPromptIntoTurn<Ctx extends ContextTurnContext>(
     return;
   }
   ctx.pendingTurnInput = loaded.prompt;
-  if (workflow !== undefined) {
-    const payload = {
-      ok: true,
-      path: rel,
-      chars: loaded.chars,
-      lines: loaded.lines,
-      target: "next_prompt",
-      pendingTurnQueued: true,
-      modelTurn: false,
-      workflow
-    };
+  const preview = input.previewInputCost !== undefined
+    ? await input.previewInputCost(`${command} ${rel}`)
+    : undefined;
+  const payload = {
+    ok: true,
+    path: rel,
+    chars: loaded.chars,
+    lines: loaded.lines,
+    target: "next_prompt",
+    pendingTurnQueued: true,
+    modelTurn: false,
+    ...(preview !== undefined ? { preview } : {}),
+    ...(workflow !== undefined ? { workflow } : {})
+  };
+  if (preview !== undefined || workflow !== undefined) {
     writeOut(input.io, parsed.json
       ? `${JSON.stringify({ [receiptKey]: payload })}\n`
       : [
           "",
           `  Loaded ${rel} into the next prompt (${loaded.chars} chars, ${loaded.lines} lines).`,
-          `  Workflow: ${formatWorkflowCockpitSummary(workflow)}`,
+          ...(preview !== undefined ? [`  Estimate: ~${preview.tokens.toLocaleString("en-US")} tokens${preview.costUsd !== undefined ? ` · ~$${preview.costUsd.toFixed(4)} input` : " · cost unavailable"}.`] : []),
+          ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
           ""
         ].join("\n"));
   }

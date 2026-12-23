@@ -115,8 +115,10 @@ export class StudioPriceBook implements StudioPriceLookup {
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${process.pid}.tmp`;
     writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
+    // Stamped before the rename, which keeps size and time: a file another process saves right after it reads as changed.
+    const stamp = stampOf(temporary);
     renameSync(temporary, this.file);
-    this.loaded = { rows: new Map(rows), problem: null, stamp: stampOf(this.file) };
+    this.loaded = { rows: new Map(rows), problem: null, stamp };
   }
 
   /** Your rows as the file holds them now (read again when it changed). */

@@ -19,7 +19,7 @@ describe("formatImageAttachmentFailure (f0014)", () => {
     const deep = `/tmp/${"nested/".repeat(20)}shot.png`;
     const deepNotice = formatImageAttachmentFailure({ ref: deep, message: `could not read image file "${deep}": ENOENT: no such file or directory` });
     expect(deepNotice).toMatch(/"…[^"]*\/nested\/shot\.png" was not found/u);
-    expect(notice).toContain("Your message was sent without it.");
+    expect(notice).toContain("Message held in composer; retry, remove the image, or send without it.");
     expect(notice).not.toMatch(/connection|TUI-FILE-001/iu);
   });
 
@@ -37,7 +37,7 @@ describe("formatImageAttachmentFailure (f0014)", () => {
       message: 'could not read attachment file "./recording.mp3": EACCES: permission denied'
     });
     expect(notice).toContain('"./recording.mp3" could not be read (permission denied)');
-    expect(notice).toContain("Your message was sent without it.");
+    expect(notice).toContain("Message held in composer; retry, remove the attachment, or send without it.");
   });
 
   it("describes a whole-turn cap without inventing a file name", () => {
@@ -46,7 +46,7 @@ describe("formatImageAttachmentFailure (f0014)", () => {
       message: "image input count exceeds the 8-image limit (9 requested); attach fewer images"
     });
     expect(notice).toBe(
-      "⚠ images not attached — image input count exceeds the 8-image limit (9 requested); attach fewer images. Your message was sent without them."
+      "⚠ images not attached — image input count exceeds the 8-image limit (9 requested); attach fewer images. Message held in composer; retry, remove the image, or send without it."
     );
   });
 });

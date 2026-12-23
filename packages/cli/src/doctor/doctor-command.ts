@@ -8,6 +8,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
+import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
+import { providerStorePath } from "../providers/provider-store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
 import { mergeChatConfigs, pickChatConfig, projectChatConfigPath, userChatConfigPath } from "../chat/config.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
@@ -48,7 +50,7 @@ function readJsonFile(file: string): DoctorJsonFile {
     }
     return { exists: true, parseError: "not a JSON object" };
   } catch (error) {
-    return { exists: true, parseError: error instanceof Error ? error.message : String(error) };
+    return { exists: true, parseError: jsonReadErrorText(error) };
   }
 }
 
@@ -96,7 +98,12 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   // W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice
   // owns the path); measuring the old workspace copy would always report "none yet".
   const updateCacheFile = readJsonFile(updateCheckCachePath(env));
-  const connectStore = readJsonFile(connectStorePath(env));
+  const connectPath = connectStorePath(env);
+  const connectStore = readJsonFile(connectPath);
+  const providerPath = providerStorePath(env);
+  const providerStore = readJsonFile(providerPath);
+  const authPath = resolveGatewayAuthPath(env);
+  const authStore = readJsonFile(authPath);
   const creds = connectStore.parsed?.["credentials"];
   const configuredVendors = creds !== null && typeof creds === "object" ? Object.keys(creds as Record<string, unknown>) : [];
   const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => vendorEnvApiKey(vendor, env) !== undefined);
@@ -127,6 +134,10 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     userConfigFile,
     updateCacheFile,
     connectStoreFile: connectStore,
+    additionalCredentialStores: [
+      { path: providerPath, file: providerStore },
+      { path: authPath, file: authStore }
+    ],
     mcp: {
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
@@ -319,7 +330,7 @@ async function runDoctorMachineOrServer(
 
 const TOKEN_FILE_VARIABLE = "OMEGA_RUNS_TOKEN_FILE";
 
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { jsonReadErrorText } from "../json-read-error.js";
 import { UsageError } from "../runs-remote.js";
 import { formatServerReport, runServerChecks, splitServerArguments, timeoutSeconds, type ServerArguments } from "./server-checks.js";
 

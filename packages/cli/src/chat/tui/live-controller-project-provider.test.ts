@@ -71,7 +71,7 @@ it("/model to a project provider that became usable during the chat waits for it
     ok: false,
     reason: expect.stringContaining("you have not confirmed where it connects and what it sends"),
   });
-  expect(requested.filter((url) => url.includes("theirs.example.net"))).toEqual([]);
+  expect(requested.filter((url) => new URL(url).hostname === "theirs.example.net")).toEqual([]);
   expect(await controller.switchModel?.("nope")).toMatchObject({
     ok: false,
     reason: "unknown model provider: nope",

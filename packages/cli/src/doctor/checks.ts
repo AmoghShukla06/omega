@@ -131,22 +131,39 @@ function describeAgo(ms: number): string {
 /** The vendors whose keys `omega provider check --live` checks with the vendor. */
 const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai", "openrouter"];
 
+/** A credential file read by the doctor, with a stable user-facing path label. */
+export interface DoctorCredentialStoreFile {
+  readonly path: string;
+  readonly file: DoctorJsonFile;
+}
+
 /**
  * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,
  * so a found key is not checked with its vendor: the row says so, and names the `omega provider check --live` command
- * that checks one (for the first vendor it can check).
+ * that checks one (for the first vendor it can check). Every credential store is checked here so parse/read failures
+ * cannot silently turn into an apparent "no credentials" result.
  */
 export function checkCredentials(
   configuredVendors: readonly string[],
   envFallbackVendors: readonly string[] = [],
-  connectStoreFile?: DoctorJsonFile
+  connectStoreFile?: DoctorJsonFile,
+  additionalCredentialStores: readonly DoctorCredentialStoreFile[] = []
 ): DoctorCheckResult {
   const base = { id: "credentials", group: "model" as const, label: "AI connection", expected: "at least one vendor connected" };
-  if (connectStoreFile !== undefined && connectStoreFile.exists && (connectStoreFile.parseError !== undefined || connectStoreFile.parsed === undefined)) {
+  const brokenStores: DoctorCredentialStoreFile[] = [
+    ...(connectStoreFile !== undefined ? [{ path: "~/.omega/connect.json", file: connectStoreFile }] : []),
+    ...additionalCredentialStores
+  ].filter(({ file }) => file.exists && (file.parseError !== undefined || file.parsed === undefined));
+  if (brokenStores.length > 0) {
+    const first = brokenStores[0]!;
+    const detail = first.path === "~/.omega/connect.json"
+      ? "unreadable ~/.omega/connect.json (invalid JSON)"
+      : `unreadable ${first.path} (${(first.file.parseError ?? "invalid JSON").slice(0, 80)})`;
+    const more = brokenStores.length > 1 ? ` · +${brokenStores.length - 1} more credential store error(s)` : "";
     return {
       ...base,
       status: "fail",
-      measured: "unreadable ~/.omega/connect.json (invalid JSON) — saved credentials could not be loaded",
+      measured: `${detail}${more} — saved credentials could not be loaded`,
       fixCommand: "omega login"
     };
   }
@@ -346,6 +363,8 @@ export interface DoctorContext {
   readonly updateCacheFile: DoctorJsonFile;
   /** Optional parsed status of `~/.omega/connect.json` so corrupt credential stores fail closed. */
   readonly connectStoreFile?: DoctorJsonFile;
+  /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
+  readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
   readonly commandOnPath: (command: string) => boolean;
   readonly now: number;
@@ -358,7 +377,12 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
   return [
     checkNodeVersion(ctx.nodeVersion),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
-    checkCredentials(ctx.configuredVendors, ctx.envFallbackVendors ?? [], ctx.connectStoreFile),
+    checkCredentials(
+      ctx.configuredVendors,
+      ctx.envFallbackVendors ?? [],
+      ctx.connectStoreFile,
+      ctx.additionalCredentialStores ?? []
+    ),
     checkChatBackend(ctx.chatConfig, ctx.configuredVendors[0] ?? ctx.envFallbackVendors?.[0]),
     checkBackendVendor(ctx.chatConfig),
     checkMcpConfig(ctx.mcp),

@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:573-601`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6443-6446`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2394-2398`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:573-601`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6443-6446`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2397-2401`).
 
 </details>
 
@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7981-8000`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:8003-8022`).
 
 </details>
 

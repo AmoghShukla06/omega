@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { redactTelemetrySecrets } from "@omega/core/oss-telemetry";
 import { regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
+import { withoutRefusalReasons } from "./agent-spec-refusal.js";
 
 export interface CrashScrubOptions {
   readonly homeDir?: string;
@@ -31,7 +32,9 @@ const MAX_RAW_CHARS = 65_536;
 const UNIX_HOME_RE = /\/(?:Users|home)\/[^\s/:'")]+/gu;
 const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\s\\:'")]+/gu;
 const FILE_URL_RE = /file:\/\/[^\s)'"]+/gu;
-const ABS_PATH_RE = /(?:^|[\s(:'"])((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
+// A dot starts a path only after a name ("$.tools./srv/x"), so a relative path ("./a/b", "../a/b") stays as it is.
+const ABS_PATH_RE =
+  /(?:^|[\s(:'"=,;[{`|]|(?<=[\p{L}\p{N}_$\])}>-])\.)((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
 const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // One path segment: anything but a separator, whitespace, a quote, a bracket or a list delimiter, so folder names with
 // non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
@@ -186,12 +189,19 @@ export function buildScrubbedCrashReport(
   const errObj = error instanceof Error ? error : undefined;
   const rawName = errObj?.name?.trim() || "Error";
   const errorName = regExpTest(SAFE_ERR_NAME_RE, rawName) ? rawName : "Error";
-  const rawMessage = (
-    errObj?.message ?? (typeof error === "string" ? error : "Unknown error")
-  ).slice(0, MAX_RAW_CHARS);
+  const fullMessage = errObj?.message ?? (typeof error === "string" ? error : "Unknown error");
+  const reportedMessage = withoutRefusalReasons(fullMessage);
+  const rawMessage = reportedMessage.slice(0, MAX_RAW_CHARS);
   const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);
 
-  const rawStack = (errObj?.stack ?? `${errorName}: ${rawMessage}`).slice(0, MAX_RAW_CHARS);
+  // The stack starts with the message. Swapping it whole keeps the frames; a stack that holds other text ends at the
+  // heading, because a reason may look like a frame.
+  const fullStack = errObj?.stack ?? `${errorName}: ${rawMessage}`;
+  const reportedStack =
+    reportedMessage === fullMessage
+      ? fullStack
+      : splitLiteral(fullStack, fullMessage).join(reportedMessage);
+  const rawStack = withoutRefusalReasons(reportedStack).slice(0, MAX_RAW_CHARS);
   const scrubbedLines = splitLiteral(
     scrubCrashText(rawStack, options).replaceAll("\r\n", "\n"),
     "\n",
