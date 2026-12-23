@@ -125,7 +125,7 @@
     },
     "OMEGA_DEEPSEEK_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend deepseek` when `--model` is not passed (default `deepseek-chat`)."
+      "description": "Model for `omega chat --backend deepseek` when `--model` is not passed (default `deepseek-flash`)."
     },
     "MISTRAL_API_KEY": {
       "group": "Model endpoints",
@@ -229,7 +229,7 @@
     },
     "OMEGA_MOONSHOT_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend moonshot` when `--model` is not passed (default `kimi-k2-0711-preview`)."
+      "description": "Model for `omega chat --backend moonshot` when `--model` is not passed (default `kimi-k3.1-pro`)."
     },
     "ZAI_API_KEY": {
       "group": "Model endpoints",
@@ -245,7 +245,7 @@
     },
     "OMEGA_NVIDIA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend nvidia` when `--model` is not passed (default `meta/llama-3.3-70b-instruct`)."
+      "description": "Model for `omega chat --backend nvidia` when `--model` is not passed (default `nvidia/nemotron-3-ultra-550b-a55b`)."
     },
     "TOGETHER_API_KEY": {
       "group": "Model endpoints",
@@ -253,7 +253,7 @@
     },
     "OMEGA_TOGETHER_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend together` when `--model` is not passed (default `meta-llama/Llama-3.3-70B-Instruct-Turbo`)."
+      "description": "Model for `omega chat --backend together` when `--model` is not passed (default `zai-org/GLM-5.3-Flash`)."
     },
     "FIREWORKS_API_KEY": {
       "group": "Model endpoints",
@@ -261,7 +261,7 @@
     },
     "OMEGA_FIREWORKS_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend fireworks` when `--model` is not passed (default `accounts/fireworks/models/gpt-oss-120b`)."
+      "description": "Model for `omega chat --backend fireworks` when `--model` is not passed (default `accounts/fireworks/models/glm-5p3-flash`)."
     },
     "CEREBRAS_API_KEY": {
       "group": "Model endpoints",
@@ -1929,11 +1929,11 @@
     },
     "OMEGA_SAMBANOVA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend sambanova` when `--model` is omitted; the default is `Meta-Llama-3.3-70B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:276-278`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend sambanova` when `--model` is omitted; the default is `MiniMax-M3.1-Flash` (`packages/cli/src/connect/vendor-metadata.ts:276-278`, `packages/cli/src/connect/backend.ts:824-825`)."
     },
     "OMEGA_SARVAM_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend sarvam` when `--model` is omitted; the default is `sarvam-30b` (`packages/cli/src/connect/vendor-metadata.ts:259-261`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend sarvam` when `--model` is omitted; the default is `sarvam-105b` (`packages/cli/src/connect/vendor-metadata.ts:259-261`, `packages/cli/src/connect/backend.ts:824-825`)."
     },
     "OMEGA_SILICONFLOW_MODEL": {
       "group": "Model endpoints",
@@ -1945,7 +1945,7 @@
     },
     "OMEGA_UPSTAGE_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend upstage` when `--model` is omitted; the default is `solar-pro2` (`packages/cli/src/connect/vendor-metadata.ts:233-235`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend upstage` when `--model` is omitted; the default is `solar-pro-4` (`packages/cli/src/connect/vendor-metadata.ts:233-235`, `packages/cli/src/connect/backend.ts:824-825`)."
     },
     "OMEGA_A2A_EXTENSIONS": {
       "group": "Integrations",

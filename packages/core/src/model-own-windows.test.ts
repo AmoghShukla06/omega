@@ -106,7 +106,10 @@ const OWN_WINDOWS: ReadonlyArray<readonly [id: string, tokens: number]> = [
   ["anthropic.claude-fable-5-1", 1_000_000],
   // Anthropic: "Context window 1M tokens" on Claude Fable 5's own page, under its Claude API and Amazon Bedrock ids.
   ["claude-fable-5", 1_000_000],
-  ["anthropic.claude-fable-5", 1_000_000]
+  ["anthropic.claude-fable-5", 1_000_000],
+  // Sarvam: "Context window 128K tokens (`sarvam-105b`) / 32K tokens (`sarvam-105b-conversations`)".
+  ["sarvam-105b", 128_000],
+  ["sarvam-105b-conversations", 32_000]
 ];
 
 /** Models a family leaves out whose vendor page states no window: they keep the default. */
