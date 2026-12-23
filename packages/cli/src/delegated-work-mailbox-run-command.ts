@@ -481,7 +481,10 @@ export async function delegatedWorkMailboxRunCommand(
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
       failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
-      if (stops && !hasFlag(args, "--continue-on-failure")) {
+      // A worker event the server did not confirm is uncertain, not a reason to take a
+      // long-running watcher offline. The claimed delivery is still acknowledged below, so
+      // the next poll cannot run the paid work a second time. Keep one-shot runs unchanged.
+      if (stops && !hasFlag(args, "--continue-on-failure") && !(loop.watch && mailboxRefused(workerEventParser))) {
         stopReason = "failure";
         break;
       }
@@ -886,7 +889,10 @@ async function delegatedWorkMailboxRunRemote(
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
       failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
-      if (stops && !hasFlag(args, "--continue-on-failure")) {
+      // A worker event the server did not confirm is uncertain, not a reason to take a
+      // long-running watcher offline. The claimed delivery is still acknowledged below, so
+      // the next poll cannot run the paid work a second time. Keep one-shot runs unchanged.
+      if (stops && !hasFlag(args, "--continue-on-failure") && !(loop.watch && mailboxRefused(workerEventParser))) {
         stopReason = "failure";
         break;
       }
@@ -986,15 +992,20 @@ function warnOfUnfinishedAnswer(delivery: AgentMailboxDelivery, question: JsonVa
   );
 }
 
-/** Said at once, on stderr: the requests that follow may fail too, and the summary would then never be printed. */
+/** Says once per unconfirmed event or answer, on stderr, without adding anything to JSON output. */
 function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagentSessionId: string, storePath: string): void {
-  const lost = new Set([...parser.undelivered, ...parser.undeliveredAnswers, ...parser.unfinishedAnswers]);
-  const first = parser.errors.find((error) => lost.has(error)); // what came first caused the rest
-  if (first === undefined || !mailboxRefused(parser)) return; // unfinished answers alone: each was reported when it happened
-  process.stderr.write(
-    `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${displayText(first.reason.trim(), { max: 1_000, suffix: "...", keepTab: true, keepNewline: true })}\n` +
-    `The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`
-  );
+  const events = new Set(parser.undelivered);
+  const answers = new Set(parser.undeliveredAnswers);
+  for (const error of parser.errors) {
+    const kind = events.has(error) ? "worker event" : answers.has(error) ? "answer to the worker" : undefined;
+    if (kind === undefined) continue; // unfinished answers are reported when they happen
+    process.stderr.write(
+      `omega delegated-work mailbox-run: ${kind} on line ${error.lineNumber} was not confirmed as delivered. ` +
+      `${displayText(error.reason.trim(), { max: 1_000, suffix: "...", keepTab: true, keepNewline: true })}\n`
+    );
+  }
+  if (events.size === 0 && answers.size === 0) return;
+  process.stderr.write(`The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`);
 }
 
 /** Without a time limit nothing else would ever say why the run does not end. */

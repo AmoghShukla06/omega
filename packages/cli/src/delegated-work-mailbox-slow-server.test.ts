@@ -296,7 +296,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       expect(result).toMatchObject({ workerEvents: 2, workerEventsUndelivered: 1 });
       expect(result.workerEventParseErrors).toHaveLength(1);
       expect(err).toContain(
-        "1 worker event was not confirmed as delivered. The first: worker event delivery failed: ",
+        "omega delegated-work mailbox-run: worker event on line 3 was not confirmed as delivered. worker event delivery failed: ",
       );
       expect(err).toContain(
         failure === "drop" ? "may or may not have run" : `failed with ${failure}`,
@@ -363,7 +363,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       expect(result).toMatchObject({ workerEvents: 2, workerAnswersUndelivered: 1 });
       expect(result).not.toHaveProperty("workerEventsUndelivered");
       expect(err).toContain(
-        "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: ",
+        "omega delegated-work mailbox-run: answer to the worker on line 1 was not confirmed as delivered. worker answer delivery failed: ",
       );
       expect(ack).toMatchObject({
         status: "handled",
@@ -384,7 +384,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       workerEventsUndelivered: 1,
     });
     expect(err).toContain(
-      "1 worker event was not confirmed as delivered. The first: worker event delivery failed: the disk is full",
+      "omega delegated-work mailbox-run: worker event on line 3 was not confirmed as delivered. worker event delivery failed: the disk is full",
     );
     expect(summary).toContain("1 worker event was not confirmed as delivered.");
   }, 30_000);
@@ -396,7 +396,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(code).toBe(1);
     expect(JSON.parse(out).results[0]).toMatchObject({ workerAnswersUndelivered: 1 });
     expect(err).toContain(
-      "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: the disk is full",
+      "omega delegated-work mailbox-run: answer to the worker on line 1 was not confirmed as delivered. worker answer delivery failed: the disk is full",
     );
     expect(summary).toContain("1 answer to the worker was not confirmed as delivered.");
   }, 30_000);
@@ -656,7 +656,10 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     const { code, err } = await run(askAndEnd, ...answerAfter(0));
     expect(code).toBe(1);
     expect(err).toContain(
-      "The first: worker event delivered, but the answer to it is not confirmed: no answer for 0.6 s\n",
+      "omega delegated-work mailbox-run: answer to the worker on line 1 was not confirmed as delivered. worker event delivered, but the answer to it is not confirmed: no answer for 0.6 s\n",
+    );
+    expect(err).toContain(
+      "omega delegated-work mailbox-run: worker event on line 2 was not confirmed as delivered. worker event not sent: the one before it had no answer for 0.6 s\n",
     );
   }, 30_000);
 
@@ -673,7 +676,10 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       "worker event not sent: the one before it had no answer for 0.6 s",
     ]);
     expect(err).toContain(
-      "2 worker events were not confirmed as delivered. The first: worker event not confirmed",
+      "omega delegated-work mailbox-run: worker event on line 1 was not confirmed as delivered. worker event not confirmed",
+    );
+    expect(err).toContain(
+      "omega delegated-work mailbox-run: worker event on line 3 was not confirmed as delivered. worker event not sent",
     );
     expect(err).toContain(`kept in subagent session ${result.subagentSession.id}`);
     expect(ack).toMatchObject({
