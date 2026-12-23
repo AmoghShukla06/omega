@@ -795,6 +795,22 @@ describe("consent cards on a slow screen", () => {
     await screen.press("");
     expect(decided).not.toHaveBeenCalled();
   });
+  it.each([
+    ["at once", 0, 0],
+    ["just before 600 ms", CONSENT_SHORTCUT_ARM_MS - 1, 0],
+    ["after 600 ms", CONSENT_SHORTCUT_ARM_MS, 1],
+  ])("a key on an open card after a stop from outside: %s", async (_, afterMs, grants) => {
+    const screen = slowScreen();
+    const decided = vi.fn();
+    screen.instance.rerender(approval("open", decided));
+    screen.clock.now += 5_000;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    process.emit("SIGCONT"); // draws the card again
+    screen.clock.now += afterMs;
+    screen.type("1"); // in the same turn: no render between the two
+    await screen.press("");
+    expect(decided).toHaveBeenCalledTimes(grants);
+  });
   it("an open card is written again within a second when something else draws over it", async () => {
     const stdout = new ScreenStdout(100, 34);
     const instance = mount(
