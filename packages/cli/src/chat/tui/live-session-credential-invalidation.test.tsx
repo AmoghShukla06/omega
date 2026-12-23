@@ -1485,9 +1485,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
           bedrock: {
             baseUrl: "https://proxy.example.test/v1",
             auth: { env: "CUSTOM_BEDROCK_PROXY_KEY" },
-            models: [{ id: "custom-bedrock-1" }],
           },
         },
+        models: [{ id: "custom-bedrock-1", provider: "bedrock" }],
       }),
       { encoding: "utf8", mode: 0o600 },
     );
@@ -1516,9 +1516,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
           "google-vertex": {
             baseUrl: "https://gvertex.example.test/v1",
             auth: { env: "CUSTOM_GOOGLE_VERTEX_KEY" },
-            models: [{ id: "custom-gvertex-1" }],
           },
         },
+        models: [{ id: "custom-gvertex-1", provider: "google-vertex" }],
       }),
       { encoding: "utf8", mode: 0o600 },
     );
@@ -1554,9 +1554,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
           "local-vllm": {
             baseUrl: "http://127.0.0.1:8000/v1",
             auth: "none",
-            models: [{ id: "local-vllm-model" }],
           },
         },
+        models: [{ id: "local-vllm-model", provider: "local-vllm" }],
       }),
       { encoding: "utf8", mode: 0o600 },
     );
@@ -1733,15 +1733,41 @@ describe("live session credential invalidation, redaction, and logout hardening"
     });
 
     const sentAuthHeaders: string[] = [];
-    const stubFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const stubFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
       const auth = new Headers(init?.headers).get("authorization") ?? "";
       sentAuthHeaders.push(auth);
+      const text = "org-ok";
+      const rawBody = typeof init?.body === "string" ? init.body : "";
+      const parsed = rawBody.length > 0 ? (JSON.parse(rawBody) as { stream?: boolean }) : {};
+      if (url.includes("/responses")) {
+        if (parsed.stream === true) {
+          const sse =
+            `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: text })}\n\n` +
+            `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-org", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }] } })}\n\n`;
+          return new Response(sse, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "resp-org",
+            status: "completed",
+            output: [
+              { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+            ],
+            output_text: text,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       return new Response(
         JSON.stringify({
           id: "cmpl-org",
           model: "gpt-5-mini",
           choices: [
-            { index: 0, message: { role: "assistant", content: "org-ok" }, finish_reason: "stop" },
+            { index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" },
           ],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -1849,7 +1875,15 @@ describe("live session credential invalidation, redaction, and logout hardening"
 
     await expect(
       resolved.provider.generate({
+        agent: {
+          id: "midturn-failover-test",
+          name: "Midturn Failover Test",
+          instructions: "Reply briefly.",
+          model: resolved.model,
+        },
         messages: [{ role: "user", content: "hello" }],
+        tools: [],
+        modalities: ["text"],
       }),
     ).rejects.toThrow(/removed or changed/i);
     expect(sentHeaders.some((h) => h.includes(keyB))).toBe(false);
