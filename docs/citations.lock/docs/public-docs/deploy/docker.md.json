@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/docker.md": {
-      ".github/workflows/ci.yml:149-150": [{ "text": "- name: Check .dockerignore keeps secrets out of the image", "sha": "bbda102b1709" }],
+      ".github/workflows/ci.yml:127-128": [{ "text": "- name: Check .dockerignore keeps secrets out of the image", "sha": "bbda102b1709" }],
       ".github/workflows/ci.yml:371-380": [{ "text": "- name: Run the Python bridge fixtures the docs include", "sha": "2dd8df27c987" }],
       ".github/workflows/ci.yml:571-573": [{ "text": "# Output commands use browser and Python examples. Conservatively retain the original PTY", "sha": "74982e23cce7" }],
       ".github/workflows/ci.yml:972-979": [{ "text": "run: docker build -t omega-cli-ci .", "sha": "ffbc7b62b3bf" }],

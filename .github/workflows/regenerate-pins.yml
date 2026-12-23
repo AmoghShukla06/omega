@@ -144,7 +144,7 @@ jobs:
           git ls-files -z --others --exclude-standard -- api-reports/ | xargs -0 -r git add --intent-to-add --
           git diff --binary -- api-reports/ > "$RUNNER_TEMP/regenerated-pins/api-reports.patch"
 
-      # The generic Python reference extractor uses griffe, set up as ci.yml's verify job does. The
+      # The generic Python reference extractor uses griffe, set up as ci.yml's verify-examples job does. The
       # interpreter is only used through REFERENCE_PYTHON.
       - name: Set up Python for the API reference extractor
         id: reference-python
@@ -163,7 +163,7 @@ jobs:
           "$REFERENCE_PYTHON_PATH" -m venv "$RUNNER_TEMP/reference-python"
           "$RUNNER_TEMP/reference-python/bin/pip" install --require-hashes -r scripts/reference/python/requirements.txt
 
-      # Every generator `pnpm docs:generated-check` checks (package.json; ci.yml verify job), run in write
+      # Every generator `pnpm docs:generated-check` checks (package.json; ci.yml verify-examples job), run in write
       # mode (the same command without --check), in the same order. Most read the built packages, so this
       # runs after the build, and before the citation lock, since a regenerated page can move a citation.
       # One failing generator does not stop the others; the step fails if any did. The patch excludes the

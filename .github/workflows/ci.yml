@@ -124,28 +124,6 @@ jobs:
       - name: Check public docs (includes, citations, citation lock, links, CLI families)
         run: pnpm docs:check
 
-      # The generic Python reference extractor fixtures use griffe. The
-      # interpreter is only used through REFERENCE_PYTHON; python3 for the later steps is set further down.
-      - name: Set up Python for the API reference extractor
-        id: reference-python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-          update-environment: false
-
-      - name: Install griffe for the API reference extractor (pinned with hashes)
-        env:
-          REFERENCE_PYTHON_PATH: ${{ steps.reference-python.outputs.python-path }}
-        run: |
-          "$REFERENCE_PYTHON_PATH" -m venv "$RUNNER_TEMP/reference-python"
-          "$RUNNER_TEMP/reference-python/bin/pip" install --require-hashes -r scripts/reference/python/requirements.txt
-
-      - name: Check generated reference pages are current
-        env:
-          # Naming the interpreter makes a missing griffe an error here, not the local-only skip.
-          REFERENCE_PYTHON: ${{ runner.temp }}/reference-python/bin/python
-        run: pnpm docs:generated-check
-
       - name: Check .dockerignore keeps secrets out of the image
         run: pnpm test:dockerignore
 
@@ -221,7 +199,7 @@ jobs:
         if: ${{ always() }}
         run: node scripts/check-docker-residue.mjs --ci
 
-  # Examples, clients and demos that need the built packages, beside verify because they take a third of its time.
+  # Examples, clients, demos and the generated pages need only the built packages. Beside verify: they took almost half its time.
   verify-examples:
     runs-on: ubuntu-24.04
     permissions:
@@ -277,6 +255,28 @@ jobs:
       # keeps going past a failed demo and lists each result.
       - name: Run the demo replay tests
         run: pnpm test:demos
+
+      # The generic Python reference extractor fixtures use griffe. The
+      # interpreter is only used through REFERENCE_PYTHON; python3 for the steps above stays as it was set.
+      - name: Set up Python for the API reference extractor
+        id: reference-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          update-environment: false
+
+      - name: Install griffe for the API reference extractor (pinned with hashes)
+        env:
+          REFERENCE_PYTHON_PATH: ${{ steps.reference-python.outputs.python-path }}
+        run: |
+          "$REFERENCE_PYTHON_PATH" -m venv "$RUNNER_TEMP/reference-python"
+          "$RUNNER_TEMP/reference-python/bin/pip" install --require-hashes -r scripts/reference/python/requirements.txt
+
+      - name: Check generated reference pages are current
+        env:
+          # Naming the interpreter makes a missing griffe an error here, not the local-only skip.
+          REFERENCE_PYTHON: ${{ runner.temp }}/reference-python/bin/python
+        run: pnpm docs:generated-check
 
   # pnpm lint (Biome, biome.json) and pnpm format --check on the files the change adds, the same commands
   # CONTRIBUTING asks for and pnpm verify starts with, as a fast check of its own.
