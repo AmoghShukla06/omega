@@ -650,7 +650,7 @@ export function createHttpWebFetchPort(options: {
     id: "http-fetch",
     async fetchPage(url, opts) {
       const maxChars = Math.max(200, Math.min(200_000, opts?.maxChars ?? 8000));
-      const requestSignal = webRequestSignal(options.timeoutMs).signal;
+      const requestSignal = webFetchPoolSignal(options, webRequestSignal(options.timeoutMs).signal);
       let responseUrl = url;
       let res: FetchLikeResponse;
       if (options.fetchImpl !== undefined) {
@@ -970,7 +970,7 @@ async function performNativeWebRequest(input: NativeWebFetchRequestInput): Promi
       method: "GET",
       headers: input.headers,
       signal: input.signal,
-      agent: false,
+      agent: webFetchAgent(input),
       ...(input.url.protocol === "https:" && input.servername !== undefined
         ? { servername: input.servername }
         : {})
@@ -991,7 +991,7 @@ async function performNativeWebRequest(input: NativeWebFetchRequestInput): Promi
         async text() { throw new Error("Native web responses must be consumed through their bounded byte stream."); }
       });
     });
-    req.once("error", reject);
+    watchWebFetchRequest(req, input, resolve, reject);
     req.end();
   });
 }
@@ -1789,4 +1789,88 @@ function hasAppShellElement(html: string): boolean {
     }
   }
   return false;
+}
+
+// Connection reuse for the native page reader. Declared last so the lines above keep their numbers (docs cite them).
+//
+// Why a pool is safe here, while requests-toolkit.ts keeps `agent: false`: that toolkit connects by URL hostname
+// through its own lookup, so a pooled socket there could reach an address the call never checked. This reader
+// connects to `input.address`, the numeric address this hop has just resolved and validated, and Node's agent keys
+// each pooled socket by that address, the port, the family and, for HTTPS, the TLS servername. A reused socket is
+// therefore always one already connected to a validated address and verified for the same TLS name. Keep the
+// request host the validated numeric address: connecting by hostname with a custom lookup would make this unsafe.
+//
+// Each createHttpWebFetchPort call owns its own pool (found through the request signal), so two ports never share
+// a socket. TLS session resumption stays off (maxCachedSessions: 0), as it was with a fresh agent per request.
+// Idle sockets close after 5 s and are unref'd, so a one-shot process still exits promptly.
+import { Agent as HttpAgent, type ClientRequest } from "node:http";
+import { Agent as HttpsAgent } from "node:https";
+
+const WEB_FETCH_AGENT_OPTIONS = {
+  keepAlive: true,
+  keepAliveMsecs: 1_000,
+  maxFreeSockets: 8,
+  timeout: 5_000,
+  scheduling: "lifo"
+} as const;
+
+interface WebFetchConnectionPool {
+  readonly http: HttpAgent;
+  readonly https: HttpsAgent;
+}
+
+const webFetchPortPools = new WeakMap<object, WebFetchConnectionPool>();
+const webFetchSignalPools = new WeakMap<AbortSignal, WebFetchConnectionPool>();
+/** Request inputs that must use a fresh, unpooled socket: the single reconnect after a stale pooled socket. */
+const webFetchFreshInputs = new WeakSet<NativeWebFetchRequestInput>();
+
+/** Ties one fetchPage call's request signal to its port's connection pool and returns the signal unchanged. */
+function webFetchPoolSignal(portOptions: object, signal: AbortSignal): AbortSignal {
+  let pool = webFetchPortPools.get(portOptions);
+  if (pool === undefined) {
+    pool = {
+      http: new HttpAgent(WEB_FETCH_AGENT_OPTIONS),
+      https: new HttpsAgent({ ...WEB_FETCH_AGENT_OPTIONS, maxCachedSessions: 0 })
+    };
+    webFetchPortPools.set(portOptions, pool);
+  }
+  webFetchSignalPools.set(signal, pool);
+  return signal;
+}
+
+/** The port's pooled agent for this request, or `false` (a fresh socket per request) when it has no pool or is the reconnect. */
+function webFetchAgent(input: NativeWebFetchRequestInput): HttpAgent | false {
+  if (webFetchFreshInputs.has(input)) return false;
+  const pool = webFetchSignalPools.get(input.signal);
+  if (pool === undefined) return false;
+  return input.url.protocol === "https:" ? pool.https : pool.http;
+}
+
+/**
+ * Settles a native request's errors. A server can close an idle pooled socket just as a request is written to it.
+ * That request is reconnected once, on a fresh unpooled socket, and only when the socket was a reused one, no
+ * response has arrived, the deadline has not fired and the error is a reset. A reset after the response started,
+ * or on the fresh socket, rejects as before, so the request is never sent a third time.
+ */
+function watchWebFetchRequest(
+  req: ClientRequest,
+  input: NativeWebFetchRequestInput,
+  resolve: (response: FetchLikeResponse) => void,
+  reject: (reason: unknown) => void
+): void {
+  let responded = false;
+  req.once("response", () => {
+    responded = true;
+  });
+  req.once("error", (error: NodeJS.ErrnoException) => {
+    const code = error?.code;
+    const staleSocket = code === "ECONNRESET" || code === "EPIPE";
+    if (!responded && staleSocket && req.reusedSocket && !input.signal.aborted && !webFetchFreshInputs.has(input)) {
+      const fresh: NativeWebFetchRequestInput = { ...input };
+      webFetchFreshInputs.add(fresh);
+      performNativeWebRequest(fresh).then(resolve, reject);
+      return;
+    }
+    reject(error);
+  });
 }
