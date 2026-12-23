@@ -4,6 +4,7 @@
  * prefix) from other text; masking the exact values the process holds can.
  */
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, redactSecretsInText } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { OmegaConnectStore } from "./store.js";
 
@@ -36,7 +37,7 @@ export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): P
 /** The keys and tokens of every account in the provider store, in use or not. Its connect-store rows are read above. */
 async function providerSecretValues(env: NodeJS.ProcessEnv): Promise<string[]> {
   const store = new OmegaProviderStore({ env });
-  const accounts = (await store.list()).accounts.filter((account) => account.provenance !== "connect-v1");
+  const accounts = (await store.list()).accounts.filter((account) => ownField(account, "provenance") !== "connect-v1");
   // One damaged entry must not leave the other accounts' keys out.
   const materials = await Promise.allSettled(accounts.map((account) => store.resolveSecret(account.id)));
   return materials.flatMap((read) => {
