@@ -332,7 +332,7 @@ function json(response: ServerResponse, status: number, body: JsonValue): void {
 }
 
 function sameSecret(header: string | undefined, expected: Buffer): boolean {
-  const actual = Buffer.from(/^bearer[ \t]+(.*?)[ \t]*$/i.exec(header ?? "")?.[1] ?? ""); // the scheme in any case (RFC 6750)
+  const actual = Buffer.from(bearerToken(header ?? "")); // the scheme in any case (RFC 6750)
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
@@ -375,3 +375,12 @@ function maskKnownSecretValuesInReply(body: JsonValue): JsonValue {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { knownSecretValuesNow, maskKnownSecretSpellingsInJson, secretValueSpellings } from "./provider-secret-mask.js";
+
+// The token a bearer `Authorization` header carries, without the spaces and tabs around it; "" when it carries none.
+// (At the end so that no cited line above moves.)
+function bearerToken(header: string): string {
+  const token = /^bearer[ \t]+(?![ \t])(.*)$/i.exec(header)?.[1] ?? "";
+  let end = token.length;
+  while (end > 0 && (token[end - 1] === " " || token[end - 1] === "\t")) end -= 1;
+  return token.slice(0, end);
+}
