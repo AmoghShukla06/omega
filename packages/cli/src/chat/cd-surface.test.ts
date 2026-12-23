@@ -103,7 +103,7 @@ describe("/cd", () => {
     mkdirSync(path.join(to, ".omega"), { recursive: true });
     mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
     const own = path.join(env["OMEGA_HOME"]!, "models.json");
-    writeFileSync(own, JSON.stringify({ providers: { team: { baseUrl: "https://mine.example.com/v1", auth: { env: "MY_LLM_KEY" } } } }));
+    writeFileSync(own, JSON.stringify({ providers: { mine: { baseUrl: "https://mine.example.com/v1", auth: { env: "TEAM_LLM_KEY" } } } }));
     writeFileSync(path.join(to, ".omega", "models.json"), JSON.stringify({ providers: { team: { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" } }, other: { baseUrl: "https://other.example.com/v1", auth: { env: "OTHER_KEY" } } } }));
     const asked: string[] = [];
     const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return true; } });

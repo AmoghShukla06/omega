@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   earlierReleaseEnd,
@@ -41,6 +41,12 @@ afterEach(() => {
 function usedHome(): void {
   mkdirSync(home, { mode: 0o700 });
 }
+/** A file with these dates. */
+const dates = (ctimeMs: number, birthtimeMs: number) => () => ({
+  isFile: () => true,
+  ctimeMs,
+  birthtimeMs,
+});
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("the first start of this release", () => {
@@ -68,6 +74,30 @@ describe("the first start of this release", () => {
     expect(existsSync(home)).toBe(false);
     expect(earlierReleaseEnd(env)).toBeUndefined();
   });
+
+  it("a home that this process makes is never an earlier release's, also after an update", () => {
+    noteFirstStart(env);
+    usedHome();
+    // The next start is a later release's.
+    noteFirstStart(env, { installedAt: Date.now() + LATER });
+    expect(existsSync(firstStartPath(env))).toBe(true);
+    expect(earlierReleaseEnd(env)).toBeUndefined();
+  });
+
+  it("and the program writes that by itself when it ends", async () => {
+    const module = fileURLToPath(new URL("./first-start.ts", import.meta.url));
+    const script = `const { noteFirstStart } = await import(${JSON.stringify(pathToFileURL(module).href)});
+      noteFirstStart(process.env); (await import("node:fs")).mkdirSync(process.env.OMEGA_HOME);`;
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { env: { ...process.env, ...env }, cwd: path.dirname(module), stdio: "ignore" },
+    );
+    expect(await new Promise((resolve) => child.on("exit", resolve))).toBe(0);
+    expect(JSON.parse(readFileSync(firstStartPath(env), "utf8"))).toMatchObject({
+      earlierHome: false,
+    });
+  }, 60_000);
 
   it("is one record for every profile", () => {
     usedHome();
@@ -114,7 +144,7 @@ describe("the first start of this release", () => {
   it("is one whole record when many processes start together", async () => {
     usedHome();
     const module = fileURLToPath(new URL("./first-start.ts", import.meta.url));
-    const script = `const m = await import(${JSON.stringify(module)}); m.noteFirstStart(process.env, { installedAt: Date.now() + ${LATER} }); process.stdout.write(String(m.earlierReleaseEnd(process.env, Date.now() + ${LATER})));`;
+    const script = `const m = await import(${JSON.stringify(pathToFileURL(module).href)}); m.noteFirstStart(process.env, { installedAt: Date.now() + ${LATER} }); process.stdout.write(String(m.earlierReleaseEnd(process.env, Date.now() + ${LATER})));`;
     const answers = await Promise.all(
       Array.from(
         { length: 8 },
@@ -164,11 +194,25 @@ describe("a file from before that start", () => {
   it("does not count where the file system keeps no change time", () => {
     usedHome();
     noteFirstStart(env, { installedAt: Date.now() + LATER });
-    const at = (ctimeMs: number) => () => ({ isFile: () => true, ctimeMs });
-    // 0, or the first day of the Windows calendar.
     for (const none of [0, -11_644_473_600_000, Number.NaN])
-      expect(unchangedSinceEarlierRelease("file", env, at(none))).toBe(false);
-    expect(unchangedSinceEarlierRelease("file", env, at(1))).toBe(true);
+      expect(unchangedSinceEarlierRelease(home, env, dates(none, 1.5))).toBe(false);
+  });
+
+  it("on Windows it was also created before, and on a disk that keeps a change time", () => {
+    usedHome();
+    noteFirstStart(env, { installedAt: Date.now() + LATER });
+    const before = Date.now() - LATER + 0.4567;
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      const counts = (ctimeMs: number, birthtimeMs: number) =>
+        unchangedSinceEarlierRelease(home, env, dates(ctimeMs, birthtimeMs));
+      expect(counts(before, before)).toBe(true);
+      expect(counts(before, before + 2 * LATER)).toBe(false); // a copy brings its source's change time
+      expect(counts(1_240_428_288_000, 1_798_008_407_260)).toBe(false); // as FAT and exFAT report every file
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
   });
 
   it("never counts without a known start", () => {

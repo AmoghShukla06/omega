@@ -57,6 +57,7 @@ import {
   keepsConnection,
   loadModelRegistry,
   type MergedModelRegistry,
+  type OverlayFileState,
   type OverlayProvider,
   MODEL_REGISTRY_OVERLAY_VERSION,
   validateModelRegistryOverlay,
@@ -461,6 +462,21 @@ function notConfirmed(
   );
 }
 
+const EARLIER_CAPABILITIES: ReadonlySet<string> = new Set(["tools", "vision", "reasoning", "fast"]);
+
+/** Whether an earlier version could read this file: with any of these in it, that version refused the whole file and used nothing from it. */
+function readByEarlierRelease({ path: file, format, doc }: OverlayFileState): boolean {
+  if (format === "json" && readFileSync(file, "utf8").startsWith("\uFEFF")) return false;
+  const models = doc?.models ?? [];
+  return (
+    [doc, ...models].every((part) => part?.compaction?.fastModel === undefined) &&
+    Object.values(doc?.providers ?? {}).every(({ capabilities }) => capabilities === undefined) &&
+    models.every(({ capabilities }) =>
+      Object.keys(capabilities ?? {}).every((field) => EARLIER_CAPABILITIES.has(field)),
+    )
+  );
+}
+
 /**
  * Whether the folder's models.json is one that an earlier version of Omega used here as it is now: that version asked
  * nothing about a provider in a trusted folder. So the folder was trusted, and the file last written, before this
@@ -481,9 +497,12 @@ function usedByEarlierRelease(
   const { files, projectRoot } = loadModelRegistry({ env, projectRoot: workspaceRoot });
   const own = ownFile({ files });
   if (withOwn && (own === undefined || !unchangedSinceEarlierRelease(own.path, env))) return false;
-  const file = files.find(({ layer }) => layer === "project")?.path;
-  if (file === undefined) return false;
+  const projectFile = files.find(({ layer }) => layer === "project");
+  if (projectFile === undefined) return false;
+  const file = projectFile.path;
   try {
+    if (![projectFile, ...(withOwn && own !== undefined ? [own] : [])].every(readByEarlierRelease))
+      return false;
     // A link could make an old file elsewhere the project's file today.
     const inPlace = path.join(realpathSync(projectRoot), path.relative(projectRoot, file));
     if (realpathSync(file) !== inPlace) return false;
@@ -666,7 +685,7 @@ export function projectProviderUnconfirmed(entry: ProjectProviderEntry): string 
     replaces !== undefined
       ? `${replacement(id, baseUrl, replaces)} (to use your own: omega providers remove ${id} --project), and `
       : "";
-  return `${moved}you have not confirmed where it connects and what it sends; check it and confirm with ${confirmProviderCommand(entry)} (also in a script), with /trust, or with omega permissions trust-directory trusted`;
+  return `${moved}${PROJECT_PROVIDER_UNCONFIRMED}, or in a script with ${confirmProviderCommand(entry)}`;
 }
 
 /** What an unconfirmed provider's refusal, and a trust screen, says to do. */

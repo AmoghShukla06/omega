@@ -349,7 +349,7 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:77-99`, `:746-764`, `:458-487` and `:2347-2349`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1428-1451`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:630-635`, `packages/cli/src/chat/approval-gate.ts:826`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1132-1140`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:77-99`, `:746-764`, `:458-487` and `:2347-2349`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1428-1451`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:630-635`, `packages/cli/src/chat/approval-gate.ts:826`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1132-1140`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
 
 </details>
 
@@ -378,7 +378,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:77-99`, `:746-764`, 
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:487-504`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1164-1181`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:537-540`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:124-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:487-504`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1164-1181`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:537-540`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:124-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

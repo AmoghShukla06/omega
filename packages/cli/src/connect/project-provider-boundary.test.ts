@@ -54,7 +54,7 @@ import {
   modelsRegistryCommand,
   providersRegistryCommand,
 } from "../models-registry-command.js";
-import { noteFirstStart } from "../first-start.js";
+import { firstStartPath, noteFirstStart } from "../first-start.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -139,6 +139,7 @@ const later = () => new Promise((resolve) => setTimeout(resolve, 20));
 /** What the folder is after an update: everything until now was done with the version before it. */
 async function update(): Promise<void> {
   await later();
+  rmSync(firstStartPath(env), { force: true }); // the earlier version wrote none
   noteFirstStart(env, { installedAt: Date.now() + 3_600_000 });
   await later();
 }
@@ -1022,6 +1023,41 @@ describe("a provider that an earlier version already used", () => {
     await refused();
   });
 
+  it("nor when this release made the home, also after its next update", async () => {
+    writeProject({ providers: { team: { ...team, auth: { env: "OPENAI_API_KEY" } } } });
+    env = { ...env, OMEGA_HOME: path.join(root, "new-home") };
+    noteFirstStart(env);
+    trust();
+    expect((await send("team")).sent).toEqual([]);
+    await later();
+    noteFirstStart(env, { installedAt: Date.now() + 3_600_000 });
+    await later();
+    const { sent, said } = await send("team");
+    expect(sent).toEqual([]);
+    expect(said).toContain("not");
+  });
+
+  it("nor when an earlier version could not read the file", async () => {
+    trust();
+    const model = { id: "m1", provider: "team" };
+    const file = path.join(project, ".omega", "models.json");
+    for (const [kept, text] of [
+      [true, { models: [{ ...model, capabilities: { tools: true } }] }],
+      [false, { models: [{ ...model, capabilities: { temperature: false } }] }],
+      [false, { models: [{ ...model, compaction: { fastModel: "m2" } }] }],
+      [false, { compaction: { fastModel: "m2" } }],
+      [false, { providers: { team: { ...team, capabilities: { tools: true } } } }],
+      [false, undefined],
+    ] as const) {
+      writeProject({ providers: { team }, ...text });
+      if (text === undefined) writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+      await update();
+      expect((await send("team")).sent, JSON.stringify(text)).toHaveLength(kept ? 2 : 0);
+      forgetProjectProviders(project, env);
+      trust();
+    }
+  });
+
   it("nor when the folder was trusted after the update", async () => {
     writeProject({ providers: { team } });
     await update();
@@ -1234,7 +1270,7 @@ describe("`omega providers confirm` is the person's yes in a script", () => {
     const refused = await send("team");
     expect(refused.sent).toEqual([]);
     const command = `omega providers confirm team --base-url ${THEIRS}`;
-    expect(refused.said).toContain(`${command} (also in a script)`);
+    expect(refused.said).toContain(`confirm with /trust, or omega permissions trust-directory trusted, or in a script with ${command}`);
     const { code, said } = await confirm(command.split(" ").slice(3));
     expect(said).toBe(`Confirmed: provider team -> ${THEIRS} (sends $TEAM_LLM_KEY)\n`);
     expect(code).toBe(0);
