@@ -37,6 +37,9 @@ async function serve() {
   return { api, seed, start, url: server.url };
 }
 
+/** For a test that runs an experiment: longer than `settle` waits for one, so its message is the one that shows. */
+const SETTLE_TEST_MS = 60_000;
+
 async function settle(api: StudioClient, id: string): Promise<StudioExperiment> {
   for (const deadline = Date.now() + 30_000; Date.now() < deadline;) {
     const experiment = await api.experiment(id);
@@ -63,7 +66,7 @@ describe("experiment judge params", () => {
     const done = await settle(api, started.id);
     expect(done.status).toBe("completed");
     expect(done.results[0]!.judges).toEqual([expect.objectContaining({ kind: "workflow.max_duration_ms", score: 1, passed: true })]);
-  });
+  }, SETTLE_TEST_MS);
 
   it("refuses a misspelled, mistyped or missing param of every kind before any row runs", async () => {
     const { api, start } = await serve();
@@ -104,13 +107,13 @@ describe("experiment judge params", () => {
       expect.objectContaining({ kind: "output.regex", score: 1, passed: true }), expect.objectContaining({ kind: "workflow.no_failed_steps" })
     ]);
     await refusal(start([{ kind: "output.regex", params: { pattern: "x", description: 3 } }]), "$.evaluators[0].params.description", "must be a string");
-  });
+  }, SETTLE_TEST_MS);
 
   it("keeps the documented defaults: no params for workflow.status and the max_* kinds", async () => {
     const { api, start } = await serve();
     const started = await start([{ kind: "workflow.status" }, { kind: "workflow.max_supersteps", params: { max: 100 } }, { kind: "workflow.node.completed", params: { ids: ["route"] } }]);
     expect((await settle(api, started.id)).status).toBe("completed");
-  });
+  }, SETTLE_TEST_MS);
 
   it("POST /studio/v1/experiments returns HTTP 422 JSON naming invalid judge params before running any row", async () => {
     const { api, url } = await serve();

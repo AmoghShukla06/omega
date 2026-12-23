@@ -35,7 +35,7 @@ describe("C26 repair origin paint custody", () => {
       const raw = { ...request, command: "chmod 777 fixture.txt", origin };
       const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={raw} onDecide={onDecide}
         columns={columns} rows={rows} motion="off" />);
-      await vi.waitFor(() => expect(view.lastFrame()).toContain("from · background lane bg-1 · Coder"));
+      await vi.waitFor(() => expect(view.lastFrame()).toContain("from · background lane bg-1 · Co\\u202eder"));
       expect(view.lastFrame()).toContain("Hidden characters found");
       expect(view.lastFrame()).not.toContain(String.fromCharCode(0x202e));
       expect(view.lastFrame()).toContain("chmod 777 fixture.txt");

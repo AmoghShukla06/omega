@@ -480,7 +480,7 @@ async function delegatedWorkMailboxConsumeHostedWorkerControlAnswer(
     transport: "server"
   });
   if (input.answerDelivery.requiresAck && input.answerDelivery.status !== "acknowledged" && !input.acknowledgementDisabled) {
-    return deps.acknowledgeRemoteAgentMailboxDelivery(input.serverUrl, input.auth, input.answerDelivery.id, deps.cleanCliJson({
+    const acknowledged = deps.acknowledgeRemoteAgentMailboxDelivery(input.serverUrl, input.auth, input.answerDelivery.id, deps.cleanCliJson({
       by: agentMailboxReference(input.claimerId, input.claimerKind),
       status: "handled",
       summary: `Hosted worker-control answer consumed for question delivery ${input.workerEventDelivery.id}.`,
@@ -499,6 +499,9 @@ async function delegatedWorkMailboxConsumeHostedWorkerControlAnswer(
         ...(input.liveSubagentSessionId !== undefined ? { subagentSessionId: input.liveSubagentSessionId } : {})
       }
     }));
+    return acknowledged.catch((error: unknown) => {
+      throw new Error(`the worker has the answer, but acknowledging it on the server failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    });
   }
   return input.answerDelivery;
 }
