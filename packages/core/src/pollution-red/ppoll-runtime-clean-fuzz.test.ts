@@ -64,7 +64,10 @@ const DIGESTS: Record<string, string> = {
   // origin/main, exactly 19 of 300 toolInputs lines and 4 of 275 shapes lines differ, all file_write calls that send
   // `overwrite`, and only by the schema check no longer listing `/overwrite` as "is not an allowed property"; every
   // outcome, run and write is unchanged. Before: a8bca10b, e7993c5a.
-  toolInputs: "63a2e50189a9f207e3dd11b1b17d4a1a051636c4a258b998aa1d1dbfd6ad76cd",
+  // Re-recorded for the hash /undo checks: 2 of 300 toolInputs lines (i=87, 268, file_write) and 3 of 275 shapes lines
+  // (edit_file) differ only by the added `previousSha256` in the evidence. Before: a8bca10b, e7993c5a.
+  // With both changes 21 toolInputs and 6 shapes lines differ from a8bca10b and e7993c5a (one shapes line carries both).
+  toolInputs: "18db37a3f5fe4b8a398c7f9218be33fa61067d2ee1f7cf5532e94cb2104df601",
   runIdentity: "85adf0c8358e932a525e68d765e75ccaf9267c36dd0359b4285d3b6e75c6fe96",
   // Lead ruling 192 (PPOLL-DECLARED): `shapes` is the family's lines whose values no get-trap-only Proxy holds (275 of
   // 360). Its digest, printed from 02d2b5c89's lines, is unchanged; all 360 lines there digest to the 9df6c08e... this
@@ -73,7 +76,7 @@ const DIGESTS: Record<string, string> = {
   // Re-pinned at the 4cd port (orchestrator, B1 checkpoint): these 275 lines sit on port 4b's re-recorded family, and
   // exactly 2 of them (i=29 and i=88, both fetch_url) differ from 02d2b5c89's, carrying port 4a's fetch_url outcome.
   // Both cited: port 4b's re-recording 21d289086f, and port 4a's fetch_url change (L02-F01, in 7368f77b2).
-  shapes: "6ac73842477d0fbb65098becf8b3ad922b8f2e465ad8c63256c987ee3b16218e",
+  shapes: "d6c039ad5c7f3cdb9f682c26ae6af36309455770c63cc262523c50da8bf8f277",
   // Re-recorded for the versioned web_fetch contract: 64 of 160 lines differ only by the added
   // `"protocol":"omega-web-fetch/v1"` and stable `code` fields, and 2 invalid-query lines by the
   // `web_fetch:` (no longer `web_fetch failed:`) prefix. Every other line is unchanged. Before: 1de39004.

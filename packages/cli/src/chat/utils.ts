@@ -83,6 +83,12 @@ export function fileWriteResult(args: unknown, current: string | null): string {
   return ownField(args, "mode") === "append" ? (current ?? "") + text : text;
 }
 
+/** A file's text, and its bytes when they are not that text in UTF-8. */
+export function textAndBytes(bytes: Uint8Array): { readonly text: string; readonly bytes?: Uint8Array } {
+  const text = Buffer.from(bytes).toString("utf8");
+  return Buffer.from(text, "utf8").equals(bytes) ? { text } : { text, bytes };
+}
+
 export function countLines(text: string): number {
   if (text.length === 0) {
     return 0;

@@ -186,6 +186,9 @@ describe("resolveTuiSlash", () => {
 
   it("resolves `/undo` and `/redo` (UI-G1)", () => {
     expect(resolveTuiSlash("/undo")).toEqual({ kind: "undo" });
+    expect(resolveTuiSlash("/undo --force")).toEqual({ kind: "undo", force: true });
+    expect(resolveTuiSlash("/redo --force")).toEqual({ kind: "redo", force: true });
+    expect(resolveTuiSlash("/undo --force --json")).toEqual({ kind: "undo", force: true });
     expect(resolveTuiSlash("/redo")).toEqual({ kind: "redo" });
   });
 

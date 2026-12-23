@@ -18,6 +18,7 @@ describe("writeTargetInsideWorkspace", () => {
   writeFileSync(path.join(root, "src", "a.ts"), "x");
   const outside = mkdtempSync(path.join(tmpdir(), "omega-write-scope-out-"));
   symlinkSync(outside, path.join(root, "escape"));
+  symlinkSync(path.join(outside, "not-there"), path.join(root, "nowhere"));
 
   it.each([
     ["a new file at the root", "notes.txt", true],
@@ -27,6 +28,8 @@ describe("writeTargetInsideWorkspace", () => {
     ["a parent escape", "../elsewhere.txt", false],
     ["an absolute path outside", path.join(outside, "x.txt"), false],
     ["a symlink inside that points outside", "escape/x.txt", false],
+    ["a link that leads nowhere", "nowhere", false],
+    ["a file below a link that leads nowhere", "nowhere/x.txt", false],
     ["the root itself", ".", false],
     ["an empty path", "", false]
   ])("%s → %s", (_name, target, expected) => {

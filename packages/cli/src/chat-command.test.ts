@@ -13666,6 +13666,46 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     expect(out.text()).toContain("could not undo locked.txt: its content before the edit could not be read, so nothing was changed");
   });
 
+  const latin1 = Buffer.from("caf\u00e9 au lait\n", "latin1");
+  const utf16 = Buffer.from("\ufeffcaf\u00e9\n", "utf16le");
+  const binary = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe]);
+  it.each([
+    ["a write over Latin-1", latin1, { content: "new text here\n" }, "go"],
+    ["a write over UTF-16", utf16, { content: "new text here\n" }, "go"],
+    ["a base64 write over Latin-1", latin1, { content: binary.toString("base64"), encoding: "base64" }, "go"],
+    ["/save over Latin-1", latin1, undefined, "/save old.txt --force"],
+    ["/export over Latin-1", latin1, undefined, "/export old.txt --force"]
+  ])("gives back the bytes %s replaced, and the new ones on /redo", async (_what, original, write, line) => {
+    const file = path.join(workspace, "old.txt");
+    writeFileSync(file, original);
+    const provider = new ScriptedToolProvider(
+      [write === undefined ? toolCall("file_list", { path: "." }, "l1") : toolCall("file_write", { path: "old.txt", ...write }, "w1")],
+      "the answer"
+    );
+    const seen: Buffer[] = [];
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-bytes"], {
+      stdout: capture().stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: (async function* () {
+        if (write === undefined) yield "answer me";
+        for (const next of [line, "/undo", "/redo"]) {
+          yield next;
+          seen.push(readFileSync(file));
+        }
+        yield "/exit";
+      })(),
+      confirm: async () => true
+    });
+    expect(seen[0]!.equals(original)).toBe(false);
+    if (write !== undefined && "encoding" in write) expect(seen[0]!.equals(binary)).toBe(true);
+    expect(seen[1]!.equals(original)).toBe(true);
+    expect(seen[2]!.equals(seen[0]!)).toBe(true);
+  });
+
   it("reports nothing to undo when no edits were applied", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
@@ -13745,8 +13785,8 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
       { undo: { path: "note.txt", action: "restored", workflow: directCockpit } },
       { redo: { path: "note.txt", action: "reapplied", workflow: directCockpit } }
     ]));
-    expect(out.text()).toContain("Command not run: /undo only accepts --json.");
-    expect(out.text()).toContain("Command not run: /redo only accepts --json.");
+    expect(out.text()).toContain("Command not run: /undo only accepts --json and --force.");
+    expect(out.text()).toContain("Command not run: /redo only accepts --json and --force.");
     const errors = out.text()
       .split("\n")
       .filter((line) => line.startsWith("{\"commandError\":"))
@@ -13760,8 +13800,8 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
         token: "/undo",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/undo --json"]
+        valid: ["--json", "--force"],
+        examples: ["/undo --json", "/undo --force"]
       }),
       expect.objectContaining({
         protocol: "omega-chat-command-error/v0",
@@ -13769,8 +13809,8 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
         token: "/redo",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/redo --json"]
+        valid: ["--json", "--force"],
+        examples: ["/redo --json", "/redo --force"]
       })
     ]);
     expect((out.text().match(/FINAL_REPLY_MARKER/g) ?? []).length).toBe(1);

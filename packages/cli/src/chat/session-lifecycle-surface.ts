@@ -40,7 +40,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { writeOut } from "./utils.js";
+import { textAndBytes, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
@@ -61,7 +61,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
-  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
+  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly beforeBytes?: Uint8Array; readonly after: string }) => void;
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
@@ -483,11 +483,11 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         return;
       }
       let writeAttempted = false;
-      let previousContent: string | undefined;
+      let previousContent: ReturnType<typeof textAndBytes> | undefined;
       if (parsed.force === true) {
         const existingIsFile = await lstat(target.absolutePath).then((st) => st.isFile()).catch(() => false);
         if (existingIsFile) {
-          previousContent = await readFile(target.absolutePath, "utf8").catch(() => undefined);
+          previousContent = await readFile(target.absolutePath).then(textAndBytes, () => undefined);
         }
       }
       try {
@@ -524,7 +524,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         return;
       }
       if (previousContent !== undefined) {
-        input.recordFileUndo?.({ path: target.relativePath, before: previousContent, after: content });
+        input.recordFileUndo?.({ path: target.relativePath, before: previousContent.text, ...(previousContent.bytes !== undefined ? { beforeBytes: previousContent.bytes } : {}), after: content });
       }
       writeOut(input.io, formatExportReceipt({
         json: parsed.json,

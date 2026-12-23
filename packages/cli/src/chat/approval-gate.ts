@@ -55,7 +55,7 @@ import { declineElicitation, cancelElicitation, type ElicitationRequest, type El
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellUnconfined } from "./shell-confinement-posture.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
+import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
@@ -66,6 +66,7 @@ import {
   fileWriteResult,
   quotedCommandLineFromArgs,
   stringField,
+  textAndBytes,
   writeOut
 } from "./utils.js";
 
@@ -599,7 +600,7 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  recordForegroundEdit?: (path: string, before: string | null, after: string, callId?: string) => void,
+  recordForegroundEdit?: (path: string, before: string | null, after: string, callId?: string, bytes?: Pick<ChatEditDelta, "beforeBytes" | "afterBytes">) => void,
   addForegroundPrefix?: (prefix: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
@@ -791,9 +792,10 @@ function makeChatApproveToolBase(
       // Capture the {before, after} delta for /undo+/redo BEFORE the runtime writes: the file's current
       // content is `before` (null ⇒ the edit creates it); the proposed content is `after`.
       let before: string | null = null;
+      let beforeBytes: Uint8Array | undefined;
       if (onEditApplied !== undefined && pathArg.length > 0) {
         try {
-          before = await sandbox.readFile(pathArg);
+          ({ text: before, bytes: beforeBytes } = textAndBytes(await sandbox.readFileBytes(pathArg)));
         } catch {
           before = null;
         }
@@ -804,7 +806,10 @@ function makeChatApproveToolBase(
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before), request.callId);
+        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before), request.callId, {
+          ...(beforeBytes !== undefined ? { beforeBytes } : {}),
+          ...(stringField(request.arguments, "encoding") === "base64" ? { afterBytes: Buffer.from(stringField(request.arguments, "content") ?? "", "base64") } : {})
+        });
       }
       return decision;
     }

@@ -149,7 +149,7 @@ export interface ContextSlashCommandsInput {
   readonly persistPinnedContexts?: () => Promise<void>;
   readonly getSnapshot: () => ChatContextSnapshot;
   readonly getLatestAssistantMessage: () => string;
-  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
+  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly beforeBytes?: Uint8Array; readonly after: string }) => void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /**
    * (b): the project's memory blocks for the default `/context` view. `undefined` from the call means the

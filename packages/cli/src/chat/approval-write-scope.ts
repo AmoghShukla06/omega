@@ -1,5 +1,5 @@
 import path from "node:path";
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { isPathStrictlyInsideRoot } from "@omega/core";
 
 /**
@@ -30,8 +30,9 @@ export function writeTargetInsideWorkspace(root: string | undefined, target: str
 /**
  * The real path of `target`, or — for a file that does not exist yet — of its nearest existing
  * ancestor with the remaining segments re-attached. Undefined when nothing on the way exists.
+ * Throws for a link that leads nowhere: a write would create what it names, wherever that is.
  */
-function realExistingPrefix(target: string): string | undefined {
+export function realExistingPrefix(target: string): string | undefined {
   const rest: string[] = [];
   let current = target;
   for (;;) {
@@ -40,6 +41,7 @@ function realExistingPrefix(target: string): string | undefined {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink() === true) throw error;
     }
     const parent = path.dirname(current);
     if (parent === current) return undefined;
