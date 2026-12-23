@@ -133,7 +133,7 @@ The test also checks that the run made exactly two model calls, and that the sec
 
 A speech provider turns audio into text and text into audio. `createOmegaOpenAISpeechProvider` speaks OpenAI's audio API, so one key covers both speech steps and the model. `runOmegaVoiceTurn` runs the three stages in order: speech-to-text, your `run` function, text-to-speech.
 
-OpenAI's own API stops serving its speech models on 2027-01-06. The checkpoints use a stand-in and keep working; a real call then needs another speech server or Google Cloud for the answer. See [Voice](../integrations/realtime/voice.md#minimal-example).
+OpenAI's own API stops serving its speech models on 2027-01-06. The checkpoints use a stand-in and keep working; a real call then needs another speech server or Google Cloud for the answer. See [Voice](../integrations/realtime/voice.md#how-it-behaves-under-failure).
 
 <!-- include: examples/docs/tutorials/voice-agent/voice-turn.ts#L3-L49 -->
 ```ts

@@ -181,6 +181,10 @@ describe("createOmegaOpenAISpeechProvider when OpenAI refuses a speech model it 
     expect(message).toContain("createOmegaGoogleSpeechProvider");
   });
 
+  it.each([400, 410])("says it for a %s too, because OpenAI does not say which status a retired model gets", async (status) => {
+    expect(await failure(refuse({ status }))).toContain(`synthesize failed: ${status} the reply body (OpenAI's own API stops serving`);
+  });
+
   it("says it for a model named by the request, for a regional host, and in a streamed synthesis", async () => {
     expect(await failure(refuse({ speechModel: "my-own-model" }), "tts-1")).toContain("2027-01-06");
     expect(await failure(refuse({ baseUrl: "https://eu.api.openai.com/v1/" }))).toContain("2027-01-06");
@@ -193,6 +197,7 @@ describe("createOmegaOpenAISpeechProvider when OpenAI refuses a speech model it 
     ["a host that only looks like OpenAI's", { baseUrl: "https://api.openai.com.example.com/v1" }],
     ["another model", { speechModel: "my-own-model" }],
     ["a refused key", { status: 401 }],
+    ["a key without access", { status: 403 }],
     ["a rate limit", { status: 429 }],
     ["a server error", { status: 500 }]
   ])("leaves the error as it was for %s", async (_name, options) => {
