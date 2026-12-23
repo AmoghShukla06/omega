@@ -42,7 +42,7 @@ Project middleware also wraps admitted token-protected Studio API and LangGraph 
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/custom.ts:16-17`: Fetch handler and middleware signatures.
-- `packages/agent-server/src/serve/front-server.ts:1084-1086`, `packages/agent-server/src/serve/front-server.ts:1107-1111`: Built-in middleware selection and dispatch. `packages/agent-server/src/serve/mounts/langgraph/translate.ts:145-156`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:864`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1295-1317`: LangGraph delegates cron and store routes to their own mounts.
+- `packages/agent-server/src/serve/front-server.ts:1090-1092`, `packages/agent-server/src/serve/front-server.ts:1113-1117`: Built-in middleware selection and dispatch. `packages/agent-server/src/serve/mounts/langgraph/translate.ts:145-156`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:870`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1301-1323`: LangGraph delegates cron and store routes to their own mounts.
 - `packages/agent-server/src/serve/mounts/custom.ts:328-344`: Built-in dispatch builds a bodyless request on `http://custom.invalid` with the mounts' filtered headers.
 - `packages/agent-server/src/serve/mounts/custom.ts:347-411`: Middleware order; `next()` runs once, dispatches the built-in and resolves at header commitment with a null body; second or late calls reject; a synchronous return closes `next()`.
 - `packages/agent-server/src/serve/mounts/custom.ts:415-446`: Short-circuit responses drain the request and use mount filtering, token scanning and the 1 MiB bound; failures before dispatch return 500, and a dispatched built-in keeps its own response.

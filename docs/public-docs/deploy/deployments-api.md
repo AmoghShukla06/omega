@@ -196,7 +196,7 @@ The CLI reads an answer of up to 1 MiB and keeps only the fields it knows. It re
 
 <details><summary>Source</summary>
 
-Known response fields, including `message`: `packages/agent-server/src/deploy/protocol.ts:190-204`.
+Known response fields, including `message`: `packages/agent-server/src/deploy/protocol.ts:193-207`.
 Credential registration and known-value redaction: `packages/cli/src/deploy-connection-output.ts:45-50`, `packages/cli/src/deploy-connection-output.ts:59-101`.
 Control-plane registration and output: `packages/cli/src/deploy-control-plane.ts:61-67`, `packages/cli/src/deploy-control-plane.ts:131`, `packages/cli/src/deploy-control-plane.ts:157-251`.
 Remote management registers received access tokens before validation: `packages/cli/src/deploy-remote.ts:179-191`.

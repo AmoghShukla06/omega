@@ -2,6 +2,7 @@ import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
+import { gettingStartedChecklist } from "../../getting-started-checklist.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 
@@ -801,28 +802,37 @@ function IndexStep({ theme }: WithTheme) {
 function ReadyStep({ theme, options }: WithTheme & { readonly options: readonly TuiModelOption[] }) {
   // S14: the step TITLE already carries the state — don't repeat it in the body. Lead with the action.
   const configured = options.some((o) => o.configured && o.vendor !== "echo");
-  if (!configured) {
-    // Onboarding never lies: without a model, the wrap-up says what remains, not "you're set".
-    return (
-      <Box flexDirection="column">
-        <Text color={theme.text}>{"one thing left: no AI model is connected yet."}</Text>
-        <Text color={theme.muted}>{"press "}
-          <Text color={theme.accentBright} bold>{"L"}</Text>
-          <Text color={theme.muted}>{" to log in now — or finish and type "}</Text>
-          <Text color={theme.accent}>{"/login"}</Text>
-          <Text color={theme.muted}>{" later."}</Text>
-        </Text>
-      </Box>
-    );
-  }
   return (
     <Box flexDirection="column">
-      <Box flexDirection="column">
-        <Text color={theme.text}>{"ask for anything — a fix, a feature, an investigation."}</Text>
-        <Text color={theme.muted}>{"type "}
-          <Text color={theme.accent}>{"/help"}</Text>
-          <Text color={theme.muted}>{" anytime to see commands."}</Text>
-        </Text>
+      {configured ? (
+        <Box flexDirection="column">
+          <Text color={theme.text}>{"ask for anything — a fix, a feature, an investigation."}</Text>
+          <Text color={theme.muted}>{"type "}
+            <Text color={theme.accent}>{"/help"}</Text>
+            <Text color={theme.muted}>{" anytime to see commands."}</Text>
+          </Text>
+        </Box>
+      ) : (
+        <Box flexDirection="column">
+          <Text color={theme.text}>{"one thing left: no AI model is connected yet."}</Text>
+          <Text color={theme.muted}>{"press "}
+            <Text color={theme.accentBright} bold>{"L"}</Text>
+            <Text color={theme.muted}>{" to log in now — or finish and type "}</Text>
+            <Text color={theme.accent}>{"/login"}</Text>
+            <Text color={theme.muted}>{" later."}</Text>
+          </Text>
+        </Box>
+      )}
+      <Box marginTop={1} flexDirection="column">
+        <Text color={theme.text}>{"getting started"}</Text>
+        {gettingStartedChecklist(configured).map((item) => (
+          <Text key={item.label} color={theme.muted}>
+            <Text color={item.complete ? theme.success : theme.dim}>{item.complete ? "✓" : "○"}</Text>
+            {` ${item.label} — `}
+            <Text color={theme.accent}>{item.command}</Text>
+          </Text>
+        ))}
+        <Text color={theme.dim}>{"Esc closes this checklist · /tour walks through it again."}</Text>
       </Box>
     </Box>
   );

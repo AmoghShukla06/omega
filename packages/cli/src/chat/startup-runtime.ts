@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { ModelProvider } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
@@ -38,6 +37,7 @@ import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { chatRequestedModel } from "./session-model-label.js";
 import { isRichChatMode } from "./terminal-io.js";
+import { chatLaunchWorkspaceRoot } from "./workspace-root.js";
 
 // The startup runtime names the session's model and the name typed for it; its consumers read the label helpers here.
 export { chatRequestedModel, formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
@@ -340,6 +340,8 @@ export function buildChatStartupActionableFailure(input: {
       ]
     };
   }
+  // A models.json provider that is not in use: the detail says why and what to change, and signing in would not help.
+  if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [...(/\/trust\b/u.test(detail) ? [{ label: "next", text: CONFIRM_PROVIDER_FIX }] : []), { label: detail.includes("/trust") ? "list" : "next", text: "omega providers list" }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
@@ -433,7 +435,7 @@ export function chatHelpRequested(args: readonly string[]): boolean {
 
 /** The directory a chat session runs in: the injected workspace, `--workspace`, or the current directory. */
 export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandIo, "workspace">): string {
-  return path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  return chatLaunchWorkspaceRoot(args, io.workspace);
 }
 
 export async function resolveChatStartupRuntime(
@@ -762,3 +764,6 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+
+/** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
+export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";

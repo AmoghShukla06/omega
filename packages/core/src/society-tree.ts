@@ -2859,3 +2859,12 @@ import {
   type SocietyRunGate,
   societyRunStartsInsideTurn,
 } from "./society-run-limiter.js";
+
+/**
+ * Whether `taskId` names a task of the live tree `control` is bound to: the ids its member verbs take. It only reads,
+ * so a host with several live trees can find every tree that knows an id before it acts on one of them.
+ */
+export function societyTreeControlHasTask(control: SocietyTreeControl, taskId: string): boolean {
+  const state = societyTreeControlStates.get(control);
+  return state?.active === true && state.tasks.has(taskId);
+}

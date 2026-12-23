@@ -8,7 +8,7 @@
  * - the environment marker {@link OMEGA_TOOL_CALL_ENV}, which Omega's local tool sandboxes set on every command they run
  *   (chat, its background lanes, `omega web`, `omega code-worker`, the tool forge: {@link omegaToolCallEnv});
  * - a process above this one, pid 1 included, that is Omega (`omega`, or Node running the CLI's entry file or its launcher) or a
- *   process sandbox (`bwrap`, `firejail`, `nsjail`), found by walking the parent chain ({@link processAncestry}).
+ *   process sandbox (`bwrap`, `firejail`, `nsjail`), found by walking the parent chain ({@link processAncestry}). Omega's launcher waiting on the Omega it restarted for a proxy names itself `omega-launcher`, and is neither.
  *
  * NOT A SECURITY BOUNDARY. This stops a model-initiated or accidental change. Code that already runs with your shell
  * rights, as a trusted session's commands do, can double-fork so Omega is no longer its ancestor, unset the variable,

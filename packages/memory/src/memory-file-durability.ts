@@ -184,7 +184,7 @@ export function refuseLinkedTarget(target: string): void {
 
 // ---- R5-R1: the store root is resolved once; a link at a name inside it is refused, never followed ----
 /** The real path of a directory. A directory that does not exist yet is its deepest existing ancestor's real path plus the missing names (the store creates them itself, as real directories). */
-function realDirectorySync(directory: string): string {
+export function realDirectorySync(directory: string): string {
   let existing = path.resolve(directory), hops = 0;
   const missing: string[] = [];
   for (;;) {

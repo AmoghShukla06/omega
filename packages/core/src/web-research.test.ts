@@ -11,6 +11,8 @@ import {
   createYouSearchPort,
   createWebFetchManyTool,
   createWebFetchTool,
+  diagnoseWebFetchPage,
+  OMEGA_WEB_FETCH_HINT_PROTOCOL,
   createWebSearchTool,
   isSuccessfulForage,
   OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL,
@@ -230,6 +232,63 @@ describe("web-research — web_fetch tool", () => {
     const out = (await tool.execute({ url: "https://docs.example.com/x" }, CTX)) as JsonObject;
     expect(out["ok"]).toBe(true);
     expect(out["text"]).toBe("page body");
+  });
+
+  it.each([
+    ["javascript-shell", { contentType: "text/html", rawBody: '<html><body><div id="app"></div><script src="/app.js"></script></body></html>', text: "", title: "App" }],
+    ["consent-wall", { contentType: "text/html", rawBody: '<html><body><div role="dialog">Cookie settings <button>Reject non-essential</button></div></body></html>', text: "Cookie settings Reject non-essential", title: "Privacy" }],
+    ["anti-bot-challenge", { contentType: "text/html", rawBody: "<html><body><h1>Checking your browser</h1><p>Verify you are human</p></body></html>", text: "Checking your browser Verify you are human", title: "Security check" }],
+  ] as const)("diagnoses %s with a structured browser hint", (kind, page) => {
+    expect(diagnoseWebFetchPage(page)).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_HINT_PROTOCOL,
+      kind,
+      browserRecommended: true,
+    });
+  });
+
+  it("automatically re-reads a diagnosed page with the browser when available", async () => {
+    const browserReads: string[] = [];
+    const body = '<html><body><div id="app"></div><script src="/app.js"></script></body></html>';
+    const response = new Response(body, { headers: { "content-type": "text/html" } });
+    const port = createHttpWebFetchPort({
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: response.headers,
+        body: response.body,
+        async json() { return {}; },
+        async text() { return body; },
+      }),
+      browserOpen: async (url, options) => {
+        browserReads.push(`${url}:${options?.maxChars ?? 0}`);
+        return { url, title: "Rendered app", text: "The loaded answer", truncated: false };
+      },
+    });
+
+    const page = await port.fetchPage("https://app.example.test/report", { maxChars: 1_000 });
+    expect(browserReads).toEqual(["https://app.example.test/report:1000"]);
+    expect(page).toMatchObject({ retrievalPath: "browser", title: "Rendered app", text: "The loaded answer" });
+    expect(page.hint).toMatchObject({ kind: "javascript-shell", browserRecommended: true });
+  });
+
+  it("keeps the programmatic preview and hint when browser fallback fails", async () => {
+    const body = '<html><body><div role="dialog">Cookie settings <button>Reject non-essential</button></div></body></html>';
+    const response = new Response(body, { headers: { "content-type": "text/html" } });
+    const port = createHttpWebFetchPort({
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: response.headers,
+        body: response.body,
+        async json() { return {}; },
+        async text() { return body; },
+      }),
+      browserOpen: async () => { throw new Error("browser unavailable"); },
+    });
+
+    const page = await port.fetchPage("https://app.example.test/report");
+    expect(page.retrievalPath).toBe("programmatic");
+    expect(page.hint).toMatchObject({ kind: "consent-wall", browserRecommended: true });
   });
 
   it("serializes structured API query values exactly once and returns the request receipt", async () => {
@@ -711,6 +770,27 @@ describe("web-research — web_fetch tool", () => {
     expect(writes.size).toBe(0);
   });
 
+  it("the HTTP adapter sends a configured user-agent and rejects unsafe values", async () => {
+    let seenUserAgent: string | undefined;
+    const port = createHttpWebFetchPort({
+      userAgent: "Mozilla/5.0 (compatible; Omega/1.0)",
+      fetchImpl: async (_url, init) => {
+        seenUserAgent = init?.headers?.["user-agent"];
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/plain" }),
+          body: new Response("ok").body,
+          async json() { return {}; },
+          async text() { return "ok"; }
+        };
+      }
+    });
+    await port.fetchPage("https://docs.example.test/page");
+    expect(seenUserAgent).toBe("Mozilla/5.0 (compatible; Omega/1.0)");
+    expect(() => createHttpWebFetchPort({ userAgent: "bad\nUser-Agent: injected" })).toThrow(TypeError);
+  });
+
   it("the HTTP adapter retains the complete body only on its internal page result", async () => {
     const body = `<html><title>Large doc</title><body>${"fact ".repeat(100)}</body></html>`;
     const response = new Response(body, { headers: { "content-type": "text/html" } });
@@ -745,5 +825,82 @@ describe("web-research — helpers", () => {
     expect(isSuccessfulForage({ ok: true })).toBe(true);
     expect(isSuccessfulForage({ ok: false })).toBe(false);
     expect(isSuccessfulForage(null)).toBe(false);
+  });
+});
+
+describe("web-research — app shell pages", () => {
+  const words = "word ".repeat(60).trim();
+  const kindOf = (rawBody: string, text = words) =>
+    diagnoseWebFetchPage({ contentType: "text/html", rawBody, text, title: "Page" })?.kind;
+  const script = '<script src="/a.js"></script>';
+
+  it.each([
+    ["an app container", `<div id="app"></div>${script}`, true],
+    ["upper case", '<DIV CLASS="Main-Root"></DIV><SCRIPT SRC="/a.js"></SCRIPT>', true],
+    ["single quotes", `<main class='svelte-x'></main>${script}`, true],
+    ["another attribute first", `<div data-x="1" id="__next"></div>${script}`, true],
+    ["a line break in the tag", `<div\n  id="root"\n></div><script\n  defer\n  src = "/a.js"></script>`, true],
+    ["a > inside the value", `<div id="a>app"></div>${script}`, true],
+    ["a > inside an earlier value", `<div title="a>b" id="app"></div>${script}`, false],
+    ["a comment", `<!-- <div id="app"></div> -->${script}`, true],
+    ["a later script with a source", `<div id="app"></div><script>x</script>${script}`, true],
+    ["no quotes", `<div id=app></div>${script}`, false],
+    ["no id or class", `<div></div>${script}`, false],
+    ["another name", `<div id="content"></div>${script}`, false],
+    ["another element", `<span id="app"></span>${script}`, false],
+    ["no script source", '<div id="app"></div><script>x</script>', false],
+    ["a source outside the script tag", '<div id="app"></div><script>src="/a.js"</script>', false],
+    ["a value that never closes", `${script}<div id="app`, false],
+    ["a page without any >", '<script src=x <div id="app" ', false],
+    ["a tag that never closes", `${script}<div id="app"`, false],
+  ])("reads %s", (_name, rawBody, shell) => {
+    expect(kindOf(rawBody)).toBe(shell ? "javascript-shell" : undefined);
+  });
+
+  it("gives the answer of the plain patterns on mixed markup", () => {
+    const element = /<(?:div|main|body)[^>]*(?:id|class)=["'][^"']*(?:app|root|next|svelte)[^"']*["'][^>]*>/iu;
+    const source = /<script\b[^>]*\bsrc\s*=/iu;
+    const parts = ["<div", "<main", "<BODY", "<script", "<scripts", "</div>", "<!--", "-->", ">", " ", "\n", " id=", " class=", "data-id=", '<div id="', "<body class='", '"', "'", '"', "'", "app", "Root", "x", " src", "src=", " src =", "<script src=", "=", "\u017F", "\u0130"];
+    let seed = 7;
+    const next = (): number => (seed = (seed * 48_271) % 2_147_483_647);
+    let shells = 0;
+    for (let round = 0; round < 20_000; round += 1) {
+      const mixed = Array.from({ length: 1 + (next() % 24) }, () => parts[next() % parts.length]).join("");
+      const body = round % 2 === 0 ? mixed : `${script}${mixed}`;
+      const plain = source.test(body) && element.test(body);
+      if (plain) shells += 1;
+      expect(kindOf(body), JSON.stringify(body)).toBe(plain ? "javascript-shell" : undefined);
+      expect(kindOf(body, "short"), JSON.stringify(body)).toBe(source.test(body) ? "javascript-shell" : undefined);
+    }
+    expect(shells).toBeGreaterThan(500);
+    expect(shells).toBeLessThan(19_500);
+  });
+
+  it.each([
+    ["script tags", "", "<script "],
+    ["element tags", script, "<div "],
+    ["open values", script, '<div id="app'],
+    ["one long value", `${script}<div id="`, "app"],
+    ["repeated attributes", `${script}<div `, "id='x' "],
+    ["repeated names", "<script ", "src "],
+  ])("reads a page of unfinished %s in time that follows its size", (_name, head, part) => {
+    const time = (bytes: number): number => {
+      const body = head + part.repeat(Math.ceil(bytes / part.length));
+      let best = Number.POSITIVE_INFINITY;
+      for (let round = 0; round < 3; round += 1) {
+        const started = performance.now();
+        kindOf(body);
+        best = Math.min(best, performance.now() - started);
+      }
+      return best;
+    };
+    // Four times the page may take at most eight times as long. Small steps, so a slow reading fails within seconds.
+    let previous = time(8_192);
+    expect(previous).toBeLessThan(1_000);
+    for (const bytes of [32_768, 131_072, 524_288, 2_097_152]) {
+      const current = time(bytes);
+      expect(current, `${bytes} bytes`).toBeLessThan(previous * 8 + 250);
+      previous = current;
+    }
   });
 });

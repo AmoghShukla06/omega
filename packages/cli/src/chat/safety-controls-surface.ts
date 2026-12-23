@@ -46,7 +46,7 @@ const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 const SAFETY_CONTROL_PROTOCOL = "omega-chat-safety-control/v0";
 const ROOT_PATH = path.parse(path.resolve(path.sep)).root;
 
-type SafetyRiskTarget = "command-prefix" | "read-root";
+type SafetyRiskTarget = "command-prefix" | "read-root" | "write-root";
 
 interface SafetyRiskWarning {
   readonly code: string;
@@ -70,7 +70,18 @@ export function createSafetyControlSlashCommands<Ctx>(
       summary: "record an extra read directory request - /sandbox-add-read-dir <path> or /add-dir <path>",
       acceptsArgs: true,
       source: "builtin",
+      match: (line) => !/^(?:\/add-dir|\/add-repo|\/repo-add)\s+--write(?:\s|$)/i.test(line.trim())
+        && (/^\/sandbox-add-read-dir(?:\s|$)/i.test(line.trim()) || /^\/add-dir(?:\s|$)/i.test(line.trim())),
       run: (line) => runSandboxAddReadDirCommand(input, line)
+    },
+    {
+      name: "/add-dir --write",
+      aliases: ["/add-repo", "/repo-add"],
+      summary: "grant an extra repository file-tool write root for this session - /add-dir --write <path>",
+      acceptsArgs: true,
+      source: "builtin",
+      match: (line) => /^(?:\/add-dir\s+--write|\/(?:add-repo|repo-add))(?:\s|$)/i.test(line.trim()),
+      run: (line) => runSandboxAddWriteDirCommand(input, line)
     },
     {
       name: "/approve",
@@ -257,6 +268,43 @@ function runSandboxAddReadDirCommand(input: SafetyControlSlashCommandInput, line
   }, parsed.json, true, safetyWorkflowCockpit(input).workflow));
 }
 
+function runSandboxAddWriteDirCommand(input: SafetyControlSlashCommandInput, line: string): void {
+  const parsed = parseSafetyArgs(input, line);
+  const match = parsed.token === "/add-repo" || parsed.token === "/repo-add"
+    ? /^(.+)$/i.exec(parsed.value)
+    : /^--write\s+(.+)$/i.exec(parsed.value);
+  if (match === null || (match[1] ?? "").trim().length === 0) {
+    writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+      detail: "expects --write followed by a repository path",
+      valid: ["/add-dir --write <path>", "/add-repo <path>", "--json"],
+      examples: ["/add-dir --write ../backend", "/add-repo /work/frontend --json"]
+    }));
+    return;
+  }
+
+  const resolved = path.resolve(input.workspaceRoot, (match[1] ?? "").trim());
+  const workspace = path.resolve(input.workspaceRoot);
+  if (resolved === ROOT_PATH || isPathAncestorOf(resolved, workspace)) {
+    writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+      detail: "cannot grant the filesystem root or an ancestor of the workspace",
+      valid: ["/add-dir --write <repository-path>", "--json"],
+      examples: ["/add-dir --write ../backend"]
+    }));
+    return;
+  }
+
+  const risk = classifyWriteRootRisk(resolved, workspace);
+  pushUniqueBounded(input.state.extraWritableDirs ?? (input.state.extraWritableDirs = []), resolved, 20);
+  writeOut(input.io, formatSafetyControlReceipt("sandboxAddWriteDir", {
+    path: resolved,
+    activeNow: true,
+    access: "read-list-write",
+    writeAccess: true,
+    risk,
+    note: "active for file read/list/write/delete operations in this process; shell commands remain confined to the primary workspace"
+  }, parsed.json, true, safetyWorkflowCockpit(input).workflow));
+}
+
 function runApproveCommand(input: SafetyControlSlashCommandInput, line: string): void {
   const parsed = parseSafetyArgs(input, line);
   const value = normalizeWhitespace(parsed.value);
@@ -410,6 +458,20 @@ function classifyApprovalPrefixRisk(command: string): SafetyRiskMetadata {
     factors: [...factors],
     warnings
   };
+}
+
+function classifyWriteRootRisk(resolvedPath: string, workspaceRoot: string): SafetyRiskMetadata {
+  const factors: string[] = [];
+  const warnings: SafetyRiskWarning[] = [];
+  let classification: OmegaCommandRiskLevel = "moderate";
+  if (resolvedPath === path.resolve(workspaceRoot)) {
+    factors.push("workspace_root");
+    classification = "high";
+    warnings.push({ code: "workspace-write-root", detail: "The primary workspace is already writable; add a narrower repository root instead." });
+  } else if (!isPathWithin(path.resolve(workspaceRoot), resolvedPath)) {
+    factors.push("outside_workspace");
+  }
+  return { target: "write-root", classification, factors, warnings };
 }
 
 function classifyReadRootRisk(resolvedPath: string, workspaceRoot: string): SafetyRiskMetadata {

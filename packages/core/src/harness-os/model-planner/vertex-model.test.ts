@@ -41,6 +41,9 @@ describe("vertex planner model: construction", () => {
     const c = capture();
     createVertexPlannerModel({ serviceAccount: SA, project: "opt-proj", location: "eu", model: "gemini-x", providerFactory: c.providerFactory, env: { GOOGLE_CLOUD_PROJECT: "env-proj" } });
     expect(c.seen.factory[0]).toMatchObject({ project: "opt-proj", location: "eu", model: "gemini-x" });
+    const d = capture();
+    createVertexPlannerModel({ serviceAccount: SA, providerFactory: d.providerFactory, env: { GOOGLE_CLOUD_LOCATION: "" } });
+    expect(d.seen.factory[0]).toMatchObject({ location: "global" });
   });
 
   it("refuses with no service account, an unreadable one, or no project at all", () => {
