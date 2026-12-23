@@ -117,7 +117,7 @@ function tryParseJson(text: string): unknown {
     return JSON.parse(trimmed);
   } catch {
     // Try to extract from a ```json ... ``` block
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const fenced = trimmed.match(/```(?:json)?\s*(?!\s)([\s\S]*?)```/);
     if (fenced?.[1] !== undefined) {
       try {
         return JSON.parse(fenced[1].trim());

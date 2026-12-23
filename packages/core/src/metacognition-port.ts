@@ -163,7 +163,7 @@ function tryParseJson(text: string): unknown {
   try {
     return JSON.parse(trimmed);
   } catch {
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const fenced = trimmed.match(/```(?:json)?\s*(?!\s)([\s\S]*?)```/);
     if (fenced?.[1] !== undefined) {
       try {
         return JSON.parse(fenced[1].trim());

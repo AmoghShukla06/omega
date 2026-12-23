@@ -19,7 +19,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
   },
   {
     name: "jwt",
-    pattern: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
+    pattern: /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
     replace: "[redacted-jwt]",
   },
   {
@@ -35,7 +35,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     name: "credential-assignment",
     valueGated: true,
     pattern:
-      /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s"'`,}{]+/gi,
+      /(?=\w)(?<!\w-*)(?=[\w-]*?(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential))([\w-]*)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s"'`,}{]+/gi,
     replace: "$1=[redacted]",
   },
   {
@@ -43,7 +43,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     name: "escaped-credential-assignment",
     valueGated: true,
     pattern:
-      /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?[^\s\\"'`,}{]+/gi,
+      /(?=\w)(?<!\w-*)(?=[\w-]*?(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential))([\w-]*)\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?[^\s\\"'`,}{]+/gi,
     replace: "$1=[redacted]",
   },
   {
@@ -51,7 +51,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     name: "credential-argument",
     valueGated: true,
     pattern:
-      /(?<![\w-])(--?[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*[^\S\r\n]+)[^\s]+/gi,
+      /(?<![\w-])(?=--?[\w-]*?(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential))(--?[\w-]*[^\S\r\n]+)[^\s]+/gi,
     replace: "$1[redacted]",
   },
 ];
@@ -115,7 +115,7 @@ export function redactSensitiveText(text: string): string {
   return applyRedactionRules(text, REDACTION_RULES);
 }
 
-const URL_USERINFO_REDACT_RE = /\b([a-z][a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi;
+const URL_USERINFO_REDACT_RE = /\b([a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi;
 const SENSITIVE_LOCAL_PATH_REDACT_RE =
   /(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
 

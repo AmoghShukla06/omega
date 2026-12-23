@@ -188,7 +188,7 @@ export interface LlmNodeDecomposerOptions {
 
 /** Parse a model's reply into subgoal objects — tolerant of code fences and a leading/trailing prose. */
 export function parseDecompositionReply(text: string, max: number): DecomposeResult {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/.exec(text);
   const body = (fenced !== null ? fenced[1] : text) ?? text;
   const start = body.indexOf("[");
   const end = body.lastIndexOf("]");

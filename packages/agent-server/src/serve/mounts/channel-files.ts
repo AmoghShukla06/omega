@@ -33,7 +33,7 @@ export function plainFilename(name: string, maskValues: (text: string) => string
     if (length + size > WITHHELD_NAME_MAX_LENGTH - 1) break;
     kept += segment; length += size;
   }
-  return `${kept.replace(/\u200b+$/u, "")}…`;
+  return `${kept.replace(/(?<!\u200b)\u200b+$/u, "")}…`;
 }
 
 /**

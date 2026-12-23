@@ -9564,7 +9564,7 @@ export function sanitizeCredentialSafeHtml(html: string, projectUrl: CredentialS
    * grammar the splitter already cites; it is not a list of names.
    */
   const isUrlCandidateDescriptor = (descriptor: string): boolean =>
-    descriptor === "" || /^(?:\d+w|\d*\.?\d+x|\d+h)(?:\s+(?:\d+w|\d*\.?\d+x|\d+h))*$/u.test(descriptor);
+    descriptor === "" || /^(?:\d+[wh]|(?:\d+(?:\.\d+)?|\.\d+)x)(?:\s+(?:\d+[wh]|(?:\d+(?:\.\d+)?|\.\d+)x))*$/u.test(descriptor);
   /**
    * Split a `srcset`/`imagesrcset` value the way the HTML candidate parser does: skip whitespace and
    * commas, take the run of non-whitespace as the URL, and treat a comma as a separator only where it
@@ -9583,7 +9583,7 @@ export function sanitizeCredentialSafeHtml(html: string, projectUrl: CredentialS
       while (index < value.length && !/\s/u.test(value.charAt(index))) index += 1;
       const run = value.slice(urlStart, index);
       if (run.endsWith(",")) {
-        candidates.push({ url: run.replace(/,+$/u, ""), descriptor: "" });
+        candidates.push({ url: run.replace(/(?<!,),+$/u, ""), descriptor: "" });
         continue;
       }
       const descriptorStart = index;
@@ -9707,13 +9707,13 @@ function unquoteSnapshotPropertyValue(value: string): string | undefined {
  */
 export function credentialSafeAccessibilitySnapshot(value: string, baseUrl?: string): string {
   return value.split("\n").flatMap((rawLine) => {
-    const urlProperty = /^(\s*-\s*\/url:)\s*(.*)$/u.exec(rawLine);
+    const urlProperty = /^(\s*-\s*\/url:)\s*(?!\s)(.*)$/u.exec(rawLine);
     if (urlProperty !== null) {
       const href = unquoteSnapshotPropertyValue(urlProperty[2] ?? "");
       const safe = href === undefined ? undefined : credentialSafeUrlOriginAndPath(href, baseUrl);
       return safe === undefined ? [] : [`${urlProperty[1]} ${safe}`];
     }
-    const valueAttribute = rawLine.search(/\s+\[value=/iu);
+    const valueAttribute = rawLine.search(/(?<!\s)\s+\[value=/iu);
     const line = valueAttribute >= 0 ? rawLine.slice(0, valueAttribute) : rawLine;
     if (!/^\s*-\s*(?:textbox|searchbox|combobox|spinbutton)\b/iu.test(line)) return [line];
     const lastAttribute = line.lastIndexOf("]");

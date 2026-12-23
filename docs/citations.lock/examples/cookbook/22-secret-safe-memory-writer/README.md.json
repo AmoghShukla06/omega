@@ -17,7 +17,7 @@
       "packages/memory/src/guards/poison-heuristics.ts:13-18": [{ "text": "* Design stance, per the PRD: heuristics FLAG, they never silently drop. A poison finding routes", "sha": "5e20631d48ce" }],
       "packages/memory/src/guards/secret-scan.ts:1-17": [{ "text": "/**", "sha": "f2aef983ffb6" }],
       "packages/memory/src/guards/secret-scan.ts:23-34": [{ "text": "/** How many leading characters of a match a preview may reveal. */", "sha": "a11246956290" }],
-      "packages/memory/src/guards/secret-scan.ts:490-523": [{ "text": "export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [", "sha": "62eddc64f698" }],
+      "packages/memory/src/guards/secret-scan.ts:490-523": [{ "text": "export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [", "sha": "a77e2c680eec" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:111-134": [{ "text": "export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T {", "sha": "3b3103b5fa6d" }]
     }
   }

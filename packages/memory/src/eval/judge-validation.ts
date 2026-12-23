@@ -229,7 +229,7 @@ export function isUsableJudgeResponse(raw: unknown, vocabulary: "yes-no" | "eith
   const labels = vocabulary === "yes-no" ? /^(yes|no)$/i : /^(yes|no|correct|wrong)$/i;
   // P9-LR-02: any brace or JSON unicode escape claims structure. Never extract an embedded object.
   // Only the entire reply, or one whole-reply json/plain fence, may supply the object.
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
+  const fence = /^```(?:json)?\s*(?!\s)(|[\s\S]*?\S)\s*```$/i.exec(text);
   const json = fence === null ? text : fence[1]!;
   if (/[{}]|\\u[0-9a-f]{4}/i.test(text) || /^\[/.test(json) || /^```json\b/i.test(text)) {
     try {

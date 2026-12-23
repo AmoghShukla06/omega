@@ -121,7 +121,7 @@ export function mergeWriteGuardReports(reports: readonly WriteGuardReport[]): Wr
 export const WRITE_GUARD_REPEAT_LIMIT = 3;
 const MAX_ATOMS = 100_000;
 const TOKEN_SPLIT = /[\s,;:()[\]{}"'`<>=|]+/u;
-const EDGE_PUNCTUATION = /^[.,;:!?]+|[.,;:!?]+$/gu;
+const EDGE_PUNCTUATION = /^[.,;:!?]+|(?<![.,;:!?])[.,;:!?]+$/gu;
 // A letter, digit, mark or `_` continues a token; letters of scripts written without spaces between words do not, so a
 // value written straight after one still counts as named. A joiner continues a token only when a token character follows.
 const TOKEN_CHAR = /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}\p{M}_]/u;

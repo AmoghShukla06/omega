@@ -59,7 +59,7 @@ function foldPunctuation(text: string): string {
 }
 
 function stripTrailing(line: string): string {
-  return line.replace(/[ \t]+$/u, "");
+  return line.replace(/(?<![ \t])[ \t]+$/u, "");
 }
 
 function leadingWhitespace(line: string): string {

@@ -29,7 +29,7 @@ export function channelRunClosing(fixed: string): string {
 }
 
 /** A fence line as the gateway's Markdown formatters read one: up to three spaces, then three or more backticks or tildes. */
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,}(?!~))([^`]*)$/;
 
 /**
  * The line that closes a fenced code block `text` leaves open at its end, read by the gateway formatters' rule (a closing line

@@ -391,7 +391,7 @@ function emit(sink: RenderSink, text: string): void {
   }
   if (room > 0) {
     // A byte cut can land mid-codepoint; drop the resulting replacement char rather than emit mojibake.
-    const partial = Buffer.from(text, "utf8").subarray(0, room).toString("utf8").replace(/\uFFFD+$/u, "");
+    const partial = Buffer.from(text, "utf8").subarray(0, room).toString("utf8").replace(/(?<!\uFFFD)\uFFFD+$/u, "");
     if (partial.length > 0) {
       sink.parts.push(partial);
     }
