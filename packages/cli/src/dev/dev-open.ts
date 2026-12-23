@@ -4,13 +4,14 @@
 // stops, however it stops short of SIGKILL), and that file is what the browser is asked to open. `BROWSER` names the program to open it with, as many
 // tools read it; `BROWSER=none` opens nothing. Otherwise: on macOS, `open -b` with the default web browser (the app
 // that handles http links, so an editor that opens .html files never gets it), else plain `open`; `xdg-open` on
-// Linux; `start` on Windows.
+// Linux; `rundll32.exe url.dll,FileProtocolHandler` on Windows (direct, no `cmd.exe`).
 
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { closeSync, constants, fchmodSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { windowsBrowserOpenCommand } from "../open-browser.js";
 
 export const STUDIO_OPEN_FILE = path.join(".omega", "studio-open.html");
 
@@ -56,7 +57,7 @@ export function openCommand(
     const bundle = macBrowser();
     return { command: "open", args: bundle === undefined ? [target] : ["-b", bundle, target] };
   }
-  if (platform === "win32") return { command: "cmd", args: ["/c", "start", '""', target] };
+  if (platform === "win32") return windowsBrowserOpenCommand(target, env);
   return { command: "xdg-open", args: [target] };
 }
 
@@ -117,7 +118,7 @@ export function studioOpener(
 function run(command: string, args: readonly string[]): Promise<StudioOpenResult> {
   return new Promise((resolve) => {
     let child;
-    try { child = spawn(command, [...args], { stdio: "ignore", detached: process.platform !== "win32" }); }
+    try { child = spawn(command, [...args], { stdio: "ignore", detached: process.platform !== "win32", shell: false }); }
     catch (error) { resolve({ opened: false, reason: maskCaughtErrorText(error, `${command} could not start: ${(error as Error).message}`) }); return; }
     child.once("error", (error) => resolve({ opened: false, reason: maskCaughtErrorText(error, `${command} could not start: ${error.message}`) }));
     child.once("exit", (code) => resolve(code === 0 ? { opened: true } : { opened: false, reason: `${command} exited with ${code}` }));
