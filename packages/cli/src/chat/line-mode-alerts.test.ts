@@ -237,12 +237,23 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
     const fillerResult = router({ kind: "approval", command: `echo ${fillerSplit}` });
     expect(fillerResult?.message).not.toContain("fixtureValue9876543210abcdef");
 
-    // Short trailing job ids stay readable when TELEGRAM_BOT_TOKEN starts with digits
+    // Shell operators and commands immediately following a redacted token + invisible char stay visible
+    const shellAfterRedacted = router({
+      kind: "approval",
+      command: "echo [redacted]\uFE0F;rm -rf x",
+    });
+    expect(shellAfterRedacted?.message).toContain(";rm");
+
+    // Short trailing job ids stay readable when TELEGRAM_BOT_TOKEN starts with digits,
+    // while a truncated 3+ char prefix of a known key at the end is still masked
     vi.stubEnv("TELEGRAM_BOT_TOKEN", ["1234567890", "syntheticBotTokenFixtureValue"].join(":"));
     const bgMerge = router({ kind: "merge-pending", taskId: "bg-1" });
     expect(bgMerge?.message).toContain("bg-1");
     const sleepOne = router({ kind: "approval", command: "sleep 1" });
     expect(sleepOne?.message).toContain("sleep 1");
+    const truncatedKeyPrefix = router({ kind: "approval", command: "echo 1234" });
+    expect(truncatedKeyPrefix?.message).not.toContain("1234");
+    expect(truncatedKeyPrefix?.message).toContain("[redacted]");
   });
 
   it("fires onApprovalPrompt for both io.confirm and interactive line-mode terminal prompts", async () => {

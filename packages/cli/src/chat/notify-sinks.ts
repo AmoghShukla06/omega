@@ -328,7 +328,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
 
 const ZERO_WIDTH_SECRET_SPLIT_TEST = /\p{DI}/u;
 const ZERO_WIDTH_SECRET_SPLIT_STRIP = /\p{DI}/gu;
-const MASKED_KEY_TAIL = /(\[redacted(?:-[a-z]+)?\])\p{DI}+[^\s"'`]*/gu;
+const MASKED_KEY_TAIL = /(\[redacted(?:-[a-z]+)?\])\p{DI}+[\p{DI}\w.~+/=-]*/gu;
 
 function maskNotifyText(value: string): string {
   let known = maskKnownSecretValues(value);
@@ -345,7 +345,15 @@ function maskNotifyText(value: string): string {
 
 function sanitizeNotifyText(value: string): string {
   const cleaned = sanitizeExternalTerminalText(value);
-  const masked = regExpReplace(maskNotifyText(cleaned), MASKED_KEY_TAIL, "$1");
+  const plain = maskNotifyText(cleaned);
+  if (!regExpTest(ZERO_WIDTH_SECRET_SPLIT_TEST, cleaned)) {
+    return plain;
+  }
+  const joined = maskNotifyText(regExpReplace(cleaned, ZERO_WIDTH_SECRET_SPLIT_STRIP, ""));
+  if (joined === regExpReplace(plain, ZERO_WIDTH_SECRET_SPLIT_STRIP, "")) {
+    return plain;
+  }
+  const masked = regExpReplace(plain, MASKED_KEY_TAIL, "$1");
   if (!regExpTest(ZERO_WIDTH_SECRET_SPLIT_TEST, masked)) {
     return masked;
   }
