@@ -31,7 +31,7 @@ import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
-import type { ShellMention } from "./shell-line-mentions.js";
+import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
@@ -166,38 +166,47 @@ export class ShellPathTracker {
    * Check one expanded field, the way the file it names would be opened. `opened`: a redirect target,
    * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `git`: a word of a command
    * that {@link readsGitObjects}. `mention`: a word that names no file the command reads ({@link mentionedWords}); it counts only
-   * when it is itself one of the policy's `protectedPaths`.
+   * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}). `inText`: a
+   * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
+   * it from its folder anyway.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${field.literal}`;
+      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
-      const expands = options.opened !== true && options.excluded !== true && /[*?[{]/.test(field.literal);
+      const expands = options.opened !== true && options.excluded !== true && options.patterns !== "no" && /[*?[{]/.test(field.literal);
       const inGit = new Set(options.git === true ? candidates.flatMap(gitPlaces) : []);
       const quoted = new Set(options.excluded === true ? [] : this.quotedPlaces(field.literal));
       const reach = expands ? candidates.map((candidate) => patternReach(candidate, this.policy.protectedNames ?? [])) : [];
       const named = reach.flatMap((each) => each.places);
-      const places = new Set([...named, ...inGit, ...candidates.flatMap(namedPlaces), ...quoted].filter((entry) => entry.length > 0));
+      const secret = options.mention === "loads" ? (/(?:^|[=,])(?:source|src)=([^,]*)/.exec(field.literal)?.[1] ?? "") : ""; // `docker build --secret id=ID,src=FILE`
+      const places = new Set([...named, ...inGit, ...candidates.flatMap(namedPlaces), ...quoted, secret].filter((entry) => entry.length > 0));
       for (const candidate of places) {
         for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
+          if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
             if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text", matched);
-            if (options.mention === "loads") this.report("unresolvable_path_shape", "a program loads this protected file, and what it runs can print the values", matched);
+            if (options.mention === "loads") this.report("unresolvable_path_shape", "a program is given this protected file: it can read the file and may show its values", matched);
+            if (options.mention === "writes") this.report("unresolvable_path_shape", "the command creates or changes this protected file", matched);
             continue;
           }
           if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
+            continue;
+          }
+          if (options.patterns === "maybe" && named.includes(candidate) && !quoted.has(candidate) && expands) {
+            this.report("unresolvable_path_shape", "a quoted pattern that matches this protected file, which the program it is given may expand", matched);
             continue;
           }
           this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true };
@@ -564,7 +573,7 @@ function patternReach(pattern: string, names: readonly string[]): { readonly pla
       const matches = (name: string): boolean => (glob === undefined ? name === part : matchGlobSegment(glob, name, false, true));
       const matched = names.filter((name) => !(last && name === ".git") && matches(name));
       if (!/^.?[*?[]/su.test(part)) matched.forEach((name) => reached.add(name));
-      else asks ||= matched.some((name) => !matches(name.replace(/[a-z]+/i, (stem) => "z".repeat(stem.length))));
+      else asks ||= matched.some((name) => (name.startsWith(".") || !/^[^*?[]\*$/su.test(part)) && !matches(name.replace(/[a-z]+/i, (stem) => "z".repeat(stem.length))));
     }
     if (first === parts.length - 1) reached.delete(".git");
     reached.delete("");

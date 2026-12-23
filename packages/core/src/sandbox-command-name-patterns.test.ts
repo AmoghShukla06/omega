@@ -161,7 +161,6 @@ it.each([
 
 it.each([
   "echo .env*",
-  "echo '.env*' | xargs cat",
   "ls -d .env* | xargs cat",
   "git ls-files '.env*' | xargs cat",
   "grep -E 'KEY.*' -- '.env' pkg/.env.local",
@@ -169,6 +168,48 @@ it.each([
   "rg 'KEY.*' -g '.env*'",
 ])("a pattern that names files to read is refused: %s", async (text) =>
   expect(await outcome(text)).toBe("refused"),
+);
+
+it.each([
+  "sed 's/.*env//' app.js",
+  "awk '/.*env.*/' app.js",
+  "perl -ne 'print if /.*env/' app.js",
+  "npx jest -t '*env*'",
+  "vitest run '.env*'",
+  "timeout 60 pytest -k '*env*'",
+  "go test ./... -run '.*env.*'",
+  "pnpm --filter '*env*' build",
+  "npm test --workspace='*env*'",
+  "docker ps --filter 'name=*env*'",
+  "redis-cli keys '*env*'",
+  "find . -name 's*'",
+])("a pattern that the program does not expand runs: %s", async (text) =>
+  expect(await outcome(text)).toBe("runs"),
+);
+
+it.each([
+  ...["'*env*'", "'.env*'"].flatMap((pattern) => [
+    `prettier ${pattern}`,
+    `npx prettier ${pattern}`,
+    `pnpm exec prettier ${pattern}`,
+    `pnpm --filter '*env*' exec prettier ${pattern}`,
+    `yarn dlx prettier ${pattern}`,
+    `npm run show -- ${pattern}`,
+    `docker run image prettier ${pattern}`,
+    `docker exec app prettier ${pattern}`,
+    `docker exec app prettier --filter ${pattern}`,
+    `perl show.pl ${pattern}`,
+    `go run ./show ${pattern}`,
+  ]),
+  "echo '.env*' | xargs cat",
+  "find . -name '*cret*' -exec cat {} +",
+])("a pattern given to a program that may expand it is asked about: %s", async (text) =>
+  expect(await outcome(text)).toBe("asked"),
+);
+
+it.each(["sed 'r .env.local' app.js", "sed -n p .env.local", "jest .env.local"])(
+  "the exact name is refused with such a program too: %s",
+  async (text) => expect(await outcome(text)).toBe("refused"),
 );
 
 it.each(["find . -name '*.env.local'", "rg KEY -g '*env*'", "find . -name '[.]env'"])(

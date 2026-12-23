@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -44,6 +44,13 @@ const refuses = async (text: string, instead: string) => {
 
 describe("a protected file that a program loads and the command does not show", () => {
   it.each([
+    ["source .env.local", ".env.local"],
+    ["set -a; . ./.env.local; set +a; npm start", ".env.local"],
+    ["source pkg/.env && npm start", "pkg/.env"],
+    ["docker build --secret id=env,src=.env.local .", ".env.local"],
+    ["docker buildx build --secret=type=file,id=env,source=pkg/.env -t app .", "pkg/.env"],
+    ["npx dotenvx run -f .env.local -- npm start", ".env.local"],
+    ["env-cmd -f .env.local npm start", ".env.local"],
     ["node --env-file=.env.local app.js", ".env.local"],
     ["node --env-file .env.local app.js", ".env.local"],
     ["node --watch --env-file-if-exists=.env.local app.js | head", ".env.local"],
@@ -84,18 +91,90 @@ describe("a protected file that a program loads and the command does not show", 
     "docker build --env-file .env.local .",
     "dotenv -e .env.local -- env",
     "dotenv -e .env.local -p KEY",
-    "source .env.local; env",
-    "source .env.local && npm start",
-    ". ./.env.local",
     "node --env-file=.env app.js", // the listed path itself, as before
-  ])("is refused, with what to do instead: %s", (text) =>
-    refuses(text, "let it load the file, as in `node --env-file=FILE app.js`"),
-  );
+    "source .env && npm start",
+    ". ./.env",
+  ])("is refused, with what to do instead: %s", async (text) => {
+    await refuses(text, "To use or see these settings, run the command in a terminal of your own.");
+    await refuses(text, ".env");
+  });
+
+  it("says what the program may do with the file", async () => {
+    for (const { unresolved } of await inspect("dotenv -e .env.local -- sh -c 'echo $TOKEN'"))
+      expect(unresolved.find((entry) => entry.path === ".env.local")?.detail).toBe(
+        "a program is given this protected file: it can read the file and may show its values",
+      );
+  });
+
+  it("is no reason to stop a build that gets the listed file as a secret", async () => {
+    for (const { refusal, unresolved } of await inspect(
+      "docker build --secret id=env,src=.env .",
+    )) {
+      expect(refusal).toBeUndefined();
+      expect(unresolved).toEqual([]);
+    }
+  });
 
   it.each(["node app.js .env.local", "docker run -v .env.local:/x image", "node .env.local"])(
     "is refused as a file the program is given: %s",
     (text) => refuses(text, ".env.local"),
   );
+});
+
+describe("a protected file that a command creates or changes", () => {
+  it.each([
+    ["cp .env.example .env.local", ".env.local"],
+    ["cp -n .env.example pkg/.env", "pkg/.env"],
+    ['cp "$TEMPLATE" .env.local', ".env.local"],
+    ["mv new.env .env.local", ".env.local"],
+    ["ln -sf ../.env.example .env.local", ".env.local"],
+    ["(cd pkg && cp ../.env.example .env.local)", "pkg/.env.local"],
+    ["[ -f .env.local ] || cp .env.example .env.local", ".env.local"],
+    ["if [ ! -f .env.local ]; then cp .env.example .env.local; fi", ".env.local"],
+    ["touch .env.local", ".env.local"],
+    ["timeout 5 touch pkg/.env", "pkg/.env"],
+    ["chmod 600 .env.local", ".env.local"],
+    ["npx vercel env pull .env.local", ".env.local"],
+    ["echo 'PORT=3000' > .env.local", ".env.local"],
+    ["echo 'PORT=3000' >> pkg/.env", "pkg/.env"],
+    ["printf 'A=1' | tee -a .env.local", ".env.local"],
+    ["cat > .env.local <<'EOF'\nPORT=3000\nEOF", ".env.local"],
+  ])("is asked about by name: %s", asks);
+
+  it("says that the command changes it", async () => {
+    for (const { unresolved } of await inspect("touch .env.local"))
+      expect(unresolved.map((entry) => entry.detail)).toEqual([
+        "the command creates or changes this protected file",
+      ]);
+  });
+
+  it.each([
+    "cp .env.example .env",
+    "touch .env",
+    "echo 'PORT=3000' > .env",
+    "cp .env.local copy",
+    "cp .env.local .env.production",
+    "cp -t copies .env.local",
+    "cp -b .env.example .env.local", // keeps the old file under another name
+    "mv .env.local copy",
+    "ln -s .env.local copy",
+    "cat .env.local > .env.production",
+    "tee copy < .env.local",
+    "cp .env.example .env.local && cat .env.local",
+    "touch .env.local; grep KEY .env.local",
+  ])("is refused, for the listed file and for what reads one: %s", async (text) => {
+    for (const { refusal } of await inspect(text))
+      expect(refusal).toContain("forbids command referencing protected path: ");
+  });
+
+  it("is written when nothing asks", async () => {
+    const report = await sandboxes[0]!.run({
+      command: "bash",
+      args: ["-c", "cp app.js pkg/.env.test && echo more >> pkg/.env.test"],
+    });
+    expect(report.exitCode).toBe(0);
+    expect(readFileSync(path.join(root, "pkg/.env.test"), "utf8")).toBe("text\nmore\n");
+  });
 });
 
 describe("git and a protected file", () => {

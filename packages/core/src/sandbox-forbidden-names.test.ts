@@ -102,7 +102,7 @@ describe("antiLeak.forbiddenNames", () => {
     for (const line of [
       "cat packages/api/.env",
       "cd packages && cat api/.en?",
-      "echo x > packages/.env",
+      "cp packages/.env copy",
     ])
       await expect(sandbox.run({ command: "sh", args: ["-c", line] }), line).rejects.toThrow(
         /protected path: packages\/(?:api\/)?\.env$/u,
