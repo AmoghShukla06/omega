@@ -11,6 +11,8 @@ Fixed: in `omega chat`, a model call of a society that the provider refuses with
 
 Fixed: a society stopped by its budget or time limit names the parts nobody finished, under the partial result and as `unfinished` in `omega society run --json`.
 
+Fixed: a society's integrating step (`integrate`, and every team's with `--member-copies` or `/society-config member-copies on`) and its members' bids call no model when the budget or time runs out while they wait for their turn on a run-wide limit. Before, a run of many teams could send one more call per team after its budget was spent. The finished parts stay in the answer, and the step is recorded as not run, with the reason: in `SocietyRunResult.integration`, under the answer, and in `unfinished`.
+
 Fixed: `runSocietyTree` keeps every node's finished work when the time is up while a helper is named, when the budget is spent while a hold keeps a helper from being named, and when it is spent before a helper's proof (`specialistAdmission`). Only the helper is skipped or refused; before, the run could be rejected with nothing. A cancel still ends the run.
 
 Added: `SocietyRunResult.planningFailure` says why the planning call failed, when the run used its own fallback lanes for that reason.

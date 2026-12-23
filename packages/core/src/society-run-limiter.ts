@@ -18,8 +18,8 @@
  * - A society's own steps that call a model outside its members' work (proposing its roles, bidding, planning, naming a
  *   grown helper, integrating, the fix round) take a turn each too (`onSocietyRunTurn`), so a run that starts a hundred
  *   teams plans `size` of them at a time. A society started inside a member's work plans on that member's turn.
- * - Members also ask the run's admission check (`blockReason`) once they hold a turn: a spent budget starts no
- *   further member, at any depth.
+ * - Members and those steps also ask the run's admission check (`blockReason`) once they hold a turn: a spent budget
+ *   starts no further member and no further call of the society's own, at any depth.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -297,10 +297,20 @@ export function withSocietyBidTurns<T>(
 ): Promise<T> {
   return withoutSocietyRunTurn(() => bidTurns.run(request, form));
 }
-/** One bid's model call: on a turn inside `withSocietyBidTurns`, else at once. Its own time limit starts with it. */
-export function runSocietyBid<T>(bid: () => Promise<T>): Promise<T> {
+/**
+ * One bid's model call: on a turn inside `withSocietyBidTurns`, else at once. Its own time limit starts with it. When the
+ * run starts no more work once its turn comes, `notAsked` gives the bid instead, and no model is called.
+ */
+export function runSocietyBid<T>(
+  bid: () => Promise<T>,
+  notAsked: (reason: string) => Promise<T>,
+): Promise<T> {
   const request = bidTurns.getStore();
-  return request === undefined ? bid() : onSocietyRunTurn(request, bid);
+  if (request === undefined) return bid();
+  return onSocietyRunTurn(request, () => {
+    const reason = request.blockReason?.();
+    return reason === undefined ? bid() : notAsked(reason);
+  });
 }
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The society run was canceled.", "AbortError");

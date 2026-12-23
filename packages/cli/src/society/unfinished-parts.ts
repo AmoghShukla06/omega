@@ -4,7 +4,8 @@
  *
  * The plan log keeps each society's latest result as the tree reports it (`onNodeDiagnostic`: when its members settle,
  * when it ends and when it is canceled), so the parts are known even when the run throws at its deadline. A part is
- * undone when its lane did not end `done`; a named team that never got a plan is one entry, the whole team.
+ * undone when its lane did not end `done`; a named team that never got a plan is one entry, the whole team. A society
+ * with a joining step (member copies) that stopped before it is one more entry: its finished parts are kept, not joined.
  */
 import type { SocietyNodeDiagnosticInput } from "@omega/core";
 
@@ -15,7 +16,10 @@ import { maskEchoedValue } from "../environment-variable-name.js";
 export interface SocietyUnfinishedPart {
   /** The named team that had it (`parallelTeams`), when it was a team's. */
   readonly team?: string;
-  /** The part, in the plan's words; `the whole team` when the team never got a plan. */
+  /**
+   * The part, in the plan's words; `the whole team` when the team never got a plan; `joining its finished parts` when
+   * the run stopped before the step that joins them.
+   */
   readonly part: string;
   readonly reason: string;
 }
@@ -43,6 +47,7 @@ export interface SocietyPlanLog {
 type RunResult = NonNullable<SocietyNodeDiagnosticInput["runResult"]>;
 
 export const SOCIETY_WHOLE_TEAM = "the whole team";
+export const SOCIETY_JOINING_PARTS = "joining its finished parts";
 /** The parts the note under an answer names; the result's `unfinished` has every one. */
 const NOTED_PARTS = 30;
 const PART_CHARS = 160;
@@ -91,14 +96,19 @@ export function createSocietyPlanLog(): SocietyPlanLog {
     unfinished: (covered = new Set()) => {
       const seen = byGoal();
       const parts: SocietyUnfinishedPart[] = [];
+      const joins: SocietyUnfinishedPart[] = [];
+      const add = (run: RunResult | undefined, team: string | undefined): void => {
+        parts.push(...undoneOf(run, team));
+        joins.push(...notJoinedOf(run, team));
+      };
       for (const [goal, team] of teams) {
         const found = seen.get(goal);
         if (found !== undefined && covered.has(found.nodeId)) continue;
-        parts.push(...undoneOf(found?.run, team));
+        add(found?.run, team);
       }
       const own = root();
-      if (own !== undefined) parts.push(...undoneOf(own, undefined));
-      return parts;
+      if (own !== undefined) add(own, undefined);
+      return [...parts, ...joins];
     },
     finished: () => {
       const seen = byGoal();
@@ -155,11 +165,47 @@ function undoneOf(run: RunResult | undefined, team: string | undefined): Society
   }));
 }
 
+/** The joining step the run stopped before, for a society with finished parts to join. */
+function notJoinedOf(
+  run: RunResult | undefined,
+  team: string | undefined,
+): SocietyUnfinishedPart[] {
+  if (run?.integration?.outcome !== "not-run") return [];
+  if (!(run.subtaskExecution ?? []).some((lane) => lane.state === "done")) return [];
+  const reason = cutForDisplay(maskEchoedValue(oneLine(run.integration.reason ?? "not run")), 200);
+  return [{ ...(team !== undefined ? { team } : {}), part: SOCIETY_JOINING_PARTS, reason }];
+}
+
 /**
- * The note under a partial answer: each undone part by name, grouped by team, the first {@link NOTED_PARTS} of them.
- * Undefined when nothing is known to be undone.
+ * The note under a partial answer: each undone part by name, grouped by team, the first {@link NOTED_PARTS} of them,
+ * then the teams whose finished parts were not joined, with the reason. Undefined when nothing is known to be undone.
  */
-export function societyUnfinishedNote(parts: readonly SocietyUnfinishedPart[]): string | undefined {
+export function societyUnfinishedNote(
+  unfinished: readonly SocietyUnfinishedPart[],
+): string | undefined {
+  const isJoin = (part: SocietyUnfinishedPart): boolean => part.part === SOCIETY_JOINING_PARTS;
+  const parts = unfinished.filter((part) => !isJoin(part));
+  const notes = [partsNote(parts), joinsNote(unfinished.filter(isJoin))];
+  const said = notes.filter((note) => note !== undefined);
+  return said.length > 0 ? said.join("\n\n") : undefined;
+}
+
+function joinsNote(joins: readonly SocietyUnfinishedPart[]): string | undefined {
+  const first = joins[0];
+  if (first === undefined) return undefined;
+  const why = `the parts are as each member wrote them (${first.reason}).`;
+  if (joins.length === 1 && first.team === undefined)
+    return `Finished, but not joined into one answer: ${why}`;
+  const names = joins
+    .slice(0, NOTED_PARTS)
+    .map((join) =>
+      join.team !== undefined ? cutForDisplay(oneLine(join.team), 80) : "the request's own parts",
+    );
+  const more = joins.length > NOTED_PARTS ? `, and ${joins.length - NOTED_PARTS} more` : "";
+  return `Finished, but not joined into one answer for ${names.join(", ")}${more}: ${why}`;
+}
+
+function partsNote(parts: readonly SocietyUnfinishedPart[]): string | undefined {
   if (parts.length === 0) return undefined;
   const groups = new Map<string | undefined, SocietyUnfinishedPart[]>();
   for (const part of parts.slice(0, NOTED_PARTS))

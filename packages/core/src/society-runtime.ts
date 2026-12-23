@@ -6918,7 +6918,7 @@ export async function runSociety(
   // least one checked: both start again at 0 and false for each pass, so a pass that cannot run keeps no earlier figure.
   let integratorChecksRun = 0, integratorVerified = false;
   const integrationVerifier = ownField(options, "integrationVerifier"); // Own only: Object.prototype cannot supply one.
-  const integrateSocietyParts = async (): Promise<{ readonly record: SocietyIntegrationRecord; readonly answer?: string }> => {
+  const integrateSocietyParts = async (blocked?: string): Promise<{ readonly record: SocietyIntegrationRecord; readonly answer?: string }> => {
     integratorChecksRun = 0;
     integratorVerified = false;
     const endIntegration = timing.start("integrator", { partId: "(integrate)", memberId: integratorRecord?.memberId ?? memberIdsInOrder[0] ?? "unknown" });
@@ -6967,7 +6967,7 @@ export async function runSociety(
     };
     if (read.length === 0) return settle({ outcome: "not-run", readSubtaskIds: [], reason: "no member produced a result to integrate" });
     const boundMs = hostStepBoundMs();
-    if (boundMs <= 0) return settle({ outcome: "not-run", readSubtaskIds: [], reason: "no time was left on the run's clock" });
+    if (boundMs <= 0) return settle({ outcome: "not-run", readSubtaskIds: [], reason: "no time was left on the run's clock" }); if (blocked !== undefined && !(integratorMode === "verifier-only" && integrationVerifier === undefined)) return settle({ outcome: "not-run", readSubtaskIds: [], reason: `the run starts no more work: ${blocked}` }); // a step that only joins the parts asks nobody
     const integrator = options.integrate === true ? modelIntegrator : options.integrate!;
     // Spend: the integrating step is the society's own (societySpend.byKind.integration).
     integrationRuns += 1;
@@ -7170,10 +7170,10 @@ export async function runSociety(
   };
 
   // `integrate` is an integrating step too: what it changes in the work directory is read around each call.
-  const integrateSocietyPartsAndRecordChanges = async () => {
+  const integrateSocietyPartsAndRecordChanges = async (blocked?: string) => {
     // A verifier-only step writes nothing, so it settles no conflict: its paths are not read around it.
-    const before = integratorMode !== "verifier-only" && workDirectoryConflicts.length > 0 ? await readConflictPaths() : undefined;
-    const outcome = await integrateSocietyParts();
+    const before = blocked === undefined && integratorMode !== "verifier-only" && workDirectoryConflicts.length > 0 ? await readConflictPaths() : undefined;
+    const outcome = await integrateSocietyParts(blocked);
     if (before !== undefined && outcome.record.outcome === "integrated") await recordIntegratingStepChanges(before);
     return outcome;
   };
@@ -7186,7 +7186,7 @@ export async function runSociety(
     : undefined;
   let fixRound: SocietyFixRoundRecord | undefined;
   if (completionCheckRecord !== undefined && !completionCheckRecord.passed && signal?.aborted !== true) {
-    const failedCheck = completionCheckRecord; fixRound = await afterWaves(() => runFixRound(failedCheck)) ?? { outcome: "not-run", parts: [], reason: "the run was canceled" };
+    const failedCheck = completionCheckRecord; fixRound = await afterWaves<SocietyFixRoundRecord>(async () => signal?.aborted === true ? { outcome: "not-run", parts: [], reason: "the run was canceled" } : runFixRound(failedCheck)); // it asks the admission itself
     if (fixRound.outcome === "ran" && !societySignalAborted(signal)) {
       // The fixed parts are joined, and integrated, again; then the check runs once more, and only once.
       collectContributions();
@@ -8686,7 +8686,8 @@ export interface SocietyRuntimeOptions {
    * `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its member starts does not
    * share. A society started from inside a member's work takes that member's run's admission (`getWorkBlockReason`),
    * and, on a run-wide limiter, that limiter: it plans on the member's turn (several started at once plan side by side on
-   * that one turn, so more than `n` calls can run then) and gives it back while its members work.
+   * that one turn, so more than `n` calls can run then) and gives it back while its members work. A step whose turn comes
+   * when the run starts no more work (`getWorkBlockReason`, or its time is up) calls no model.
    */
   readonly runLimiter?: SocietyRunLimiter;
 }
@@ -8723,8 +8724,8 @@ function limitedWaveSubtask(
 /**
  * The turns a society's own model calls take of the run-wide limit (`runLimiter`), with the run's hold when a tree gives
  * one: proposing roles and planning (`onRunTurn`: `work` gets the reason the run starts no more work, if any, once its
- * turn comes, and then calls no model), each bid (`onBidTurns`), and the steps after the waves (`afterWaves`: undefined
- * when the run is canceled while one waits). A step that calls no model (`asks` false), and a society with no run-wide
+ * turn comes, and then calls no model), each bid (`onBidTurns`), and the steps after the waves (`afterWaves`: the step
+ * gets that reason too, or why the run ended while it waited, and then only records it). A step that calls no model (`asks` false), and a society with no run-wide
  * limit, waits for nothing.
  */
 function societyRunTurns(options: SocietyRuntimeOptions, signal: AbortSignal | undefined, admission: () => string | undefined) {
@@ -8745,11 +8746,11 @@ function societyRunTurns(options: SocietyRuntimeOptions, signal: AbortSignal | u
     onRunTurn,
     onBidTurns: <T>(asks: boolean, form: () => Promise<T>): Promise<T> =>
       limiter === undefined || !asks ? form() : withSocietyBidTurns(request, form),
-    afterWaves: <T>(step: () => Promise<T>): Promise<T | undefined> => {
-      if (limiter === undefined) return step();
+    afterWaves: <T>(step: (blocked: string | undefined) => Promise<T>): Promise<T> => {
+      if (limiter === undefined) return step(undefined);
       let started = false;
-      return onSocietyRunTurn<T | undefined>(request, () => { started = true; return step(); }).catch((error: unknown) => {
-        if (!started && signal?.aborted === true) return undefined;
+      return onSocietyRunTurn(request, () => { started = true; return step(admission()); }).catch((error: unknown) => {
+        if (!started && signal?.aborted === true) return step(societyAbortError(signal).message);
         throw error;
       });
     },

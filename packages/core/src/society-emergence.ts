@@ -315,7 +315,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
     }
   }
 
-  const collectBid = async (role: (typeof input.roles)[number], candidate: (typeof input.candidates)[number]): Promise<EmergenceBidRecord> => {
+  let notAsked = false; const collectBid = async (role: (typeof input.roles)[number], candidate: (typeof input.candidates)[number]): Promise<EmergenceBidRecord> => {
     const bidPrompt = buildBidPrompt(input.goal, role, candidate);
     const request: ModelRequest = {
       agent: {
@@ -329,7 +329,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
       modalities: ["text"],
     };
     try {
-      const response = await runSocietyBid(() => generateWithTimeout(provider, request, bidTimeoutMs));
+      const response = await runSocietyBid(() => generateWithTimeout(provider, request, bidTimeoutMs), () => { notAsked = true; return createCapabilityScorerProvider().generate(request); }); // the run starts no more work: the built-in score stands in, and no model is asked
       const text = responseText(response);
       const fitScore = parseFitScore(text);
       if (fitScore === undefined) {
@@ -386,8 +386,8 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
     // Best = highest fitScore; ties broken by roster insertion order (already stable). Spreading prefers a free candidate.
     const free = spreadOut ? validBids.filter((b) => !taken.has(b.candidateId)) : validBids;
     const best = bestOf(free.length > 0 ? free : validBids);
-    if (minimumFitScore !== undefined && best.fitScore < minimumFitScore) {
-      // No candidate fits well enough: an optional role stays empty, a required one blocks formation.
+    if (!notAsked && minimumFitScore !== undefined && best.fitScore < minimumFitScore) {
+      // No candidate fits well enough: an optional role stays empty, a required one blocks formation (never when bids went unasked: the members then say why none started).
       if (role.required !== false) blockedReasons.push(`no_fit_for_required_role:${role.name}`);
       rolesBelowMinimumFit += 1;
       continue;
