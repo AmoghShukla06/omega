@@ -950,7 +950,8 @@ async function authLogin(
       forceAdc: hasFlag(rest, "--adc"),
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
       ...(clientId !== undefined ? { clientId } : {}),
-      ...(account !== undefined ? { account } : {})
+      ...(account !== undefined ? { account } : {}),
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
     });
   }
 
@@ -1154,6 +1155,8 @@ export interface OAuthLoginInvocationOptions {
   readonly clientId?: string;
   /** Account identifier used to build account-scoped OAuth endpoints (Snowflake Cortex). */
   readonly account?: string;
+  /** Optional org ID (`--org`) for managed login policy checks. */
+  readonly orgId?: string;
   /**
    * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
    * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
@@ -1278,8 +1281,19 @@ async function oauthLogin(
   // terms-gate / placeholder refusal behavior).
   const prompt = io.prompt ?? readLine;
   if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
-    const canPrompt = io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY));
-    if (canPrompt) {
+    const canPrompt =
+      io.supportsCodePastePrompt !== false &&
+      (io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY)));
+    const loadedManaged = loadManagedSettings(env);
+    const attemptOrg = options.orgId?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const apiKeyPolicyAllowed =
+      loadedManaged.failClosed !== true &&
+      checkManagedLoginPolicy(loadedManaged.settings, {
+        method: "api-key",
+        provider: vendor,
+        ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+      }).allowed;
+    if (canPrompt && apiKeyPolicyAllowed) {
       writeOut(
         io,
         "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"

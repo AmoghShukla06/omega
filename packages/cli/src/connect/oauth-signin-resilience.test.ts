@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -197,6 +197,59 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       );
       expect(nonTtyCode2).toBe(2);
       expect(nonTtyErr2.join("")).toContain("--api-key");
+
+      // Managed settings allowing only oauth-browser/oauth-device must NOT fall back to api-key on TTY.
+      const managedFile = path.join(home, "managed-settings.json");
+      writeFileSync(
+        managedFile,
+        JSON.stringify({ auth: { allowedLoginMethods: ["oauth-browser", "oauth-device"] } }),
+        "utf8",
+      );
+      const managedStore = new OmegaConnectStore({ dir: path.join(home, "managed-store") });
+      let managedPromptCalls = 0;
+      const managedOut: string[] = [];
+      const managedErr: string[] = [];
+      const managedCode = await authCommand(
+        ["login", "--google", "--oauth", "--accept-subscription-terms"],
+        {
+          stdout: { write: (s: string) => (managedOut.push(s), true) },
+          stderr: { write: (s: string) => (managedErr.push(s), true) },
+          env: { ...env, OMEGA_MANAGED_SETTINGS_PATH: managedFile },
+          store: managedStore,
+          isTty: true,
+          prompt: async () => {
+            managedPromptCalls += 1;
+            return googleKey;
+          },
+        },
+      );
+      expect(managedCode).toBe(2);
+      expect(managedPromptCalls).toBe(0);
+      expect(managedOut.join("")).not.toContain("Google API key setup");
+      expect((await managedStore.load()).credentials.google).toBeUndefined();
+
+      // TUI terms-only prompt (supportsCodePastePrompt: false) must also skip the API-key fallback.
+      const tuiStore = new OmegaConnectStore({ dir: path.join(home, "tui-store") });
+      let tuiPromptCalls = 0;
+      const tuiErr: string[] = [];
+      const tuiCode = await authCommand(
+        ["login", "--google", "--oauth", "--accept-subscription-terms"],
+        {
+          stdout: { write: () => true },
+          stderr: { write: (s: string) => (tuiErr.push(s), true) },
+          env,
+          store: tuiStore,
+          isTty: true,
+          supportsCodePastePrompt: false,
+          prompt: async () => {
+            tuiPromptCalls += 1;
+            return googleKey;
+          },
+        },
+      );
+      expect(tuiCode).toBe(2);
+      expect(tuiPromptCalls).toBe(0);
+      expect((await tuiStore.load()).credentials.google).toBeUndefined();
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

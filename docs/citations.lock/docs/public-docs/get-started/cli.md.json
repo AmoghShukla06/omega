@@ -5,8 +5,8 @@
     "docs/public-docs/get-started/cli.md": {
       "packages/cli/src/auth-claude-routes.ts:69-95": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "639ea50e842f" }],
       "packages/cli/src/auth-claude-routes.ts:81-97": [{ "text": "\"Sign in there with your Anthropic account (Omega never sees that sign-in), create a key, and paste it here.\\n\" +", "sha": "bad9be97665c" }],
-      "packages/cli/src/auth-command.ts:1077-1081": [{ "text": "}", "sha": "2d7ceb459c47" }],
-      "packages/cli/src/auth-command.ts:1105-1134": [{ "text": "async function ensureTosAcknowledged(", "sha": "7c15b0e22589" }],
+      "packages/cli/src/auth-command.ts:1078-1082": [{ "text": "}", "sha": "2d7ceb459c47" }],
+      "packages/cli/src/auth-command.ts:1106-1135": [{ "text": "async function ensureTosAcknowledged(", "sha": "7c15b0e22589" }],
       "packages/cli/src/cli-main.ts:1471-1490": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1525": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
       "packages/cli/src/connect/store.ts:129-132": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],

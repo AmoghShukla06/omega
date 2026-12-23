@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 678,
+    "readSites": 679,
     "namedSites": 844
   },
   "describedButNotFound": [
@@ -1907,7 +1907,7 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1234",
+        "packages/cli/src/auth-command.ts:1237",
         "packages/cli/src/chat/backend-resolution.ts:174",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
@@ -5843,6 +5843,7 @@
       "reads": [
         "packages/cli/src/auth-command.ts:561",
         "packages/cli/src/auth-command.ts:877",
+        "packages/cli/src/auth-command.ts:1288",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:114",
