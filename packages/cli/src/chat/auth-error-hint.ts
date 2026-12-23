@@ -3,6 +3,7 @@
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
  * details are withheld except for a short, redacted reason on entitlement failures.
  */
+import { managedRefusalAdvice } from "./managed-settings.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 /** Closed set shared by the decorator, gateway and notification policy. */
@@ -628,6 +629,13 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
  */
 export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
   const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
+  const managedAdvice = managedRefusalAdvice(message);
+  if (managedAdvice !== undefined) {
+    return withDetails([
+      "Message failed: blocked by managed policy.",
+      `Fix: ${managedAdvice}`
+    ], undefined, status);
+  }
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,

@@ -9,7 +9,7 @@ import {
 } from "../../connect/backend.js";
 import { readProviderKeyFile } from "../../connect/key-file.js";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
-import { overlayProviderKey } from "../../connect/model-registry-providers.js";
+import { overlayBackendUnavailable, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import { ollamaHostBaseUrl } from "../../connect/ollama-host.js";
 import { resolveOAuthProviderConfig } from "../../connect/providers.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
@@ -206,12 +206,14 @@ export async function resolveLiveCredentialSnapshot(
       }
     }
 
-    // Tier 4b: account stored in providers.json (v2 provider store).
+    // Tier 4b: accounts stored in providers.json (v2 provider store, including multi-account quota chains).
     try {
       const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
         ? new OmegaProviderStore({ env })
         : new OmegaProviderStore({ env, dir: connectStore.dir });
       const accounts = await providerStore.accountsFor(normalized);
+      const chainParts: string[] = [];
+      const secretsToRegister: string[] = [];
       for (const account of accounts) {
         if (
           account.status === "revoked" ||
@@ -223,39 +225,26 @@ export async function resolveLiveCredentialSnapshot(
         if (material?.kind === "api-key") {
           const rawKey = material.secret.reveal().trim();
           if (rawKey.length > 0) {
-            registerSafeSecrets([rawKey]);
-            return {
-              present: true,
-              fingerprint: hashFingerprint([
-                "connect-providers-v2",
-                normalized,
-                account.id,
-                "api-key",
-                rawKey,
-              ]),
-              source: "store",
-            };
+            secretsToRegister.push(rawKey);
+            chainParts.push(account.id, "api-key", rawKey);
           }
-        }
-        if (material?.kind === "oauth") {
+        } else if (material?.kind === "oauth") {
           const rawAccess = material.access.reveal().trim();
           if (rawAccess.length > 0) {
             const rawRefresh = material.refresh?.reveal().trim() ?? "";
-            registerSafeSecrets(rawRefresh.length > 0 ? [rawAccess, rawRefresh] : [rawAccess]);
-            return {
-              present: true,
-              fingerprint: hashFingerprint([
-                "connect-providers-v2",
-                normalized,
-                account.id,
-                "oauth",
-                rawAccess,
-                rawRefresh,
-              ]),
-              source: "store",
-            };
+            secretsToRegister.push(rawAccess);
+            if (rawRefresh.length > 0) secretsToRegister.push(rawRefresh);
+            chainParts.push(account.id, "oauth", rawAccess, rawRefresh);
           }
         }
+      }
+      if (chainParts.length > 0) {
+        registerSafeSecrets(secretsToRegister);
+        return {
+          present: true,
+          fingerprint: hashFingerprint(["connect-providers-v2", normalized, ...chainParts]),
+          source: "store",
+        };
       }
     } catch {
       // Best-effort fallback; continue to keyring / local / refusal.
@@ -356,39 +345,77 @@ export async function resolveLiveCredentialSnapshot(
   }
 
   // Custom provider (defined in ~/.omega/models.json, .omega/models.json, or providers.json).
+  // Checked before built-in Bedrock so a custom provider named "bedrock" keeps custom invalidation semantics.
   const definition = loadCustomProviders(env, options.readCustomProviders).find(
     (provider) => provider.id.toLowerCase() === normalized,
   );
-  if (definition === undefined) {
-    return { present: false, fingerprint: "none", source: "none" };
+  if (definition !== undefined) {
+    const overlayKey =
+      definition.source === "models.json" &&
+      (definition.keyless === true || definition.credentialRef !== undefined)
+        ? await overlayProviderKey(definition, env)
+        : undefined;
+    const key =
+      overlayKey !== undefined && overlayKey.ok
+        ? overlayKey.key
+        : overlayKey === undefined
+          ? env[definition.apiKeyEnv]?.trim()
+          : undefined;
+    if ((overlayKey === undefined || overlayKey.ok) && (key || definition.keyless === true)) {
+      if (key !== undefined && key.length > 0) {
+        registerSafeSecrets([key]);
+      }
+      return {
+        present: true,
+        fingerprint: hashFingerprint([
+          "custom",
+          definition.id,
+          definition.baseUrl ?? "",
+          definition.keyless === true ? "keyless" : "keyed",
+          key ?? "",
+        ]),
+        source: "custom",
+      };
+    }
+    if (normalized !== "bedrock" || overlayBackendUnavailable("bedrock", env) === undefined) {
+      return { present: false, fingerprint: "none", source: "none" };
+    }
   }
-  const overlayKey =
-    definition.source === "models.json" &&
-    (definition.keyless === true || definition.credentialRef !== undefined)
-      ? await overlayProviderKey(definition, env)
-      : undefined;
-  if (overlayKey !== undefined && !overlayKey.ok) {
-    return { present: false, fingerprint: "none", source: "none" };
+
+  // Built-in AWS Bedrock route (`coreRouteProvider("bedrock", ...)` in backend-resolution.ts):
+  // authenticates via AWS_BEARER_TOKEN_BEDROCK, AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, or ambient AWS profile/IAM.
+  if (normalized === "bedrock") {
+    const bearerToken = env["AWS_BEARER_TOKEN_BEDROCK"]?.trim() ?? "";
+    const accessKeyId = env["AWS_ACCESS_KEY_ID"]?.trim() ?? "";
+    const secretAccessKey = env["AWS_SECRET_ACCESS_KEY"]?.trim() ?? "";
+    const sessionToken = env["AWS_SESSION_TOKEN"]?.trim() ?? "";
+    const profile = env["AWS_PROFILE"]?.trim() || env["AWS_DEFAULT_PROFILE"]?.trim() || "";
+    const region = env["AWS_REGION"]?.trim() || env["AWS_DEFAULT_REGION"]?.trim() || "";
+    const credsFile = env["AWS_SHARED_CREDENTIALS_FILE"]?.trim() ?? "";
+    const configFile = env["AWS_CONFIG_FILE"]?.trim() ?? "";
+    const webIdentity = env["AWS_WEB_IDENTITY_TOKEN_FILE"]?.trim() ?? "";
+    registerSafeSecrets([bearerToken, secretAccessKey, sessionToken]);
+    const hasExplicitEnv =
+      bearerToken.length > 0 || (accessKeyId.length > 0 && secretAccessKey.length > 0);
+    return {
+      present: true,
+      fingerprint: hashFingerprint([
+        "bedrock-aws",
+        bearerToken,
+        accessKeyId,
+        secretAccessKey,
+        sessionToken,
+        profile,
+        region,
+        credsFile,
+        configFile,
+        webIdentity,
+      ]),
+      source: hasExplicitEnv ? "env" : "none",
+    };
   }
-  const key =
-    overlayKey !== undefined && overlayKey.ok ? overlayKey.key : env[definition.apiKeyEnv]?.trim();
-  if (!key && definition.keyless !== true) {
-    return { present: false, fingerprint: "none", source: "none" };
-  }
-  if (key !== undefined && key.length > 0) {
-    registerSafeSecrets([key]);
-  }
-  return {
-    present: true,
-    fingerprint: hashFingerprint([
-      "custom",
-      definition.id,
-      definition.baseUrl ?? "",
-      definition.keyless === true ? "keyless" : "keyed",
-      key ?? "",
-    ]),
-    source: "custom",
-  };
+
+  return { present: false, fingerprint: "none", source: "none" };
 }
 
 /**

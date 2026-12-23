@@ -16,6 +16,7 @@ import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authCommand } from "../../auth-command.js";
 import { decorateTurnError } from "../auth-error-hint.js";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { repairProjectChatBackendOnLogout } from "../config.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES, resolveConnectBackend } from "../../connect/backend.js";
 import {
@@ -55,6 +56,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  setManagedSettingsSystemPathForTests(undefined);
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
     rmSync(dir, { recursive: true, force: true });
@@ -1334,10 +1336,10 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const ws = makeTempDir("omega-pr-c-policy-rebind-ws-");
     const policyFile = path.join(home, "managed-settings.json");
     writeFileSync(policyFile, JSON.stringify({}), { encoding: "utf8", mode: 0o600 });
+    setManagedSettingsSystemPathForTests(policyFile);
     const env: NodeJS.ProcessEnv = {
       HOME: home,
       OMEGA_HOME: home,
-      OMEGA_MANAGED_SETTINGS_PATH: policyFile,
       OMEGA_MODELS_DEV_REFRESH: "0",
       OMEGA_NO_UPDATE_CHECK: "1",
     };
@@ -1369,44 +1371,234 @@ describe("live session credential invalidation, redaction, and logout hardening"
       workspaceRoot: ws,
       io: { env, fetch: stubFetch },
     });
-    await controller.start({
-      onMessage: (m) => {
-        messages.push(m.text);
-      },
-      onStreamDelta: () => {},
-      onStreamEnd: () => {},
-      onTool: () => {},
-      onThinking: () => {},
-      onStatus: () => {},
-      onApproval: () => {},
-      onModelOptions: () => {},
-      onExit: () => {},
-    });
+    try {
+      await controller.start({
+        onMessage: (m) => {
+          messages.push(m.text);
+        },
+        onStreamDelta: () => {},
+        onStreamEnd: () => {},
+        onTool: () => {},
+        onThinking: () => {},
+        onStatus: () => {},
+        onApproval: () => {},
+        onModelOptions: () => {},
+        onExit: () => {},
+      });
 
-    // Tighten managed policy mid-session and rotate key so rebind runs in invalidateCredentials and pre-turn.
+      // Tighten managed policy mid-session and rotate key so rebind runs in invalidateCredentials and pre-turn.
+      writeFileSync(
+        policyFile,
+        JSON.stringify({ models: { denylist: ["openai/*"] } }),
+        { encoding: "utf8", mode: 0o600 },
+      );
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(key2),
+      });
+
+      const inv = await controller.invalidateCredentials?.(["openai"]);
+      expect(inv?.invalidatedActive).toBe(true);
+      expect(inv?.note).toMatch(/managed|policy|blocked/i);
+
+      const hitsBefore = hits.length;
+      controller.submit("ping after policy tighten");
+      await vi.waitFor(
+        () => expect(messages.join("\n")).toMatch(/blocked by managed policy/i),
+        { timeout: 10_000 },
+      );
+      expect(hits.length).toBe(hitsBefore);
+    } finally {
+      await controller.stop?.();
+    }
+  });
+
+  it("handles built-in Bedrock and other non-stored-account routes without false removal, while still invalidating a custom bedrock provider", async () => {
+    const home = makeTempDir("omega-pr-c-bedrock-");
+    const baseEnv: NodeJS.ProcessEnv = { HOME: home, OMEGA_HOME: home };
+
+    // Built-in Bedrock with AWS access keys: present, and rotating keys triggers a changed fingerprint.
+    const awsKeyEnv1: NodeJS.ProcessEnv = {
+      ...baseEnv,
+      AWS_ACCESS_KEY_ID: "AKIAEXAMPLEROUTE1111",
+      AWS_SECRET_ACCESS_KEY: ["aws", "secret", "first", "111122223333"].join("-"),
+      AWS_REGION: "us-east-1",
+    };
+    const awsSnap1 = await resolveLiveCredentialSnapshot("bedrock", awsKeyEnv1);
+    expect(awsSnap1.present).toBe(true);
+    expect(awsSnap1.source).toBe("env");
+    const awsKeyEnv2: NodeJS.ProcessEnv = {
+      ...awsKeyEnv1,
+      AWS_SECRET_ACCESS_KEY: ["aws", "secret", "second", "444455556666"].join("-"),
+    };
+    const awsRotated = await checkLiveCredentialBeforeTurn({
+      vendor: "bedrock",
+      previousSnapshot: awsSnap1,
+      env: awsKeyEnv2,
+    });
+    expect(awsRotated.status).toBe("changed");
+
+    // Built-in Bedrock with AWS_BEARER_TOKEN_BEDROCK: present, and rotating the bearer token triggers changed.
+    const bearerEnv1: NodeJS.ProcessEnv = {
+      ...baseEnv,
+      AWS_BEARER_TOKEN_BEDROCK: ["bedrock", "bearer", "first", "99887766"].join("-"),
+    };
+    const bearerSnap1 = await resolveLiveCredentialSnapshot("bedrock", bearerEnv1);
+    expect(bearerSnap1.present).toBe(true);
+    expect(bearerSnap1.source).toBe("env");
+    const bearerRotated = await checkLiveCredentialBeforeTurn({
+      vendor: "bedrock",
+      previousSnapshot: bearerSnap1,
+      env: {
+        ...baseEnv,
+        AWS_BEARER_TOKEN_BEDROCK: ["bedrock", "bearer", "second", "55443322"].join("-"),
+      },
+    });
+    expect(bearerRotated.status).toBe("changed");
+
+    // Built-in Bedrock with ambient AWS profile / IAM role (no explicit key env vars): never falsely rejected.
+    const ambientSnap = await resolveLiveCredentialSnapshot("bedrock", baseEnv);
+    expect(ambientSnap.present).toBe(true);
+    const ambientCheck = await checkLiveCredentialBeforeTurn({
+      vendor: "bedrock",
+      previousSnapshot: ambientSnap,
+      env: baseEnv,
+    });
+    expect(ambientCheck.status).toBe("unchanged");
+
+    // Custom provider named "bedrock" in models.json: keeps custom invalidation when its key is removed.
+    const customHome = makeTempDir("omega-pr-c-custom-bedrock-");
+    const customEnvWithKey: NodeJS.ProcessEnv = {
+      HOME: customHome,
+      OMEGA_HOME: customHome,
+      CUSTOM_BEDROCK_PROXY_KEY: ["sk", "custom", "bedrock", "12345678"].join("-"),
+    };
     writeFileSync(
-      policyFile,
-      JSON.stringify({ models: { denylist: ["openai/*"] } }),
+      path.join(customHome, "models.json"),
+      JSON.stringify({
+        providers: {
+          bedrock: {
+            baseUrl: "https://proxy.example.test/v1",
+            apiKeyEnv: "CUSTOM_BEDROCK_PROXY_KEY",
+          },
+        },
+      }),
       { encoding: "utf8", mode: 0o600 },
     );
-    await store.setCredential({
-      vendor: "openai",
-      authMode: "apiKey",
-      secret: new RedactedSecret(key2),
+    const customSnap = await resolveLiveCredentialSnapshot("bedrock", customEnvWithKey);
+    expect(customSnap.present).toBe(true);
+    expect(customSnap.source).toBe("custom");
+    const customAfterRemoval = await checkLiveCredentialBeforeTurn({
+      vendor: "bedrock",
+      previousSnapshot: customSnap,
+      env: { HOME: customHome, OMEGA_HOME: customHome },
+    });
+    expect(customAfterRemoval.status).toBe("removed");
+
+    // Vertex aliases, keyless local servers, and keyless custom servers (e.g. local vLLM) stay present.
+    for (const vertexAlias of ["vertex", "vertex-ai", "gcp-vertex", "google-vertex"]) {
+      const snap = await resolveLiveCredentialSnapshot(vertexAlias, baseEnv);
+      expect(snap.present).toBe(true);
+    }
+    for (const localVendor of ["ollama", "lmstudio"]) {
+      const snap = await resolveLiveCredentialSnapshot(localVendor, baseEnv);
+      expect(snap.present).toBe(true);
+      expect(snap.source).toBe("local");
+    }
+    const vllmHome = makeTempDir("omega-pr-c-vllm-");
+    writeFileSync(
+      path.join(vllmHome, "models.json"),
+      JSON.stringify({
+        providers: {
+          "local-vllm": {
+            baseUrl: "http://127.0.0.1:8000/v1",
+            auth: "none",
+          },
+        },
+      }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    const vllmSnap = await resolveLiveCredentialSnapshot("local-vllm", {
+      HOME: vllmHome,
+      OMEGA_HOME: vllmHome,
+    });
+    expect(vllmSnap.present).toBe(true);
+    expect(vllmSnap.source).toBe("custom");
+  });
+
+  it("fingerprints every usable account in a providers.json quota chain so removing or rotating a secondary account triggers rebind", async () => {
+    const home = makeTempDir("omega-pr-c-quota-chain-");
+    const env: NodeJS.ProcessEnv = { HOME: home, OMEGA_HOME: home };
+    const providerStore = new OmegaProviderStore({ env, dir: home });
+
+    const keyA = ["sk", "chain", "accountA", "111122223333"].join("-");
+    const keyB = ["sk", "chain", "accountB", "444455556666"].join("-");
+    const keyBRotated = ["sk", "chain", "accountB", "777788889999"].join("-");
+
+    const acctA = await providerStore.addAccount({
+      providerId: "openai",
+      label: "primary",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(keyA) },
+      makeDefault: true,
+    });
+    const acctB = await providerStore.addAccount({
+      providerId: "openai",
+      label: "secondary",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(keyB) },
     });
 
-    const inv = await controller.invalidateCredentials?.(["openai"]);
-    expect(inv?.invalidatedActive).toBe(true);
-    expect(inv?.note).toMatch(/managed|policy|blocked/i);
+    const snapInitial = await resolveLiveCredentialSnapshot("openai", env);
+    expect(snapInitial.present).toBe(true);
+    expect(snapInitial.source).toBe("store");
+    expect(snapInitial.fingerprint).not.toContain(keyA);
+    expect(snapInitial.fingerprint).not.toContain(keyB);
 
-    const hitsBefore = hits.length;
-    controller.submit("ping after policy tighten");
-    await vi.waitFor(
-      () => expect(messages.join("\n")).toMatch(/managed|policy|blocked/i),
-      { timeout: 10_000 },
-    );
-    expect(hits.length).toBe(hitsBefore);
-    await controller.stop?.();
+    // Case A: Account A is in cooldown / first, B answers, then user removes B -> fingerprint MUST change.
+    await providerStore.removeAccount(acctB.id);
+    const afterRemoveB = await checkLiveCredentialBeforeTurn({
+      vendor: "openai",
+      previousSnapshot: snapInitial,
+      env,
+    });
+    expect(afterRemoveB.status).toBe("changed");
+
+    // Case B: Account A answers, B is re-added and then rotated -> fingerprint MUST change so A's 402 failover cannot use old B.
+    const acctB2 = await providerStore.addAccount({
+      providerId: "openai",
+      label: "secondary-v2",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(keyB) },
+    });
+    const snapWithB2 = await resolveLiveCredentialSnapshot("openai", env);
+    expect(snapWithB2.present).toBe(true);
+    await providerStore.removeAccount(acctB2.id);
+    await providerStore.addAccount({
+      providerId: "openai",
+      label: "secondary-v2",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(keyBRotated) },
+    });
+    const afterRotateB = await checkLiveCredentialBeforeTurn({
+      vendor: "openai",
+      previousSnapshot: snapWithB2,
+      env,
+    });
+    expect(afterRotateB.status).toBe("changed");
+
+    // Removing all remaining accounts transitions to "removed".
+    for (const remaining of await providerStore.accountsFor("openai")) {
+      await providerStore.removeAccount(remaining.id);
+    }
+    const afterRemoveAll = await checkLiveCredentialBeforeTurn({
+      vendor: "openai",
+      previousSnapshot: afterRotateB.status === "changed" ? afterRotateB.snapshot : snapWithB2,
+      env,
+    });
+    expect(afterRemoveAll.status).toBe("removed");
+    expect(acctA.id).toBeTruthy();
   });
 
   it("does not confirm sign-out on keypress while resource manager and logout confirm are both open", async () => {

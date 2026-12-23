@@ -31,6 +31,8 @@ import {
 import { loadChatConfig } from "../config.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
+import { coreRouteProvider } from "../../run-spec-file.js";
+import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -95,7 +97,13 @@ export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
  * "unknown custom provider: vertex", the same defect class BLOCKER 1 fixed at chat startup.
  */
 export function isTuiVertexBackend(vendor: string): boolean {
-  return vendor === "vertex";
+  const normalized = vendor.trim().toLowerCase();
+  return (
+    normalized === "vertex" ||
+    normalized === "vertex-ai" ||
+    normalized === "gcp-vertex" ||
+    normalized === "google-vertex"
+  );
 }
 
 export function isTuiClaudeCodeBackend(vendor: string): boolean {
@@ -272,6 +280,31 @@ export async function resolveTuiProviderRebind(
     ...(options.readCustomProviders !== undefined ? { read: options.readCustomProviders } : {}),
   });
   if (!resolved.ok) {
+    const normalizedVendor = options.vendor.trim().toLowerCase();
+    const env = options.env ?? process.env;
+    const unusedOverlay =
+      normalizedVendor === "bedrock" && overlayBackendUnavailable(normalizedVendor, env) === resolved.reason;
+    if (
+      normalizedVendor === "bedrock" &&
+      (unusedOverlay || resolved.reason.startsWith("unknown custom provider:"))
+    ) {
+      const core = coreRouteProvider(normalizedVendor, options.model, env, {
+        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      });
+      if ("provider" in core) {
+        return {
+          ok: true,
+          rebind: {
+            vendor: normalizedVendor,
+            model: options.model,
+            providerId: core.provider.id,
+            provider: core.provider,
+            source: "builtin",
+          },
+        };
+      }
+      return { ok: false, reason: core.reason };
+    }
     return { ok: false, reason: resolved.reason };
   }
   return {
