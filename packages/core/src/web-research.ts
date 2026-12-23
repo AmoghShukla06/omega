@@ -462,7 +462,7 @@ export function createYouSearchPort(options: {
 // ---------------------------------------------------------------------------
 
 /** Elements whose CONTENT is never page text. Dropped whole, not just tag-stripped. */
-const NON_TEXT_ELEMENTS = /<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi;
+const NON_TEXT_ELEMENTS = ["script", "style", "noscript", "template", "svg"];
 /**
  * Named entities that actually show up in extracted prose. `deg` earns its place on its own: a
  * weather page writes "72&deg;F", so leaving it encoded turns the ONE number the agent came for
@@ -478,8 +478,8 @@ const HTML_ENTITIES: Readonly<Record<string, string>> = {
 
 /** Title from <title>, else the first <h1>, else the URL's host. */
 function extractTitle(html: string, url: string): string {
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]
-    ?? /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1];
+  const title = firstElementContent(html, "title")
+    ?? firstElementContent(html, "h1");
   if (title !== undefined) {
     const clean = htmlToText(title);
     if (clean.length > 0) { return clean; }
@@ -499,12 +499,12 @@ function codePointEntity(value: number): string {
  * boundaries become newlines so headings and list items do not run together into one sentence.
  */
 export function htmlToText(html: string): string {
-  return html
-    .replace(NON_TEXT_ELEMENTS, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
+  // Each step reads the page once, whatever it holds (`linear-text.ts`). `<>` stays: it is not a tag.
+  const content = replaceElements(html, NON_TEXT_ELEMENTS, " ");
+  const lines = replaceSpans(content, "<!--", "-->", " ")
     .replace(/<\/(p|div|section|article|li|tr|h[1-6]|blockquote)>/gi, "\n")
-    .replace(/<(br|hr)\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<(br|hr)\s*\/?>/gi, "\n");
+  return replaceTags(lines, " ", true)
     .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, name: string) => {
       const key = name.toLowerCase();
       if (HTML_ENTITIES[key] !== undefined) { return HTML_ENTITIES[key]; }
@@ -515,7 +515,7 @@ export function htmlToText(html: string): string {
       return whole;
     })
     .replace(/[ \t ]+/g, " ")
-    .replace(/\s*\n\s*/g, "\n")
+    .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : space))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -1758,6 +1758,7 @@ export function isSuccessfulForage(result: unknown): result is { ok: true } {
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";
+import { firstElementContent, replaceElements, replaceSpans, replaceTags } from "./linear-text.js";
 
 /** The attributes of each tag that `open` finds: from its name to the next `>`. Each part of the page is read once. */
 function* webFetchTagAttributes(html: string, open: RegExp): Generator<{ readonly start: number; readonly text: string }> {
