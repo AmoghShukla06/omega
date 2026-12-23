@@ -996,7 +996,7 @@ export class LocalSandbox implements Sandbox {
         args: [...confined.args],
         cwd,
         timeoutMs,
-        maxOutputBytes, onSpawn: (pid: number) => notifySandboxSpawn(command, { pid }),
+        maxOutputBytes, onSpawn: (pid: number, child: ChildProcess) => { notifySandboxSpawn(command, { pid }); child.once("exit", () => notifySandboxSpawn(command, { exited: true })); },
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this), ...(commandToken === undefined ? {} : { [SANDBOX_COMMAND_TOKEN_ENV]: commandToken }) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
@@ -6254,7 +6254,7 @@ function assertSandboxForbiddenCommandTokens(
 
 interface SpawnOptions {
   /** Kill the command's whole process group when it exits, so nothing it started outlives it (Linux network namespace). */
-  readonly reapGroup?: boolean; /** Told how the child ended (its signal, or null), at `exit`. */ readonly onExit?: (signal: NodeJS.Signals | null) => void; /** How long after SIGTERM (timeout, cancel) the group gets SIGKILL; 1.5 s by default. */ readonly killGraceMs?: number; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists. */ readonly onSpawn?: (pid: number) => void;
+  readonly reapGroup?: boolean; /** Told how the child ended (its signal, or null), at `exit`. */ readonly onExit?: (signal: NodeJS.Signals | null) => void; /** How long after SIGTERM (timeout, cancel) the group gets SIGKILL; 1.5 s by default. */ readonly killGraceMs?: number; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists, and the process. */ readonly onSpawn?: (pid: number, child: ChildProcess) => void;
   /** Linux `egress`: gets the parent's end of the channel the command's bridge reads as fd 3, once the child is spawned. */
   readonly channel?: (stream: Duplex) => void;
   readonly command: string;
@@ -6539,7 +6539,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       options.channel(child.stdio[3] as Duplex);
     }
     const groupSettled = detached && child.pid !== undefined ? options.onSpawned?.(child.pid) : undefined;
-    if (child.pid !== undefined) options.onSpawn?.(child.pid);
+    if (child.pid !== undefined) options.onSpawn?.(child.pid, child);
     // The direct child is gone: so is anything it left running (a backgrounded process, a daemon that kept the group).
     // Defence in depth only, and not race-free: by `exit` the leader has been reaped, so if its group is already empty its id may
     // belong to an unrelated process group by the time this signal is sent (a window of microseconds, only with pid reuse). The
@@ -7881,8 +7881,8 @@ import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, reapLocalSandboxCommandGro
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
 /** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only; it changes nothing about the command. */
 const SANDBOX_SPAWN_OBSERVER: unique symbol = Symbol.for("omega.sandbox.spawn-observer");
-/** What a sandbox started for one command. */
-interface SandboxSpawn { readonly pid?: number; readonly containerId?: string }
+/** What a sandbox started for one command. `exited` comes in a second call, as soon as that local process has ended: what is in its group then is what it left. */
+interface SandboxSpawn { readonly pid?: number; readonly containerId?: string; readonly exited?: true }
 /** The observer each own copy of a run command carries (the copy drops symbol fields). */
 const sandboxSpawnObservers = new WeakMap<object, (spawn: SandboxSpawn) => void>();
 function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunCommand): SandboxRunCommand {
