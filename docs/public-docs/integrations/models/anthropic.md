@@ -265,7 +265,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <!-- /fields -->
 
-`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. On `https://api.anthropic.com` a stalled call is not sent again, because each request carries Anthropic's web tools by default. A run sends a call without server-side tools once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `CreateProviderFromModelOptions.reasoningEffort` and `CreateProviderFromModelOptions.reasoningModel` are unset by default and set a provider-wide reasoning effort for `openai:` and the built-in Chat Completions prefixes. `anthropic:` ignores both, so leave them unset and set the effort on the agent (`agent({ reasoningEffort })`) or on the run (`modelSettings.reasoningEffort`) instead. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 

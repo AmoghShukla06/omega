@@ -17,7 +17,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 - **The answer is in your documents:** [Answer questions over documents](../../tutorials/document-qa.md).
 - **The page needs a login, clicks or typing:** use the [Browser](browser.md).
 - **Many searches a minute with no key:** DuckDuckGo and the engines behind SearXNG may answer with a challenge; use a keyed provider ([At a glance](#at-a-glance)).
-- **A new project on Google Programmable Search:** [closed to new customers](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
+- **Google Programmable Search:** [closed to new customers, and Google ends it for everyone on 2027-01-01](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
 
 ## At a glance
 
@@ -32,7 +32,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 | You.com (`you`) | a key | yes, sixth | no | no | 1 to 20 |
 | Context.dev (`context`) | a key | yes, seventh | no | no | 1 to 100 |
 | Perplexity (`perplexity`) | a key | yes, eighth | no | no | 1 to 20 |
-| Google Programmable Search (`google`) | a key and an engine id | no: Google says the Custom Search JSON API is [closed to new customers](https://developers.google.com/custom-search/v1/overview), and existing customers can use it before 2027-01-01. Omega does not pick it from a key; select it with `OMEGA_SEARCH_PROVIDER=google` | no | no | 1 to 10 |
+| Google Programmable Search (`google`) | a key and an engine id | no: Google [ends the Custom Search JSON API](https://developers.google.com/custom-search/v1/overview) for everyone on 2027-01-01, and it is already closed to new customers. Omega does not pick it from a key; select it with `OMEGA_SEARCH_PROVIDER=google` | no | no | 1 to 10 |
 | SearXNG (`searxng`) | your server's URL | no: only when named, by `preferred` or `OMEGA_SEARCH_PROVIDER=searxng` | no | no | 1 to 20 |
 | DuckDuckGo (`duckduckgo`) | nothing | the fallback when no key is set | no | no | 1 to 20 |
 | Serper (`serper`) | a key | yes, ninth | yes | yes (sent as `tbs`) | 1 to 20 |
@@ -626,9 +626,11 @@ Set `YOUCOM_API_KEY`, `YOU_API_KEY` or `OMEGA_YOU_API_KEY`. The key alone select
 
 #### Google Programmable Search
 
-Google says the Custom Search JSON API is [closed to new customers](https://developers.google.com/custom-search/v1/overview), and existing customers can use it before 2027-01-01. Omega does not pick Google from a key. Set `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, the search engine's id, and select it with `OMEGA_SEARCH_PROVIDER=google`.
+Google [ends the Custom Search JSON API](https://developers.google.com/custom-search/v1/overview) for everyone on 2027-01-01, and it is already closed to new customers. Choose another provider: set its key and name it, for example `TAVILY_API_KEY` with `OMEGA_SEARCH_PROVIDER=tavily`.
 
-The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are.
+Omega does not pick Google from a key. Set `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, the search engine's id, and select it with `OMEGA_SEARCH_PROVIDER=google`.
+
+The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are. When Google refuses the key or the project, or the address is gone, the error says that Google is ending this API and how to choose another provider.
 
 <details><summary>Source</summary>
 
@@ -867,7 +869,7 @@ The note says which provider answered; it is not a fallback, because you named S
 > [!WARNING]
 > **Limits.**
 > - A missing or misspelled key does not fail: the tool falls back to DuckDuckGo, and says so only in the `note` on its results. Unless you named the provider, only the first result carries it. A provider you named without its key falls back to DuckDuckGo even when another provider's key is set.
-> - Google says the Custom Search JSON API is closed to new customers, and existing customers can use it before 2027-01-01; Omega does not pick Google from a key, so select it with `OMEGA_SEARCH_PROVIDER=google`.
+> - Google ends the Custom Search JSON API (the `google` provider) for everyone on 2027-01-01, and it is already closed to new customers. Until then, select it with `OMEGA_SEARCH_PROVIDER=google`; Omega does not pick it from a key.
 > - With keys for several providers set, the first in the order wins; set `OMEGA_SEARCH_PROVIDER` to use another.
 > - The DuckDuckGo fallback reads a public HTML page, not an API: its results can change shape or be rate-limited without notice.
 > - A search carries only `query` and `count`. No port takes another search parameter, such as a date range, a domain filter or safe search. `freshness` reaches only Brave, Serper and SerpApi, via a direct port call; the model cannot set it.

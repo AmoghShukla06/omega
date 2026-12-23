@@ -1760,9 +1760,9 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
-  /** The first streamed answer byte limit, in milliseconds. */
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
   readonly firstByteTimeoutMs?: number;
-  /** The silence limit between streamed answer bytes, in milliseconds. */
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field. */
   readonly model: string;
@@ -3488,9 +3488,9 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
-  /** The first streamed answer byte limit, in milliseconds. */
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
   readonly firstByteTimeoutMs?: number;
-  /** The silence limit between streamed answer bytes, in milliseconds. */
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
   /** The Claude model name sent as the request's `model` field. */
   readonly model: string;
@@ -4915,7 +4915,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
    */
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl) });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
     if (!response.body) {
