@@ -85,6 +85,11 @@ function isFsModule(name: string): boolean {
 
 /** One scanner for the real source tree and every inline, multi-file mutation control. */
 function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
+  const steps = scanJsonlSteps(sources);
+  for (;;) { const step = steps.next(); if (step.done === true) return step.value; }
+}
+/** The same scan, one source file per step, so a scan of the whole tree can let its worker answer in between. */
+function* scanJsonlSteps(sources: ReadonlyMap<string, string>): Generator<void, Site[], void> {
   const files = new Map<string, ts.SourceFile>();
   for (const [name, text] of sources) {
     files.set(`/src/${name}`, ts.createSourceFile(`/src/${name}`, text, ts.ScriptTarget.ES2022, true));
@@ -140,7 +145,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     }
     ts.forEachChild(node, collect);
   };
-  for (const source of program.getSourceFiles()) if (source.fileName.startsWith("/src/")) collect(source);
+  for (const source of program.getSourceFiles()) if (source.fileName.startsWith("/src/")) { collect(source); yield; }
   const returns = (declaration: ts.FunctionDeclaration): ts.Expression[] => {
     const expressions: ts.Expression[] = [];
     const walk = (node: ts.Node): void => {
@@ -581,6 +586,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     if (!source.fileName.startsWith("/src/")) continue;
     if (program.getSyntacticDiagnostics(source).length !== 0) add(source, "unparsed source", "UNRESOLVED");
     visit(source);
+    yield;
   }
   return sites;
 }
@@ -599,8 +605,14 @@ const MIGRATED: readonly [string, number][] = [
 ];
 
 describe("production JSONL append census", () => {
-  it("C01 classifies all production appenders, including the shipped testing kit", () => {
-    const sites = scanJsonl(productionSources(CORE_SRC));
+  it("C01 classifies all production appenders, including the shipped testing kit", async () => {
+    const steps = scanJsonlSteps(productionSources(CORE_SRC));
+    let step = steps.next();
+    while (step.done !== true) {
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      step = steps.next();
+    }
+    const sites = step.value;
     const exceptions = sites.filter((site) => site.classification === "raw");
     const key = (site: Site): string => `${site.file}:${site.line}`;
     expect(sites.every((site) => site.classification !== "UNRESOLVED"), `filesystem and helper references must resolve without opaque aliases; unresolved sites: ${sites.filter((site) => site.classification === "UNRESOLVED").map((site) => `${site.file}:${site.line} [${String(site.primitive)}]`).join(" ; ")}`).toBe(true);
