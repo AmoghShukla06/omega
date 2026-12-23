@@ -20,10 +20,10 @@
  *       having never run, and it was gone from the composer too.
  */
 import { describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm, writeFile, access } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent } from "@omega/core";
+import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent, type ToolCall } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import { listGovernedShellChildren } from "../kill-tree.js";
 import { tuiSteerOf } from "../steer-delivery.js";
@@ -61,6 +61,26 @@ class FixtureProvider implements ModelProvider {
   }
 }
 
+/** Runs one `shell` command as its turn; the answer after it is never reached when the turn is interrupted. */
+class ShellCommandProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  constructor(private readonly command: string) {}
+  private answer(request: unknown): { content: string; toolCalls?: ToolCall[] } {
+    return JSON.stringify(request).includes("esc-shell-1")
+      ? { content: "done" }
+      : { content: "", toolCalls: [{ id: "esc-shell-1", name: "shell" as ToolCall["name"], arguments: { command: this.command } }] };
+  }
+  async generate(request: unknown): Promise<{ content: string; toolCalls?: ToolCall[] }> {
+    return this.answer(request);
+  }
+  async *stream(request: unknown): AsyncIterable<ModelStreamEvent> {
+    const response = this.answer(request);
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response };
+  }
+}
+
 function collector(): {
   readonly handlers: TuiEventHandlers;
   readonly messages: TuiMessage[];
@@ -86,6 +106,56 @@ function collector(): {
 const exists = async (p: string): Promise<boolean> => {
   try { await access(p); return true; } catch { return false; }
 };
+
+describe.skipIf(process.platform === "win32")("Esc ends everything the turn's shell command started", () => {
+  it("also a child that left the command's process group, and counts it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-cancel-detached-"));
+    const c = collector();
+    const script = path.join(dir, "parent.cjs");
+    const pidFile = path.join(dir, "child.pid");
+    await writeFile(
+      script,
+      [
+        'const { spawn } = require("node:child_process");',
+        'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 60_000)"], { detached: true, stdio: "ignore" });',
+        'require("node:fs").writeFileSync(process.argv[2], String(child.pid));',
+        'setInterval(() => {}, 60_000);'
+      ].join("\n"),
+      "utf8"
+    );
+    const controller = createLiveTuiController({
+      io: { provider: new ShellCommandProvider(`${process.execPath} ${script} ${pidFile}`), memory: new InMemoryMemoryStore(), workspace: dir },
+      args: ["--model", "fixture", "--dangerously-allow-all-tools"],
+      workspaceRoot: dir
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    let child = 0;
+    try {
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("run the command");
+      await vi.waitFor(async () => {
+        child = Number(await readFile(pidFile, "utf8"));
+        expect(child).toBeGreaterThan(0);
+      }, { timeout: 30000 });
+
+      controller.interrupt();
+
+      await vi.waitFor(() => {
+        expect(() => process.kill(child, 0), "the child outlived the turn").toThrow();
+      }, { timeout: 5000 });
+      await vi.waitFor(() => {
+        expect(c.messages.map((m) => m.text).join("\n")).toMatch(/⊘ interrupted — killed [23] processes/u);
+      }, { timeout: 5000 });
+    } finally {
+      if (child > 0) {
+        try { process.kill(child, "SIGKILL"); } catch { /* already ended */ }
+      }
+      await controller.shutdown?.();
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }, 70000);
+});
 
 describe("T5 — Esc cancels a running `!` shell command", () => {
   it("kills the spawned process, says so, and returns the HUD to ready", async () => {

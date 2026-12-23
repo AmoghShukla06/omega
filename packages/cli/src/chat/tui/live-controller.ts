@@ -14562,11 +14562,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         discardedInFlightCalls: unsettledOutstandingCalls.length,
         discardedCompletedCalls: completedUncommittedCalls.length,
       });
-      // W2-05 — kill-tree, launched HERE while this call still owns the epoch: the abort does not
-      // reach an in-flight `sandbox.run`, so this turn's spawned shell processes would keep spending
-      // after Esc. Hints were captured at tool-call time (inFlightShellCommands), so only THIS
-      // turn's children are targeted — a background lane's shell child survives. SIGTERM lands
-      // synchronously inside the call; the grace→SIGKILL sweep + receipt resolve just after.
+      // W2-05 — kill-tree, launched HERE while this call still owns the epoch and BEFORE the abort below:
+      // the abort ends this turn's shells, and a child that left its shell's process group cannot be found
+      // once the shell is gone. So the process table is read at once and SIGTERM lands synchronously inside
+      // the call; the grace→SIGKILL sweep + receipt resolve just after. Hints were captured at tool-call time
+      // (inFlightShellCommands), so only THIS turn's children are targeted, never a background lane's.
       const shellKillHints = [...inFlightShellCommands.values()];
       inFlightShellCommands.clear();
       settleOutstandingForegroundToolCalls(
@@ -14575,7 +14575,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       toolStart.clear();
       toolSettledAt.clear();
       const killSweep = shellKillHints.length > 0
-        ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints })
+        ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints, io: { listProcessTable: readProcessTable } })
         : undefined;
       abort.abort();
       restoreTaskPermissionMode();

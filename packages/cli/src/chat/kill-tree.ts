@@ -30,7 +30,11 @@ export interface PsProcessRow {
 
 /** Injectable effect seams; every field has a real default (ps / process.kill / setTimeout). */
 export interface KillTreeIo {
-  /** Read the live process table (default: async `ps -axo pid=,pgid=,ppid=,command=`; [] on win32/error). */
+  /**
+   * Read the live process table (default: async `ps -axo pid=,pgid=,ppid=,command=`; [] on win32/error). A caller that
+   * goes on to end the commands itself passes {@link readProcessTable}: once a shell is gone, a child that left its
+   * group can no longer be found.
+   */
   readonly listProcessTable?: () => readonly PsProcessRow[] | Promise<readonly PsProcessRow[]>;
   /** Send a signal (default `process.kill`); MUST throw for a dead pid so signal-0 aliveness works. */
   readonly kill?: (pid: number, signal: NodeJS.Signals | 0) => void;
@@ -303,7 +307,8 @@ export async function killProcessGroups(
 /**
  * The interrupt-site entry point: discover the governed shell children matching the active turn's
  * in-flight command hints and kill their trees. No hints or no matches ⇒ a zero result with NO
- * signals sent (never guess at targets).
+ * signals sent (never guess at targets). With a table that is read at once, SIGTERM is sent before
+ * this returns; with an async one, only after the read.
  */
 export async function killGovernedShellTree(opts: {
   readonly rootPid: number;
@@ -315,9 +320,8 @@ export async function killGovernedShellTree(opts: {
   if (hints.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
   }
-  const rows = io.listProcessTable !== undefined
-    ? [...await io.listProcessTable()]
-    : await readProcessTableAsync();
+  const table = (io.listProcessTable ?? readProcessTableAsync)();
+  const rows = table instanceof Promise ? await table : table;
   const targets = selectGovernedShellChildren(rows, { rootPid: opts.rootPid, commandHints: hints });
   if (targets.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
