@@ -327,6 +327,24 @@ describe("classifyOmegaCommandRisk", () => {
     ]) expect(classifyOmegaCommandRisk(command).factors, command).not.toContain("deployment_change");
   });
 
+  it.each([
+    "export PATH=$PATH:/snap/bin && git status",
+    "export PATH=$HOME/.local/bin:$PATH; git status",
+    "env PATH=/usr/local/bin:$PATH git status",
+    "readonly DIR=$PWD/build; ls",
+  ])("reads a setting that keeps the variable's old value as text: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).not.toContain("deployment_change");
+  });
+
+  it.each([
+    "x=$x; \"$x\" deploy",
+    "x=$x' omega d'; y=eploy; $x$y",
+    "export a='omega d' b=eploy; $a$b",
+    "export X=$(omega deploy --yes)",
+  ])("still asks when such a line may deploy: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
+  });
+
   it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {
     for (const command of [
       "omega '{deploy,}' --yes",
