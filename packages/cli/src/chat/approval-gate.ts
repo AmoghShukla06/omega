@@ -1140,11 +1140,11 @@ async function approveTerminalCommand(
   // Keep original input in detail: the card's existing sanitizer and whole-request
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
-  const inputDetail = [
+  const detailLines = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
     ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
-  ].join("\n");
+  ];
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request, sandbox) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
   const grantCommand = canonicalArgv === undefined ? rawCommand : commandApprovalPrefix(canonicalArgv);
@@ -1166,11 +1166,13 @@ async function approveTerminalCommand(
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
   // A protected file the line lists or loads is named on the card, so the person knows what they are asked about.
   const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : []));
-  const detail = [...named, ...(inputDetail.length > 0 ? [inputDetail] : [])].join("\n");
   const spawn = sandboxSpawnForRequest(request, sandbox);
   const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
   const unresolved = inspection?.unresolved[0]
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
+  // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
+  const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
+  const detail = [...named, ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const baseAssessment = classifyOmegaCommandRisk(command);
@@ -1210,7 +1212,7 @@ async function approveTerminalCommand(
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
+  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : gitStarts.length > 0 && assessment.level === "high" && PLAIN_GIT_FACTORS.has(assessment.factors[0] ?? "") ? "git_command_hook" : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -1838,9 +1840,11 @@ function extractShellPathCandidates(commandLine: string): string[] {
   let afterRedirect = false;
   let currentCommand = "";
   let currentArgs: string[] = [];
+  const printsHomeAsText = !HOME_TEXT_MAY_BE_USED.test(commandLine);
   const flushCommandArgs = () => {
     if (currentCommand.length > 0 && currentArgs.length > 0) {
-      candidates.push(...filterCommandArgPathCandidates(currentCommand, currentArgs));
+      const prints = printsHomeAsText && (currentCommand === "echo" || (currentCommand === "printf" && !currentArgs[0]!.startsWith("-")));
+      candidates.push(...filterCommandArgPathCandidates(currentCommand, prints ? currentArgs.filter((arg) => !HOME_AS_TEXT.test(arg)) : currentArgs));
     }
     currentCommand = "";
     currentArgs = [];
@@ -1878,6 +1882,19 @@ function extractShellPathCandidates(commandLine: string): string[] {
   flushCommandArgs();
   return candidates;
 }
+
+/** The reasons that only say git uses the network: a program that the line starts says more. Any other reason stays. */
+const PLAIN_GIT_FACTORS: ReadonlySet<string> = new Set(["git_network", "git_push", "git_remote_network", "git_push_egress"]);
+
+/** The home directory itself, alone or as `NAME=$HOME`: `echo` prints it and opens nothing. A path under it still asks. */
+const HOME_AS_TEXT = /^(?:[A-Za-z_][A-Za-z0-9_]*=)?(?:\$HOME|\$\{HOME\})$/;
+
+/**
+ * Ways a line may hand what `echo` prints to another program, or give `echo` another meaning: a pipe, a substitution or
+ * function (`(`, a backtick), a second line, `$_` (the last word of the command before), an alias, a disabled builtin,
+ * and a line read again. Quoted ones count too: such a line asks, as it did.
+ */
+const HOME_TEXT_MAY_BE_USED = /[(`\n\r]|(?<!\|)\|(?!\|)|\$\{?_(?![A-Za-z0-9])|\b(?:alias|enable|function|eval|source|trap)\b|(?:^|[\s;&|])\.\s/;
 
 const PROGRAM_FIRST_ARG_COMMANDS: ReadonlySet<string> = new Set([
   "sed", "gsed", "awk", "gawk", "mawk", "nawk", "grep", "egrep", "fgrep", "rg", "ag"

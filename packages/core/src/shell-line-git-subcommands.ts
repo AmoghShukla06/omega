@@ -125,9 +125,12 @@ async function scanOptions(host: ShellProgramHost, args: Words, options: readonl
 }
 
 async function launcher(host: ShellProgramHost, option: LauncherOption, value: string | undefined, dynamic: boolean): Promise<void> {
-  host.unresolve("unresolvable_shell_construct", `git ${option.why}`);
+  const program = option.command ? value?.trim() ?? "" : "";
+  // The first words are what an approval card shows, so that a question about a clone says what the clone would start.
+  host.unresolve("unresolvable_shell_construct", program === "" ? `git ${option.why}`
+    : `git starts ${JSON.stringify(program.length > 200 ? `${program.slice(0, 200)}…` : program)}: ${option.why}`);
   if (dynamic) host.unresolve("unresolvable_shell_construct", "the program git would run is decided only when the line runs");
-  if (option.command && value !== undefined && value.trim().length > 0) {
+  if (program !== "") {
     await host.nestedText([value], undefined, "git runs an option's value as a command line");
   }
 }
