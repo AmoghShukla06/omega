@@ -220,6 +220,7 @@ describe("the lists of Omega's own names", () => {
       "o3",
       "o4-mini",
       "qwen3-coder-480b-a35b",
+      "accounts/fireworks/models/glm-5p3-flash",
       "llama3.1:8b-instruct-q4_K_M",
     ]) {
       expect(isPublicModelId(model), model).toBe(true);

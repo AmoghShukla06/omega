@@ -162,7 +162,7 @@ const MODEL_WORDS = words(`
   maas us eu apac global anthropic openai google groq fireworks accounts models together unsloth ollama library e k l m r s v
 `);
 const MODEL_SEPARATORS = /[-/.:@_]/u;
-const MODEL_NUMBER = /^(?:[a-z]?\d{1,4}(?:x\d{1,3})?[a-z]?|\d{6}|\d{8})$/u;
+const MODEL_NUMBER = /^(?:[a-z]?\d{1,4}(?:[xp]\d{1,3})?[a-z]?|\d{6}|\d{8})$/u;
 const MODEL_WORD_AND_NUMBER = /^([a-z]+?)(?:\d{1,4}[a-z]?)?$/u;
 
 /**
