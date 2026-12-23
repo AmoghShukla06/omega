@@ -258,11 +258,13 @@ export function runInjectionEscalationApplies(tool: ToolDefinition | undefined):
 }
 
 /**
- * Whether the runtime runs calls of `tool` serially for the escalation: a read-only tool that declares a risk of `high`
- * or more, `destructive`, `mutating`, or is a URL fetcher. It reads the annotations as the concurrency rule does (a
- * class, a base or a Proxy that answers `readOnly` counts), so a tool whose only reason to escalate is that its
- * annotations are not plain data keeps its fan-out; once the run is tainted, {@link runInjectionEscalationReason}
- * still asks for it. A tool that is not read-only is serial already.
+ * Whether the runtime runs calls of `tool` serially for the escalation: a tool that is not read-only, and a read-only
+ * tool that declares a risk of `high` or more, `destructive`, `mutating`, or is a URL fetcher. It reads the annotations
+ * as the concurrency rule does (a class, a base or a Proxy that answers `readOnly` counts), so a tool whose only reason
+ * to escalate is that its annotations are not plain data keeps its fan-out; once the run is tainted,
+ * {@link runInjectionEscalationReason} still asks for it. A tool that is not read-only is serial here itself, not left to
+ * the concurrency rule: its `isConcurrencySafe` can answer `true` and let it join a batch beside a call whose result
+ * gets flagged, and its escalation check would then run before that result is noted.
  */
 export function runInjectionEscalationOrdersSerially(tool: ToolDefinition | undefined): boolean {
   if (tool == null) return true;
@@ -270,6 +272,7 @@ export function runInjectionEscalationOrdersSerially(tool: ToolDefinition | unde
     const name = annotationRead(tool, "name");
     const annotations = toolAnnotationsRead(tool);
     if (annotations === UNDETERMINED || annotations == null || (typeof annotations !== "object" && typeof annotations !== "function")) return true;
+    if (annotationRead(annotations, "readOnly") !== true) return true; // the escalation covers every tool that is not read-only
     const identity = builtInToolIdentity(annotations as ToolAnnotations);
     if ((identity !== undefined && URL_FETCHERS.has(identity)) || (typeof name === "string" && URL_FETCHERS.has(name))) return true;
     const risk = annotationRead(annotations, "risk");

@@ -116,7 +116,7 @@ export async function main(toolConcurrency = 4) {
 
 <details><summary>Source</summary>
 
-A call runs alone unless its tool is `readOnly` (or the tool's `isConcurrencySafe` answers `true` for the call's arguments), needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:8739-8760`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2419`).
+A call runs alone unless its tool is `readOnly` (or the tool's `isConcurrencySafe` answers `true` for the call's arguments, which lifts a tool that is not `readOnly` only when results are not screened), needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:9127-9144`, `packages/core/src/run-injection-taint.ts:269-286`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2471`).
 
 </details>
 
