@@ -1634,7 +1634,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       : this.options.extraBody;
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
-      messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
+      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
         nativeAudio,
@@ -1647,7 +1647,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns,
         request.messages
-      )),
+      ))),
       ...(hasTools
         ? {
             tools: [...toolList.map((tool) => ({
@@ -10244,7 +10244,7 @@ import type { AnthropicFilesTransport } from "./anthropic-files.js";
 // The tool history as text, in its own module so tool-choice-none-recovery.ts needs nothing from this file.
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { foldToolHistoryIntoText } from "./tool-history-text.js";
-import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning } from "./chat-completions-reasoning.js";
+import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
 export { foldToolHistoryIntoText } from "./tool-history-text.js";
 
 // A tool call's arguments, in their own module so bedrock-converse-answer.ts (which this file reaches through

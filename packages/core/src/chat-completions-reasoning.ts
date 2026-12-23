@@ -174,3 +174,24 @@ export function normalizedRequestOrigin(baseUrl: string, model: string): string 
   }
   return `${origin}|${model}`;
 }
+
+/**
+ * DeepSeek's thinking models answer 400 to a request with `tools` when an assistant message has no
+ * `reasoning_content`, also when that message called no tool (api-docs.deepseek.com/guides/thinking_mode, read
+ * 2026-12-23). Omega keeps the reasoning of tool calls only, so on DeepSeek's own API every other assistant message
+ * gets an empty one, which is what OpenCode sends too. `deepseek-chat` does not think and `deepseek-reasoner` refused
+ * the field: their requests stay as they were. `on` is false for a request without tools, where the field is ignored.
+ */
+export function withDeepSeekReasoningField<T>(on: boolean, route: { readonly baseUrl: string; readonly model: string }, messages: T): T {
+  if (!on || /^deepseek-(?:chat|reasoner)$/.test(route.model) || !isDeepSeekApi(route.baseUrl) || !Array.isArray(messages)) return messages;
+  return messages.map((message: JsonObject) =>
+    message.role === "assistant" && message.reasoning_content === undefined ? { ...message, reasoning_content: "" } : message) as T;
+}
+
+function isDeepSeekApi(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl).hostname === "api.deepseek.com";
+  } catch {
+    return false;
+  }
+}
