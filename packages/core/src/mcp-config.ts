@@ -271,3 +271,84 @@ export function markMcpCredentialAdmissionError(error: unknown): void {
 export function isMcpCredentialAdmissionError(error: unknown): boolean {
   return typeof error === "object" && error !== null && admissionApply(admissionHas, mcpCredentialAdmissionErrors, [error]) === true;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import type { ToolRateLimitsOptions } from "./tool-rate-limits.js";
+
+/**
+ * The optional `rateLimits` field of one `mcpServers` entry in `<omega home>/config.json`: how many of the server's
+ * tool calls may be in flight at once, and on which API key. {@link omegaMcpToolRateLimits} turns the entries into
+ * the runtime's `toolRateLimits`. An entry without it adds no limit.
+ */
+export interface OmegaMcpServerRateLimits {
+  /** The most calls in flight at once to this server. */
+  readonly maxConcurrentCalls?: number;
+  /**
+   * The API key this server's calls spend: a name for it, never the key itself. When absent and
+   * `apiKeyMaxConcurrentCalls` is set, the entry's `authTokenEnv` names it.
+   */
+  readonly apiKey?: string;
+  /** The most calls in flight at once on `apiKey`, across every server that names it; the smallest value given wins. */
+  readonly apiKeyMaxConcurrentCalls?: number;
+}
+
+function rateLimitCount(server: string, field: string, value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1) return value;
+  throw new Error(`MCP server "${server}": rateLimits.${field} must be a positive whole number.`);
+}
+
+/**
+ * The runtime's `toolRateLimits` for the `rateLimits` of these `mcpServers` entries (as the file holds them), or
+ * `undefined` when no enabled entry sets any. A value that is not a positive whole number, or an `apiKey` that is
+ * not a name, throws naming the server. Pass the result as `toolRateLimits`, adding `rateLimitRetries` or
+ * `maxRetryDelayMs` to change how 429 answers are retried.
+ */
+export function omegaMcpToolRateLimits(entries: readonly unknown[]): ToolRateLimitsOptions | undefined {
+  const perServer: Record<string, number> = {};
+  const perApiKey: Record<string, number> = {};
+  const serverApiKeys: Record<string, string> = {};
+  let any = false;
+  for (const entry of entries) {
+    if (entry === null || typeof entry !== "object") continue;
+    const e = entry as Record<string, unknown>;
+    if (typeof e.name !== "string" || e.enabled === false || !Object.hasOwn(e, "rateLimits") || e.rateLimits === undefined) continue;
+    const limits = e.rateLimits;
+    if (limits === null || typeof limits !== "object" || Array.isArray(limits)) throw new Error(`MCP server "${e.name}": rateLimits must be an object.`);
+    const l = limits as Record<string, unknown>;
+    const maxCalls = rateLimitCount(e.name, "maxConcurrentCalls", l.maxConcurrentCalls);
+    const keyCalls = rateLimitCount(e.name, "apiKeyMaxConcurrentCalls", l.apiKeyMaxConcurrentCalls);
+    if (l.apiKey !== undefined && (typeof l.apiKey !== "string" || l.apiKey === "")) throw new Error(`MCP server "${e.name}": rateLimits.apiKey must be a name.`);
+    const apiKey = typeof l.apiKey === "string" ? l.apiKey : keyCalls !== undefined && typeof e.authTokenEnv === "string" && e.authTokenEnv !== "" ? e.authTokenEnv : undefined;
+    if (keyCalls !== undefined && apiKey === undefined) throw new Error(`MCP server "${e.name}": rateLimits.apiKeyMaxConcurrentCalls needs an apiKey name (or authTokenEnv).`);
+    if (maxCalls !== undefined) { perServer[e.name] = Math.min(maxCalls, perServer[e.name] ?? maxCalls); any = true; }
+    if (apiKey !== undefined) { serverApiKeys[e.name] = apiKey; any = true; }
+    if (apiKey !== undefined && keyCalls !== undefined) perApiKey[apiKey] = Math.min(keyCalls, perApiKey[apiKey] ?? keyCalls);
+  }
+  return any ? { perServer, perApiKey, serverApiKeys } : undefined;
+}
+
+/**
+ * Reads `<omega home>/config.json` (the file `omega mcp add` writes) and returns {@link omegaMcpToolRateLimits} of its
+ * `mcpServers`. A missing file, or one with no `mcpServers` array, gives `undefined`; a file that is not JSON throws.
+ */
+export async function loadOmegaMcpToolRateLimits(
+  options: { readonly env?: Env; readonly configPath?: string } = {}
+): Promise<ToolRateLimitsOptions | undefined> {
+  const file = options.configPath ?? omegaUserConfigPath(options.env ?? process.env);
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error(`${file} is not valid JSON, so its MCP servers cannot be read.`);
+  }
+  const entries = raw !== null && typeof raw === "object" ? (raw as { mcpServers?: unknown }).mcpServers : undefined;
+  return Array.isArray(entries) ? omegaMcpToolRateLimits(entries) : undefined;
+}

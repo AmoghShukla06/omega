@@ -2468,7 +2468,7 @@ export class OmegaRuntime {
     this.routePolicyStore = options.routePolicyStore;
     this.speechProvider = options.speechProvider;
     this.audioPartTranscription = options.audioPartTranscription ?? "utterance";
-    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency")));
+    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency"))); registerRuntimeToolRateLimits(this, options);
     this.rotDetector = options.rotDetector;
     this.onContextWindowExceeded = contextWindowMode(ownField(options, "onContextWindowExceeded"), "OmegaRuntime") ?? "error";
     this.preActionAuthorizer = runtimeGateOption(options, "preActionAuthorizer");
@@ -8665,7 +8665,7 @@ export class OmegaRuntime {
             const onRetryAttempt = (attempt: JsonObject) => { retryAttempts.push(attempt); };
             // `attemptErrors` is set for one toolRetry attempt the runtime runs itself (see executeToolChecked): the registry
             // then runs the body once, with that attempt's error capture, and does not retry.
-            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
+            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => runtimeToolRateLimited(this, toolDefinition, runSignal, () => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
                 { ...runArguments, callId: call.id },
                 toolContext,
@@ -8677,7 +8677,7 @@ export class OmegaRuntime {
                     providerSupportsToolResultMedia(runProvider, modalities),
                   ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {})
                 }
-              )));
+              )))); // runtimeToolRateLimited: the `toolRateLimits` slots and 429 retries (at the end of this file)
             const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments));
             // One record of the one-key model requests this call's executions start: a retry from afterTool reads it.
             const toolOneKeyAttempts = createOneKeyGatewayAttemptRecord();
@@ -14177,4 +14177,51 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   const last = kept.at(-1);
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { createToolRateLimiter, isToolRateLimiter, toolRateLimitReading, type ToolCallSettlement, type ToolRateLimiter, type ToolRateLimitReading, type ToolRateLimitsOptions } from "./tool-rate-limits.js";
+import { toolResultFailure } from "./tool-result-failure.js";
+
+export interface OmegaRuntimeOptions {
+  /**
+   * Caps on tool calls in flight at once to each MCP server (`perServer`) and on each API key (`perApiKey`), shared
+   * by every run of this runtime, and retries after a server answers HTTP 429. Pass the options, or one limiter from
+   * `createToolRateLimiter` to share the caps with other runtimes in the process.
+   *
+   * A call holds its slots only while its tool body runs, never while it waits for approval, and calls get their
+   * slots first in, first out. Results still come back in call order. A 429 retry waits the server's `Retry-After`
+   * (else an exponential backoff), and no other call to that server or key starts meanwhile; it is sent again only
+   * when the server did not process it. Without this option nothing changes.
+   */
+  readonly toolRateLimits?: ToolRateLimitsOptions | ToolRateLimiter;
+}
+
+const runtimeToolRateLimiters = new WeakMap<object, ToolRateLimiter>();
+
+/** Reads the caller's own `toolRateLimits` (an inherited value is ignored) and builds the runtime's limiter. */
+function registerRuntimeToolRateLimits(runtime: object, options: OmegaRuntimeOptions): void {
+  const descriptor = Object.getOwnPropertyDescriptor(options, "toolRateLimits");
+  if (descriptor === undefined || !Object.hasOwn(descriptor, "value") || descriptor.value === undefined) return;
+  const value: unknown = descriptor.value;
+  if (value === null || typeof value !== "object") throw new TypeError("toolRateLimits must be an options object or a limiter from createToolRateLimiter.");
+  runtimeToolRateLimiters.set(runtime, isToolRateLimiter(value) ? value : createToolRateLimiter(value as ToolRateLimitsOptions));
+}
+
+/** A tool call's registry execution, run under the runtime's `toolRateLimits` when it has them; else run as it is. */
+function runtimeToolRateLimited(
+  runtime: object,
+  tool: ToolDefinition | undefined,
+  signal: AbortSignal | undefined,
+  execute: () => Promise<ToolResult>
+): Promise<ToolResult> {
+  const limiter = runtimeToolRateLimiters.get(runtime);
+  if (limiter === undefined) return execute();
+  return limiter.run(limiter.keysFor(tool), execute, { ...(signal === undefined ? {} : { signal }), rateLimit: runtimeToolRateLimit });
+}
+
+/** A 429 the tool body threw: raised, or kept by the registry behind the failed result it returned. */
+function runtimeToolRateLimit(settled: ToolCallSettlement<ToolResult>): ToolRateLimitReading {
+  if (!settled.ok) return toolRateLimitReading(settled.error);
+  return settled.value.ok ? undefined : toolRateLimitReading(toolResultFailure(settled.value));
 }

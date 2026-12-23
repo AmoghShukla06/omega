@@ -2379,7 +2379,7 @@ export function mcpHttpInsufficientScope(error: unknown): readonly string[] | un
 
 function recordMcpHttpAuthChallenge(error: Error, response: Response): void {
   const challenge = response.headers.get("www-authenticate");
-  if (challenge !== null && challenge.length > 0) mcpHttpAuthChallenges.set(error, challenge);
+  if (challenge !== null && challenge.length > 0) mcpHttpAuthChallenges.set(error, challenge); recordMcpHttpRateLimit(error, response); // a 429 and its Retry-After (at the end of this file)
 }
 
 /**
@@ -6794,7 +6794,7 @@ function markMcpInitializeFailure(error: unknown): never {
   throw error;
 }
 
-import { withFileStoreLock } from "./file-store-lock.js";
+import { withFileStoreLock } from "./file-store-lock.js"; import { markToolCallRateLimited, parseRetryAfterMs } from "./tool-rate-limits.js";
 
 /** The env grants of each stdio client (`McpStdioClientOptions.env`), read when a call's failure text is masked. */
 const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]>();
@@ -6830,4 +6830,14 @@ const MCP_STDIO_PROXY_URL_KEYS: ReadonlySet<string> = new Set(["HTTP_PROXY", "HT
  */
 function mcpStdioProxyCarriesUserinfo(key: string, value: string): boolean {
   return MCP_STDIO_PROXY_URL_KEYS.has(key) && value.includes("@");
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * Marks a failed MCP HTTP request the server refused with 429 (Too Many Requests), which it did not process, with
+ * the wait its `Retry-After` asks for, so a `toolRateLimits` limiter can send the call again (tool-rate-limits.ts).
+ * A tool's own error result (`isError`) and a JSON-RPC error are never marked.
+ */
+function recordMcpHttpRateLimit(error: Error, response: Response): void {
+  if (mcpHttpStatusFailures.get(error)?.status === 429) markToolCallRateLimited(error, parseRetryAfterMs(response.headers.get("retry-after")));
 }
