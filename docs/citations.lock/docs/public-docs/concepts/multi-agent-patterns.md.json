@@ -30,7 +30,6 @@
       "packages/core/src/society-runtime.ts:2897-2913": [{ "text": "const providers = [input.workerProvider, input.decompositionProvider, input.emergenceProvider]", "sha": "6f490fff8d44" }],
       "packages/core/src/society-runtime.ts:3078": [{ "text": "const maxConcurrentSubtasks = options.maxConcurrentSubtasks ?? 1;", "sha": "9d6f2b9c33b7" }],
       "packages/core/src/society-runtime.ts:3134-3138": [{ "text": "// The planner defaults to the worker model, as the bidder does: a society given a model plans with it.", "sha": "59bf136ede39" }],
-      "packages/core/src/society-runtime.ts:3353-3381": [{ "text": "const decompositionModel = configuredDecompositionProvider !== undefined", "sha": "9b36b6e867e8" }],
       "packages/core/src/society-runtime.ts:3402-3405": [{ "text": "if (rawDecomposition.mode === \"society\") {", "sha": "192a43d1c727" }],
       "packages/core/src/society-runtime.ts:4266-4284": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "5249090c731a" }],
       "packages/core/src/society-runtime.ts:4443-4461": [{ "text": "...memberApprovalRunOptions(options.memberApproval),", "sha": "fa5237990a75" }],

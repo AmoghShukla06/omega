@@ -22,7 +22,7 @@
       "packages/cli/src/chat/turn-cost.ts:364-434": [{ "text": "export interface ChatSessionCost {", "sha": "3c18668ea2b2" }],
       "packages/cli/src/chat/turn-cost.ts:594-612": [{ "text": "export function createChatSessionSpend(input: {", "sha": "db35348a4901" }],
       "packages/cli/src/chat/turn-cost.ts:711-826": [{ "text": "const blockReason: ChatSessionSpend[\"blockReason\"] = (extra) => {", "sha": "1c092872ac5c" }],
-      "packages/cli/src/cli-main.ts:1525-1544": [{ "text": "", "sha": "f6333f78e556" }],
+      "packages/cli/src/cli-main.ts:1520-1539": [{ "text": "", "sha": "f6333f78e556" }],
       "packages/cli/src/model-command.ts:1050-1087": [{ "text": "if (command === \"apply\" || command === \"save\") {", "sha": "4ba2d1b67eb0" }],
       "packages/cli/src/model-command.ts:1614-1616": [{ "text": "function modelRoutePolicyStorePath(args: readonly string[]): string {", "sha": "1cec50d17af7" }],
       "packages/cli/src/model-command.ts:240-275": [{ "text": "if (command === \"route-optimize\" || command === \"optimize-route\" || command === \"routing-policy\") {", "sha": "e233e276a2a0" }],
