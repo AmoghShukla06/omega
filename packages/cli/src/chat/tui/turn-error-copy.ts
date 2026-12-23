@@ -18,6 +18,8 @@ import {
   formatTlsSetupCard,
   isNetworkError,
   isTlsCertificateVerificationError,
+  providerTurnDiagnostic,
+  providerUsageStatusFromError,
 } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
@@ -89,6 +91,15 @@ export function formatTuiTurnError(error: unknown): string {
     ].join("\n");
   }
   const cause = causeText(error);
+  const diagnostic = providerTurnDiagnostic(error);
+  const addDiagnostic = (text: string): string => {
+    if (diagnostic === undefined) return text;
+    const detailsMarker = "\nDetails withheld.";
+    if (text.includes(detailsMarker)) return text.replace(detailsMarker, `\n${diagnostic}${detailsMarker}`);
+    const codeMarker = `\n[${TUI_TURN_CODE}]`;
+    if (text.includes(codeMarker)) return text.replace(codeMarker, `\n${diagnostic}${codeMarker}`);
+    return `${text}\n${diagnostic}`;
+  };
   const exhausted = VERIFICATION_EXHAUSTED_RE.exec(cause);
   if (exhausted !== null) {
     // TUI-RR F14 — only a fail-closed posture (an isolated executed-spec verifier) still ends a turn
@@ -112,25 +123,25 @@ export function formatTuiTurnError(error: unknown): string {
     ].join("\n");
   }
   if (isUnknownModelError(cause)) {
-    return [
+    return `${addDiagnostic([
       UNKNOWN_MODEL_TURN_HEADLINE,
       "Fix: type /model to pick one, or run `omega models` to see the catalog.",
       `details: ${cause}`,
       `[${TUI_TURN_CODE}]`
-    ].join("\n");
+    ].join("\n"))}`;
   }
   if (isSandboxError(cause)) {
-    return [
+    return `${addDiagnostic([
       SANDBOX_TURN_HEADLINE,
       "Fix: type /sandbox to see what's allowed, or /mode to change permission posture.",
       `details: ${cause}`,
       `[${TUI_TURN_CODE}]`
-    ].join("\n");
+    ].join("\n"))}`;
   }
   if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
   }
-  return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
+  return `${addDiagnostic(decorateTurnError(cause, providerUsageStatusFromError(error)))}\n[${TUI_TURN_CODE}]`;
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";

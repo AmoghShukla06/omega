@@ -65,7 +65,7 @@ describe("studio dev seed", { timeout: 40_000 }, () => {
     const seeded = await seedStudioDevRuns!({ store, env: ON, days: 5, runs: 50, until: UNTIL });
     expect(seeded).toMatchObject({ runs: 50, since: "2026-11-15T12:00:00.000Z", until: UNTIL.toISOString() });
 
-    const devStore = await StudioDevStore.open({ location: store });
+    const devStore = await StudioDevStore.open({ location: store, clock: () => UNTIL });
     let w5: W5Server | undefined;
     closers.push(async () => { await w5?.close(); devStore.close(); });
     w5 = await startW5({ devStore });

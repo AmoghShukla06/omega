@@ -7167,12 +7167,12 @@ describe("chat automatic fold helper spend reaches /cost and the session budget"
     expect(cost.inputTokens).toBe(912);
   });
 
-  it("leaves the session cost of a manual /compact as at K", async () => {
+  it("adds the usage of a manual /compact to the session cost", async () => {
     const out = capture();
     const { input, cost } = foldInput(out, async () => ({ id: "run-summary", traceId: "trace-summary", content: "SUMMARY-TEXT", usage: { inputTokens: 900, outputTokens: 150 } }));
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 1", runtime.context)).resolves.toBe(true);
-    expect({ inputTokens: cost.inputTokens, outputTokens: cost.outputTokens }).toEqual({ inputTokens: 12, outputTokens: 8 });
+    expect({ inputTokens: cost.inputTokens, outputTokens: cost.outputTokens }).toEqual({ inputTokens: 912, outputTokens: 158 });
   });
 });
 

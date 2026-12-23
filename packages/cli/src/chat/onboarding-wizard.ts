@@ -408,11 +408,9 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
   const model = profile.defaultModel;
-  // Checked before anything is saved or switched. Claude Code answers to both names: its own backend and Anthropic.
-  const refusal = [match, ...(isClaudeCode ? ["anthropic"] : [])]
-    .map((provider) => checkCurrentModelPolicy(input.env ?? process.env, model, provider))
-    .find((check) => !check.allowed);
-  if (refusal !== undefined && !refusal.allowed) {
+  // Checked before anything is saved or switched.
+  const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match);
+  if (!refusal.allowed) {
     writeOut(input.io, json
       ? `${JSON.stringify({
           onboarding: {

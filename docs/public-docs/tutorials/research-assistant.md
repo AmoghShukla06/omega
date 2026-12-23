@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8727-8748`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2416`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8739-8760`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2419`).
 
 </details>
 

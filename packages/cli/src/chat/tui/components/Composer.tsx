@@ -59,6 +59,7 @@ import {
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
+import { formatInputCostPreview, type ChatInputCostPreview } from "../../input-cost-preview.js";
 import {
   collapsePaste,
   collapsePasteAtCursor,
@@ -470,6 +471,8 @@ export interface ComposerProps extends WithTheme {
   readonly skillMentionNames?: readonly string[];
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
+  /** Estimates newly attached @file or /load content while the draft is pending. */
+  readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   /**
    * Keep the terminal's own cursor visible at the insertion point (the hardware cursor option that
    * `/access on` turns on), for screen magnifiers and readers that follow the cursor.
@@ -1058,6 +1061,7 @@ export const Composer = memo(function Composer({
   onSuspend,
   messageDraft,
   attachmentsEnabled = true,
+  previewInputCost,
   hardwareCursor = false,
   slashArgChoiceOverrides
 }: ComposerProps) {
@@ -1100,6 +1104,7 @@ export const Composer = memo(function Composer({
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
   const [pathEntries, setPathEntries] = useState<readonly ChatCompletionPathEntry[]>([]);
+  const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
   // I7 — reverse history search; `undefined` = inactive. While set, the search owns the keyboard.
@@ -1250,6 +1255,18 @@ export const Composer = memo(function Composer({
       .catch(() => { if (!cancelled) { setPathEntries([]); } });
     return () => { cancelled = true; };
   }, [listPathEntries, mentionDir]);
+
+  useEffect(() => {
+    if (previewInputCost === undefined || value.trim().length === 0 || (!value.includes("@") && !/^\/load(?:\s|$)/u.test(value.trim()))) {
+      setInputCostPreview(undefined);
+      return;
+    }
+    let cancelled = false;
+    void previewInputCost(value)
+      .then((preview) => { if (!cancelled) setInputCostPreview(preview); })
+      .catch(() => { if (!cancelled) setInputCostPreview(undefined); });
+    return () => { cancelled = true; };
+  }, [previewInputCost, value]);
 
   // Blink the cursor block ~every 500ms — but ONLY while there is something to point AT, and only
   // for a bounded window after the last edit.
@@ -2284,7 +2301,9 @@ export const Composer = memo(function Composer({
                   ? busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
                   // ⇧⏎ is NOT advertised: without a keyboard protocol most terminals send it as a plain
                   // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
-                  : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
+                  : inputCostPreview !== undefined
+                ? `${formatInputCostPreview(inputCostPreview)} · ⏎ send`
+                : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
         </Text>
       </Box>
     </Box>

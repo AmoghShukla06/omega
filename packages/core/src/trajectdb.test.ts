@@ -6,12 +6,19 @@ import {
   createTrajectDB,
   createTrajectDBTraceSink,
   runTrajectEvalCase,
+  scrubTrajectPiiDeep,
   TRAJECTDB_EVAL_CASE_VERSION,
   TRAJECTDB_SCHEMA_VERSION,
   type TraceEvent
 } from "./trajectdb.js";
 
 describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
+  it("keeps a UUID whose digits can look like a card number, and masks a card beside it", () => {
+    const id = "trace_3b340882-6418-487f-9c0b-c1405779cab2";
+    expect(scrubTrajectPiiDeep({ note: `after ${id} failed` })).toEqual({ scrubbed: { note: `after ${id} failed` }, redactionCount: 0 });
+    expect(scrubTrajectPiiDeep(`${id} paid with 4111 1111 1111 1111`)).toEqual({ scrubbed: `${id} paid with [REDACTED_CARD]`, redactionCount: 1 });
+  });
+
   it("records immutable step-t checkpoints at <= 0.5 ms and verifies hash-chain integrity", () => {
     const db = createTrajectDB({ maxTrajectories: 16, maxStepsPerTrajectory: 64 });
     const trj = db.beginTrajectory({

@@ -1,4 +1,6 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import fsPromises, { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -197,5 +199,66 @@ describe("C0125: DreamScheduler background timer runner (fake clock & determinis
     } finally {
       scheduler.stop();
     }
+  });
+});
+
+describe("DreamScheduler and a schedule file another process saves at the same moment", () => {
+  const on = { enabled: true, cron: "0 3 * * *", idleAfterMs: 1_000, maxCostUsd: 5, maxTokens: 1_000 };
+  const later = "2026-12-10T11:00:00.000Z";
+
+  async function makeScheduler() {
+    const stateDir = await makeStateDir("omega-dream-shared-");
+    const store = new InMemoryMemoryStore();
+    await seedEpisodes(store);
+    const configPath = path.join(stateDir, "schedule.json");
+    const scheduler = new DreamScheduler({
+      engine: new DreamingEngine({ store, stateDir }),
+      configPath,
+      now: () => "2026-12-10T10:00:00.000Z"
+    });
+    return { scheduler, configPath, turnOff: () => writeFileSync(configPath, JSON.stringify({ ...on, enabled: false, maxCostUsd: 0 })) };
+  }
+
+  /** Run `other` once around the first `name` call on `file`, then `run` goes on. */
+  async function during(name: "readFile" | "stat", when: "before" | "after", file: string, other: () => void, run: () => Promise<unknown>) {
+    const real = fsPromises[name] as (...args: unknown[]) => Promise<unknown>;
+    const restore = () => {
+      Object.assign(fsPromises, { [name]: real });
+      syncBuiltinESMExports();
+    };
+    let ran = false;
+    const hooked = async (...args: unknown[]) => {
+      if (args[0] !== file || ran) return real(...args);
+      ran = true;
+      if (when === "before") other();
+      const result = await real(...args);
+      if (when === "after") other();
+      return result;
+    };
+    Object.assign(fsPromises, { [name]: hooked });
+    syncBuiltinESMExports();
+    try {
+      await run();
+    } finally {
+      restore();
+    }
+    expect(ran).toBe(true);
+  }
+
+  it("does not run once it is turned off while the scheduler was reading the file", async () => {
+    const { scheduler, configPath, turnOff } = await makeScheduler();
+    writeFileSync(configPath, JSON.stringify(on));
+    await during("readFile", "after", configPath, turnOff, () => scheduler.loadConfig());
+
+    expect(await scheduler.checkAndRun(later)).toMatchObject({ triggered: false, reason: "disabled" });
+    expect(scheduler.getConfig()).toMatchObject({ enabled: false, maxCostUsd: 0 });
+  });
+
+  it("does not run once it is turned off right after the scheduler saved the file", async () => {
+    const { scheduler, configPath, turnOff } = await makeScheduler();
+    await during("stat", "before", configPath, turnOff, () => scheduler.configure(on));
+
+    expect(await scheduler.checkAndRun(later)).toMatchObject({ triggered: false, reason: "disabled" });
+    expect(scheduler.getConfig()).toMatchObject({ enabled: false, maxCostUsd: 0 });
   });
 });

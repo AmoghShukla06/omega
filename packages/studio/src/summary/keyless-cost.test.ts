@@ -22,7 +22,7 @@ import { studioRunTotals } from "./run-totals.js";
 /** The keyless demo's model (the Studio fixture's `support` entry): a function model, no key, never leaves the machine. */
 const DEMO = "support-function-deterministic";
 /** A provider's model Studio has no built-in price for. */
-const PROVIDER = "openrouter:google/gemini-3.5-flash";
+const PROVIDER = "openrouter:google/gemini-99-unpriced-fixture";
 const USAGE: ModelUsage = { inputTokens: 12, outputTokens: 3, totalTokens: 15 };
 const T0 = Date.parse("2026-11-11T10:00:00.000Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
@@ -32,7 +32,7 @@ const CALL_FIELDS = ["callId", "content", "costUsd", "durationMs", "model", "sta
 const demo = () => functionModel({ id: DEMO, respond: (request) => `Reply 1 to: ${String(request.messages.at(-1)?.content ?? "")}` });
 /** A provider's model as core builds it: for a route (provider, endpoint, model). It is never called here. */
 const remote: ModelProvider = {
-  id: PROVIDER, supports: ["text"], route: { providerId: "openrouter", endpointId: "chat-completions", modelId: "google/gemini-3.5-flash" },
+  id: PROVIDER, supports: ["text"], route: { providerId: "openrouter", endpointId: "chat-completions", modelId: "google/gemini-99-unpriced-fixture" },
   generate: async () => { throw new Error("not called: the test hands the worker the response directly"); }
 };
 /** The entry's providers, as the worker reads them from its app: by the id an agent names. */

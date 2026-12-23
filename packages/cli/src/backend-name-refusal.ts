@@ -26,12 +26,13 @@ export function chatBackendNames(env: NodeJS.ProcessEnv): KnownProviderName[] {
 }
 
 /**
- * True when `name` is a backend of the chat's: a catalog backend or alias, or a custom provider's id. One that models.json
- * defines but that is not in use counts too: the resolver then says why, where "unknown" would not.
+ * True when `name` is a backend of the chat's: a catalog backend or alias, a custom provider's id, or Bedrock's core route.
+ * One that models.json defines but that is not in use counts too: the resolver then says why, where "unknown" would not.
  */
 export function isChatBackendName(name: string, env: NodeJS.ProcessEnv): boolean {
   if (chatProviderCatalogEntryForBackend(name) !== undefined) return true;
   const needle = name.trim().toLowerCase();
+  if (needle === "bedrock") return true;
   return chatBackendNames(env).some((entry) => entry.name.toLowerCase() === needle) || overlayBackendUnavailable(needle, env) !== undefined;
 }
 
