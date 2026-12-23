@@ -135,7 +135,7 @@
       "packages/core/src/sandbox.ts:1060-1063": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],
       "packages/core/src/sandbox.ts:1070-1071": [{ "text": "// Under an allowlist the run's PATH is the one the guard resolved program names against.", "sha": "9eaa149884a6" }],
       "packages/core/src/sandbox.ts:1075-1076": [{ "text": "// A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.", "sha": "584ef6089563" }],
-      "packages/core/src/sandbox.ts:1103-1172": [{ "text": "/**", "sha": "c535d6f5ff84" }],
+      "packages/core/src/sandbox.ts:1103-1172": [{ "text": "/**", "sha": "f2d133367240" }],
       "packages/core/src/sandbox.ts:1198-1208": [{ "text": "}", "sha": "bf693fa93de3" }],
       "packages/core/src/sandbox.ts:1349": [{ "text": "if ((await Reflect.apply(own, this.policy, [held, ownCopy<OmegaWorkerCommandApproverContext>({ command: lineGrade.line, program: heldLine })])) !== true) {", "sha": "fedbaa6768ea" }],
       "packages/core/src/sandbox.ts:1460-1621": [{ "text": "}", "sha": "e2d835119823" }],

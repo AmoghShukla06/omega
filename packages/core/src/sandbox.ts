@@ -147,7 +147,7 @@ import {
   type LinuxMountPlan,
   type LinuxMountSocketWatchdog,
   type LinuxMountTools
-} from "./sandbox-linux-mount-confinement.js";
+} from "./sandbox-linux-mount-confinement.js"; import { throwClosedFolder } from "./sandbox-linux-hidden-folders.js";
 import {
   MACOS_SEATBELT_EXECUTABLE,
   applySandboxShellConfinement,
@@ -1062,7 +1062,7 @@ export class LocalSandbox implements Sandbox {
       throw sandboxNetworkRefusedError(this.network);
     }
     const cwd = this.resolveInsideRoot(command.cwd ?? ".");
-    await this.assertCanonicalPathInsideRoot(command.cwd ?? ".", cwd, true);
+    await this.assertCanonicalPathInsideRoot(command.cwd ?? ".", cwd, true).catch((error: unknown) => throwClosedFolder(error, cwd));
     const env = buildSandboxEnvironment(this.policy, command.env, {
       defaultInheritEnv: false,
       includeMinimalEnv: true
@@ -1150,7 +1150,7 @@ export class LocalSandbox implements Sandbox {
           command, args, ...(landlockWrite && mountPlan === undefined ? { denyUnixSockets: true } : {})
         })
       : { command, args };
-    if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(linuxSocketCensusRefusal(mount.plan.skipped));
+    if (mount?.tools !== undefined && mount.plan.refusal !== undefined) throw new Error(mount.plan.refusal); if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(linuxSocketCensusRefusal(mount.plan.skipped));
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
       if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, targetCmd.command, ...targetCmd.args] };

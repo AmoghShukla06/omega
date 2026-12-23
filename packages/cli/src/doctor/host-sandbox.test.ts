@@ -173,6 +173,12 @@ describe("the host sandbox row's cause, in a few words", () => {
     expect(row?.measured).toBe("chat's shell runs without filesystem isolation (no mount namespace), so the home directory's credential stores stay readable");
   });
 
+  it("Landlock off beside a working mount namespace: both reports say that writes leave the workspace", () => {
+    const off = { ...report(MOUNT_HOLDS), chatShellWrites: "unenforced" as const };
+    expect(checkHostSandbox(off)?.measured).toBe("chat's shell can change files outside the workspace (Landlock is off: it needs python3 and a kernel that has it)");
+    expect(formatDoctorSandboxReport(tmpdir(), off)).toContain("chat's shell writes: not kept in the workspace (Landlock is off: it needs python3 and a kernel that has it)");
+    expect(checkHostSandbox({ ...off, chatShellWrites: "enforced" })).toBeUndefined();
+  });
   it("the kernel setting that restricts user namespaces: no user namespaces", () => {
     expect(checkHostSandbox(report(MOUNT_RESTRICTED))?.measured).toBe(SHELL_CLAUSE);
   });
