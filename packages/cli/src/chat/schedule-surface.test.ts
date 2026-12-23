@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -37,20 +37,42 @@ describe("runLineModeSchedule (on-disk)", () => {
     }
     expect(runLineModeSchedule(dir, "/schedule list", false, NOW, env)).toBe("no scheduled tasks\n");
   });
-  it("a stored task whose time is not a date is skipped, kept in the file, and does not hide the others", () => {
+  it("a stored task whose time is not a date, or whose workflow is incomplete, is skipped, kept in the file, and does not hide the others", () => {
     const dir = mkdtempSync(join(tmpdir(), "el-l03-surf-"));
     const env = trustedEnv(dir);
     runLineModeSchedule(dir, "/schedule in 5m review", false, NOW, env);
     const file = join(dir, ".omega", "scheduled-tasks.json");
     const unusable = { ...tasks(dir)[0]!, id: "sch_far", trigger: { kind: "once", at: 8_641_797_813_678_379 } };
-    writeFileSync(file, JSON.stringify([unusable, ...tasks(dir)]));
+    const noInput = { ...tasks(dir)[0]!, id: "sch_flow", workflow: { command: "/nightly" } };
+    writeFileSync(file, JSON.stringify([unusable, noInput, ...tasks(dir)]));
     const listed = runLineModeSchedule(dir, "/schedule list", false, NOW, env);
     expect(listed).toContain("review");
-    expect(listed).toContain("1 stored task was skipped");
+    expect(listed).toContain("2 stored tasks were skipped");
     runLineModeSchedule(dir, "/schedule in 6m second", false, NOW, env);
-    expect(tasks(dir)).toHaveLength(3);
-    expect(tasks(dir)).toContainEqual(unusable);
+    expect(tasks(dir)).toHaveLength(4);
+    expect(tasks(dir)).toEqual(expect.arrayContaining([unusable, noInput]));
   });
+  it("accepts a validated saved workflow target and persists its input", () => {
+    const dir = mkdtempSync(join(tmpdir(), "el-l03-workflow-"));
+    const env = trustedEnv(dir);
+    mkdirSync(join(dir, ".omega", "workflows"), { recursive: true });
+    writeFileSync(join(dir, ".omega", "workflows", "nightly.workflow.json"), JSON.stringify({
+      id: "nightly", name: "Nightly", entryNodeIds: ["input"], outputNodeId: "output",
+      nodes: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }],
+      edges: [{ id: "input-output", source: "input", target: "output" }]
+    }));
+    const result = runLineModeSchedule(dir, "/schedule every 1d workflow /nightly release notes", false, NOW, env);
+    expect(result).toContain("workflow /nightly release notes");
+    expect(tasks(dir)[0]).toMatchObject({ workflow: { command: "/nightly", args: "release notes" }, status: "recurring" });
+  });
+
+  it("rejects a missing saved workflow without writing a task", () => {
+    const dir = mkdtempSync(join(tmpdir(), "el-l03-missing-workflow-"));
+    const env = trustedEnv(dir);
+    expect(runLineModeSchedule(dir, "/schedule in 5m workflow /nightly", false, NOW, env)).toContain("not found or is invalid");
+    expect(runLineModeSchedule(dir, "/schedule list", false, NOW, env)).toBe("no scheduled tasks\n");
+  });
+
   it("json mode, bad duration, past time and monitors do not write", () => {
     const dir = mkdtempSync(join(tmpdir(), "el-l03-surf-"));
     const env = trustedEnv(dir);

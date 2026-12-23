@@ -1146,7 +1146,7 @@ export function createRewindCheckpointDriver(store: RewindCheckpointStore): Veri
         const pos = list.findIndex((c) => c.id === checkpointId);
         if (pos < 0) return false;
         const turnsAgo = Math.max(1, list.length - pos);
-        const restored = await store.restoreRewind(turnsAgo, { dryRun: false, trimTurns: false });
+        const restored = await store.restoreRewind(turnsAgo, { dryRun: false, trimTurns: false, includeUnscoped: true });
         return restored.applied || restored.reason === "no-file-changes";
       } catch {
         return false;

@@ -63,9 +63,18 @@ export function isActiveScheduledTask(task: Pick<ScheduledTask, "status">): bool
   return task.status !== "fired" && task.status !== "cancelled";
 }
 
+export interface ScheduledWorkflowTarget {
+  /** The saved workflow slash command, for example `/nightly`. */
+  readonly command: string;
+  /** The input passed to the saved workflow when it starts. */
+  readonly args: string;
+}
+
 export interface ScheduledTask {
   readonly id: string;
   readonly prompt: string;
+  /** Set when this task starts a validated saved workflow instead of a model prompt. */
+  readonly workflow?: ScheduledWorkflowTarget;
   readonly trigger: ScheduleTrigger;
   readonly status: ScheduledTaskStatus;
   readonly createdAt: number;
@@ -76,14 +85,59 @@ export interface ScheduledTask {
 }
 
 export type ScheduleCommand =
-  | { readonly kind: "create"; readonly prompt: string; readonly trigger: ScheduleTrigger }
+  | { readonly kind: "create"; readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly id: string }
   | { readonly kind: "fireEvent"; readonly event: string }
   | { readonly kind: "error"; readonly message: string };
 
 const USAGE =
-  "usage: /schedule in <dur> <prompt> | at <iso> <prompt> | every <dur> <prompt> | when-file <path> <prompt> | when <cmd…> then <prompt…> | when-url <url> <prompt> | on-event <name> <prompt> | fire-event <name> | list | cancel <id>   (dur = 30s/5m/2h/1d)";
+  "usage: /schedule in <dur> <prompt|workflow /name [input]> | at <iso> <prompt|workflow /name [input]> | every <dur> <prompt|workflow /name [input]> | when-file <path> <prompt> | when <cmd…> then <prompt> | when-url <url> <prompt> | on-event <name> <prompt> | fire-event <name> | list | cancel <id>   (dur = 30s/5m/2h/1d)";
+
+const SAVED_WORKFLOW_COMMAND = /^\/[a-z][a-z0-9-]{0,47}$/u;
+
+interface SchedulePayload {
+  readonly prompt: string;
+  readonly workflow?: ScheduledWorkflowTarget;
+}
+
+function parseSchedulePayload(argv: readonly string[], requiredMessage: string): SchedulePayload | { readonly error: string } {
+  const prompt = argv.join(" ").trim();
+  if (prompt.length === 0) return { error: `${requiredMessage} ${USAGE}` };
+  const parts = prompt.split(/\s+/u);
+  if (parts[0]?.toLowerCase() !== "workflow") return { prompt };
+  const command = parts[1];
+  if (command === undefined || !SAVED_WORKFLOW_COMMAND.test(command)) {
+    return { error: `workflow needs a saved workflow command such as /nightly. ${USAGE}` };
+  }
+  const args = parts.slice(2).join(" ");
+  return { prompt, workflow: { command, args } };
+}
+
+/**
+ * The slash line a fired scheduled workflow may run, or undefined. The schedule store is a file a
+ * repository can ship and is loaded unchecked, so the target is re-checked every time it fires: a
+ * saved-workflow command name, single-line text input, and a line that `runsSavedWorkflow` confirms
+ * resolves to that saved workflow (never a built-in such as /approve or /permission-profile).
+ */
+export function scheduledWorkflowLine(
+  workflow: unknown,
+  runsSavedWorkflow: (line: string, command: string) => boolean
+): { readonly line: string; readonly workflow: ScheduledWorkflowTarget } | undefined {
+  if (typeof workflow !== "object" || workflow === null) return undefined;
+  const command: unknown = (workflow as { readonly command?: unknown }).command;
+  const args: unknown = (workflow as { readonly args?: unknown }).args;
+  if (typeof command !== "string" || !SAVED_WORKFLOW_COMMAND.test(command)) return undefined;
+  if (typeof args !== "string" || /[\r\n\u2028\u2029]/u.test(args)) return undefined;
+  const line = args.length > 0 ? `${command} ${args}` : command;
+  return runsSavedWorkflow(line, command) ? { line, workflow: { command, args } } : undefined;
+}
+
+function createScheduleCommand(trigger: ScheduleTrigger, payload: SchedulePayload | { readonly error: string }): ScheduleCommand {
+  return "error" in payload
+    ? { kind: "error", message: payload.error }
+    : { kind: "create", prompt: payload.prompt, ...(payload.workflow !== undefined ? { workflow: payload.workflow } : {}), trigger };
+}
 
 /** The last time (epoch ms) a `Date` can hold; formatting anything later throws. */
 const LAST_DATE_MS = 8.64e15;
@@ -98,8 +152,13 @@ function isDateMs(value: unknown): value is number {
  */
 export function isUsableScheduledTask(value: unknown): value is ScheduledTask {
   if (typeof value !== "object" || value === null) return false;
-  const task = value as { readonly id?: unknown; readonly prompt?: unknown; readonly trigger?: unknown };
+  const task = value as { readonly id?: unknown; readonly prompt?: unknown; readonly trigger?: unknown; readonly workflow?: unknown };
   if (typeof task.id !== "string" || typeof task.prompt !== "string") return false;
+  if (task.workflow !== undefined) {
+    if (typeof task.workflow !== "object" || task.workflow === null) return false;
+    const workflow = task.workflow as { readonly command?: unknown; readonly args?: unknown };
+    if (typeof workflow.command !== "string" || typeof workflow.args !== "string") return false;
+  }
   if (typeof task.trigger !== "object" || task.trigger === null) return false;
   const trigger = task.trigger as Readonly<Record<string, unknown>>;
   switch (trigger.kind) {
@@ -134,11 +193,10 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
   if (sub === "in" || sub === "every") {
     const dur = parseDurationMs(argv[1] ?? "");
     if (dur === undefined || !isDateMs(now + dur)) return { kind: "error", message: `bad duration "${argv[1] ?? ""}". ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
-    if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
+    const payload = parseSchedulePayload(argv.slice(2), "a prompt is required.");
     const trigger: ScheduleTrigger =
       sub === "in" ? { kind: "once", at: now + dur } : { kind: "every", intervalMs: dur, nextAt: now + dur };
-    return { kind: "create", prompt, trigger };
+    return createScheduleCommand(trigger, payload);
   }
   if (sub === "fire-event" || sub === "fire" || sub === "emit") {
     const event = argv[1]?.trim();
@@ -148,23 +206,20 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
   if (sub === "on-event" || sub === "on" || sub === "when-event") {
     const event = argv[1]?.trim();
     if (event === undefined || event.length === 0) return { kind: "error", message: `on-event needs an event name. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
-    if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
-    return { kind: "create", prompt, trigger: { kind: "event", event } };
+    const payload = parseSchedulePayload(argv.slice(2), "a prompt is required.");
+    return createScheduleCommand({ kind: "event", event }, payload);
   }
   if (sub === "when-file" || sub === "whenfile") {
     const filePath = argv[1]?.trim();
     if (filePath === undefined || filePath.length === 0) return { kind: "error", message: `when-file needs a path. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
-    if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
-    return { kind: "create", prompt, trigger: { kind: "monitor", check: { kind: "file-exists", path: filePath } } };
+    const payload = parseSchedulePayload(argv.slice(2), "a prompt is required.");
+    return createScheduleCommand({ kind: "monitor", check: { kind: "file-exists", path: filePath } }, payload);
   }
   if (sub === "when-url" || sub === "whenurl") {
     const url = argv[1]?.trim();
     if (url === undefined || !/^https?:\/\//i.test(url)) return { kind: "error", message: `when-url needs an http(s) URL. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
-    if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
-    return { kind: "create", prompt, trigger: { kind: "monitor", check: { kind: "url", url } } };
+    const payload = parseSchedulePayload(argv.slice(2), "a prompt is required.");
+    return createScheduleCommand({ kind: "monitor", check: { kind: "url", url } }, payload);
   }
   if (sub === "when" || sub === "when-cmd") {
     // `/schedule when <command…> then <prompt…>` — fire the prompt once the command first exits 0.
@@ -172,19 +227,17 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
     const thenIdx = rest.findIndex((a) => a.toLowerCase() === "then");
     if (thenIdx === -1) return { kind: "error", message: `when needs "then": /schedule when <command…> then <prompt…>. ${USAGE}` };
     const command = rest.slice(0, thenIdx).join(" ").trim();
-    const prompt = rest.slice(thenIdx + 1).join(" ").trim();
+    const payload = parseSchedulePayload(rest.slice(thenIdx + 1), "a prompt is required after \"then\".");
     if (command.length === 0) return { kind: "error", message: `a command is required before "then". ${USAGE}` };
-    if (prompt.length === 0) return { kind: "error", message: `a prompt is required after "then". ${USAGE}` };
-    return { kind: "create", prompt, trigger: { kind: "monitor", check: { kind: "command", command } } };
+    return createScheduleCommand({ kind: "monitor", check: { kind: "command", command } }, payload);
   }
   if (sub === "at") {
     const whenRaw = argv[1] ?? "";
     const at = Date.parse(whenRaw);
     if (Number.isNaN(at)) return { kind: "error", message: `could not read a time from "${whenRaw}". Use ISO, e.g. 2026-06-26T10:00. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
-    if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
+    const payload = parseSchedulePayload(argv.slice(2), "a prompt is required.");
     if (at <= now) return { kind: "error", message: "that time is in the past." };
-    return { kind: "create", prompt, trigger: { kind: "once", at } };
+    return createScheduleCommand({ kind: "once", at }, payload);
   }
   return { kind: "error", message: `unknown /schedule subcommand "${sub}". ${USAGE}` };
 }
@@ -407,7 +460,7 @@ export class SchedulerService {
     return [...this.current()];
   }
 
-  add(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): ScheduledTask {
+  add(spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }): ScheduledTask {
     const status: ScheduledTaskStatus =
       spec.trigger.kind === "every" ? "recurring"
         : spec.trigger.kind === "monitor" ? "monitoring"
@@ -416,6 +469,7 @@ export class SchedulerService {
     const task: ScheduledTask = {
       id: this.idGen(),
       prompt: spec.prompt,
+      ...(spec.workflow !== undefined ? { workflow: spec.workflow } : {}),
       trigger: spec.trigger,
       status,
       createdAt: this.deps.now(),

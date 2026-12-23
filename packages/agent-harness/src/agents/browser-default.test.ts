@@ -215,27 +215,26 @@ describe("Omega Agents browser (on by default)", () => {
     }
   });
 
-  it("without allowedOrigins browser_open refuses loopback, private, link-local and metadata hosts, and opens public ones", async () => {
+  // One agent per address and one test per address: together they took up to the whole time limit of a test on a busy CI machine.
+  it.each([
+    "http://localhost:3000/", "http://app.localhost/", "http://127.0.0.1/", "http://127.1/", "http://2130706433/", "http://0x7f000001/", "http://10.0.0.5/", "http://172.16.0.1/",
+    "http://172.31.255.255/", "http://192.168.1.1/", "http://169.254.169.254/latest/meta-data/", "http://0.0.0.0/", "http://100.64.0.1/", "http://[::1]/", "http://[::]/",
+    "http://[::ffff:127.0.0.1]/", "http://[::ffff:169.254.169.254]/", "http://[fd00::1]/", "http://[fe80::1]/", "http://metadata.google.internal/", "http://printer.local/", "http://intranet/", "http://localhost./", "http://[64:ff9b::a9fe:a9fe]/", "http://[2002:7f00:1::]/", "http://[fec0::1]/"
+  ])("without allowedOrigins browser_open refuses the loopback, private, link-local or metadata host of %s", async (url) => {
     state.available = true;
-    const root = await workspace(dirs);
-    const blocked = ["http://localhost:3000/", "http://app.localhost/", "http://127.0.0.1/", "http://127.1/", "http://2130706433/", "http://0x7f000001/", "http://10.0.0.5/", "http://172.16.0.1/",
-      "http://172.31.255.255/", "http://192.168.1.1/", "http://169.254.169.254/latest/meta-data/", "http://0.0.0.0/", "http://100.64.0.1/", "http://[::1]/", "http://[::]/",
-      "http://[::ffff:127.0.0.1]/", "http://[::ffff:169.254.169.254]/", "http://[fd00::1]/", "http://[fe80::1]/", "http://metadata.google.internal/", "http://printer.local/", "http://intranet/", "http://localhost./", "http://[64:ff9b::a9fe:a9fe]/", "http://[2002:7f00:1::]/", "http://[fec0::1]/"];
-    for (const url of blocked) {
-      state.created.length = 0;
-      const handle = await createOmegaAgent({ provider: openTo(url), workspaceRoot: root, approval: () => true });
-      const result = await handle.run("Open the page.");
-      expect(providerCalls(), url).toEqual([]);
-      expect(result.output, url).toMatch(/Refused, nothing was opened/);
-      await handle.close();
-    }
-    for (const url of ["https://example.test/", "https://example.test./", "http://93.184.216.34/", "http://172.32.0.1/", "http://[2606:4700::1111]/"]) {
-      state.created.length = 0;
-      const handle = await createOmegaAgent({ provider: openTo(url), workspaceRoot: root, approval: () => true });
-      await handle.run("Open the page.");
-      expect(providerCalls().map((c) => c.name), url).toEqual(["open"]);
-      await handle.close();
-    }
+    const handle = await createOmegaAgent({ provider: openTo(url), workspaceRoot: await workspace(dirs), approval: () => true });
+    const result = await handle.run("Open the page.");
+    expect(providerCalls()).toEqual([]);
+    expect(result.output).toMatch(/Refused, nothing was opened/);
+    await handle.close();
+  });
+
+  it.each(["https://example.test/", "https://example.test./", "http://93.184.216.34/", "http://172.32.0.1/", "http://[2606:4700::1111]/"])("without allowedOrigins browser_open opens the public address %s", async (url) => {
+    state.available = true;
+    const handle = await createOmegaAgent({ provider: openTo(url), workspaceRoot: await workspace(dirs), approval: () => true });
+    await handle.run("Open the page.");
+    expect(providerCalls().map((c) => c.name)).toEqual(["open"]);
+    await handle.close();
   });
 
   it("a private origin listed in allowedOrigins is reachable; the provider's own origin policy then decides", async () => {

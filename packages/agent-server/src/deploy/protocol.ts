@@ -186,9 +186,12 @@ export function parseDeploymentView(value: unknown): DeploymentView {
   const revision = ownValue(body, "revision");
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1)
     throw new DeployProtocolError("The control plane's deployment has no revision.");
+  const id = text("id");
+  if (id === "." || id === "..")
+    throw new DeployProtocolError("The control plane's deployment id is not a usable id.");
   const deletion = ownValue(body, "deletion");
   return {
-    id: text("id"),
+    id,
     name: text("name"),
     revision,
     status: status as DeploymentStatus,

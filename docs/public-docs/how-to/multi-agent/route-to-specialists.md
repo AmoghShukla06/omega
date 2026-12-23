@@ -262,7 +262,7 @@ More errors are listed under [Workflows and durable runs](../../help/troubleshoo
 
 <details><summary>Source</summary>
 
-The contract check that names the missing provider: `packages/core/src/agent-contract.ts:1006-1013`. The failed step and its error: `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:91-97`.
+The contract check that names the missing provider: `packages/core/src/agent-contract.ts:1007-1014`. The failed step and its error: `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:91-97`.
 
 </details>
 

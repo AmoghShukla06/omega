@@ -390,7 +390,7 @@ With `--out`, the command prints only `Wrote sdk.report.json`, and `--check` sti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/schema-command.ts:240-281`, `packages/cli/src/schema-command.ts:294-377`, `packages/core/src/sdk-conformance-results.ts:58-117`, `packages/core/src/sdk-codegen.ts:774-890`, `packages/core/src/sdk-codegen.ts:1080-1103`, `packages/core/src/sdk-codegen.ts:1887-1922`, `packages/core/src/sdk-codegen.ts:1927-1946`, `packages/cli/src/release-command.ts:1692-1701`, `packages/cli/src/release-command.ts:3206-3218`.
+`packages/cli/src/schema-command.ts:240-281`, `packages/cli/src/schema-command.ts:294-377`, `packages/core/src/sdk-conformance-results.ts:58-117`, `packages/core/src/sdk-codegen.ts:774-890`, `packages/core/src/sdk-codegen.ts:1080-1103`, `packages/core/src/sdk-codegen.ts:1894-1929`, `packages/core/src/sdk-codegen.ts:1934-1953`, `packages/cli/src/release-command.ts:1692-1701`, `packages/cli/src/release-command.ts:3206-3218`.
 
 </details>
 

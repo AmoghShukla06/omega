@@ -1,4 +1,5 @@
-import { existsSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, rmSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   git,
@@ -14,7 +15,7 @@ import {
   formatBackgroundTasks,
   type ChatBackgroundArtifact,
 } from "./background-tasks.js";
-import { removeBackgroundWorktree } from "./background-worktrees.js";
+import { exportBackgroundWorktreePatch, removeBackgroundWorktree } from "./background-worktrees.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -71,6 +72,45 @@ describe("a task whose checkout is gone", () => {
     expect(routed.prompt).toContain("incomplete");
     expect(routed.prompt).toMatch(/do not recreate/i);
     expect(routed.note).toContain("incomplete");
+  });
+
+  it("names the saved recovery patch for the missing content, and only one this workspace holds", async () => {
+    const workspace = gitWorkspace({ "a.txt": "base\n" });
+    roots.push(workspace);
+    const { runtime } = await laneRuntime(
+      workspace,
+      new LaneMergeProvider({
+        lane: (checkout) =>
+          writeFiles(checkout, { "a.txt": "lane\n", "big.txt": "x\n".repeat(5_000) }),
+      }),
+    );
+    const task = await runLane(runtime);
+    const worktree = task.worktree!;
+    const patch = (await exportBackgroundWorktreePatch({
+      workspaceRoot: workspace,
+      taskId: task.id,
+      worktree,
+    }))!;
+    await removeBackgroundWorktree({ workspaceRoot: workspace, worktree });
+    const route = () => {
+      const routed = runtime.prepareMergeTask(task.id);
+      if (!("prompt" in routed)) throw new Error("not routed");
+      return routed;
+    };
+    // The sweep after the lane settled may have saved one too.
+    delete task.recoveryPatch;
+    expect(route().prompt).toContain("all that is left");
+
+    task.recoveryPatch = patch;
+    expect(route().note).toContain(`The whole change is saved as a patch: ${patch.path}`);
+    expect(route().prompt).toContain(patch.path);
+    expect(route().prompt).not.toContain("all that is left");
+
+    const elsewhere = path.join(workspace, path.basename(patch.path));
+    copyFileSync(patch.path, elsewhere);
+    task.recoveryPatch = { ...patch, path: elsewhere };
+    expect(route().note).not.toContain("saved as a patch");
+    expect(route().prompt).not.toContain(elsewhere);
   });
 
   it.each([

@@ -7,9 +7,9 @@
       "packages/cli/src/gateway/gateway-manage.ts:157-177": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
       "packages/cli/src/gateway/gateway-manage.ts:30": [{ "text": "export const GATEWAY_SUBCOMMANDS = [\"connect\", \"disconnect\", \"approve\", \"status\", \"list\", \"unpair\"] as const;", "sha": "6f0db0f885b9" }],
       "packages/cli/src/gateway/gateway-manage.ts:34": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
-      "packages/gateway/src/fs-stores.ts:114-145": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "87de160aed20" }],
-      "packages/gateway/src/fs-stores.ts:23-26": [{ "text": "export function gatewayHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "69644db2041b" }],
-      "packages/gateway/src/fs-stores.ts:54-63": [{ "text": "function jsonArrayPersistence<T>(file: string): { load(): readonly T[]; save(rows: readonly T[]): void } {", "sha": "7f3d06a97b66" }],
+      "packages/gateway/src/fs-stores.ts:191-222": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "87de160aed20" }],
+      "packages/gateway/src/fs-stores.ts:25-28": [{ "text": "export function gatewayHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "69644db2041b" }],
+      "packages/gateway/src/fs-stores.ts:56-65": [{ "text": "function jsonArrayPersistence<T>(file: string): { load(): readonly T[]; save(rows: readonly T[]): void } {", "sha": "7f3d06a97b66" }],
       "packages/gateway/src/gate-memory.ts:20-57": [{ "text": "/** The most unpaired senders the gate remembers at once. */", "sha": "d23e68295aef" }],
       "packages/gateway/src/gate.ts:75-108": [{ "text": "export function createPairingGate(options: PairingGateOptions): Gate {", "sha": "5957b71612f9" }],
       "packages/gateway/src/gate.ts:91-95": [{ "text": "const accountId = options.identity.resolve(source.platform, source.userId);", "sha": "e9e54ea0bb38" }],
@@ -18,8 +18,8 @@
       "packages/gateway/src/pairing.ts:104": [{ "text": "const ttlMs = Math.max(1000, options.ttlMs ?? 15 * 60 * 1000);", "sha": "7faab02fd688" }],
       "packages/gateway/src/pairing.ts:126-130": [{ "text": "// Drop this user's prior pending code(s) + any expired records, then add the new one.", "sha": "4efa02784c1f" }],
       "packages/gateway/src/pairing.ts:41-52": [{ "text": "/** Unambiguous alphabet for a human-typed/relayed code (no 0/O/1/I/L). */", "sha": "d0fca290967a" }],
-      "packages/gateway/src/runner.ts:122-127": [{ "text": "reply = await options.brain.runTurn({", "sha": "91c84681615a" }],
-      "packages/gateway/src/runner.ts:162-176": [{ "text": "// resolved account), CHALLENGE an unpaired sender with a sign-up reply, or deny.", "sha": "0f1b7fce7000" }]
+      "packages/gateway/src/runner.ts:164-169": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "2ec90dd82f5e" }],
+      "packages/gateway/src/runner.ts:220-234": [{ "text": "// resolved account), CHALLENGE an unpaired sender with a sign-up reply, or deny.", "sha": "0f1b7fce7000" }]
     }
   }
 }

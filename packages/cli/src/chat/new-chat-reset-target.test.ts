@@ -42,6 +42,34 @@ async function turnsIn(store: DurableRunStore, recordId: string): Promise<number
 }
 
 describe("new-chat reset target (OMEGA-QA-044)", () => {
+  it("starts a new session with a reviewed carry brief and keeps the source transcript", async () => {
+    const store = new InMemoryDurableRunStore();
+    const sourceId = await seedSession(store, "source-session", turns(2));
+
+    const target = await resolveNewChatResetTarget({
+      store,
+      agent,
+      projectId: PROJECT,
+      startup: { sessionId: "source-session", recordId: sourceId },
+      live: { sessionId: "source-session", recordId: sourceId },
+      carryBrief: "Goal: finish the migration. Open item: verify rollback."
+    });
+
+    expect(target.kind).toBe("carried");
+    if (target.kind !== "carried") throw new Error("expected a carried session");
+    expect(target.brief).toContain("Goal: finish the migration");
+    expect(await turnsIn(store, sourceId)).toBe(2);
+    const carried = await store.get(target.recordId);
+    expect(carried?.metadata?.startedBy).toBe("new-chat-carry");
+    expect(restoreTranscript(carried!)).toEqual([
+      {
+        role: "user",
+        content: "Goal: finish the migration. Open item: verify rollback.",
+        metadata: { omegaSyntheticTurn: "new-carry" }
+      }
+    ]);
+  });
+
   it("after /fork, never empties the parent — it starts a fresh session and keeps BOTH transcripts", async () => {
     const store = new InMemoryDurableRunStore();
     // The parent is this process's startup record AND holds the conversation the fork came from.
