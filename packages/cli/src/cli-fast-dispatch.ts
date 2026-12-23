@@ -11,6 +11,7 @@
  *  - Stands down whenever foreign code is loaded (`execArgv`, `NODE_OPTIONS`) or
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -124,12 +125,14 @@ function handleClosedStdio(): void {
   if (closedStdioHandled) return;
   closedStdioHandled = true;
   process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (closedTerminalEndsProcess(process.stdout, error)) return;
     if (error.code !== "EPIPE") {
       throw error;
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   });
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (closedTerminalEndsProcess(process.stderr, error)) return;
     if (error.code !== "EPIPE") {
       throw error;
     }

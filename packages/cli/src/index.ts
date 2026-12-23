@@ -20,6 +20,7 @@
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { paintStartupProgress } from "./startup-progress.js";
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -220,6 +221,7 @@ if (!SKIP_CLI_MAIN && isMainModule()) {
 // any of its writes can fail (a stream reports a write error on a later tick).
 if (isMainModule()) {
   process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (closedTerminalEndsProcess(process.stdout, error)) return;
     if (error.code !== "EPIPE") {
       throw error;
     }
@@ -229,6 +231,7 @@ if (isMainModule()) {
   // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
   // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (closedTerminalEndsProcess(process.stderr, error)) return;
     if (error.code !== "EPIPE") {
       throw error;
     }
