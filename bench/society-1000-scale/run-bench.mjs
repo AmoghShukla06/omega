@@ -17,7 +17,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -153,7 +153,7 @@ function runSchedulerAblation() {
 // ---------------------------------------------------------------------------
 // 2. 100 / 500 / 1,000 / 2,000-Agent Multi-Stage Distributed Workflow Benchmark
 // ---------------------------------------------------------------------------
-async function runScaleTier(config, trialIndex) {
+export async function runScaleTier(config, trialIndex) {
   const { label, teams, squadsPerTeam, agentsPerSquad, tasksPerStage } = config;
   const totalSquads = teams * squadsPerTeam;
   const totalAgents = totalSquads * agentsPerSquad;
@@ -214,6 +214,9 @@ async function runScaleTier(config, trialIndex) {
   let mapCompleted = 0;
   let reviewCompleted = 0;
   let reduceCompleted = 0;
+  // Publishes that reached no live recipient (no delivery and no rejection): the target is not
+  // subscribed to the publish topic, is the sender itself, or its mailbox is closed.
+  let unroutedPublishes = 0;
   const hotSquadCount = Math.min(totalSquads, Math.max(2, Math.floor(totalSquads / 8)));
 
   // Enqueue Stage 1 (Map) skewed heavily onto hot squads to exercise work stealing across all squads!
@@ -252,7 +255,7 @@ async function runScaleTier(config, trialIndex) {
           runtime.scheduler.startAssignment(claimed.task.id);
 
           const tMsg0 = performance.now();
-          await runtime.router.publishAsync({
+          const pub = await runtime.router.publishAsync({
             topic: `squad:${agent.squadId}`,
             senderId: agent.id,
             targetIds: [allAgents[(allAgents.length + Number(claimed.task.payload.shard ?? 0)) % allAgents.length].id],
@@ -260,6 +263,7 @@ async function runScaleTier(config, trialIndex) {
             payload: { taskId: claimed.task.id, stage: stageName }
           });
           msgLatenciesUs.push((performance.now() - tMsg0) * 1000);
+          if (pub.deliveredTo + pub.rejectedCount === 0) unroutedPublishes += 1;
           sub.drain(32);
 
           runtime.scheduler.completeAssignment(claimed.task.id);
@@ -338,8 +342,15 @@ async function runScaleTier(config, trialIndex) {
     spawnMs: round(spawnMs),
     workflowMs: round(workflowMs),
     tasksPerSec: round((completedTasks / workflowMs) * 1000, 1),
+    // messagesPerSec counts publishes, not deliveries. Each publish names one target, so while
+    // fan-out is 1: messagesDelivered + invariants.rejectedMessages + messagesUnrouted == messagesPublished.
+    // The target is drawn from the whole population but the topic is the sender's squad, so most
+    // publishes reach no one; messagesUnrouted makes that visible. It is not an invariant (not expected 0).
     messagesPublished: routerStats.publishedCount,
     messagesPerSec: round((routerStats.publishedCount / workflowMs) * 1000, 1),
+    messagesDelivered: routerStats.deliveredCount,
+    messagesUnrouted: unroutedPublishes,
+    deliveredPct: round((routerStats.deliveredCount / Math.max(1, routerStats.publishedCount)) * 100, 2),
     ledgerEvents,
     ledgerEventsPerSec: round((ledgerEvents / workflowMs) * 1000, 1),
     coordLatencyUs: {
@@ -994,7 +1005,7 @@ async function main() {
       rows.push(row);
       allTierRows.push(row);
       console.log(
-        `  -> ${cfg.label} trial ${t}/${trials}: ${row.tasksCompleted}/${row.tasksTotal} tasks in ${row.workflowMs} ms (${row.tasksPerSec} tasks/s, ${row.messagesPerSec} msg/s, p99=${row.coordLatencyUs.p99} us, RSS/agent=${row.memory.rssDeltaPerAgentKiB} KiB, drops=${row.invariants.droppedMessages}, overshoot=$${row.invariants.budgetOvershootUsd})`
+        `  -> ${cfg.label} trial ${t}/${trials}: ${row.tasksCompleted}/${row.tasksTotal} tasks in ${row.workflowMs} ms (${row.tasksPerSec} tasks/s, ${row.messagesPerSec} pub/s, delivered=${row.messagesDelivered}/${row.messagesPublished}, unrouted=${row.messagesUnrouted}, p99=${row.coordLatencyUs.p99} us, RSS/agent=${row.memory.rssDeltaPerAgentKiB} KiB, drops=${row.invariants.droppedMessages}, overshoot=$${row.invariants.budgetOvershootUsd})`
       );
     }
     tierSummaries.push({
@@ -1008,6 +1019,7 @@ async function main() {
       medianWorkflowMs: median(rows.map((r) => r.workflowMs)),
       medianTasksPerSec: median(rows.map((r) => r.tasksPerSec)),
       medianMessagesPerSec: median(rows.map((r) => r.messagesPerSec)),
+      medianDeliveredPct: median(rows.map((r) => r.deliveredPct)),
       medianLedgerEventsPerSec: median(rows.map((r) => r.ledgerEventsPerSec)),
       medianCoordP50Us: median(rows.map((r) => r.coordLatencyUs.p50)),
       medianCoordP95Us: median(rows.map((r) => r.coordLatencyUs.p95)),
@@ -1020,6 +1032,8 @@ async function main() {
         2
       ),
       totalDroppedMessages: rows.reduce((s, r) => s + r.invariants.droppedMessages, 0),
+      totalDeliveredMessages: rows.reduce((s, r) => s + r.messagesDelivered, 0),
+      totalUnroutedMessages: rows.reduce((s, r) => s + r.messagesUnrouted, 0),
       totalDeadlocks: rows.reduce((s, r) => s + r.invariants.deadlocks, 0),
       maxBudgetOvershootUsd: Math.max(...rows.map((r) => r.invariants.budgetOvershootUsd)),
       totalLeakedTimers: rows.reduce((s, r) => s + r.invariants.leakedTimers, 0),
@@ -1064,7 +1078,11 @@ async function main() {
   console.log(`\nALL BENCHMARKS COMPLETE -> ${path.join(outDir, "summary.json")}`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// Run only as a script, so tests can import runScaleTier without the sandbox, SSE and SIGKILL sections.
+// realpathSync: import.meta.url is the resolved path, argv[1] may go through a symlink (/tmp on macOS).
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

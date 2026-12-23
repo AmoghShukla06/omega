@@ -12,7 +12,8 @@ No speed claim is made from these scripts or from their CI job. Their numbers ar
 | `fanout-cpu.mjs` | One input, N parallel agent nodes and one output on a zero-latency stub model, one fresh child process per size: model calls, checkpoints, steps and trace events, with CPU time, peak RSS and wall time as info. |
 | `chat-frames.mjs` | A minimal Ink surface receives exactly 2,000 one-character answer deltas through a fake TTY: deterministic stdout bytes and write calls, plus React commits per flush. |
 | `prompt-prefix.mjs` | How much of each request body stays byte-identical across a scripted multi-turn conversation, with memory off and on. The real Anthropic Messages and OpenAI Responses adapters build the requests and a recording fetch answers them in the process. |
-| `run-all.mjs` | Runs the three scripts above, each in its own child process with `--json`, and writes one document. |
+| `society-scale.mjs` | The four society scale tiers of `bench/society-1000-scale/run-bench.mjs` (100 to 2,000 agents, map, review and reduce on the distributed society runtime), run in-process with warm-ups discarded: published, delivered and unrouted publishes, rejected and dropped messages and completed tasks, with publishes per second, workflow time and publish latency (median, min, max) as info. A `run-bench.mjs` that does not export `runScaleTier` is loaded from a patched copy, so a tree from before that export is measured the same way. |
+| `run-all.mjs` | Runs the five scripts above, each in its own child process with `--json`, and writes one document. |
 | `compare.mjs` | Compares two `run-all.mjs` documents and prints a markdown report. |
 
 The `*-lib.mjs` files hold the pure helpers of each script; they and every `*.test.mjs` import no workspace package. Each measurement script's header comment says exactly what it counts and how. Every measurement script exports `measure(options)` and, run directly, prints a short table, or with `--json` exactly one JSON object:
@@ -39,7 +40,7 @@ node --test bench/lightspeed/*.test.mjs
 node bench/lightspeed/run-all.mjs --out .omega/bench/lightspeed/head.json
 ```
 
-Run one script on its own with `node bench/lightspeed/fanout-cpu.mjs` (a table) or `--json`; `fanout-cpu.mjs` also takes `--sizes 100,512,1000`. `chat-frames.mjs` uses the installed CLI Ink and React packages and takes `--deltas 2000`. `startup-syscalls.mjs` needs Linux with `strace` installed for its syscall counters; elsewhere it reports `strace_available: 0` and a note.
+Run one script on its own with `node bench/lightspeed/fanout-cpu.mjs` (a table) or `--json`; `fanout-cpu.mjs` also takes `--sizes 100,512,1000`, and `society-scale.mjs` takes `--rounds 25` and `--warmups 3`. `chat-frames.mjs` uses the installed CLI Ink and React packages and takes `--deltas 2000`. `startup-syscalls.mjs` needs Linux with `strace` installed for its syscall counters; elsewhere it reports `strace_available: 0` and a note.
 
 To compare two commits, run `run-all.mjs` in a checkout of each (copy this directory into the older one if it does not have it), then:
 
