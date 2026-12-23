@@ -193,6 +193,7 @@ Reproduce a job on a workstation (Node 22, from the repository root):
 
 ```sh
 npm ci --ignore-scripts --prefix scripts/ci
+npm ci --ignore-scripts --prefix scripts/ci/publish                       # what publish.yml uploads to npm with
 node scripts/ci/security/install.mjs --tools /tmp/omega-tools            # add --semgrep on Linux x64 with Python 3.12
 node scripts/ci/security/selftest.mjs --tools /tmp/omega-tools --only workflows,gitleaks,osv-scanner
 node scripts/ci/workflow-policy/check.mjs
@@ -240,8 +241,38 @@ Then:
    approver approved this run (push or dispatch); when it has none (hands-free), a push to `main`
    passes and a dispatch passes only when GitHub names a policy approver as the run's triggering
    actor. Any gap or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
-5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
-   `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
+5. npm publishes with trusted publishing and provenance; no registry token is stored anywhere.
+   `publish-npm.mjs` first reads everything: each tarball against the plan's digest, and npm's document of
+   each package. It refuses, with nothing published, when a package does not exist on npm yet, when npm
+   holds the version with other bytes, when a higher release is already published, and when any answer is
+   unclear. A version npm holds with the same bytes is skipped, so a run that stopped half way is run again.
+   Then it starts `npm-upload.mjs` once per package, in the plan's order.
+
+### The npm upload without the npm program
+
+`npm-upload.mjs` does what `npm publish <tarball> --provenance --access public` does, with npm's own
+library `libnpmpublish`, the only dependency in `scripts/ci/publish/package.json`. The npm program is not
+installed there. It bundles every tool of every npm command, so an advisory in one that no release step
+runs still turned `OSV-Scanner over every lockfile` red, and a bundled package cannot be overridden.
+
+- **The library's part**: the registry document, the provenance statement from the runner's `GITHUB_*` and
+  `RUNNER_*` variables, its signature through Sigstore, and the upload.
+- **Our part**: the token exchange, which exists only inside the npm program (`lib/utils/oidc.js`). The job's
+  OIDC token for the audience `npm:registry.npmjs.org` is exchanged at
+  `/-/npm/v1/oidc/token/exchange/package/<name>` for a credential that publishes that one package.
+- **What npmjs.com sees**: the same repository, workflow file and environment as before, so the registered
+  trusted publishers stay as they are. Only `_npmVersion` in a version's metadata differs: it names
+  `libnpmpublish/<version>`.
+
+To move to a newer version, write the lock with packages that are at least 14 days old, and run the tests:
+
+```sh
+cd scripts/ci/publish
+npm install --package-lock-only --ignore-scripts --save-exact --before <the date two weeks back> libnpmpublish@<version>
+npm ci --ignore-scripts && node --test npm-upload.test.mjs publish.test.mjs
+```
+
+Compare `lib/utils/oidc.js` of the current npm with the exchange in `npm-upload.mjs` at the same time.
 
 ### Green CI before a new major
 
@@ -300,8 +331,7 @@ These are settings and registrations only the owner can make. Until each is done
      2. When the release is ready to go out within 2 days, add the trusted publisher: on npmjs.com,
         Packages > the package > Settings > Trusted publishing (this repository, workflow `publish.yml`,
         environment `npm-publish`), or `npm trust github <package> --repo <owner>/<repo> --file
-        publish.yml --env npm-publish --allow-publish` (npm 11.15.0 or later; the pinned CLI in
-        `scripts/ci/publish` is 11.21.2).
+        publish.yml --env npm-publish --allow-publish` (npm 11.15.0 or later, on the owner's machine).
      3. Run the publish (below) within those 2 days.
      4. Once it has published: Settings > Publishing access > "Require two-factor authentication and
         disallow tokens", and `npm deprecate <package>@0.0.0 "placeholder; use the latest release"`.

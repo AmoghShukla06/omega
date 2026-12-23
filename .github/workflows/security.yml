@@ -59,6 +59,10 @@ jobs:
       - name: Install the policy's one dependency (yaml 2.9.0, by integrity)
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci
 
+      - name: Install what publish.yml uploads to npm with (its tests run a whole upload against a stand-in)
+        working-directory: scripts/ci/publish
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Install the pinned workflow scanners
         run: node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --only actionlint,shellcheck,zizmor
 

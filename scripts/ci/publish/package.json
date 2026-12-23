@@ -2,13 +2,13 @@
   "name": "omega-publish-tools",
   "version": "0.0.0",
   "private": true,
-  "description": "The npm CLI the publish workflow runs (npm trusted publishing needs npm 11.5.1 or later; Node 22 bundles npm 10). Installed only with npm ci --ignore-scripts --prefix scripts/ci/publish; not a workspace package.",
+  "description": "npm's own publishing library, which the publish workflow uploads the npm packages with (npm-upload.mjs). The npm program itself is not a dependency: it bundles tools nothing here runs. Installed only with npm ci --ignore-scripts --prefix scripts/ci/publish; not a workspace package.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.22.2"
   },
   "dependencies": {
-    "npm": "11.21.2"
+    "libnpmpublish": "12.0.1"
   }
 }
