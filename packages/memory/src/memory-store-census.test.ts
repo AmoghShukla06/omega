@@ -619,6 +619,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   resolution: "a contradiction link's resolution word (escalate and the like)",
   category: "an eval dataset item's category (eval/dataset-locomo.ts), not memory metadata",
   url: "import.meta.url, not memory metadata",
+  runId: "the id of the run that wrote a chat turn or task episode; automatic-records.ts only tests that it is a string, and looks nothing up by it",
   omegaAutomaticWrite: "the automatic-write mark: `true` on the automatic conversation records Core writes for a named owner; compared with `true` only, it holds no identity",
   turnRole: "the conversational turn role string ('user' | 'assistant' | 'system') on conversation records; holds no tenant or record identity",
   _reconciliation: "a dreaming reconciliation summary envelope; sourceIds is checked only against already-listed in-scope record ids to keep cited records from pruning, never passed to an unchecked store lookup or mutation",
