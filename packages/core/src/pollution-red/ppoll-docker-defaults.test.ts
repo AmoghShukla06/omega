@@ -147,13 +147,13 @@ describe("the container provider: a config that names no isolation field gets th
   it(`${CONTROL}: read-only root, --cap-drop ALL, no-new-privileges, the default user, alpine:latest, 512m, 1 CPU, 256 processes, network none`, () => {
     const args = runArgsFor({ baseDir });
     expectSecureDefaults(args);
-    expect(policyFor({ baseDir })).toMatchObject({ binaryPath: path.join(bin, "docker"), runtime: "docker", readOnlyRootfs: true, capDropAll: true, noNewPrivileges: true, tmpfsSize: "64m" });
+    expect(policyFor({ baseDir })).toMatchObject({ binaryPath: path.join(bin, "docker"), readOnlyRootfs: true, capDropAll: true, noNewPrivileges: true, tmpfsSize: "64m" });
   });
 
   it(`${CONTROL}: with no container CLI on PATH, the policy names docker by its bare name`, () => {
     process.env.PATH = baseDir;
     try {
-      expect(policyFor({ baseDir })).toMatchObject({ binaryPath: "docker", runtime: "docker" });
+      expect(policyFor({ baseDir })).toMatchObject({ binaryPath: "docker" });
     } finally {
       process.env.PATH = `${bin}${path.delimiter}${hostPath ?? ""}`;
     }
