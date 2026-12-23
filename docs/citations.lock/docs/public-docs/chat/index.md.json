@@ -43,7 +43,7 @@
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7": [{ "text": "/**", "sha": "5f3511305676" }],
       "packages/cli/src/chat/tui/entry.tsx:547-559": [{ "text": "export function shouldOnboard(", "sha": "6aa3e32dd4ce" }],
       "packages/cli/src/chat/tui/keybindings.ts:56-57": [{ "text": "// CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.", "sha": "89c1c2da33ec" }],
-      "packages/cli/src/chat/tui/workspace-controller.ts:111-113": [{ "text": "const explicitUrl = valueAfter(args, \"--workspace-server\") ??", "sha": "defc2599512c" }],
+      "packages/cli/src/chat/tui/workspace-controller.ts:112-114": [{ "text": "const explicitUrl = valueAfter(args, \"--workspace-server\") ??", "sha": "defc2599512c" }],
       "packages/cli/src/chat/workflow-route-override.ts:3-60": [{ "text": "export const CHAT_WORKFLOW_ROUTE_OVERRIDES = [\"auto\", \"direct\", \"organism\", \"society\", \"elastic\"] as const;", "sha": "9a7d8e6d4588" }],
       "packages/cli/src/chat/workflow-route-override.ts:84-95": [{ "text": "export function workflowOverrideSocietyRouting(mode: ChatWorkflowRouteOverride): ChatWorkflowSocietyRouting {", "sha": "d3241bcdebbf" }],
       "packages/cli/src/society/elastic-turn.ts:466-472": [{ "text": "const result = await runElasticSociety({", "sha": "e2f0f741b00e" }],

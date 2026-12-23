@@ -176,9 +176,9 @@ In the full-screen interface, a command card offers once (`1`), this session (`2
 
 A card for an edit or a write offers once, allow edits this session, or deny; an edit at a line-mode prompt offers once or deny only. Allow edits this session makes the change and turns on `auto-edit` for the rest of the session, the same switch as ⇧⇥ and `/mode auto-edit`; `/mode default` turns it off again. On an edit card, `2` or ⇧⇥ chooses it.
 
-A card sizes itself to the terminal without clearing your scrollback; on a terminal too short for its minimum layout it overflows. An edit card shows changed lines first and drops context before changes. When changed lines do not all fit, it shows `+N changed lines hidden — v to view` and opens on deny.
+A card fits the terminal and keeps your scrollback; on a terminal too short for its smallest layout it overflows and opens on deny. No terminal cuts its rows, and characters you cannot see appear as codes such as `\u200b`. An edit card drops context before changes. When changed lines do not all fit, it shows `+N changed lines hidden — v to view` and opens on deny.
 
-The diff on a card is the gate's preview of the change, at most 80 lines. A longer change ends with `… +N more diff lines`; those N lines are not shown before you answer, and the card opens on deny. A terminal too short for the smallest card opens it on deny as well.
+The diff on a card is the gate's preview of the change, at most 80 lines. A longer change ends with `… +N more diff lines`; those N lines are not shown before you answer, and the card opens on deny.
 
 `v` shows the command and the previewed diff inside the card: ↑ and ↓ scroll it, and `v`, `q` or Esc go back to the choice. Like the digits, `v` is a key only once the card has been on screen for a moment and nothing was typed at it.
 

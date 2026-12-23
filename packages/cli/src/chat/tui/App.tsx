@@ -686,7 +686,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryNotifySettingsStore();
   }
   const { exit } = useApp();
-  const { stdout } = useStdout();
+  const { stdout, write: writeAroundFrame } = useStdout();
   // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
@@ -1234,9 +1234,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
   const [transcriptKey, setTranscriptKey] = useState(0);
-  // Clear the terminal screen + scrollback (so /clear and resume actually redraw fresh, not just below).
+  // Clear the screen + scrollback so /clear and resume redraw fresh; full-screen has Ink repaint its whole frame instead.
   const ESC = String.fromCharCode(27);
-  const clearScreen = (): void => { stdout?.write(ESC + "[2J" + ESC + "[3J" + ESC + "[H"); };
+  const clearScreen = (): void => { if (fullscreen) writeAroundFrame(""); else stdout?.write(ESC + "[2J" + ESC + "[3J" + ESC + "[H"); };
 
   // W2-04 — the plan/todo checklist anchored under the prompt. Fed ONLY by task-tree execution
   // receipt events (the folded society tree; never model prose) while a plan runs; archived into
