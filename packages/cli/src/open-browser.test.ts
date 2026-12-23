@@ -56,7 +56,7 @@ describe("open-browser scheme validation", () => {
       ["url.dll,FileProtocolHandler", expectedUrl],
       expectedOpts,
     );
-    expect(spawnMock.mock.lastCall?.[2]).not.toHaveProperty("windowsHide", true);
+    expect(spawnMock.mock.lastCall?.at(2)).not.toHaveProperty("windowsHide", true);
 
     defaultOpenBrowser(rawUrl, "win32", { SystemRoot: "D:\\Win\\" });
     expect(spawnMock).toHaveBeenLastCalledWith(
