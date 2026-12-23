@@ -94,13 +94,20 @@ export async function presetDecisionHeader(candidates: ReadonlyArray<string | nu
   return JSON.stringify(decisions);
 }
 
+/** A request's path with no slash at its end, as the operations are declared; a path of slashes alone is "/". */
+export function withoutTrailingSlashes(pathname: string): string {
+  let end = pathname.length;
+  while (end > 0 && pathname[end - 1] === "/") end -= 1;
+  return pathname.slice(0, end) || "/";
+}
+
 /**
  * The decider every serve mount uses. No auth handlers: every caller may read every preset. Handlers and no principal: none
  * (fail closed). Otherwise the one read decision (`servePresetReadable`).
  */
 export function servePresetDecider(source: PresetRunSource): ServePresetDecider {
   return async (handlers, principal, method, pathname, body) => {
-    const operationId = findOperation(method.toLowerCase(), pathname.replace(/\/+$/, "") || "/")?.operationId;
+    const operationId = findOperation(method.toLowerCase(), withoutTrailingSlashes(pathname))?.operationId;
     if (operationId === undefined || !PRESET_DECISION_OPERATIONS.has(operationId)) return undefined;
     let parsed: unknown;
     try { parsed = body === undefined || body.length === 0 ? {} : JSON.parse(typeof body === "string" ? body : Buffer.from(body).toString("utf8")); } catch { parsed = undefined; }
