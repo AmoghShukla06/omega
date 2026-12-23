@@ -1063,13 +1063,23 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATHEXT"
 ] as const;
 
-function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+interface McpStdioEnvironment {
+  readonly env: NodeJS.ProcessEnv;
+  /** Proxy variables omitted because their ambient value carried userinfo and was not granted. */
+  readonly omittedProxyKeys: readonly string[];
+}
+
+function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {
   const env: NodeJS.ProcessEnv = {};
+  const omittedProxyKeys: string[] = [];
   for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
     const value = process.env[key];
-    if (value !== undefined && !mcpStdioProxyCarriesUserinfo(key, value)) {
-      env[key] = value;
+    if (value === undefined) continue;
+    if (mcpStdioProxyCarriesUserinfo(key, value) && !Object.hasOwn(explicit ?? {}, key)) {
+      omittedProxyKeys.push(key);
+      continue;
     }
+    env[key] = value;
   }
   // Then the server's own grants. Nothing else from this process reaches the child: a family
   // copied by prefix (NVM_* was one) hands a third-party server names nobody granted it
@@ -1077,7 +1087,16 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   for (const [key, value] of Object.entries(explicit ?? {})) {
     env[key] = value;
   }
-  return env;
+  return { env, omittedProxyKeys };
+}
+
+function warnAboutOmittedMcpStdioProxyCredentials(keys: readonly string[]): void {
+  if (keys.length === 0) return;
+  const names = keys.join(", ");
+  process.stderr.write(
+    `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
+    `To pass them intentionally, add ${names} to that server's env option.\n`
+  );
 }
 
 /** Most pages one paginated list walk may follow before the server is judged to be looping. */
@@ -1678,7 +1697,8 @@ export class McpStdioClient implements McpClient {
     }
 
     // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-    const env = buildMcpStdioEnvironment(this.options.env);
+    const { env, omittedProxyKeys } = buildMcpStdioEnvironment(this.options.env);
+    warnAboutOmittedMcpStdioProxyCredentials(omittedProxyKeys);
     // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
     const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
     const spawnOptions: SpawnOptionsWithoutStdio = {

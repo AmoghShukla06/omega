@@ -1,7 +1,7 @@
 import { mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { McpStdioClient } from "./index.js";
 import { MCP_MAX_LIST_PAGES } from "./mcp.js";
 
@@ -286,5 +286,36 @@ describe("McpStdioClient proxy variables that carry credentials", () => {
   it("passes a proxy with credentials that the server is granted in its env", async () => {
     const granted = `http://${userinfo}@proxy.test:3128`;
     expect(await seen({ HTTPS_PROXY: granted }, ["HTTPS_PROXY"], { HTTPS_PROXY: granted })).toEqual([granted]);
+  });
+
+  it("reports omitted proxy variables once without revealing their values", async () => {
+    const granted = `http://${userinfo}@proxy.test:3128`;
+    const previous = { HTTPS_PROXY: process.env.HTTPS_PROXY, all_proxy: process.env.all_proxy };
+    let stderr = "";
+    const write = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr += String(chunk);
+      return true;
+    });
+    try {
+      process.env.HTTPS_PROXY = granted;
+      process.env.all_proxy = granted;
+      const client = new McpStdioClient({ ...(await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: "ok" }] } });`)), requestTimeoutMs: 2_000 });
+      try {
+        await client.callTool("env", {});
+      } finally {
+        await client.close();
+      }
+      expect(stderr).toBe(
+        "MCP stdio server did not receive HTTPS_PROXY, all_proxy because the proxy URL contains credentials. " +
+        "To pass them intentionally, add HTTPS_PROXY, all_proxy to that server's env option.\n"
+      );
+      expect(stderr).not.toContain(granted);
+    } finally {
+      write.mockRestore();
+      if (previous.HTTPS_PROXY === undefined) delete process.env.HTTPS_PROXY;
+      else process.env.HTTPS_PROXY = previous.HTTPS_PROXY;
+      if (previous.all_proxy === undefined) delete process.env.all_proxy;
+      else process.env.all_proxy = previous.all_proxy;
+    }
   });
 });
