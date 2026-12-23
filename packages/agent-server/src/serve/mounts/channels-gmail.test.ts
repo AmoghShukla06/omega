@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
 import { channelRefusal, channelRefusalReplies } from "../../../fixtures/channel-refusal.js";
 import { maskKnownCredentialValues } from "@omega/core";
 import { StudioWorkerHost, type StudioDevStore } from "@omega/studio";
@@ -579,6 +580,15 @@ describe("Gmail re-drive after a transient failure", () => {
   const bodies = (f: Awaited<ReturnType<typeof serve>>) => f.replies.map(reply => {
     const raw = Buffer.from(reply.raw, "base64url").toString("utf8");
     return Buffer.from(raw.split("\r\n\r\n")[1]!, "base64").toString("utf8");
+  });
+  it("mails the answer of an agent step's record, and a line in place of an empty mail when it has no text, also after a restart", async () => {
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const f = await serve(); await f.seed(); f.add(); f.state.output = agentStepRecord("Hello, Ada");
+    await f.post(); await f.settle(); expect(bodies(f)).toEqual(["Hello, Ada"]);
+    const empty = await serve(); await empty.seed(); empty.add(); empty.state.output = agentStepRecord(""); empty.state.failSend = true;
+    await empty.post(); await empty.settle(); empty.state.failSend = false; await empty.restart(); await empty.settle();
+    const line = "No answer was written this time. Send your message again to retry.";
+    expect(bodies(empty)).toEqual([line, line]); expect(empty.runs).toHaveLength(1); // the refused mail, then the same one after the restart
   });
   it("a reply send that failed is re-driven after 30 s and delivered without a restart or a second run", async () => {
     const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);

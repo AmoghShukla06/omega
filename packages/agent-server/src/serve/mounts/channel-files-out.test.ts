@@ -5,6 +5,7 @@ import path from "node:path";
 import { createTeamsAdapter, createTelegramAdapter, teamsFileRefusal } from "@omega/gateway";
 import { StudioDevStore } from "@omega/studio";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
 import { ChannelInbox, replyCarryKey, replyProgressKey } from "./channel-inbox.js";
 import { sendReplyChunks } from "./channel-send.js";
 
@@ -122,6 +123,44 @@ describe("channel reply files", () => {
     // Any other shape keeps its JSON text.
     const other = admitted(inbox, "telegram", "event-two");
     expect(inbox.recordOutput(other, { content: "plain", files: [] })).toBe('{"content":"plain","files":[]}');
+  });
+
+  it("an agent step's record replies with its answer, and its files, not its ids", () => {
+    const inbox = new ChannelInbox(), item = admitted(inbox), long = "A long answer. ".repeat(20_000);
+    expect(inbox.recordOutput(item, agentStepRecord("Hello, Ada"))).toBe("Hello, Ada");
+    expect(inbox.recordOutput(admitted(inbox, "telegram", "event-long"), agentStepRecord(long))).toBe(long);
+    const withFile = admitted(inbox, "telegram", "event-file");
+    expect(inbox.recordOutput(withFile, agentStepRecord([{ type: "text", text: "Your chart" }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "chart.png" }]))).toBe("Your chart");
+    expect(filesOf(inbox, withFile).map(value => value.filename)).toEqual(["chart.png"]);
+    const cited = agentStepRecord([{ type: "text", text: "Rows: 3" }, { type: "search_result", source: "kb-1", title: "Rows", content: [{ type: "text", text: "a source" }] }]);
+    expect(inbox.recordOutput(admitted(inbox, "telegram", "event-cited"), cited)).toBe("Rows: 3");
+  });
+
+  it("an agent step's record with no text is recorded as an empty answer, which each channel already handles", () => {
+    const inbox = new ChannelInbox();
+    for (const [index, content] of ["", " \n", []].entries()) expect(inbox.recordOutput(admitted(inbox, "telegram", `event-${index}`), agentStepRecord(content))).toBe("");
+  });
+
+  it("an object a workflow returns on purpose keeps its JSON text", () => {
+    const inbox = new ChannelInbox(), record = agentStepRecord("Hello, Ada");
+    // Each record that misses one field core always writes, or has it as another type, is the author's own object.
+    const partial = Object.keys(record).flatMap(key => [Object.fromEntries(Object.entries(record).filter(([name]) => name !== key)), { ...record, [key]: null }]);
+    const outputs = [{ answer: "Hello, Ada" }, { id: "ticket-7", agentId: "greeter", content: "Hello, Ada" }, { inputs: [record, record] }, [record], Object.create(record), ...partial];
+    outputs.forEach((output, index) => { expect(inbox.recordOutput(admitted(inbox, "telegram", `event-${index}`), output)).toBe(JSON.stringify(output)); });
+  });
+
+  it("a restart sends the recorded answer of an agent step again", async () => {
+    const store = await database(), item = admitted(new ChannelInbox({ store }));
+    new ChannelInbox({ store }).recordOutput(item, agentStepRecord("Hello, Ada"));
+    const reopened = new ChannelInbox({ store }), [pending] = reopened.pending("telegram", "installation-one");
+    expect(pending?.output).toBe("Hello, Ada");
+    expect(reopened.recordOutput(pending!, agentStepRecord("Another answer"))).toBe("Hello, Ada");
+  });
+
+  it("a reply an earlier version recorded as JSON is sent as it was recorded", async () => {
+    const store = await database(), first = new ChannelInbox({ store }), item = admitted(first), json = JSON.stringify(agentStepRecord("Hello, Ada"));
+    first.recordOutput(item, json);
+    expect(new ChannelInbox({ store }).recordOutput(item, agentStepRecord("Hello, Ada"))).toBe(json);
   });
 
   it("a file the platform refuses for good is replaced by the not-sent line and the reply completes", async () => {

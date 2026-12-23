@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
 import { startFrontServer } from "../front-server.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import { SERVE_MOUNTS } from "./index.js";
@@ -43,7 +44,7 @@ async function serve(options: { dm?: boolean; approval?: boolean; indicators?: b
   const runs: Array<{ id: string; entryId: string; threadId: string; status: string; output: unknown }> = [];
   const interrupts: Array<Record<string, unknown>> = [];
   const held: Array<() => void> = [], streams: ServerResponse[] = [], backlog: string[] = [], calls: Call[] = [];
-  const state = { hold: true, output: "Plan A costs less than plan B.", startError: options.startError };
+  const state = { hold: true, output: "Plan A costs less than plan B." as unknown, startError: options.startError };
   const port = await listen(createServer((req, res) => {
     void (async () => {
       let raw = ""; for await (const chunk of req) raw += String(chunk);
@@ -156,6 +157,13 @@ describe("Slack streamed replies", () => {
     expect(f.of("chat.stopStream")[0]?.body).toEqual({ channel: "D-fixture", ts: STREAM_TS, markdown_text: " than plan B." });
     expect(f.of("chat.update")).toHaveLength(0);
     expect(f.of("chat.postMessage")).toHaveLength(0);
+  });
+  it("an agent step's record ends the stream with the rest of its answer, and the shown text is not rewritten", async () => {
+    const f = await serve({ dm: true }); f.state.output = agentStepRecord("Plan A costs less than plan B."); await f.post(); await f.connected();
+    await f.emit({ text: "Plan A costs" }); await f.advance(1500);
+    f.release(); await f.settle();
+    expect(f.calls).toEqual([{ method: "chat.startStream", body: { channel: "D-fixture", thread_ts: ROOT, markdown_text: "Plan A" } },
+      { method: "chat.stopStream", body: { channel: "D-fixture", ts: STREAM_TS, markdown_text: " costs less than plan B." } }]);
   });
   it("passes recipient_user_id and recipient_team_id when streaming in a channel thread", async () => {
     const f = await serve(); await f.post(); await f.connected();

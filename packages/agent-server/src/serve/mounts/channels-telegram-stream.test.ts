@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { StudioDevStore } from "@omega/studio";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
 import { startFrontServer } from "../front-server.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import type { ServeAuthHandlers } from "../auth/actions.js";
@@ -69,7 +70,7 @@ async function serve(options: { auth?: ServeAuthHandlers; channel?: Record<strin
   const runs: Array<{ id: string; entryId: string; threadId: string; status: string; output: unknown }> = [];
   const held: Array<() => void> = [], streams: ServerResponse[] = [], backlog: string[] = [], seen: string[] = [];
   const posts: Array<{ method: string; body: Record<string, unknown> }> = [];
-  const state = { hold: true, output: "Plan A costs less than plan B.", status: "succeeded", refuseStream: false, failEdit: false,
+  const state = { hold: true, output: "Plan A costs less than plan B." as unknown, status: "succeeded", refuseStream: false, failEdit: false,
     /** Answers the nth editMessageText (1-based) instead of the default acceptance. */
     sendAnswer: undefined as undefined | ((nth: number) => Response | undefined),
     editAnswer: undefined as undefined | ((nth: number) => Response | undefined),
@@ -168,6 +169,17 @@ describe("Telegram streamed replies", () => {
     f.release(); await f.settle();
     expect(f.calls("sendMessage")).toHaveLength(1);
     expect(f.calls("editMessageText").at(-1)?.body).toEqual({ chat_id: "555", message_id: 900, text: "Plan A costs less than plan B." });
+  });
+  it("an agent step's record finalizes the streamed message with its answer, and a message that already shows it is left alone", async () => {
+    const f = await serve(); f.state.output = agentStepRecord("Plan A costs less than plan B."); await f.post(); await f.connected();
+    await f.emit({ text: "Plan A costs less" }); await f.advance(1000);
+    f.release(); await f.settle();
+    expect(f.calls("sendMessage")).toHaveLength(1);
+    expect(f.calls("editMessageText").at(-1)?.body).toEqual({ chat_id: "555", message_id: 900, text: "Plan A costs less than plan B." });
+    const whole = await serve(); whole.state.output = agentStepRecord("Plan A."); await whole.post(); await whole.connected();
+    await whole.emit({ text: "Plan A." }); await whole.advance(1000);
+    whole.release(); await whole.settle();
+    expect(whole.posts.map(post => [post.method, post.body.text])).toEqual([["sendMessage", "Plan A."]]);
   });
   it("replaces a retracted draft at the next tick with the following text or an ellipsis", async () => {
     const f = await serve(); await f.post(); await f.connected();
