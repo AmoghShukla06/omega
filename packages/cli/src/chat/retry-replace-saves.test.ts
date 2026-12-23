@@ -61,16 +61,8 @@ describe("/retry --replace in line mode", () => {
     const workspace = sessionWorkspace();
     const { model, onDisk } = recorded(workspace, ["old answer", "new answer", "last answer"]);
     await lineChat(workspace, model, [PROMPT, "/retry --replace", "and now?", "/exit"]);
-    expect(onDisk).toEqual([
-      [PROMPT],
-      [PROMPT],
-      [PROMPT, "new answer", "and now?"],
-    ]);
-    expect(asked(model)).toEqual([
-      `user: ${PROMPT}`,
-      "assistant: new answer",
-      "user: and now?",
-    ]);
+    expect(onDisk).toEqual([[PROMPT], [PROMPT], [PROMPT, "new answer", "and now?"]]);
+    expect(asked(model)).toEqual([`user: ${PROMPT}`, "assistant: new answer", "user: and now?"]);
     expect(savedTexts(workspace)).toEqual([PROMPT, "new answer", "and now?", "last answer"]);
   });
 
@@ -87,7 +79,12 @@ describe("/retry --replace in line mode", () => {
   it("keeps one prompt and no answer when the replacement itself is stopped before any text", async () => {
     const workspace = sessionWorkspace();
     const { model, onDisk } = recorded(workspace, ["old answer", undefined, "new answer"]);
-    await lineChat(workspace, model, [PROMPT, "/retry --replace", "/retry --replace", "/exit"], [2]);
+    await lineChat(
+      workspace,
+      model,
+      [PROMPT, "/retry --replace", "/retry --replace", "/exit"],
+      [2],
+    );
     expect(asked(model)).toEqual([`user: ${PROMPT}`]);
     expect(onDisk).toEqual([[PROMPT], [PROMPT], [PROMPT]]);
     expect(savedTexts(workspace)).toEqual([PROMPT, "new answer"]);
@@ -98,41 +95,45 @@ describe("/retry --replace in the full-screen chat", () => {
   it.each([
     ["with an old answer", true],
     ["with an answer stopped before any text", false],
-  ])("%s: the prompt is asked and saved once", async (_name, answered) => {
-    const workspace = sessionWorkspace();
-    const { model, onDisk } = recorded(workspace, [
-      answered ? "old answer" : undefined,
-      undefined,
-      "new answer",
-    ]);
-    const window = await openWindow(workspace, model, ["--session", "s1"]);
-    window.controller.setWorkflowMode?.("direct");
-    const called = (count: number): Promise<void> =>
-      vi.waitFor(() => expect(model.requests).toHaveLength(count), { timeout: 20_000 });
-    const idle = (): Promise<void> =>
-      vi.waitFor(() => expect(lastBusyFrame(window.seen.status)).toMatchObject({ busy: false }), {
-        timeout: 20_000,
-      });
+  ])(
+    "%s: the prompt is asked and saved once",
+    async (_name, answered) => {
+      const workspace = sessionWorkspace();
+      const { model, onDisk } = recorded(workspace, [
+        answered ? "old answer" : undefined,
+        undefined,
+        "new answer",
+      ]);
+      const window = await openWindow(workspace, model, ["--session", "s1"]);
+      window.controller.setWorkflowMode?.("direct");
+      const called = (count: number): Promise<void> =>
+        vi.waitFor(() => expect(model.requests).toHaveLength(count), { timeout: 20_000 });
+      const idle = (): Promise<void> =>
+        vi.waitFor(() => expect(lastBusyFrame(window.seen.status)).toMatchObject({ busy: false }), {
+          timeout: 20_000,
+        });
 
-    window.controller.submit(PROMPT);
-    await called(1);
-    if (!answered) window.controller.interrupt();
-    await idle();
+      window.controller.submit(PROMPT);
+      await called(1);
+      if (!answered) window.controller.interrupt();
+      await idle();
 
-    // The replacement is stopped before any text, then asked once more.
-    window.controller.dispatchSlash!("/retry --replace");
-    await called(2);
-    window.controller.interrupt();
-    await idle();
-    await vi.waitFor(() => expect(savedTexts(workspace)).toEqual([PROMPT]));
+      // The replacement is stopped before any text, then asked once more.
+      window.controller.dispatchSlash!("/retry --replace");
+      await called(2);
+      window.controller.interrupt();
+      await idle();
+      await vi.waitFor(() => expect(savedTexts(workspace)).toEqual([PROMPT]));
 
-    window.controller.dispatchSlash!("/retry --replace");
-    await called(3);
-    await idle();
-    await window.controller.shutdown?.();
+      window.controller.dispatchSlash!("/retry --replace");
+      await called(3);
+      await idle();
+      await window.controller.shutdown?.();
 
-    expect(asked(model)).toEqual([`user: ${PROMPT}`]);
-    expect(onDisk).toEqual([[PROMPT], [PROMPT], [PROMPT]]);
-    expect(savedTexts(workspace)).toEqual([PROMPT, "new answer"]);
-  }, 60_000);
+      expect(asked(model)).toEqual([`user: ${PROMPT}`]);
+      expect(onDisk).toEqual([[PROMPT], [PROMPT], [PROMPT]]);
+      expect(savedTexts(workspace)).toEqual([PROMPT, "new answer"]);
+    },
+    60_000,
+  );
 });

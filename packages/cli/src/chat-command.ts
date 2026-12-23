@@ -2287,10 +2287,10 @@ async function runChatCommand(
   await tickLineModeSchedules();
   // Readline reads Ctrl-C as a key, so no signal follows it: send running work the one its handlers wait for. A
   // second Ctrl-C while that work is still stopping ends the input.
-  const interruptRunningWork = (): boolean => {
+  const interruptRunningWork = (): boolean | "raise" => {
     if (!ownsProcessSignals) return false;
     const turnRunning = turnSignalOwned && !turnInterruptSent;
-    if (!turnRunning && ![...liveSlashCommands].some((command) => !command.signal.aborted)) return false;
+    if (!turnRunning && ![...liveSlashCommands].some((command) => !command.signal.aborted)) return turnSignalOwned || liveSlashCommands.size > 0 ? false : "raise";
     if (turnRunning) turnInterruptSent = true;
     activeTurnCommands.discardPastedInput();
     process.emit("SIGINT", "SIGINT");

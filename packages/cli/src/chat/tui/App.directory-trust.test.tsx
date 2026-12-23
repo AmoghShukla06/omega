@@ -928,6 +928,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("team waiting for your answer: /trust"));
     await sleep(50);
     ui.stdin.write("2");
+    ui.stdin.write("\r");
     await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team is not in use:"));
     expect(ui.switchModel).not.toHaveBeenCalled();
   });
