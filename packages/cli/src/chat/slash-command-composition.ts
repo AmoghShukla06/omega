@@ -1134,7 +1134,7 @@ export function createChatSlashComposition(
         if (message !== undefined && opensTranscriptTurn(message)) return false;
       }
       const removedMessages = input.history.length - userIndex - 1;
-      if (removedMessages <= 0) return false;
+      // A turn stopped before any text left its prompt with no row under it: there is nothing to take away, only a turn to run again.
       input.history.splice(userIndex + 1, removedMessages);
       historyCharCount.removeLast(removedMessages);
       input.editUndoStack.length = 0;
@@ -1148,7 +1148,7 @@ export function createChatSlashComposition(
       input.setTurn(remainingTurns);
       input.invalidateContextLedger?.();
       input.onRewind?.({ remainingTurns, removedTurns: 1, filesRestored: false });
-      await pruneRewoundSessionMemory(1, input.history.length === 0);
+      if (removedMessages > 0) await pruneRewoundSessionMemory(1, input.history.length === 0);
       await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
       return true;
     },
