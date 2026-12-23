@@ -138,8 +138,11 @@ describe("chat's search tools and protected paths", () => {
     for (const glob of [".env*", ".env.*", "**/.env.*", ".env.local", "pkg/.env.production"]) {
       const found = await run("grep", { pattern: "MARK", glob, ...ALL }, sandbox);
       expect(found["exitCode"], glob).toBe(0);
-      const shownTemplate = glob.endsWith("*") ? "./pkg/.env.example:1:MARK example" : "";
-      expect(String(found["matches"]).trim(), glob).toBe(shownTemplate);
+      const matches = String(found["matches"]).trim();
+      expect(matches, glob).not.toMatch(/MARK (?:nested|local|production)/u);
+      // Without ripgrep, a glob with a slash also shows the other files.
+      if (!glob.includes("/"))
+        expect(matches, glob).toBe(glob.endsWith("*") ? "./pkg/.env.example:1:MARK example" : "");
       const listed = await run("find_files", { name: glob, ...ALL }, sandbox);
       expect(listed["paths"], glob).toEqual(glob.endsWith("*") ? ["./pkg/.env.example"] : []);
     }

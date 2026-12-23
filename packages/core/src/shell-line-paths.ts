@@ -193,7 +193,7 @@ export class ShellPathTracker {
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
             if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text", matched);
-            if (options.mention === "loads") this.report("unresolvable_path_shape", "a program loads this protected file without the command showing it", matched);
+            if (options.mention === "loads") this.report("unresolvable_path_shape", "a program loads this protected file, and what it runs can print the values", matched);
             continue;
           }
           if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {

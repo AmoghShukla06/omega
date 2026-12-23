@@ -7,4 +7,4 @@ Changed: `omega chat` and `omega web` now protect the variants of `.env` as they
 
 Added: an `antiLeak.forbiddenNames` entry may end in `.*`: `.env.*` covers those variants and not the templates. `createForbiddenNameTest` answers the same rule for one name.
 
-Upgrade: nothing to change for `@omega/core` users. In chat and web, if your agent reads or edits a file such as `.env.local`, that call is now refused and the refusal names the file, as with `.env`. So is a command that names it, such as `node --env-file=.env.local app.js`. Put the settings the agent needs in `.env.example`, or run the command in your own terminal.
+Upgrade: nothing to change for `@omega/core` users. In chat and web, if your agent reads or edits a file such as `.env.local`, that call is now refused and the refusal names the file, as with `.env`. So is a command that names it, such as `cat .env.local`; one that only has a program load it, such as `node --env-file=.env.local app.js`, asks first, and runs under full access. Put the settings the agent needs in `.env.example`, or run the command in your own terminal.

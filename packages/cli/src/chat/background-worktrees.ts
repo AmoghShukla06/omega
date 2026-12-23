@@ -280,7 +280,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
   const [status, diffStat, diff, commit, changed, untracked] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...await chatDiffPathspecs(worktree.path, (matching) => gitOutput(worktree.path, ["diff", "HEAD", ...CHANGED_NAMES_OPTIONS, ...matching], GIT_DIFF_TIMEOUT_MS))], GIT_DIFF_TIMEOUT_MS),
+    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...await chatDiffPathspecs(worktree.path, (matching) => gitOutput(worktree.path, ["diff", "HEAD", ...CHANGED_NAMES_OPTIONS, ...matching], GIT_DIFF_TIMEOUT_MS, [], false))], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, ["rev-parse", "HEAD"]),
     gitOutput(worktree.path, ["diff", "--name-only", "HEAD"], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, ["ls-files", "--others", "--exclude-standard"])
