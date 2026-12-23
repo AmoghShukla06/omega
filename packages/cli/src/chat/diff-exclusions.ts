@@ -58,7 +58,9 @@ export function chatDiffExclusions(workspaceRoot: string): string[] {
       .filter((entry) => entry !== ".git")
       .map((entry) => `:(exclude,literal${icase})${entry}`),
     // git never tracks a `.git`. A pattern matches whole paths, so a folder's files need their own.
-    ...CHAT_FORBIDDEN_NAMES.filter((name) => name !== ".git" && !isForbiddenNameFamily(name)).flatMap((name) =>
+    ...CHAT_FORBIDDEN_NAMES.filter(
+      (name) => name !== ".git" && !isForbiddenNameFamily(name),
+    ).flatMap((name) =>
       [`**/${name}`, `**/${name}/**`].flatMap((pattern) => [
         `:(exclude,glob${icase})${pattern}`,
         // A workspace inside a larger repository: the diff can show the rest of it too.
