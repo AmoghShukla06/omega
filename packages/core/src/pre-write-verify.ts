@@ -142,7 +142,7 @@ function parseVerdict(text: string): { readonly allowed: boolean; readonly reaso
   if (!trimmed) return { allowed: true, reason: "pre-write check empty (fail-open)" };
   const nonEmptyLines = trimmed
     .split(/\r?\n/u)
-    .map((line) => line.replace(/^[`*\s]+|[`*\s]+$/gu, "").trim())
+    .map((line) => line.replace(/^[`*\s]+|(?<![`*\s])[`*\s]+$/gu, "").trim())
     .filter((line) => line.length > 0);
   // Scan from the last non-empty line backwards so reasoning preambles never mask the final verdict.
   for (let i = nonEmptyLines.length - 1; i >= 0; i -= 1) {
@@ -285,7 +285,7 @@ function parseCompletenessVerdict(text: string): { readonly accept: boolean; rea
   if (!trimmed) return { accept: true };
   const lines = trimmed
     .split(/\r?\n/u)
-    .map((line) => line.replace(/^[`*\s]+|[`*\s]+$/gu, "").trim())
+    .map((line) => line.replace(/^[`*\s]+|(?<![`*\s])[`*\s]+$/gu, "").trim())
     .filter((line) => line.length > 0);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]!;

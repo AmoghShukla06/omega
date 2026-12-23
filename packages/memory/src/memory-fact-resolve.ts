@@ -529,7 +529,7 @@ export function buildFactResolvePrompt(input: FactResolveExtractInput): string {
 
 function stripJsonFence(raw: string): string {
   const trimmed = raw.trim();
-  const fenced = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/iu.exec(trimmed);
+  const fenced = /^```(?:json)?\s*(?!\s)([\s\S]*?)\n?```$/iu.exec(trimmed);
   return fenced?.[1]?.trim() ?? trimmed;
 }
 
@@ -565,7 +565,7 @@ function parseJsonReply(raw: string): unknown {
   try {
     return JSON.parse(direct);
   } catch {
-    const fencedMatch = /```(?:json)?\s*\n?([\s\S]*?)\n?```/iu.exec(raw);
+    const fencedMatch = /```(?:json)?\s*(?!\s)([\s\S]*?)\n?```/iu.exec(raw);
     if (fencedMatch?.[1] !== undefined) {
       try {
         return JSON.parse(fencedMatch[1].trim());

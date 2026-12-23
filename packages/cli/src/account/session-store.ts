@@ -1,8 +1,9 @@
-import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { connectHomeDir } from "../connect/store.js";
+import { renameWithRetry } from "@omega/core";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 
 /**
@@ -103,7 +104,7 @@ export class OmegaAccountStore {
       } finally {
         await handle.close();
       }
-      await rename(tmp, this.file);
+      await renameWithRetry(tmp, this.file);
     } catch (error) {
       await unlink(tmp).catch(() => undefined); // never leave a token on disk under a temp name
       throw error;

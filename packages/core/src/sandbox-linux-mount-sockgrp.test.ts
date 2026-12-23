@@ -59,6 +59,8 @@ const created: string[] = [];
 const servers: NetServer[] = [];
 const sandboxes: LocalSandbox[] = [];
 const envNames: string[] = [];
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+(mount.setLinuxSocketCensusTmpPrefixForTests as ((prefix: string) => void) | undefined)?.("omega-sockgrp-");
 afterEach(async () => {
   (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(undefined);
   (mount.setLinuxProcNetUnixPathForTests as ((file: unknown) => void) | undefined)?.(undefined);
@@ -71,6 +73,12 @@ afterEach(async () => {
 });
 async function scratch(prefix: string): Promise<string> {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), prefix)));
+  created.push(directory);
+  return directory;
+}
+/** Like `scratch`, but not in /tmp: for a directory that nobody may enter for a while. */
+async function apart(prefix: string): Promise<string> {
+  const directory = await realpath(await mkdtemp(path.join(homedir(), prefix)));
   created.push(directory);
   return directory;
 }
@@ -237,7 +245,7 @@ describe.runIf(LINUX)("planner: tmpfs over a dedicated parent, a /dev/null bind 
     ["Rust", "stat: cannot stat '$p': Permission denied (os error 13)"],
     ["another language", "stat: '$p': Keine Berechtigung"]
   ])("the setup script goes on without a dedicated parent it may not enter, whatever stat calls it: %s (stub mount and stat)", async (_name, words) => {
-    const closed = path.join(await scratch("omega-sockgrp-closed-"), "closed");
+    const closed = path.join(await apart(".omega-sockgrp-closed-"), "closed");
     await mkdir(path.join(closed, "deep", "gnupg"), { recursive: true });
     await mkdir(path.join(closed, "gnupg"));
     const stat = await stub("stat", `for p in "$@"; do :; done\ncase "$p" in '${closed}'/*) echo "${words}" >&2; exit 1;; esac\nexec /usr/bin/stat "$@"`);
@@ -269,7 +277,7 @@ describe.runIf(LINUX)("planner: tmpfs over a dedicated parent, a /dev/null bind 
     }
   });
   it.skipIf(MY_UID === 0)("the connect check still refuses a socket in a dedicated parent the script may not enter but the command can (stub mount)", async () => {
-    const closed = path.join(await scratch("omega-sockgrp-probe-"), "closed"), parent = path.join(closed, "gnupg");
+    const closed = path.join(await apart(".omega-sockgrp-probe-"), "closed"), parent = path.join(closed, "gnupg");
     await mkdir(parent, { recursive: true });
     await listen(path.join(parent, "S.gpg-agent"));
     await chmod(closed, 0o000);

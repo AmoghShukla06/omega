@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/let-an-agent-edit-code-safely.md": {
-      "packages/core/src/baseline-bash-tools.ts:569": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
-      "packages/core/src/baseline-bash-tools.ts:705-713": [{ "text": "", "sha": "50de33be967f" }],
-      "packages/core/src/personal-tools.ts:1068": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
+      "packages/core/src/baseline-bash-tools.ts:620": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
+      "packages/core/src/baseline-bash-tools.ts:756-764": [{ "text": "", "sha": "50de33be967f" }],
+      "packages/core/src/personal-tools.ts:1069": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
       "packages/core/src/runtime.ts:11016-11032": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:1746-1750": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/sandbox.ts:1749-1790": [{ "text": "}", "sha": "b6cc3c0321a4" }],
-      "packages/core/src/sandbox.ts:653-655": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
+      "packages/core/src/sandbox.ts:1757-1798": [{ "text": "}", "sha": "4789633b8fd9" }],
+      "packages/core/src/sandbox.ts:654-656": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
     }
   }
 }

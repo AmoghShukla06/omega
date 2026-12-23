@@ -691,6 +691,6 @@ function commandFailureMessage(error: unknown): string {
 }
 
 function previewQueueInput(input: string, max = 80): string {
-  const value = input.replace(/\s*\n\s*/g, " ");
+  const value = input.replace(/\s+/g, (space) => (space.includes("\n") ? " " : space));
   return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 3))}...`;
 }

@@ -150,6 +150,48 @@ describe("tui state reducer", () => {
     expect(s.messages.map((m) => m.id)).toEqual(["r0", "r1"]); // old transcript replaced
     expect(s.streaming).toBe(""); // in-flight stream cleared
   });
+
+  it("replaces a row in place when the message is marked as an update of it", () => {
+    let s = applyTuiEvent(base(), { type: "message", message: { id: "a1", updatesRow: true, role: "assistant", text: "first answer" } });
+    s = applyTuiEvent(s, { type: "message", message: { id: "u1", role: "user", text: "question" } });
+    s = applyTuiEvent(s, { type: "message", message: { id: "a1", updatesRow: true, role: "assistant", text: "first answer" } });
+    expect(s.rowRewrites).toBe(0);
+    s = applyTuiEvent(s, { type: "message", message: { id: "a1", updatesRow: true, role: "assistant", text: "retried answer" } });
+
+    expect(s.messages.map((message) => message.id)).toEqual(["a1", "u1"]);
+    expect(s.messages.map((message) => message.text)).toEqual(["retried answer", "question"]);
+    expect(s.rowRewrites).toBe(1);
+  });
+
+  it("adds a row for every message that is not marked, even when its id is taken", () => {
+    const notice = { id: "sys-0", role: "system", text: "Not sent" } as const;
+    let s = base();
+    for (let n = 0; n < 4; n += 1) s = applyTuiEvent(s, { type: "message", message: notice });
+    // A restored transcript can already hold the id the next notice would get.
+    s = applyTuiEvent(s, { type: "loadTranscript", messages: [notice, { ...notice, id: "sys-0:2" }] });
+    s = applyTuiEvent(s, { type: "message", message: notice });
+    s = applyTuiEvent(s, { type: "tool", tool: { id: "t1", name: "edit_file", state: "failed" } });
+    s = applyTuiEvent(s, { type: "tool", tool: { id: "t1", name: "edit_file", state: "failed" } });
+
+    expect(s.messages).toHaveLength(5);
+    expect(new Set(s.messages.map((message) => message.id)).size).toBe(5);
+    expect(s.rowRewrites).toBe(0);
+  });
+
+  it("dedupes repeated ids in a restored transcript and keeps durable order", () => {
+    const s = applyTuiEvent(base(), {
+      type: "loadTranscript",
+      messages: [
+        { id: "u1", role: "user", text: "question" },
+        { id: "a1", role: "assistant", text: "stale answer" },
+        { id: "u1", role: "user", text: "edited question" },
+        { id: "a2", role: "assistant", text: "next answer" }
+      ]
+    });
+
+    expect(s.messages.map((message) => message.id)).toEqual(["u1", "a1", "a2"]);
+    expect(s.messages.map((message) => message.text)).toEqual(["edited question", "stale answer", "next answer"]);
+  });
 });
 
 describe("controller notices never erase the in-flight answer", () => {

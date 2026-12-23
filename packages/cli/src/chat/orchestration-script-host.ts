@@ -110,6 +110,8 @@ export interface OrchestrationInterpreterHost {
   readonly kind: "child-process" | "inline";
   open(input: OrchestrationEngineInput, options?: {
     readonly signal?: AbortSignal;
+    /** The folder the chat's sandboxed commands can write. The launcher must not take its settings from it. */
+    readonly workspaceRoot?: string;
     /** Reports the selected backend and probe outcome without paths, output or environment. */
     readonly onSandboxReceipt?: (receipt: OrchestrationSandboxReceipt) => void;
   }): Promise<OrchestrationInterpreterSession>;
@@ -324,7 +326,10 @@ export function createChildProcessInterpreterHost(options: ChildProcessInterpret
       const signal = openOptions.signal;
       let launcher: OrchestrationLauncher;
       try {
-        const choice = await resolveOrchestrationLauncher(signal !== undefined ? { signal } : undefined);
+        const choice = await resolveOrchestrationLauncher({
+          ...(signal !== undefined ? { signal } : {}),
+          ...(openOptions.workspaceRoot !== undefined ? { workspaceRoot: openOptions.workspaceRoot } : {})
+        });
         if (!choice.ok) throw new OrchestrationHostError("sandbox_unavailable", choice.message);
         launcher = choice.launcher;
       } catch (error) {

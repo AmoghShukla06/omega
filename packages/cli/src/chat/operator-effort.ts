@@ -5,12 +5,16 @@
  */
 export type ChatNativeReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ChatEffortAlias = "fast" | "balanced" | "deep" | "auto" | "ultracode";
-export type ChatEffortMode = ChatNativeReasoningEffort | ChatEffortAlias;
+/** Explicitly disable provider reasoning. The request wrapper maps this to an empty effort field. */
+export type ChatEffortMode = ChatNativeReasoningEffort | ChatEffortAlias | "off";
 
 export const CHAT_NATIVE_REASONING_EFFORTS: readonly ChatNativeReasoningEffort[] = ["low", "medium", "high", "xhigh", "max"] as const;
 
-export function normalizeChatEffortMode(value: string): ChatNativeReasoningEffort | undefined {
+export function normalizeChatEffortMode(value: string): ChatNativeReasoningEffort | "off" | undefined {
   switch (value.trim().toLowerCase()) {
+    case "off":
+    case "none":
+      return "off";
     case "low":
     case "fast":
       return "low";
@@ -31,8 +35,16 @@ export function normalizeChatEffortMode(value: string): ChatNativeReasoningEffor
   }
 }
 
+/** Canonical native level for calculations that cannot represent the disabled setting. */
 export function canonicalChatEffortMode(value: string): ChatNativeReasoningEffort {
-  return normalizeChatEffortMode(value) ?? "medium";
+  const normalized = normalizeChatEffortMode(value);
+  return normalized === "off" || normalized === undefined ? "medium" : normalized;
+}
+
+/** Canonical operator setting, preserving an explicit request to disable reasoning. */
+export function canonicalChatEffortSetting(value: string): ChatNativeReasoningEffort | "off" {
+  const normalized = normalizeChatEffortMode(value);
+  return normalized ?? "medium";
 }
 
 export function isEffortMode(value: string): value is ChatEffortMode {
@@ -42,14 +54,14 @@ export function isEffortMode(value: string): value is ChatEffortMode {
 export function effectiveChatEffort(input: {
   readonly fastMode: boolean;
   readonly effort: ChatEffortMode;
-}): ChatNativeReasoningEffort {
-  return input.fastMode ? "low" : canonicalChatEffortMode(input.effort);
+}): ChatNativeReasoningEffort | "off" {
+  return input.fastMode ? "low" : canonicalChatEffortSetting(input.effort);
 }
 
 export const CHAT_EFFORT_ARGUMENT_SPEC = {
-  valid: ["low", "medium", "high", "xhigh", "max", "fast", "balanced", "deep", "--json"] as const,
-  examples: ["/effort", "/effort high", "/effort max", "/effort xhigh --json"] as const,
-  expected: "expected low|medium|high|xhigh|max"
+  valid: ["off", "none", "low", "medium", "high", "xhigh", "max", "fast", "balanced", "deep", "--json"] as const,
+  examples: ["/effort", "/effort off", "/effort high", "/effort max", "/effort xhigh --json"] as const,
+  expected: "expected off|low|medium|high|xhigh|max"
 };
 
 // ── W2-18: HUD effort chip · alt+, / alt+. stepping · budget amber ────────────────────────────────
@@ -81,7 +93,7 @@ export const EFFORT_COST_WEIGHT: Readonly<Record<ChatNativeReasoningEffort, numb
  */
 export function effortChipLabel(effort: string | undefined): string | undefined {
   const canonical = normalizeChatEffortMode((effort ?? "").trim());
-  if (canonical === undefined || canonical === "medium") {
+  if (canonical === undefined || canonical === "off" || canonical === "medium") {
     return undefined;
   }
   return `effort ${canonical}`;

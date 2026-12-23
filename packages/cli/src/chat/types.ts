@@ -65,6 +65,8 @@ export interface ChatCommandIo {
   readonly onActiveTurnLine?: (handler: (line: string) => void) => () => void;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** Optional editor approval transport for file edits. Undefined keeps the terminal-only flow. */
+  readonly ideBridgeApproval?: (request: ChatConfirmRequest) => Promise<boolean | undefined>;
   /** Source adapter consumed by the control prompt transport. */
   readonly readControlLine?: () => Promise<string | undefined>;
   readonly withControlPrompt?: WithControlPrompt;
@@ -84,6 +86,8 @@ export interface ChatCommandIo {
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
+  /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */
+  readonly onApprovalPrompt?: (request: ChatConfirmRequest) => void;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {
@@ -119,6 +123,12 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
   readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
+  /** Exact edit bytes used by an optional editor approval surface; never rendered or persisted. */
+  readonly edit?: {
+    readonly filePath: string;
+    readonly originalContent: string;
+    readonly proposedContent: string;
+  };
   /** A gate refusal to display instead of the reviewable body, with no approval option. */
   readonly refusalReason?: string;
   /**

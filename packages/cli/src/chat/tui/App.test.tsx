@@ -1801,6 +1801,23 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
 });
 
 describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
+  it("shows the main process CPU, RSS and disk line when rows come from the async process list", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller: typeof base = {
+      ...base,
+      listProcessesAsync: async () => [
+        { id: "sh-1", kind: "shell" as const, label: "sleep 30", status: "running" as const }
+      ]
+    };
+    // Only the async list: the panel must sample host resources on that path too.
+    delete (controller as { listProcesses?: unknown }).listProcesses;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/ps");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("sleep 30"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/main · CPU .* · RSS \d/u));
+  });
+
   it("redacts scheduled and background process rows supplied by a controller", async () => {
     const secret = "sk-ant-process-secret-424242";
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
@@ -2023,6 +2040,23 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     stdin.write("k");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mcp disable notion"));
     expect(interrupted).toBe(0); // no fall-through to the global interrupt
+  });
+});
+
+describe("ChatApp — focus view", () => {
+  it("keeps the scrollback transcript and points to --fullscreen when /focus is asked for outside it", async () => {
+    let handlers: TuiEventHandlers | undefined;
+    const base = createMockTuiController({ schedule: () => {} });
+    const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    handlers!.onMessage({ id: "focus-history", role: "assistant", text: "an earlier settled answer" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("an earlier settled answer"));
+    await submitSlashLine(stdin, lastFrame, "/focus on");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("focus view needs the full-screen layout"));
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("focus · latest turn");
+    expect(frame.match(/an earlier settled answer/gu)).toHaveLength(1);
   });
 });
 

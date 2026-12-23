@@ -1,17 +1,9 @@
 {
-  "name": "Omega",
-  "protocol": "acp",
-  "protocolVersion": 1,
-  "transport": "stdio",
-  "command": "node",
-  "args": ["integrations/acp/omega-acp.mjs"],
-  "supportedMethods": [
-    "initialize",
-    "session/new",
-    "session/load",
-    "session/set_mode",
-    "session/prompt",
-    "session/cancel",
-    "shutdown"
-  ]
+  "default_mcp_settings": {},
+  "agent_servers": {
+    "Omega": {
+      "command": "omega",
+      "args": ["acp"]
+    }
+  }
 }

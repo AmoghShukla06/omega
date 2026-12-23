@@ -23,7 +23,7 @@
  */
 import { execFile } from "node:child_process";
 import { LocalSandbox } from "@omega/core";
-import { chatSandboxPolicy } from "../sandbox-policy.js"; import { CHAT_DIFF_LEFT_OUT, chatDiffExclusions } from "../diff-exclusions.js";
+import { chatSandboxPolicy } from "../sandbox-policy.js"; import { CHANGED_NAMES_OPTIONS, CHAT_DIFF_LEFT_OUT, chatDiffExclusions, chatDiffPathspecs, hasChatForbiddenName } from "../diff-exclusions.js";
 import { safeTuiText } from "./error-safety.js";
 import { isTestVerdictPath } from "./red-green-mutation.js";
 
@@ -42,6 +42,8 @@ const LISTED_PATHS_MAX = 60;
  * turn's work, and it and the other protected paths (`.env`, `.ssh`, `secrets`) must not be shipped into a prompt.
  */
 const pathspec = (root: string): string[] => [".", ...chatDiffExclusions(root)];
+const diffPathspec = async (root: string, base: string): Promise<string[]> =>
+  [".", ...await chatDiffPathspecs(root, (matching) => git(root, ["diff", base, ...CHANGED_NAMES_OPTIONS, ...matching]))];
 
 export interface WorkspaceDiffOptions {
   readonly maxChars?: number;
@@ -97,7 +99,7 @@ async function untrackedFileDiffs(
   rank: (file: string) => number,
 ): Promise<{ readonly diffs: FileDiff[]; readonly unshown: number }> {
   const listed = (await git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspec(root)]))
-    .split("\0").filter((entry) => entry.length > 0)
+    .split("\0").filter((entry) => entry.length > 0 && !hasChatForbiddenName(entry))
     // Ranked BEFORE the cap, so a new conftest.py or snapshot is never the 21st file left unread.
     .map((file, index) => ({ file, index }))
     .sort((left, right) => rank(left.file) - rank(right.file) || left.index - right.index)
@@ -191,7 +193,7 @@ export async function readWorkspaceDiff(root: string | undefined, options: Works
   let tracked: FileDiff[];
   let untracked: { readonly diffs: FileDiff[]; readonly unshown: number };
   try {
-    tracked = trackedFileDiffs(await git(root, ["diff", base, "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "-M", "--", ...pathspec(root)]));
+    tracked = trackedFileDiffs(await git(root, ["diff", base, "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "-M", "--", ...await diffPathspec(root, base)]));
     untracked = await untrackedFileDiffs(root, rankPath);
   } catch {
     return unavailable("git could not produce it (no commit yet, or the diff is too large)");

@@ -747,7 +747,7 @@ No network, a read-only root with a small `/tmp`, every Linux capability dropped
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:128-180`, `packages/core/src/harness-os/sandbox-docker/provider.ts:322-347`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2501-2518`.
+`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2546-2563`.
 
 </details>
 

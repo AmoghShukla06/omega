@@ -199,7 +199,7 @@ async function capabilityPackSelfCheck(args: string[], label: CapabilityPackComm
     const lines = [`${label}: ${passed ? "pass" : "fail"}${pack ? ` (${pack.id}, ${skills.length} skill${skills.length === 1 ? "" : "s"})` : ""}`];
     if (passed) lines.push(...(label === "eval" ? cases.map((item) => `  - ${item.phrase} -> ${item.skill}`) : skills.map((name) => `  - ${name}`)));
     else lines.push(...problems.map((problem) => `  - ${problem}`));
-    process.stdout.write(`${lines.join("\n")}\n`);
+    process.stdout.write(`${outsideLines(lines)}\n`);
   }
   return passed ? 0 : 1;
 }
@@ -302,7 +302,7 @@ function capabilityPackRunsCheck(args: string[], label: CapabilityPackCommandLab
 }
 
 function formatCheckIssues(issues: readonly string[]): string {
-  return issues.length === 0 ? "" : `\n\nCheck issues:\n${issues.map((issue) => `  - ${maskEchoedSpan(issue)}`).join("\n")}`;
+  return issues.length === 0 ? "" : `\n\nCheck issues:\n${issues.map((issue) => `  - ${printableName(maskEchoedSpan(issue))}`).join("\n")}`;
 }
 
 async function capabilityPackInstall(args: string[]): Promise<number> {
@@ -815,7 +815,7 @@ function formatCapabilityPackCommandReport(report: CapabilityPackCommandReport):
       return `  - ${result.command}: exit=${String(result.exitCode)}${signal}${error} (${result.durationMs}ms)`;
     })
   ];
-  return lines.join("\n");
+  return outsideLines(lines);
 }
 
 /** The flags that take a value, so the value is not read as the pack path. */
@@ -948,7 +948,7 @@ function formatCapabilityPackSummary(summary: JsonObject): string {
   const permissionDiff = summary.permissionDiff as JsonObject | undefined;
   const memorySeedDiff = summary.memorySeedDiff as JsonObject | undefined;
   const integrity = summary.integrity as JsonObject | undefined;
-  return [
+  return outsideLines([
     `Capability pack: ${summary.id}`,
     `Name: ${summary.name}`,
     `Version: ${summary.version}`,
@@ -960,7 +960,7 @@ function formatCapabilityPackSummary(summary: JsonObject): string {
     memorySeedDiff ? `Memory seeds: ${memorySeedDiff.seeds}; directive-like: ${memorySeedDiff.directiveLikeSeeds}` : undefined
   ]
     .filter((line): line is string => line !== undefined)
-    .join("\n");
+  );
 }
 
 function formatCapabilityPackVerification(verification: Awaited<ReturnType<typeof verifyCapabilityPackAppliedFiles>>): string {
@@ -1138,3 +1138,4 @@ import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name
 import { cutForDisplay } from "./display-cut.js";
 import { StringDecoder } from "node:string_decoder";
 import { maskCapturedCut } from "./environment-variable-name.js";
+import { outsideLines, printableName } from "./consent-text.js";

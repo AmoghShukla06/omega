@@ -45,7 +45,7 @@ export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, 
   const above = fullscreenAboveHint(window);
   const below = fullscreenBelowHint(window);
   return (
-    <Box ref={regionRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden">
+    <Box ref={regionRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden" {...(window.offset > 0 ? { minHeight: 3 } : {})}>
       {above !== undefined ? <Hint color={theme.dim}>{above}</Hint> : null}
       <Box ref={viewportRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden" justifyContent="flex-end">
         <Box ref={contentRef} position="absolute" width={columns} flexDirection="column" marginBottom={-window.offset}>

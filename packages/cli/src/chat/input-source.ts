@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface, emitKeypressEvents, type AsyncCompleter, type Key } from "node:readline";
 import { assembleMultilineInputLines } from "./input-buffer.js";
+import { readStdinLinesBounded } from "../stdin-input.js";
 import {
   completeSlashCommand,
   type ChatCompletionSource
@@ -586,20 +587,6 @@ function normalizeHistoryLimit(maxEntries: number): number {
   return Math.max(0, Math.floor(maxEntries));
 }
 
-async function* stdinLineSource(): AsyncIterable<string> {
-  const stdin = process.stdin;
-  stdin.setEncoding("utf8");
-  let buffer = "";
-  for await (const chunk of stdin) {
-    buffer += chunk;
-    let index = buffer.indexOf("\n");
-    while (index >= 0) {
-      yield buffer.slice(0, index);
-      buffer = buffer.slice(index + 1);
-      index = buffer.indexOf("\n");
-    }
-  }
-  if (buffer.length > 0) {
-    yield buffer;
-  }
+function stdinLineSource(): AsyncIterable<string> {
+  return readStdinLinesBounded();
 }

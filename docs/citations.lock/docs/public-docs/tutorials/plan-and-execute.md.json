@@ -29,7 +29,7 @@
       "packages/core/src/verified-task-tree.ts:770-805": [{ "text": "const childOk = await mapUntilStopped(children, childConcurrency, control, async (child) => {", "sha": "27506fa2ceab" }],
       "packages/core/src/verified-task-tree.ts:778-805": [{ "text": "// (4) COMPOSITION CERTIFICATE over the LIVE (non-pruned) children — verify the EDGES/ROOT reduction, not only", "sha": "41eb9ffb82ce" }],
       "packages/core/src/verified-task-tree.ts:894-899": [{ "text": "function fanOutChildOf(subgoal: DecomposeSubgoal): FanOutChild {", "sha": "5c5fb8f85ebd" }],
-      "packages/core/src/verified-tree-society-adapter.ts:190-237": [{ "text": "export function parseDecompositionReply(text: string, max: number): DecomposeResult {", "sha": "06e5d4fee9f4" }],
+      "packages/core/src/verified-tree-society-adapter.ts:190-237": [{ "text": "export function parseDecompositionReply(text: string, max: number): DecomposeResult {", "sha": "081c203e719a" }],
       "packages/core/src/workflow.ts:3679-3681": [{ "text": "if (typeof config.inputFrom === \"string\") {", "sha": "4228567a5882" }]
     }
   }

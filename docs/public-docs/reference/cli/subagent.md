@@ -3,7 +3,7 @@
 
 Synopsis, subcommands, flags, examples and exit codes of `omega subagent`.
 
-`omega subagent run --command <cli> (--task "..."|--task-file <path|->)` runs the command once with the task on its standard input and saves the run as a session, in `.omega/subagent-sessions.json` unless `--store` or `--no-record-session` says otherwise. It exits 0 when the session succeeded and 1 otherwise (`packages/cli/src/subagent-command.ts:53-229`).
+`omega subagent run --command <cli> (--task "..."|--task-file <path|->)` runs the command once with the task on its standard input and saves the run as a session, in `.omega/subagent-sessions.json` unless `--store` or `--no-record-session` says otherwise. It exits 0 when the session succeeded and 1 otherwise (`packages/cli/src/subagent-command.ts:54-230`).
 
 The run prints one id, `Subagent session: subagent_session_…`, followed by the replay command for it; `replay` and `list` accept that id. Empty `Stdout:` and `Stderr:` blocks are left out.
 
@@ -55,7 +55,7 @@ A spawn past depth 3 is refused. `OMEGA_SUBAGENT_DEPTH` in the environment of th
 
 Text mode prints the flag to use first: `From the CLI: pass --max-depth <n> (or Infinity). The depth comes from OMEGA_SUBAGENT_DEPTH, which a parent Omega process sets.` Then come `Status: failed (subagent_depth_limit)`, a sentence that says what happened, and the session line. A refused run with `--no-record-session` prints the same lines without the session line, and its `--json` has `status`, `code`, `message` and `fix` and no `result`.
 
-With `--json`, the top-level `status`, `code` and `message` hold the status, the refusal code (`null` on success) and the sentence. The `subagentSession.error` field carries the same code. The `subagentSession.message` field keeps the core text. It names `maxDepth` and `maxConcurrent` where the top-level `message` names `--max-depth` and `--max-concurrent` (`packages/cli/src/subagent-command.ts:120-136`). A cap refusal also has `fix`, the flag to change and the numbers behind the refusal. A run that was not refused has no `fix`.
+With `--json`, the top-level `status`, `code` and `message` hold the status, the refusal code (`null` on success) and the sentence. The `subagentSession.error` field carries the same code. The `subagentSession.message` field keeps the core text. It names `maxDepth` and `maxConcurrent` where the top-level `message` names `--max-depth` and `--max-concurrent` (`packages/cli/src/subagent-command.ts:121-137`). A cap refusal also has `fix`, the flag to change and the numbers behind the refusal. A run that was not refused has no `fix`.
 
 | `code` | Meaning | `fix` |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ With `--json`, the top-level `status`, `code` and `message` hold the status, the
 
 When the command was itself an `omega subagent run` that was refused, the parent prints `Child subagent refused: <code>` after the child's output, and `--json` has `childRefusal` with that code. The parent reads only the two forms the child prints, the `Status: failed (<code>)` line and the JSON `code` field, for the two cap codes. The child's own store holds its full record: `omega subagent list --store <child store>`.
 
-The concurrency cap, 20 live sessions per root run, applies per supervisor process. `--max-depth <n|Infinity>` and `--max-concurrent <n|Infinity>` change the two caps for one run (a positive whole number, or `Infinity` to turn a cap off). Each `omega subagent run` builds its own supervisor, so separate processes do not count each other's sessions (`packages/cli/src/subagent-command.ts:77-97`, `packages/core/src/subagents.ts:696-806`). A run starts one session, so `--max-concurrent` has no effect on a single run. There is no cap across separate `omega` processes. To run several command-line workers under one limit, start them from one process: `omega delegated-work worker-pool <sessionId> --worker … --concurrency N` (the synopsis is under `omega delegated-work` in the [CLI reference](../cli.md); [Delegated work](../../orchestration/delegated-work.md) explains worker pools). [Subagent options](../../orchestration/subagents-options.md) lists both caps and their settings.
+The concurrency cap, 20 live sessions per root run, applies per supervisor process. `--max-depth <n|Infinity>` and `--max-concurrent <n|Infinity>` change the two caps for one run (a positive whole number, or `Infinity` to turn a cap off). Each `omega subagent run` builds its own supervisor, so separate processes do not count each other's sessions (`packages/cli/src/subagent-command.ts:78-98`, `packages/core/src/subagents.ts:696-806`). A run starts one session, so `--max-concurrent` has no effect on a single run. There is no cap across separate `omega` processes. To run several command-line workers under one limit, start them from one process: `omega delegated-work worker-pool <sessionId> --worker … --concurrency N` (the synopsis is under `omega delegated-work` in the [CLI reference](../cli.md); [Delegated work](../../orchestration/delegated-work.md) explains worker pools). [Subagent options](../../orchestration/subagents-options.md) lists both caps and their settings.
 
 ## Exit codes
 

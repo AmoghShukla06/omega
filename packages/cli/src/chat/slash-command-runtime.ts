@@ -240,7 +240,7 @@ function promptSlashCommand<Ctx extends ChatSlashRuntimeContext>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: ext.name,
-    summary: ext.summary,
+    summary: consentText(ext.summary),
     acceptsArgs: true,
     source: "extension",
     run: (line, ctx) => {
@@ -471,3 +471,6 @@ function formatSlashExtensionReceipt(ext: ExtensionCommandSpec, line: string, ar
     }
   })}\n`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { consentText } from "../consent-text.js";

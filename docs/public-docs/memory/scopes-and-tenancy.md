@@ -491,7 +491,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:111-124`, `packages/memory/src/contracts.ts:164-174`, `packages/core/src/harness-os/contracts/refs.ts:62-77`. The store reads by hash: `packages/core/src/harness-os/artifact/hashing-paths.ts:37-49`, `packages/core/src/harness-os/artifact/store.ts:141-176`.
+`packages/memory/src/contracts.ts:111-124`, `packages/memory/src/contracts.ts:164-174`, `packages/core/src/harness-os/contracts/refs.ts:62-77`. The store reads by hash: `packages/core/src/harness-os/artifact/hashing-paths.ts:37-49`, `packages/core/src/harness-os/artifact/store.ts:143-178`.
 
 </details>
 

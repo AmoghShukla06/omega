@@ -215,7 +215,7 @@ async function runSnippetConfined(block: RunnableBlock): Promise<ExecutionVerdic
     const file = "snippet.py";
     await writeFile(path.join(dir, file), block.code, "utf8");
     const required = new LocalSandbox({ mode: "local", root: dir, confineShell: "required" }), { shell } = required.describeConfinement();
-    const scratch = shell.mechanism === "linux-landlock" && shell.mountNamespace?.enforced === false ? new LocalSandbox({ mode: "local", root: dir, confineShell: "auto" }) : required;
+    const scratch = shell.mechanism === "linux-landlock" && shell.mountNamespace?.enforced === false ? new LocalSandbox({ mode: "local", root: dir, confineShell: "auto", unattended: true }) : required;
     if (scratch.describeConfinement().shell.writeConfinement !== "enforced") return { ...UNCONFINED_HOST_VERDICT };
     const res = await scratch.run({ command: "python3", args: [file], timeoutMs: SNIPPET_TIMEOUT_MS });
     if (res.timedOut === true) return { ok: false, reason: `execution FAILED (${block.lang}, timed out after ${SNIPPET_TIMEOUT_MS}ms)` };

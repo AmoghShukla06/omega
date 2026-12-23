@@ -151,7 +151,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     for (const s of mergedServers) {
       const target = s.url
         ? `${s.url} (${s.transport ?? "http"})`
-        : `${s.command ?? "?"}${s.args && s.args.length ? " " + s.args.join(" ") : ""}`;
+        : consentCommandLine(s.command ?? "?", s.args ?? []);
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
@@ -161,7 +161,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         ...(s.enabledTools !== undefined ? [`${s.enabledTools.length} allowed`] : []),
         ...(s.disabledTools !== undefined ? [`${s.disabledTools.length} blocked`] : [])
       ].join(", ");
-      out(`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]\n`);
+      out(`${outsideLines([`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]`])}\n`);
     }
     out(scope === "project"
       ? `\nnote: project-scope servers never auto-load (safety floor) — copy to user scope to run them. ` +
@@ -569,7 +569,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     if (json) {
       out(`${JSON.stringify(mcpTestJsonReceipt(scope, entry, result, probeEnv))}\n`); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, true);
     } else {
-      out(formatMcpTestReport(entry, result, scope, probeEnv)); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, false);
+      out(wrapOutside(formatMcpTestReport(entry, result, scope, probeEnv), terminalColumns())); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, false);
     }
     return result.connected ? 0 : 1;
   }
@@ -1328,3 +1328,5 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
 import { getMcpToken } from "./chat/mcp-token-store.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { consentCommandLine, outsideLines, terminalColumns, wrapOutside } from "./consent-text.js";

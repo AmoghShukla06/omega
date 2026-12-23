@@ -4,7 +4,7 @@
  * ordinary exec input, command evidence, or provider-owned state.
  */
 import type { GroundTruthCommandEvidence } from "../../harness-os-contracts.js";
-import { SandboxError } from "./errors.js";
+import { SandboxError } from "./errors.js"; import { PODMAN_STEERING_ENVIRONMENT } from "../../container-runtime-trust.js"; import { regExpTest } from "../../own-fields.js";
 import {
   supportsSensitiveEnvironment,
   type SandboxExecInput,
@@ -179,7 +179,7 @@ export function validateSensitiveEnvironment(
 /** True when a name could alter the host/runtime bootstrap instead of configuring the child workload. */
 export function isReservedSensitiveEnvironmentName(name: string): boolean {
   const upper = name.toUpperCase();
-  return RESERVED_NAMES.has(upper) || RESERVED_PREFIXES.some((prefix) => upper.startsWith(prefix));
+  return RESERVED_NAMES.has(upper) || regExpTest(PODMAN_STEERING_ENVIRONMENT, upper) || RESERVED_PREFIXES.some((prefix) => upper.startsWith(prefix));
 }
 
 /** Fail-closed public dispatcher for callers that only hold the base provider interface. */

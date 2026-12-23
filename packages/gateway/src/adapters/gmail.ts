@@ -181,8 +181,8 @@ function textBody(part: GmailPart, depth = 0): { text: string; plain: boolean } 
   return text ? { text, plain: bodies.some(body => body.plain) } : undefined;
 }
 function stripHtml(html: string): string {
-  return html.replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<!--[^]*?-->/g, "").replace(/<(?:br|\/p|\/div|\/li)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "")
+  return withoutComments(withoutHiddenElements(html))
+    .replace(/<(?:br|\/p|\/div|\/li)\b(?<!<(?:br|\/p|\/div|\/li)\b[^>]*?<(?:br|\/p|\/div|\/li))[^>]*>/gi, "\n").replace(/<(?<!<[^>]*?<)[^>]*>/g, "")
     .replace(/&(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-f]+);/gi, entity => {
       const named: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": " " };
       if (entity[1] !== "#") return named[entity.toLowerCase()] ?? entity;
@@ -389,3 +389,39 @@ export function createGmailAdapter(options: GmailAdapterOptions) {
 
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "./path-segment.js";
+
+/** `html` without its script, style and head elements: each goes from its opening tag to the next closing tag of its name. */
+function withoutHiddenElements(html: string): string {
+  const next = new Map<string, { start: number; end: number } | null>();
+  const closer = (name: string, from: number): { start: number; end: number } | null => {
+    let found = next.get(name);
+    if (found === undefined || (found !== null && found.start < from)) {
+      const pattern = new RegExp(`</${name}\\s*>`, "gi");
+      pattern.lastIndex = from;
+      const match = pattern.exec(html);
+      found = match === null ? null : { start: match.index, end: pattern.lastIndex };
+      next.set(name, found);
+    }
+    return found;
+  };
+  const openers = /<(script|style|head)\b/gi;
+  let kept = "";
+  let at = 0;
+  let tagEnd = -1;
+  for (let opener = openers.exec(html); opener !== null; opener = openers.exec(html)) {
+    if (tagEnd < openers.lastIndex) tagEnd = html.indexOf(">", openers.lastIndex);
+    if (tagEnd === -1) break;
+    const close = closer(opener[1]!.toLowerCase(), tagEnd + 1);
+    if (close === null) continue;
+    kept += html.slice(at, opener.index);
+    at = close.end;
+    openers.lastIndex = at;
+  }
+  return kept + html.slice(at);
+}
+
+/** `html` without its comments. What follows the last `-->` holds none, so it is not searched. */
+function withoutComments(html: string): string {
+  const end = html.lastIndexOf("-->") + 3;
+  return end < 3 ? html : html.slice(0, end).replace(/<!--[^]*?-->/g, "") + html.slice(end);
+}

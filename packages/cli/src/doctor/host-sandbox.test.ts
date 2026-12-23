@@ -100,7 +100,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     expect(code).toBe(0);
     const report = JSON.parse(out) as { ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
     expect(report.ok).toBe(true);
-    expect(report.summary).toEqual({ ok: 10, warn: 2, fail: 0 });
+    expect(report.summary).toEqual({ ok: 11, warn: 2, fail: 0 });
     expect(report.checks.map((check) => check.id)).toEqual([...DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID]);
     const row = report.checks.at(-1)!;
     expect(row).toMatchObject({ id: DOCTOR_HOST_SANDBOX_ID, group: "core", label: "shell sandbox", status: "warn", fixHint: SYSCTL_FIX });
@@ -173,6 +173,17 @@ describe("the host sandbox row's cause, in a few words", () => {
     expect(row?.measured).toBe("chat's shell runs without filesystem isolation (no mount namespace), so the home directory's credential stores stay readable");
   });
 
+  it("Landlock off beside a working mount namespace: both reports say that writes leave the workspace", () => {
+    const off = { ...report(MOUNT_HOLDS), chatShellWrites: "unenforced" as const };
+    expect(checkHostSandbox(off)?.measured).toBe("chat's shell can change files outside the workspace (Landlock is off: it needs python3 and a kernel that has it)");
+    expect(formatDoctorSandboxReport(tmpdir(), off)).toContain("chat's shell writes: not kept in the workspace (Landlock is off: it needs python3 and a kernel that has it)");
+    expect(checkHostSandbox({ ...off, chatShellWrites: "enforced" })).toBeUndefined();
+  });
+  it("without the mount namespace omega doctor sandbox says that the host's Unix sockets are open", () => {
+    const open = "The host's Unix sockets (docker's, the ssh agent's, the user service manager's) are open to a command";
+    expect(formatDoctorSandboxReport(tmpdir(), report(MOUNT_RESTRICTED))).toContain(open);
+    expect(formatDoctorSandboxReport(tmpdir(), report(MOUNT_HOLDS))).not.toContain("Unix sockets");
+  });
   it("the kernel setting that restricts user namespaces: no user namespaces", () => {
     expect(checkHostSandbox(report(MOUNT_RESTRICTED))?.measured).toBe(SHELL_CLAUSE);
   });

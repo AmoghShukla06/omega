@@ -37,9 +37,30 @@ The extension starts a workspace loopback bridge and writes `.omega/ide-bridge.j
 
 - `omega ide status` (or `omega ide context [--json]`): read the active file, current selection, and editor diagnostics.
 - `omega ide diff --file <path> --proposed <path> [--title <text>]`: open an inline diff preview in VS Code or Cursor via the extension.
-- `omega ide connect --port <n> --token <t> [--editor vscode|cursor|zed]` and `omega ide disconnect`: manage the bridge descriptor explicitly.
+- `omega ide connect --port <n> --token <t> [--host <host>] [--editor vscode|cursor|zed]` and `omega ide disconnect`: manage the bridge descriptor explicitly. The host is `127.0.0.1` unless you pass `--host` or set `OMEGA_IDE_HOST`.
+
+To use an editor bridge on another machine, set `OMEGA_IDE_HOST` to that host in the shell you run Omega from, and keep it set for every later command. `--host` alone is refused, and so is a remote host that only the workspace's bridge file names.
 
 Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains, Emacs) can spawn Omega's bundled ACP stdio server directly from the `@future-agi/omega` CLI package without the extension by running `omega acp`.
+
+### Connect a JetBrains IDE
+
+JetBrains AI Assistant reads custom ACP agents from `~/.jetbrains/acp.json`. Install the `@future-agi/omega` CLI first, then make sure `omega` is available on the `PATH` inherited by your IDE. Add this entry to `acp.json`:
+
+<!-- include: integrations/acp/jetbrains-acp.json -->
+```json
+{
+  "default_mcp_settings": {},
+  "agent_servers": {
+    "Omega": {
+      "command": "omega",
+      "args": ["acp"]
+    }
+  }
+}
+```
+
+Open **AI Chat**, choose **Add Custom Agent**, and save the file when JetBrains opens it. Select **Omega** in the agent picker to start an ACP session. The same configuration is available in [`integrations/acp/jetbrains-acp.json`](https://github.com/future-agi/omega/blob/main/integrations/acp/jetbrains-acp.json).
 
 Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`.
 
@@ -47,10 +68,16 @@ Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `omega.acp.command` | empty | An executable to start instead of the bundled ACP server. |
-| `omega.acp.args` | `[]` | Arguments for `omega.acp.command`. |
-| `omega.acp.mode` | `default` | The permission mode for new sessions: `default`, `auto-edit`, `plan` or `read-only`. |
+| `omega.acp.command` | empty | An executable to start instead of the bundled ACP server. Set it in your user or remote settings. A value in a project's `.vscode/settings.json` is ignored. |
+| `omega.acp.args` | `[]` | Arguments for `omega.acp.command`. Set it in the same place. |
+| `omega.acp.mode` | `default` | The permission mode for new sessions: `default`, `auto-edit`, `plan`, `read-only` or `full-access`. Set it in your user or remote settings. From a project's `.vscode/settings.json` only `read-only` is used. |
 | `omega.telemetry.enabled` | `true` | Anonymous usage analytics and scrubbed crash reports. VS Code's telemetry setting, `OMEGA_TELEMETRY=0` and `DO_NOT_TRACK=1` also turn it off. |
+| `omega.ideBridge.enabled` | `true` | The loopback bridge that `omega ide` uses to read the active file and open diff previews. |
+
+A project can make new sessions stricter, not looser: `read-only` in its `.vscode/settings.json` wins over your user setting, and any other value there is ignored. The extension sends the mode to the server it starts:
+
+- **The bundled server** only reads and searches the workspace. `auto-edit` allows nothing more there than `default` does.
+- **A server you set in `omega.acp.command`** decides what each mode allows. `auto-edit` asks it to apply file edits in the workspace without asking you first.
 
 The extension's source and tests are in [`integrations/vscode`](../../../integrations/vscode/README.md).
 

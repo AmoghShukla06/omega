@@ -86,7 +86,7 @@ export function routeModelLimits(query: RouteModelLimitsQuery): ModelLimits | un
  * the first segment and every segment that is not a routing variant. Matching is exact and case-sensitive, so
  * an unknown suffix is never treated as a variant.
  */
-function withoutOpenRouterRoutingVariants(modelId: string): string {
+export function withoutOpenRouterRoutingVariants(modelId: string): string {
   const [base, ...suffixes] = modelId.split(":");
   if (base === undefined || base === "" || suffixes.length === 0) {
     return modelId;

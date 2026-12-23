@@ -197,7 +197,7 @@ function readSlideText(bytes: Uint8Array, tool: string, kind: "slide" | "notes")
       } else if (drawing && element.local === "tc") {
         const cell = pop("cell");
         const row = innermost("row");
-        if (cell !== undefined && row !== undefined) row.cells.push(cell.parts.map((part) => part.trim()).join(" ").replace(/\s*\n\s*/gu, " ").replace(/\|/gu, "\\|"));
+        if (cell !== undefined && row !== undefined) row.cells.push(cell.parts.map((part) => part.trim()).join(" ").replace(/\s+/gu, (space) => (space.includes("\n") ? " " : space)).replace(/\|/gu, "\\|"));
       } else if (drawing && element.local === "tr") {
         const row = pop("row");
         const table = innermost("table");

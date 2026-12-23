@@ -1411,7 +1411,7 @@ describe("the display-cut census rule (cli + core)", () => {
       ["core", "a2a-client.ts", "return (await readBoundedA2aText(response, this.maxBytes(), label)).slice(0, 2000);"],
       ["core", "command-output-view.ts", "head: text.slice(0, headEnd),"],
       ["core", "command-output-view.ts", "tail: text.slice(tailStart),"],
-      ["core", "harness-os/managed/agent-loop/tool-output.ts", "const partial = Buffer.from(text, \"utf8\").subarray(0, room).toString(\"utf8\").replace(/\\uFFFD+$/u, \"\");"],
+      ["core", "harness-os/managed/agent-loop/tool-output.ts", "const partial = Buffer.from(text, \"utf8\").subarray(0, room).toString(\"utf8\").replace(/(?<!\\uFFFD)\\uFFFD+$/u, \"\");"],
       ["core", "model-key-hint.ts", "vendorReply = capUtf8(redactKeyShapes(masked), KEY_ERROR_CAUSE_LIMIT_BYTES);"],
       ["core", "model-key-hint.ts", "return text.slice(0, end);"],
       ["core", "model-key-hint.ts", "const kept = text.slice(0, end).replace(/[\\s,;:]+$/, \"\");"],

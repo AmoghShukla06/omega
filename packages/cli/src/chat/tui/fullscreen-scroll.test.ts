@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateMessageLines, fullscreenAboveHint, fullscreenBelowHint, fullscreenWindow } from "./fullscreen-scroll.js";
+import { anchoredFullscreenScroll, estimateMessageLines, fullscreenAboveHint, fullscreenBelowHint, fullscreenWindow } from "./fullscreen-scroll.js";
 import type { TuiMessage } from "./types.js";
 
 const msg = (id: string, text = "hi"): TuiMessage => ({ id, role: "assistant", text });
@@ -43,12 +43,12 @@ describe("fullscreenWindow (R3 scroll, row-granular since F35)", () => {
     const middle = fullscreenWindow(tall, 12, 10, 80, heightOf);
     expect(middle).toMatchObject({ offset: 10, rowsAbove: 15, messagesAbove: 1 });
     expect(fullscreenWindow(tall, 12, 25, 80, heightOf)).toMatchObject({ offset: 25, maxOffset: 28, olderHidden: 0, rowsAbove: 0, messagesAbove: 1 });
-    expect(fullscreenBelowHint(middle)).toBe("↓ 10 lines newer · PgDn");
+    expect(fullscreenBelowHint(middle)).toBe("↓ 10 lines newer · PgDn / End");
 
     const past = fullscreenWindow(tall, 12, 999, 80, heightOf);
     expect(past).toMatchObject({ offset: 28, maxOffset: 28, rowsAbove: 0, messagesAbove: 0 }); // clamped at the top
     expect(fullscreenAboveHint(past)).toBeUndefined();
-    expect(fullscreenBelowHint(past)).toBe("↓ 28 lines newer · PgDn");
+    expect(fullscreenBelowHint(past)).toBe("↓ 28 lines newer · PgDn / End");
   });
 
   it("a scroll of up to one viewport never outruns what is rendered", () => {
@@ -59,6 +59,13 @@ describe("fullscreenWindow (R3 scroll, row-granular since F35)", () => {
       // What this render laid out still covers the next page up (or the whole transcript).
       expect(w.maxOffset).toBeGreaterThanOrEqual(Math.min(w.offset + 10, 60 * 3 - 10));
     }
+  });
+
+  it("anchors the first visible row when content grows or the live viewport shrinks", () => {
+    expect(anchoredFullscreenScroll(7, 40, 45, 12, 12)).toBe(12);
+    expect(anchoredFullscreenScroll(7, 40, 40, 12, 9)).toBe(10);
+    expect(anchoredFullscreenScroll(7, 40, 45, 12, 9)).toBe(15);
+    expect(anchoredFullscreenScroll(0, 40, 35, 12, 12)).toBe(0);
   });
 
   it("a measured height replaces the estimate", () => {

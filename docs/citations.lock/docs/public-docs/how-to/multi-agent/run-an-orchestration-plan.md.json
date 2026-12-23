@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/multi-agent/run-an-orchestration-plan.md": {
-      "packages/cli/src/agent-mailbox-command.ts:420-424": [{ "text": "function agentMailboxStorePath(args: string[]): string {", "sha": "1c419ece880e" }],
+      "packages/cli/src/agent-mailbox-command.ts:421-425": [{ "text": "function agentMailboxStorePath(args: string[]): string {", "sha": "1c419ece880e" }],
       "packages/cli/src/orchestrate-command.ts:188-196": [{ "text": "function resolveExitCode(", "sha": "a1f6868adb00" }],
       "packages/cli/src/orchestrate-command.ts:256-271": [{ "text": "function validatePlanInput(raw: unknown): CreateAgentOrchestrationPlanInput {", "sha": "227489e0facd" }],
       "packages/cli/src/orchestrate-command.ts:73-134": [{ "text": "async function orchestrateRun(", "sha": "9729633e12bd" }],

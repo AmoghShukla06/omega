@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   appendJsonlSync,
   readJsonlSync,
+  renameSyncWithRetry,
   runWithPersistenceSyncIoForTest,
   writeJsonAtomicSync,
   type PersistenceSyncIoForTesting
@@ -162,6 +163,33 @@ describe("runtime persistence durability", () => {
     ).toThrow("fsync failed for temp");
     expect(events).toEqual(["open:temp", "write:temp", "fsync:temp", "close:temp", "unlink:temp"]);
     expect(readdirSync(root)).toEqual([]);
+  });
+
+  it("retries transient Windows rename failures and then succeeds", () => {
+    let attempts = 0;
+    const io = {
+      renameSync: () => {
+        attempts += 1;
+        if (attempts < 3) throw Object.assign(new Error("sharing violation"), { code: "EPERM" });
+      }
+    } as PersistenceSyncIoForTesting;
+
+    renameSyncWithRetry("from", "to", { platform: "win32", totalMs: 100, delayMs: 0 }, io);
+
+    expect(attempts).toBe(3);
+  });
+
+  it("does not retry rename failures on non-Windows platforms", () => {
+    let attempts = 0;
+    const io = {
+      renameSync: () => {
+        attempts += 1;
+        throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      }
+    } as PersistenceSyncIoForTesting;
+
+    expect(() => renameSyncWithRetry("from", "to", { platform: "linux", totalMs: 100, delayMs: 0 }, io)).toThrow("permission denied");
+    expect(attempts).toBe(1);
   });
 
   it("retains tolerant torn-tail loading", () => {

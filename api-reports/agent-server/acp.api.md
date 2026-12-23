@@ -38,6 +38,9 @@ export interface AcpAgentBackend {
 }
 
 // @public (undocumented)
+type AcpConsole = Pick<Console, "log" | "info" | "debug">;
+
+// @public (undocumented)
 export interface AcpDiffContent {
     // (undocumented)
     readonly newText: string;
@@ -154,12 +157,13 @@ export interface AcpServerOptions {
     readonly serverName?: string;
     // (undocumented)
     readonly serverVersion?: string;
+    readonly sessionDir?: string;
     // (undocumented)
     readonly stderr?: Writable;
 }
 
 // @public (undocumented)
-export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only";
+export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only" | "full-access";
 
 // @public (undocumented)
 export interface AcpSessionRecord {
@@ -180,6 +184,22 @@ export interface AcpSessionRecord {
     mode: AcpSessionMode;
     // (undocumented)
     readonly sessionId: string;
+    // (undocumented)
+    updatedAt: string;
+}
+
+// @public
+export interface AcpSessionSummary {
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly cwd: string;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly updatedAt: string;
 }
 
 // @public (undocumented)
@@ -219,9 +239,23 @@ export type AcpSessionUpdate = {
     readonly rawOutput?: unknown;
     readonly locations?: readonly AcpToolLocation[];
 } | {
+    readonly sessionUpdate: "user_message_chunk";
+    readonly content: {
+        readonly type: "text";
+        readonly text: string;
+    };
+} | {
     readonly sessionUpdate: "current_mode_update";
     readonly currentModeId: AcpSessionMode;
 };
+
+// @public
+export interface AcpStdioGuard {
+    // (undocumented)
+    readonly output: Writable;
+    // (undocumented)
+    restore(): void;
+}
 
 // @public (undocumented)
 export type AcpStopReason = "end_turn" | "max_tokens" | "refusal" | "cancelled" | "error";
@@ -254,8 +288,14 @@ export function createDefaultAcpBackend(): AcpAgentBackend;
 // @public
 export function createOmegaAcpBackend(options?: OmegaAcpBackendOptions): AcpAgentBackend;
 
+// @public
+export function defaultAcpSessionDirectory(env?: NodeJS.ProcessEnv): string;
+
 // @public (undocumented)
 export function extractPromptText(blocks: readonly AcpPromptBlock[]): string;
+
+// @public
+export function installAcpStdioGuard(stdout?: Writable, stderr?: Writable, logger?: AcpConsole): AcpStdioGuard;
 
 // @public (undocumented)
 export interface JsonRpcErrorObject {
@@ -315,7 +355,7 @@ export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string
 export function resolveOmegaAcpProvider(options?: OmegaAcpBackendOptions): ModelProvider;
 
 // @public
-export function startStdioAcpServer(options?: Omit<AcpServerOptions, "input" | "output" | "stderr">): AcpServer;
+export function startStdioAcpServer(options?: Omit<AcpServerOptions, "input" | "output" | "stderr">, stdioGuard?: AcpStdioGuard): AcpServer;
 
 // (No @packageDocumentation comment for this package)
 

@@ -480,7 +480,7 @@ export * from "./builder.js";
 export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
-export * from "./sandbox.js";
+export * from "./sandbox.js"; export { createForbiddenNameTest, isForbiddenNameFamily } from "./forbidden-names.js";
 export * from "./path-containment.js";
 export * from "./sandbox-remote.js";
 export * from "./wsl.js";
@@ -1491,8 +1491,11 @@ export * from "./trajectdb.js";
 export { ModelRequestTooLargeError, ONE_KEY_REQUEST_BODY_LIMIT_BYTES, estimateRequestBodyBytes, requestLimitRefusal, routeRequestBodyLimitBytes, type ModelRequestTooLargeDetails, type RequestLimitCause } from "./request-size-limit.js";
 export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunInProgressError } from "./run-in-progress.js";
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
+export * from "./container-runtime.js";
+export { usableContainerRuntime } from "./container-runtime-answer.js";
 
 export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";
+export { renameSyncWithRetry, renameWithRetry, type RenameRetryOptions } from "./harness-os/runtime/persistence.js";
 export {
   LOAD_SKILL_TOOL_NAME,
   LEARNED_SKILL_BODY_MAX_CHARS,

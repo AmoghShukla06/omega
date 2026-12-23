@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/custom-routes.md": {
-      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "19583242a848" }],
+      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "fac980ae294c" }],
       "packages/agent-server/src/serve/agent-server.ts:516-517": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "7d8f997e4e8a" }],
       "packages/agent-server/src/serve/agent-server.ts:516-518": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "a7be6e1c7efe" }],
       "packages/agent-server/src/serve/agent-server.ts:84-88": [{ "text": "/**", "sha": "43c09d977e9b" }],

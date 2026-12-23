@@ -21,6 +21,7 @@ function makeUri(p: string): VsCodeUri {
 function mockVsCode(workspaceRoot: string): {
   vscode: VsCodeApi;
   executeCommand: ReturnType<typeof vi.fn>;
+  showInformationMessage: ReturnType<typeof vi.fn>;
 } {
   class Emitter<T> {
     readonly event = (_listener: (data: T) => void): VsCodeDisposable => ({
@@ -34,6 +35,7 @@ function mockVsCode(workspaceRoot: string): {
     }
   }
   const executeCommand = vi.fn(async () => undefined);
+  const showInformationMessage = vi.fn(async () => undefined);
   const vscode = {
     Uri: {
       file: (p: string) => makeUri(p),
@@ -45,8 +47,30 @@ function mockVsCode(workspaceRoot: string): {
     workspace: {
       workspaceFolders: [{ uri: makeUri(workspaceRoot), name: "demo" }],
       fs: { writeFile: async () => undefined, readFile: async () => Buffer.from("") },
-      getConfiguration: () => ({ get: <T>(_key: string, defaultValue?: T) => defaultValue }),
+      getConfiguration: () => ({
+        get: <T>(_key: string, defaultValue?: T) => defaultValue,
+        inspect: () => undefined,
+      }),
       registerTextDocumentContentProvider: () => ({ dispose: () => undefined }),
+    },
+    languages: {
+      getDiagnostics: () => [
+        [
+          makeUri(path.join(workspaceRoot, "src", "app.ts")),
+          [
+            {
+              severity: 0,
+              message: "Type 'string' is not assignable to type 'number'.",
+              range: { start: { line: 6 } },
+            },
+            {
+              severity: 1,
+              message: "Unused variable 'value'.",
+              range: { start: { line: 8 } },
+            },
+          ],
+        ],
+      ],
     },
     window: {
       activeTextEditor: {
@@ -58,7 +82,7 @@ function mockVsCode(workspaceRoot: string): {
         selection: { isEmpty: false, start: { line: 2 }, end: { line: 4 } },
       },
       registerWebviewViewProvider: () => ({ dispose: () => undefined }),
-      showInformationMessage: vi.fn(async () => undefined),
+      showInformationMessage,
       showWarningMessage: vi.fn(async () => undefined),
       showErrorMessage: vi.fn(async () => undefined),
     },
@@ -67,7 +91,7 @@ function mockVsCode(workspaceRoot: string): {
       executeCommand,
     },
   } as unknown as VsCodeApi;
-  return { vscode, executeCommand };
+  return { vscode, executeCommand, showInformationMessage };
 }
 
 const roots: string[] = [];
@@ -109,6 +133,7 @@ describe("IDE bridge server", () => {
       expect.anything(),
       expect.anything(),
       expect.any(String),
+      { preserveFocus: true, preview: true },
     );
     expect(diffProvider.getDiff(body.diffId)).toMatchObject({
       oldText: "a\n",
@@ -118,11 +143,76 @@ describe("IDE bridge server", () => {
 
     const ctx = (await (
       await fetch(`http://127.0.0.1:${handle.port}/context`, { headers: auth })
-    ).json()) as { selection: unknown };
+    ).json()) as { selection: unknown; diagnostics: unknown };
     expect(ctx.selection).toEqual({ text: "const a = 1;", startLine: 3, endLine: 5 });
+    expect(ctx.diagnostics).toEqual([
+      {
+        filePath: path.join(root, "src", "app.ts"),
+        line: 7,
+        severity: "error",
+        message: "Type 'string' is not assignable to type 'number'.",
+      },
+      {
+        filePath: path.join(root, "src", "app.ts"),
+        line: 9,
+        severity: "warning",
+        message: "Unused variable 'value'.",
+      },
+    ]);
 
     const denied = await fetch(`http://127.0.0.1:${handle.port}/context`);
     expect(denied.status).toBe(401);
+  });
+
+  it("returns the editor's apply/reject decision to the waiting terminal", async () => {
+    const root = await workspace();
+    const { vscode, showInformationMessage } = mockVsCode(root);
+    showInformationMessage.mockResolvedValue("Apply");
+    const diffProvider = new OmegaDiffProvider(vscode, root);
+    const handle = await startIdeBridgeServer({ vscode, workspaceRoot: root, diffProvider });
+    handles.push(handle);
+    const response = await fetch(`http://127.0.0.1:${handle.port}/diff`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${handle.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        filePath: "src/app.ts",
+        originalContent: "before\n",
+        proposedContent: "after\n",
+        waitForDecision: true,
+      }),
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ ok: true, status: "applied" });
+    expect(showInformationMessage).toHaveBeenCalledWith(
+      "Omega proposed an edit to app.ts",
+      "Apply",
+      "Reject",
+    );
+    expect(diffProvider.listPendingDiffs()).toHaveLength(0);
+  });
+
+  it("records a public host for remote and reverse-proxy clients", async () => {
+    const root = await workspace();
+    const { vscode } = mockVsCode(root);
+    const diffProvider = new OmegaDiffProvider(vscode, root);
+    const handle = await startIdeBridgeServer({
+      vscode,
+      workspaceRoot: root,
+      diffProvider,
+      publicHost: "editor.example.test"
+    });
+    handles.push(handle);
+    const descriptor = JSON.parse(await readFile(path.join(root, ".omega", "ide-bridge.json"), "utf8")) as {
+      host: string;
+    };
+    expect(descriptor.host).toBe("editor.example.test");
+    const health = await fetch(`http://127.0.0.1:${handle.port}/health`, {
+      headers: { authorization: `Bearer ${handle.token}` }
+    });
+    expect(health.status).toBe(200);
   });
 
   it("is started by extension activation and publishes the descriptor `omega ide` reads", async () => {
@@ -140,10 +230,12 @@ describe("IDE bridge server", () => {
       await new Promise((r) => setTimeout(r, 10));
     const descriptor = JSON.parse(await readFile(descriptorPath, "utf8")) as {
       protocol: string;
+      host: string;
       port: number;
       token: string;
     };
     expect(descriptor.protocol).toBe("omega-ide-bridge/v1");
+    expect(descriptor.host).toBe("127.0.0.1");
     const health = await fetch(`http://127.0.0.1:${descriptor.port}/health`, {
       headers: { authorization: `Bearer ${descriptor.token}` },
     });

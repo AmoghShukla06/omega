@@ -71,7 +71,8 @@ export interface LiveActivityState {
  * with nothing in the background reads nothing.
  */
 export function useLiveActivity(input: {
-  readonly listProcesses?: (() => readonly RunningProcess[]) | undefined;
+  /** May resolve later: the live controller reads `ps` off the Ink event loop. */
+  readonly listProcesses?: (() => readonly RunningProcess[] | Promise<readonly RunningProcess[]>) | undefined;
   readonly busy: boolean;
   readonly bgTasks: number;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -103,8 +104,17 @@ export function useLiveActivity(input: {
 
   const fold = (now: number, readProcesses: boolean): void => {
     if (readProcesses && listRef.current !== undefined) {
-      live.processEntries = trayEntriesFromProcesses(listRef.current(), now);
+      const listed = listRef.current();
       live.lastProcessRead = now;
+      if (Array.isArray(listed)) {
+        live.processEntries = trayEntriesFromProcesses(listed, now);
+      } else {
+        void Promise.resolve(listed).then((rows) => {
+          const at = Date.now();
+          live.processEntries = trayEntriesFromProcesses(rows, at);
+          setTray((prev) => advanceTray(prev, [...live.processEntries, ...live.activity.entries()], at));
+        }, () => undefined);
+      }
     }
     const observed = [...live.processEntries, ...live.activity.entries()];
     setTray((prev) => advanceTray(prev, observed, now));

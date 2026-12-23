@@ -91,7 +91,10 @@ export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsC
     const leftUri = this.uriFor(diff.id, "before", base);
     const rightUri = this.uriFor(diff.id, "after", base);
     const label = diff.title ?? `Omega Proposed Edit: ${base}`;
-    await this.vscode.commands.executeCommand("vscode.diff", leftUri, rightUri, label);
+    await this.vscode.commands.executeCommand("vscode.diff", leftUri, rightUri, label, {
+      preserveFocus: true,
+      preview: true,
+    });
     return true;
   }
 
@@ -121,6 +124,13 @@ export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsC
     await this.vscode.workspace.fs.writeFile(targetUri, Buffer.from(diff.newText, "utf8"));
     this.removeDiff(diffId);
     return { applied: true, filePath: diff.filePath };
+  }
+
+  /** Mark a proposed diff accepted by an external approval flow; the caller performs the write. */
+  acceptDiff(diffId: string): boolean {
+    if (!this.diffs.has(diffId)) return false;
+    this.removeDiff(diffId);
+    return true;
   }
 
   /** Discard a proposed diff without writing to disk. */

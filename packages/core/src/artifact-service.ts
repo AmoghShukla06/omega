@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, open, realpath, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { renameSyncWithRetry } from "./harness-os/runtime/persistence.js";
 import { hostname } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -419,7 +420,7 @@ function tryCatalogLease(filePath: string, token: string, deadline = performance
       const temporary = writeLeaseTemporary(filePath, replacement);
       try {
         if (!checkGuard() || current.expiresAt > Date.now() || replacement.expiresAt <= Date.now()) return false;
-        renameSync(temporary, filePath);
+        renameSyncWithRetry(temporary, filePath);
         return ownsCatalogLease(filePath, token);
       } finally { removeLeaseTemporary(temporary); }
     })) return false;
@@ -452,7 +453,7 @@ async function withCatalogLease<T>(
       const current = check();
       if (!withCatalogLeaseGuard(filePath, current, (checkGuard) => {
         if (!checkGuard() || current.expiresAt <= Date.now() || replacement.expiresAt <= Date.now()) return false;
-        renameSync(temporary, filePath);
+        renameSyncWithRetry(temporary, filePath);
         return true;
       })) throw lostCatalogLease();
       check();
@@ -469,7 +470,7 @@ async function withCatalogLease<T>(
       // no awaited filesystem request can resume later and publish after ownership was lost.
       renew();
       check();
-      renameSync(temporary, destination);
+      renameSyncWithRetry(temporary, destination);
     });
     check();
     return result;

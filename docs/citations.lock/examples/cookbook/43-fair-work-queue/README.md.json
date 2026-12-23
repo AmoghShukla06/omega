@@ -25,8 +25,8 @@
       "packages/core/src/harness-os/process-queue/sqlite-store.ts:20-23": [{ "text": "", "sha": "72f0e4af128e" }],
       "packages/core/src/harness-os/process-queue/types.ts:57-60": [{ "text": "/** Consumed attempts: incremented each time a lease FAILS or EXPIRES (not on lease grant). */", "sha": "592950b35693" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:664-690": [{ "text": "// --- Durable work queue + society dispatch (5E.2/5E.5): one queue, fairness across societies ---", "sha": "c27300b0d9cf" }],
-      "packages/core/src/harness-os/runtime/persistence.ts:142-160": [{ "text": "export function appendJsonlSync(", "sha": "3254a6bfe462" }],
-      "packages/core/src/harness-os/runtime/persistence.ts:223-251": [{ "text": "/**", "sha": "3e70ce15cdff" }],
+      "packages/core/src/harness-os/runtime/persistence.ts:209-227": [{ "text": "export function appendJsonlSync(", "sha": "3254a6bfe462" }],
+      "packages/core/src/harness-os/runtime/persistence.ts:290-318": [{ "text": "/**", "sha": "3e70ce15cdff" }],
       "packages/core/src/harness-os/runtime/types.ts:538": [{ "text": "readonly workQueue: WorkQueue;", "sha": "606547bb7f86" }]
     }
   }

@@ -13,6 +13,7 @@
  */
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
 type GlobToken =
@@ -125,7 +126,15 @@ export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot:
   }
   const norm = (ch: string): string => (foldCase ? ch.toLowerCase() : ch);
   const chars = [...name];
+  const failed = new Set<number>(); // each place in the pattern and the name is tried once
   const walk = (ti: number, ni: number): boolean => {
+    const at = ti * (chars.length + 1) + ni;
+    if (failed.has(at)) return false;
+    if (step(ti, ni)) return true;
+    failed.add(at);
+    return false;
+  };
+  const step = (ti: number, ni: number): boolean => {
     if (ti === segment.length) return ni === chars.length;
     const token = segment[ti]!;
     switch (token.kind) {
@@ -171,6 +180,8 @@ export function patternCouldReference(pattern: readonly GlobSegment[], target: s
 export interface GlobBudget {
   entries: number;
   readonly maxEntries: number;
+  /** Real paths, as the rest of the check reads them. */
+  readonly realPath: PathLookup<string>;
   /** A cancelled command stops the walk (reported as `overflow`); the sandbox then never spawns it. */
   readonly signal?: AbortSignal;
   /** Where `directory` (`..` kept) is listed when it is not the host directory of that name (a container's path, or one through a link it follows). */
@@ -199,6 +210,7 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
       try {
         names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
       } catch {
+        if (await cannotBeResolved(dir, budget.realPath)) return "overflow";
         names = [];
       }
       budget.entries += names.length;

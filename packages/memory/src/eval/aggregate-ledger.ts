@@ -96,7 +96,7 @@ function standsAlone(text: string, quote: string, content: readonly string[]): b
 
 /** The first array of objects in the reply: a fenced json block first, then each `[` until one parses (prose brackets are skipped). */
 function tuplesOf(reply: string): readonly unknown[] | undefined {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(reply)?.[1];
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/i.exec(reply)?.[1];
   for (const text of fenced === undefined ? [reply] : [fenced, reply]) {
     for (let open = text.indexOf("["), tried = 0; open >= 0 && tried < 50; open = text.indexOf("[", open + 1), tried += 1) {
       for (let close = text.indexOf("]", open); close >= 0; close = text.indexOf("]", close + 1)) {

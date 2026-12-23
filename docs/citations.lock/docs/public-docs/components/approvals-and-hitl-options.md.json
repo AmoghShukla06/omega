@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/approvals-and-hitl-options.md": {
-      "packages/cli/src/permissions-command.ts:315-386": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "4a3881c03de8" }],
+      "packages/cli/src/permissions-command.ts:321-386": [{ "text": "readonly json: boolean;", "sha": "ea655f72e43f" }],
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
@@ -39,8 +39,8 @@
       "packages/core/src/runtime.ts:7747-7784": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
       "packages/core/src/runtime.ts:8739-8760": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
       "packages/core/src/runtime.ts:8757": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
-      "packages/core/src/types.ts:2159-2168": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
-      "packages/core/src/types.ts:2183-2189": [{ "text": "/**", "sha": "785b55eaad61" }]
+      "packages/core/src/types.ts:2161-2170": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
+      "packages/core/src/types.ts:2185-2191": [{ "text": "/**", "sha": "785b55eaad61" }]
     }
   }
 }

@@ -1,4 +1,5 @@
 import { CODE_WORKER_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
+import { readStdinBounded } from "./stdin-input.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
@@ -2006,16 +2007,7 @@ async function readStdin(stdin: CodeWorkerCommandIo["stdin"]): Promise<string> {
   if (stdin === undefined) {
     return "";
   }
-  stdin.setEncoding("utf8");
-  stdin.resume();
-  return new Promise((resolve, reject) => {
-    let value = "";
-    stdin.on("data", (chunk) => {
-      value += String(chunk);
-    });
-    stdin.once("end", () => resolve(value));
-    stdin.once("error", reject);
-  });
+  return readStdinBounded(stdin);
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {

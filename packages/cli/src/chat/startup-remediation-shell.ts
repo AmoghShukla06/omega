@@ -12,7 +12,7 @@ import {
   type ChatCommandPaletteRenderOptions
 } from "./command-palette.js";
 import { createChatBufferedLineQueueController, lineSource } from "./input-source.js";
-import { createChatInputCoordinator } from "./terminal-io.js";
+import { createChatInputCoordinator, reportUnreadableInput } from "./terminal-io.js";
 import {
   createChatOperatorState,
   operatorSnapshot
@@ -539,6 +539,8 @@ export async function runChatStartupRemediationShell(input: {
       const next = await registryInput.next();
       if (next.done) {
         // Input ended and chat never started: report the failed start (an explicit quit command exits 0).
+        const failure = inputCoordinator.inputError();
+        if (failure !== undefined) reportUnreadableInput(io, context.json, failure);
         return CHAT_STARTUP_FAILED_EXIT_CODE;
       }
       const line = next.value.replace(/\r?\n$/, "").trim();

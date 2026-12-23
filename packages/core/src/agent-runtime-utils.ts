@@ -92,8 +92,8 @@ export function deepClone<T>(value: T): T {
 }
 
 const DURATION_UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 };
-const DURATION_VALID = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:ms|h|m|s|d))+$/;
-const DURATION_MATCH = /([-+]?(?:\d+\.?\d*|\.\d+))(ms|h|m|s|d)/g;
+const DURATION_VALID = /^([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:ms|h|m|s|d))+$/;
+const DURATION_MATCH = /([-+]?(?:\d+(?:\.\d*)?|\.\d+))(ms|h|m|s|d)/g;
 
 /** Parse a human duration ('1h30m', '500ms', '2s') to milliseconds. Bad input => 0. Never throws. */
 export function parseDuration(s: string): number {

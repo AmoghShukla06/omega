@@ -56,7 +56,7 @@ function ownData(target: unknown, key: string): unknown {
 
 function stripJsonFence(raw: string): string {
   const trimmed = raw.trim();
-  const fenced = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/iu.exec(trimmed);
+  const fenced = /^```(?:json)?\s*(?!\s)([\s\S]*?)\n?```$/iu.exec(trimmed);
   return fenced?.[1]?.trim() ?? trimmed;
 }
 

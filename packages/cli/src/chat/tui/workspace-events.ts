@@ -266,6 +266,7 @@ function isLiveDelta(event: WorkspaceTuiEvent): boolean {
 function workspaceMessageToTui(message: WorkspaceTuiMessage): TuiMessage {
   return {
     id: message.id,
+    updatesRow: true,
     role: message.role === "agent" ? "assistant" : message.role,
     text: message.text
   };

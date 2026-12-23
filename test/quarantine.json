@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 49,
+  "maxEntries": 48,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -169,19 +169,6 @@
         "catalog and registry agree (GATE-TUI-001..004) every registered command the operator can discover is in the menu's entry list"
       ],
       "reason": "Fails on main (2 of 138 tests fail): /permission-profile is registered in the command registry without matching entries in /help or the menu list.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/terminal-exec-shell-lines.test.ts",
-      "tests": [
-        "shell lines from the model — one guard for every program and path in the line asks about a git launcher (a -c value, a subcommand option, a config write, EDITOR=) on terminal_exec and shell",
-        "shell lines from the model — one guard for every program and path in the line ordinary lines still auto-run with no prompt, and run",
-        "shell lines from the model — one guard for every program and path in the line everyday variable lines and exclusion patterns auto-run on terminal_exec and shell"
-      ],
-      "reason": "Fails on main (3 of 14 tests fail). First failure: shell lines from the model — one guard for every program and path in the line asks about a git launcher (a -c value, a subcommand option, a config write, EDITOR=) on terminal_exec and shell: AssertionError: terminal_exec: git -c core.fsm...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -491,10 +478,9 @@
         "lead ruling 337 (3): a name is shown only when it is a word within a typo of a known name 'omega login --provider': a far value of lowercase words is not shown, and the refusal still lists the known names",
         "lead ruling 337 (3): a name is shown only when it is a word within a typo of a known name 'omega login --provider': a name within a typo of a known one that fails the word test is not shown; the closest name stays",
         "the exit-code reference, the release notes and the upgrade guide say what these refusals print omega mcp serve refuses nothing after --backend through its own argument check (exit 2), so the notes say only an empty name moved from 1 to 2",
-        "the exit-code reference, the release notes and the upgrade guide say what these refusals print omega connect and omega setup --provider <a vendor> set up that vendor or exit 2 naming the command to run, and the upgrade guide says so",
         "the exit-code reference, the release notes and the upgrade guide say what these refusals print every refusal of a name lists the known names, omega models too, and the general sentences say so"
       ],
-      "reason": "Fails on main (10 of 78 tests fail). First failure: lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the...",
+      "reason": "Fails on main (9 of 78 tests fail). First failure: lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

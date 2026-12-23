@@ -11,7 +11,6 @@ export function loadCatalog(source: HubSource): HubCatalog {
   return buildCatalog(source.root, { commit: source.commit, hubDir: source.hubDir });
 }
 
-const pad = (text: string, width: number) => (text.length >= width ? `${text.slice(0, width - 1)}…` : text.padEnd(width));
 
 /** What runs with no key: the scripted model, the echo model, or nothing. */
 export function keylessLabel(entry: Pick<HubCatalogEntry, "models">): string {
@@ -24,7 +23,7 @@ export function renderTable(entries: readonly HubCatalogEntry[]): string {
   const lines = [`${pad("ID", 24)} ${pad("KIND", 9)} ${pad("TITLE", 40)} ${pad("NO KEY", 15)} LIVE MODELS`];
   for (const entry of entries) {
     const live = entry.models.live.map((item) => item.model).join(", ") || "-";
-    lines.push(`${pad(entry.id, 24)} ${pad(entry.kind, 9)} ${pad(entry.title, 40)} ${pad(keylessLabel(entry), 15)} ${live}`);
+    lines.push(outsideLines([`${pad(entry.id, 24)} ${pad(entry.kind, 9)} ${pad(entry.title, 40)} ${pad(keylessLabel(entry), 15)} ${live}`]));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -75,7 +74,7 @@ export function showCommand(catalog: HubCatalog, source: HubSource, id: string, 
     entry.tagline,
     `by @${entry.author.github}${entry.author.kind === "maintainer" ? " (maintainer)" : ""} · ${entry.license} · added ${entry.added}${entry.remix_of ? ` · remix of ${entry.remix_of}` : ""}`,
     "",
-    ...(summary ? [summary, ""] : []),
+    ...(summary ? [consentText(summary, 2000), ""] : []),
     `No key: ${keylessLabel(entry)}. ${entry.cast?.caption ?? DEFAULT_CAPTIONS[entry.models.keyless]}`,
     `Files (${entry.filesRoot}): ${entry.files.map((file) => file.path).join(", ")}`,
     `Uses: ${entry.imports.join(", ") || "node built-ins only"}`
@@ -95,5 +94,8 @@ export function showCommand(catalog: HubCatalog, source: HubSource, id: string, 
     for (const key of entry.keys) lines.push(`  ${key.name}  ${key.for}  ${key.why}  ${key.get}`);
   }
   lines.push("", ...entryCommands(entry), ...(runnable ? [] : ["(omega hub run needs an Omega checkout: git clone https://github.com/future-agi/omega, then pnpm install and pnpm build there.)"]), "");
-  return { text: lines.join("\n"), code: 0 };
+  return { text: outsideLines(lines), code: 0 };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { consentText, outsideLines, tableCell as pad } from "../consent-text.js";

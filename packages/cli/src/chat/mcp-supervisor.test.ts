@@ -171,6 +171,13 @@ describe("ingestMcpBridgeOutcomes — seed from startup diagnostics", () => {
     expect(sup.lifecycle("bad")?.state).toBe("degraded");
     expect(sup.lifecycle("bad")?.lastError).toBe("spawn ENOENT");
   });
+
+  it("keeps a server that is still connecting as starting, without a strike", () => {
+    const sup = new McpProcessSupervisor({ now: fakeClock().now });
+    ingestMcpBridgeOutcomes(sup, [{ name: "slow", status: "unavailable", toolCount: 0, error: "still connecting", connecting: true }]);
+    expect(sup.lifecycle("slow")).toMatchObject({ state: "starting", consecutiveFailures: 0 });
+    expect(sup.canRetry("slow")).toBe(true);
+  });
 });
 
 describe("case-insensitive keying + reset", () => {

@@ -19,7 +19,7 @@ import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
-import { suspendTuiToShell } from "./suspend-to-shell.js";
+import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -68,7 +68,7 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { answerLinks } from "./answer-links.js";
+import { answerLinks, openAnswerLink } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -120,6 +120,7 @@ import {
 } from "./busy-input-policy.js";
 import { resolveResumeTarget } from "./resume-target.js";
 import type { RunningProcess } from "../process-registry.js";
+import { createHostResourceSampler, type HostResourceUsage } from "../process-resource-usage.js";
 /** Standing Society solver roles (mirrors `society/run-society.ts` without eagerly importing the Society runner). */
 const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer", "critic"];
 import { describePermissionMode } from "../operator-state.js";
@@ -145,7 +146,7 @@ import {
   type TuiKeymapStore
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
-import type { TuiManagedControlAction, TuiMessage } from "./types.js";
+import type { TuiManagedControlAction } from "./types.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
@@ -262,6 +263,7 @@ import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
+import { focusMessages } from "./focus-view.js";
 import {
   buildTranscriptEntries,
   codeBlockChoiceText,
@@ -450,22 +452,6 @@ function safeProcessRow(process: RunningProcess): RunningProcess {
   };
 }
 
-/** Ink's transcript uses message ids as React keys, so repair duplicate backend/persisted ids at the boundary. */
-function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage {
-  if (!usedIds.has(message.id)) {
-    usedIds.add(message.id);
-    return message;
-  }
-  let suffix = 2;
-  let id = `${message.id}:${suffix}`;
-  while (usedIds.has(id)) {
-    suffix += 1;
-    id = `${message.id}:${suffix}`;
-  }
-  usedIds.add(id);
-  return { ...message, id };
-}
-
 /** F26 — the one-line receipt when /model closes without a switch. With no model bound (the keyless
  *  fallback) there is nothing to keep, and its internal provider name must never be shown as a model. */
 function modelKeptLine(status: TuiStatus, modelId: string): string {
@@ -523,6 +509,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   columns,
   maxRows,
   fullscreen,
+  transcriptScrolled,
   progressGrouping,
   activityLine,
 }: {
@@ -537,6 +524,8 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   readonly columns: number;
   readonly maxRows: number;
   readonly fullscreen: boolean;
+  /** When reading history, let the live block shrink before the transcript loses its viewport. */
+  readonly transcriptScrolled: boolean;
   readonly progressGrouping: boolean;
   readonly activityLine: boolean;
 }) {
@@ -545,7 +534,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   const streamingActive = live.streaming.length > 0 || tools.length > 0 || settledRun.length > 0 || thinkingActive;
   if (!streamingActive) return null;
   return (
-    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
+    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen && !transcriptScrolled ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
       <Box flexDirection="column" flexShrink={0}>
         <StreamingAssistant
           theme={theme}
@@ -605,6 +594,8 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
+const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
+
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
@@ -648,7 +639,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const pendingForgetQueryRef = useRef<string | null>(null);
   if (preferencesStoreRef.current === undefined) {
     preferencesStoreRef.current = workspaceRoot !== undefined
-      ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env))
+      ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env), env ?? process.env)
       : memoryTuiPreferencesStore();
   }
   const preferencesRef = useRef<TuiPreferences | undefined>(undefined);
@@ -688,7 +679,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryNotifySettingsStore();
   }
   const { exit } = useApp();
-  const { stdout, write: writeAroundFrame } = useStdout();
+  const { stdout, write: writeAroundFrame, holdFrames } = useStdout();
   // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
@@ -751,7 +742,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
-  const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
+  const liveActivity = useLiveActivity({
+    // The live controller exposes an async process snapshot: prefer it, so the tray never runs a
+    // synchronous `ps` on the Ink event loop.
+    listProcesses: controller.listProcessesAsync !== undefined
+      ? async () => (await controller.listProcessesAsync!()).map(safeProcessRow)
+      : controller.listProcesses !== undefined
+        ? () => controller.listProcesses!().map(safeProcessRow)
+        : undefined,
+    busy: state.status.busy,
+    bgTasks: state.status.bgTasks,
+    env: env ?? process.env
+  });
   const activeApproval = state.approvals[0];
   // P0 — the decision's round-trip to the controller is bounded and escapable (see the hook).
   const approvalSubmission = useApprovalSubmission({
@@ -762,8 +764,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     ...(approvalSubmitTimeoutMs !== undefined ? { submitTimeoutMs: approvalSubmitTimeoutMs } : {})
   });
   const activeApprovalSubmission = approvalSubmission.state?.id === activeApproval?.id ? approvalSubmission.state : undefined;
-  const transcriptMessageIdsRef = useRef(new Set<string>());
-  const reserveMessageId = (message: TuiMessage): TuiMessage => uniqueTuiMessage(message, transcriptMessageIdsRef.current);
   // T7 — the draft mirror. The Composer folds the real draft against its own authoritative ref and
   // hands each fold up through `onChange`, so this is one commit behind wherever a keypress reads it.
   // Painting a stale draft is invisible; CONSUMING one is the defect the owner reported — a follow-up
@@ -812,6 +812,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     liveStreamStoreRef.current = createLiveStreamStore();
   }
   const liveStreamStore = liveStreamStoreRef.current;
+  // Fullscreen scrolling must remeasure when the live block grows: it is an external store, so the
+  // memoized live region can otherwise relayout without rerunning the transcript's layout effect.
+  useSyncExternalStore(
+    liveStreamStore.subscribe,
+    fullscreen ? liveStreamStore.getSnapshot : () => EMPTY_LIVE_LAYOUT_SNAPSHOT,
+  );
   // F2 — a `/word …` line the registry did not know, put back in the composer; while the draft is
   // still exactly this text, the Composer offers (and Enter performs) "send it as a message".
   const [messageDraft, setMessageDraft] = useState<string | undefined>(undefined);
@@ -940,6 +946,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Output verbosity (ST4): compact (default) truncates tool output + thinking; verbose shows full.
   // Applies to subsequent output (settled <Static> cards keep their original render).
   const [verbose, setVerbose] = useState(seeded.verbose);
+  // Answer-first transcript projection. Like verbose, this is a durable display preference rather
+  // than session data: the full record remains available through Ctrl-T.
+  // The focus view needs the full-screen layout's bounded viewport. In scrollback mode it would be an
+  // unbounded live region (every repaint a full clear once it passes the terminal's height), so a
+  // saved `focus: true` applies only to full-screen launches.
+  const [focusMode, setFocusMode] = useState(fullscreen && seeded.focus === true);
   // Read at message arrival by the controller handlers (bound once), so a `verboseOnly` receipt is
   // admitted exactly when /verbose is on at that moment; settled <Static> rows never re-render.
   const verboseRef = useRef(verbose);
@@ -972,6 +984,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Running-process / task manager (Phase U).
   const [processPanelOpen, setProcessPanelOpen] = useState(false);
   const [processes, setProcesses] = useState<readonly RunningProcess[]>([]);
+  const [processResources, setProcessResources] = useState<HostResourceUsage | undefined>(undefined);
+  const processResourceSamplerRef = useRef(createHostResourceSampler());
   // Selected row in the process panel (Phase V.4 — per-row cancel), held as the row's ID, never an index.
   // f0000 — the open panel re-reads the live list every second, and rows appear, vanish and re-sort as
   // work starts and finishes. An index then slid a destructive `k` onto a row the user never picked (a
@@ -986,10 +1000,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // The rows on screen, for the same reason; every read of the live list goes through here.
   const processesRef = useRef<readonly RunningProcess[]>([]);
-  const refreshProcesses = (): readonly RunningProcess[] => {
-    const rows = (controller.listProcesses?.() ?? []).map(safeProcessRow);
+  // Every caller refreshes the `/ps` panel, so the host sample rides along: it is one resource
+  // read and one statfs, taken only while the panel asks for rows.
+  const refreshProcessesAsync = async (): Promise<readonly RunningProcess[]> => {
+    const rows = (controller.listProcessesAsync !== undefined
+      ? await controller.listProcessesAsync()
+      : controller.listProcesses?.() ?? []).map(safeProcessRow);
     processesRef.current = rows;
     setProcesses(rows);
+    setProcessResources(processResourceSamplerRef.current(workspaceRoot));
     return rows;
   };
   const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
@@ -1419,7 +1438,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
   // the transcript <Static> remounted (the editor scribbled over the frame). Re-entry guarded;
   // `editLineInEditor` is fail-soft (missing editor / IO error returns the draft unchanged).
-  const { setRawMode, isRawModeSupported } = useStdin();
+  const { stdin, setRawMode, isRawModeSupported } = useStdin();
   const editorOpenRef = useRef(false);
   const mouseOverlayActiveRef = useRef(false);
   const preAccessSnapshotRef = useRef<{
@@ -1430,21 +1449,39 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly hardwareCursor: boolean;
     readonly notifyEvents: ReturnType<typeof accessNotifyToggles>;
   } | undefined>(undefined);
+  // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
+  // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
+  const suspendTerminalForEditor = (): void => {
+    if (isRawModeSupported) setRawMode(false);
+    if (stdout?.isTTY) {
+      disableKeyboardEnhance(stdout);
+      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
+      if (fullscreen) {
+        writeTtyControlSequence(stdout, "\x1b[?1049l");
+      }
+    }
+  };
+  // Give the terminal back to Ink and repaint over whatever the editor drew.
+  const resumeTerminalAfterEditor = (): void => {
+    if (stdout?.isTTY) {
+      if (fullscreen) {
+        writeTtyControlSequence(stdout, "\x1b[?1049h");
+      }
+      writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
+      if (mouseOverlayActiveRef.current) {
+        writeTtyControlSequence(stdout, MOUSE_ENABLE);
+      }
+    }
+    if (isRawModeSupported) setRawMode(true);
+    clearScreen();
+    setTranscriptKey((k) => k + 1);
+  };
   const editDraftInEditor = async (): Promise<void> => {
     if (editorOpenRef.current) return;
     editorOpenRef.current = true;
     const edit = editInEditor ?? editLineInEditor;
     try {
-      if (isRawModeSupported) setRawMode(false);
-      // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
-      // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
-      if (stdout?.isTTY) {
-        disableKeyboardEnhance(stdout);
-        writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
-        if (fullscreen) {
-          writeTtyControlSequence(stdout, "\x1b[?1049l");
-        }
-      }
+      suspendTerminalForEditor();
       // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
       const draftForEditor = expandPastePlaceholders(liveInput(), composerDraft.pastes()).text;
       const edited = await edit(draftForEditor, {
@@ -1453,18 +1490,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       });
       setInput(edited);
     } finally {
-      if (stdout?.isTTY) {
-        if (fullscreen) {
-          writeTtyControlSequence(stdout, "\x1b[?1049h");
-        }
-        writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
-        if (mouseOverlayActiveRef.current) {
-          writeTtyControlSequence(stdout, MOUSE_ENABLE);
-        }
-      }
-      if (isRawModeSupported) setRawMode(true);
-      clearScreen();
-      setTranscriptKey((k) => k + 1);
+      resumeTerminalAfterEditor();
+      editorOpenRef.current = false;
+    }
+  };
+  // `/links open` with a terminal editor ($EDITOR=vim): the same hand-over as Ctrl-G, and only while
+  // idle, because the editor holds the event loop until it exits.
+  const runTerminalEditor = <T,>(run: () => T): T | undefined => {
+    if (busyRef.current || editorOpenRef.current) return undefined;
+    editorOpenRef.current = true;
+    suspendTerminalForEditor();
+    try {
+      return run();
+    } finally {
+      resumeTerminalAfterEditor();
       editorOpenRef.current = false;
     }
   };
@@ -1474,7 +1513,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const suspendToShell = (): boolean => suspendTuiToShell({
     stdout,
     isRawModeSupported,
-    setRawMode,
+    setRawMode: (enabled) => { stdin.setRawMode(enabled); },
+    holdFrames,
     fullscreen,
     mouseEnabled: mouseOverlayActiveRef.current,
     onResume: () => {
@@ -1482,6 +1522,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setTranscriptKey((key) => key + 1);
     },
   });
+
+  useEffect(() => !isRawModeSupported || stdout?.isTTY !== true ? undefined : restoreTuiAfterStop({
+    stdout,
+    setRawMode: (enabled) => { stdin.setRawMode(enabled); },
+    ownsTerminal: () => !editorOpenRef.current,
+  }), [stdout, stdin, isRawModeSupported]);
 
   // A session-replacing command (/new, /clear, resume, /rewind, /delete confirm, /undo, /redo) never
   // runs under live work: it would change the transcript or history the running turn still writes to.
@@ -1504,15 +1550,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const previousMessages = state.messages;
     const reload = (msgs: readonly import("./types.js").TuiMessage[]): void => {
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
-      dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
+      dispatch({ type: "loadTranscript", messages: msgs });
       dispatch({ type: "system", text: `↳ resumed session ${id} (${formatTranscriptTurnCount(resumedTurnCount(msgs), "restored")})` }); // turns, not rows
       setTranscriptKey((k) => k + 1);
     };
     if (remoteIdentity !== undefined && controller.attachSession !== undefined) {
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
       dispatch({ type: "loadTranscript", messages: [] });
       setTodoModel(undefined);
@@ -1574,16 +1618,29 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Open the session resume/switch picker (SE1 via /sessions, SE2 via Ctrl-X). One load at a time,
   // a "loading…" line when it is not instant, and a bounded wait that says so when it runs out.
+  // Keep the underlying request after the UI deadline: retrying a slow list must not start a second
+  // full store scan while the first one is still reading records.
   const sessionListLoadingRef = useRef(false);
+  const sessionListRequestRef = useRef<Promise<readonly ChatSessionSummary[]> | undefined>(undefined);
   const openSessionPicker = (): void => {
-    if (controller.listSessions === undefined) {
+    const listSessions = controller.listSessions;
+    if (listSessions === undefined) {
       dispatch({ type: "system", text: "session list unavailable (still starting up)" });
       return;
     }
     if (sessionListLoadingRef.current) { return; }
     sessionListLoadingRef.current = true;
+    let request = sessionListRequestRef.current;
+    if (request === undefined) {
+      request = Promise.resolve().then(() => listSessions());
+      sessionListRequestRef.current = request;
+      void request.then(
+        () => { if (sessionListRequestRef.current === request) sessionListRequestRef.current = undefined; },
+        () => { if (sessionListRequestRef.current === request) sessionListRequestRef.current = undefined; },
+      );
+    }
     const note = setTimeout(() => dispatch({ type: "system", text: "loading sessions…" }), OVERLAY_LOADING_NOTE_MS);
-    void withDeadline(controller.listSessions(), SESSION_LIST_TIMEOUT_MS).then((list) => {
+    void withDeadline(request, SESSION_LIST_TIMEOUT_MS).then((list) => {
       setSessions(list ?? []);
       setSessionPickerOpen(true);
     }).catch((error: unknown) => dispatch({
@@ -1966,7 +2023,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         flushStream();
         const disposition = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
         if (disposition === "fold") {
-          const buffered = liveStreamStore.getSnapshot().streaming;
+          const buffered = liveStreamStore.getStreamText();
           if (buffered.trim().length > 0) {
             dispatch({ type: "streamDelta", text: buffered });
           }
@@ -1974,12 +2031,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (disposition !== "keep") {
           liveStreamStore.clearStream();
         }
-        dispatch({ type: "message", message: reserveMessageId(message) });
+        dispatch({ type: "message", message });
       },
       onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => {
         flushStream();
-        const buffered = liveStreamStore.getSnapshot().streaming;
+        const buffered = liveStreamStore.getStreamText();
         if (buffered.length > 0) {
           dispatch({ type: "streamDelta", text: buffered });
         }
@@ -2050,7 +2107,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onTranscriptLoad: (messages) => {
         flushStream();
         setTranscriptKey((key) => key + 1);
-        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+        dispatch({ type: "loadTranscript", messages });
       },
       onSocietyBoardEvent: (event) => {
         applySocietyBoardEvent(event);
@@ -2198,6 +2255,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   }, [state.exited, exit]);
 
+  // Scrollback rows are printed once, so a row replaced in place is only visible after a redraw.
+  useEffect(() => {
+    if (state.rowRewrites === 0 || fullscreen) { return; }
+    clearScreen();
+    setTranscriptKey((k) => k + 1);
+  }, [state.rowRewrites, fullscreen]);
+
   // Transcript re-sync after a history rewrite (`/rewind`, `/checkpoint`, `/delete confirm`). The
   // command settles through the ordinary settle frame; only then is the session record the command
   // persisted the truth, so the screen is rebuilt from it — the same source the picker resume reads.
@@ -2234,11 +2298,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
-      dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
+      dispatch({ type: "loadTranscript", messages: msgs });
       for (const receipt of receipts) {
-        dispatch({ type: "message", message: reserveMessageId(receipt) });
+        dispatch({ type: "message", message: receipt });
       }
       setTranscriptKey((k) => k + 1);
     }).catch(() => {
@@ -2456,9 +2519,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // R3/F35 — full-screen has NO native scrollback, so the transcript scrolls itself, a ROW at a time (a
   // single answer taller than the screen reads top to bottom): PageUp/PageDown page it (handler below),
   // the wheel scrolls it, a new turn jumps back to the newest line. See use-fullscreen-transcript.ts.
+  const focusedMessages = useMemo(() => focusMessages(state.messages), [state.messages]);
   const fsTranscript = useFullscreenTranscript({
     enabled: fullscreen,
-    messages: state.messages,
+    messages: fullscreen && focusMode ? focusedMessages : state.messages,
     columns: cols,
     layoutKey: verbose ? "verbose" : "compact",
     fallbackViewportRows: rows - (overlayActive ? 16 : 10),
@@ -2559,10 +2623,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // motion — it must refresh with animations off too.
   const processPanelVisible = processPanelOpen && !approvalShown;
   useEffect(() => {
-    if (!processPanelVisible || controller.listProcesses === undefined) { return; }
-    // The selection is an id, so a refresh never moves it (see processSelId).
-    refreshProcesses();
-    const timer = setInterval(refreshProcesses, PROCESS_PANEL_REFRESH_MS);
+    if (!processPanelVisible || (controller.listProcesses === undefined && controller.listProcessesAsync === undefined)) { return; }
+    // The selection is an id, so a refresh never moves it (see processSelId). Process-table reads use
+    // the async controller path so a busy host cannot freeze Ink once per refresh.
+    void refreshProcessesAsync();
+    const timer = setInterval(() => { void refreshProcessesAsync(); }, PROCESS_PANEL_REFRESH_MS);
     return () => { clearInterval(timer); };
   }, [processPanelVisible, controller]);
   // At 20x40 the welcome (14 rows), managed summary (2), trust card (14), and status (1)
@@ -3001,6 +3066,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
     // history, PageDown back toward the newest; clamped. (Scrollback mode uses the terminal's own scroll.)
+    if (fullscreen && key.end) {
+      fsTranscript.toLatest();
+      return;
+    }
     if (fullscreen && (key.pageUp || key.pageDown)) {
       fsTranscript.page(key.pageUp ? "up" : "down");
       return;
@@ -3262,7 +3331,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       void liveActivity.handle.track("stopping a process", controller.killProcess(proc.id))
         .then((res) => {
           dispatch({ type: "system", text: safeTuiText(res.note) });
-          refreshProcesses();
+          void refreshProcessesAsync();
         })
         .catch(() => {
           dispatch({ type: "system", text: safeTuiError("TUI-PROCESS-001", "Process cancellation") });
@@ -3272,7 +3341,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else if (proc.kind === "society") {
       dispatch({ type: "system", text: "the society runs inside the active turn — esc interrupts it." });
     }
-    refreshProcesses();
+    void refreshProcessesAsync();
   };
   // f0000 — `k` acts on the row the user PICKED, by id. The row must still be on screen AND still be in
   // the live list: one that finished (or turned into a different row) since stops nothing and says so.
@@ -3283,14 +3352,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     const onScreen = processesRef.current.find((p) => p.id === id);
-    const live = onScreen === undefined
-      ? undefined
-      : controller.listProcesses === undefined ? onScreen : refreshProcesses().find((p) => p.id === id);
-    if (live === undefined) {
+    if (onScreen === undefined) {
       dispatch({ type: "system", text: "that row is no longer listed — it finished or changed; nothing was stopped." });
       return;
     }
-    killSelectedProcess(live);
+    if (controller.listProcessesAsync !== undefined) {
+      void refreshProcessesAsync().then((rows) => {
+        const live = rows.find((p) => p.id === id);
+        if (live === undefined) {
+          dispatch({ type: "system", text: "that row is no longer listed — it finished or changed; nothing was stopped." });
+          return;
+        }
+        killSelectedProcess(live);
+      }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-PROCESS-001", "Process cancellation") }));
+      return;
+    }
+    killSelectedProcess(onScreen);
   };
 
   // Process-manager overlay (Phase U) input: Esc/Ctrl-C close; bare `k`/`c` cancel the SELECTED row
@@ -3501,18 +3578,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (/^\/links(?:\s|$)/u.test(line)) {
       dispatch({ type: "localEcho", text: line });
       const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
-      const links = answerLinks(reply?.text ?? "", workspaceRoot);
+      const links = answerLinks(reply?.text ?? "", workspaceRoot, controller.answerLinkWorkspaces?.() ?? []);
       const copy = /^\/links copy (\d+)$/u.exec(line);
-      if (copy) {
-        const target = links[Number(copy[1]) - 1];
+      const open = /^\/links open (\d+)$/u.exec(line);
+      if (copy || open) {
+        const target = links[Number((copy ?? open)![1]) - 1];
         if (!target) dispatch({ type: "system", text: "No such link. Use /links to list targets." });
-        else {
+        else if (copy) {
           const delivery = deliverCopy(target.label);
           const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
           dispatch({ type: "system", text: `${result}: ${target.label}` });
+        } else {
+          void openAnswerLink(target, { env: env ?? process.env, suspendTerminal: runTerminalEditor })
+            .then((result) => {
+              dispatch({ type: "system", text: result.ok ? `Opened: ${target.label}` : `Couldn't open ${target.label}: ${safeTuiText(result.reason)}` });
+            });
         }
       } else if (line !== "/links" || !links.length) {
-        dispatch({ type: "system", text: links.length ? "Use /links or /links copy N." : "No web links or workspace files in the last answer." });
+        dispatch({ type: "system", text: links.length ? "Use /links, /links open N, or /links copy N." : "No web links or workspace files in the last answer." });
       } else {
         dispatch({ type: "message", message: { id: `links-${state.messages.length}`, role: "system",
           text: links.map(({ label }, i) => `${i + 1}. ${label}`).join("\n"), answerLinks: links } });
@@ -3807,6 +3890,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setVerbose(next);
         const saveOk = persistPreference({ verbose: next });
         dispatch({ type: "system", text: `output mode: ${next ? "verbose (full tool output + thinking)" : "compact (truncated)"}${savedSuffix(saveOk)}` });
+      },
+      focus: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (!fullscreen) {
+          dispatch({ type: "system", text: "focus view needs the full-screen layout — start Omega with --fullscreen. Here, Ctrl-T pages the whole transcript." });
+          return;
+        }
+        if (mode === "status") {
+          dispatch({ type: "system", text: `focus view is ${focusMode ? "on" : "off"} — /focus on · /focus off` });
+          return;
+        }
+        const next = mode === "toggle" ? !focusMode : mode === "on";
+        if (next === focusMode && mode !== "toggle") {
+          dispatch({ type: "system", text: `focus view is already ${next ? "on" : "off"}.` });
+          return;
+        }
+        setFocusMode(next);
+        const saveOk = persistPreference({ focus: next });
+        dispatch({ type: "system", text: `${next ? "focus view ON" : "focus view off"} — latest answer, failures, and edited files stay visible${savedSuffix(saveOk)}` });
       },
       sessions: () => openSessionPicker(),
       manage: () => {
@@ -4140,8 +4242,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: note });
       },
       processes: () => {
-        selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
         setProcessPanelOpen(true);
+        void refreshProcessesAsync().then((rows) => selectProcessRow(rows[0]?.id));
       },
       memory: () => {
         dispatch({ type: "localEcho", text: line });
@@ -5103,6 +5205,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {/* The transcript is BOTTOM-aligned so the conversation grows up from just above the composer — real
               chat-app behavior. The alt-screen has no native scrollback, so PageUp/PageDown and the wheel scroll it
               a row at a time; the hints show how much is hidden above/below. */}
+          {focusMode ? (
+            <Box paddingLeft={2} flexShrink={0}>
+              <Text color={theme.accent} bold>focus · latest turn · /focus off restores the full transcript</Text>
+            </Box>
+          ) : null}
           <FullscreenTranscript
             theme={theme}
             window={fsTranscript.window}
@@ -5201,6 +5308,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
         maxRows={liveBudget.maxRows}
         fullscreen={fullscreen}
+        transcriptScrolled={fullscreen && fsTranscript.window.offset > 0}
         progressGrouping={progressGrouping}
         activityLine={activityLineShown}
       />
@@ -5240,6 +5348,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           request={activeApproval}
           columns={cols}
           pendingCount={state.approvals.length}
+          pendingRequests={state.approvals}
           motion={motionLevel}
           submitting={activeApprovalSubmission?.submitting === true}
           {...(activeApprovalSubmission?.error !== undefined ? { error: activeApprovalSubmission.error } : {})}
@@ -5721,6 +5830,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <ProcessPanel
             theme={theme}
             processes={processes}
+            {...(processResources !== undefined ? { resources: processResources } : {})}
             {...(processSelId !== undefined ? { selectedId: processSelId } : {})}
             onCancel={(id) => {
               // W2-05 — same selected-row-only semantics as the `k` key (no interrupt fall-through).

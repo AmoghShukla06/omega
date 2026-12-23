@@ -21,7 +21,7 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/yolo": "/mode full-access lets Omega act without asking; or start it with omega chat --yolo",
   "/fewer-permission-prompts": "/approve <command> stops the prompt for that command; /mode auto-edit stops it for file edits",
   "/tui": "the full-screen layout is a launch flag: omega chat --fullscreen",
-  "/focus": "there is no focus view; /verbose sets how much detail replies show",
+  "/focus": "the focus view needs the full-screen layout: omega chat --fullscreen; /verbose sets how much detail replies show",
   "/scroll-speed": "scroll speed is a setting of your terminal, not of Omega",
   "/experimental": "there are no feature flags to switch in chat; /config shows the settings",
   "/enable": "there are no feature flags to switch in chat; /config shows the settings",

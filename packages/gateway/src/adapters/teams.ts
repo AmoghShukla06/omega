@@ -108,7 +108,7 @@ export function decodeTeamsActivity(rawBody: string, appId?: string): MessageEve
     const userId = nonempty(from.aadObjectId) ? from.aadObjectId : from.id;
     if (!nonempty(userId)) return undefined;
     const attachments = teamsAttachments(activity.attachments);
-    const text = (activity.text ?? "").replace(/<at\b[^>]*>[\s\S]*?<\/at>/gi, "").trim();
+    const text = (activity.text ?? "").replace(/<at\b(?<!<at\b(?:(?!<\/at>)[\s\S])*?<at)[^>]*>[\s\S]*?<\/at>/gi, "").trim();
     if (!text && attachments.length === 0) return undefined;
     const replyTo = nonempty(activity.replyToId) ? activity.replyToId : undefined;
     const chatType = conversation.conversationType === "personal" ? "dm" : conversation.conversationType === "channel" ? "channel" : "group";

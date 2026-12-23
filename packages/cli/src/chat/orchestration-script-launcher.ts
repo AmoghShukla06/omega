@@ -783,10 +783,13 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
 /**
  * Picks the launcher for this platform. darwin, win32 and every platform other than linux get ok:false and nothing is
  * spawned. On linux: bwrap when its AppArmor check and runtime probe pass, else Docker when its probe passes,
- * else ok:false naming the blockers and what to install. No option selects a launcher, and no result is an
+ * else ok:false naming the blockers and what to install. `workspaceRoot` is the folder the chat's sandboxed commands can
+ * write: a container CLI must not take its settings from it. No option selects a launcher, and no result is an
  * unconfined launcher.
  */
-export async function resolveOrchestrationLauncher(options: { readonly signal?: AbortSignal } = {}): Promise<OrchestrationLauncherChoice> {
+export async function resolveOrchestrationLauncher(
+  options: { readonly signal?: AbortSignal; readonly workspaceRoot?: string } = {}
+): Promise<OrchestrationLauncherChoice> {
   const platform = process.platform;
   if (platform === "darwin") return { ok: false, message: ORCHESTRATION_DARWIN_UNAVAILABLE_MESSAGE, tried: [] };
   if (platform === "win32") {
@@ -799,7 +802,10 @@ export async function resolveOrchestrationLauncher(options: { readonly signal?: 
   if (bwrap.ok && bwrap.launcher.kind === "bwrap") return { ok: true, launcher: bwrap.launcher, tried: ["bwrap: probe passed"] };
   tried.push(`bwrap: ${bwrap.ok ? "not a bwrap launcher" : bwrap.message}`);
   if (options.signal?.aborted === true) return { ok: false, message: "the launcher choice was aborted", tried };
-  const docker = await probeDockerOrchestrationLauncher(probeOptions).catch((error: unknown) => ({ ok: false as const, message: message(error) }));
+  const docker = await probeDockerOrchestrationLauncher({
+    ...probeOptions,
+    ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {})
+  }).catch((error: unknown) => ({ ok: false as const, message: message(error) }));
   if (docker.ok && docker.launcher.kind === "docker") return { ok: true, launcher: docker.launcher, tried: [...tried, "docker: probe passed"] };
   tried.push(`docker: ${docker.ok ? "not a docker launcher" : docker.message}`);
   return {
