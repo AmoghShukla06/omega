@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:4505-4507": [{ "text": "}", "sha": "4d1552e082ef" }],
       "packages/core/src/runtime.ts:4784-4798": [{ "text": "", "sha": "4f1e3623fc2c" }],
       "packages/core/src/runtime.ts:8976-8985": [{ "text": "});", "sha": "ed0951ab80fd" }],
-      "packages/core/src/runtime.ts:9137-9175": [{ "text": "isOrUndetermined(toolAnnotation(tool, \"repeatPolicy\"), \"reuse-until-mutation\") ||", "sha": "71d7d6d5efc1" }],
+      "packages/core/src/runtime.ts:9522-9560": [{ "text": "// Reliability policy (default-OFF / forgiving ⇒ byte-identical). For an agent that opted a tool", "sha": "a21d579b7585" }],
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
     }

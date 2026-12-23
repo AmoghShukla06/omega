@@ -168,7 +168,7 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 
 <details><summary>Source</summary>
 
-The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14201-14216`). The approval check of that call reuses it unless the call's arguments changed since (`packages/core/src/runtime.ts:8204`, `packages/core/src/runtime.ts:14224-14240`).
+The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14220-14236`). The approval check of that call takes that answer instead of reading the callback again, unless the call's arguments changed since (`packages/core/src/runtime.ts:10918`, `packages/core/src/runtime.ts:14243-14254`).
 
 </details>
 

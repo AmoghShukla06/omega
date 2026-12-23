@@ -607,7 +607,7 @@ At this point the ledger holds three decisions in one hash chain: the tool the a
 
 <details><summary>Source</summary>
 
-A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9137-9175`).
+A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9522-9560`).
 
 </details>
 

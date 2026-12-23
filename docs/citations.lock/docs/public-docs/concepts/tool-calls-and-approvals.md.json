@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/concepts/tool-calls-and-approvals.md": {
       "packages/core/src/runtime.ts:10898-10900": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "6ac9cf6e4a06" }],
-      "packages/core/src/runtime.ts:10910-10947": [{ "text": "private async resolveToolApproval(", "sha": "1a1423da9677" }],
+      "packages/core/src/runtime.ts:10910-10947": [{ "text": "private async resolveToolApproval(", "sha": "7c85354890b8" }],
       "packages/core/src/runtime.ts:11016-11032": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:11414-11419": [{ "text": "const capture = captures.get(previous);", "sha": "bd191fe951b5" }],
       "packages/core/src/runtime.ts:11893-11914": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],

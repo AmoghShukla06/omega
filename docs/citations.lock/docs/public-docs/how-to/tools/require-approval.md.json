@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/tools/require-approval.md": {
       "packages/core/src/approval-arguments.ts:277-286": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
       "packages/core/src/approval-arguments.ts:90-96": [{ "text": "/** Reviewer text is content, never edit/trace data. Invalid decisions fail closed without echoing it. */", "sha": "4228844d5363" }],
-      "packages/core/src/runtime.ts:10898-11033": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "1c6d0718229b" }],
+      "packages/core/src/runtime.ts:10898-11033": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "76aff16d983e" }],
       "packages/core/src/runtime.ts:11016-11021": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
       "packages/core/src/runtime.ts:11016-11032": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:11777-11810": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
