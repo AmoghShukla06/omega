@@ -59,7 +59,7 @@ const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
 const SECRET_TOK_RE =
   /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
 const KV_SECRET_RE =
-  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|password|passwd|pwd|credential|authorization|cookie))\\?['"]?\s*[:=]\s*\\?['"]?[^\s'",;]{4,}['"]?/giu;
+  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|password|passwd|pwd|credential|authorization|cookie))\\?['"]?\s*[:=]\s*\\?['"]?[^\s'",;]{4,}(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?['"]?(?=[^\s'",;]*\d)[^\s'",;]+)*['"]?/giu;
 const LINE_COL_RE = /:\d+:\d+/gu;
 const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
 

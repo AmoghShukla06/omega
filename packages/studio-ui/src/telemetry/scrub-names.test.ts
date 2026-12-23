@@ -13,6 +13,13 @@ describe("Studio UI exception scrubber: credential names in any spelling", () =>
     }
   });
 
+  it("masks the value of a name that ends the word of another value", () => {
+    for (const next of ["secret='fakekey0002'", "secret = fakekey0002", 'secret: "fakekey0002"']) {
+      const text = `retry with MY_TOKEN=fakekey0001|${next}`;
+      expect(scrubBrowserString(text, 240), text).not.toMatch(/fakekey/);
+    }
+  });
+
   it("keeps ordinary key=value text", () => {
     expect(scrubBrowserString("view=traces mode=dark", 240)).toBe("view=traces mode=dark");
   });

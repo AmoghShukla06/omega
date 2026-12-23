@@ -158,3 +158,54 @@ describe("JSON held in text on the text-only surfaces", () => {
     expect(performance.now() - started).toBeLessThan(3_000);
   }, 120_000);
 });
+
+describe("text on the surfaces that read it twice", () => {
+  const VALUE = fake("hunter", "2x");
+  const crash = (text: string): string => scrubCrashText(text, { homeDir: "/nonexistent-home" });
+  const surfaces = [(text: string): string => redactForShare(text, []), crash];
+
+  it("masks a named value on the line below another credential", () => {
+    for (const first of [
+      `Authorization: Token ${GENERATED}`,
+      `curl -u ada:${GENERATED}`,
+      `mysql -uroot -p${GENERATED}`,
+      `sshpass -p ${GENERATED}`,
+      `redis-cli -a ${GENERATED}`,
+      `https://hooks.slack.com/services/T0/B0/${GENERATED}`,
+      `https://x.blob.test/c?sv=1&sig=${GENERATED}`,
+    ]) {
+      for (const name of ["password", "client_secret", "token", "api_key"]) {
+        for (const line of ["\n", "\r\n", "\n\n", "\n  ", "\t"]) {
+          const content = `${first}${line}${name}: ${VALUE}\nok`;
+          for (const text of [JSON.stringify({ path: "x", content }), content]) {
+            for (const mask of surfaces) {
+              expect(mask(text), text).not.toContain(VALUE);
+              expect(mask(text), text).not.toContain(GENERATED);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("masks the value after a scheme or a name that stands where a value does", () => {
+    for (const text of [
+      `token=Bearer ${GENERATED}`,
+      `secret=Basic ${GENERATED}`,
+      `api_key=Token ${GENERATED}`,
+      `sshpass -p password: ${VALUE}`,
+      `token=${GENERATED}|password = ${VALUE}`,
+    ]) {
+      for (const mask of surfaces) {
+        expect(mask(`Error: 401 for ${text}`), text).not.toMatch(/hunter2x|Zq8fake0/);
+      }
+    }
+  });
+
+  it("masks the value of a name that ends the word of a short value", () => {
+    for (const next of [`secret='${VALUE}'`, `secret = ${VALUE}`, `secret: "${VALUE}"`]) {
+      const text = `retry with private_key = ${VALUE}|${next}`;
+      expect(crash(text), text).not.toContain(VALUE);
+    }
+  });
+});

@@ -182,7 +182,9 @@ describe("VS Code exception scrubber: credential names in any spelling", () => {
       ["Command failed: OPENAI_API_KEY=fakekey0001 node x.js", "fakekey0001"],
       ['{"apiKey":"fakekey0002"}', "fakekey0002"],
       ["client_secret=fakekey0003", "fakekey0003"],
-      ["amqp://admin:fakekey0004@10.0.0.5:5672/app", "fakekey0004"]
+      ["amqp://admin:fakekey0004@10.0.0.5:5672/app", "fakekey0004"],
+      ["retry with MY_TOKEN=fakekey0005|secret='fakekey0006'", "fakekey0006"],
+      ["retry with MY_TOKEN=fakekey0005|secret = fakekey0006", "fakekey0006"]
     ] as const) {
       expect(scrubVsCodeString(text), text).not.toContain(value);
     }
