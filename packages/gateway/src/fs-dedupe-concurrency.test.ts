@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFsGatewayDedupeStore } from "./fs-stores.js";
 
 let home: string;
 let fixture: string;
@@ -120,4 +121,19 @@ describe("filesystem dedupe claims across processes", () => {
     expect(claims.filter((claim) => claim.claimed)).toHaveLength(1);
     expect(existsSync(path.join(home, "gateway-dedupe.json.lock"))).toBe(false);
   }, 15000);
+});
+
+it("waits for an abandoned lock once, however many messages a stop releases", () => {
+  const store = createFsGatewayDedupeStore({ OMEGA_HOME: home });
+  const messages = ["telegram:42:10", "telegram:42:20", "telegram:42:30"];
+  for (const id of messages) expect(store.claim(id)).toBe(true);
+  const lock = path.join(home, "gateway-dedupe.json.lock");
+  writeFileSync(lock, "abandoned");
+  const at = performance.now();
+  for (const id of messages) expect(() => store.release?.(id)).toThrow(/gateway dedupe store lock/);
+  expect(performance.now() - at).toBeGreaterThanOrEqual(1_000);
+  expect(performance.now() - at).toBeLessThan(1_900);
+  rmSync(lock);
+  store.release?.(messages[0]!);
+  expect(messages.map((id) => store.claim(id))).toEqual([true, false, false]);
 });

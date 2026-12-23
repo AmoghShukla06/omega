@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { isTransientModelError } from "./model-retry.js";
-import { chainCacheWriteTtl, modelProviderDeclaration } from "./model-provider-declaration.js";
+import { chainCacheWriteTtl, modelProviderDeclaration } from "./model-provider-declaration.js"; import { chainOutputCap } from "./model-chain-output-cap.js";
 import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import { isOneKeyReplayForbidden, toolRetryOneKeyForbidden } from "./one-key-gateway-evidence.js";
@@ -63,7 +63,7 @@ export function withModelFallback(providers: readonly ModelProvider[], options: 
     ...modelProviderTurnHintsDeclaration(chain),
     get supports() { return primary.supports.filter(modality => chain.every(provider => provider.supports.includes(modality))); },
     get toolResultMedia() { return primary.toolResultMedia?.filter(modality => chain.every(provider => provider.toolResultMedia?.includes(modality))); },
-    honorsMaxOutputTokens: chain.every(provider => provider.honorsMaxOutputTokens === true),
+    ...chainOutputCap(chain),
     billing: chain.every(provider => provider.billing === "free") ? "free" : "paid",
     billingSource: chain.every(provider => provider.billingSource === primary.billingSource) ? primary.billingSource ?? "unknown" : "unknown",
     ...(primary[OMEGA_MODEL_PROVIDER_SPEND_BINDING] !== undefined && chain.every(provider => provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING] === primary[OMEGA_MODEL_PROVIDER_SPEND_BINDING])

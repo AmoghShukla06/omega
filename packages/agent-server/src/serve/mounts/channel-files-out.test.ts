@@ -2,9 +2,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { buildAgentTeam, createOmega, InMemoryTraceSink } from "@omega/core";
+import { functionModel } from "@omega/core/testing";
 import { createTeamsAdapter, createTelegramAdapter, teamsFileRefusal } from "@omega/gateway";
 import { StudioDevStore } from "@omega/studio";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentStepRecord } from "../../../fixtures/agent-step-record.js";
 import { ChannelInbox, replyCarryKey, replyProgressKey } from "./channel-inbox.js";
 import { sendReplyChunks } from "./channel-send.js";
 
@@ -122,6 +125,78 @@ describe("channel reply files", () => {
     // Any other shape keeps its JSON text.
     const other = admitted(inbox, "telegram", "event-two");
     expect(inbox.recordOutput(other, { content: "plain", files: [] })).toBe('{"content":"plain","files":[]}');
+  });
+
+  it("an agent step's record replies with its answer, and its files, not its ids", () => {
+    const inbox = new ChannelInbox(), item = admitted(inbox), long = "A long answer. ".repeat(20_000);
+    expect(inbox.recordOutput(item, agentStepRecord("Hello, Ada"))).toBe("Hello, Ada");
+    expect(inbox.recordOutput(admitted(inbox, "telegram", "event-long"), agentStepRecord(long))).toBe(long);
+    const withFile = admitted(inbox, "telegram", "event-file");
+    expect(inbox.recordOutput(withFile, agentStepRecord([{ type: "text", text: "Your chart" }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "chart.png" }]))).toBe("Your chart");
+    expect(filesOf(inbox, withFile).map(value => value.filename)).toEqual(["chart.png"]);
+    const cited = agentStepRecord([{ type: "text", text: "Rows: 3" }, { type: "search_result", source: "kb-1", title: "Rows", content: [{ type: "text", text: "a source" }] }]);
+    expect(inbox.recordOutput(admitted(inbox, "telegram", "event-cited"), cited)).toBe("Rows: 3");
+    const checked = agentStepRecord("Plan A.", "pricing", { guardrails: [{ guardrailId: "tone", stage: "output", severity: "warn", action: "redacted", reason: "tone" }] });
+    expect(checked).toHaveProperty("guardrails"); expect(inbox.recordOutput(admitted(inbox, "telegram", "event-checked"), checked)).toBe("Plan A.");
+  });
+
+  it("an agent step's record with no text is recorded as an empty answer, which each channel already handles", () => {
+    const inbox = new ChannelInbox();
+    for (const [index, content] of ["", " \n", []].entries()) expect(inbox.recordOutput(admitted(inbox, "telegram", `event-${index}`), agentStepRecord(content))).toBe("");
+  });
+
+  it("an object a workflow returns on purpose keeps its JSON text", () => {
+    const inbox = new ChannelInbox(), record = agentStepRecord("Hello, Ada");
+    // Each record that misses one field core always writes, or has it as another type, is the author's own object.
+    const partial = Object.keys(record).flatMap(key => [Object.fromEntries(Object.entries(record).filter(([name]) => name !== key)), { ...record, [key]: null }]);
+    const outputs = [{ answer: "Hello, Ada" }, { id: "ticket-7", agentId: "greeter", content: "Hello, Ada" }, { inputs: [] }, { inputs: [record, "Hello"] }, { inputs: [record, { answer: "Hello" }] }, { inputs: [record], note: "both" }, { inputs: record }, { ...record, confidence: 0.4 }, { inputs: [record, { ...record, confidence: 0.4 }] }, [record], Object.create(record), ...partial];
+    outputs.forEach((output, index) => { expect(inbox.recordOutput(admitted(inbox, "telegram", `event-${index}`), output)).toBe(JSON.stringify(output)); });
+  });
+
+  it("joined agent answers go out in the order of the inputs, each under its agent, with their files", () => {
+    const inbox = new ChannelInbox(), item = admitted(inbox);
+    const text = inbox.recordOutput(item, { inputs: [agentStepRecord("Plan A is cheaper.", "pricing"), agentStepRecord([{ type: "text", text: "Your chart" }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "chart.png" }], "charts"), agentStepRecord("", "quiet")] });
+    expect(text).toBe("**pricing**\n\nPlan A is cheaper.\n\n**charts**\n\nYour chart");
+    expect(filesOf(inbox, item).map(value => value.filename)).toEqual(["chart.png"]);
+    expect(inbox.recordOutput(admitted(inbox, "telegram", "event-none"), { inputs: [agentStepRecord(""), agentStepRecord(" ")] })).toBe("");
+  });
+
+  it("an answer cut at a length limit says so on a line of its own, outside an open code block", () => {
+    const inbox = new ChannelInbox(), model = { outputTruncation: { reason: "output_limit", providerStopReason: "max_tokens" } } as const;
+    const reply = (id: string, output: unknown) => inbox.recordOutput(admitted(inbox, "telegram", id), output);
+    expect(reply("model", agentStepRecord("Plan A is", "pricing", model))).toBe("Plan A is\n\nCut at the model's output limit.");
+    expect(reply("bytes", agentStepRecord("Plan A is", "pricing", { outputTruncation: { reason: "byte_limit", limitBytes: 9, keptBytes: 9, originalBytes: 40 } }))).toBe("Plan A is\n\nOutput cut at 9 bytes (of 40)");
+    expect(reply("code", agentStepRecord("Run:\n```sh\nnpm te", "pricing", model))).toBe("Run:\n```sh\nnpm te\n\n```\n\nCut at the model's output limit.");
+    expect(reply("joined", { inputs: [agentStepRecord("Plan A is", "pricing", model), agentStepRecord("It is legal.", "legal")] }))
+      .toBe("**pricing**\n\nPlan A is\n\nCut at the model's output limit.\n\n**legal**\n\nIt is legal.");
+    // With no answer the channel's own no-answer line goes out, and a marker core does not write is not a cut.
+    expect(reply("empty", agentStepRecord("", "pricing", model))).toBe("");
+    expect(reply("other", { ...agentStepRecord("Plan A."), outputTruncation: { reason: "output_limit" } })).toBe("Plan A.");
+  });
+
+  it("a generated parallel team replies under its members' names, without the team run's id", async () => {
+    const plan = { architecture: "parallel", agents: ["pricing", "european-market-research-lead"].map(id => ({ id, description: `Role ${id}`, instructions: `Answer as ${id}.` })) };
+    const model = functionModel({ id: "team-script", respond: request => request.agent.id === "planner" ? JSON.stringify(plan) : `${request.agent.name} answered` });
+    const app = createOmega({ providers: [model], trace: new InMemoryTraceSink(), agents: [{ id: "planner", name: "Planner", model: "team-script", instructions: "Plan a team.", tools: [] }] });
+    const { result } = await buildAgentTeam("Compare", { app, plannerAgentId: "planner", maxAgents: 2, execute: true });
+    const inbox = new ChannelInbox();
+    // The execution id core gives a member keeps the first 20 characters of its id.
+    expect(JSON.stringify(result?.output)).toContain(":team_");
+    expect(inbox.recordOutput(admitted(inbox), result?.output)).toBe("**pricing**\n\npricing answered\n\n**european-market-rese**\n\neuropean-market-research-lead answered");
+  });
+
+  it("a restart sends the recorded answer of an agent step again", async () => {
+    const store = await database(), item = admitted(new ChannelInbox({ store }));
+    new ChannelInbox({ store }).recordOutput(item, agentStepRecord("Hello, Ada"));
+    const reopened = new ChannelInbox({ store }), [pending] = reopened.pending("telegram", "installation-one");
+    expect(pending?.output).toBe("Hello, Ada");
+    expect(reopened.recordOutput(pending!, agentStepRecord("Another answer"))).toBe("Hello, Ada");
+  });
+
+  it("a reply an earlier version recorded as JSON is sent as it was recorded", async () => {
+    const store = await database(), first = new ChannelInbox({ store }), item = admitted(first), json = JSON.stringify(agentStepRecord("Hello, Ada"));
+    first.recordOutput(item, json);
+    expect(new ChannelInbox({ store }).recordOutput(item, agentStepRecord("Hello, Ada"))).toBe(json);
   });
 
   it("a file the platform refuses for good is replaced by the not-sent line and the reply completes", async () => {

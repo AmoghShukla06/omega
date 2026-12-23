@@ -877,13 +877,15 @@ export async function persistWorkflowReceipt(
     // own persisted workflow receipt.
     await serializeWorkflowReceiptWrite(store, recordId, async () => {
       if (options.isCurrent?.() === false) return;
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
-            ? null
-            : normalized as unknown as JsonValue
-        }
-      });
+      const metadata: JsonObject = {
+        [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
+          ? null
+          : normalized as unknown as JsonValue
+      };
+      // Most turns end with the receipt of the turn before: the record holds it already, so the whole chat is not written
+      // again for it. A fail-closed receipt authorizes an answer and is always written.
+      if (options.failClosed !== true && store instanceof ChatSessionStoreV2 && await store.holdsMetadata(recordId, metadata)) return;
+      await store.update(recordId, { metadata });
     });
   } catch (error) {
     if (options.failClosed === true) {

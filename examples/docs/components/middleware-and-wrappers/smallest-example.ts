@@ -20,7 +20,7 @@ export function maskEmails(inner: ModelProvider): ModelProvider {
     supports: inner.supports,
     ...modelProviderDeclaration(inner), // (2)
     ...(inner.toolResultMedia ? { toolResultMedia: inner.toolResultMedia } : {}),
-    ...(inner.honorsMaxOutputTokens ? { honorsMaxOutputTokens: true } : {}), // (3)
+    ...(inner.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: inner.honorsMaxOutputTokens } : {}), // (3)
     ...(inner.hardBudget ? { hardBudget: inner.hardBudget } : {}),
     ...(inner.billing ? { billing: inner.billing } : {}),
     generate: (request) =>
