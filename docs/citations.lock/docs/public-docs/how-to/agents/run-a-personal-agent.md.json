@@ -6,7 +6,7 @@
       "packages/cli/src/chat/session-handoff-hosted.ts:165-276": [{ "text": "/**", "sha": "872c1785020e" }],
       "packages/cli/src/chat/session-handoff.ts:11-30": [{ "text": "/**", "sha": "a859c271f3a4" }],
       "packages/cli/src/chat/session-handoff.ts:253-274": [{ "text": "export async function resolveSessionHandoffRepository(workspaceRoot: string): Promise<SessionHandoffRepository | undefined> {", "sha": "f5aa1f5805ab" }],
-      "packages/cli/src/chat/session-lifecycle-surface.ts:566-635": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "bf50f85129e8" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:566-635": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "b99d37ddf49a" }],
       "packages/cli/src/chat/session-lifecycle-surface.ts:648-681": [{ "text": "function parseOffloadArgs(line: string, globalJson: boolean, defaultTarget: SessionHandoffTarget = \"daemon\"): ParsedOffloadArgs {", "sha": "f904eec3c3d6" }],
       "packages/cli/src/cli-main.ts:5571-5600": [{ "text": "async function personal(args: string[]): Promise<number> {", "sha": "a66b808adbf9" }],
       "packages/cli/src/cli-main.ts:5760-5776": [{ "text": "function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): PersonalRecoveryPlan {", "sha": "1c2300e3600a" }],

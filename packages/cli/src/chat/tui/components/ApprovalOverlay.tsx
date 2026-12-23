@@ -1,6 +1,7 @@
+import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
 import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
@@ -367,14 +368,16 @@ export function ApprovalOverlay({
   // a change can run to thousands of lines.
   const requestHidden = useMemo(() => hasHiddenApprovalText([
     request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl
-  ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true),
-  [request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl]);
-  const hidden = request.hasHiddenControlCharacters === true || requestHidden || hasHiddenApprovalText([error]);
+  ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true)
+    || [request.command, request.origin, request.executionTarget, request.detail].some((text) => text !== undefined && hasUnseenText(text)),
+  [request.command, request.origin, request.executionTarget, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl]);
+  const hidden = request.hasHiddenControlCharacters === true || requestHidden
+    || hasHiddenApprovalText([error]) || (error !== undefined && hasUnseenText(error));
   // Only layout/rendering consumes this projection; choices and callbacks keep request.
   const shouldRedactUnscreened = request.maskedSpanCount === undefined && request.kind !== "orchestration-script";
   const { commandRedacted, detailRedacted, originRedacted } = useMemo(() => {
     const screened = (text: string): { readonly text: string; readonly maskedSpans: number } => {
-      const sanitized = sanitizeExternalTerminalText(text);
+      const sanitized = sanitizeApprovalText(text);
       return shouldRedactUnscreened ? redactApprovalTextWithCount(sanitized) : { text: sanitized, maskedSpans: 0 };
     };
     return {
@@ -395,8 +398,8 @@ export function ApprovalOverlay({
   );
   const displayRequest = {
     ...request,
-    command: commandRedacted.text,
-    ...(detailRedacted !== undefined ? { detail: detailRedacted.text } : {})
+    command: drawnApprovalText(commandRedacted.text),
+    ...(detailRedacted !== undefined ? { detail: drawnApprovalText(detailRedacted.text) } : {})
   };
   const destination = browserLoginTakeover ? browserLoginDestination(request.takeover?.loginUrl) : undefined;
   const takeoverBody = [
@@ -409,10 +412,10 @@ export function ApprovalOverlay({
   const kindBit = browserLoginTakeover || cardKind !== "command" ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
   // The same sanitized line is measured and painted in every card tier and pager page.
-  const originLine = originRedacted === undefined ? undefined : `from · ${originRedacted.text}`;
+  const originLine = originRedacted === undefined ? undefined : `from · ${drawnApprovalText(originRedacted.text)}`;
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
-    : `on remote workspace ${sanitizeExternalTerminalText(request.executionTarget)}`;
+    : `on remote workspace ${drawnApprovalText(sanitizeApprovalText(request.executionTarget))}`;
   const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
@@ -422,7 +425,7 @@ export function ApprovalOverlay({
     full: `${browserLoginTakeover ? "⚠ Sign in to continue" : approvalHeadline(cardKind)}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`,
     short: `${browserLoginTakeover ? "⚠ Sign in to continue" : "Approval required"}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`
   };
-  const displayHeadline = { full: sanitizeExternalTerminalText(headline.full), short: sanitizeExternalTerminalText(headline.short) };
+  const displayHeadline = { full: drawnApprovalText(sanitizeApprovalText(headline.full)), short: drawnApprovalText(sanitizeApprovalText(headline.short)) };
   /**
    * Display mirror of {@link strayTextRef}: the digit hints go away when the digits stop working, and the script
    * card's tip names the keys that still work.
@@ -436,9 +439,11 @@ export function ApprovalOverlay({
   /** Display mirror of {@link arrivalBarrierRef}. */
   const [arrivalHint, setArrivalHint] = useState(preempted);
   const [, refreshShortcutHints] = useState(0);
-  const shownMs = (time: number) => time - Math.max(mountAtRef.current, barrierSinceRef.current);
+  const cardShownMs = useShownMs(`${request.id} ${panelWidth}`);
+  /** Rule 9's time on screen: since the terminal showed this card, or since its keys last went to what is underneath. */
+  const shownMs = (): number => Math.min(cardShownMs(), Date.now() - barrierSinceRef.current);
   const shortcutsArmed = mountedRequestRef.current === request.id && !submitting && consentShortcutsArmed({
-    shownMs: shownMs(Date.now()),
+    shownMs: shownMs(),
     strayText: strayHint,
     arrivalBarrier: arrivalHint
   });
@@ -468,7 +473,7 @@ export function ApprovalOverlay({
   // warning rows must never be present in one plan but absent from the other.
   const layoutInput = {
     request: displayRequest, columns: panelWidth, rows, takeover: browserLoginTakeover, takeoverBody,
-    headline: displayHeadline, metaLines: queueBits.length, meta: queueBits.map(sanitizeExternalTerminalText),
+    headline: displayHeadline, metaLines: queueBits.length, meta: queueBits.map((bit) => drawnApprovalText(sanitizeApprovalText(bit))),
     ...(() => {
       const warningLines = [
         ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
@@ -601,14 +606,14 @@ export function ApprovalOverlay({
 
   useEffect(() => {
     if (arrivalHint || strayHint) return;
-    const remaining = Math.max(1, CONSENT_SHORTCUT_ARM_MS - shownMs(Date.now()));
+    const remaining = Math.max(1, CONSENT_SHORTCUT_ARM_MS - shownMs());
     // A single repaint is needed when the input affordance becomes live, even with motion off.
     const cancel = subscribeMotion({ level: "full", baseMs: remaining, onTick: () => {
       cancel();
       refreshShortcutHints((revision) => revision + 1);
     } });
     return cancel;
-  }, [request.id, arrivalHint, strayHint]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [request.id, arrivalHint, strayHint, panelWidth, rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useApprovalAutoDeny({
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
@@ -715,7 +720,7 @@ export function ApprovalOverlay({
       // row was on screen. Either closes the view and decides through the path below. Digits stay viewer keys here:
       // the card's warning is not on screen in the full view, so a grant is only taken from the card itself.
       const viewLetter = isScriptCard && (ch === "a" || ch === "d") && key.meta !== true
-        && consentShortcutsArmed({ shownMs: shownMs(Date.now()), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
+        && consentShortcutsArmed({ shownMs: shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
         && (ch === "d" || editReviewRef.current.allowed);
       if (viewLetter) {
         viewTopRef.current = undefined;
@@ -751,7 +756,7 @@ export function ApprovalOverlay({
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
     // appeared (not `requestedAt`: a queued card's request is old and would arm the instant it showed).
     const arm = {
-      shownMs: shownMs(Date.now()),
+      shownMs: shownMs(),
       strayText: strayTextRef.current,
       arrivalBarrier: arrivalBarrierRef.current
     };
@@ -929,7 +934,7 @@ export function ApprovalOverlay({
     esc: !arrivalHint || strayHint || escBeforeHandover
   }, label?.(opt)));
   // No error excerpt: the same complete sanitized notice is measured and painted.
-  const visibleError = error === undefined ? undefined : sanitizeExternalTerminalText(error).replace(/\s+/g, " ").trim();
+  const visibleError = error === undefined ? undefined : drawnApprovalText(sanitizeApprovalText(error)).replace(/\s+/g, " ").trim();
   // The line under the pills: a notice when there is one (kept in every tier), else the gloss.
   const notice = submitting
     ? `Submitting ${labelOf(selected)}... · esc stop waiting · ctrl-c stop the turn`
@@ -1028,6 +1033,11 @@ export function ApprovalOverlay({
   const review = editReviewRef.current;
   const requiredRows = useMemo(() => fullViewRows.flatMap((row, index) => !isEdit || row.main === true
     || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []), [fullViewRows, isEdit]);
+  // What a key decides on is on the terminal first: the highlight, a pending second Enter, and the rows the
+  // review below counts as seen. Frames wait their turn on a slow screen; these do not.
+  const { paintPending } = useStdout();
+  const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
+  useLayoutEffect(() => paintPending(), [paintPending, reviewKey, shownRows, sel, confirmHint]);
   useLayoutEffect(() => {
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
@@ -1129,3 +1139,4 @@ export function browserLoginDestination(value: string | undefined): string | und
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asConsentKey } from "../terminal-input-guard.js";
 import { isDraftEditKey } from "../consent-gesture.js";
+import { useShownMs } from "./use-shown-ms.js";
