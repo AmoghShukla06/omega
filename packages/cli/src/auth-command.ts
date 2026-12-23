@@ -1193,7 +1193,7 @@ export interface OAuthLoginInvocationOptions {
    * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
    * own line (the chat TUI) can drop the generic one. Never carries the error text.
    */
-  readonly onFailure?: (failure: OAuthLoginFailure) => void;
+  readonly onFailure?: (failure: OAuthLoginFailure) => void; readonly defaultModelOverride?: string;
 }
 
 /** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
@@ -1457,7 +1457,7 @@ async function oauthLogin(
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
     if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
-      persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+      persistDefaultUserChatBackend(store.dir, vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
         onlyIfUnset: true,
         ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
       });

@@ -5528,7 +5528,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           {...(authProvidersOverlay.statusMessage !== undefined ? { statusMessage: authProvidersOverlay.statusMessage } : {})}
           onSwitch={(pid) => {
-            const res = switchActiveProvider(pid, env);
+            const policyBlock = checkManagedProviderSwitchPolicy(pid, env); if (policyBlock !== undefined) { setAuthProvidersOverlay({ statusMessage: safeTuiText(policyBlock) }); return; } const res = switchActiveProvider(pid, env);
             if (!res.ok) {
               setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
               return;
@@ -6348,6 +6348,8 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
   }
   return safeTuiError(code, action);
 }
+
+import { checkManagedProviderSwitchPolicy } from "../../auth/cli-commands.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js"; import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js"; import { sessionProvidersNote, startAfterTrustAnswer } from "./trust-restart.js"; import { confirmProjectProviders, forgetProjectProviders, forgottenProvidersNote, unconfirmedProvidersNotice } from "../../connect/project-provider-boundary.js";
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";

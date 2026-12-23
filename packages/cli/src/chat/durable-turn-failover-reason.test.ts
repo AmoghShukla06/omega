@@ -118,6 +118,15 @@ describe("a failover whose target could not even be bound", () => {
       describeFailoverSwitchFailure("the automatic failover was superseded before it could bind."),
     ).toBeUndefined();
     expect(describeFailoverSwitchFailure(undefined)).toBe("unrecognized error");
+    expect(
+      describeFailoverSwitchFailure('Model "meta-llama/x" is blocked by managed policy (models.denylist).'),
+    ).toBe("blocked by managed model policy");
+    expect(
+      describeFailoverSwitchFailure('Model "meta-llama/x" is not permitted by managed policy (allowed models: corp/*).'),
+    ).toBe("blocked by managed model policy");
+    expect(
+      describeFailoverSwitchFailure("Model switching is blocked because managed settings failed closed."),
+    ).toBe("blocked by managed model policy");
   });
 
   it("says the failover did not start and which model the turn stays on", () => {
@@ -129,6 +138,15 @@ describe("a failover whose target could not even be bound", () => {
       }),
     ).toBe(
       "⇄ automatic failover to OpenRouter did not start (no credential for it); staying on gpt-5.6-sol",
+    );
+    expect(
+      formatFailoverSkippedReceipt({
+        target: "Together AI",
+        kept: "corp-default",
+        reason: FAILOVER_FAILURE_REASONS.managedPolicy,
+      }),
+    ).toBe(
+      "⇄ automatic failover to Together AI did not start (blocked by managed model policy); staying on corp-default",
     );
   });
 });
