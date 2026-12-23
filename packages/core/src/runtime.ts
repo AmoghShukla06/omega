@@ -5399,7 +5399,9 @@ export class OmegaRuntime {
           // A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is
           // taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers
           // to its own per-call allowance instead of treating it as a caller override.
-          const pidCap = pidDecision?.maxOutputTokens;
+          // The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs
+          // without it. A cap the caller set still goes out, and such a route refuses it.
+          const pidCap = provider.honorsMaxOutputTokens === false ? undefined : pidDecision?.maxOutputTokens;
           const baseAllowance = modelSettings?.maxOutputTokens !== undefined && pidCap !== undefined
             ? Math.min(modelSettings.maxOutputTokens, pidCap)
             : (modelSettings?.maxOutputTokens ?? pidCap);
