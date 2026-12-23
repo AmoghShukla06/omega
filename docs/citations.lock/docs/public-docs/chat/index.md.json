@@ -19,7 +19,7 @@
       "packages/cli/src/chat/background-runtime.ts:1030-1070": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "bf765c826689" }],
       "packages/cli/src/chat/background-tasks.ts:1169-1173": [{ "text": "commands: {", "sha": "86a917fb0327" }],
       "packages/cli/src/chat/background-worktrees.ts:124-148": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "4bad03e0c419" }],
-      "packages/cli/src/chat/config.ts:862-915": [{ "text": "}", "sha": "c4bd320a171c" }],
+      "packages/cli/src/chat/config.ts:883-936": [{ "text": "}", "sha": "c4bd320a171c" }],
       "packages/cli/src/chat/deferred-tools-provider.ts:146-217": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "44363ebc2df6" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:270-287": [{ "text": "return createDelegateSocietyTool({", "sha": "f2deca8e5dcd" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:342-359": [{ "text": "const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;", "sha": "56e743ed89e2" }],
