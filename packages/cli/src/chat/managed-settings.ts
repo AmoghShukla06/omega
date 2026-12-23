@@ -1115,9 +1115,12 @@ export function checkManagedLoginPolicy(
   return { allowed: true };
 }
 
-/** `together/model` also as `together:model`; the settings guide writes its rules with a colon. */
+/** `together/model` also as `together:model` (and vice versa); rules and model ids may use either separator. */
 function modelRuleForms(id: string): readonly string[] {
-  return id.includes("/") ? [id, id.replace("/", ":")] : [id];
+  const forms = new Set<string>([id]);
+  if (id.includes("/")) forms.add(id.replace("/", ":"));
+  if (id.includes(":")) forms.add(id.replaceAll(":", "/"));
+  return [...forms];
 }
 
 /** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */

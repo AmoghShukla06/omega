@@ -75,8 +75,3 @@ export function canonicalizeModelAlias(vendor: ConnectVendor, model: string): st
 export function modelAliasNames(vendor: ConnectVendor): readonly string[] {
   return Object.keys(MODEL_ALIASES[vendor] ?? {});
 }
-
-/** Distinct canonical model ids reachable via shorthands for a vendor. */
-export function modelAliasTargets(vendor: ConnectVendor): readonly string[] {
-  return [...new Set(Object.values(MODEL_ALIASES[vendor] ?? {}))];
-}

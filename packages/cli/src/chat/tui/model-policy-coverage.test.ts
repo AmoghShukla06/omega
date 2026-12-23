@@ -217,6 +217,24 @@ describe("provider-wide model rules", () => {
       false,
     );
     expect(checkManagedModelPolicy(deny("gpt-5"), "openai/gpt-5", "openrouter").allowed).toBe(true);
+    // Colon and slash separators are treated equivalently across vendor and router model ids.
+    expect(
+      checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "openai").allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "openrouter")
+        .allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(
+        deny("openrouter/anthropic/*"),
+        "anthropic:claude-opus-5-5",
+        "openrouter",
+      ).allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "together").allowed,
+    ).toBe(false);
   });
 
   it("refuses every model while the managed settings file cannot be read", () => {
@@ -1034,8 +1052,14 @@ describe("provider-switch refusals name the managed policy", () => {
     expect(claudeOut.join("")).not.toMatch(/Ready\. Model:/u);
 
     // 2. With no managed policy, interactive setup must NOT copy a project model into user config.json.
-    const wNoPolicy = world({}, { TOGETHER_API_KEY: "" }, { backend: "together", model: "other-model" });
-    setManagedSettingsSystemPathForTests(path.join(wNoPolicy.root, "missing-managed-settings.json"));
+    const wNoPolicy = world(
+      {},
+      { TOGETHER_API_KEY: "" },
+      { backend: "together", model: "other-model" },
+    );
+    setManagedSettingsSystemPathForTests(
+      path.join(wNoPolicy.root, "missing-managed-settings.json"),
+    );
     const keyOut: string[] = [];
     const keyPrompts = ["together", "together-stub-key"];
     const keyCode = await setupCommand([], {
@@ -1055,11 +1079,20 @@ describe("provider-switch refusals name the managed policy", () => {
     expect(userCfg.model).toBe(SLASH_MODEL);
 
     // 3. With no managed policy, headless --answers preserves typed aliases/shorthands and OMEGA_ANTHROPIC_MODEL=opus prints Ready. Model: opus.
-    const wAnswers = world({}, { TOGETHER_API_KEY: "", ANTHROPIC_API_KEY: "anthropic-stub", OMEGA_ANTHROPIC_MODEL: "opus" });
+    const wAnswers = world(
+      {},
+      { TOGETHER_API_KEY: "", ANTHROPIC_API_KEY: "anthropic-stub", OMEGA_ANTHROPIC_MODEL: "opus" },
+    );
     setManagedSettingsSystemPathForTests(path.join(wAnswers.root, "missing-managed-settings.json"));
     const ansOut: string[] = [];
     const ansCode = await setupCommand(
-      ["--answers", JSON.stringify({ backend: "anthropic", model: "opus" }), "--apply", "--check", "--yes"],
+      [
+        "--answers",
+        JSON.stringify({ backend: "anthropic", model: "opus" }),
+        "--apply",
+        "--check",
+        "--yes",
+      ],
       {
         stdout: { write: (t: string) => (ansOut.push(t), true) },
         stderr: { write: (t: string) => (ansOut.push(t), true) },
@@ -1081,6 +1114,72 @@ describe("provider-switch refusals name the managed policy", () => {
     } as Parameters<typeof setupCommand>[1]);
     expect(readyCode, readyOut.join("")).toBe(0);
     expect(readyOut.join("")).toContain("Ready. Model: opus");
+
+    // 4. With no managed policy, plain setup with saved Claude Code shorthand preserves its text.
+    const wClaudeNoPolicy = world(
+      {},
+      { TOGETHER_API_KEY: "" },
+      { backend: "claude-code", model: "sonnet" },
+    );
+    setManagedSettingsSystemPathForTests(
+      path.join(wClaudeNoPolicy.root, "missing-managed-settings.json"),
+    );
+    const claudeReadyOut: string[] = [];
+    const claudeReadyCode = await setupCommand([], {
+      stdout: { write: (t: string) => (claudeReadyOut.push(t), true) },
+      stderr: { write: (t: string) => (claudeReadyOut.push(t), true) },
+      isTty: false,
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      env: wClaudeNoPolicy.env,
+      workspaceRoot: wClaudeNoPolicy.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(claudeReadyCode, claudeReadyOut.join("")).toBe(0);
+    expect(claudeReadyOut.join("")).toContain("Ready. Model: sonnet");
+
+    // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-5.6-terra)
+    //    must still show the key/Enter prompt instead of refusing gpt-4o up front, while pasting an
+    //    API key at that prompt is refused before verification or storage.
+    for (const policy of [allow("openai/gpt-5*"), deny("gpt-4o")] as const) {
+      const wEnter = world(policy, { TOGETHER_API_KEY: "" });
+      const seenPrompts: string[] = [];
+      const enterOut: string[] = [];
+      const pasteAnswers = ["openai", "openai-stub-key"];
+      const pasteCode = await setupCommand([], {
+        stdout: { write: (t: string) => (enterOut.push(t), true) },
+        stderr: { write: (t: string) => (enterOut.push(t), true) },
+        isTty: true,
+        prompt: async (q: string) => {
+          seenPrompts.push(q);
+          return pasteAnswers.shift() ?? "";
+        },
+        fetch: globalThis.fetch,
+        env: wEnter.env,
+        workspaceRoot: wEnter.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      expect(seenPrompts.some((q) => /press Enter for OAuth sign-in/i.test(q))).toBe(true);
+      expect(pasteCode, enterOut.join("")).toBe(1);
+      expect(enterOut.join("")).toMatch(/managed policy.*Nothing saved\./u);
+      expect(wEnter.sent).toEqual([]);
+      expect(existsSync(path.join(wEnter.env.OMEGA_HOME!, "connect.json"))).toBe(false);
+    }
+
+    // 6. Explicit OAuth setup refuses a vendor-wide denied provider before launching sign-in.
+    const wOAuthDenied = world(deny("openai/*"), { TOGETHER_API_KEY: "" });
+    const oauthOut: string[] = [];
+    let openedBrowser = false;
+    const oauthCode = await setupCommand(["--provider", "openai", "--oauth"], {
+      stdout: { write: (t: string) => (oauthOut.push(t), true) },
+      stderr: { write: (t: string) => (oauthOut.push(t), true) },
+      isTty: false,
+      openBrowser: () => {
+        openedBrowser = true;
+      },
+      env: wOAuthDenied.env,
+      workspaceRoot: wOAuthDenied.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(oauthCode, oauthOut.join("")).toBe(1);
+    expect(oauthOut.join("")).toMatch(/managed policy.*Nothing saved\./u);
+    expect(openedBrowser).toBe(false);
   }, 60_000);
 });
 

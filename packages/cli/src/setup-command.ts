@@ -330,9 +330,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
 
     // A local server answers with no key; a key is stored only for one that asks for it.
-    const keyless = LOCAL_SERVER_VENDORS.includes(vendor); const targetModel = setupTargetModelForVendor(vendor, workspaceRoot, env, "apiKey"); const apiKeyBlocked = keyless ? undefined : setupBackendPolicyBlock(env, targetModel, vendor); if (apiKeyBlocked !== undefined) { writeOut(io, apiKeyBlocked); return 1; }
+    const keyless = LOCAL_SERVER_VENDORS.includes(vendor); const targetModel = setupTargetModelForVendor(vendor, workspaceRoot, env, "apiKey");
     const setupClientId = valueAfter(args, "--client-id");
-    const allowEnterOAuth = namedVendor === undefined && hasUsableOAuthClient(vendor, { env, ...(setupClientId !== undefined ? { clientId: setupClientId } : {}) });
+    const allowEnterOAuth = namedVendor === undefined && hasUsableOAuthClient(vendor, { env, ...(setupClientId !== undefined ? { clientId: setupClientId } : {}) }); const apiKeyBlocked = keyless ? undefined : setupBackendPolicyBlock(env, targetModel, vendor); if (apiKeyBlocked !== undefined && (!allowEnterOAuth || setupBackendPolicyBlock(env, setupTargetModelForVendor(vendor, workspaceRoot, env, "oauth"), vendor) !== undefined)) { writeOut(io, apiKeyBlocked); return 1; }
     const keyPrompt = keyless
       ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
       : allowEnterOAuth
@@ -348,7 +348,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       }
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
-    } const keyedLocalBlocked = keyless ? setupBackendPolicyBlock(env, targetModel, vendor) : undefined; if (keyedLocalBlocked !== undefined) { writeOut(io, keyedLocalBlocked); return 1; }
+    } const postKeyBlocked = (keyless || allowEnterOAuth) ? setupBackendPolicyBlock(env, targetModel, vendor) : undefined; if (postKeyBlocked !== undefined) { writeOut(io, postKeyBlocked); return 1; }
     const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
     if (verification.status === "rejected") {
       const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
@@ -1339,7 +1339,8 @@ async function runSetupClaudeCode(
   const cfg = loadChatConfig(workspaceRoot, env);
   const configured = cfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND;
   const next = configured ? "omega chat" : `omega chat --backend ${CLAUDE_CODE_BACKEND}`;
-  writeOut(io, `Ready. Model: ${effectiveModel} (change with /model). Next: ${next}\n`);
+  const displayedModel = modelPolicyInForce(env) ? effectiveModel : CLAUDE_CODE_DEFAULT_MODEL;
+  writeOut(io, `Ready. Model: ${displayedModel} (change with /model). Next: ${next}\n`);
   return 0;
 }
 
@@ -1560,7 +1561,7 @@ function evaluateSetupClaudeCodeReadiness(input: {
   readonly model: string;
   readonly blocked?: SetupManagedPolicyBlockedBackend;
 } {
-  const model = canonicalizeSetupModel(CLAUDE_CODE_BACKEND, input.savedChatCfg.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL);
+  const model = input.savedChatCfg.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL;
   const detected =
     input.namedVendor === undefined &&
     input.savedChatCfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND &&
