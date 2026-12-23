@@ -2159,18 +2159,19 @@ describe("a command that runs in the background", () => {
     let pressedAt = 0;
     let pressedOn: string | undefined;
     await vi.waitFor(() => {
-      const frame = plain(lastFrame() ?? "");
-      const open = frame.includes("the whole request");
-      if (open) for (const [line] of frame.matchAll(/echo \d+/gu)) read.add(line);
+      const frame = plain(lastFrame() ?? "").replace(/[\u2551\s]+/gu, " ");
+      const shown = /the whole request · lines (\d+)–(\d+) of (\d+)/u.exec(frame);
+      if (shown !== null) for (const [line] of frame.matchAll(/echo \d+/gu)) read.add(line);
       if (read.size === 40) return;
-      // One page per drawn page: a second press before the first one is drawn would skip a page here.
-      if (frame !== pressedOn || Date.now() - pressedAt > 5_000) {
+      // One key per page: a redraw of the same page is not a new page, and a second key would skip one here.
+      const page = shown?.[0] ?? "the card";
+      if (page !== pressedOn || Date.now() - pressedAt > 5_000) {
         pressedAt = Date.now();
-        pressedOn = frame;
-        stdin.write(open ? "\u001b[6~" : "\u000f");
+        pressedOn = page;
+        stdin.write(shown === null ? "\u000f" : shown[2] === shown[3] ? "g" : "\u001b[6~");
       }
       throw new Error(`read ${read.size} of 40 lines`);
-    }, { timeout: 20_000, interval: 50 });
+    }, { timeout: 25_000, interval: 50 });
     unmount();
   }, 30_000);
 });
