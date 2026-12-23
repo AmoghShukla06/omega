@@ -430,6 +430,26 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     },
   );
 
+  it("keeps a workspace that started a service when the CLI is refused afterwards", async () => {
+    useRuntime("docker", "podman-docker's script");
+    process.env["HOME"] = folder("home");
+    const base = folder("project");
+    const provider = createContainerSandboxProvider({ baseDir: base, user: "1000:1000" });
+    const workspace = await provider.createWorkspace();
+    const ports = [{ containerPort: 8080 }];
+    await provider.startService(workspace, { id: "web", command: "true", ports }).catch(() => {});
+    expect(calls().some((call) => call.args.startsWith("run "))).toBe(true);
+    symlinkSync(
+      folder("project", "containers"),
+      path.join(folder("home", ".config"), "containers"),
+    );
+    // Its containers cannot be looked for now, so nothing says that none is left.
+    await expect(provider.destroyWorkspace(workspace)).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: expect.stringContaining(REFUSAL) })],
+    });
+    expect(existsSync(workspace.rootDir)).toBe(true);
+  });
+
   it("is used with Podman when only the project lies in it", async () => {
     useRuntime("podman");
     process.env["HOME"] = folder("home");

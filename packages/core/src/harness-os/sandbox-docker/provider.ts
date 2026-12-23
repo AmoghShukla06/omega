@@ -264,7 +264,7 @@ export class ContainerSandboxProvider
   private readonly baseDir: string;
   /** The container CLI, not checked yet: start it as `binaryPath`. */
   private readonly cliPath: string;
-  /** True once `binaryPath` was read without a refusal. Until then this provider has started no container. */
+  /** True once a container could be started: the CLI was not refused. Until then this provider has none to remove. */
   private cliUsed = false;
   private readonly defaultTimeoutMs: number;
   private readonly maxOutputBytes: number;
@@ -403,7 +403,7 @@ export class ContainerSandboxProvider
    * default user, which the daemon would remap away from the workspace's owner.
    */
   private async launchPolicy(): Promise<{ readonly policy: ResolvedContainerPolicy; readonly daemonUserMode?: DockerDaemonUserMode }> {
-    const runtime = this.usableRuntime();
+    const runtime = this.usableRuntime(); this.cliUsed = true; // a service is started with this policy, not through `binaryPath`
     const base: ResolvedContainerPolicy = { ...this.policy, runtime };
     if (!this.portableDefaultUser && this.userNamespace === undefined) return { policy: base };
     const mode = await readContainerDaemonUserMode(this.binaryPath, runtime);
