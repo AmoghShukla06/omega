@@ -209,3 +209,51 @@ export function promptCacheKeyFallbackFetch(
   };
   return fallback as typeof fetch;
 }
+
+/** What a vendor's 400 or 422 says when the output limit is above what the model or its window allows. */
+const NAMES_OUTPUT_LIMIT = /max_(?:completion_|output_)?tokens/i;
+
+/** Sent when the refusal names no limit of its own, or a context window the messages share. */
+const SMALL_OUTPUT_ALLOWANCE = 4_096;
+
+/**
+ * The fetch a Chat Completions provider sends a request with whose output limit is Omega's own default, not the
+ * caller's: when the vendor refuses the request with a 400 or 422 that names the limit, it is sent once more with
+ * the limit the vendor states, and `onLimit` gets that number once it is accepted, so later requests start there.
+ * The limit is only ever lowered, never left out. A limit the caller set is kept, and so is any other refusal.
+ */
+export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: ModelRequest, onLimit: (limit: number) => void): typeof fetch {
+  if (!isDefaultModelOutputAllowance(request)) return fetchImpl;
+  const fallback = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+    const response = await fetchImpl(input, init);
+    if ((response.status !== 400 && response.status !== 422) || typeof init?.body !== "string") return response;
+    if (typeof response.clone !== "function" || isOneKeyResendForbidden(response)) return response;
+    const text = await response.clone().text().catch(() => "");
+    if (!regExpTest(NAMES_OUTPUT_LIMIT, text)) return response;
+    let body: JsonObject | undefined;
+    try {
+      body = asObject(JSON.parse(init.body));
+    } catch {
+      return response;
+    }
+    const sent = body?.max_tokens;
+    if (body === undefined || typeof sent !== "number" || sent <= SMALL_OUTPUT_ALLOWANCE) return response;
+    const limit = /context|window/i.test(text) ? SMALL_OUTPUT_ALLOWANCE : statedOutputLimit(text, sent);
+    const retried = await fetchImpl(input, { ...init, body: JSON.stringify({ ...body, max_tokens: limit }) });
+    if (retried.status !== 400 && retried.status !== 422) onLimit(limit);
+    return retried;
+  };
+  return fallback as typeof fetch;
+}
+
+/** The largest number below `sent` in the refusal ("supports at most 16384", "[1, 8192]", "4096 or less"). */
+function statedOutputLimit(text: string, sent: number): number {
+  const stated = [...text.matchAll(/(?<![\w.-])\d{1,3}(?:,\d{3})+(?![\w.-])|(?<![\w.-])\d{3,6}(?![\w-])/g)]
+    .map(([number]) => Number(number.replaceAll(",", "")))
+    .filter((number) => number >= 512 && number < sent);
+  return stated.length > 0 ? Math.max(...stated) : SMALL_OUTPUT_ALLOWANCE;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isDefaultModelOutputAllowance } from "./default-output-allowance.js";
+import type { ModelRequest } from "./types.js";
