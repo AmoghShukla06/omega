@@ -3,18 +3,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { autoUpdateLockPath } from "./auto-update.js";
+import { autoUpdateLockPath, withAutoUpdateLock } from "./auto-update.js";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import {
   runPackageManagerUpdate,
@@ -29,15 +32,26 @@ import {
   type StagedInstallSeams,
 } from "./staged-install.js";
 
-/** Each hook runs before the real call and may throw in its place. */
+/** Each hook runs before the real call and may throw in its place; onRead runs after it. */
 const disk = vi.hoisted(() => ({
+  onRead: undefined as ((file: string) => void) | undefined,
   onWrite: undefined as ((file: string) => void) | undefined,
   onSync: undefined as ((file: string) => void) | undefined,
   onRename: undefined as ((from: string) => void) | undefined,
 }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
+  const read = (
+    ...args: Parameters<typeof fs.readFileSync>
+  ): ReturnType<typeof fs.readFileSync> => {
+    try {
+      return fs.readFileSync(...args);
+    } finally {
+      disk.onRead?.(String(args[0]));
+    }
+  };
   const faulty = {
+    readFileSync: read as typeof fs.readFileSync,
     writeFileSync: (...args: Parameters<typeof fs.writeFileSync>): void => {
       disk.onWrite?.(String(args[0]));
       fs.writeFileSync(...args);
@@ -67,6 +81,7 @@ const PACKAGE = "@future-agi/omega";
 const MB = 1024 * 1024;
 const roots: string[] = [];
 afterEach(() => {
+  disk.onRead = undefined;
   disk.onWrite = undefined;
   disk.onSync = undefined;
   disk.onRename = undefined;
@@ -237,7 +252,9 @@ describe("a disk too full to write the update lock", () => {
     return { code, text };
   }
   const full = (file: string): void => {
-    if (path.basename(file) === "owner.json") fail("ENOSPC");
+    if (path.basename(file) !== "owner.json") return;
+    closeSync(openSync(file, "wx")); // the disk has room for the name, not for what is in the file
+    fail("ENOSPC");
   };
 
   it("says how much space is needed, not that another update runs, and leaves no lock behind", async () => {
@@ -272,8 +289,64 @@ describe("a disk too full to write the update lock", () => {
     disk.onWrite = full;
     const refused = await update(at, ["--yes"], { freeBytes: () => 100 * MB });
     expect(refused.text).toContain(
-      `✗ not updated: omega cannot write its update lock ${autoUpdateLockPath(at.env)} (ENOSPC).`,
+      `✗ not updated: omega cannot write its update lock ${autoUpdateLockPath(at.env)} (ENOSPC). Free some space there, then run \`omega update\` again.`,
     );
     expect(defaultProbeVersion(at.bin, at.env)).toBe("1.0.0");
   });
+
+  it("says what to do when the omega home cannot be written", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root writes anywhere
+    const at = installed();
+    const home = at.env["OMEGA_HOME"]!;
+    mkdirSync(home, { mode: 0o500 });
+    const room = { freeBytes: () => 100 * MB };
+    const line = `omega cannot write its update lock ${autoUpdateLockPath(at.env)} (EACCES). Make ${home} writable for your account, then run \`omega update\` again.`;
+    expect((await update(at, ["--yes"], room)).text).toContain(`✗ not updated: ${line}`);
+    chmodSync(home, 0o700);
+    // The same for a lock that was left behind there.
+    mkdirSync(autoUpdateLockPath(at.env));
+    writeFileSync(
+      path.join(autoUpdateLockPath(at.env), "owner.json"),
+      JSON.stringify({ pid: 99999999, createdAt: 0 }),
+    );
+    chmodSync(home, 0o500);
+    expect((await update(at, ["--yes"], room)).text).toContain(`✗ not updated: ${line}`);
+    chmodSync(home, 0o700);
+    expect((await update(at, ["--yes"], room)).text).toContain("✓ updated omega 1.0.0 → 1.1.0.");
+  });
+});
+
+describe("two updates that find the same lock left behind", () => {
+  const old = new Date(Date.now() - 30_000);
+  for (const [what, owner] of [
+    ["whose owner is gone", JSON.stringify({ pid: 99999999, createdAt: 0 })],
+    ["that has no owner", undefined],
+  ] as const)
+    it(`never both run after a lock ${what}`, async () => {
+      const at = installed();
+      const lock = autoUpdateLockPath(at.env);
+      mkdirSync(lock, { recursive: true });
+      if (owner !== undefined) writeFileSync(path.join(lock, "owner.json"), owner);
+      utimesSync(lock, old, old);
+      const ran: string[] = [];
+      let finish = (): void => undefined;
+      let first: Promise<unknown> | undefined;
+      // The second one has just read the lock when the first one takes it.
+      disk.onRead = (file) => {
+        if (path.basename(file) !== "owner.json") return;
+        disk.onRead = undefined;
+        first = withAutoUpdateLock(at.env, async () => {
+          ran.push("first");
+          await new Promise<void>((resolve) => (finish = resolve));
+        });
+      };
+      const second = await withAutoUpdateLock(at.env, async () => ran.push("second"));
+      expect([ran, second]).toEqual([["first"], { acquired: false }]);
+      expect(JSON.parse(readFileSync(path.join(lock, "owner.json"), "utf8"))).toMatchObject({
+        pid: process.pid,
+      });
+      finish();
+      await first;
+      expect(readdirSync(at.env["OMEGA_HOME"]!)).toEqual([]);
+    });
 });

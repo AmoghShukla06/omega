@@ -8,7 +8,7 @@ import path from "node:path";
 import { autoUpdateLockPath } from "./auto-update.js";
 import { runUpdateCommand, type InstallMethod } from "./update-command.js";
 import { npmRollbackLine } from "./registry-rollback.js";
-import type { StagedInstallSeams } from "./staged-install.js";
+import type { PackageManagerSeams } from "./package-manager-update.js";
 
 const PACKAGE = "futureagi-omega";
 const roots: string[] = [];
@@ -73,7 +73,7 @@ function writeHistory(f: Fixture, entries: readonly { packageName: string; versi
 const method = (version: string, prefix?: string): InstallMethod => ({ kind: "npm-registry", packageName: PACKAGE, version, ...(prefix !== undefined ? { prefix } : {}) });
 
 /** `omega update` (and rollback) for the fixture's global install; the registry says 2.0.0 is the latest. */
-async function run(args: readonly string[], f: Fixture, version: string, extraEnv: NodeJS.ProcessEnv = {}, seams: StagedInstallSeams = {}): Promise<{ code: number; text: string }> {
+async function run(args: readonly string[], f: Fixture, version: string, extraEnv: NodeJS.ProcessEnv = {}, seams: PackageManagerSeams = {}): Promise<{ code: number; text: string }> {
   let text = "";
   const code = await runUpdateCommand(
     args,
@@ -145,6 +145,22 @@ describe("registry install: omega update rollback", () => {
     expect(text).toContain("1.0.0");
     // The background npm update must not put back the version the user just left.
     expect(JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"))).toMatchObject({ skippedVersion: "2.0.0", installedBy: "npm" });
+  });
+
+  it("names an omega that is still open after it put the earlier version back, and one it cannot see", async () => {
+    for (const [others, line] of [
+      [[4242], "  ! another omega process runs from this install. Restart it afterwards.\n"],
+      [undefined, "  ! omega cannot tell whether another omega runs from this install. If it does, restart it afterwards.\n"],
+      [[], ""]
+    ] as const) {
+      const f = await updated();
+      const sessions = { otherInstallProcesses: () => others };
+      expect((await run(["rollback"], f, "2.0.0", {}, sessions)).text).not.toContain("another omega");
+      expect((await run(["rollback", "--yes"], f, "2.0.0", { FAKE_NPM_FAIL: "1" }, sessions)).text).not.toContain("another omega");
+      const { code, text } = await run(["rollback", "--yes"], f, "2.0.0", {}, sessions);
+      expect(code, text).toBe(0);
+      expect(text.endsWith(`(omega --version confirms it).\n${line}`), text).toBe(true);
+    }
   });
 
   it("refuses when the recorded prefix is not the prefix that owns this install", async () => {

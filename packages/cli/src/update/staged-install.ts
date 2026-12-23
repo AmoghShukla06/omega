@@ -246,7 +246,14 @@ export function lockRefusal(
 ): string {
   const lock = autoUpdateLockPath(env);
   if (writeError === undefined) return `another omega update is running (${lock})`;
-  return lowSpace() ?? `omega cannot write its update lock ${lock} (${writeError})`;
+  const remedy =
+    writeError === "ENOSPC" || writeError === "EDQUOT"
+      ? "Free some space there"
+      : `Make ${path.dirname(lock)} writable for your account`;
+  return (
+    lowSpace() ??
+    `omega cannot write its update lock ${lock} (${writeError}). ${remedy}, then run \`omega update\` again`
+  );
 }
 
 /** The version `<bin> --version` reports, or undefined when it does not start. The exit status is the verdict. */
