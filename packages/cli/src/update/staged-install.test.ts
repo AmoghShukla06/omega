@@ -12,18 +12,20 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { hostname, tmpdir } from "node:os";
+import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import {
   chatStartProblem,
   installStagedNpm,
   lowSpaceReason,
+  npmCacheDir,
   npmPackageDir,
   npmRetiredPath,
   type StagedInstallSeams,
@@ -65,8 +67,10 @@ function install(
   npm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined | void,
   seams: StagedInstallSeams = {},
   env: NodeJS.ProcessEnv = process.env,
+  options: { readonly acceptMissing?: boolean } = {},
 ): ReturnType<typeof installStagedNpm> {
   return installStagedNpm({
+    ...options,
     prefix,
     packageName: PACKAGE,
     env,
@@ -181,6 +185,30 @@ describe("installing a new version beside the installed one", () => {
     expectOldCopy(at);
   });
 
+  it("keeps the installed copy when npm left out an optional package that it has, unless a person asked for the version", async () => {
+    const at = installed();
+    writeNpmInstall(at.prefix, "1.0.0", { optional: ["browsers"] });
+    const npm =
+      (...installs: string[]) =>
+      (staging: string): void =>
+        writeNpmInstall(staging, "1.1.0", { optional: ["browsers", "other"], installs });
+    expect(await install(at.prefix, npm())).toEqual({
+      ok: false,
+      reason: "npm left out browsers, which the installed copy has",
+      oldCopyKept: true,
+      npmFailed: false,
+      missing: "browsers",
+    });
+    expectOldCopy(at);
+    const asked = await install(at.prefix, npm(), {}, process.env, { acceptMissing: true });
+    expect(asked).toEqual({ ok: true, version: "1.1.0", replaced: true, missing: "browsers" });
+    // Without it installed there is nothing left to lose, so nobody has to ask again.
+    const next = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.2.0", { optional: ["browsers"], installs: [] }),
+    );
+    expect(next).toEqual({ ok: true, version: "1.2.0", replaced: true });
+  });
+
   it("asks the registry for the published size of a scoped package at one address", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
@@ -254,6 +282,115 @@ describe("installing a new version beside the installed one", () => {
     rmSync(kept![2]!, { recursive: true, force: true });
     renameSync(kept![1]!, kept![2]!);
     expect(run(at.bin, "--version")).toBe("1.0.0");
+  });
+
+  it("asks once more when the new copy is ready, and keeps the old one when the answer is no", async () => {
+    const at = installed();
+    const asked: string[] = [];
+    const attempt = (answer: string | undefined): ReturnType<typeof installStagedNpm> =>
+      installStagedNpm({
+        prefix: at.prefix,
+        packageName: PACKAGE,
+        env: process.env,
+        runNpm: (staging) => {
+          asked.push("npm");
+          writeNpmInstall(staging, "1.1.0");
+          return undefined;
+        },
+        beforeSwap: () => {
+          asked.push(run(at.bin, "--version"));
+          return answer;
+        },
+        seams: roomy,
+      });
+    expect(await attempt("a chat is open")).toEqual({
+      ok: false,
+      reason: "a chat is open",
+      oldCopyKept: true,
+      npmFailed: false,
+    });
+    expectOldCopy(at);
+    expect((await attempt(undefined)).ok).toBe(true);
+    expect(asked).toEqual(["npm", "1.0.0", "npm", "1.0.0"]);
+  });
+
+  it("replaces a copy that holds a folder of another account, and deletes all of the old one that it may", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may read and delete everything
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    // As two accounts on one prefix make it: each launcher keeps its process id in a folder of its own account.
+    const closed = (name: string, ...files: string[]): void => {
+      mkdirSync(path.join(live, name));
+      for (const file of files) writeFileSync(path.join(live, name, file), "");
+      chmodSync(path.join(live, name), 0);
+    };
+    closed("a-empty");
+    closed("m-sessions", "4242");
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"));
+    expect(result).toMatchObject({ ok: true, version: "1.1.0", replaced: true });
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+    const [left] = readdirSync(at.scope).filter((name) => name !== "omega");
+    const kept = path.join(at.scope, left!, "previous");
+    expect(readdirSync(path.join(at.scope, left!)).sort()).toEqual(["owner", "previous"]);
+    expect(readdirSync(kept)).toEqual(["m-sessions"]);
+    chmodSync(path.join(kept, "m-sessions"), 0o755); // for the clean-up after this test
+  });
+
+  it("replaces a copy whose folder this account may not write, and says where the old one still is", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may write it
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    chmodSync(live, 0o555); // as root's `npm i -g` leaves it for everyone else
+    // The new copy does not start from its place: the old one comes back, just as it was.
+    const failed = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", {
+        versionLine: `case "$0" in ${at.prefix}/bin/*) exit 1;; esac; echo 1.1.0`,
+      }),
+    );
+    expect(failed).toMatchObject({ ok: false, oldCopyKept: true });
+    expectOldCopy(at);
+    expect(statSync(live).mode & 0o777).toBe(0o555);
+
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"));
+    expect(result).toMatchObject({ ok: true, version: "1.1.0", replaced: true });
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+    const left = result.ok ? result.leftover! : "";
+    expect(readdirSync(at.scope).sort()).toEqual([path.basename(left), "omega"]);
+    expect(readFileSync(path.join(left, "package.json"), "utf8")).toContain("1.0.0");
+    // The new copy is the user's own, so the next update moves it and deletes it.
+    const next = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.2.0"));
+    expect(next).toEqual({ ok: true, version: "1.2.0", replaced: true });
+    chmodSync(left, 0o755);
+  });
+
+  it("keeps a version that was installed while it ran, newer or older than its own", async () => {
+    for (const meanwhile of ["1.2.0", "0.9.0"]) {
+      const at = installed();
+      const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"), {
+        // Asked for after npm has finished: the last moment before the new copy is checked.
+        publishedSize: async () => void writeNpmInstall(at.prefix, meanwhile),
+      });
+      expect(result).toEqual({
+        ok: false,
+        reason: `omega ${meanwhile} was installed while this ran`,
+        oldCopyKept: true,
+        npmFailed: false,
+      });
+      expect(run(at.bin, "--version")).toBe(meanwhile);
+      expect(readdirSync(at.scope)).toEqual(["omega"]);
+    }
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    const half = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"), {
+      publishedSize: async () => void rmSync(path.join(live, "package.json")), // an npm is replacing it now
+    });
+    expect(half).toMatchObject({ ok: false, reason: `${live} was changed while this ran` });
+    expect(existsSync(path.join(live, "omega-launch.cjs"))).toBe(true);
+    // An older version than the installed one is fine when nothing changed: that is what a rollback installs.
+    const back = installed();
+    expect(
+      await install(back.prefix, (staging) => writeNpmInstall(staging, "0.9.0")),
+    ).toMatchObject({ ok: true, version: "0.9.0" });
   });
 
   it("does not replace an omega command that npm did not make", async () => {
@@ -339,6 +476,31 @@ describe("the free space check", () => {
     expect((await install(at.prefix, npm, { freeBytes: () => 21 * MB }, env)).ok).toBe(true);
   });
 
+  it("looks at the disk npm really caches on: its environment, the user's npmrc, the prefix's, its default", () => {
+    const root = scratch();
+    const userconfig = path.join(root, "npmrc");
+    const env = { npm_config_userconfig: userconfig, DISK: "/big" };
+    const found = [npmCacheDir(env, root)];
+    mkdirSync(path.join(root, "etc"));
+    writeFileSync(path.join(root, "etc", "npmrc"), 'cache = "/of/the prefix"\n');
+    found.push(npmCacheDir(env, root));
+    writeFileSync(userconfig, "cache-min=5\ncache=/first\ncache=${DISK}/npm\r\n;cache=/comment\n");
+    found.push(npmCacheDir(env, root));
+    found.push(npmCacheDir({ ...env, npm_config_cache: "/env" }, root));
+    writeFileSync(userconfig, "cache=~/npm-cache\n");
+    found.push(npmCacheDir(env, root));
+    writeFileSync(userconfig, "cache=${NOT_SET}/npm\n");
+    found.push(npmCacheDir(env, root));
+    expect(found).toEqual([
+      path.join(homedir(), ".npm"),
+      "/of/the prefix",
+      "/big/npm",
+      "/env",
+      path.join(homedir(), "npm-cache"),
+      "/of/the prefix",
+    ]);
+  });
+
   it("does not refuse when the free space or the installed size cannot be read", () => {
     const at = installed();
     expect(lowSpaceReason(at.scope, at.root, () => undefined)).toBeUndefined();
@@ -372,6 +534,29 @@ describe("leftovers of updates that were stopped", () => {
     await install(at.prefix, () => "npm failed (exit 1)");
     expect(readdirSync(at.scope).sort()).toEqual([...kept, linked, "omega"].sort());
     expect(existsSync(path.join(at.scope, gone))).toBe(false);
+  });
+
+  it("still knows its own directory after a clean-up that was stopped half way, and removes the rest", async () => {
+    const at = installed();
+    // One entry of each directory cannot be deleted. Its name and age decide how far a plain recursive delete gets.
+    const stopped = Array.from({ length: 12 }, (_, i) => {
+      const dir = path.join(at.scope, `.omega-update-${DEAD_PID + i}-abc123`);
+      mkdirSync(dir);
+      if (i % 2 === 0) writeFileSync(path.join(dir, "owner"), mark);
+      const locked = path.join(dir, `${String.fromCharCode(97 + i * 2)}-previous`);
+      mkdirSync(locked);
+      writeFileSync(path.join(locked, "file"), "x");
+      if (i % 2 === 1) writeFileSync(path.join(dir, "owner"), mark);
+      chmodSync(locked, 0o555);
+      return { dir, locked };
+    });
+    await install(at.prefix, () => "npm failed (exit 1)");
+    expect(stopped.map(({ dir }) => readFileSync(path.join(dir, "owner"), "utf8"))).toEqual(
+      stopped.map(() => mark),
+    );
+    for (const { locked } of stopped) chmodSync(locked, 0o755);
+    await install(at.prefix, () => "npm failed (exit 1)");
+    expectOldCopy(at);
   });
 
   it("names npm's moved-aside copy as npm does", () => {
@@ -417,5 +602,25 @@ describe("leftovers of updates that were stopped", () => {
     expect(await attempt(2)).toEqual([false, false]);
     make("another-omega", "../lib/node_modules/another-omega/omega.js");
     expect(await attempt(2)).toEqual([true, true]);
+    // A copy an update moved aside itself: the same rules, and not while that update runs.
+    const beside = (pid: number, name: string): string => {
+      const dir = path.join(at.scope, `.omega-update-${pid}-abc123.previous`);
+      mkdirSync(dir);
+      writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name }));
+      return dir;
+    };
+    const gone = beside(DEAD_PID, PACKAGE);
+    const kept = [beside(process.ppid, PACKAGE), beside(DEAD_PID + 1, "another-omega")];
+    await attempt(0);
+    expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([true, true, true]);
+    // Another account's, even where this one may delete it.
+    const { getuid } = process;
+    if (getuid === undefined) return; // Windows
+    process.getuid = () => getuid() + 1;
+    await attempt(2);
+    process.getuid = getuid;
+    expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([true, true, true]);
+    await attempt(2);
+    expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([false, true, true]);
   });
 });
