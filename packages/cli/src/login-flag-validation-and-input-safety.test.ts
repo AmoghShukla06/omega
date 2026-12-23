@@ -1198,7 +1198,9 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
           env: subEnv,
         }),
       ).toBe(1);
-      expect((JSON.parse(fastJsonOut.text()) as { storeError?: string }).storeError).toMatch(/invalid JSON|not valid JSON/i);
+      expect((JSON.parse(fastJsonOut.text()) as { storeError?: string }).storeError).toMatch(
+        /invalid JSON|not valid JSON/i,
+      );
       assertNoLeak(fastJsonOut.text(), "connect.json");
     }
   });
@@ -1420,6 +1422,19 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
 
       writeFileSync(bomStore.file, "{not-valid-json", { encoding: "utf8", mode: 0o600 });
       await expect(bomStore.list()).rejects.toThrow(/not valid JSON.*saved provider credentials/i);
+
+      // A top-level JSON array must also be refused rather than silently overwritten by addAccount.
+      const arrayPayload = JSON.stringify(["unexpected-array-entry"]);
+      writeFileSync(bomStore.file, arrayPayload, { encoding: "utf8", mode: 0o600 });
+      await expect(
+        bomStore.addAccount({
+          providerId: "mistral",
+          label: "after-array",
+          authMethod: "api-key",
+          material: { kind: "api-key", secret: new RedactedSecret(bomKey) },
+        }),
+      ).rejects.toThrow(/not valid JSON.*saved provider credentials/i);
+      expect(readFileSync(bomStore.file, "utf8")).toBe(arrayPayload);
     } finally {
       rmSync(bomHome, { recursive: true, force: true });
     }
