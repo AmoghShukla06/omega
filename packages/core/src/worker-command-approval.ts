@@ -110,10 +110,10 @@ function isOmegaLauncher(word: string | undefined, runtime: boolean): boolean {
 
 /**
  * Programs that only read their words, so an `omega` among them is text: `grep -rn omega $DIR`,
- * `echo $X deploy`, `cp dist/* deploy`. Any other program may run a later word (`pnpm -s omega`,
+ * `echo $X deploy`, `cp dist/* deploy`, `export PATH=$PATH:bin`. Any other program may run a later word (`pnpm -s omega`,
  * `direnv exec . omega`, `node --no-warnings omega.mjs`), whatever stands between them.
  */
-const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch", "cd"]);
+const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch", "cd", "export", "readonly", "declare", "typeset", "local"]);
 
 /** Programs that add words read from their input to the command they run: `echo deploy | xargs omega`. */
 const INPUT_RUNNERS = new Set(["xargs", "parallel"]);
@@ -286,11 +286,11 @@ function readsAsDeployment(command: string, depth: number): boolean {
   const fromLine = (text: string | undefined): boolean =>
     text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name)));
   // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
-  // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one.
+  // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one, as does the old value in `PATH=$PATH:bin`.
   const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => {
     const values = assigned.get(name) ?? [];
     spendShellReading(values.length);
-    return name === "IFS" || values.some((value) => /[\s$`]/.test(value));
+    return name === "IFS" || values.some((value) => /[\s$`]/.test(value === values[0] ? value.replaceAll(`\${${name}}`, "") : value));
   });
   // A variable's values as plain text, through a value that is another whole variable, whole or as a loop's list splits
   // it (`for p in $PKGS`), or undefined when one is computed, read from input, a glob or IFS, or the line does not set it.
