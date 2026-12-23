@@ -24,6 +24,7 @@ import {
   type ParallelUnit,
   type ToolResult,
   type RuntimeToolCallBudget,
+  type ModelProvider,
 } from "@omega/core";
 import { createSocietyUsageLedger, SocietySpendBudgetError, type SocietyLedgerProvider, type SocietySpendSession } from "./society-usage-ledger.js";
 import { createSocietyTreeFold, type SocietyTreeFold } from "./fold-tree.js";
@@ -91,7 +92,7 @@ export interface ElasticMemberRunnerInput {
   readonly priorKnowledge?: string;
   readonly signal?: AbortSignal;
   /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
-  readonly onUsage?: (usage: MemberRunnerUsage) => void;
+  readonly onUsage?: (usage: MemberRunnerUsage, attribution?: { readonly providerId: string; readonly model?: string; readonly route?: ModelProvider["route"] }) => void;
 }
 
 /** The usage one model response of a member run reported (absent when it reported none). */

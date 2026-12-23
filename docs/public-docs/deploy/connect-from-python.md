@@ -131,8 +131,6 @@ Save the upload ID, dataset name, ordered rows and batch size. Call `client.data
 
 `omega_client.deployments.DeploymentClient(base_url, token, *, timeout=30.0, region=None)` reads control-plane deployments (`list()`, `get(id)`). Use an `https` URL without credentials, query or fragment (`http` works on localhost only); failures raise `DeploymentClientError` with a `code`. For creating deployments, listing revisions, safe rollbacks and region selection, see [Deploy from Python](../how-to/deploy/deploy-from-python.md).
 
-> **Limits:** Distributed as source, not a published Python package.
-
 ## Check that it works
 
 Verify entry readiness, successful runs, second-turn state retention and expected stream modes. Run streams emit one `studio.end`; thread streams span runs and resumed attempts on the same server.

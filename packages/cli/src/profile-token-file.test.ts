@@ -67,6 +67,16 @@ describe("profile token file T1 reader", () => {
   it.each([0o644, 0o610, 0o601])("refuses group or other permission bits (%i)", async (mode) => {
     const f = await fixture(); await chmod(f.file, mode); await refused(f.file, f.profileHomes, "permission");
   });
+  it("accepts Windows file metadata without applying POSIX permission bits", async () => {
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
+    const f = await fixture(); await chmod(f.file, 0o644);
+    try {
+      Object.defineProperty(process, "platform", { ...platformDescriptor, value: "win32" });
+      expect(await (await reader())(f.file, { profileHomes: f.profileHomes })).toBe(token);
+    } finally {
+      Object.defineProperty(process, "platform", platformDescriptor);
+    }
+  });
   it("refuses a different UID (skips explicitly if chown is unavailable)", async (context) => {
     const f = await fixture();
     if (typeof process.getuid !== "function" || process.getuid() !== 0) {

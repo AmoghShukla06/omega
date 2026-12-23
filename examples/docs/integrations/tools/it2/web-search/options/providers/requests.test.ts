@@ -5,11 +5,11 @@ import { test } from "node:test";
 import { SEARCH_PROVIDERS } from "@omega/core";
 import { main } from "./requests.ts";
 
-test("the twelve providers, in resolution order, and the request each one sends", async (t) => {
+test("the thirteen providers, in resolution order, and the request each one sends", async (t) => {
   t.mock.method(console, "log", () => {});
   assert.deepEqual(
     SEARCH_PROVIDERS.map((p) => p.id),
-    ["parallel", "brave", "firecrawl", "exa", "you", "google", "tavily", "searxng", "perplexity", "serper", "serpapi", "duckduckgo"]
+    ["parallel", "brave", "firecrawl", "exa", "you", "google", "tavily", "searxng", "perplexity", "serper", "serpapi", "context", "duckduckgo"]
   );
   const lines = await main();
   const text = lines.join("\n");
@@ -22,8 +22,10 @@ test("the twelve providers, in resolution order, and the request each one sends"
   assert.match(text, /POST https:\/\/google\.serper\.dev\/search {2}\[x-api-key\]/, "Serper sends its key in a header");
   assert.match(text, /body {"q":"node test runner","num":3,"tbs":"qdr:w"}/, "Serper sends freshness as tbs");
   assert.match(text, /GET https:\/\/serpapi\.com\/search\.json\?engine=google&q=node\+test\+runner&num=3&api_key=<key>&tbs=qdr:w/, "SerpApi sends its key in the URL");
+  assert.match(text, /POST https:\/\/api\.context\.dev\/v1\/search {2}\[authorization\]/, "Context.dev sends its key as a bearer token");
+  assert.match(text, /body {"query":"node test runner","index":{"id":"web"},"limit":3}/, "Context.dev searches the web index");
   assert.equal((text.match(/freshness=pw/g) ?? []).length, 1, "only Brave forwards freshness under that name; Serper and SerpApi send tbs");
-  assert.equal((text.match(/ 2 results; first: Test runner \| Node\.js Documentation/g) ?? []).length, 12);
+  assert.equal((text.match(/ 2 results; first: Test runner \| Node\.js Documentation/g) ?? []).length, 13);
   assert.equal((text.match(/\(age /g) ?? []).length, 3, "Brave, Parallel and Exa report an age");
-  assert.equal(lines.length, 44);
+  assert.equal(lines.length, 48);
 });

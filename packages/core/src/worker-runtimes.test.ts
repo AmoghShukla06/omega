@@ -288,4 +288,22 @@ describe("worker runtime protocol", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("does not make the sandbox wait for the events it reads, so output that follows a slow event is not dropped", async () => {
+    const contract = createOmegaWorkerRuntimeContract({ runtimeId: "runtime:observer", name: "Observer", command: "worker" });
+    const answers: unknown[] = [];
+    const session = await runOmegaWorkerRuntimeSession(contract, {
+      task: "report",
+      sandbox: {
+        mode: "none",
+        run: async (command) => {
+          answers.push(command.onStdoutChunk?.("OMEGA_TURN {\"kind\":\"progress\",\"content\":\"working\"}\n"));
+          answers.push(command.onStderrChunk?.("OMEGA_TURN {\"kind\":\"result\",\"content\":\"done\"}\n"));
+          return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+        }
+      }
+    });
+    expect(answers).toEqual([undefined, undefined]);
+    expect(session.events.map((event) => event.content)).toEqual(["working", "done"]);
+  });
 });

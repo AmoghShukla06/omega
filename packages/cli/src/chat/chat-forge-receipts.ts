@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, writeSync } from "node:fs";
 import path from "node:path";
 import type { RuntimeToolForge } from "@omega/core";
+import { hasPrivateFilePermissions } from "../private-file-permissions.js";
 import type { ChatForgeWiring } from "./chat-forge-wiring.js";
 
 export type ChatForgeHealthPass = ReturnType<RuntimeToolForge["runHealthPass"]>;
@@ -31,7 +32,7 @@ export function bindChatForgeReceipts(wiring: ChatForgeWiring, writeNote: (text:
     };
     try {
       const file = fstatSync(fd);
-      if (!file.isFile() || (file.mode & 0o077) !== 0 || (process.getuid !== undefined && file.uid !== process.getuid())) {
+      if (!file.isFile() || !hasPrivateFilePermissions(file.mode) || (process.getuid !== undefined && file.uid !== process.getuid())) {
         throw new Error("Chat repair needs a private, owned regular receipt file.");
       }
       append({ protocol: "omega-chat-forge-receipt/v0", operationId, phase: "started", control: "improve_tool", toolName });

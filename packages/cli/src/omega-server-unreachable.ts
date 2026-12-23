@@ -16,7 +16,7 @@
  * one for this build: the Omega runtime server these commands call is NOT in the public CLI (its `omega
  * serve` serves a Studio project, another API), so an operator with no server cannot be told to start one.
  */
-
+import { AsyncLocalStorage } from "node:async_hooks";
 /** A transport failure never reached the application, so no request was processed. */
 const NOT_SENT = "The request was never sent, so nothing on the server changed.";
 
@@ -95,7 +95,7 @@ export function omegaServerUnreachableMessage(input: {
   return (
     `Omega server at ${input.serverUrl} is unreachable: ${why}. ` +
     `Host ${host}, port ${port}. ` +
-    `${input.method} ${input.pathname} did not run. ${NOT_SENT} ${REMEDY}`
+    `${input.method} ${input.pathname} ${code !== undefined && LOST_AFTER_SENDING.has(code) ? MAY_HAVE_RUN : `did not run. ${NOT_SENT}`} ${REMEDY}`
   );
 }
 
@@ -113,7 +113,8 @@ export async function fetchOmegaServerOrExplain(
   init: RequestInit & { readonly method: string }
 ): Promise<Response> {
   try {
-    return await fetchImpl(`${serverUrl}${pathname}`, init);
+    const signal = omegaServerSignal();
+    return await fetchImpl(`${serverUrl}${pathname}`, signal === undefined ? init : { ...init, signal });
   } catch (error) {
     if (!isOmegaServerTransportError(error)) {
       throw error;
@@ -122,5 +123,36 @@ export async function fetchOmegaServerOrExplain(
       omegaServerUnreachableMessage({ serverUrl, method: init.method, pathname, error }),
       { cause: error }
     );
+  }
+}
+
+/** Codes of a connection that was open and then ended without a reply. The request may have been sent, and acted on. */
+const LOST_AFTER_SENDING: ReadonlySet<string> = new Set([
+  "ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"
+]);
+const MAY_HAVE_RUN = "may or may not have run: the connection ended before a reply arrived. Look on the server before you send it again.";
+
+const serverSignal = new AsyncLocalStorage<AbortSignal>();
+
+/** Stops every Omega server request that `run` makes when `signal` aborts; a request made after that is not sent. */
+export function withOmegaServerSignal<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  return serverSignal.run(signal, run);
+}
+
+/** The signal the calling code's server requests run under, if any. */
+export function omegaServerSignal(): AbortSignal | undefined {
+  return serverSignal.getStore();
+}
+
+/** Runs `run` and stops its Omega server requests after `limitMs`, so a server that takes a request and never answers cannot hold it. */
+export async function withOmegaServerLimit<T>(limitMs: number, run: () => Promise<T>): Promise<T> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => {
+    limit.abort(new Error(`The Omega server did not answer within ${limitMs / 1000} s.`));
+  }, Math.min(limitMs, 2_147_483_647));
+  try {
+    return await withOmegaServerSignal(limit.signal, run);
+  } finally {
+    clearTimeout(timer);
   }
 }

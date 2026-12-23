@@ -73,7 +73,7 @@ export function createTaskTreeDirectTool(
         request: parsed.request,
         tasks: freshTasks,
         runDirect: (input) => runTaskTreeDirectWithProvider({
-          provider: options.provider,
+          provider: options.providerForNode?.(input.node) ?? options.provider,
           task: input.task,
           node: input.node,
         }),

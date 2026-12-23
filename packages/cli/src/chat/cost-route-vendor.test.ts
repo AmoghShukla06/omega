@@ -127,7 +127,7 @@ describe("F-L03-04 HIGH-1 — a route is priced at its own vendor's list price, 
     expect(chatTurnPrice("gpt-4o-mini", "claude-opus-4-8", "apertis")).toBeUndefined();
     // The vendors the list names keep their own prices.
     expect(chatTurnPrice("google/gemini-3.5-flash", "google/gemini-3.5-flash", "openrouter")).toEqual({
-      inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 0.08333,
+      inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 1.58333,
     });
     expect(chatTurnPrice("claude-opus-4-8", "claude-opus-4-8", "anthropic")?.outputPerMillionUsd).toBe(25);
     expect(chatTurnPrice("gpt-4o", "gpt-4o", "openai")?.inputPerMillionUsd).toBe(2.5);

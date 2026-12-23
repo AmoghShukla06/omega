@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { maskKnownSecretSpellings, secretValueSpellings, type TraceEvent } from "@omega/core";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
+import { hasPrivateFilePermissions } from "./private-file-permissions.js";
 import { ownField, regExpExec, regExpReplace, regExpTest } from "./own-fields.js";
 import { ProfileTokenFileError, readProfileTokenFile } from "./profile-token-file.js";
 import { isUnreadableTokenFile, unreadableTokenFileMessage } from "./token-file-read.js";
@@ -180,7 +181,7 @@ async function readHeaderFile(path: string): Promise<{ headers: Array<[string, s
   try {
     const info = await handle.stat();
     requireValue(info.isFile() && info.dev === before.dev && info.ino === before.ino, "--header-file must be a regular file.");
-    requireValue((info.mode & 0o077) === 0, `--header-file ${printable(path)} must be readable by its owner only; run: chmod 600 ${printable(path)}`);
+    requireValue(hasPrivateFilePermissions(info.mode), `--header-file ${printable(path)} must be readable by its owner only; run: chmod 600 ${printable(path)}`);
     requireValue(info.size <= HEADER_FILE_MAX, tooBig);
     const buffer = Buffer.alloc(HEADER_FILE_MAX + 1);
     let length = 0;

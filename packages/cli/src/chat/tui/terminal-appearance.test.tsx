@@ -157,7 +157,7 @@ describe("X02 — `/access off` restores the shipped default theme, `auto`, not 
     await vi.waitFor(() => expect(plainText(lastFrame())).toContain(line), WAIT);
     await settle(60);
     if (/· esc(?: dismiss)?\s*$/mu.test(plainText(lastFrame()))) stdin.write(ESC);
-    await vi.waitFor(() => expect(plainText(lastFrame())).not.toMatch(/run command|run typed/i), WAIT);
+    await vi.waitFor(() => expect(plainText(lastFrame())).not.toMatch(/· esc(?: dismiss)?\s*$/mu), WAIT);
     await settle(COMPOSER_ALT_ENTER_MS + 10);
     stdin.write("\r");
   }
@@ -354,7 +354,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
     await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain(line), WAIT_LONG);
     await settle(60);
     if (/· esc(?: dismiss)?\s*$/mu.test(stripSgr(lastFrame()))) stdin.write(ESC);
-    await vi.waitFor(() => expect(stripSgr(lastFrame())).not.toMatch(/run command|run typed/i), WAIT_LONG);
+    await vi.waitFor(() => expect(stripSgr(lastFrame())).not.toMatch(/· esc(?: dismiss)?\s*$/mu), WAIT_LONG);
     await settle(COMPOSER_ALT_ENTER_MS + 10);
     stdin.write("\r");
   }
@@ -504,7 +504,7 @@ describe("ruling 272 — an explicitly chosen theme always wins, whether or not 
     await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain(line), WAIT_LONG);
     await settle(60);
     if (/· esc(?: dismiss)?\s*$/mu.test(stripSgr(lastFrame()))) stdin.write(ESC);
-    await vi.waitFor(() => expect(stripSgr(lastFrame())).not.toMatch(/run command|run typed/i), WAIT_LONG);
+    await vi.waitFor(() => expect(stripSgr(lastFrame())).not.toMatch(/· esc(?: dismiss)?\s*$/mu), WAIT_LONG);
     await settle(COMPOSER_ALT_ENTER_MS + 10);
     stdin.write("\r");
   }

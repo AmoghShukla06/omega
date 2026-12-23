@@ -121,7 +121,7 @@ export async function resolveSocietyModel(
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!chat.ok) return { ok: false, message: chat.message };
-    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
+    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js");
     return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
@@ -992,3 +992,4 @@ function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfi
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
+import { resolvedModelRefusal } from "./model-policy.js";

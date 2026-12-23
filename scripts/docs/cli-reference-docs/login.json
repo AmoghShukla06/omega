@@ -7,13 +7,18 @@
     "--headless": "Alias for `--device`.",
     "--browser": "Force browser loopback PKCE S256 OAuth flow.",
     "--enterprise-url": "GitHub Enterprise Server URL or hostname for `github-copilot` (also read from `GH_HOST`).",
-    "--client-id": "Override the public OAuth client ID (also read from `OMEGA_OAUTH_<VENDOR>_CLIENT_ID`).",
+    "--account": "Snowflake Cortex account identifier (also read from `SNOWFLAKE_ACCOUNT`).",
+    "--resource": "Azure OpenAI resource name for `--azure --reuse` (also read from `AZURE_OPENAI_RESOURCE`).",
+    "--gateway-url": "Future AGI AI Gateway base URL to sign in to instead of the default (also read from `OMEGA_GATEWAY_URL`).",
     "--accept-subscription-terms": "Acknowledge the selected vendor's subscription/OAuth terms non-interactively (`--yes` alone does not accept vendor terms).",
     "--pair": "Pair a machine without a browser, such as an SSH session or CI, by approving it from another Omega install that shares this `OMEGA_HOME`.",
-    "--reuse": "For Anthropic: check `claude auth status --json`, launch `claude auth login --claudeai` interactively if needed, and configure `omega chat --backend claude-code` (no Claude token stored). For OpenAI / OpenCode: import the local CLI login read-only.",
+    "--reuse": "For Anthropic: check your local Claude Code CLI (`claude auth status --json`), launch `claude auth login --claudeai` interactively if needed, and configure `omega chat --backend claude-code` (no Claude token stored). For OpenAI / OpenCode: import the local CLI login read-only.",
     "--yes": "Confirm non-interactive replacement or removal prompts (does not accept vendor subscription terms).",
     "--provider": "Sign in to one provider of the multi-provider keyring (`future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter` or `custom`), stored in `~/.omega/auth.json` and made the active provider. A standard vendor's API key is also written to `~/.omega/connect.json`.",
     "--base-url": "With `--provider`, a custom API or gateway base URL stored with that credential; `--gateway-url` is read the same way."
+  },
+  "arguments": {
+    "vendor": "Model vendor to connect (for example `anthropic`, `openai`, `google`, or `github-copilot`); omit to open the interactive picker or sign in to the Future AGI AI Gateway."
   },
   "description": "`omega login` connects a model vendor or the Future AGI AI Gateway. Supports API keys across 33 cloud vendors (plus local `ollama` and `lmstudio`), Claude Pro/Max through your unmodified local Claude Code CLI (`--reuse` / `claude --oauth` -> `omega chat --backend claude-code`), direct OAuth / subscription sign-in for OpenAI ChatGPT, GitHub Copilot (GitHub.com and Enterprise), xAI Grok, OpenCode Console, Hugging Face, Moonshot Kimi, OpenRouter PKCE, and Google Gemini AI Ultra (pilot), plus headless pairing (`--pair`). Credentials are stored mode `0600` in `~/.omega/connect.json` and never printed."
 }

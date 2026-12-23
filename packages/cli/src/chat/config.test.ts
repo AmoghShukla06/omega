@@ -13,11 +13,13 @@ import {
   projectChatConfigPath,
   readChatConfigFileForWrite,
   readJsonFileSafely,
+  resolveChatProfileEnvironment,
   setProjectChatModelChoice,
   writeProjectChatConfig
 } from "./config.js";
 
 import { collectProjectInstructions } from "./project-instructions.js";
+import { createProfile } from "./profiles.js";
 import { buildChatSetupApply, runChatSetupWizard } from "./setup-wizard.js";
 
 const workspaces: string[] = [];
@@ -490,6 +492,72 @@ describe("chat config setup policy fields", () => {
 
 // Finding 6 — one bad byte in chat.config.json must never let a writer silently rebuild the whole
 // project config from `{}`: the writer quarantines a byte-for-byte copy and REFUSES the write.
+describe("project profile binding", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("pins chat to the project profile while preserving an explicit environment override", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    const file = projectChatConfigPath(workspace);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ profile: "Work" }), "utf8");
+    createProfile({ name: "work", env: { OMEGA_HOME: home } });
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+
+    const bound = resolveChatProfileEnvironment(workspace, { OMEGA_HOME: home });
+    expect(bound.profile).toEqual({ name: "work", source: "project" });
+    expect(bound.env.OMEGA_PROFILE).toBe("work");
+
+    const explicit = resolveChatProfileEnvironment(workspace, { OMEGA_HOME: home, OMEGA_PROFILE: "personal" });
+    expect(explicit.profile).toEqual({ name: "personal", source: "environment" });
+    expect(explicit.env.OMEGA_PROFILE).toBe("personal");
+  });
+
+  it("accepts the compact .omega/config.json project form", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspace, ".omega", "config.json"), JSON.stringify({ profile: "client-a" }), "utf8");
+    createProfile({ name: "client-a", env: { OMEGA_HOME: home } });
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+
+    const resolved = resolveChatProfileEnvironment(workspace, { OMEGA_HOME: home });
+    expect(resolved.profile).toEqual({ name: "client-a", source: "project" });
+    expect(resolved.env.OMEGA_PROFILE).toBe("client-a");
+  });
+
+  it("ignores a project profile in an untrusted directory and says so", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    const file = projectChatConfigPath(workspace);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ profile: "work" }), "utf8");
+    createProfile({ name: "work", env: { OMEGA_HOME: home } });
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(false);
+
+    const resolved = resolveChatProfileEnvironment(workspace, { OMEGA_HOME: home });
+    expect(resolved.profile).toEqual({ name: "default", source: "default" });
+    expect(resolved.env.OMEGA_PROFILE).toBeUndefined();
+    expect(resolved.diagnostics).toEqual([expect.objectContaining({ code: "trust-withheld", path: "profile", file })]);
+    expect(JSON.stringify(resolved.diagnostics)).not.toContain("\"work\"");
+  });
+
+  it("ignores a project profile that is not registered, even in a trusted directory", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspace, ".omega", "config.json"), JSON.stringify({ profile: "someone-else" }), "utf8");
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+
+    const resolved = resolveChatProfileEnvironment(workspace, { OMEGA_HOME: home });
+    expect(resolved.profile.source).toBe("default");
+    expect(resolved.env.OMEGA_PROFILE).toBeUndefined();
+    expect(resolved.diagnostics).toHaveLength(1);
+  });
+});
+
 describe("corrupt chat.config.json is never silently rebuilt (finding 6)", () => {
   afterEach(() => {
     for (const workspace of workspaces.splice(0)) {

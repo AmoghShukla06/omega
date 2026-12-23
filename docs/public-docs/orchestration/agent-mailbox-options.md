@@ -506,6 +506,8 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 
 <!-- /fields -->
 
+`allowedPeerEdges` lists the directed routes the session admits, each `{ fromId, toId }`. Unset, any participant may send to any other. Set, a delivery on a route it does not list throws a mailbox guard error, an empty list admits none, and an acknowledgement must come from the delivery's recipient.
+
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxSessionPolicy/policy.ts#L3-L61 -->
 ```ts
 import {
@@ -1417,6 +1419,8 @@ The third argument of `acknowledgeDelivery`. It lets an agent that does not hold
 
 <!-- /fields -->
 
+The in-memory and file stores set `requireCaller` and `requireRecipientMatch` from the session: both are on when it has `allowedPeerEdges` and off when it does not. Passing either one to `acknowledgeDelivery` changes nothing. When they are on, an acknowledgement throws an `AgentMailboxGuardError` unless `caller` is given and `by` names the same agent, and that agent is the delivery's recipient. A `caller` that differs from `by` is refused in every session.
+
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxAcknowledgementGuardOptions/takeover.ts#L3-L46 -->
 ```ts
 import { InMemoryAgentMailboxStore, isAgentMailboxGuardError } from "@omega/core";
@@ -1479,7 +1483,7 @@ Use a takeover when the holder is gone and another agent finished its work, for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox-guards.ts:81-183`.
+`packages/core/src/agent-mailbox-guards.ts:81-183`, and the values the stores set (`packages/core/src/agent-mailbox.ts:401-405`, `:675-679`).
 
 </details>
 

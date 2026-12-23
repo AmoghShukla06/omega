@@ -41,6 +41,8 @@ export const MEASURED_MODELS = [
   "openai:gpt-5.5",
   "openai:gpt-4.1",
   "openai:gpt-4.1-mini",
+  "openai:gpt-6.2-astra", // README Terminal-Bench runs
+  "xai:grok-4.7", // a fallback model of the README Terminal-Bench 4.1 run
   "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
 ] as const;
 

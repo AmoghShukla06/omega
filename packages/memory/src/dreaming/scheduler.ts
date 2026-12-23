@@ -277,6 +277,9 @@ export class DreamScheduler {
   async loadConfig(): Promise<DreamScheduleConfig> {
     if (this.configPath === undefined) return this.config;
     try {
+      // Taken before the read, so a change saved in between is read again on the next tick. A key taken after it would
+      // hide that change, and a schedule someone turned off would go on running and spending.
+      const statKey = await scheduleFileKey(this.configPath);
       const raw = await readFile(this.configPath, "utf8");
       const parsed = JSON.parse(raw) as Partial<DreamScheduleConfig>;
       if (typeof parsed.cron === "string") parseCronExpression(parsed.cron);
@@ -300,12 +303,7 @@ export class DreamScheduler {
         updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : this.clock()
       };
       this.recomputeNextCron(this.clock());
-      try {
-        const info = await stat(this.configPath);
-        this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
-      } catch {
-        // Best-effort stat snapshot for live-reload detection.
-      }
+      this.lastConfigStatKey = statKey;
       return this.config;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code;
@@ -318,13 +316,12 @@ export class DreamScheduler {
   async saveConfig(): Promise<void> {
     if (this.configPath === undefined) return;
     await mkdir(path.dirname(this.configPath), { recursive: true });
-    await writeFileAtomically(this.configPath, JSON.stringify(this.config, null, 2));
-    try {
-      const info = await stat(this.configPath);
-      this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
-    } catch {
-      // Best-effort stat snapshot.
-    }
+    const written = JSON.stringify(this.config, null, 2);
+    await writeFileAtomically(this.configPath, written);
+    // Another process can save right after this one: the key counts only while the file still holds what was written here.
+    const statKey = await scheduleFileKey(this.configPath);
+    const kept = await readFile(this.configPath, "utf8").catch(() => undefined);
+    this.lastConfigStatKey = kept === written ? statKey : undefined;
   }
 
   /** Update schedule fields, validate cron & caps, and persist atomically. */
@@ -558,5 +555,15 @@ export class DreamScheduler {
     } catch {
       this.nextCronMs = undefined;
     }
+  }
+}
+
+/** What tells one saved schedule file from the next; undefined (read it again) when it cannot be told. */
+async function scheduleFileKey(filePath: string): Promise<string | undefined> {
+  try {
+    const info = await stat(filePath);
+    return `${info.mtimeMs}:${info.size}:${info.ino}`;
+  } catch {
+    return undefined;
   }
 }

@@ -50,8 +50,7 @@ import type {
   FixedSocietyMemberRunner,
   SocietyMemberToolEvent,
 } from "../society/tool-member-runner.js";
-import { createUsageCountingProvider } from "../society/usage-counter.js";
-import type { ChatSessionSpend } from "./turn-cost.js";
+import { createChatSessionBudgetedProvider, type ChatSessionSpend } from "./turn-cost.js";
 import { FileOmegaDurableTaskJournalStore } from "@omega/core";
 import { orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { createBackgroundLaneLauncher } from "./orchestration-script-lanes.js";
@@ -96,7 +95,7 @@ export interface CreateChatAutonomyToolsOptions {
    * model call's usage to it, and a society or elastic node adds each of its calls and checks the session budget
    * before each member call.
    */
-  readonly getSessionSpend?: () => Pick<ChatSessionSpend, "add" | "society"> | undefined;
+  readonly getSessionSpend?: () => Pick<ChatSessionSpend, "add" | "society" | "reserve"> | undefined;
   readonly mergeCoordinator?: BackgroundMergeRequestCoordinator;
   readonly createElasticMemberRunner?: (hooks?: {
     readonly toolCallBudget?: RuntimeToolCallBudget;
@@ -161,8 +160,27 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     }
   };
   const provider = createDynamicChatModelProvider(resolveChatProviderGetter(options));
-  // The planner and direct nodes call the model outside any society ledger: count those calls for the session.
-  const laneProvider = createUsageCountingProvider(provider, (usage) => options.getSessionSpend?.()?.add(usage));
+  // Price each side call on the provider and route that served it, not the lead's.
+  const providerRoute = (): { readonly providerId: string; readonly route?: ModelProvider["route"] } =>
+    ({ providerId: provider.id, ...(provider.route !== undefined ? { route: provider.route } : {}) });
+  // Society calls release the reservation here because its usage ledger settles and counts them;
+  // direct task-tree calls use laneProvider below, which settles into the session itself.
+  const budgetedProvider = createChatSessionBudgetedProvider(
+    provider,
+    () => options.getSessionSpend?.(),
+    { countUsage: false },
+  );
+  // Planner and direct nodes call the model outside any society ledger: count each coordinator lane separately.
+  const laneProvider = createChatSessionBudgetedProvider(
+    provider,
+    () => options.getSessionSpend?.(),
+    { child: (request) => ({ id: request.agent.id, model: request.agent.model, ...providerRoute() }) },
+  );
+  const directLaneProvider = (node: ChatTaskPlanNode): ModelProvider => createChatSessionBudgetedProvider(
+    provider,
+    () => options.getSessionSpend?.(),
+    { child: (request) => ({ id: `task-tree:${node.id}`, model: request.agent.model, ...providerRoute() }) },
+  );
   const delegateTaskTreeSociety = async (input: {
     readonly task: string;
     readonly node: ChatTaskPlanNode;
@@ -190,11 +208,11 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       ...(options.onSocietyMemberToolResult !== undefined ? { onToolResult: options.onSocietyMemberToolResult } : {}),
     });
     const laneHooks = options.getSocietyTaskTreeHooks?.();
-    const spend = options.getSessionSpend?.()?.society({ live: true });
+    const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: `task-tree:${input.node.id}` });
     const result = await runSocietyChatTurn({
       text: input.task,
       successCriteria: input.node.successCriteria,
-      provider,
+      provider: budgetedProvider,
       getWorkBlockReason,
       ...(spend !== undefined ? { spend } : {}),
       ...(signal !== undefined ? { signal } : {}),
@@ -273,10 +291,10 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     const observeTree = (tree: SocietyTree): void => {
       try { void Promise.resolve(options.onSocietyTree?.(tree)).catch(() => undefined); } catch { /* presentation only */ }
     };
-    const spend = options.getSessionSpend?.()?.society({ live: true });
+    const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: "task-tree:elastic" });
     const result = await runElasticSocietyChatTurn({
       text: input.text,
-      provider,
+      provider: budgetedProvider,
       ...(spend !== undefined ? { spend } : {}),
       ...(signal !== undefined ? { signal } : {}),
       ...(toolCallBudget !== undefined ? { toolCallBudget } : {}),
@@ -320,7 +338,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     readonly task: string;
     readonly node: ChatTaskPlanNode;
   }) => await runTaskTreeDirectWithProvider({
-    provider: laneProvider,
+    provider: directLaneProvider(input.node),
     task: input.task,
     node: input.node,
   });
@@ -421,6 +439,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
       provider: laneProvider,
+      providerForNode: directLaneProvider,
       recordArtifact: (artifact) => backgroundRuntime === undefined
         ? { ok: false, reason: "background_runtime_not_ready" }
         : backgroundRuntime.recordTaskTreeNodeArtifact(artifact),

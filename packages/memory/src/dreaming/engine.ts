@@ -427,7 +427,7 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
   }
 }
 
-export interface FileDreamReceiptStoreOptions {
+/** Options for {@link FileDreamReceiptStore}. */ export interface FileDreamReceiptStoreOptions {
   /**
    * Memory store whose data key seals this receipt file (a `FileMemoryStore` or a view over one).
    * Omitted, or a store with no data key (`encryption: false`, an in-memory store): the file is written as clear text.

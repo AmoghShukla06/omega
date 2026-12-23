@@ -229,7 +229,12 @@ export function readJsonlSync<T>(filePath: string): JsonlLoadResult<T> {
   if (!existsSync(filePath)) {
     return { records: [], skipped: 0 };
   }
-  const lines = readFileSync(filePath, "utf8").split("\n");
+  return parseJsonl<T>(readFileSync(filePath, "utf8"));
+}
+
+/** Parse the text of a JSONL log as `readJsonlSync` does: a line that does not parse is counted, not fatal. */
+export function parseJsonl<T>(text: string): JsonlLoadResult<T> {
+  const lines = text.split("\n");
   const records: T[] = [];
   let skipped = 0;
   for (const line of lines) {
