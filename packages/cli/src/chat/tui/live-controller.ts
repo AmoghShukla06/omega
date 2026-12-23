@@ -14473,7 +14473,7 @@ function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
  * Best-effort check for git-ignored paths in `workspaceRoot` using `git check-ignore --stdin -z`.
  * Returns an empty set outside a git repository or on any git error so mention completion fails open.
  */
-async function gitCheckIgnoredPaths(
+export async function gitCheckIgnoredPaths(
   workspaceRoot: string,
   relPaths: readonly string[]
 ): Promise<ReadonlySet<string>> {
@@ -14512,6 +14512,8 @@ async function gitCheckIgnoredPaths(
         const ignored = new Set(out.split("\0").filter((p) => p.length > 0));
         finish(ignored);
       });
+      // Outside a git repository git ends without reading its input. Its exit code is the answer.
+      child.stdin?.on("error", () => undefined);
       child.stdin?.end(`${relPaths.join("\0")}\0`);
     } catch {
       finish(new Set());
