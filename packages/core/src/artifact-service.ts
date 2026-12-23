@@ -33,10 +33,10 @@ export type ArtifactContent = Uint8Array | TextPart | BinaryPart;
 /** Options for {@link ArtifactService.save}. */
 export interface ArtifactSaveOptions {
   /**
-   * Declared MIME type for this version. Overrides the part's `mimeType`; without either it is
-   * `text/plain` for a text part and `application/octet-stream` otherwise. The saved record also
-   * includes the byte-detected type, so callers can see when a declaration was corrected; a blank
-   * value or one containing NUL throws a TypeError before any blob is written.
+   * MIME type recorded for this version. Overrides the part's `mimeType`; without either it is
+   * `text/plain` for a text part and `application/octet-stream` otherwise. Stored as given, not
+   * checked against the bytes; a blank value or one containing NUL throws a TypeError before any
+   * blob is written.
    */
   readonly mimeType?: string;
 }
@@ -46,14 +46,15 @@ export interface LoadedArtifact {
   readonly version: number;
   /** The content, read from the blob store and re-verified by it; a fresh copy on every load. */
   readonly bytes: Uint8Array;
-  /** The byte-detected MIME type used for the artifact and its blob reference. */
+  /** The MIME type recorded when this version was saved, as the caller gave it. */
   readonly mimeType: string;
-  /**
-   * The MIME type declared by the caller before byte detection. {@link ArtifactService.load} always sets it (a
-   * version saved before it was recorded reports `mimeType`); optional so other producers of this type still fit.
-   */
+  /** The same as `mimeType`. Set like {@link LoadedArtifact.detectedMimeType}. */
   readonly declaredMimeType?: string;
-  /** The MIME type detected from the saved bytes. Set like {@link LoadedArtifact.declaredMimeType}. */
+  /**
+   * The MIME type found in the bytes, which can differ from what the caller gave. Go by this one before showing or
+   * serving content from someone you do not trust. {@link ArtifactService.load} always sets it; optional so other
+   * producers of this type still fit.
+   */
   readonly detectedMimeType?: string;
   /** The existing content-addressed blob, not a filename-based copy. */
   readonly ref: ArtifactRef;
@@ -86,7 +87,7 @@ export interface ScopedArtifactService {
   delete(filename: string): Promise<void>;
 }
 
-type CatalogVersion = Omit<LoadedArtifact, "bytes"> & { readonly declaredMimeType: string; readonly detectedMimeType: string };
+type CatalogVersion = Omit<LoadedArtifact, "bytes" | "declaredMimeType" | "detectedMimeType">;
 interface CatalogEntry {
   readonly partition: string;
   readonly filename: string;
@@ -133,13 +134,11 @@ export class ArtifactService {
   /** Save a new version, starting at zero. Concurrent successful saves never share a version. */
   async save(scope: ArtifactScope, filename: string, content: ArtifactContent, options: ArtifactSaveOptions = {}): Promise<number> {
     const partition = partitionFor(checkedScope(scope), filename);
-    const { bytes, declaredMimeType } = inlineContent(content, options);
-    const detectedMimeType = detectMimeType(bytes, declaredMimeType);
+    const { bytes, mimeType } = inlineContent(content, options);
     // Blob I/O is outside the catalog lock. A failed put consumes no version; a failed catalog write
     // can leave an unreferenced blob, which is safe in a shared, content-addressed store.
-    // Store the byte-detected type, never a caller declaration that disagrees with the content.
     // Normalize optional size and validate with the reader's rules before publishing any version.
-    const ref = checkedRef(await this.store.put(bytes, { kind: "file", mediaType: detectedMimeType }), detectedMimeType, bytes.byteLength);
+    const ref = checkedRef(await this.store.put(bytes, { kind: "file", mediaType: mimeType }), mimeType, bytes.byteLength);
     return this.catalog(true, (entries) => {
       const key = entryKey(partition, filename);
       const previous = entries.get(key);
@@ -147,10 +146,7 @@ export class ArtifactService {
       if (version >= Number.MAX_SAFE_INTEGER) throw new RangeError("Artifact version limit reached.");
       entries.set(key, {
         partition, filename, nextVersion: version + 1,
-        versions: [...(previous?.versions ?? []), {
-          version, ref: { ...ref }, mimeType: detectedMimeType,
-          declaredMimeType, detectedMimeType
-        }]
+        versions: [...(previous?.versions ?? []), { version, ref: { ...ref }, mimeType }]
       });
       return version;
     });
@@ -167,12 +163,9 @@ export class ArtifactService {
       return version === undefined ? versions?.at(-1) : versions?.find((entry) => entry.version === version);
     });
     if (item === undefined) return undefined;
-    const ref = { ...item.ref };
-    return {
-      version: item.version, mimeType: item.mimeType,
-      declaredMimeType: item.declaredMimeType, detectedMimeType: item.detectedMimeType,
-      ref, bytes: await this.store.get(ref)
-    };
+    const ref = { ...item.ref }, { mimeType } = item;
+    const bytes = await this.store.get(ref);
+    return { version: item.version, mimeType, declaredMimeType: mimeType, detectedMimeType: detectMimeType(bytes, mimeType), ref, bytes };
   }
 
   /** Sorted filenames visible to this session, including this user's `user:` names. */
@@ -536,7 +529,7 @@ function entryKey(partition: string, filename: string): string {
   return JSON.stringify(ownJsonCopy([partition, filename]));
 }
 
-function inlineContent(content: ArtifactContent, options: ArtifactSaveOptions): { bytes: Uint8Array; declaredMimeType: string } {
+function inlineContent(content: ArtifactContent, options: ArtifactSaveOptions): { bytes: Uint8Array; mimeType: string } {
   let bytes: Uint8Array;
   let partMime: string | undefined;
   let fallback = "application/octet-stream";
@@ -563,8 +556,8 @@ function inlineContent(content: ArtifactContent, options: ArtifactSaveOptions): 
       bytes = Buffer.from(data, "base64");
     }
   }
-  const declaredMimeType = requiredText(ownField(options, "mimeType") ?? partMime ?? fallback, "mimeType");
-  return { bytes, declaredMimeType };
+  const mimeType = requiredText(ownField(options, "mimeType") ?? partMime ?? fallback, "mimeType");
+  return { bytes, mimeType };
 }
 
 /** One reference shape for publication and reload; adapter-specific optional fields survive both. */
@@ -689,12 +682,13 @@ async function readCatalog(filePath: string): Promise<Catalog> {
       for (const item of versions) {
         if (!isObject(item)) throw new Error();
         const version = ownField(item, "version"), ref = ownField(item, "ref");
-        const mimeType = requiredText(ownField(item, "mimeType"), "mimeType");
-        const declaredMimeType = requiredText(ownField(item, "declaredMimeType") ?? mimeType, "declaredMimeType");
-        const detectedMimeType = requiredText(ownField(item, "detectedMimeType") ?? mimeType, "detectedMimeType");
+        const recorded = requiredText(ownField(item, "mimeType"), "mimeType");
+        // Some builds before a release recorded the type found in the bytes, in the ref too, with the given one beside it.
+        const mimeType = requiredText(ownField(item, "declaredMimeType") ?? recorded, "declaredMimeType");
         if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0 || version >= nextVersion
           || version <= (parsed.at(-1)?.version ?? -1) || !isObject(ref)) throw new Error();
-        parsed.push({ version, mimeType, declaredMimeType, detectedMimeType, ref: checkedRef(ref, mimeType, undefined, true) });
+        const kept = checkedRef(ref, recorded, undefined, true);
+        parsed.push({ version, mimeType, ref: kept.contentType === recorded ? { ...kept, contentType: mimeType } : kept });
       }
       const key = entryKey(partition, filename);
       if (entries.has(key)) throw new Error();

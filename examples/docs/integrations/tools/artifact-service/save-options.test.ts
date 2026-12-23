@@ -25,15 +25,15 @@ test("mimeType overrides the default; the defaults follow the content; blank thr
   ]);
 });
 
-test("a part's own mimeType applies when the option is omitted, and the option is declared over it", async (t) => {
+test("a part's own mimeType applies when the option is omitted, and the option wins over it", async (t) => {
   const artifacts = new ArtifactService(createArtifactFs({ root: join(tempBase(t), "artifacts") }));
   const scope = { appName: "a", sessionId: "s" };
   const part = { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" };
   await artifacts.save(scope, "logo", part);
   assert.equal((await artifacts.load(scope, "logo"))?.mimeType, "image/png");
   await artifacts.save(scope, "logo", part, { mimeType: "application/x-test" });
-  const declared = await artifacts.load(scope, "logo");
-  assert.equal(declared?.declaredMimeType, "application/x-test");
-  assert.equal(declared?.mimeType, "image/png", "PNG bytes keep their detected type");
+  const given = await artifacts.load(scope, "logo");
+  assert.equal(given?.mimeType, "application/x-test");
+  assert.equal(given?.detectedMimeType, "image/png");
   assert.deepEqual(await artifacts.listVersions(scope, "logo"), [0, 1]);
 });
