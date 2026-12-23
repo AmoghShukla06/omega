@@ -6,6 +6,7 @@ import {
   decorateTurnError,
   isAuthError,
   isEntitlementError,
+  isModelUnavailableError,
   isNetworkError,
   isTlsCertificateVerificationError,
   isQuotaError,
@@ -78,6 +79,32 @@ describe("error classification", () => {
     expect(isRateLimitError("overloaded_error: Overloaded")).toBe(true);
     expect(isRateLimitError("503 Service Unavailable")).toBe(true);
     expect(isRateLimitError("401 Unauthorized")).toBe(false);
+  });
+  it("does not call a model the account cannot use a rate limit, even behind a 503", () => {
+    const unavailable = 'Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: model_not_found: The example-model model is not supported when using Codex with a ChatGPT account.","type":"server_error"}}';
+    expect(isModelUnavailableError(unavailable)).toBe(true);
+    expect(isRateLimitError(unavailable)).toBe(false);
+    expect(isModelUnavailableError("503 Service Unavailable")).toBe(false);
+    expect(isModelUnavailableError("400 'temperature' is not supported with this model")).toBe(false);
+    expect(isModelUnavailableError("403 the account is not entitled to use this model")).toBe(true);
+  });
+  it("does not call a model unavailable when only a feature is not supported for it", () => {
+    expect(isModelUnavailableError("400 Image input for this model is not supported")).toBe(false);
+    expect(isModelUnavailableError("400 Tool use with this model is not supported")).toBe(false);
+    expect(isModelUnavailableError("400 The example-model model is not supported when using Codex with a ChatGPT account.")).toBe(true);
+    expect(isModelUnavailableError("400 The requested model is not supported.")).toBe(true);
+    expect(isModelUnavailableError("400 Model not supported")).toBe(true);
+  });
+  it("reads a long error body with a long blank run without a stall", () => {
+    const started = performance.now();
+    expect(isModelUnavailableError(`500 ${" ".repeat(50_000)}upstream failure`)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+  it("calls a proxy's cooling credential pool a rate limit, not a model the account cannot use", () => {
+    const cooling = 'Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: no auth available","type":"server_error"}}';
+    expect(isModelUnavailableError(cooling)).toBe(false);
+    expect(isRateLimitError(cooling)).toBe(true);
+    expect(isModelUnavailableError("503 Service Unavailable: refreshing entitlements")).toBe(false);
   });
   it("classifies network failures", () => {
     expect(isNetworkError("fetch failed")).toBe(true);
@@ -200,6 +227,14 @@ describe("decorateTurnError", () => {
     expect(out).toContain("wait for the provider's usage window to reset");
     expect(out).toContain("switch providers with /login");
     expect(out).not.toContain("wait a minute");
+  });
+
+  it("gives a model the account cannot use a pick-another-model fix, not a wait-a-minute one", () => {
+    const out = decorateTurnError('Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: model_not_found: The example-model model is not supported when using Codex with a ChatGPT account.","type":"server_error"}}');
+    expect(out.split("\n")[0]).toBe("Message failed: this model is not available on your account.");
+    expect(out).toContain("Fix: pick another model with /model, or check that your account's plan includes this one.");
+    expect(out).not.toMatch(/wait a minute|rate-limiting/u);
+    expect(out.split("\n").at(-1)).toBe("Details withheld.");
   });
 
   it("gives rate-limit/overload failures a wait-or-switch fix", () => {

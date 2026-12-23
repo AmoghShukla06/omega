@@ -109,7 +109,7 @@ The service takes `POST /v1/generate` with `authorization: Bearer <key>`. Each f
 
 <details><summary>Source</summary>
 
-`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:697`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
+`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:703`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
 
 </details>
 
@@ -160,7 +160,7 @@ Keep the call ids. The model's call and the tool's result are linked only by `ca
 
 <details><summary>Source</summary>
 
-The request the runtime builds: `packages/core/src/runtime.ts:5317-5346`, with the run's abort signal from `packages/core/src/runtime.ts:5321`.
+The request the runtime builds: `packages/core/src/runtime.ts:5327-5356`, with the run's abort signal from `packages/core/src/runtime.ts:5331`.
 
 </details>
 

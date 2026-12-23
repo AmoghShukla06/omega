@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1132-1245`, `packages/core/src/runtime.ts:2713-2714`, `packages/core/src/runtime.ts:9181-9221`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1169-1176`, `packages/core/src/runtime.ts:1132-1245`, `packages/core/src/runtime.ts:2713-2714`, `packages/core/src/runtime.ts:9196-9236`.
 
 </details>
 
@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5311-5317`, `packages/core/src/models.ts:5533-5542`, `packages/core/src/models.ts:5266`, `packages/core/src/models.ts:5299-5301`, `packages/core/src/models.ts:7299-7319`, `packages/core/src/runtime.ts:12771-12780`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2629-2633`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5311-5317`, `packages/core/src/models.ts:5533-5542`, `packages/core/src/models.ts:5266`, `packages/core/src/models.ts:5299-5301`, `packages/core/src/models.ts:7299-7319`, `packages/core/src/runtime.ts:12786-12795`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2629-2633`.
 
 </details>
 
@@ -200,7 +200,7 @@ Instructions are fixed for the life of a spec. To change them for one run, pass 
 
 <details><summary>Source</summary>
 
-`runAgent` builds an app from the agent it is given on each call (`packages/core/src/framework.ts:2982-3007`). The system message joins the agent's instructions, the skills' instructions, the recalled context and the agent's learned procedures (`packages/core/src/runtime.ts:11144`).
+`runAgent` builds an app from the agent it is given on each call (`packages/core/src/framework.ts:2982-3007`). The system message joins the agent's instructions, the skills' instructions, the recalled context and the agent's learned procedures (`packages/core/src/runtime.ts:11159`).
 
 </details>
 
@@ -357,7 +357,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1034-1039`, `packages/core/src/runtime.ts:10874`, `packages/core/src/runtime.ts:10900-10905`, `packages/core/src/runtime.ts:10972-11001`.
+`packages/core/src/types.ts:1040-1045`, `packages/core/src/runtime.ts:10889`, `packages/core/src/runtime.ts:10915-10920`, `packages/core/src/runtime.ts:10987-11016`.
 
 </details>
 
@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2866-2885`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
+`packages/core/src/types.ts:2872-2891`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
 
 </details>
 
@@ -692,7 +692,7 @@ When the run starts, the agent contract compares the list with the kinds the pro
 
 <details><summary>Source</summary>
 
-`agent()` builds the spec from these options (`packages/core/src/framework.ts:3279-3330`); the default id is `slugId` (`packages/core/src/framework.ts:7771-7774`) and the presets are expanded at `packages/core/src/framework.ts:7661-7714`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:11144`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5235-5256`). The handoff tool's schema is at `packages/core/src/runtime.ts:11241-11282`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1864-1902`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:1024-1031` and `packages/core/src/agent-contract.ts:1043-1050`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:270-296`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:536-545`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1792-1823`, with the first tool kept at `packages/core/src/framework.ts:1815-1820`).
+`agent()` builds the spec from these options (`packages/core/src/framework.ts:3279-3330`); the default id is `slugId` (`packages/core/src/framework.ts:7771-7774`) and the presets are expanded at `packages/core/src/framework.ts:7661-7714`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:11159`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5235-5256`). The handoff tool's schema is at `packages/core/src/runtime.ts:11256-11297`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1864-1902`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:1024-1031` and `packages/core/src/agent-contract.ts:1043-1050`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:270-296`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:536-545`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1792-1823`, with the first tool kept at `packages/core/src/framework.ts:1815-1820`).
 
 </details>
 
@@ -808,7 +808,7 @@ An unannotated tool asks only when the runtime option `unannotatedTools` is `"as
 
 <details><summary>Source</summary>
 
-The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7182-7212`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7274-7292`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7731-7735`), then the pre-action authorizer (`packages/core/src/runtime.ts:7839-7848`) and the syscall table (`packages/core/src/runtime.ts:7901-7911`).
+The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7192-7222`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7284-7302`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7746-7750`), then the pre-action authorizer (`packages/core/src/runtime.ts:7854-7863`) and the syscall table (`packages/core/src/runtime.ts:7916-7926`).
 
 </details>
 
@@ -898,7 +898,7 @@ All the fields:
 
 <details><summary>Source</summary>
 
-`RunOutput` is declared at `packages/core/src/types.ts:1593-1699`.
+`RunOutput` is declared at `packages/core/src/types.ts:1599-1705`.
 
 </details>
 
@@ -1013,7 +1013,7 @@ Apart from the one retry of the final-response call, the agent loop retries noth
 
 <details><summary>Source</summary>
 
-`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4979-4993`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4989-5003`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
 
 </details>
 

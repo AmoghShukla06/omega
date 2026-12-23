@@ -37,7 +37,7 @@ export interface AppliedFileEdit {
 }
 
 export type FileEditOutcome =
-  | { readonly ok: true; readonly updated: string; readonly applied: readonly AppliedFileEdit[]; readonly editRanges?: readonly (readonly [number, number, number, number])[] }
+  | { readonly ok: true; readonly updated: string; readonly applied: readonly AppliedFileEdit[]; readonly editRanges?: readonly (readonly [number, number, number, number])[]; readonly skipped?: readonly number[] }
   | { readonly ok: false; readonly error: string; readonly editIndex: number };
 
 interface MatchRange {
@@ -259,14 +259,14 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
   const bodyLines = body.split("\n");
 
   const planned: { readonly range: MatchRange; readonly editIndex: number; readonly strictness: FileEditStrictness }[] = [];
-  const applied: AppliedFileEdit[] = [];
-
+  const applied: AppliedFileEdit[] = [], skipped: number[] = []; // skipped: indexes of no-op edits
   for (let index = 0; index < edits.length; index += 1) {
     const edit = edits[index] as FileEditRequest;
     if (canonicalizeFilePattern(edit.oldString).length === 0) {
       return fail({ ok: false, error: `edit ${index + 1}: oldString is empty; give the exact text to replace`, editIndex: index });
     }
     if (canonicalizeFilePattern(edit.oldString) === canonicalizeFilePattern(edit.newString)) {
+      if (skipped.push(index) < edits.length) continue; // a no-op beside real edits is reported, not fatal
       return fail({ ok: false, error: `edit ${index + 1}: oldString and newString are identical, so it would change nothing`, editIndex: index });
     }
     const located = locate(body, bodyLines, starts, edit);
@@ -364,7 +364,7 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
   }
   if (!append(raw.slice(cursor), false)) return boundaryError(previousEditIndex);
   if (review && cursor < raw.length) review.parents.push({ fieldId: "f1", start: cursor, end: raw.length });
-  return { ok: true, updated, applied, editRanges: raw.includes("\r") || updated.includes("\r") ? [] : editRanges };
+  return { ok: true, updated, applied, editRanges: raw.includes("\r") || updated.includes("\r") ? [] : editRanges, ...(skipped.length > 0 ? { skipped } : {}) };
 }
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).

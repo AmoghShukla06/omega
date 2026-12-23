@@ -645,6 +645,12 @@ export interface VerifyGatePolicy {
    */
   testsRan?(call: ToolCall, result: ToolResult): boolean;
   /**
+   * Whether the call only reads the workspace (such as `git status` or `ls`): `true` runs it without arming the gate, so
+   * it neither needs a check after it nor interrupts a check that is running. Any other value, or a throw, keeps the
+   * call a possible mutation. Absent: every shell, terminal and Python session call arms the gate.
+   */
+  readOnlyCall?(call: ToolCall): boolean;
+  /**
    * Called once with the run's final counters when the run ends by throwing (a turn or call limit, a failed model call, an
    * abort), which has no output to carry them. A run that returns reports them on its output instead. A throw from this
    * hook is ignored.

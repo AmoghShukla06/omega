@@ -56,7 +56,7 @@ export async function seedShop(store: FileMemoryStore) {
 
 <details><summary>Source</summary>
 
-The automatic write of a user message: `packages/core/src/runtime.ts:9774-9787`.
+The automatic write of a user message: `packages/core/src/runtime.ts:9789-9802`.
 
 </details>
 

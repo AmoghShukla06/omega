@@ -708,7 +708,7 @@ import {
   countTurns,
   createForkedSession,
   findChatSessionRecord,
-  openChatSessionStore,
+  peekChatSessions,
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
@@ -726,7 +726,7 @@ import {
   type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
-import { liveChatSessionRef, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
+import { liveChatSessionRef, parseChatContinueFlag, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import { requestLedgerFromCalls, type ChatLedgerCall } from "../request-ledger.js";
 import { formatContextRecoveryNotices } from "./context-recovery-notice.js";
@@ -4494,10 +4494,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Session summaries for the resume picker (SE1). Bound to the live session store once start() runs.
   let listSessionsFn: () => Promise<readonly ChatSessionSummary[]> = async () => {
     try {
-      const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
+      const records = options.io.sessionStore !== undefined
+        ? await options.io.sessionStore.list()
+        : await peekChatSessions(options.args, options.workspaceRoot);
       const projectId = resolveProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
-      return chatSessionSummaries(await store.list(), projectId, "", uid);
+      return chatSessionSummaries(records, projectId, "", uid);
     } catch {
       return [];
     }
@@ -9523,7 +9525,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...(model ? { model } : {}),
             endpoint_kind: classifyEndpointKind(tuiTelEnv["OMEGA_BASE_URL"] ?? tuiTelEnv["AGENTCC_BASE_URL"]),
             permission_mode: modeFn(),
-            is_resumed: options.args.includes("--continue") || options.args.includes("--resume"),
+            is_resumed: parseChatContinueFlag(options.args).requested || options.args.includes("--resume"),
             surface: "tui",
             mcp_server_count: toolRuntime.mcpDiagnostics.length,
             skill_count: learnedSkills.entries.length

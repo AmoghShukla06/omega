@@ -43,7 +43,7 @@ export interface ChatCommandIo {
    * (chat-command.ts); every surface that would suggest a slash command or a key to press prints a shell
    * command instead, or nothing.
    */
-  readonly oneShot?: boolean;
+  readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
   readonly isTty?: boolean;
   /**
    * Whether a person types stdin at a terminal. Unset: `process.stdin.isTTY` when `stdin` is not injected, else `isTty`.
@@ -172,6 +172,22 @@ export interface ChatToolResultRecord {
   readonly refusal?: { readonly code: string; readonly cause: string; readonly next: string };
 }
 
+/** What a turn ran after its last file edit: each shell command with its exit code, oldest first. */
+export interface ChatCommandsAfterEdit {
+  /** The last file-tool call that changed a file, and its path when arguments were recorded. */
+  readonly lastEdit: { readonly tool: string; readonly path?: string };
+  readonly commands: readonly {
+    readonly command: string;
+    /** Absent when the result carried none (a background job) or the command was not run. */
+    readonly exitCode?: number;
+    readonly timedOut?: true;
+    /** The call was refused or failed before the command ran. */
+    readonly notRun?: true;
+  }[];
+  /** How many earlier commands were left off; the list keeps the last 10. */
+  readonly omitted?: number;
+}
+
 export interface ChatLearnedRecord {
   readonly convention: string;
   readonly scope: "workspace";
@@ -258,6 +274,8 @@ export interface ChatSentinelRecord {
   readonly costBudgetNotice?: string;
 }
 
+export type ChatTurnStopReason = "completed" | "interrupted" | "failed" | NonNullable<RunOutput["stopReason"]>;
+
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
   /** The human or automation identity that triggered this turn, when the launch supplied one. */
@@ -266,6 +284,8 @@ export interface ChatTurnRecord {
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  /** The session this turn belongs to: `omega chat --session <id>` continues it. */
+  readonly sessionId?: string;
   readonly completionFileCheck?: {
     readonly protocol: "omega-chat-completion-file-check/v1";
     readonly written: readonly string[];
@@ -280,6 +300,12 @@ export interface ChatTurnRecord {
   /** Cumulative request ledger, split between the lead model and Omega side work. */
   readonly sessionUsage?: import("./turn-cost.js").ChatSessionUsageBreakdown;
   readonly interrupted?: boolean;
+  /**
+   * Why the turn ended, as the runtime saw it (never the model's own account): `completed` when the model
+   * answered, `interrupted` on Ctrl+C, SIGTERM or SIGINT, `failed` beside an `error`, else the run's `RunOutput.stopReason`
+   * (`turn_limit` when `--max-turns` ran out).
+   */
+  readonly stopReason?: ChatTurnStopReason;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;
   readonly workflow?: ChatWorkflowTurnReceipt;
@@ -292,6 +318,8 @@ export interface ChatTurnRecord {
   readonly memoriesMasked?: RunOutput["memoriesMasked"];
   /** The run's verify gate counters (`RunOutput.verifyGate`): present only when a one-shot run passed the gate (chat/headless-verify-gate.ts). */
   readonly verifyGate?: RunOutput["verifyGate"];
+  /** The shell commands run after the turn's last file-tool edit, from the tool log (chat/commands-after-edit.ts); absent when no file was edited. */
+  readonly commandsAfterLastEdit?: ChatCommandsAfterEdit;
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */

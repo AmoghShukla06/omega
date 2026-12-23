@@ -91,6 +91,9 @@ function formatShellResultForModel(output: JsonValue): JsonValue {
   if (typeof stderr === "string" && stderr.length > 0) parts.push(`[stderr]\n${stderr}`);
   if (typeof timeoutHint === "string" && timeoutHint.length > 0) parts.push(`[timeout]\n${timeoutHint}`);
   if (typeof networkIsolation === "string" && networkIsolation.length > 0) parts.push(`[network]\n${networkIsolation}`);
+  const scratch = ownField(record, "scratchWriteRefused");
+  const scratchMessage = typeof scratch === "object" && scratch !== null && !Array.isArray(scratch) ? ownField(scratch, "message") : undefined;
+  if (typeof scratchMessage === "string") parts.push(`[scratch write refused]\n${scratchMessage}`);
   return parts.join("\n");
 }
 

@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6180-6244`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6190-6254`).
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11777-11810`; the denial with no handler: `packages/core/src/runtime.ts:11016-11032`. An `isError` result throws: `packages/core/src/mcp.ts:4851-4889`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11792-11825`; the denial with no handler: `packages/core/src/runtime.ts:11031-11047`. An `isError` result throws: `packages/core/src/mcp.ts:4851-4889`.
 
 </details>
 

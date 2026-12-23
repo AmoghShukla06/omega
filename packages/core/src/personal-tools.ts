@@ -12,11 +12,13 @@ import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
 import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryFileVerdict } from "./file-text-shape.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
-import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileContent } from "./file-read-window.js";
+import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP } from "./file-read-window.js";
+import { readFileWindow } from "./file-read-outline.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { appendRefusal, readBeforeWrite, replacedFields, shrinkRefusal } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -573,8 +575,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         "when the model supports image tool results; otherwise they keep their binary-file label. " +
         `With no offset or limit, one call returns the whole file ` +
         `up to ${FILE_READ_DEFAULT_LINE_LIMIT} lines and ${maxContentChars} characters, so read a file whole unless it ` +
-        "is larger. A larger file comes back cut at a line boundary, with totalLines and nextOffset: continue from " +
-        "nextOffset (and nextCharOffset as charOffset inside a long line). Refuses other binary files instead of corrupting them.",
+        "is larger. A larger source file comes back as its outline (top-level lines with their line numbers): read the part you need with offset and limit. " +
+        "Any other cut read gives totalLines and nextOffset: continue from nextOffset (and nextCharOffset as charOffset inside a long line). Refuses other binary files instead of corrupting them.",
       inputSchema: {
         type: "object",
         properties: {
@@ -698,11 +700,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             evidence: { path: filePath, contentBytes: size, binaryFormat: format }
           };
         }
-        const window = windowFileContent(content, {
+        const window = readFileWindow(content, {
           maxChars,
           lineNumbers,
           charOffset: nonNegativeInteger(input, "charOffset", 0),
-          path: filePath,
+          path: filePath, outline: ["offset", "limit", "charOffset"].every((key) => declaredField(input, key) === undefined),
           ...(optionalNumber(input, "offset") !== undefined ? { offset: optionalNumber(input, "offset") as number } : {}),
           ...(optionalNumber(input, "limit") !== undefined ? { limit: optionalNumber(input, "limit") as number } : {})
         });
@@ -715,7 +717,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           truncated: window.truncated,
           ...(window.nextOffset !== undefined ? { nextOffset: window.nextOffset } : {}),
           ...(window.nextCharOffset !== undefined ? { nextCharOffset: window.nextCharOffset } : {}),
-          ...(window.notice !== undefined ? { notice: window.notice } : {}),
+          ...(window.notice !== undefined ? { notice: window.notice } : {}), ...(window.outline === true ? { outline: true } : {}),
           evidence: {
             path: filePath,
             contentPreview: truncate(window.text, 2_000),
@@ -1073,7 +1075,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // ToolResult, which keeps it.
       projectResultForModel: withoutEvidenceFields(["contentPreview", "diff"]),
       description:
-        "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file " +
+        "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change " +
+        "or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file " +
         "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
         `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded). ` +
         "For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) " +
@@ -1087,6 +1090,10 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             type: "string",
             enum: ["utf8", "base64"],
             description: "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+          },
+          overwrite: {
+            type: "boolean",
+            description: "Set true to replace an existing file with content less than half its size; without it, that write is refused."
           },
           mode: {
             type: "string",
@@ -1133,11 +1140,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
+            const refusal = declaredField(input, "overwrite") === true ? undefined : shrinkRefusal(filePath, await readBeforeWrite(context.sandbox, filePath), bytes);
+            if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
             await writeBytes.call(context.sandbox, filePath, bytes);
             return {
-              path: filePath,
-              bytes: bytes.byteLength,
-              encoding: "base64",
+              path: filePath, bytes: bytes.byteLength, encoding: "base64",
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
           });
@@ -1161,7 +1168,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.
           const before = await readBeforeWrite(context.sandbox, filePath);
-          const refusal = mode === "append" ? appendRefusal(filePath, before) : undefined;
+          // An append only adds to the file, so it can never delete most of it.
+          const refusal = mode === "append" ? appendRefusal(filePath, before)
+            : declaredField(input, "overwrite") === true ? undefined : shrinkRefusal(filePath, before, content);
           if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
           const nextContent = mode === "append" && before.state === "read"
             ? before.text + content
@@ -1355,6 +1364,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // Environment honesty: when the failure is the sandbox's missing network, the result must
         // SAY so (with the web-tool routing advice) instead of leaving a bare resolver error.
         const networkIsolation = detectShellNetworkIsolation(result);
+        const scratchWriteRefused = detectScratchWriteRefusal(result);
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const spill = {
           tool: "terminal_exec",
@@ -1382,6 +1392,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
           evidence: {
             commandLine: [command, ...args],
             stdoutPreview: truncate(result.stdout, Math.min(maxStdoutChars, 2_000)),

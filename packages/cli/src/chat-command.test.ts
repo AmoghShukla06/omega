@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1230,6 +1230,37 @@ describe("chatCommand (X10 recall card — memory made visible)", () => {
       workspaceId: "plain-memory-proj"
     });
     expect(remembered.map((hit) => hit.record.content)).toContain("The user prefers concise handovers.");
+  }, 15_000);
+
+  it("--json says the runtime stopped the turn at --max-turns, and completed when the model answered", async () => {
+    const runTurn = async (session: string, extra: readonly string[]): Promise<ChatTurnRecord> => {
+      const out = capture();
+      const provider = new ScriptedToolProvider([
+        { id: "call-search", name: "tool_search", arguments: { query: "read", limit: 1 } }
+      ], "best effort so far");
+      const code = await chatCommand(["--json", "--model", "fixture-tools", "--session", session, ...extra], {
+        stdout: out.stdout,
+        isTty: false,
+        provider,
+        workspace: PINNED_WORKSPACE,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        stdin: scriptedLines(["look around", "/exit"])
+      });
+      expect(code).toBe(0);
+      return out.text()
+        .split("\n")
+        .filter((line) => line.startsWith("{\"turn\":"))
+        .map((line) => JSON.parse(line) as ChatTurnRecord)[0]!;
+    };
+
+    const capped = await runTurn("stop-reason-capped", ["--max-turns", "1"]);
+    expect(capped.stopReason).toBe("turn_limit");
+    expect(capped.content).toBe("best effort so far");
+
+    const answered = await runTurn("stop-reason-answered", []);
+    expect(answered.stopReason).toBe("completed");
+    expect(answered.content).toBe("best effort so far");
   }, 15_000);
 
   it("shows the durable recall count plus per-memory provenance once project memory is in context", async () => {
@@ -11601,6 +11632,96 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toBe("first persistent turn");
   });
 
+  it("runs no turn for a --continue word when a saved session cannot be read and no title matches", async () => {
+    const provider = new InputCapturingProvider();
+    const launch = async (args: readonly string[], lines: string[] = ["/exit"]) => {
+      const out = capture();
+      const code = await chatCommand(["--model", "fixture-capture", ...args], {
+        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), stdin: scriptedLines(lines)
+      });
+      return { code, text: out.text() };
+    };
+    await launch(["--session", "readable"], ["hello there", "/title docs", "/exit"]);
+    await launch(["--session", "broken"], ["hello again", "/title parser fix", "/exit"]);
+    const records = path.join(workspace, ".omega", "chat-sessions.v2", "records");
+    const file = readdirSync(records).map((name) => path.join(records, name)).find((name) => readFileSync(name, "utf8").includes("parser fix"))!;
+    writeFileSync(file, readFileSync(file, "utf8").slice(0, 200), "utf8");
+    provider.lastUserInput = "";
+    const lost = await launch(["--continue", "parser fix"]);
+    expect(lost.text).toContain("1 saved session could not be read, so it may be a session title or a prompt. No turn ran.");
+    expect(lost.code).toBe(1);
+    expect(provider.lastUserInput).toBe("");
+    // A title that can be read still reopens its session.
+    expect((await launch(["--continue", "docs"])).text).toContain("session readable");
+    expect(provider.lastUserInput).toBe("");
+  }, 60_000);
+
+  // `exit`, `session` and `sent` are what the published 1.9.0 does with each form, except where the row says "new".
+  it.each<{ readonly args: readonly string[]; readonly exit: number; readonly session?: string; readonly sent?: string; readonly says?: string; readonly stdin?: AsyncIterable<string>; readonly tty?: boolean; readonly name?: string }>([
+    { args: ["--continue", "parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "parser fix" matches its title "Parser fix".' },
+    { args: ["--continue", "PARSER", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "PARSER" matches its title "Parser fix".' },
+    { args: ["do it", "--continue", "parser fix"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "parser fix", "--max-retries", "1", "do", "it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "parser fix", "-p", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "parser fix", "--", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--session", "s-docs1", "--continue", "parser fix", "do it"], exit: 0, session: "s-docs1", sent: "do it" },
+    { args: ["--session", "s-docs1", "--continue", "parser fix"], exit: 0, session: "s-docs1" },
+    { args: ["--continue", "docs", "do it"], exit: 1, says: "it matches the titles of 2 saved sessions. No turn ran." },
+    { args: ["--continue", "zzz", "do it"], exit: 1, says: "no saved session in this project has that title. No turn ran." },
+    { args: ["--continue", "fix", "the", "bug"], exit: 0, session: "s-parser", sent: "the bug" },
+    { args: ["--continue", "repair", "the", "bug"], exit: 1, says: 'omega chat --continue -- "repair the bug"' },
+    { args: ["--continue", "parser fix", ""], exit: 2 },
+    { args: ["--continue", ""], exit: 0, session: "s-last" },
+    { args: ["--continue", "", "do it"], exit: 0, session: "s-last", sent: "do it" },
+    { args: ["--continue", "--", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" }, // the command the refusal prints; new
+    { args: ["--continue", "parser fix"], name: "piped text", exit: 0, session: "s-parser", sent: "msg", stdin: scriptedLines(["msg"]) },
+    { args: ["--continue", "repair the bug"], name: "piped text", exit: 1, says: 'Send it as a prompt: omega chat --continue -- "repair the bug"', stdin: scriptedLines(["msg"]) },
+    { args: ["--continue", "repair the bug"], name: "empty pipe", exit: 1, says: "without a terminal a prompt needs `--` before it. No turn ran.", stdin: scriptedLines([]) },
+    { args: ["--continue", "repair the bug"], name: "blank lines", exit: 1, stdin: scriptedLines(["", "  "]) },
+    { args: ["--continue", "repair the bug"], name: "open silent pipe", exit: 1, stdin: { [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<string>>(() => undefined) }) } },
+    { args: ["--continue", "s-docs1"], name: "a session id", exit: 1, says: "Reopen the session: omega chat --session s-docs1" },
+    { args: ["--continue", "s-docs1", "do it"], name: "a session id", exit: 1, says: "it is the id of a saved session, not a title. No turn ran." },
+    { args: ["--continue", "chat-0b7f3c52-6f0e-4c1c-9d0a-2f6f0f3b9a11"], name: "the id of a session that is gone", exit: 1, says: "no saved session in this project has that id or title" },
+    { args: ["--continue", "-5 fix"], exit: 1, says: 'Send it as a prompt: omega chat --continue -- "-5 fix"' },
+    { args: ["--continue", "-5 fix", "do it"], exit: 1, says: 'omega chat --continue -- "-5 fix do it"' },
+    { args: ["--continue", "--", "-5 fix"], exit: 0, session: "s-last", sent: "-5 fix" },
+    // At a terminal.
+    { args: ["--continue", "parser fix", "do it"], tty: true, exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "zzz", "do it"], tty: true, exit: 1 },
+    { args: ["--continue", "s-docs1"], tty: true, exit: 1, says: "Reopen the session: omega chat --session s-docs1" },
+    { args: ["--continue", "-5 fix"], tty: true, exit: 1 },
+    // new: 1.9.0 exits 1 here,
+    { args: ["--continue", "repair the bug"], tty: true, exit: 0, session: "s-last", sent: "repair the bug" },
+    { args: ["--continue", "-p", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" },
+    // drops the word after the second --continue here,
+    { args: ["--continue", "--continue", "parser fix"], exit: 0, session: "s-parser" },
+    { args: ["--continue", "parser fix", "--continue", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    // and answers in a new session here.
+    { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue=zzz", "do it"], exit: 1, says: 'no saved session titled "zzz" in this project.' }
+  ])("--continue with a title and a prompt: $args $name", async ({ args, exit, session, sent, says, stdin, tty = false }) => {
+    const store = new InMemoryDurableRunStore();
+    const provider = new InputCapturingProvider();
+    const launch = async (launchArgs: readonly string[], input: AsyncIterable<string>, stdinIsTty = false) => {
+      const out = capture();
+      const code = await chatCommand(["--model", "fixture-capture", ...launchArgs], {
+        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), sessionStore: store, stdin: input, stdinIsTty
+      });
+      return { code, text: out.text() };
+    };
+    for (const [id, title] of [["s-parser", "Parser fix"], ["s-docs1", "docs one"], ["s-docs2", "docs two"], ["s-last", undefined]] as const) {
+      await launch(["--session", id], scriptedLines([`hello from ${id}`, ...(title !== undefined ? [`/title ${title}`] : []), "/exit"]));
+    }
+    provider.userInputs.length = 0;
+    const result = await launch(args, stdin ?? scriptedLines(["/exit"]), tty);
+    expect(result.code, result.text).toBe(exit);
+    expect(provider.userInputs).toHaveLength(sent === undefined ? 0 : 1);
+    if (sent !== undefined) expect(provider.lastUserInput).toBe(sent);
+    if (session !== undefined) expect(result.text).toContain(`resumed session ${session}`);
+    else expect(result.text).not.toContain("resumed session");
+    if (says !== undefined) expect(result.text).toContain(says);
+  }, 60_000);
+
   it("--continue opens the newest session, resolves titles, and lists candidates on ambiguity (W1-12)", async () => {
     const store = new InMemoryDurableRunStore();
     const provider = new InputCapturingProvider();
@@ -11634,9 +11755,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(bareCode).toBe(0);
     expect(bare.text()).toContain("session cont-newest");
 
-    // --continue "<title>" → the session whose persisted /title matches.
+    // --continue="<title>" → the session whose persisted /title matches.
     const titled = capture();
-    const titledCode = await chatCommand(["--model", "fixture-capture", "--continue", "parser fix"], {
+    const titledCode = await chatCommand(["--model", "fixture-capture", "--continue=parser fix"], {
       stdout: titled.stdout,
       isTty: false,
       provider,
@@ -11648,10 +11769,60 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(titledCode).toBe(0);
     expect(titled.text()).toContain("session cont-titled");
 
+    // --continue "<title or part of one>" → that session, as before, and the output says so. No turn runs.
+    const word = async (args: readonly string[], sessionStore: unknown = store) => {
+      const out = capture();
+      const code = await chatCommand(["--model", "fixture-capture", ...args], {
+        stdout: out.stdout,
+        isTty: false,
+        provider,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: sessionStore as InMemoryDurableRunStore,
+        stdin: scriptedLines(["/exit"])
+      });
+      return { code, text: out.text() };
+    };
+    provider.lastUserInput = "";
+    const byWord = await word(["--continue", "Parser Fix"]);
+    expect(byWord.code).toBe(0);
+    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
+    expect(byWord.text).toContain("session cont-titled");
+    const byPart = await word(["--continue", "parser"]);
+    expect(byPart.code).toBe(0);
+    expect(byPart.text).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
+    expect(provider.lastUserInput).toBe("");
+    // Sessions that cannot be read are refused before a turn runs.
+    const unreadable = await word(["--continue", "add a test"], new Proxy(store, {
+      get: (target, key) => key === "list" ? async () => { throw new Error("unreadable"); } : Reflect.get(target, key, target)
+    }));
+    expect(unreadable.code).toBe(1);
+    expect(unreadable.text).toContain("the saved sessions could not be read");
+    expect(provider.lastUserInput).toBe("");
+    // After `--` the same words are a prompt.
+    expect((await word(["--continue", "--", "parser fix"])).code).toBe(0);
+    expect(provider.lastUserInput).toContain("parser fix");
+
+    // --continue "<prompt>" → the prompt runs as one turn in the newest session.
+    const prompted = capture();
+    const promptedCode = await chatCommand(["--model", "fixture-capture", "--continue", "fix the failing test"], {
+      stdout: prompted.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: store,
+      stdinIsTty: true // typed at a terminal
+    });
+    expect(prompted.text()).not.toContain("no saved session titled");
+    expect(promptedCode).toBe(0);
+    expect(provider.lastUserInput).toContain("fix the failing test");
+    expect(prompted.text()).toContain("cont-newest");
+
     // An ambiguous title lists the candidates and exits WITHOUT starting a session.
     await seed("cont-titled-2", ["/title parser fix v2"]);
     const ambiguous = capture();
-    const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue", "parser"], {
+    const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue=parser"], {
       stdout: ambiguous.stdout,
       isTty: false,
       provider,
@@ -11661,10 +11832,15 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/exit"])
     });
     expect(ambiguousCode).toBe(1);
-    expect(ambiguous.text()).toContain('--continue "parser" matches 2 sessions:');
+    expect(ambiguous.text()).toContain('--continue="parser" matches 2 sessions:');
     expect(ambiguous.text()).toContain("cont-titled");
     expect(ambiguous.text()).toContain("cont-titled-2");
     expect(ambiguous.text()).toContain("pick one: omega chat --session <id>");
+    provider.lastUserInput = "";
+    const wordAmbiguous = await word(["--continue", "parser"]);
+    expect(wordAmbiguous.code).toBe(1);
+    expect(wordAmbiguous.text).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
+    expect(provider.lastUserInput).toBe("");
 
     // No saved sessions at all → honest notice, fresh session, clean exit.
     const fresh = capture();
@@ -11778,7 +11954,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     }
 
     // The title still reopens a titled-only launch by name.
-    const byTitle = await launch(["--continue", "second name"], ["/exit"]);
+    const byTitle = await launch(["--continue=second name"], ["/exit"]);
     const secondId = String(titled.find((record) => record.metadata?.["sessionTitle"] === "second name")?.metadata?.["chatSessionId"]);
     expect(byTitle).toContain(secondId);
   });
@@ -11802,7 +11978,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     };
     await run([], ["/title named only", "/exit"]);
     const continued = await run(["--continue"], ["/exit"]);
-    expect(continued).toContain('no session in this project has a saved turn yet — starting a new session (--continue "<title>" reopens a titled one).');
+    expect(continued).toContain('no session in this project has a saved turn yet — starting a new session (--continue="<title>" reopens a titled one).');
     expect(continued).not.toContain("no saved sessions in this project yet");
     expect(continued).not.toContain("no saved turns for");
   });
@@ -13440,6 +13616,70 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     // The file existed after the edit; /undo removed it (it had been newly created).
     expect(existsSync(path.join(workspace, "fresh.txt"))).toBe(false);
     expect(out.text()).toContain("↩ undid edit — removed fresh.txt");
+  });
+
+  it("keeps no undo entry for a write the tool refused, and still undoes the edit before it", async () => {
+    const original = `${"a long line of the original file\n".repeat(200)}`;
+    writeFileSync(path.join(workspace, "note.txt"), original, "utf8");
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("file_write", { path: "other.txt", content: "KEPT\n" }, "w1"),
+        // Under half of a file over 4 KB: file_write refuses it after the gate approved the call.
+        toolCall("file_write", { path: "note.txt", content: "FRAGMENT\n" }, "w2")
+      ],
+      "done"
+    );
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-refused"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["edit both", "/undo", "/redo", "/exit"]),
+      confirm: async (request) => request.factor === "file_edit"
+    });
+    expect(out.text()).toContain("removed other.txt");
+    expect(out.text()).not.toContain("restored note.txt");
+    expect(readFileSync(path.join(workspace, "note.txt"), "utf8")).toBe(original);
+    expect(readFileSync(path.join(workspace, "other.txt"), "utf8")).toBe("KEPT\n");
+  });
+
+  it("keeps a good edit when a later call with the same id fails or is refused", async () => {
+    const original = `${"a long line of the original file\n".repeat(200)}`;
+    writeFileSync(path.join(workspace, "note.txt"), original, "utf8");
+    // Some servers number the calls of every turn from call_0; here each turn makes one call.
+    const calls = [
+      toolCall("file_write", { path: "a.txt", content: "GOOD\n" }, "call_0"),
+      toolCall("file_read", { path: "missing.txt" }, "call_0"),
+      toolCall("file_write", { path: "./note.txt", content: "FRAGMENT\n" }, "call_0")
+    ];
+    let next = 0;
+    const provider = {
+      id: "fixture-tools",
+      supports: ["text"] as const,
+      generate: async (request: ModelRequest): Promise<ModelResponse> => {
+        const asked = request.messages.at(-1)?.role !== "tool";
+        return asked && next < calls.length ? { content: "", toolCalls: [calls[next++]!] } : { content: "done" };
+      }
+    } as unknown as ModelProvider;
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-same-id"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["write a", "read it", "write note", "/undo", "/undo", "/exit"]),
+      confirm: async (request) => request.factor === "file_edit"
+    });
+    expect(next).toBe(3);
+    expect(out.text()).toContain("undid edit \u2014 removed a.txt");
+    expect(out.text()).not.toContain("restored");
+    expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
+    expect(readFileSync(path.join(workspace, "note.txt"), "utf8")).toBe(original);
   });
 
   // Each write is approved, then the tool refuses it. root reads and writes every file, so the mode cases need a user.
@@ -15316,6 +15556,7 @@ describe("chatCommand (Phase 1C interrupt / cancel — barge-in)", () => {
     // The interrupted turn is recorded as interrupted, not as a normal completion and not as a
     // thrown error.
     expect(record.interrupted).toBe(true);
+    expect(record.stopReason).toBe("interrupted");
     expect(record.error).toBeUndefined();
     expect(record.turn).toBe(1);
     expect(record.input).toBe("go");

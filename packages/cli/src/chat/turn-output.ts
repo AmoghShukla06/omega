@@ -31,8 +31,9 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
   "/retry",
@@ -72,7 +73,7 @@ export interface RenderFailedTurnOutputInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly turn: number;
-  readonly line: string;
+  readonly line: string; readonly sessionId?: string;
   readonly message: string;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
@@ -130,6 +131,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly streamed: string;
   readonly turn: number;
   readonly line: string;
+  /** The live session id the `--json` record carries, so a script can continue the session. */
+  readonly sessionId?: string;
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
   readonly content: string;
@@ -213,7 +216,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -221,9 +224,9 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
-      input: input.line,
+      input: input.line, sessionId: ownField(input, "sessionId"),
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
-      error: input.message,
+      error: input.message, stopReason: "failed",
       recovery
     })}\n`);
     return;
@@ -310,6 +313,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -320,6 +324,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
@@ -328,6 +334,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.sessionCost.usage !== undefined && Object.values(input.sessionCost.usage.side).some((bucket) => bucket.requests > 0)
         ? { sessionUsage: input.sessionCost.usage }
         : {}),
+      stopReason: input.run.stopReason ?? "completed",
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),
@@ -348,6 +355,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
+  if (afterEdit !== undefined && input.io.oneShot === true) writeOut(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
+  if (input.run.stopReason === "turn_limit") writeOut(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
   if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13912
+    "fields": 13913
   },
   "types": [
     {
@@ -40964,6 +40964,7 @@
         "graderPathsAbsent",
         "onMutation",
         "testsRan",
+        "readOnlyCall",
         "onRejected",
         {
           "name": "maxNudges",

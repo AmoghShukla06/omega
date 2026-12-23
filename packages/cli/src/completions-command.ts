@@ -4,7 +4,7 @@
  * scripts themselves are generated from the declarative registry in `completions-templates.ts` (so
  * they cannot drift from the real command set — a companion test enforces it).
  *
- * `--continue` completion is dynamic: the generated scripts call `omega completions __continue`,
+ * `--continue=<title>` completion is dynamic: the generated scripts call `omega completions __continue`,
  * the hidden helper here, which lists recent session TITLES for the current workspace from the
  * per-session store (session-store-v2 index) via the same `chatSessionSummaries` the `/resume`
  * picker uses. The helper prints one title per line and stays silent on any error (a completion
@@ -12,8 +12,7 @@
  */
 import path from "node:path";
 import type { DurableRunStore } from "@omega/core";
-import { openChatSessionStore } from "./chat/session-controls.js";
-import { chatSessionSummaries } from "./chat/session-controls.js";
+import { chatSessionSummaries, peekChatSessions } from "./chat/session-controls.js";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import {
   COMPLETION_SHELLS,
@@ -59,7 +58,7 @@ export function completionInstallInstructions(shell?: CompletionShell): string {
   };
   const chosen = shell !== undefined ? [blocks[shell]] : COMPLETION_SHELLS.map((s) => blocks[s]);
   return [
-    "Install omega shell completions (tab-complete commands, subcommands, flags, and --continue",
+    "Install omega shell completions (tab-complete commands, subcommands, flags, and --continue=",
     "session titles):",
     "",
     ...chosen.flatMap((block) => [block, ""]),
@@ -81,9 +80,10 @@ function usage(): string {
 async function printContinueValues(args: readonly string[], out: Pick<NodeJS.WriteStream, "write">, io: CompletionsCommandIo): Promise<number> {
   try {
     const workspaceRoot = path.resolve(valueAfter(args, "--workspace") ?? process.cwd());
-    const store = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, { notify: () => undefined });
+    // Read-only: a TAB press must never create or migrate a session store in the folder it is pressed in.
+    const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot);
     const projectId = resolveProjectId(args, workspaceRoot);
-    const summaries = chatSessionSummaries(await store.list(), projectId, "", resolveChatUserId(args));
+    const summaries = chatSessionSummaries(records, projectId, "", resolveChatUserId(args));
     const values = continueCompletionValues(summaries.map((s) => s.title));
     if (values.length > 0) {
       out.write(values.join("\n") + "\n");

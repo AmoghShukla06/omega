@@ -30,6 +30,16 @@ describe("one-shot turn failure", () => {
     expect(classifyOneShotTurnFailure("something else")).toBe("other");
   });
 
+  it("calls a model the account cannot use a model problem, not a rate limit, even behind a 503", () => {
+    const message = 'Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: model_not_found: The example-model model is not supported when using Codex with a ChatGPT account.","type":"server_error"}}';
+    expect(classifyOneShotTurnFailure(message)).toBe("model-not-found");
+    const failure = buildOneShotTurnFailure({ message, backend: "openai", model: "example-model" });
+    expect(failure.fix).toContain('"example-model" is not available on this account');
+    expect(failure.fix).toContain("check that the account's plan includes it");
+    expect(failure.fix).not.toMatch(/wait a minute|rate-limiting/iu);
+    expect(failure.next).toEqual(["omega models"]);
+  });
+
   it("names a fix that works from the shell, and never the session's /retry recovery", () => {
     const cases = [
       { message: OLLAMA_404, backend: "ollama", model: "nosuchmodel", fix: "ollama pull nosuchmodel" },

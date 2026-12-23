@@ -81,18 +81,19 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 /** A trusted temp workspace (with `test_x.py` unless `tests` is false) and its own OMEGA_HOME. */
-function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown> } = {}) {
+function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string> } = {}) {
   const home = mkdtempSync(path.join(tmpdir(), "omega-headless-gate-home-"));
   const workspace = mkdtempSync(path.join(tmpdir(), "omega-headless-gate-ws-"));
   dirs.push(home, workspace);
   if (options.tests !== false) writeFileSync(path.join(workspace, "test_x.py"), "from answer import ANSWER\n\ndef test_answer():\n    assert ANSWER == 42\n", "utf8");
   if (options.homeConfig !== undefined) writeFileSync(path.join(home, "config.json"), JSON.stringify(options.homeConfig), "utf8");
+  for (const [name, text] of Object.entries(options.files ?? {})) writeFileSync(path.join(workspace, name), text, "utf8");
   const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
   recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
   return { workspace, env };
 }
 
-async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
+async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
   const { workspace, env } = workspaceWith(options);
   if (options.extraEnv !== undefined) Object.assign(env, options.extraEnv);
   const provider = new ScriptedChatProvider(script, options.onVerifierRequest);
@@ -144,6 +145,25 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(run.provider.agentRequests).toHaveLength(3);
     expect(run.provider.reminders()).toHaveLength(0);
     expect(run.record?.verifyGate).toMatchObject({ nudges: 0, overridden: 0, fallback: true });
+  });
+
+  it("a typecheck after the change, then a read-only git status, ends the turn at its answer with no reminder", async () => {
+    const files = { "package.json": JSON.stringify({ name: "app", scripts: { typecheck: "node -e \"process.exit(0)\"" } }) };
+    const script = [write(), call("shell", { command: "npm run typecheck" }, "check-1"), call("shell", { command: "ls -la && git status --short" }, "status-1"), { content: "Fixed it; the typecheck passes." }];
+    const run = await runChat(script, ["fix it"], { files });
+    expect(run.code).toBe(0);
+    expect(run.provider.agentRequests).toHaveLength(4);
+    expect(run.provider.reminders()).toHaveLength(0);
+    expect(run.record?.content).toBe("Fixed it; the typecheck passes.");
+    expect(run.record?.verifyGate).toMatchObject({ nudges: 0, overridden: 0, qualifyingChecks: 1 });
+  });
+
+  it("a change after the passing typecheck still gets the reminder", async () => {
+    const files = { "package.json": JSON.stringify({ name: "app", scripts: { typecheck: "node -e \"process.exit(0)\"" } }) };
+    const script = [write(), call("shell", { command: "npm run typecheck" }, "check-1"), write("write-2"), done, done];
+    const run = await runChat(script, ["fix it"], { files });
+    expect(run.code).toBe(0);
+    expect(run.provider.reminders()).toHaveLength(1);
   });
 
   it("a read-only one-shot in a workdir with tests gets no reminder: the read and the answer are its only requests", async () => {

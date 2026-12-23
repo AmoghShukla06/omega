@@ -7515,6 +7515,7 @@ interface VerifyGatePolicy {
     invokesEntryPoint(call: ToolCall): boolean;
     onMutation?(call: ToolCall): void;
     onRejected?(report: VerifyGateReport): void;
+    readOnlyCall?(call: ToolCall): boolean;
     testsRan?(call: ToolCall, result: ToolResult): boolean;
 }
 

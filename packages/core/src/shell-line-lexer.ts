@@ -45,6 +45,8 @@ export interface ShellRedirect {
   readonly target?: ShellWord;
   /** Here-document body: text parts when the delimiter was quoted, otherwise parts with expansions. */
   readonly heredoc?: readonly ShellPart[];
+  /** Where the here-document body sits in the line, `[start, end)`: set for a top-level redirect only. */
+  readonly heredocSpan?: readonly [number, number];
 }
 
 export type ShellToken =
@@ -76,7 +78,7 @@ interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
   readonly quoted: boolean;
-  readonly redirect: { heredoc?: readonly ShellPart[] };
+  readonly redirect: { heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] };
 }
 
 class Lexer {
@@ -164,7 +166,7 @@ class Lexer {
       return { kind: "redirect", op };
     }
     const target = this.word();
-    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[] } = { kind: "redirect", op, target };
+    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
       this.pending.push({
         delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""),
@@ -183,7 +185,10 @@ class Lexer {
     for (const doc of pending) {
       const lines: string[] = [];
       let closed = false;
+      const start = this.i;
+      let bodyEnd = this.i;
       while (this.i < this.src.length) {
+        bodyEnd = this.i;
         const end = this.src.indexOf("\n", this.i);
         const raw = this.src.slice(this.i, end < 0 ? this.src.length : end);
         this.i = end < 0 ? this.src.length : end + 1;
@@ -191,6 +196,7 @@ class Lexer {
         if (lineText === doc.delimiter) { closed = true; break; }
         lines.push(lineText);
       }
+      if (this.depth === 0) doc.redirect.heredocSpan = [start, closed ? bodyEnd : this.src.length];
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
       const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
       doc.redirect.heredoc = doc.quoted ? [{ kind: "text", text: body, quoted: true }] : this.sub(body).expandingText(undefined);

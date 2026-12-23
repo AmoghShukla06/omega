@@ -18,7 +18,7 @@ test("three processes share one durable session", async (t) => {
     "  rewind: removed 1 turn (2 messages), 2 left, modelTurn=false",
     "  compact --dry-run: noop, 0 to summarize, 2 kept, modelSummaryCall=false",
     '  sessions: "release notes" (1 turn)',
-    '$ omega chat --backend echo --json --continue "release notes"    # third process',
+    '$ omega chat --backend echo --json --continue="release notes"    # third process',
     "  resumed: 1 turn restored",
     '  history: 1 turn: user "What changed in the last release?", assistant "Echo: What changed in the last release?"'
   ]);

@@ -27,6 +27,7 @@ import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./fi
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
@@ -233,7 +234,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         properties: {
           command: { type: "string", description: `The POSIX shell command line to run (evaluated with ${bashCommandFlag}).` },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
-          timeoutMs: { type: "number" },
+          timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). A typecheck, test suite or build in a large repository can take several minutes: give it 600000.` },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
         },
         required: ["command"],
@@ -280,6 +281,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
+        // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
+        const scratchWriteRefused = detectScratchWriteRefusal(r);
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const saving = { tool: "shell", ...spill, redactSecrets: context.redactToolResultSecrets === true };
         const stdout = await spillCommandOutput(context.sandbox, r.stdout, {
@@ -302,6 +305,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
           evidence: {
             commandLine: [shellExecutable, bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
@@ -387,11 +391,17 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const printed = result.stdout.split("\n").filter((line) => line.length > 0).length;
         // Checked again here by resolved path, whatever the engine printed.
         const matches = skipped === undefined ? result.stdout : await allowedGrepOutput(result.stdout, request.mode ?? "content", searchPath, (file) => skipped.allows(file), result.truncated === true);
+        const matchCount = matches.split("\n").filter((line) => line.length > 0).length;
+        const exitCode = engine === "grep" && protection !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode;
+        // A searcher that failed (a bad pattern, a file it could not read) and shows nothing may have missed a match:
+        // say so, so the result never reads as a clean "nothing found". Matches printed before a failure still count.
+        const failed = exitCode !== 0 && matchCount === 0;
         return {
-          exitCode: engine === "grep" && protection !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode,
+          exitCode,
+          ...(failed ? { error: `The search failed or was incomplete (${engine} exit ${exitCode}), so finding nothing does not mean there is no match: ${truncate(result.stderr.trim() || "no error output", 500)}` } : {}),
           engine,
           matches: truncate(matches, maxOut),
-          matchCount: matches.split("\n").filter((line) => line.length > 0).length,
+          matchCount,
           truncated: printed >= Number(cap), ...skipped?.field(),
           ...(engine === "grep" && plan.posixDropped.length > 0
             ? { degraded: `ripgrep is not installed; this search did not apply: ${plan.posixDropped.join("; ")}` }
@@ -680,9 +690,9 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             replacements,
             edits: outcome.applied.length,
             ...(editDiagnostics ? { editDiagnostics } : {}),
-            ...(loose.length > 0
-              ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue }
-              : {}),
+            ...(loose.length > 0 ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue } : {}),
+            // A no-op edit beside real ones is dropped instead of failing the batch; tell the model which.
+            ...(outcome.skipped !== undefined ? { skippedEdits: outcome.skipped.map((index) => `edit ${index + 1} skipped: oldString and newString are identical`) } : {}),
             evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}) },
           };
         });

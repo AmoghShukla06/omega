@@ -17,8 +17,13 @@ describe("chatPromptArgument", () => {
       text: "hi there",
       rest: ["--model", "gpt-5", "--backend", "openai", "--json"]
     });
-    expect(chatPromptArgument(["--continue", "release notes"])).toBeUndefined();
+    expect(chatPromptArgument(["--continue=release notes"])).toBeUndefined();
     expect(chatPromptArgument(["--model=gpt-5", "hi"])).toEqual({ text: "hi", rest: ["--model=gpt-5"] });
+  });
+
+  it("reads the word after a bare --continue as the prompt for the continued session", () => {
+    expect(chatPromptArgument(["--continue", "fix the failing test"])).toEqual({ text: "fix the failing test", rest: ["--continue"] });
+    expect(chatPromptArgument(["--continue=parser fix", "and add a test"])).toEqual({ text: "and add a test", rest: ["--continue=parser fix"] });
   });
 
   it("returns undefined when there is no prompt", () => {

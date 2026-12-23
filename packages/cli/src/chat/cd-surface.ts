@@ -59,11 +59,7 @@ export function cdRelaunchArgs(launchArgs: readonly string[], target: string, se
       if (!arg.includes("=") && launchArgs[index + 1] !== undefined && !launchArgs[index + 1]!.startsWith("--")) index += 1;
       continue;
     }
-    if (flag === "--continue") {
-      // `--continue [title]`: the optional title goes too.
-      if (!arg.includes("=") && launchArgs[index + 1] !== undefined && !launchArgs[index + 1]!.startsWith("--")) index += 1;
-      continue;
-    }
+    if (flag === "--continue") continue; // a switch: its title is only ever `--continue=<title>`
     out.push(arg);
   }
   return [...out, "--workspace", target, "--session", sessionId];

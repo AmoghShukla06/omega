@@ -5,8 +5,9 @@
  * (`completions-command.test.ts`) asserts its command set is exactly the top-level commands the CLI
  * dispatches in `main()`, so a new `omega <command>` can never silently ship without a completion.
  * `withheld` names count toward that set (main() dispatches them, to a refusal) but are never generated.
- * `--continue` completion is DYNAMIC: the generated scripts call `omega completions __continue`,
- * which reads recent session titles from the per-session store (session-store-v2 index). Everything
+ * `--continue=<title>` completion is DYNAMIC: the generated scripts call `omega completions __continue`,
+ * which reads recent session titles from the per-session store (session-store-v2 index). Titles are
+ * completed only after `--continue=`: a word after a bare `--continue` is the prompt. Everything
  * here stays static/pure — the dynamic values are resolved by the command at completion time.
  */
 
@@ -56,7 +57,7 @@ const CHAT_BACKEND_VALUES: readonly string[] = [
 ];
 
 const CHAT_FLAGS: readonly CompletionFlagSpec[] = [
-  { name: "--continue", summary: "resume a saved session (newest, or by title)", dynamic: "continue-sessions" },
+  { name: "--continue", summary: "resume a saved session (newest, or --continue=<title>)", dynamic: "continue-sessions" },
   { name: "--session", summary: "open a specific session id" },
   { name: "--model", summary: "model id for this session" },
   { name: "--backend", summary: "model backend", values: CHAT_BACKEND_VALUES },
@@ -541,7 +542,7 @@ _omega_complete() {
     return 0
   fi
 
-  if [ "$prev" = "--continue" ]; then
+  if [ "$prev" = "=" ] && [ "\${COMP_WORDS[COMP_CWORD-2]}" = "--continue" ]; then
     local IFS=$'\\n'
     COMPREPLY=( $(compgen -W "$(${CONTINUE_HELPER} 2>/dev/null)" -- "$cur") )
     return 0
@@ -606,9 +607,10 @@ ${cmdLines}
     _describe -t commands 'omega command' _cmds
     return
   fi
-  if [[ \${words[CURRENT-1]} == --continue ]]; then
+  if [[ $PREFIX == --continue=* ]]; then
     local -a _sessions
     _sessions=(\${(f)"$(${CONTINUE_HELPER} 2>/dev/null)"})
+    compset -P '--continue='
     compadd -a _sessions
     return
   fi
@@ -632,7 +634,9 @@ function fishFlagLine(command: string, flag: CompletionFlagSpec): string {
   const long = flag.name.replace(/^--/, "");
   const base = `complete -c omega -f -n '__fish_seen_subcommand_from ${command}' -l ${long} -d '${fishDesc(flag.summary)}'`;
   if (flag.dynamic === "continue-sessions") {
-    return `${base} -x -a '(${CONTINUE_HELPER})'`;
+    // Titles only as `--continue=<title>`: a word after a bare `--continue` is the prompt.
+    const titled = `complete -c omega -f -n '__fish_seen_subcommand_from ${command}; and string match -q -- "--continue=*" (commandline -ct)'`;
+    return `${base}\n${titled} -a '(${CONTINUE_HELPER} | string replace -r -- "^" "--continue=")'`;
   }
   if (flag.values && flag.values.length > 0) {
     return `${base} -x -a '${flag.values.join(" ")}'`;
