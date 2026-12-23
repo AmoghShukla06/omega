@@ -340,8 +340,12 @@ describe("Telegram streamed replies", () => {
     expect(f.calls("sendMessage")).toHaveLength(1); expect(f.calls("editMessageText")).toEqual([]);
   });
   it("a run that ends inside one interval sends one message and no edit", async () => {
-    const f = await serve(); f.state.hold = false; await f.emit({ text: "Plan A" }, false);
-    await f.post(); await f.settle();
+    const f = await serve(); await f.post();
+    // settle() steps the faked clock on, so with a slow HTTP answer the first preview would go out before the reply. These waits leave it still.
+    const wait = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i += 1) await nap(10); };
+    await wait(() => f.seen.some(line => line.endsWith("/stream")));
+    await f.emit({ text: "Plan A" }); await f.advance(50); // half of the 100 ms before the first preview
+    f.release(); await wait(() => f.calls("sendMessage").length > 0); await f.settle();
     expect(f.calls("sendMessage").map(call => call.body.text)).toEqual(["Plan A costs less than plan B."]); expect(f.calls("editMessageText")).toEqual([]);
   });
   it("content lane off sends no preview", async () => {
