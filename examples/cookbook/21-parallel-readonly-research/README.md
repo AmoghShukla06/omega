@@ -230,7 +230,7 @@ export async function runResearch({ model = createModel(), question = QUESTION, 
 }
 ```
 
-`toolConcurrency` on `createOmega` is the runtime default for every agent. It defaults to 4, or to 1 when the app sets `approvalRequired`; 1 runs every call in order, and an agent spec's own `toolConcurrency` overrides it. Values are rounded down and raised to at least 1.
+`toolConcurrency` on `createOmega` is the runtime default for every agent. It defaults to 1, which runs every call in order, and an agent spec's own `toolConcurrency` overrides it. Values are rounded down and raised to at least 1.
 
 `maxToolCalls` belongs to one runtime run, and it must be a positive integer. It counts the calls the model planned, across all turns, whether or not they would have succeeded. A call past the cap:
 

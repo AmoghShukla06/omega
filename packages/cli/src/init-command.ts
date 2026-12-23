@@ -597,7 +597,7 @@ const skills = new SkillRegistry();
 for (const skill of scaffoldSkills) {
   skills.register(skill);
 }
-const runtime = new OmegaRuntime({ providers, tools, skills });
+const runtime = new OmegaRuntime({ providers, tools, skills, toolConcurrency: 4 }); // up to 4 read-only tool calls of one turn at once; 1 runs every call in turn
 
 const output = await runtime.run(agent, {
   input: "hello from ${agentSpec.id}",

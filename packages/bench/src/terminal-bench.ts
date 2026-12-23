@@ -369,7 +369,7 @@ export async function createTerminalBenchSafeRepairRuntime(
     runtimeOptions: {
       providers: new ProviderRegistry().register(options.provider),
       tools: registerTerminalTools(undefined, options.toolOptions ?? {}),
-      maxTurns: options.maxTurns ?? 8, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
+      maxTurns: options.maxTurns ?? 8,
       sandboxFactory: () => sandbox
     },
     organProfileId: "terminal-bench-safe-repair-lean/v1",

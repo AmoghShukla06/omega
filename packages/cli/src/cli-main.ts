@@ -1703,7 +1703,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   }
   const runtime = new OmegaRuntime({
     providers, redactToolResultSecrets: true, // secret-named fields and secret-shaped spans (sk- keys, JWTs, ...) in a tool result are masked before the model reads it
-    memory: runMemory,
+    memory: runMemory, toolConcurrency: 4, // up to 4 read-only calls of one model response run at once (every other call still runs alone, in order); a spec's own toolConcurrency, such as 1, wins
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
     ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json"), trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({ workspaceRoot: process.cwd(), env: process.env }) }) } : {}), // standing grants only in a trusted cwd
@@ -7560,7 +7560,7 @@ async function benchRun(args: string[]): Promise<number> {
     providers: new ProviderRegistry().register(provider.provider),
     tools: registerTerminalTools(),
     memory: new InMemoryMemoryStore(),
-    maxTurns: optionalInt(args, "--max-turns") ?? 12, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
+    maxTurns: optionalInt(args, "--max-turns") ?? 12,
     sandboxFactory: () => managed.sandbox
   });
 
@@ -7657,7 +7657,7 @@ async function benchRepair(args: string[]): Promise<number> {
     providers: new ProviderRegistry().register(provider.provider),
     tools: registerTerminalTools(),
     memory: new InMemoryMemoryStore(),
-    maxTurns: optionalInt(args, "--max-turns") ?? 6, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
+    maxTurns: optionalInt(args, "--max-turns") ?? 6,
     sandboxFactory: () => managed!.sandbox
   });
   const sandbox = safe?.sandbox ?? managed!.sandbox;
@@ -7861,7 +7861,7 @@ async function benchSmoke(args: string[]): Promise<number> {
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
       tools: registerTerminalTools(),
-      maxTurns: 4, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
+      maxTurns: 4,
       sandboxFactory: () => sandbox
     });
     const output = await runtime.run(plan.agent, {

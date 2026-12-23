@@ -711,12 +711,12 @@ export async function main(toolConcurrency = 4) {
 ```
 
 <!-- annotations -->
-1. `readOnly: true` says a call changes nothing, so it may run at the same time as other read-only calls.
+1. `readOnly: true` says a call changes nothing and is safe to run beside the turn's other read-only calls, so it may run at the same time as them. Nothing else checks that it is safe; a read that depends on what ran before it is marked serial instead (3).
 2. No annotations: every call runs alone, in the order the model asked.
 3. `metadata.executionOrder: "serial"` makes a read-only call run alone anyway, here because reading a shared browser page depends on what ran before it.
 4. `toolConcurrency` is a run option of `runAgent` and `createOmega`: how many read-only calls may run at once.
 
-`toolConcurrency` above 1 parallelises consecutive read-only calls, up to that limit. Here two price lookups overlap; the serial read and write run alone. The default is 4, or 1 when the run sets `approvalRequired`; 1 serialises everything. A spec's `toolConcurrency` overrides the run option; `agent()` has no such option ([Agent options](agents-options.md#concurrency-toolconcurrency)).
+`toolConcurrency` above 1 parallelises consecutive read-only calls, up to that limit. Here two price lookups overlap; the serial read and write run alone. Default 1 serialises everything. A spec's `toolConcurrency` overrides the run option; `agent()` has no such option ([Agent options](agents-options.md#concurrency-toolconcurrency)).
 
 `readOnly` is also what resets the [repeat policy](tools-runtime-controls.md#repeat-policy): any call to a tool without it counts as a change. `metadata` is carried with the tool; the tool loop reads only its `executionOrder` key.
 
@@ -735,7 +735,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8739-8760`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8762-8768`).
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9127-9144`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9146-9152`).
 
 </details>
 

@@ -1954,15 +1954,15 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    */
   readonly audioPartTranscription?: OmegaAudioPartTranscription;
   /**
-   * How many of a turn's read-only tool calls may run at the same time. Tools that need approval, tools
-   * not annotated `readOnly`, `repeatPolicy` or serial tools, the handoff tool and, while results are
-   * screened, URL fetchers and reads of risk `high` or more run one at a time, in order.
+   * How many of a turn's read-only tool calls may run at the same time. Tools that need approval,
+   * tools not annotated `readOnly`, tools marked for serial execution and the handoff tool run
+   * one at a time, in order.
    *
-   * Defaults to 4, so independent read-only calls overlap and a turn takes about as long as its
-   * slowest call; a runtime with `approvalRequired` defaults to 1. Set 1 to run every call in turn.
-   * An agent's own `toolConcurrency` overrides it.
+   * Raise it (for example to 4) so independent read-only calls overlap: a turn then takes about as
+   * long as its slowest call instead of the sum of all of them. An agent's own `toolConcurrency`
+   * overrides it.
    *
-   * @default 4
+   * @default 1
    */
   readonly toolConcurrency?: number;
   /**
@@ -2468,7 +2468,7 @@ export class OmegaRuntime {
     this.routePolicyStore = options.routePolicyStore;
     this.speechProvider = options.speechProvider;
     this.audioPartTranscription = options.audioPartTranscription ?? "utterance";
-    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? (this.approvalRequired === undefined ? 4 : 1), "toolConcurrency")));
+    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency")));
     this.rotDetector = options.rotDetector;
     this.onContextWindowExceeded = contextWindowMode(ownField(options, "onContextWindowExceeded"), "OmegaRuntime") ?? "error";
     this.preActionAuthorizer = runtimeGateOption(options, "preActionAuthorizer");
@@ -9138,8 +9138,8 @@ export class OmegaRuntime {
             isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
               OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
             toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) !== undefined ||
-            this.approvalRequired?.(tool, call) !== undefined ||
-            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
+            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) || // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
+            approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer
           );
         };
 
@@ -10915,7 +10915,7 @@ export class OmegaRuntime {
     /** A policy reason already read for this call (a resume), used instead of reading the policy again. */
     policy?: { readonly reason: ReturnType<OmegaRuntime["toolApprovalPolicy"]> }
   ): Promise<ToolApprovalDecision> {
-    const policyReason = policy === undefined ? this.toolApprovalPolicy(tool, call) : policy.reason;
+    const read = policy ?? takeScheduledApprovalPolicy(this.approvalRequired, tool, call, () => toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools)); const policyReason = read === undefined ? this.toolApprovalPolicy(tool, call) : read.reason; // the scheduler's reading of approvalRequired for this call, if it took one (approvalRequiredOnce)
     // after a flagged result, the escalation asks even where the policy would not ("never" included). With a
     // policy reason it is added to that reason, so the approver sees both.
     const escalation = this.runInjectionEscalation(context, tool);
@@ -14177,4 +14177,78 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   const last = kept.at(-1);
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
+}
+
+/** The scheduler's reading of a host `approvalRequired` callback for one call, and what it was read for. */
+type ScheduledApprovalAnswer = {
+  readonly approvalRequired: NonNullable<OmegaRuntimeOptions["approvalRequired"]>;
+  readonly tool: ToolDefinition | undefined;
+  readonly arguments: string;
+  readonly answer: string | undefined;
+};
+
+/**
+ * The scheduler's readings of `approvalRequired` ({@link approvalRequiredOnce}), keyed by the arguments object of the
+ * call it placed, then by the call's id and name. The runtime copies a call before its approval check (`beforeTool`
+ * middleware) but keeps that object unless a hook edits the arguments, so the check finds the reading. Edited
+ * arguments are a new object, so the check reads the policy itself for them. The check takes the reading out.
+ */
+const scheduledApprovalAnswers = new WeakMap<object, Map<string, ScheduledApprovalAnswer>>();
+
+/** The scheduler's reading for `call`, when it took one for this tool, callback and these arguments. */
+function scheduledApprovalAnswer(
+  approvalRequired: NonNullable<OmegaRuntimeOptions["approvalRequired"]>,
+  tool: ToolDefinition | undefined,
+  call: ToolCall
+): ScheduledApprovalAnswer | undefined {
+  const args: unknown = call.arguments;
+  if (typeof args !== "object" || args === null) return undefined;
+  const kept = scheduledApprovalAnswers.get(args)?.get(`${call.id}\u0000${call.name}`);
+  return kept !== undefined && kept.approvalRequired === approvalRequired && kept.tool === tool && kept.arguments === canonicalJson(args)
+    ? kept
+    : undefined;
+}
+
+/**
+ * Reads `approvalRequired` for a call the scheduler is placing (above `toolConcurrency` 1), at most once per call,
+ * and keeps the answer for that call's approval check ({@link takeScheduledApprovalPolicy}). The scheduler and the
+ * check then agree, as they do at 1, where only the check reads the callback: a call the scheduler ran alone because
+ * the callback gave a reason is asked about with that reason, and a call it let run beside others is not asked about
+ * while they run. A callback that keeps state (one that asks only the first time it sees a tool or a call) is read
+ * once per call either way, so it cannot give the scheduler one answer and the check another.
+ */
+function approvalRequiredOnce(
+  approvalRequired: OmegaRuntimeOptions["approvalRequired"],
+  tool: ToolDefinition | undefined,
+  call: ToolCall
+): string | undefined {
+  if (approvalRequired === undefined) return undefined;
+  const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
+  if (kept !== undefined) return kept.answer;
+  const answer = approvalRequired(tool, call);
+  const args: unknown = call.arguments;
+  if (typeof args === "object" && args !== null) {
+    const byCall = scheduledApprovalAnswers.get(args) ?? new Map<string, ScheduledApprovalAnswer>();
+    byCall.set(`${call.id}\u0000${call.name}`, { approvalRequired, tool, arguments: canonicalJson(args), answer });
+    scheduledApprovalAnswers.set(args, byCall);
+  }
+  return answer;
+}
+
+/**
+ * The approval policy of a call the scheduler already read `approvalRequired` for ({@link approvalRequiredOnce}),
+ * taken out so it is used once: the tool's own reason, else the scheduler's answer. Undefined when the scheduler took
+ * no reading for this call, tool, callback and these arguments, so the approval check reads the policy itself.
+ */
+function takeScheduledApprovalPolicy(
+  approvalRequired: OmegaRuntimeOptions["approvalRequired"],
+  tool: ToolDefinition | undefined,
+  call: ToolCall,
+  toolReason: () => string | undefined
+): { readonly reason: string | undefined } | undefined {
+  if (approvalRequired === undefined) return undefined;
+  const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
+  if (kept === undefined) return undefined;
+  scheduledApprovalAnswers.get(call.arguments)?.delete(`${call.id}\u0000${call.name}`);
+  return { reason: toolReason() ?? kept.answer };
 }

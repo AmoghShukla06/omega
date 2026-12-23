@@ -265,7 +265,7 @@ export async function executeClthFusionPhase2(
       sandboxFactory: input.sandboxFactory,
       ...(fusionApproveTool !== undefined ? { approveTool: fusionApproveTool } : {}),
       ...(input.trace !== undefined ? { trace: input.trace } : {}),
-      maxTurns: config.maxTurns
+      maxTurns: config.maxTurns, toolConcurrency: 4 // the chat tools, at the main chat runtime's value: up to 4 read-only calls of one response at once
     });
 
     fusionPid = new PidBudgetController(

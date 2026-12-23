@@ -97,7 +97,7 @@ With `maxTurns: 1`, the second model call is the final one: the runtime sends it
 
 **Each turn.** The runtime sends the conversation and the schemas of the agent's tools. A reply with no tool calls is the answer. A reply with tool calls is added to the conversation, each call goes through the checks in [Tool calls and approvals](tool-calls-and-approvals.md), and each result is added as a tool message.
 
-By default, a call that fails or is refused becomes a failed result the model reads; it does not end the run. Read-only calls of one turn that need no approval may run together, up to `toolConcurrency` (4 by default, 1 for a runtime with an `approvalRequired` callback); every other call runs alone, in order.
+By default, a call that fails or is refused becomes a failed result the model reads; it does not end the run. Calls within one turn run one at a time, unless `toolConcurrency` lets read-only calls run together.
 
 **The end of the loop.** `maxTurns` (8 by default) is how many turns may call tools. What happens at the boundary:
 

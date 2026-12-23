@@ -122,7 +122,7 @@ export function describeDatabase(path: string) {
 
 <!-- annotations -->
 1. No arguments. The model calls the tool bare.
-2. `readOnly: true` tells the runtime the call changes nothing, so it may run beside other reads while `toolConcurrency` is above 1 (its default is 4). With no `risk`, `destructive` or `approval` annotation, the tool asks for no approval by itself.
+2. `readOnly: true` tells the runtime the call changes nothing, so it may run beside other reads when `toolConcurrency` is above its default of 1. With no `risk`, `destructive` or `approval` annotation, the tool asks for no approval by itself.
 3. The connection itself is read-only. The tool could not change the file even if its code tried.
 
 The `CREATE TABLE` statement is the most useful schema you can hand a model: it names every column and its type, and the `CHECK` constraint lists the allowed order statuses. The row counts tell the model how large a result to expect.

@@ -17,7 +17,7 @@ The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VE
 
 ## When not to use
 
-- **Each call depends on the one before.** Parallel runs gain nothing; set `toolConcurrency: 1` to run every call in turn ([Set `toolConcurrency` on the run](#set-toolconcurrency-on-the-run)).
+- **Each call depends on the one before.** Parallel runs gain nothing; leave `toolConcurrency` unset ([Set `toolConcurrency` on the run](#set-toolconcurrency-on-the-run)).
 - **Many independent tasks, not tool calls.** Fan out to workers ([Fan out research](../multi-agent/fan-out-research.md)).
 
 ## Before you start
@@ -86,7 +86,7 @@ A tool without `readOnly` runs alone. The calls before it finish first, and late
 
 ### Set `toolConcurrency` on the run
 
-`toolConcurrency` is how many read-only calls of one turn may run at once. It is an option of `runAgent` and of `createOmega`, and it defaults to 4, or to 1 when the run sets `approvalRequired`:
+`toolConcurrency` is how many read-only calls of one turn may run at once. It is an option of `runAgent` and of `createOmega`, and it defaults to 1:
 
 <!-- include: examples/docs/how-to/tools/ht2/run-read-only-tools-in-parallel.ts#L39-L55 -->
 ```ts
@@ -116,7 +116,7 @@ export async function main(toolConcurrency = 4) {
 
 <details><summary>Source</summary>
 
-A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:8739-8760`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2419`).
+A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:9127-9144`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2471`).
 
 </details>
 
@@ -142,35 +142,44 @@ end   save_summary
 results: fetch_1, fetch_2, fetch_3, save_1
 ```
 
-All three fetches start before the first one ends. The save starts only after the last fetch ends. With `toolConcurrency: 1`, each fetch ends before the next starts.
+All three fetches start before the first one ends. The save starts only after the last fetch ends. With the default of 1, each fetch ends before the next starts.
 
 ## Variations
 
 - **Per agent.** Pass `toolConcurrency` to `agent()` (or set it on an `AgentSpec`) to override the app's value for that agent.
 - **A read that must still run alone.** Add `metadata: { executionOrder: "serial" }` to a read-only tool whose result depends on the calls before it, such as a read of a shared browser page ([parallel calls](../../components/tools-options.md#parallel-calls-readonly-and-metadata)).
+- **From the CLI.** `omega run` runs up to four read-only calls of one turn at once, and so does the app `omega init` writes. Set `toolConcurrency: 1` in the agent spec, or on the runtime in the generated `src/index.ts`, to run every call in turn.
 - **Cap the calls a run may make.** `maxToolCalls` refuses calls past a limit ([limits on a run](../../components/runtime-and-context.md#limits-on-a-run)).
 - **Keep big results small.** Show the model a summary with `projectResultForModel` ([cookbook 21](../../../../examples/cookbook/21-parallel-readonly-research/README.md)).
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8762-8768`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1706`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`).
 
 </details>
 
 > [!WARNING]
 > **Limits.**
+> - `readOnly: true` is also your word that a call is safe to run beside the other read-only calls of its turn; nothing else checks it. A read-only tool that keeps state between calls, such as a cursor, a page token or one shared page or process, needs `metadata: { executionOrder: "serial" }` so it runs alone.
 > - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says.
+> - With `approvalRequired` and a `toolConcurrency` above 1, the runtime reads the callback once per call, when it places the call, and the approval check uses that answer. A call the callback let run beside others is not asked about later, so a callback whose answer depends on what earlier calls of the same turn returned needs `toolConcurrency: 1`.
 > - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone.
 > - `maxToolCalls` passed to `app.run` or `runAgent({ run })` caps each agent run, so every hop of a routed handoff gets the full cap; pass one `toolCallBudget` to cap the whole chain.
 
+<details><summary>Source</summary>
+
+The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9142`, `packages/core/src/runtime.ts:14201-14216`). The approval check of that call reuses it unless the call's arguments changed since (`packages/core/src/runtime.ts:8204`, `packages/core/src/runtime.ts:14224-14240`).
+
+</details>
+
 ## If something goes wrong
 
-- The calls still run one at a time: check that each tool has `readOnly: true`, needs no approval at your threshold, and that neither the run nor the agent sets `toolConcurrency` to 1 (a run with `approvalRequired` defaults to 1). See [Tools and MCP](../../help/troubleshooting/tools-and-mcp.md).
+- The calls still run one at a time: check that each tool has `readOnly: true`, needs no approval at your threshold, and that the run sets `toolConcurrency` above 1. See [Tools and MCP](../../help/troubleshooting/tools-and-mcp.md).
 - The turn is no faster: the model asked for the lookups in separate turns. Only the calls of one turn fan out, so tell the model to request every lookup it needs at once, as this agent's instructions do.
 
 <details><summary>Source</summary>
 
-The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:8772-8809`).
+The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:9171-9208`).
 
 </details>
 

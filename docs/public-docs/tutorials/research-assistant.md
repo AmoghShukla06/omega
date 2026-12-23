@@ -150,7 +150,7 @@ web_fetch https://sqlite.org/c3ref/busy_timeout.html (Set A Busy Timeout)
 answer: Not in parallel: SQLite runs one writer at a time, even in WAL mode, so the four workers take turns on the write lock while readers keep reading (https://sqlite.org/wal.html). Give each worker a busy timeout, so a worker that finds the database locked sleeps and retries instead of failing at once (https://sqlite.org/c3ref/busy_timeout.html).
 ```
 
-The model asked for both searches in one turn. They are read-only, so with `toolConcurrency: 4` they ran at the same time. The test checks that both were in flight at once. `web_fetch` is not marked read-only, because it can save a copy of each page in the run's sandbox, so its two calls ran one after the other. With `toolConcurrency: 1`, every call runs alone; the default is 4, or 1 with `approvalRequired`. [Web search](../integrations/tools/web-search.md#how-the-provider-is-chosen) explains how the search provider is chosen.
+The model asked for both searches in one turn. They are read-only, so with `toolConcurrency: 4` they ran at the same time. The test checks that both were in flight at once. `web_fetch` is not marked read-only, because it can save a copy of each page in the run's sandbox, so its two calls ran one after the other. With the default `toolConcurrency` of 1, every call runs alone. [Web search](../integrations/tools/web-search.md#how-the-provider-is-chosen) explains how the search provider is chosen.
 
 <details><summary>Source</summary>
 

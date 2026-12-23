@@ -71,7 +71,7 @@
       "packages/bench/src/tau-bench.ts:941-978": [{ "text": "function computePassAtK(trials: readonly TauBenchTrialEvidence[]): Readonly<Record<string, number | null>> {", "sha": "171b2bc6eebb" }],
       "packages/bench/src/tau-bench.ts:980-1040": [{ "text": "function tauGateReasons(", "sha": "ad5d88372c6d" }],
       "packages/bench/src/terminal-bench.ts:297-335": [{ "text": "export function terminalBenchSandboxAntiLeakPolicy(", "sha": "0ca765a3b488" }],
-      "packages/bench/src/terminal-bench.ts:345-419": [{ "text": "export async function createTerminalBenchSafeRepairRuntime(", "sha": "f21b68af12e4" }, { "text": "export async function createTerminalBenchSafeRepairRuntime(", "sha": "f21b68af12e4" }],
+      "packages/bench/src/terminal-bench.ts:345-419": [{ "text": "export async function createTerminalBenchSafeRepairRuntime(", "sha": "5a162b2b01c2" }, { "text": "export async function createTerminalBenchSafeRepairRuntime(", "sha": "5a162b2b01c2" }],
       "packages/bench/src/terminal-bench.ts:350-354": [{ "text": "if (path.resolve(root) !== path.resolve(task.taskDir)) {", "sha": "8050ce7ad124" }],
       "packages/bench/src/terminal-bench.ts:39-79": [{ "text": "export async function loadTerminalBenchTask(taskDir: string): Promise<TerminalBenchTask> {", "sha": "214cae0bc6d6" }],
       "packages/bench/src/terminal-bench.ts:421-464": [{ "text": "export async function validateTerminalBenchTask(", "sha": "07f204227307" }],
