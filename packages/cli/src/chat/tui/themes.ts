@@ -1,8 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { readChatConfigFileForWrite } from "../config.js";
-import { renameSyncWithRetry } from "@omega/core";
-import { ensurePrivateOmegaDir } from "../omega-dir.js";
+import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { TuiTheme } from "./theme.js";
@@ -396,7 +392,7 @@ export function resolveOmegaConfigPath(env: NodeJS.ProcessEnv = process.env): st
   return path.join(path.resolve(home), ".omega", "config.json");
 }
 
-function readConfigRecord(filePath: string): Record<string, unknown> {
+export function readConfigRecord(filePath: string): Record<string, unknown> {
   try {
     if (!existsSync(filePath)) return {};
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
@@ -416,62 +412,6 @@ export function loadPersistedThemeFromConfig(env: NodeJS.ProcessEnv = process.en
   const cfg = readConfigRecord(cfgPath);
   const raw = typeof cfg["theme"] === "string" ? cfg["theme"].trim().toLowerCase() : undefined;
   return raw && raw.length > 0 ? raw : undefined;
-}
-
-/**
- * Persist the chosen theme atomically into `~/.omega/config.json` (read-merge-write, preserving all
- * existing config keys, mode `0600`), and keep `~/.omega/tui-preferences.json` synchronized when present
- * so CLI `omega theme <name>` always takes effect in `omega chat`.
- */
-export function savePersistedThemeToConfig(
-  themeName: string,
-  env: NodeJS.ProcessEnv = process.env
-): { readonly ok: boolean; readonly configPath: string; readonly error?: string } {
-  const cfgPath = resolveOmegaConfigPath(env);
-  const normalized = themeName.trim().toLowerCase();
-  try {
-    const dir = path.dirname(cfgPath);
-    ensurePrivateOmegaDir(dir);
-    const existing = readChatConfigFileForWrite(cfgPath, false);
-    const next = {
-      ...existing,
-      theme: normalized
-    };
-    const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    try {
-      renameSyncWithRetry(tmp, cfgPath);
-    } catch (error) {
-      try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
-      throw error;
-    }
-    chmodSync(cfgPath, 0o600);
-
-    // Keep tui-preferences.json aligned so prior in-TUI picks do not shadow CLI `omega theme <name>`.
-    const prefsPath = path.join(dir, "tui-preferences.json");
-    if (existsSync(prefsPath)) {
-      try {
-        const existingPrefs = readConfigRecord(prefsPath);
-        const nextPrefs = { ...existingPrefs, theme: normalized };
-        const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
-        writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-        chmodSync(tmpPrefs, 0o600);
-        try {
-          renameSyncWithRetry(tmpPrefs, prefsPath);
-        } catch (error) {
-          try { unlinkSync(tmpPrefs); } catch { /* preserve the rename error */ }
-          throw error;
-        }
-        chmodSync(prefsPath, 0o600);
-      } catch {
-        // Best-effort sync; config.json already persisted atomically.
-      }
-    }
-    return { ok: true, configPath: cfgPath };
-  } catch (error) {
-    return { ok: false, configPath: cfgPath, error: error instanceof Error ? error.message : String(error) };
-  }
 }
 
 export interface ThemeCliIo {
@@ -597,6 +537,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
   }
 
   const resolvedAppearance = "appearance" in resolved ? resolved.appearance : resolved.id.includes("light") ? "light" : "dark";
+  const { savePersistedThemeToConfig } = await import("./theme-config-write.js"); // it loads @omega/core, and the first chat screen reads this file
   const saved = savePersistedThemeToConfig(resolved.id, env);
   if (json) {
     io.stdout.write(

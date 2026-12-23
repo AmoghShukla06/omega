@@ -12,9 +12,9 @@ import {
   loadPersistedThemeFromConfig,
   resolveDesignerTheme,
   resolveOmegaConfigPath,
-  savePersistedThemeToConfig,
   themeCliCommand
 } from "./themes.js";
+import { savePersistedThemeToConfig } from "./theme-config-write.js";
 import { resolveTuiTheme, TUI_THEME_NAMES } from "./theme.js";
 import { fileTuiPreferencesStore } from "./preferences.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
