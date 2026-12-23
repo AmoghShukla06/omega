@@ -271,12 +271,46 @@ describe("a protected name in a message, a title or the name of a test", () => {
       expect(await line(`${program} <<'EOF'\nopen("pkg/.env")\nEOF`), program).toBe("refused");
   });
 
+  it.each([
+    ["a listed file", { forbiddenPaths: [".omega", ".env"] }],
+    ["a protected name", { forbiddenNames: [".env"] }],
+    ["both", { forbiddenPaths: [".omega", ".env"], forbiddenNames: [".env"] }],
+  ])(
+    "is refused in a program's input after a here-document that is only copied: %s",
+    async (_name, antiLeak) => {
+      const strict = new LocalSandbox({ mode: "local", root, antiLeak });
+      const refusal = async (text: string) =>
+        (await strict.inspectCommand({ command: "bash", args: ["-c", text] })).refusal;
+      const programs = [
+        `node <<'EOF'\nconsole.log(require("fs").readFileSync(".env", "utf8"))\nEOF`,
+        `node <<'EOF'\nrequire("fs").appendFileSync(".env", "x")\nEOF`,
+        `perl <<'EOF'\nopen(F, ".env"); print <F>;\nEOF`,
+        `python3 - <<'EOF'\nopen(".env", "w").write("x")\nEOF`,
+      ];
+      const copies = [
+        "cat <<'EOF'\nx\nEOF",
+        "cat <<'EOF'\nx\nEOF\necho ok",
+        "cat >&2 <<'EOF'\nx\nEOF",
+        "tee notes.md <<EOF\nx\ny\nEOF",
+      ];
+      for (const program of programs) {
+        expect(await refusal(program), program).toMatch(/protected path/);
+        for (const copy of copies)
+          for (const text of [
+            `${copy}\n${program}`,
+            `${program}\n${copy}`,
+            `${copy}\n${copy}\n${program}`,
+          ])
+            expect(await refusal(text), text).toMatch(/protected path/);
+      }
+      expect(await refusal(`cat > a.test.js <<'EOF'\nconst file = ".env";\nEOF`)).toBeUndefined();
+    },
+  );
+
   it("counts for the listed file as before", async () => {
-    for (const text of [
-      "git commit -m 'load .env'",
-      message("cat > notes.md").replaceAll("pkg/", ""),
-    ])
-      expect(await both(text), text).toEqual(["refused", "runs"]);
+    expect(await both("git commit -m 'load .env'")).toEqual(["refused", "runs"]);
+    // Text that one bare `cat` writes to a file is content for the scan of the raw line as well.
+    expect(await both(message("cat > notes.md").replaceAll("pkg/", ""))).toEqual(["runs", "runs"]);
     const piped = `${message("cat").replaceAll("pkg/", "")}`.replace("'EOF'", "'EOF' | xargs cat");
     expect(await containerLine(piped)).toBe("runs");
   });

@@ -47,7 +47,6 @@ import {
 } from "./chat-cognition-header.js";
 import {
   chatSessionSummaries,
-  openChatSessionStore,
   peekChatSessions,
   persistPinnedContexts as persistSessionPinnedContexts,
   persistTaskTreeReceipts,

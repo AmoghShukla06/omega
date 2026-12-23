@@ -1908,7 +1908,7 @@ export class LocalSandbox implements Sandbox {
     }
     const listed = listedPaths(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []);
     const unmentioned = withoutSearchText(command, verdict?.unmentioned);
-    const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) });
+    const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false);
     await checkReadingOnce(async ({ realPath }) => { const protectedPathOf = commandPathMatcher(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], forbiddenNamesOf(this.antiLeak), realPath); for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
       const resolved = this.resolveCommandPathToken(candidate, cwd);
       if (resolved === undefined) continue;
@@ -7287,10 +7287,14 @@ function isRemoteGitRepositoryUrl(value: string): boolean {
   return /^[^@\s/]+@[^\s:]+:[^\s]+\.git$/.test(value);
 }
 
-function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boolean> {
+/**
+ * The words of a command that may name a path. `skipCopiedText` leaves out text the line only copies. Pass `false` for a line
+ * that already had words blanked: it no longer reads as the line that runs, so nothing more may be left out of it.
+ */
+function commandPathTokenCandidates(command: SandboxRunCommand, skipCopiedText = true): Map<string, boolean> {
   const argv = [command.command, ...(command.args ?? [])];
   // Only a `-c` line can hold a here-document, and only these shells end it where the lexer does (csh does not).
-  const script = BASH_READ_SHELLS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
+  const script = skipCopiedText && BASH_READ_SHELLS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
   const values = [...argv.map((value, index) => (index === script ? withoutCopiedHeredocBodies(value) : value)), ...Object.values(command.env ?? {})];
   const candidates = new Map<string, boolean>(); // whether the path was found only inside a longer word
   for (const value of values) {
