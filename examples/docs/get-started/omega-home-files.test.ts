@@ -89,7 +89,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
   [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
   // The folder beside the home is where a plugin's confined server keeps its data.
-  [cli("chat/plugin-mcp-servers.ts")]: { writes: ["mcp-receipts"], derived: ["<server>.json", ".omega-mcp-state", "<server>"] },
+  [cli("chat/plugin-mcp-servers.ts")]: { writes: ["mcp-receipts"], derived: [".omega-mcp-state", "<plugin>"] },
   [cli("chat/plugin-confinement.ts")]: { writes: [] },
   [cli("receipt-command.ts")]: { writes: ["session-receipt-signing.key"], other: ["session-events.json"] },
   [cli("plugin-store.ts")]: {

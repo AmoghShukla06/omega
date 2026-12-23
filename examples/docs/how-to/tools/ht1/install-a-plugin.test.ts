@@ -139,7 +139,7 @@ test("inspect, drift after an edit, re-approval, and the registry's file mode", 
       envKeys: ["NOTES_FILE"],
       trusted: false,
       enabledTools: ["add_note", "list_notes"],
-      sandbox: { requested: "opt-out", network: [], unconfined: "not-asked" }
+      sandbox: { requested: "opt-out", network: [], unconfined: "not-asked", runs: "not-started", reason: "manifest", managed: false }
     });
 
     appendFileSync(join(plugin, "notes-server.mjs"), "\n// changed after it was approved\n");
