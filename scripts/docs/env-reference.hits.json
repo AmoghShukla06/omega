@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5130,
+    "filesScanned": 5131,
     "variables": 660,
     "documented": 527,
     "undocumented": 133,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 688,
+    "readSites": 689,
     "namedSites": 858
   },
   "describedButNotFound": [
@@ -3289,7 +3289,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/backend-resolution.ts:609",
-        "packages/cli/src/web-command.ts:192"
+        "packages/cli/src/web-command.ts:196"
       ],
       "named": [],
       "literals": []
@@ -3538,7 +3538,7 @@
       ],
       "reads": [
         "packages/cli/src/code-worker-chat-runtime.ts:317",
-        "packages/cli/src/web-command.ts:1875"
+        "packages/cli/src/web-command.ts:1879"
       ],
       "named": [],
       "literals": []
@@ -4903,9 +4903,11 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/second-signal.ts:122",
         "packages/core/src/sandbox-orphan-reap.ts:18",
         "packages/core/src/shell-background-jobs.ts:26"
       ],
@@ -5337,7 +5339,7 @@
         "packages/cli/src/cli-main.ts:7970",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
-        "packages/cli/src/web-command.ts:194",
+        "packages/cli/src/web-command.ts:198",
         "packages/cli/src/worker-provider-pool.ts:159",
         "packages/core/src/clth-fusion.ts:157",
         "packages/model-chat-provider/src/index.ts:124",

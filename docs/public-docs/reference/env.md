@@ -730,7 +730,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_IDE_PORT` | `packages/cli/src/ide-command.ts:320` | `@omega/cli` |
 | `OMEGA_IDE_TOKEN` | `packages/cli/src/ide-command.ts:321` | `@omega/cli` |
 | `OMEGA_INITIATOR` | `packages/cli/src/chat/run-initiator.ts:38` | `@omega/cli` |
-| `OMEGA_KEEP_CONTAINER_SERVICES` | `packages/core/src/sandbox-orphan-reap.ts:18`, `packages/core/src/shell-background-jobs.ts:26` | `@omega/core` |
+| `OMEGA_KEEP_CONTAINER_SERVICES` | `packages/cli/src/second-signal.ts:122`, `packages/core/src/sandbox-orphan-reap.ts:18`, `packages/core/src/shell-background-jobs.ts:26` | `@omega/cli`, `@omega/core` |
 | `OMEGA_LOCAL_DEPLOY_KEY` | `packages/agent-server/src/deploy/local-revision-mac.ts:184`, `packages/agent-server/src/deploy/local-revision-mac.ts:232` | `@omega/agent-server` |
 | `OMEGA_MANAGED_POLICY_CACHE_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:274`, `packages/cli/src/chat/managed-settings.ts:764` | `@omega/cli` |
 | `OMEGA_MANAGED_SETTINGS_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:30`, `packages/cli/src/chat/managed-settings.ts:269`, `packages/cli/src/chat/managed-settings.ts:759` | `@omega/cli` |
