@@ -46,6 +46,7 @@ import type { ChatDebugFailure, ChatShellReadinessFailure, ChatUsageStatusInput 
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
+import type { AutoModelPerformance } from "./auto-model-selector.js";
 import { runFeaturesCommand } from "../features/feature-slash.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
@@ -128,7 +129,7 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
-import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
@@ -136,6 +137,7 @@ import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-r
 import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
 import type { ChatBackgroundRuntime } from "./background-runtime.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
+import { openBackgroundWorktreeAction } from "./background-worktree-actions.js";
 import { taskSourcesFromTools, type ChatTaskSource } from "./task-source.js";
 import {
   appendTaskTreeReceiptsFromToolResults,
@@ -329,6 +331,7 @@ export interface ChatSlashCompositionInput {
   readonly autoModel?: {
     readonly get: () => boolean;
     readonly set: (enabled: boolean) => void;
+    readonly getPerformance?: () => readonly AutoModelPerformance[];
   };
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
@@ -647,6 +650,7 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
+    listSessionSummaries: () => listChatSessionSummaries(input.sessionStore, input.projectId, liveSessionId(), Object.hasOwn(input, "userId") ? input.userId : undefined),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });
@@ -1396,6 +1400,7 @@ export function createChatSlashComposition(
       }
       return routed;
     },
+    openWorktree: (task, action) => openBackgroundWorktreeAction(task.worktree, action, io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(taskSources.length > 0 ? { taskSources } : {})
   });

@@ -336,7 +336,7 @@ git -C repo rev-parse --is-inside-work-tree
 
 <details><summary>Source</summary>
 
-The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:443-465`, `packages/cli/src/delegated-work-run-command.ts:477-480`).
+The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:444-466`, `packages/cli/src/delegated-work-run-command.ts:478-481`).
 
 </details>
 

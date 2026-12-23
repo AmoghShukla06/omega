@@ -30,9 +30,14 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import { chatStyle, sectionRule } from "./theme.js";
-import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { chatSessionFirstMessage } from "./session-first-message.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import {
+  ChatSessionStoreV2,
+  type ChatSessionIndexEntry,
+  type ChatSessionIndexLookup,
+  type ChatSessionRecordLookup
+} from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
@@ -41,7 +46,6 @@ import {
   countTranscriptTurns,
   formatTranscriptTurnCount,
   isCompactionSummaryMessage,
-  opensTranscriptTurn,
   validCompactedTurns,
   type TranscriptTurnCount
 } from "./transcript-turns.js";
@@ -760,13 +764,15 @@ export async function persistWorkflowReceipt(
     // own persisted workflow receipt.
     await serializeWorkflowReceiptWrite(store, recordId, async () => {
       if (options.isCurrent?.() === false) return;
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
-            ? null
-            : normalized as unknown as JsonValue
-        }
-      });
+      const metadata: JsonObject = {
+        [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
+          ? null
+          : normalized as unknown as JsonValue
+      };
+      // Most turns end with the receipt of the turn before: the record holds it already, so the whole chat is not written
+      // again for it. A fail-closed receipt authorizes an answer and is always written.
+      if (options.failClosed !== true && store instanceof ChatSessionStoreV2 && await store.holdsMetadata(recordId, metadata)) return;
+      await store.update(recordId, { metadata });
     });
   } catch (error) {
     if (options.failClosed === true) {
@@ -987,8 +993,7 @@ export interface ChatSessionSummary {
   readonly firstMessage?: string;
 }
 
-/** The longest first user message a session summary carries (the picker shows about 60 of it). */
-export const CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH = 120;
+export { CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH } from "./session-first-message.js";
 
 /**
  * Derive session summaries for this project from durable run records — the same id/turn-count/current
@@ -1007,16 +1012,9 @@ export function chatSessionSummaries(
       sessionRecordBelongsToUser(record, userId))
     .map((record) => {
       const id = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "";
-      const transcript = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
-      const userEntries = Array.isArray(transcript)
-        ? transcript.filter((entry): entry is JsonObject => entry !== null && typeof entry === "object" && !Array.isArray(entry) &&
-            (entry as Record<string, unknown>).role === "user")
-        : [];
       const turns = countTurns(restoreTranscript(record)); // the resume count: a /compact summary counts its turns
       const title = restoreSessionTitle(record);
-      // the label is the first question asked: a `/compact` summary row or a steering row is not one.
-      const questions = userEntries.filter((entry) => typeof entry["content"] === "string" && opensTranscriptTurn({ role: "user", content: entry["content"] }));
-      const firstMessage = firstUserMessageLine(questions);
+      const firstMessage = chatSessionFirstMessage(record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]);
       return {
         id,
         turns,
@@ -1031,21 +1029,45 @@ export function chatSessionSummaries(
 }
 
 /**
- * The first user turn with text, as one display line: escape sequences and control characters
- * removed (the text is shown in the terminal), whitespace runs collapsed, bounded.
+ * Fast path for the v2 store: only the derived index is read, so opening a session picker does not
+ * parse every transcript. Stores without this capability retain the authoritative record path.
  */
-function firstUserMessageLine(userEntries: readonly JsonObject[]): string | undefined {
-  for (const entry of userEntries) {
-    const content = entry["content"];
-    if (typeof content !== "string") {
-      continue;
-    }
-    const line = replaceControlCharsWithSpaces(sanitizeExternalTerminalText(content)).replace(/\s+/gu, " ").trim();
-    if (line.length > 0) {
-      return Array.from(line).slice(0, CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH).join("");
+export async function listChatSessionSummaries(
+  store: DurableRunStore,
+  currentProjectId: string,
+  currentSessionId: string,
+  userId?: string
+): Promise<ChatSessionSummary[]> {
+  const lookup = store as Partial<ChatSessionIndexLookup>;
+  if (typeof lookup.listSessionIndexEntries === "function") {
+    try {
+      const entries = await lookup.listSessionIndexEntries.call(store);
+      return chatSessionSummariesFromIndex(entries, currentProjectId, currentSessionId, userId);
+    } catch {
+      // Fall through to the contract-preserving full record path.
     }
   }
-  return undefined;
+  return chatSessionSummaries(await store.list(), currentProjectId, currentSessionId, userId);
+}
+
+function chatSessionSummariesFromIndex(
+  entries: readonly ChatSessionIndexEntry[],
+  currentProjectId: string,
+  currentSessionId: string,
+  userId?: string
+): ChatSessionSummary[] {
+  return entries
+    .filter((entry) => entry.chatSessionId !== undefined && entry.projectId === currentProjectId && sessionUserMatches(Object.hasOwn(entry, "userId") ? entry.userId : undefined, userId))
+    .map((entry) => ({
+      id: entry.chatSessionId!,
+      turns: entry.turns,
+      createdAt: entry.createdAt,
+      current: entry.chatSessionId === currentSessionId,
+      ...(entry.title !== undefined ? { title: entry.title } : {}),
+      updatedAt: entry.updatedAt,
+      ...(entry.firstMessage !== "" ? { firstMessage: entry.firstMessage } : {})
+    }))
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }
 
 export function formatSessionList(
@@ -1063,7 +1085,27 @@ export function formatSessionList(
     readonly userId?: string;
   } = {}
 ): string {
-  const rows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId);
+  return formatSessionSummaryList(
+    chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId),
+    currentProjectId,
+    currentSessionId,
+    json,
+    options
+  );
+}
+
+export function formatSessionSummaryList(
+  rows: readonly ChatSessionSummary[],
+  currentProjectId: string,
+  currentSessionId: string,
+  json: boolean,
+  options: {
+    readonly color?: boolean;
+    readonly width?: number;
+    readonly workflow?: ChatWorkflowCockpitSummary;
+    readonly limit?: number;
+  } = {}
+): string {
   if (json) {
     return `${JSON.stringify({
       protocol: "omega-chat-sessions/v0",

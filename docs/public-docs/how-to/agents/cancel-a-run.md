@@ -104,7 +104,7 @@ export function whyCancelled(error: unknown): string {
 
 <details><summary>Source</summary>
 
-The signal on the run input and on the tool context (`packages/core/src/types.ts:1536-1540`, `packages/core/src/types.ts:1797-1805`); the runtime putting it on the tool context (`packages/core/src/runtime.ts:8553`); the run rejecting with the signal's reason when it is an `Error`, and otherwise with `Runtime run aborted.` (`packages/core/src/runtime.ts:11611-11619`).
+The signal on the run input and on the tool context (`packages/core/src/types.ts:1538-1542`, `packages/core/src/types.ts:1799-1807`); the runtime putting it on the tool context (`packages/core/src/runtime.ts:8553`); the run rejecting with the signal's reason when it is an `Error`, and otherwise with `Runtime run aborted.` (`packages/core/src/runtime.ts:11611-11619`).
 
 </details>
 
@@ -179,7 +179,7 @@ A session keeps its identity and metadata, not a signal (`packages/core/src/fram
 
 <details><summary>Source</summary>
 
-The tool calls of a turn are awaited without the signal (`packages/core/src/runtime.ts:8772-8809`), and the signal is checked again only when the next turn starts (`packages/core/src/runtime.ts:4829`). A tool body the runtime does not own keeps working unless it stops on `context.signal` (`packages/core/src/types.ts:1797-1805`).
+The tool calls of a turn are awaited without the signal (`packages/core/src/runtime.ts:8772-8809`), and the signal is checked again only when the next turn starts (`packages/core/src/runtime.ts:4829`). A tool body the runtime does not own keeps working unless it stops on `context.signal` (`packages/core/src/types.ts:1799-1807`).
 
 </details>
 

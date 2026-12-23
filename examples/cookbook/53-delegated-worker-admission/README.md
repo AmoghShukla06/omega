@@ -179,7 +179,7 @@ With `--capture-patch`, the base is `HEAD` at the start of the run. After the ru
 
 <details><summary>Source</summary>
 
-The sandbox and the patch base (`packages/cli/src/delegated-work-run-command.ts:430-441`), the exit code (`packages/cli/src/delegated-work-run-command.ts:543`) and the git checks (`packages/cli/src/code-worker-patch-capture-persistence.ts:374-380`).
+The sandbox and the patch base (`packages/cli/src/delegated-work-run-command.ts:431-442`), the exit code (`packages/cli/src/delegated-work-run-command.ts:544`) and the git checks (`packages/cli/src/code-worker-patch-capture-persistence.ts:374-380`).
 
 </details>
 
@@ -316,7 +316,7 @@ The rest status (`packages/core/src/delegated-work.ts:6415-6431`); the gate repl
 
 <details><summary>Source</summary>
 
-`--command` taken as given (`packages/cli/src/delegated-work-run-command.ts:417`); commands recorded as `not_run` (`packages/cli/src/delegated-work-receipt-command.ts:944-976`); the sandboxes (`packages/cli/src/delegated-work-run-command.ts:444`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`), which use a baseline environment by default (`inheritEnv: false`) and inherit the whole host environment only with `--inherit-env` (`packages/cli/src/subagent-env-policy.ts:23-38`) and leave the shell unconfined by default (`packages/core/src/sandbox.ts:683`); `envVarRefs` (`packages/core/src/delegated-worker-adapters.ts:187-200`); the shape-only parse (`packages/code-worker-adapter/src/index.ts:613-637`); the profile's release gate names (`packages/code-worker-adapter/src/index.ts:331-339`).
+`--command` taken as given (`packages/cli/src/delegated-work-run-command.ts:418`); commands recorded as `not_run` (`packages/cli/src/delegated-work-receipt-command.ts:944-976`); the sandboxes (`packages/cli/src/delegated-work-run-command.ts:445`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`), which use a baseline environment by default (`inheritEnv: false`) and inherit the whole host environment only with `--inherit-env` (`packages/cli/src/subagent-env-policy.ts:23-38`) and leave the shell unconfined by default (`packages/core/src/sandbox.ts:745`); `envVarRefs` (`packages/core/src/delegated-worker-adapters.ts:187-200`); the shape-only parse (`packages/code-worker-adapter/src/index.ts:613-637`); the profile's release gate names (`packages/code-worker-adapter/src/index.ts:331-339`).
 
 </details>
 

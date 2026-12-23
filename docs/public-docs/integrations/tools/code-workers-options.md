@@ -998,7 +998,7 @@ trimmed: 10 evidence protocols, 1 release gates
 
 <details><summary>Source</summary>
 
-`createOmegaTerminalWorkerProfile` and its defaults (`packages/code-worker-adapter/src/index.ts:288-445`); the profile in `omega code-worker chat` (`packages/cli/src/code-worker-chat-setup.ts:27-33`, `packages/cli/src/code-worker-chat-runtime.ts:1595-1604`, `packages/cli/src/code-worker-chat-run-receipt.ts:153-159`); how a worker-runtime session uses the event prefixes and the control file variable (`packages/core/src/worker-runtimes.ts:345-366`), and writes no control file when `supportsControlFile` is `false` (`packages/core/src/worker-runtimes.ts:572-590`); the contract's fields (`packages/core/src/worker-runtimes.ts:304-331`).
+`createOmegaTerminalWorkerProfile` and its defaults (`packages/code-worker-adapter/src/index.ts:288-445`); the profile in `omega code-worker chat` (`packages/cli/src/code-worker-chat-setup.ts:28-34`, `packages/cli/src/code-worker-chat-runtime.ts:1595-1604`, `packages/cli/src/code-worker-chat-run-receipt.ts:153-159`); how a worker-runtime session uses the event prefixes and the control file variable (`packages/core/src/worker-runtimes.ts:345-366`), and writes no control file when `supportsControlFile` is `false` (`packages/core/src/worker-runtimes.ts:572-590`); the contract's fields (`packages/core/src/worker-runtimes.ts:304-331`).
 
 </details>
 

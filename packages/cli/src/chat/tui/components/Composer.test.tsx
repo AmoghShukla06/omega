@@ -1001,15 +1001,16 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     let submitted = "";
     const { stdin, lastFrame } = render(<SlashArgHarness initial="/effort " onSubmit={(v) => { submitted = v; }} />);
     stdin.write(DOWN);
+    stdin.write(DOWN);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ medium")); // active row marker
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/effort medium"));
   });
 
-  it("digit quick-pick selects the nth value (press 2 -> medium)", async () => {
+  it("digit quick-pick selects the nth value (press 3 -> medium)", async () => {
     let submitted = "";
     const { stdin } = render(<SlashArgHarness initial="/effort " onSubmit={(v) => { submitted = v; }} />);
-    stdin.write("2");
+    stdin.write("3");
     await vi.waitFor(() => expect(submitted).toBe("/effort medium"));
   });
 

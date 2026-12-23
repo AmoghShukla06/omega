@@ -418,15 +418,24 @@ describe("what the operator reads", () => {
     expect(card).toContain("Pick a reasoning model with /model to use /effort.");
   });
 
+  it("an explicit off setting is shown as no effort sent", () => {
+    const profile = chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" });
+    const resolved = resolveChatEffort(settings({ effort: "off", effortChosen: true }), profile);
+    expect(resolved).toMatchObject({ requested: "off", level: undefined, modelDecides: false });
+    expect(formatChatEffortCard(settings({ effort: "off", effortChosen: true }), profile)).toContain(
+      "reasoning off: no effort is sent to claude-opus-5-5",
+    );
+  });
+
   it("the menu lists only the model's levels, marks the one in use and the model default, then the fast row", () => {
     const rows = chatEffortMenuChoices(
       settings({ effort: "high", effortChosen: true }),
       chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" }),
     );
-    expect(rows.map((row) => row.value)).toEqual(["low", "medium", "high", "xhigh", "max", "fast"]);
-    expect(rows[1]!.summary).toMatch(/^model default · /);
-    expect(rows[2]!.summary).toMatch(/^in use · /);
-    expect(rows[5]!.summary).toMatch(/^turn on fast mode · /);
+    expect(rows.map((row) => row.value)).toEqual(["off", "low", "medium", "high", "xhigh", "max", "fast"]);
+    expect(rows[2]!.summary).toMatch(/^model default · /);
+    expect(rows[3]!.summary).toMatch(/^in use · /);
+    expect(rows[6]!.summary).toMatch(/^turn on fast mode · /);
   });
 
   it("a switch notice appears only when a setting does not carry over as it was", () => {

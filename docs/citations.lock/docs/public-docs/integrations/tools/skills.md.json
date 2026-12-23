@@ -60,7 +60,7 @@
       "packages/core/src/skills.ts:3-4": [{ "text": "export class SkillRegistry {", "sha": "33593b10dd0c" }],
       "packages/core/src/skills.ts:39-45": [{ "text": "", "sha": "4740a1c067fa" }],
       "packages/core/src/skills.ts:6-21": [{ "text": "register(skill: SkillManifest): this {", "sha": "5ebc3db23f64" }],
-      "packages/core/src/types.ts:2207-2216": [{ "text": "export interface SkillManifest {", "sha": "0c78f6e2c276" }]
+      "packages/core/src/types.ts:2209-2218": [{ "text": "export interface SkillManifest {", "sha": "0c78f6e2c276" }]
     }
   }
 }

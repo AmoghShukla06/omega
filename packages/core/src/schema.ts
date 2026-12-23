@@ -2322,6 +2322,7 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
   optionalString(value, "root", issues, path);
   validateContainerWorkspaceRoot(value, path, issues);
   enumString(value, "network", ["none", "egress", "full"], issues, path, true);
+  enumString(value, "outputEncoding", ["utf8", "cp437", "cp850", "windows-1252"], issues, path, true);
   optionalString(value, "dockerNetwork", issues, path);
   enumString(value, "dockerSocket", ["host"], issues, path, true);
   optionalPositiveInteger(value, "timeoutMs", issues, path);
@@ -2367,7 +2368,7 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
  */
 const SANDBOX_POLICY_ALLOWED_PROPERTIES = {
   mode: true, provider: true, egressAllowlist: true, image: true, containerWorkspaceRoot: true, root: true, network: true,
-  dockerNetwork: true, dockerSocket: true, timeoutMs: true, env: true, inheritEnv: true, secretEnv: true, commandAllowlist: true, trustedCommandLines: true, commandDenylist: true, maxOutputBytes: true,
+  dockerNetwork: true, dockerSocket: true, timeoutMs: true, env: true, outputEncoding: true, inheritEnv: true, secretEnv: true, commandAllowlist: true, trustedCommandLines: true, commandDenylist: true, maxOutputBytes: true,
   // Not on the type, but documented for an in-process spec (`"shared"` opts out of the private temp directory): the one local-only key kept.
   tempDirectory: true
 } as const satisfies Record<keyof SandboxPolicy | "tempDirectory", true>;

@@ -6078,15 +6078,6 @@
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
     },
     {
-      "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
-      "fn": "createHistorySlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
       "file": "packages/cli/src/chat/session-search-recall-line.ts",
       "fn": "sessionSearchRecall",
       "category": "proto-read",

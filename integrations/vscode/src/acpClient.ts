@@ -2,7 +2,7 @@
  * JSON-RPC 2.0 Agent Client Protocol (ACP) stdio client for VS Code / Cursor.
  *
  * Spawns the Omega ACP server (or binds to arbitrary Readable/Writable streams in tests),
- * negotiates `initialize`, manages sessions (`session/new`, `session/set_mode`, `session/prompt`,
+ * negotiates `initialize`, manages sessions (`session/new`, `session/list`, `session/load`, `session/set_mode`, `session/prompt`,
  * `session/cancel`), streams `session/update` notifications, and answers bidirectional
  * `session/request_permission` prompts from the agent.
  */
@@ -11,7 +11,15 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
 
-export type AcpMode = "default" | "auto-edit" | "plan" | "read-only";
+export type AcpMode = "default" | "auto-edit" | "plan" | "read-only" | "full-access";
+
+export interface AcpSessionSummary {
+  readonly sessionId: string;
+  readonly cwd: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
 
 export type AcpPromptBlock =
   | { readonly type: "text"; readonly text: string }
@@ -28,6 +36,12 @@ export interface AcpDiffPayload {
   readonly newText: string;
 }
 
+export interface AcpPlanEntry {
+  readonly content: string;
+  readonly priority: "high" | "medium" | "low";
+  readonly status: "pending" | "in_progress" | "completed";
+}
+
 export interface AcpSessionUpdateNotification {
   readonly sessionId: string;
   readonly update: {
@@ -35,6 +49,7 @@ export interface AcpSessionUpdateNotification {
     readonly content?:
       | { readonly type: "text"; readonly text: string }
       | ReadonlyArray<AcpDiffPayload | { readonly type: "content"; readonly content: { readonly type: "text"; readonly text: string } }>;
+    readonly entries?: ReadonlyArray<AcpPlanEntry>;
     readonly toolCallId?: string;
     readonly title?: string;
     readonly kind?: string;
@@ -68,6 +83,16 @@ export interface AcpClientOptions {
   readonly requestTimeoutMs?: number;
 }
 
+export class AcpRequestError extends Error {
+  readonly code: number | undefined;
+
+  constructor(message: string, code?: number) {
+    super(message);
+    this.name = "AcpRequestError";
+    this.code = code;
+  }
+}
+
 interface PendingRequest {
   readonly resolve: (result: unknown) => void;
   readonly reject: (err: Error) => void;
@@ -83,6 +108,7 @@ export class AcpClient extends EventEmitter {
   private buffer = "";
   private readonly pending = new Map<number, PendingRequest>();
   private sessionId: string | undefined;
+  private currentMode: AcpMode | undefined;
   private connected = false;
   private connecting = false;
 
@@ -93,6 +119,10 @@ export class AcpClient extends EventEmitter {
 
   get currentSessionId(): string | undefined {
     return this.sessionId;
+  }
+
+  get currentModeId(): AcpMode | undefined {
+    return this.currentMode;
   }
 
   get isConnected(): boolean {
@@ -107,6 +137,7 @@ export class AcpClient extends EventEmitter {
     this.connecting = true;
     this.connected = false;
     this.sessionId = undefined;
+    this.currentMode = undefined;
     this.buffer = "";
 
     let spawnError: Error | undefined;
@@ -118,6 +149,7 @@ export class AcpClient extends EventEmitter {
       this.output.on("error", () => {
         this.connected = false;
         this.sessionId = undefined;
+        this.currentMode = undefined;
       });
     } else {
       const command = this.options.command ?? "node";
@@ -144,6 +176,7 @@ export class AcpClient extends EventEmitter {
         this.connected = false;
         this.connecting = false;
         this.sessionId = undefined;
+        this.currentMode = undefined;
         this.child = undefined;
         this.rejectAllPending(wrapped);
         rejectSpawnWaiter?.(wrapped);
@@ -160,6 +193,7 @@ export class AcpClient extends EventEmitter {
         this.connected = false;
         this.connecting = false;
         this.sessionId = undefined;
+        this.currentMode = undefined;
         const exitErr = new Error(`ACP server exited (code ${code ?? "null"})`);
         this.rejectAllPending(exitErr);
         rejectSpawnWaiter?.(exitErr);
@@ -201,6 +235,7 @@ export class AcpClient extends EventEmitter {
       this.connected = false;
       this.connecting = false;
       this.sessionId = undefined;
+      this.currentMode = undefined;
       if (this.child && !this.child.killed) {
         try {
           this.child.kill("SIGTERM");
@@ -216,14 +251,42 @@ export class AcpClient extends EventEmitter {
   async newSession(cwd: string, mode: AcpMode = "default"): Promise<string> {
     const result = (await this.sendRequest("session/new", { cwd, mode, mcpServers: [] })) as {
       sessionId: string;
+      modes?: { currentModeId?: AcpMode };
     };
     this.sessionId = result.sessionId;
+    this.currentMode = result.modes?.currentModeId ?? mode;
     return result.sessionId;
+  }
+
+  async listSessions(cwd?: string): Promise<readonly AcpSessionSummary[]> {
+    const result = (await this.sendRequest("session/list", cwd === undefined ? {} : { cwd })) as {
+      sessions?: unknown;
+    };
+    return Array.isArray(result.sessions) ? (result.sessions as AcpSessionSummary[]) : [];
+  }
+
+  async loadSession(sessionId: string): Promise<{ sessionId: string; cwd?: string; title?: string; mode?: AcpMode }> {
+    const result = (await this.sendRequest("session/load", { sessionId })) as {
+      sessionId?: unknown;
+      cwd?: string;
+      title?: string;
+      modes?: { currentModeId?: AcpMode };
+    };
+    const loadedId = typeof result.sessionId === "string" ? result.sessionId : sessionId;
+    this.sessionId = loadedId;
+    if (result.modes?.currentModeId !== undefined) this.currentMode = result.modes.currentModeId;
+    return {
+      sessionId: loadedId,
+      ...(result.cwd !== undefined ? { cwd: result.cwd } : {}),
+      ...(result.title !== undefined ? { title: result.title } : {}),
+      ...(result.modes?.currentModeId !== undefined ? { mode: result.modes.currentModeId } : {})
+    };
   }
 
   async setMode(modeId: AcpMode, sessionId = this.sessionId): Promise<void> {
     if (!sessionId) throw new Error("No active ACP session");
     await this.sendRequest("session/set_mode", { sessionId, modeId });
+    this.currentMode = modeId;
   }
 
   async prompt(
@@ -263,6 +326,7 @@ export class AcpClient extends EventEmitter {
     this.connected = false;
     this.connecting = false;
     this.sessionId = undefined;
+    this.currentMode = undefined;
     this.rejectAllPending(new Error("ACP client disposed"));
     if (this.child && !this.child.killed) {
       this.child.kill("SIGTERM");
@@ -321,7 +385,11 @@ export class AcpClient extends EventEmitter {
 
       if (typeof msg["method"] === "string") {
         if (msg["method"] === "session/update" && msg["params"]) {
-          this.emit("update", msg["params"] as AcpSessionUpdateNotification);
+          const notification = msg["params"] as AcpSessionUpdateNotification;
+          if (notification.update.sessionUpdate === "current_mode_update" && notification.update.currentModeId) {
+            this.currentMode = notification.update.currentModeId;
+          }
+          this.emit("update", notification);
         } else if (msg["method"] === "session/request_permission" && msg["id"] !== undefined && msg["params"]) {
           const p = msg["params"] as Record<string, unknown>;
           const event: AcpPermissionPromptEvent = {
@@ -346,8 +414,13 @@ export class AcpClient extends EventEmitter {
         clearTimeout(entry.timer);
         this.pending.delete(msg["id"]);
         if (msg["error"] && typeof msg["error"] === "object") {
-          const err = msg["error"] as { message?: unknown };
-          entry.reject(new Error(typeof err.message === "string" ? err.message : "ACP JSON-RPC error"));
+          const err = msg["error"] as { code?: unknown; message?: unknown };
+          entry.reject(
+            new AcpRequestError(
+              typeof err.message === "string" ? err.message : "ACP JSON-RPC error",
+              typeof err.code === "number" ? err.code : undefined
+            )
+          );
         } else {
           entry.resolve(msg["result"]);
         }

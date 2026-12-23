@@ -171,11 +171,12 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/channels/bot.ts rejected -->
 ```text
 $ omega gateway --platform telegram --allow 42 --backend echo
+✗ Telegram connection failed: telegram getMe failed (401): Unauthorized
 ✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).
 (exit status 1)
 ```
 
-**Why.** Telegram refused the token when the bot checked it at start, or could not be reached. The bot exits 1 and answers nothing.
+**Why.** Telegram refused the token when the bot checked it at start, or could not be reached; the line above says which. The bot exits 1 and answers nothing.
 
 **Fix.** Copy the token again from @BotFather, with no quotes or spaces. Then check it without the bot:
 
@@ -189,7 +190,7 @@ The bot starts only when this answers `"ok":true`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-command.ts:172-177` and the token check (`packages/gateway/src/adapters/telegram.ts:388-399`).
+`packages/cli/src/gateway/gateway-command.ts:183-188` and the token check (`packages/gateway/src/adapters/telegram.ts:456-484`).
 
 </details>
 <a id="the-bot-is-live-but-never-answers"></a>

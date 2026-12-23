@@ -104,7 +104,7 @@ describe("operator control slash commands", () => {
     h.run("/effort huge");
 
     expect(h.state.effort).toBe("medium");
-    expect(h.out.text()).toContain("Command not run: /effort expected low|medium|high|xhigh|max.");
+    expect(h.out.text()).toContain("Command not run: /effort expected off|low|medium|high|xhigh|max.");
     expect(h.out.text()).toContain("Arguments: huge");
     expect(h.out.text()).toContain("Search: /help effort");
   });

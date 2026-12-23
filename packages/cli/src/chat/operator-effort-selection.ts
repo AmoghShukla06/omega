@@ -9,7 +9,7 @@
  * previous effort back on the way out (GATE-RW-204) — and says so.
  */
 import type { ChatEffortMode, ChatNativeReasoningEffort } from "./operator-effort.js";
-import { canonicalChatEffortMode } from "./operator-effort.js";
+import { canonicalChatEffortMode, canonicalChatEffortSetting } from "./operator-effort.js";
 import {
   applyExplicitEffortPosture,
   applyFastModePosture,
@@ -29,19 +29,19 @@ import {
 
 /** The session state these writes touch. */
 export interface ChatEffortSelectionState extends MutableChatEffortPosture {
-  effortByModel?: Record<string, ChatNativeReasoningEffort>;
+  effortByModel?: Record<string, ChatNativeReasoningEffort | "off">;
   effortChosen?: boolean;
   fastTier?: boolean;
   fastSteering?: boolean;
 }
 
 export interface ChatEffortSelection {
-  /** The level asked for. */
-  readonly requested: ChatNativeReasoningEffort;
+  /** The level asked for, or `off` when reasoning is explicitly disabled. */
+  readonly requested: ChatNativeReasoningEffort | "off";
   /** The model the selection was made on, when the route is known. */
   readonly model?: string;
   /** The level sent on that model (undefined when it takes none, or with no route). */
-  readonly applied?: ChatNativeReasoningEffort;
+  readonly applied?: ChatNativeReasoningEffort | "off";
   /** True when `applied` stands in for a level the model lacks. */
   readonly fellBack: boolean;
   /** The model's levels, when the route is known. */
@@ -63,9 +63,16 @@ export function applyChatEffortSelection(
   state.effortChosen = true;
   // An explicit level ends any low-effort steering: the operator has just said what they want.
   delete state.fastSteering;
-  const requested = canonicalChatEffortMode(effort);
+  const requested = canonicalChatEffortSetting(effort);
   if (route === undefined) return { requested, fellBack: false };
   const profile = chatModelEffortProfile(route);
+  if (requested === "off") {
+    state.effortByModel = {
+      ...(state.effortByModel ?? {}),
+      [effortMemoryKey(route.model)]: "off",
+    };
+    return { requested, model: route.model, applied: "off", fellBack: false, levels: profile.levels };
+  }
   const fitted = fitEffortToProfile(requested, profile);
   if (fitted === undefined) {
     return {
@@ -164,6 +171,9 @@ export function formatChatFastSelection(selection: ChatFastSelection): string {
 /** One human line for an effort selection (the receipt's headline). */
 export function formatChatEffortSelection(selection: ChatEffortSelection): string {
   if (selection.model === undefined) return `effort ${selection.requested}.`;
+  if (selection.applied === "off") {
+    return `reasoning off on ${selection.model} (no effort is sent).`;
+  }
   if (selection.applied === undefined) {
     return `${selection.noLevelsReason ?? `${selection.model} takes no reasoning-effort setting`}. ${selection.requested} is kept for reasoning models.`;
   }

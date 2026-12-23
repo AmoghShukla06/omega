@@ -317,10 +317,12 @@ export function ingestMcpBridgeOutcomes(
     readonly status: string;
     readonly toolCount: number;
     readonly error?: string;
+    readonly connecting?: true;
   }[],
 ): void {
   for (const d of diagnostics) {
     sink.observeAttempt(d.name);
+    if (d.connecting === true) continue; // still starting: neither ready nor a strike
     if (d.status === "imported") sink.observeReady(d.name, d.toolCount);
     else sink.observeFailure(d.name, d.error);
   }

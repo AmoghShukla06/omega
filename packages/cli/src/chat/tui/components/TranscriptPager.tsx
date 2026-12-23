@@ -9,15 +9,20 @@ import {
   isDiffHunk,
   pagerFooterHint,
   pagerHeaderLine,
+  pagerLineCellWidth,
+  pagerLineSlice,
   pagerLines,
   pagerPositionLine,
   searchMatches,
   sideBySideRows,
+  splitPagerRows,
   stepMatch,
+  wrapPagerLines,
   type PagerLine,
+  type PagerRow,
   type SideBySideRow,
   type TranscriptEntry,
-  type TranscriptSource
+  type TranscriptSource,
 } from "../transcript-source.js";
 
 export interface TranscriptPagerProps extends WithTheme {
@@ -27,7 +32,7 @@ export interface TranscriptPagerProps extends WithTheme {
   readonly raw: boolean;
   /** Viewport height in body lines. */
   readonly rows: number;
-  /** Terminal width used for the automatic split-view threshold and cell sizing. */
+  /** Terminal width: wrapped rows are part of the scroll model, and a wide terminal starts in the split view. */
   readonly columns?: number;
   readonly onClose: () => void;
   readonly onToggleRaw: () => void;
@@ -38,35 +43,81 @@ export interface TranscriptPagerProps extends WithTheme {
 /**
  * W2-03 — the Ctrl-T transcript pager (fullscreen-grammar overlay, same mount as the session
  * picker). A thin shell: entries/lines/search/scroll math live in `transcript-source.ts`; this
- * component holds only the view state (top, search draft, current match) and the key handling —
- * `j/k/↑/↓` line-scroll, `g/G` ends, PgUp/PgDn/space/b pages, `/` search, `n/N` next/prev match,
- * `r` raw toggle, `q`/Esc/Ctrl-T close. Tool cards render their FULL output here (retro-expand).
+ * component holds only the view state (top, wrap mode, horizontal offset, search draft, current match) and
+ * the key handling — `j/k/↑/↓` line-scroll, `g/G` ends, PgUp/PgDn/space/b pages, `/` search,
+ * `n/N` next/prev match, `r` raw toggle, `w` wrap toggle, `←/→` horizontal scroll, `s` split view and `[`/`]` hunks (diffs), `e` edit, `q`/Esc/Ctrl-T close.
+ * Tool cards render their FULL output here (retro-expand).
  */
-export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClose, onToggleRaw, onEdit }: TranscriptPagerProps) {
+export function TranscriptPager({
+  theme,
+  source,
+  raw,
+  rows,
+  columns = 80,
+  onClose,
+  onToggleRaw,
+  onEdit,
+}: TranscriptPagerProps) {
   const [topState, setTopState] = useState(0);
+  const [wrapMode, setWrapMode] = useState(true);
+  const [horizontalOffset, setHorizontalOffset] = useState(0);
   /** undefined = not typing a search; a string = the `/…` draft being typed. */
   const [searchDraft, setSearchDraft] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [matchIdx, setMatchIdx] = useState<number | undefined>(undefined);
   const [sideBySide, setSideBySide] = useState(columns >= 100);
 
+  // The panel has one border cell and one padding cell on each side.
+  const contentWidth = Math.max(1, Math.floor(columns) - 4);
   const lines = useMemo(() => pagerLines(source.entries, raw), [source, raw]);
-  const splitRows = useMemo(() => sideBySideRows(lines), [lines]);
+  const splitRows = useMemo(() => splitPagerRows(lines, contentWidth), [contentWidth, lines]);
   const splitAvailable = splitRows.length > 0;
-  const visibleRows = sideBySide && splitAvailable ? splitRows : undefined;
-  const rowCount = visibleRows?.length ?? lines.length;
-  const matches = useMemo(
-    () => searchMatches(visibleRows ?? lines, query),
-    [lines, query, visibleRows]
+  const split = sideBySide && splitAvailable;
+  // Every row shown is one terminal row: a split cell is cut to its width, any other long line wraps
+  // (or scrolls sideways when wrapping is off, which the split view does not have).
+  const wrapping = split || wrapMode;
+  const displayLines: readonly PagerRow[] = useMemo(
+    () => (split ? splitRows : wrapMode ? wrapPagerLines(lines, contentWidth) : lines),
+    [contentWidth, lines, split, splitRows, wrapMode],
   );
-
-  useEffect(() => {
-    if (!splitAvailable && sideBySide) setSideBySide(false);
-  }, [sideBySide, splitAvailable]);
+  const rowCount = displayLines.length;
+  const maxLineWidth = useMemo(
+    () =>
+      wrapping
+        ? 0
+        : displayLines.reduce(
+            (maximum, line) => Math.max(maximum, pagerLineCellWidth(line.text)),
+            0,
+          ),
+    [displayLines, wrapping],
+  );
+  const horizontalMax = Math.max(0, maxLineWidth - contentWidth);
+  const horizontalStep = Math.max(1, contentWidth - 4);
+  const visibleHorizontalOffset = Math.min(horizontalOffset, horizontalMax);
+  // Search runs over the logical lines, so a match that a hard wrap cuts in two is still found; each
+  // match then maps to the first display row of its line for scrolling and the highlight.
+  const displaySource = useMemo(
+    () => displayLines.map((line, row) => line.sourceIndex ?? row),
+    [displayLines],
+  );
+  const firstDisplayRow = useMemo(() => {
+    const rowsByLine: number[] = [];
+    displaySource.forEach((source, row) => {
+      rowsByLine[source] ??= row;
+    });
+    return rowsByLine;
+  }, [displaySource]);
+  const searchLines = useMemo(() => (split ? sideBySideRows(lines) : lines), [lines, split]);
+  const displayMatches = (found: readonly number[]): readonly number[] =>
+    found.map((line) => firstDisplayRow[line] ?? 0);
+  const logicalMatches = useMemo(() => searchMatches(searchLines, query), [searchLines, query]);
+  const matches = useMemo(() => displayMatches(logicalMatches), [logicalMatches, firstDisplayRow]);
   const viewport = Math.max(3, rows);
   const top = clampTop(topState, rowCount, viewport);
-  const currentMatchLine =
-    matchIdx !== undefined && matchIdx < matches.length ? matches[matchIdx] : undefined;
+  const currentMatchSource =
+    matchIdx !== undefined && matchIdx < logicalMatches.length
+      ? logicalMatches[matchIdx]
+      : undefined;
 
   const jumpToMatch = (idx: number | undefined): void => {
     setMatchIdx(idx);
@@ -77,14 +128,15 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
 
   const jumpToHunk = (direction: 1 | -1): void => {
     if (!splitAvailable) return;
-    const hunkRows = visibleRows ?? lines;
-    const hunks = hunkRows.flatMap((line, index) =>
-      ("hunk" in line ? line.hunk === true : isDiffHunk(line.text)) ? [index] : []
+    // The first display row of each hunk header, also when the header itself wraps.
+    const hunks = displayMatches(
+      searchLines.flatMap((line, index) => (isDiffHunk(line.text) ? [index] : [])),
     );
     if (hunks.length === 0) return;
-    const next = direction > 0
-      ? hunks.find((index) => index >= top + viewport) ?? hunks[0]!
-      : [...hunks].reverse().find((index) => index < top) ?? hunks[hunks.length - 1]!;
+    const next =
+      direction > 0
+        ? (hunks.find((index) => index >= top + viewport) ?? hunks[0]!)
+        : ([...hunks].reverse().find((index) => index < top) ?? hunks[hunks.length - 1]!);
     setTopState(clampTop(next, rowCount, viewport));
   };
 
@@ -111,7 +163,7 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
         const q = searchDraft;
         setSearchDraft(undefined);
         setQuery(q);
-        const found = searchMatches(lines, q);
+        const found = displayMatches(searchMatches(searchLines, q));
         const idx = firstMatchAtOrAfter(found, top);
         setMatchIdx(idx);
         if (idx !== undefined && found[idx] !== undefined) {
@@ -142,6 +194,19 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
     }
     if (ch === "r") {
       onToggleRaw();
+      return;
+    }
+    if (ch === "w" && !split) {
+      setWrapMode((enabled) => !enabled);
+      setHorizontalOffset(0);
+      return;
+    }
+    if (!wrapping && key.leftArrow) {
+      setHorizontalOffset((offset) => Math.max(0, offset - horizontalStep));
+      return;
+    }
+    if (!wrapping && key.rightArrow) {
+      setHorizontalOffset((offset) => Math.min(horizontalMax, offset + horizontalStep));
       return;
     }
     if (ch === "s" && splitAvailable) {
@@ -181,7 +246,7 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
       return;
     }
     if (ch === "e" && onEdit !== undefined) {
-      const entryN = lines[top]?.entryN;
+      const entryN = displayLines[top]?.entryN; // `top` counts display rows, not logical lines
       const entry = entryN === undefined ? undefined : source.entries[entryN - 1];
       if (entry?.role === "user" && entry.turn !== undefined) {
         onEdit(entry);
@@ -193,12 +258,7 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
     }
   });
 
-  const visible: readonly SideBySideRow[] = (visibleRows ?? lines.map((line) => ({
-    full: line.text,
-    text: line.text,
-    kind: line.kind,
-    ...(line.entryN === undefined ? {} : { entryN: line.entryN })
-  }))).slice(top, top + viewport);
+  const visible = displayLines.slice(top, top + viewport);
   const lineColor = (line: Pick<PagerLine, "kind">): { color: string; bold?: boolean } => {
     if (raw) {
       return { color: theme.text };
@@ -220,14 +280,26 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
   };
 
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{`${pagerHeaderLine(source, raw)}${sideBySide && splitAvailable ? " · SPLIT" : ""}`}</Text>
+    <Box
+      width={Math.max(1, Math.floor(columns))}
+      borderStyle="round"
+      borderColor={theme.glow}
+      backgroundColor={theme.panel}
+      flexDirection="column"
+      paddingX={1}
+    >
+      <Text
+        bold
+        color={theme.accent}
+      >{`${pagerHeaderLine(source, raw)}${split ? " · SPLIT" : ""}`}</Text>
       {searchDraft !== undefined ? (
         <Text color={theme.accentBright}>{`/${searchDraft}▌  (enter jumps · esc cancels)`}</Text>
       ) : query.length > 0 ? (
         <Text color={theme.muted}>
           {`/${query} · ${matches.length} match${matches.length === 1 ? "" : "es"}${
-            matchIdx !== undefined && matches.length > 0 ? ` · ${matchIdx + 1}/${matches.length}` : ""
+            matchIdx !== undefined && matches.length > 0
+              ? ` · ${matchIdx + 1}/${matches.length}`
+              : ""
           }`}
         </Text>
       ) : null}
@@ -236,21 +308,41 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
           <Text color={theme.muted}>{"nothing here yet — say something first."}</Text>
         ) : (
           visible.map((line, i) => {
-            const tone = raw && line.kind === "header" ? { color: theme.accent, bold: true } : lineColor(line);
-            const isCurrentMatch = currentMatchLine !== undefined && top + i === currentMatchLine;
+            const tone =
+              raw && line.kind === "header" ? { color: theme.accent, bold: true } : lineColor(line);
+            const isCurrentMatch =
+              currentMatchSource !== undefined && displaySource[top + i] === currentMatchSource;
             if (line.left !== undefined || line.right !== undefined) {
-              const cellWidth = Math.max(8, Math.floor((Math.max(16, columns - 3)) / 2));
-              const colorFor = (change: SideBySideRow["leftChange"] | SideBySideRow["rightChange"]): string =>
-                change === "removed" ? theme.danger : change === "added" ? theme.success : theme.muted;
+              const cellWidth = Math.max(1, Math.floor((contentWidth - 3) / 2));
+              const colorFor = (
+                change: SideBySideRow["leftChange"] | SideBySideRow["rightChange"],
+              ): string =>
+                change === "removed"
+                  ? theme.danger
+                  : change === "added"
+                    ? theme.success
+                    : theme.muted;
               return (
                 <Box key={`${top + i}`} flexDirection="row">
-                  <Box width={cellWidth} overflow="hidden"><Text color={colorFor(line.leftChange)} inverse={isCurrentMatch} wrap="truncate-end">
-                    {line.left?.length ? line.left : " "}
-                  </Text></Box>
+                  <Box width={cellWidth} overflow="hidden">
+                    <Text
+                      color={colorFor(line.leftChange)}
+                      inverse={isCurrentMatch}
+                      wrap="truncate-end"
+                    >
+                      {line.left?.length ? line.left : " "}
+                    </Text>
+                  </Box>
                   <Text color={theme.dim}> {"│"} </Text>
-                  <Box width={cellWidth} overflow="hidden"><Text color={colorFor(line.rightChange)} inverse={isCurrentMatch} wrap="truncate-end">
-                    {line.right?.length ? line.right : " "}
-                  </Text></Box>
+                  <Box width={cellWidth} overflow="hidden">
+                    <Text
+                      color={colorFor(line.rightChange)}
+                      inverse={isCurrentMatch}
+                      wrap="truncate-end"
+                    >
+                      {line.right?.length ? line.right : " "}
+                    </Text>
+                  </Box>
                 </Box>
               );
             }
@@ -260,16 +352,22 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
                 color={tone.color}
                 bold={tone.bold === true}
                 inverse={isCurrentMatch}
-                wrap="truncate-end"
+                wrap={wrapping ? "wrap" : "truncate-end"}
               >
-                {line.text.length === 0 ? " " : line.text}
+                {line.text.length === 0
+                  ? " "
+                  : wrapping
+                    ? line.text
+                    : pagerLineSlice(line.text, visibleHorizontalOffset, contentWidth)}
               </Text>
             );
           })
         )}
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{`${pagerPositionLine(top, viewport, rowCount)} · ${pagerFooterHint()} · ${splitAvailable ? "s split · [/] hunk" : "inline"}`}</Text>
+        <Text
+          color={theme.dim}
+        >{`${pagerPositionLine(top, viewport, rowCount)} · ${pagerFooterHint(wrapMode, splitAvailable ? (split ? "split" : "inline") : undefined)}`}</Text>
       </Box>
     </Box>
   );

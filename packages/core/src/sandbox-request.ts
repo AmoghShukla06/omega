@@ -30,7 +30,7 @@ export type EveryField<T, List extends readonly PropertyKey[]> = [Exclude<keyof 
 
 /** Every optional field of {@link SandboxRunCommand}, as declared in types.ts. */
 export const SANDBOX_RUN_COMMAND_FIELDS = [
-  "args", "cwd", "env", "maxOutputBytes", "onStderrChunk", "onStdoutChunk", "signal", "stdin", "timeoutMs"
+  "args", "cwd", "env", "maxOutputBytes", "onStderrChunk", "onStdoutChunk", "outputEncoding", "signal", "stdin", "timeoutMs"
 ] as const satisfies readonly (keyof SandboxRunCommand)[];
 const runCommandFieldsComplete: EveryField<Omit<SandboxRunCommand, "command">, typeof SANDBOX_RUN_COMMAND_FIELDS> = true;
 void runCommandFieldsComplete;

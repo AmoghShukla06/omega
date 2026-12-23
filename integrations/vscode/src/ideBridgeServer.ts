@@ -7,7 +7,20 @@ import type { OmegaDiffProvider } from "./diffProvider.js";
 import type { VsCodeApi } from "./vscode-types.js";
 
 const MAX_IDE_BRIDGE_BODY_BYTES = 4 * 1024 * 1024;
-const LOOPBACK_HOST_RE = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/iu;
+const IDE_BRIDGE_HOST_RE = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\]|[0-9a-f:]+)$/iu;
+
+function isValidBridgeHost(host: string): boolean {
+  return IDE_BRIDGE_HOST_RE.test(host.trim()) && !host.includes("..") && !host.startsWith(".");
+}
+
+function hostWithoutPort(hostHeader: string): string {
+  if (hostHeader.startsWith("[")) {
+    const end = hostHeader.indexOf("]");
+    return end >= 0 ? hostHeader.slice(0, end + 1) : hostHeader;
+  }
+  const colon = hostHeader.lastIndexOf(":");
+  return colon > 0 && hostHeader.indexOf(":") === colon ? hostHeader.slice(0, colon) : hostHeader;
+}
 
 class PayloadTooLargeError extends Error {
   constructor() {
@@ -99,22 +112,70 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload);
 }
 
+function readDiagnostics(vscode: VsCodeApi): Array<{
+  readonly filePath: string;
+  readonly line: number;
+  readonly severity: "error" | "warning" | "info" | "hint";
+  readonly message: string;
+}> {
+  const getDiagnostics = vscode.languages?.getDiagnostics;
+  if (getDiagnostics === undefined) return [];
+
+  const diagnostics: Array<{
+    readonly filePath: string;
+    readonly line: number;
+    readonly severity: "error" | "warning" | "info" | "hint";
+    readonly message: string;
+  }> = [];
+  for (const [uri, entries] of getDiagnostics()) {
+    if (!uri.fsPath) continue;
+    for (const diagnostic of entries) {
+      const startLine = diagnostic.range?.start?.line;
+      const line = typeof startLine === "number" && Number.isFinite(startLine) ? startLine + 1 : 1;
+      const severity =
+        diagnostic.severity === 0
+          ? "error"
+          : diagnostic.severity === 1
+            ? "warning"
+            : diagnostic.severity === 3
+              ? "hint"
+              : "info";
+      diagnostics.push({
+        filePath: uri.fsPath,
+        line,
+        severity,
+        message: diagnostic.message,
+      });
+    }
+  }
+  return diagnostics;
+}
+
 /**
- * Loopback-only HTTP bridge started by the Omega VS Code extension so `omega ide` in the terminal
- * can read the active file, selection, and open inline diffs via OmegaDiffProvider.
+ * HTTP bridge started by the Omega VS Code extension so `omega ide` in the terminal can read the
+ * active file and selection and open inline diffs. It remains loopback-only by default; remote
+ * workspaces can opt into a bind host and a separate public host for SSH or reverse-proxy routing.
  */
 export async function startIdeBridgeServer(options: {
   readonly vscode: VsCodeApi;
   readonly workspaceRoot: string;
   readonly diffProvider: OmegaDiffProvider;
   readonly editor?: string;
+  readonly host?: string;
+  readonly publicHost?: string;
 }): Promise<IdeBridgeServerHandle> {
   const token = randomBytes(32).toString("base64url");
   const expectedAuth = `Bearer ${token}`;
   const editorName = options.editor ?? "vscode";
+  const bindHost = (options.host ?? "127.0.0.1").trim();
+  const publicHost = (options.publicHost ?? bindHost).trim();
+  if (!isValidBridgeHost(bindHost) || !isValidBridgeHost(publicHost)) {
+    throw new Error("invalid IDE bridge host; use a hostname or IP address");
+  }
+  const allowedHosts = new Set([bindHost, publicHost, "127.0.0.1", "localhost", "[::1]"]);
   const server: Server = createServer(async (req, res) => {
     const hostHeader = req.headers.host;
-    if (hostHeader !== undefined && !LOOPBACK_HOST_RE.test(hostHeader)) {
+    if (hostHeader !== undefined && !allowedHosts.has(hostWithoutPort(hostHeader))) {
       sendJson(res, 403, { error: "forbidden_host" });
       return;
     }
@@ -144,7 +205,7 @@ export async function startIdeBridgeServer(options: {
         workspaceRoot: options.workspaceRoot,
         activeFile,
         selection,
-        diagnostics: [],
+        diagnostics: readDiagnostics(options.vscode),
       });
       return;
     }
@@ -156,6 +217,7 @@ export async function startIdeBridgeServer(options: {
           typeof body.originalContent === "string" ? body.originalContent : "";
         const proposedContent =
           typeof body.proposedContent === "string" ? body.proposedContent : "";
+        const waitForDecision = body.waitForDecision === true;
         const title =
           typeof body.title === "string" ? body.title : `Omega Diff: ${path.basename(filePath)}`;
         if (!filePath) {
@@ -177,7 +239,27 @@ export async function startIdeBridgeServer(options: {
           sendJson(res, 500, { ok: false, error: "failed to open diff preview" });
           return;
         }
-        sendJson(res, 200, { ok: true, status: "opened", filePath, diffId: diff.id });
+        if (!waitForDecision) {
+          sendJson(res, 200, { ok: true, status: "opened", filePath, diffId: diff.id });
+          return;
+        }
+        const choice = await options.vscode.window.showInformationMessage(
+          `Omega proposed an edit to ${path.basename(filePath)}`,
+          "Apply",
+          "Reject",
+        );
+        if (choice === "Apply") {
+          const accepted = options.diffProvider.acceptDiff(diff.id);
+          sendJson(res, 200, {
+            ok: accepted,
+            status: accepted ? "applied" : "rejected",
+            filePath,
+            ...(accepted ? {} : { message: "Edit was no longer pending." }),
+          });
+        } else {
+          options.diffProvider.rejectDiff(diff.id);
+          sendJson(res, 200, { ok: false, status: "rejected", filePath, message: "Edit rejected in editor." });
+        }
       } catch (error) {
         if (error instanceof PayloadTooLargeError) {
           sendJson(res, 413, { ok: false, error: "payload too large" });
@@ -192,9 +274,9 @@ export async function startIdeBridgeServer(options: {
 
   const port = await new Promise<number>((resolve, reject) => {
     server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, bindHost, () => {
       const addr = server.address() as AddressInfo | null;
-      if (!addr) reject(new Error("failed to bind loopback bridge"));
+      if (!addr) reject(new Error("failed to bind IDE bridge"));
       else resolve(addr.port);
     });
   });
@@ -211,6 +293,7 @@ export async function startIdeBridgeServer(options: {
         {
           protocol: "omega-ide-bridge/v1",
           editor: editorName,
+          host: publicHost,
           port,
           token,
           workspaceRoot: options.workspaceRoot,

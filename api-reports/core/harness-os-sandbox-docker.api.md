@@ -313,6 +313,7 @@ export interface ContainerSandboxProviderConfig {
     readonly baseDir?: string;
     readonly binaryPath?: string;
     readonly capDropAll?: boolean;
+    readonly containerRuntime?: "docker" | "podman" | "auto";
     readonly cpus?: string;
     readonly defaultTimeoutMs?: number;
     readonly image?: string;
@@ -557,6 +558,7 @@ export interface ResolvedContainerPolicy {
     readonly noNewPrivileges: boolean;
     readonly pidsLimit: number;
     readonly readOnlyRootfs: boolean;
+    readonly runtime?: "docker" | "podman";
     readonly seccompProfile?: string;
     readonly tmpfsSize: string;
     readonly user?: string;
@@ -1037,6 +1039,26 @@ export interface ServiceRunArgsParams {
 }
 
 // @public
+interface ServiceStartupProgress {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly port?: number;
+    readonly remainingMs: number;
+    // (undocumented)
+    readonly serviceId: string;
+    // (undocumented)
+    readonly stage: ServiceStartupStage;
+    // (undocumented)
+    readonly timeoutMs: number;
+}
+
+// @public
+type ServiceStartupStage = "pulling_image" | "starting" | "waiting_for_port" | "waiting_for_health" | "ready" | "timed_out";
+
+// @public
 type ServiceStatus = "starting" | "running" | "exited" | "killed";
 
 // @public
@@ -1062,6 +1084,7 @@ interface StartServiceInput {
     readonly healthPath?: string;
     readonly id: string;
     readonly maxLogBytes?: number;
+    readonly onProgress?: (progress: ServiceStartupProgress) => void;
     readonly ports: readonly ServicePortSpec[];
     readonly readinessTimeoutMs?: number;
 }

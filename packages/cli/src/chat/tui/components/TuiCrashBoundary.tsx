@@ -52,7 +52,7 @@ export function crashCardTheme(options: { readonly theme?: TuiTheme; readonly en
     return options.theme;
   }
   try {
-    const saved = fileTuiPreferencesStore(tuiPreferencesFilePath(env)).load();
+    const saved = fileTuiPreferencesStore(tuiPreferencesFilePath(env), env).load();
     return seedTuiAppearance(saved, { noColor: false, fallbackTheme: resolveTuiTheme(DEFAULT_TUI_THEME_NAME) }).theme;
   } catch {
     return plainTuiTheme;

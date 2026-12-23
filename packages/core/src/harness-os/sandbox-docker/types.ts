@@ -218,8 +218,10 @@ export interface ContainerSandboxProviderConfig {
    * multi-user Linux production. Windows is unsupported and always fails closed.
    */
   readonly workspaceDeletion?: ContainerWorkspaceDeletionCapabilityConfig;
-  /** Runtime CLI binary path/name. Default `"docker"`. Set to a bogus path to prove the daemon-unavailable path. */
+  /** Runtime CLI binary path/name. When omitted, the selected runtime is resolved from PATH. */
   readonly binaryPath?: string;
+  /** Container runtime choice. `auto` prefers Docker and falls back to Podman when Docker is absent. */
+  readonly containerRuntime?: "docker" | "podman" | "auto";
   /** Image every workspace runs. Default `"alpine:latest"`. */
   readonly image?: string;
   /** Default network posture. Default `"none"`. */

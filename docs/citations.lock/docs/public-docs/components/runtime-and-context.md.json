@@ -27,12 +27,12 @@
       "packages/core/src/runtime.ts:9808-9823": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/streaming.ts:380-388": [{ "text": "function throwIfModelStreamAborted(signal: AbortSignal | undefined, providerId?: string): void {", "sha": "e758d11974b9" }, { "text": "function throwIfModelStreamAborted(signal: AbortSignal | undefined, providerId?: string): void {", "sha": "e758d11974b9" }],
       "packages/core/src/tools.ts:644-662": [{ "text": "const validation = snapshotFailed ? { valid: false, errors: [{ path: \"\", message: \"must be acyclic JSON with dense data arrays\" }] } : validateAgainstSchema(args, tool.inputSchema);", "sha": "d32058b10b3b" }],
-      "packages/core/src/types.ts:1469-1554": [{ "text": "export interface RuntimeJournalOptions {", "sha": "e1db87c3a927" }],
-      "packages/core/src/types.ts:1536-1540": [{ "text": "/**", "sha": "b777b49bfae7" }],
-      "packages/core/src/types.ts:1598-1608": [{ "text": "/**", "sha": "597333ad2dc4" }],
-      "packages/core/src/types.ts:1702-1815": [{ "text": "export interface RuntimeContext {", "sha": "1c11fdcd6f2b" }],
-      "packages/core/src/types.ts:1797-1805": [{ "text": "/**", "sha": "919e030e5602" }],
-      "packages/core/src/types.ts:2142-2146": [{ "text": "/**", "sha": "703851a2416c" }],
+      "packages/core/src/types.ts:1471-1556": [{ "text": "export interface RuntimeJournalOptions {", "sha": "e1db87c3a927" }],
+      "packages/core/src/types.ts:1538-1542": [{ "text": "/**", "sha": "b777b49bfae7" }],
+      "packages/core/src/types.ts:1600-1610": [{ "text": "/**", "sha": "597333ad2dc4" }],
+      "packages/core/src/types.ts:1704-1817": [{ "text": "export interface RuntimeContext {", "sha": "1c11fdcd6f2b" }],
+      "packages/core/src/types.ts:1799-1807": [{ "text": "/**", "sha": "919e030e5602" }],
+      "packages/core/src/types.ts:2144-2148": [{ "text": "/**", "sha": "703851a2416c" }],
       "packages/core/src/types.ts:579-615": [{ "text": "/** One reasoning (thinking) block the model produced in a turn, in the order the provider sent it. */", "sha": "38eee17550e1" }]
     }
   }

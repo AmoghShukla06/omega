@@ -89,7 +89,7 @@ The store writes no options: `list()` returns each file's `sha256`, `sizeBytes` 
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/harness-os/artifact/types.ts:48-54`, and the kinds are `packages/memory/src/contracts.ts:111-124`. A `put` builds the ref from the hash, the size and the options (`packages/core/src/harness-os/artifact/store.ts:79-87`), merging the trimmed label over `metadata` (`packages/core/src/harness-os/artifact/store.ts:278-287`). `createArtifactRef` trims `contentType`, drops blank and absent fields, and passes `kind` through (`packages/core/src/harness-os/contracts/refs.ts:62-77`). `list` reads the directory alone (`packages/core/src/harness-os/artifact/store.ts:182-189`). The test runs the toolkit's `file_write` on recorded model replies, and checks each field of both refs, the label override, blank values, a trimmed `mediaType`, an unchecked `kind` and the single stored file.
+The options are `packages/core/src/harness-os/artifact/types.ts:48-54`, and the kinds are `packages/memory/src/contracts.ts:111-124`. A `put` builds the ref from the hash, the size and the options (`packages/core/src/harness-os/artifact/store.ts:81-89`), merging the trimmed label over `metadata` (`packages/core/src/harness-os/artifact/store.ts:280-289`). `createArtifactRef` trims `contentType`, drops blank and absent fields, and passes `kind` through (`packages/core/src/harness-os/contracts/refs.ts:62-77`). `list` reads the directory alone (`packages/core/src/harness-os/artifact/store.ts:184-191`). The test runs the toolkit's `file_write` on recorded model replies, and checks each field of both refs, the label override, blank values, a trimmed `mediaType`, an unchecked `kind` and the single stored file.
 
 </details>
 

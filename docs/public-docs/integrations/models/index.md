@@ -229,7 +229,16 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 ## Providers the CLI knows
 
-`omega provider catalog` lists these routes, and `omega provider add <provider>` and `omega chat --model <provider>/<model>` use them. Only the routes marked in the last column have a `vendor:` prefix in `@omega/core` under the same id. Qwen, Moonshot, Together AI and Fireworks AI have one under their models.dev id, `alibaba:`, `moonshotai:`, `togetherai:` and `fireworks-ai:` ([models.dev providers](models-dev.md)); reach Ollama from code with `chatCompletionsModel` and the endpoint shown.
+`omega provider catalog` lists these routes. `omega chat --model <provider>/<model>` uses the provider's `api` route, and `omega provider add <provider> --key-stdin` stores a key for it (Ollama and LM Studio need none). These need more than a key:
+
+- **`azure/api`:** set `AZURE_OPENAI_ENDPOINT` to your resource URL, or `AZURE_OPENAI_RESOURCE` to the resource name. The model is your deployment's name. `--model azure/<deployment>` sends an API key; an Azure sign-in works with `--backend azure --model <deployment>` only.
+- **`snowflake-cortex/api`:** set `SNOWFLAKE_ACCOUNT` to your account identifier.
+- **`google/vertex`:** `--model` does not reach it. Use `omega chat --backend vertex` with a service-account key file.
+- **`openai/codex`:** name the route in full, `--model openai/codex/<model>`. Its credential is a sign-in, not a key.
+
+Until the Azure or Snowflake address is set, the CLI sends nothing and says which variable is missing.
+
+The last column says whether `@omega/core` has a `vendor:` prefix under the same id. `azure:` reads `AZURE_OPENAI_ENDPOINT` only, and `snowflake-cortex:` reads `SNOWFLAKE_ACCOUNT`. Qwen, Moonshot, Together AI and Fireworks AI also have one under their models.dev id: `alibaba:`, `moonshotai:`, `togetherai:` and `fireworks-ai:` ([models.dev providers](models-dev.md)). `ollama:` uses Ollama's native API ([Ollama](ollama.md)); for the endpoint shown, use `chatCompletionsModel`.
 
 <!-- provider-matrix: cli-catalog -->
 
@@ -241,7 +250,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
 | `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | yes |
-| `azure/api` | Azure OpenAI / AI Services | chat-completions | `https://{resource}.openai.azure.com` | api-key, oauth | `AZURE_OPENAI_API_KEY` | `azure-deployment` | no |
+| `azure/api` | Azure OpenAI / AI Services | chat-completions | `https://{resource}.openai.azure.com` | api-key, oauth | `AZURE_OPENAI_API_KEY` | `azure-deployment` | yes |
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
 | `poe/api` | Poe | chat-completions | `https://api.poe.com/v1` | api-key, oauth | `POE_API_KEY` | `Claude-Sonnet-4.5` | yes |
@@ -272,7 +281,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-4o-mini` | yes |
 | `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `openai/gpt-oss-20b` | yes |
 | `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
-| `snowflake-cortex/api` | Snowflake Cortex | chat-completions | `https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1` | api-key, oauth | `SNOWFLAKE_CORTEX_PAT` | `llama3.1-70b` | no |
+| `snowflake-cortex/api` | Snowflake Cortex | chat-completions | `https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1` | api-key, oauth | `SNOWFLAKE_CORTEX_PAT` | `llama3.1-70b` | yes |
 | `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
 | `digitalocean/api` | DigitalOcean GenAI | chat-completions | `https://inference.do-ai.run/v1` | api-key, oauth | `DIGITALOCEAN_ACCESS_TOKEN` | `openai-gpt-oss-120b` | yes |
 | `gitlab/api` | GitLab Duo / Agent Platform | chat-completions | `https://cloud.gitlab.com/ai/v1/proxy/openai/v1` | api-key, oauth | `GITLAB_TOKEN` | `duo-chat` | no |
@@ -283,7 +292,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:646-654`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:334-349`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
 
 </details>
 
@@ -539,7 +548,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:195-208`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:123-139`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 

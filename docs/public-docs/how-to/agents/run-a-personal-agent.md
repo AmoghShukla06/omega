@@ -151,7 +151,7 @@ The schedule daemon has a runner for hosted records. It checks out the sealed co
 
 <details><summary>Source</summary>
 
-The personal tools and their approval policies (`packages/core/src/personal-tools.ts:152-361`, `:443-1418`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5571-5600`) and the health flags and exit code (`:5704-5713`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5760-5776`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:552-621`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:11-30`); `/cloud`, `--target` and `--provider` (`packages/cli/src/chat/session-lifecycle-surface.ts:634-667`) and the repository a hosted record seals (`packages/cli/src/chat/session-handoff.ts:253-274`); the hosted runner and its patch file (`packages/cli/src/chat/session-handoff-hosted.ts:165-276`, `:119-132`); the daemon's handoff drain, which no public command starts (`packages/cli/src/schedule-daemon.ts:262-299`).
+The personal tools and their approval policies (`packages/core/src/personal-tools.ts:153-362`, `:444-1419`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5572-5601`) and the health flags and exit code (`:5705-5714`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5761-5777`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:565-634`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:11-30`); `/cloud`, `--target` and `--provider` (`packages/cli/src/chat/session-lifecycle-surface.ts:647-680`) and the repository a hosted record seals (`packages/cli/src/chat/session-handoff.ts:253-274`); the hosted runner and its patch file (`packages/cli/src/chat/session-handoff-hosted.ts:165-276`, `:119-132`); the daemon's handoff drain, which no public command starts (`packages/cli/src/schedule-daemon.ts:262-299`).
 
 </details>
 
@@ -159,7 +159,7 @@ The personal tools and their approval policies (`packages/core/src/personal-tool
 
 - `omega personal start` prints `omega personal start is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1. [Self-hosting](../../deploy/self-hosting.md) lists the other commands the public CLI refuses.
 - A tool call with no `approveTool` handler, when it needs approval, is refused, and the model reads why.
-- An offloaded task stays `pending` in `/offload list` (marked `record-only; no runner is armed`): the public CLI does not start the schedule daemon that would run it (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
+- An offloaded task stays `pending` in `/offload list` (marked `runner: none`): the public CLI does not start the schedule daemon that would run it (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
 - [Running agents](../../help/troubleshooting/running-agents.md) for sandbox and tool errors.
 
 ## Related

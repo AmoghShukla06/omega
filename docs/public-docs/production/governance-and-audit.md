@@ -313,7 +313,7 @@ Use `capabilitySet` for agents: it is the only builder that grants less than the
 
 <details><summary>Source</summary>
 
-The surfaces and grants (`packages/core/src/types.ts:1883-1914`); the builders (`packages/core/src/harness-os/syscall/capabilities.ts:18-50`); a full set maps to `*` on `*` (`packages/core/src/harness-os/syscall/table.ts:187-196`).
+The surfaces and grants (`packages/core/src/types.ts:1885-1916`); the builders (`packages/core/src/harness-os/syscall/capabilities.ts:18-50`); a full set maps to `*` on `*` (`packages/core/src/harness-os/syscall/table.ts:187-196`).
 
 </details>
 

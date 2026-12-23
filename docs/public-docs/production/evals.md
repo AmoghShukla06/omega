@@ -625,7 +625,7 @@ A regression suite built in `failed` mode from a result where everything passed 
 
 <details><summary>Source</summary>
 
-`packages/core/src/regression.ts:164-213`. `omega eval` catches the empty case and reports the file as skipped: `packages/cli/src/cli-main.ts:6755-6790`.
+`packages/core/src/regression.ts:164-213`. `omega eval` catches the empty case and reports the file as skipped: `packages/cli/src/cli-main.ts:6756-6791`.
 
 </details>
 
@@ -1099,7 +1099,7 @@ On echo, `gives-status` fails: the echoed question says neither "shipped" nor "p
 
 <details><summary>Source</summary>
 
-`evalSpec` (`packages/cli/src/cli-main.ts:6190-6252`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:7769-7847`) and the regression file (`packages/cli/src/cli-main.ts:6755-6790`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:6254-6349`.
+`evalSpec` (`packages/cli/src/cli-main.ts:6191-6253`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:7770-7848`) and the regression file (`packages/cli/src/cli-main.ts:6756-6791`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:6255-6350`.
 
 </details>
 
@@ -1229,7 +1229,7 @@ The other kinds check messages and handovers between agents, delegation, societi
 
 <details><summary>Source</summary>
 
-The judge kinds: `packages/core/src/workflow-evals.ts:31-90`. The judges in the table: `packages/core/src/workflow-evals.ts:619-677`, `packages/core/src/workflow-evals.ts:1165-1170`, `packages/core/src/workflow-evals.ts:1333-1375`, the default `max` at `packages/core/src/workflow-evals.ts:5803-5809`, and the sequence modes at `packages/core/src/workflow-evals.ts:8283-8291`. The duration tolerance: `packages/core/src/eval-registry.ts:337-347`, `packages/core/src/eval-registry.ts:1370-1375`. The comparison and its severities: `packages/core/src/eval-registry.ts:1271-1407`. The CLI's exit rules: `packages/cli/src/cli-main.ts:2361-2367`. The registries: `packages/core/src/eval-registry.ts:655-701`. Cookbook 56's test pins the verdicts: `examples/cookbook/56-workflow-ab-gate/index.test.mjs:44-68`.
+The judge kinds: `packages/core/src/workflow-evals.ts:31-90`. The judges in the table: `packages/core/src/workflow-evals.ts:619-677`, `packages/core/src/workflow-evals.ts:1165-1170`, `packages/core/src/workflow-evals.ts:1333-1375`, the default `max` at `packages/core/src/workflow-evals.ts:5803-5809`, and the sequence modes at `packages/core/src/workflow-evals.ts:8283-8291`. The duration tolerance: `packages/core/src/eval-registry.ts:337-347`, `packages/core/src/eval-registry.ts:1370-1375`. The comparison and its severities: `packages/core/src/eval-registry.ts:1271-1407`. The CLI's exit rules: `packages/cli/src/cli-main.ts:2362-2368`. The registries: `packages/core/src/eval-registry.ts:655-701`. Cookbook 56's test pins the verdicts: `examples/cookbook/56-workflow-ab-gate/index.test.mjs:44-68`.
 
 </details>
 
@@ -1293,13 +1293,13 @@ A value that is not a positive integer throws `Eval repeats must be a positive i
 
 <details><summary>Source</summary>
 
-Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2226`, `packages/cli/src/cli-main.ts:6297`, `packages/cli/src/cli-main.ts:2373`, `packages/cli/src/cli-main.ts:11573-11584`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
+Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2227`, `packages/cli/src/cli-main.ts:6298`, `packages/cli/src/cli-main.ts:2374`, `packages/cli/src/cli-main.ts:11570-11581`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
 
 </details>
 
 <details><summary>Source</summary>
 
-`SimulationRunner` (`packages/core/src/simulation.ts:104-222`); the optimizer's constraints and selection (`packages/core/src/optimization.ts:325-372`); the experiment's margin rule (`packages/core/src/experiment.ts:226-251`); the exit codes (`packages/cli/src/cli-main.ts:6291`, `packages/cli/src/cli-main.ts:6338`).
+`SimulationRunner` (`packages/core/src/simulation.ts:104-222`); the optimizer's constraints and selection (`packages/core/src/optimization.ts:325-372`); the experiment's margin rule (`packages/core/src/experiment.ts:226-251`); the exit codes (`packages/cli/src/cli-main.ts:6292`, `packages/cli/src/cli-main.ts:6339`).
 
 </details>
 
@@ -1452,7 +1452,7 @@ model call throws in case b: a passed: Output contained 1/1 expected text fragme
 
 <details><summary>Source</summary>
 
-The `app.evaluate` normalization: `packages/core/src/framework.ts:2475-2483`, `packages/core/src/framework.ts:3559-3611`. The runner's options and the fixed judge switch: `packages/core/src/evals.ts:283-291`, `packages/core/src/evals.ts:1080-1188`. `omega eval` writes no store without `--record-run`: `packages/cli/src/cli-main.ts:6190-6252`, `packages/cli/src/eval-registry-store.ts:46-70`; `workflow eval` does: `packages/cli/src/cli-main.ts:2265-2293`.
+The `app.evaluate` normalization: `packages/core/src/framework.ts:2475-2483`, `packages/core/src/framework.ts:3559-3611`. The runner's options and the fixed judge switch: `packages/core/src/evals.ts:283-291`, `packages/core/src/evals.ts:1080-1188`. `omega eval` writes no store without `--record-run`: `packages/cli/src/cli-main.ts:6191-6253`, `packages/cli/src/eval-registry-store.ts:46-70`; `workflow eval` does: `packages/cli/src/cli-main.ts:2266-2294`.
 
 </details>
 

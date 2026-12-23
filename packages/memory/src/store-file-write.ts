@@ -12,6 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, openSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeSync, type Stats } from "node:fs";
 import { lstat, open, readdir, rename, rmdir, unlink } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
 
 /** Thrown when a write (or, with `operation: "read"`, a read) is refused because the target or its parent directory is a symlink (or the target is not a regular file). The message holds no file name. */
@@ -50,6 +51,41 @@ export type StoreFileData = string | Uint8Array | ((write: (chunk: string | Uint
 
 const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
 const APPEND_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW;
+const RENAME_RETRY_TOTAL_MS = 1_500;
+const RENAME_RETRY_DELAY_MS = 50;
+const RETRYABLE_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+
+function retryableRename(error: unknown): boolean {
+  return error instanceof Error && RETRYABLE_RENAME_CODES.has((error as NodeJS.ErrnoException).code ?? "");
+}
+
+function renameSyncWithRetry(oldPath: string, newPath: string): void {
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
+  for (;;) {
+    try { renameSync(oldPath, newPath); return; }
+    catch (error) {
+      if (process.platform !== "win32" || !retryableRename(error)) throw error;
+      deadline ??= Date.now() + RENAME_RETRY_TOTAL_MS;
+      if (Date.now() >= deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_RETRY_DELAY_MS);
+    }
+  }
+}
+
+async function renameWithRetry(oldPath: string, newPath: string): Promise<void> {
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
+  for (;;) {
+    try { await rename(oldPath, newPath); return; }
+    catch (error) {
+      if (process.platform !== "win32" || !retryableRename(error)) throw error;
+      deadline ??= Date.now() + RENAME_RETRY_TOTAL_MS;
+      if (Date.now() >= deadline) throw error;
+      await sleep(RENAME_RETRY_DELAY_MS);
+    }
+  }
+}
 
 function suffixOf(options: StoreFileWriteOptions | undefined): string {
   return options?.tempSuffix?.() ?? randomBytes(8).toString("hex");
@@ -107,7 +143,7 @@ function replaceInHeldDirectorySync(held: HeldStoreDirectory, target: string, da
   closeSync(fd);
   const replaced = holdReplacedStoreFile(target); // R6 F-B2: the inode the rename takes away, when an erase in progress follows this file
   let before: StoreEntryIdentity | undefined;
-  try { options?.beforeCommit?.(); before = held.identityOfSync(name); renameSync(temp, held.entry(name)); } catch (error) {
+  try { options?.beforeCommit?.(); before = held.identityOfSync(name); renameSyncWithRetry(temp, held.entry(name)); } catch (error) {
     settleReplacedStoreFile(target, replaced, false);
     try { unlinkSync(temp); } catch { /* the temp file may be gone */ }
     releaseStoreTemp(temp);
@@ -145,7 +181,7 @@ async function replaceInHeldDirectory(held: HeldStoreDirectory, target: string, 
   await handle.close();
   const replaced = holdReplacedStoreFile(target); // R6 F-B2: the inode the rename takes away, when an erase in progress follows this file
   let before: StoreEntryIdentity | undefined;
-  try { options?.beforeCommit?.(); before = held.identityOfSync(name); await rename(temp, held.entry(name)); } catch (error) {
+  try { options?.beforeCommit?.(); before = held.identityOfSync(name); await renameWithRetry(temp, held.entry(name)); } catch (error) {
     settleReplacedStoreFile(target, replaced, false);
     await unlink(temp).catch(() => undefined);
     releaseStoreTemp(temp);

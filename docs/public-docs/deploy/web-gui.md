@@ -68,7 +68,7 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an error without unfinished text, and the server exits 0. A second signal ends a running tool command and exits. Sessions, traces, and memory without `--mind-dir` end with the process.
+Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an error without unfinished text, and the server exits 0. A second signal ends tool commands, closes connections and exits. Sessions, traces, and memory without `--mind-dir` end with the process.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -239,7 +239,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:842-856`, `packages/cli/src/cli-main.ts:1260-1261`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:843-857`, `packages/cli/src/cli-main.ts:1261-1262`.
 
 </details>
 

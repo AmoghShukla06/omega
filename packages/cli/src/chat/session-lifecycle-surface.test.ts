@@ -16,6 +16,7 @@ import {
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { orderedChatSessionIds } from "./session-controls.js";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
 import { drainPendingSessionHandoffs, memorySessionHandoffStore, type SessionHandoffStore } from "./session-handoff.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -1443,6 +1444,50 @@ describe("/history --all (W2-09 cross-session search)", () => {
     });
   });
 
+  it("searches every project through the session index, as the full scan does", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-history-all-"));
+    try {
+      const store = new ChatSessionStoreV2(path.join(dir, ".omega", "chat-sessions.json"));
+      const records: DurableRunRecord[] = [];
+      for (const [sessionId, projectId] of [["here-session", "project-a"], ["there-session", "project-b"]] as const) {
+        records.push(await store.create({
+          agent: AGENT,
+          input: { input: "", sessionId, workspaceId: projectId },
+          metadata: {
+            [CHAT_SESSION_METADATA_KEY]: sessionId,
+            [CHAT_TRANSCRIPT_METADATA_KEY]: [{ role: "user", content: "please fix the tokenizer" }],
+            projectId
+          }
+        }));
+      }
+      const chunks: string[] = [];
+      const history = createSessionLifecycleSlashCommands({
+        io: { stdout: { write: (value: string) => { chunks.push(value); return true; } } },
+        json: false,
+        sessionStore: store,
+        agent: AGENT,
+        sessionId: "here-session",
+        projectId: "project-a",
+        workspaceRoot: dir,
+        sessionRecordId: records[0]!.id,
+        history: [],
+        afterArchive: async () => {},
+        afterDelete: async () => {},
+        afterResume: async () => {}
+      }).find((command) => command.name === "/history")!;
+
+      await history.run("/history --all tokenizer --json", {} as never);
+
+      const receipt = JSON.parse(chunks.join("").split("\n").find((line) => line.startsWith("{"))!) as {
+        history: { sessionsSearched: number; hits: ReadonlyArray<{ sessionId: string }> };
+      };
+      expect(receipt.history.hits.map((hit) => hit.sessionId).sort()).toEqual(["here-session", "there-session"]);
+      expect(receipt.history.sessionsSearched).toBe(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("marks the post-switch live session current after /resume (session-identity truth)", async () => {
     const h = await createHarness();
     await seedParkedSession(h);
@@ -1569,25 +1614,37 @@ describe("/offload — session handoff to the personal service", () => {
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
   });
 
-  it("/offload review says no runner is armed and recommends real shipped runner commands (f0004)", async () => {
+  it("/offload says that this version has no runner, that the task stays queued, and how to run it now (f0004)", async () => {
     // / f0004: with no runner armed, /offload must never tell users to start the
-    // non-shipped `omega personal` daemon; it marks handoffs record-only and points to real commands.
+    // non-shipped `omega personal` daemon, or name `omega worker`, which drains another queue.
     const store = await offloadStore();
     const h = await createHarness({ handoffStore: store, runnerArmed: () => false });
+    const plain = "This version of Omega has no runner for this queue: the task stays queued and nothing runs it.";
+    const runNow = 'omega run --spec <file> --input "<task>"';
+    for (const line of ["/offload finish migrating the scheduler tests", "/cloud finish migrating the scheduler tests", "/offload confirm"]) {
+      const reply = await createHarness({ handoffStore: await offloadStore(), runnerArmed: () => false });
+      await reply.run(line);
+      expect(reply.output(), line).toContain("queued, not started: ");
+      expect(reply.output(), line).toContain(plain);
+      expect(reply.output(), line).toContain(runNow);
+      expect(reply.output(), line).not.toMatch(/armed|omega worker/u);
+    }
+    const preview = await createHarness({ handoffStore: await offloadStore(), runnerArmed: () => false });
+    await preview.run("/offload");
+    expect(preview.output()).toContain("This version of Omega has no runner for this queue: the task would stay queued");
+
     await h.run("/offload finish migrating the scheduler tests");
     await h.run("/offload review");
     const text = h.output();
     expect(text).not.toContain("still running");
     expect(text).not.toContain("omega personal");
-    expect(text).toContain("record-only");
-    expect(text).toContain("omega worker --watch");
-    expect(text).toContain("omega run --spec");
-    expect(text).toMatch(/pending: not started — no runner is armed, so this handoff is record-only and nothing is running it\./);
+    expect(text).not.toContain("omega worker");
+    expect(text).toContain(`pending: not started. ${plain}`);
     await h.run("/offload list");
     const listOut = h.output();
     expect(listOut).not.toContain("omega personal");
-    expect(listOut).toContain("runner: not armed — pending handoffs are record-only until a runner drains them");
-    expect(listOut).toContain("omega worker --watch");
+    expect(listOut).toContain("runner: none. This version of Omega has no runner for this queue: pending tasks stay queued");
+    expect(listOut).not.toContain("omega worker");
 
     const json = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await json.run("/offload another task --json");
@@ -1595,7 +1652,8 @@ describe("/offload — session handoff to the personal service", () => {
     expect(pushReceipt.offload.runner).toBe("not-armed");
     expect(pushReceipt.offload.recordOnly).toBe(true);
     expect(pushReceipt.offload.next).not.toContain("omega personal");
-    expect(pushReceipt.offload.next).toContain("omega worker --watch");
+    expect(pushReceipt.offload.next).toContain(runNow);
+    expect(pushReceipt.offload.next).not.toContain("omega worker --watch");
 
     await json.run("/offload review --json");
     expect(jsonLines(json.output())[1]).toMatchObject({ offloadReview: { ok: true, status: "pending", runner: "not-armed" } });
@@ -1642,7 +1700,7 @@ describe("/offload — session handoff to the personal service", () => {
     expect(h.output()).toContain(`the runner tries it again after ${retryAt}.`);
     const unarmed = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await unarmed.run("/offload review");
-    expect(unarmed.output()).toContain("no runner is armed, so nothing will retry it. Run directly with: omega worker --watch");
+    expect(unarmed.output()).toContain("This version of Omega has no runner for this queue, so nothing retries it. To run it now: omega run --spec");
     await unarmed.run("/offload review --json");
     expect(jsonLines(unarmed.output()).at(-1)).toMatchObject({
       offloadReview: { status: "pending", attempt: { count: 1, state: "not-started", retryAt, detail: "worker unreachable" } }

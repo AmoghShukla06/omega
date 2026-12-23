@@ -40,12 +40,15 @@ import type {
   OrchestrationOsLimits
 } from "./orchestration-script-launcher.js";
 import { regExpTest } from "../own-fields.js";
+import { containerRuntimePreference, usableContainerRuntime } from "@omega/core";
 
 /** The node image the container runs: node 22.18.0 bookworm-slim, pinned by its multi-arch index digest. */
 export const ORCHESTRATION_DOCKER_IMAGE = "node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e";
 
 /** The directories searched for the docker CLI, in order. PATH is not consulted. */
 export const ORCHESTRATION_DOCKER_SEARCH_DIRS: readonly string[] = Object.freeze(["/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"]);
+
+const NOT_WITH_PODMAN = "Orchestration scripts need Docker or bubblewrap; they do not run with Podman.";
 
 /** The PATH given to the docker CLI. */
 export const ORCHESTRATION_DOCKER_CLIENT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -560,15 +563,28 @@ const firstLine = (text: string): string => text.split("\n").map((line) => line.
  * present locally (it is not pulled), and a confined run of the probe program reports an empty env, uid 65534 and a
  * denied spawn, /tmp write and TCP connect. Any failure returns ok:false with what to install or run.
  *
+ * Podman is refused before anything else runs, under any name: it does not apply this confinement. `workspaceRoot` is the
+ * folder the chat's sandboxed commands can write; a CLI that may be Podman is not started with a home folder in it.
+ *
  * Once the docker CLI is found, the probe first sweeps expired orchestration containers with the Omega name
  * prefix and a comparable monotonic deadline, such as one left by a parent that was killed hard. The sweep is
  * bounded in time and its failure does not fail the probe.
  */
-export async function probeDockerOrchestrationLauncher(options: { readonly signal?: AbortSignal } = {}): Promise<DockerOrchestrationProbe> {
+export async function probeDockerOrchestrationLauncher(
+  options: { readonly signal?: AbortSignal; readonly workspaceRoot?: string } = {}
+): Promise<DockerOrchestrationProbe> {
   if (orchestrationSeccompProfile() === undefined) return { ok: false, message: `the docker launcher supports x64 and arm64, not ${process.arch}` };
+  if (containerRuntimePreference() === "podman") return { ok: false, message: `OMEGA_CONTAINER_RUNTIME selects podman. ${NOT_WITH_PODMAN}` };
   const docker = findDockerCli();
   if (docker === undefined) {
-    return { ok: false, message: `no docker CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")}; install Docker or bubblewrap to run orchestration scripts` };
+    return { ok: false, message: `no usable docker CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")} (it must belong to root or to you, and be writable only by its owner); install Docker or bubblewrap to run orchestration scripts. ${NOT_WITH_PODMAN}` };
+  }
+  try {
+    if (usableContainerRuntime(docker, options.workspaceRoot !== undefined ? { root: options.workspaceRoot } : {}) === "podman") {
+      return { ok: false, message: `${docker} is Podman. ${NOT_WITH_PODMAN}` };
+    }
+  } catch (error) {
+    return { ok: false, message: `${error instanceof Error ? error.message : String(error)} ${NOT_WITH_PODMAN}` };
   }
   const env = dockerOrchestrationClientEnv();
   await sweepExpiredOrchestrationContainers(docker, env, options.signal);

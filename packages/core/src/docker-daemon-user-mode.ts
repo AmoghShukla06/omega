@@ -32,6 +32,23 @@ export function dockerDaemonUserModeFromSecurityOptions(stdout: string): DockerD
   return lists("rootless") ? "rootless" : lists("userns") ? "userns-remap" : "default";
 }
 
+/** Podman reports rootless mode through `podman info`, rather than Docker's SecurityOptions list. */
+export function podmanUserModeFromInfo(stdout: string): DockerDaemonUserMode {
+  return /^\s*(?:true|1)\s*$/iu.test(stdout) ? "rootless" : "default";
+}
+
+/** Apply the correct user-namespace flag for Docker or Podman. */
+export function containerRuntimeUserArgs(
+  runtime: "docker" | "podman",
+  mode: DockerDaemonUserMode,
+  uid: number,
+  gid: number,
+  userNamespace: "host" | undefined
+): string[] {
+  if (runtime === "podman" && mode === "rootless") return ["--userns=keep-id"];
+  return dockerSandboxUserArgs(mode, uid, gid, userNamespace);
+}
+
 /**
  * The user argv of a `DockerSandbox` container: `--user <uid:gid>`; nothing on a rootless daemon (the container's root
  * is the invoking user); `--userns=host --user <uid:gid>` on a userns-remap daemon when the policy asks for `"host"`,

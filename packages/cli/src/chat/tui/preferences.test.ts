@@ -101,6 +101,31 @@ describe("fileTuiPreferencesStore (W1-06)", () => {
     });
   });
 
+  it("uses OMEGA_THEME per launch without rewriting the saved theme", () => {
+    const file = path.join(dir, "tui-preferences.json");
+    const config = path.join(dir, "config.json");
+    writeFileSync(file, JSON.stringify({ theme: "tokyo-night", skin: "neon" }));
+    writeFileSync(config, JSON.stringify({ theme: "tokyo-night", defaultModel: "keep-me" }));
+    const baseEnv = { ...process.env, OMEGA_HOME: dir };
+    const firstLaunch = fileTuiPreferencesStore(file, { ...baseEnv, OMEGA_THEME: "paper-light" });
+    const secondLaunch = fileTuiPreferencesStore(file, { ...baseEnv, OMEGA_THEME: "tokyo-night" });
+
+    const first = firstLaunch.load();
+    const second = secondLaunch.load();
+    expect(first.theme).toBe("paper-light");
+    expect(second.theme).toBe("tokyo-night");
+    const firstSeeded = seedTuiAppearance(first, { noColor: false, fallbackTheme: defaultTuiTheme });
+    const secondSeeded = seedTuiAppearance(second, { noColor: false, fallbackTheme: defaultTuiTheme });
+    expect(firstSeeded.themeName).toBe("paper-light");
+    expect(secondSeeded.themeName).toBe("tokyo-night");
+    expect(firstSeeded.theme).not.toBe(secondSeeded.theme);
+
+    // Saving another preference from either launch must not persist its ephemeral theme override.
+    expect(firstLaunch.save({ ...first, vim: true })).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ theme: "tokyo-night", skin: "neon", vim: true });
+    expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ theme: "tokyo-night", defaultModel: "keep-me" });
+  });
+
   it("creates the file owner-only (0600)", () => {
     const file = path.join(dir, "tui-preferences.json");
     fileTuiPreferencesStore(file).save({ theme: "ice" });

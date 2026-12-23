@@ -13,10 +13,10 @@
       "packages/cli/src/delegated-work-receipt-command.ts:459": [{ "text": "return hasFlag(args, \"--check\") && (receipt.status === \"blocked\" || receipt.status === \"rejected\") ? 1 : 0;", "sha": "261522248ef3" }],
       "packages/cli/src/delegated-work-receipt-command.ts:728-832": [{ "text": "for (const reviewRecordId of reviewRecordIds) {", "sha": "f8697e56dadb" }],
       "packages/cli/src/delegated-work-receipt-command.ts:944-976": [{ "text": "", "sha": "9392340d2213" }],
-      "packages/cli/src/delegated-work-run-command.ts:417": [{ "text": "name: valueAfter(args, \"--profile-name\") ?? `${runtime} delegated worker`,", "sha": "2984c23a15cc" }],
-      "packages/cli/src/delegated-work-run-command.ts:430-441": [{ "text": "});", "sha": "3f7b087df854" }],
-      "packages/cli/src/delegated-work-run-command.ts:444": [{ "text": "try {", "sha": "03d9aba63511" }],
-      "packages/cli/src/delegated-work-run-command.ts:543": [{ "text": "return session.status === \"succeeded\" ? 0 : 1;", "sha": "19089c8a7059" }],
+      "packages/cli/src/delegated-work-run-command.ts:418": [{ "text": "name: valueAfter(args, \"--profile-name\") ?? `${runtime} delegated worker`,", "sha": "2984c23a15cc" }],
+      "packages/cli/src/delegated-work-run-command.ts:431-442": [{ "text": "});", "sha": "3f7b087df854" }],
+      "packages/cli/src/delegated-work-run-command.ts:445": [{ "text": "try {", "sha": "03d9aba63511" }],
+      "packages/cli/src/delegated-work-run-command.ts:544": [{ "text": "return session.status === \"succeeded\" ? 0 : 1;", "sha": "19089c8a7059" }],
       "packages/cli/src/serve-command.ts:1-2": [{ "text": "// `omega serve`: the production agent server for a Studio project (packages/agent-server). The flag table", "sha": "bf07d8f53bca" }],
       "packages/cli/src/subagent-env-policy.ts:23-38": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "c093cfc67729" }],
       "packages/code-worker-adapter/src/index.ts:261-286": [{ "text": "export function createOmegaCodeWorkerAdapterManifest(", "sha": "3616138d6117" }],
@@ -37,7 +37,7 @@
       "packages/core/src/delegated-work.ts:6393-6413": [{ "text": "function mergeStatusFromEvidence(input: {", "sha": "23fdcacb529c" }],
       "packages/core/src/delegated-work.ts:6415-6431": [{ "text": "function restStatusFromEvidence(input: {", "sha": "69621ef051ea" }],
       "packages/core/src/delegated-worker-adapters.ts:187-200": [{ "text": "", "sha": "769b431ac11b" }],
-      "packages/core/src/sandbox.ts:683": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
+      "packages/core/src/sandbox.ts:745": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
     }
   }
 }

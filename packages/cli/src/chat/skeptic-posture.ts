@@ -60,7 +60,7 @@ export function resolveChatSkepticEffort(
   if (raw === undefined || raw.trim().length === 0) return CHAT_SKEPTIC_EFFORT_DEFAULT;
   if (raw.trim().toLowerCase() === CHAT_SKEPTIC_EFFORT_MODEL_DEFAULT) return undefined;
   const effort = normalizeChatEffortMode(raw);
-  if (effort === undefined) {
+  if (effort === undefined || effort === "off") {
     throw new Error(
       `${CHAT_SKEPTIC_EFFORT_ENV} needs low, medium, high, xhigh, max or ${CHAT_SKEPTIC_EFFORT_MODEL_DEFAULT} ` +
         `(got ${JSON.stringify(raw)}).`,
@@ -79,5 +79,6 @@ export function chatSkepticRequestEffort(
   providerId: string,
 ): ChatNativeReasoningEffort | undefined {
   if (requested === undefined) return undefined;
-  return resolveChatRequestedReasoningEffort({ effort: requested, model: providerId, providerId });
+  const effort = resolveChatRequestedReasoningEffort({ effort: requested, model: providerId, providerId });
+  return effort === "" ? undefined : effort;
 }

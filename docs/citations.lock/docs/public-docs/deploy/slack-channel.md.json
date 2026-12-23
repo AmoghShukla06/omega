@@ -9,7 +9,7 @@
       "packages/agent-server/src/serve/agent-server.ts:469": [{ "text": "const inbox = new ChannelInbox({ store: devStore });", "sha": "8eb74ea3c5b8" }],
       "packages/agent-server/src/serve/mounts/channel-inbox.ts:215-229": [{ "text": "admit<T>(input: ChannelInboxInput<T>, notification?: ChannelInboxItem): ChannelInboxItem<T> {", "sha": "263c704eee6c" }],
       "packages/agent-server/src/serve/mounts/channel-inbox.ts:502-512": [{ "text": "prune(reserve = 0): void {", "sha": "e6cf73be20dd" }],
-      "packages/agent-server/src/serve/mounts/channel-send.ts:358": [{ "text": "/** A final reply's retries: the first attempt and up to five more, a stated Retry-After honoured with at most 10 percent of jitter on top. */", "sha": "3746e057c0bb" }],
+      "packages/agent-server/src/serve/mounts/channel-send.ts:338": [{ "text": "/** A final reply's retries: the first attempt and up to five more, a stated Retry-After honoured with at most 10 percent of jitter on top. */", "sha": "3746e057c0bb" }],
       "packages/agent-server/src/serve/mounts/channels-slack.ts:116-122": [{ "text": "// A run the stop held records when, beside its stamp, and the Slack user who sent it; Studio shows both only for this trusted channel client.", "sha": "cdcba347fb61" }],
       "packages/cli/src/serve-channels-config.ts:184-191": [{ "text": "function channelEntry(spec: ChannelSpec, value: unknown, at: string, env: NodeJS.ProcessEnv): Record<string, unknown> {", "sha": "b68b60e19a93" }],
       "packages/cli/src/serve-channels-config.ts:80-85": [{ "text": "slack: {", "sha": "8c72613b110e" }],

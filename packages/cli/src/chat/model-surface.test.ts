@@ -7,6 +7,7 @@ import {
   defaultChatModelCatalog,
   type ChatModelCatalogEntry
 } from "./model-surface.js";
+import type { AutoModelPerformance } from "./auto-model-selector.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
@@ -29,6 +30,7 @@ function modelCommands(input: {
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly workflowReceipt?: ChatWorkflowTurnReceipt;
   readonly initialAutoModel?: boolean;
+  readonly autoPerformance?: readonly AutoModelPerformance[];
 } = {}) {
   const out = capture();
   let currentModel = "fixture-capture";
@@ -44,7 +46,8 @@ function modelCommands(input: {
     isSwitchable: () => input.switchable ?? false,
     autoModel: {
       get: () => autoMode,
-      set: (next) => { autoMode = next; }
+      set: (next) => { autoMode = next; },
+      ...(input.autoPerformance !== undefined ? { getPerformance: () => input.autoPerformance! } : {})
     },
     switchModel: async (target) => {
       switchCalls.push(target);
@@ -500,6 +503,30 @@ function modelWorkflowReceipt(): ChatWorkflowTurnReceipt {
     }
   };
 }
+
+describe("/model auto performance view", () => {
+  it("includes recent success, verification, and retry rates in /model status", async () => {
+    const performance: readonly AutoModelPerformance[] = [{
+      vendor: "anthropic",
+      model: "claude-sonnet-4-6",
+      turns: 4,
+      successes: 2,
+      failedVerifications: 1,
+      toolErrorLoops: 0,
+      userCorrections: 1,
+      failures: 0,
+      retries: 2,
+      successRate: 50,
+      failedVerifyRate: 25,
+      retryRate: 50,
+    }];
+    const { commands, out } = modelCommands({ initialAutoModel: true, autoPerformance: performance });
+    await commands.model.run("/model auto status", undefined as never);
+
+    expect(out.text()).toContain("auto outcomes:");
+    expect(out.text()).toContain("claude-sonnet-4-6 (anthropic) · 4 turns · success 50% · failed-verify 25% · retry 50%");
+  });
+});
 
 describe("/model refresh and /models refresh (line mode)", () => {
   // OMEGA_OFFLINE=1 keeps these hermetic: the refresh answers without any request.

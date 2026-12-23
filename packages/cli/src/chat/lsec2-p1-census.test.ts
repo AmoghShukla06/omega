@@ -508,8 +508,7 @@ const carriedReplTaskReader = `${cli}code-worker-repl-command.ts | codeWorkerRep
 const permittedTerminalReaders = [
   // The interactive chat source stamps each physical submission at the live readline boundary.
   `${chat}input-source.ts | interactiveLineSource | createInterface | createInterface({ input, output: process.stdout, terminal: true, historySize: 1000, completer })`,
-  // The batch chat source splits a pipe into unprivileged prompt lines.
-  `${chat}input-source.ts | stdinLineSource | stdin.iterate | stdin`,
+  // The batch chat source splits a pipe through the shared bounded line reader.
   // Only explicitly opted-in calls can open the serialized standalone fallback. Acceptable under fi-security
   // conditions C1-C3: C1 no second live reader on an owned stream, C2 typeahead never answers, C3 approvals need a person.
   `${terminal} | withControlPrompt | allowLineSourceFallback | options.allowLineSourceFallback !== true`,
@@ -531,10 +530,7 @@ const permittedTerminalReaders = [
   `${chat}directory-trust-line-card.ts | lineModeTrustAnswerReader | question | rl.question(question, (answer) => settle(answer))`,
   // The pre-mount OSC probe consumes terminal colour replies, not decisions.
   `${chat}tui/terminal-background.ts | subscribe | stdin.data | stdin.on("data", onData)`,
-  // This command reads a finite task body from a pipe, not an approval answer.
-  `${cli}code-worker-chat-setup.ts | readStdin | stdin.data | stdin.on("data", (chunk) => { value += String(chunk); })`,
-  // This standalone command reads a finite supervisor reply as data, not a live approval answer.
-  `${cli}code-worker-command.ts | readStdin | stdin.data | stdin.on("data", (chunk) => { value += String(chunk); })`,
+  // Code-worker task and supervisor bodies use the shared bounded stdin adapter, not raw data listeners.
 ];
 
 function unexpected(sites: readonly Site[], allowlist: readonly string[]): readonly string[] {

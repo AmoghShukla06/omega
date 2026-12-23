@@ -32,6 +32,8 @@ node examples/cookbook/64-telegram-dm-bot/index.mjs
 <!-- output-of: node examples/cookbook/64-telegram-dm-bot/index.mjs -->
 ```text
 omega gateway — starting Omega on telegram (governed; approvals auto-denied in DMs)…
+  · connecting to Telegram (attempt 1)…
+  ✓ connected to Telegram
   ✓ live on telegram as echo · allowlist: 42
   DM your bot. Ctrl-C to stop.
 
@@ -58,7 +60,7 @@ exit 0. Bot API calls:
   -1001: I was shown 2 message(s) from you. Latest: and mine?
   42: I was shown 1 message(s) from you. Latest: hello in private
   -1001: Slash commands are turned off on this bot because it answers more than one user. Send your request as a plain message.
-rejected token -> exit 1: ✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).
+rejected token -> exit 1: ✗ Telegram connection failed: telegram getMe failed (401): Unauthorized
 ```
 
 The poller dispatches messages concurrently. The transcript groups the two DM outcomes by status, and lists group replies in incoming message order within each run. This is not a delivery-order guarantee.
@@ -185,7 +187,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:388-399`, `packages/gateway/src/adapters/telegram.ts:367-385`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:180-187`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:456-484`, `packages/gateway/src/adapters/telegram.ts:432-453`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:191-198`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
 
 </details>
 
@@ -337,7 +339,7 @@ export function runWithRejectedToken() {
 
 <details><summary>Source</summary>
 
-The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:102-108`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:126`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:172-177`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:134-151`).
+The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:102-108`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:126`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:183-188`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:134-151`).
 
 </details>
 
@@ -350,14 +352,14 @@ The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli
 > - The bot runs `omega chat` tools in the current directory. Calls requiring approval are denied in DMs; unprompted tools execute.
 > - Turns serialize across all conversations, so one long turn delays others.
 > - Telegram only, reading `TELEGRAM_BOT_TOKEN` (not `omega gateway connect` state).
-> - Concurrent pollers or an active webhook cause silent `getUpdates` retries every second with no CLI error.
+> - Concurrent pollers or an active webhook make `getUpdates` fail; the gateway prints the error and retries every second.
 > - Failed model calls send a generic chat reply and log the error to the bot's terminal.
 > - One message can trigger multiple model calls on paid backends due to the completion audit.
 > - This recipe tests wiring against a fake Bot API; validate real Bot API shapes with a live token.
 
 <details><summary>Source</summary>
 
-Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll sleeps and retries with no output (`packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:367-385`).
+Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll is reported, then retried after a pause (`packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:432-453`).
 
 </details>
 

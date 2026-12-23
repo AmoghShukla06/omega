@@ -8585,8 +8585,11 @@ describe("live TUI controller (real runtime turn)", () => {
     await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
 
     expect(thinking.join("\n")).toContain("ORDINARY_REASONING_VISIBLE");
-    expect(c.messages.filter((message) => message.role === "assistant").at(-1)?.text)
-      .toBe("ordinary answer");
+    const settled = c.messages.filter((message) => message.role === "assistant").at(-1);
+    expect(settled?.text).toBe("ordinary answer");
+    expect(settled?.reasoning).toBe("ORDINARY_REASONING_VISIBLE");
+    expect(settled?.reasoningDurationMs).toBeGreaterThanOrEqual(0);
+
   }, 30000);
 
   it("does not present a supported candidate when its terminal workflow receipt is not durable", async () => {
@@ -9873,6 +9876,42 @@ describe("live TUI controller (real runtime turn)", () => {
     // The overlay still carries the reviewable change, and the deny held: nothing was written.
     expect(approvals[0]).toMatchObject({ kind: "file_edit", command: "write approval-wait.txt" });
     expect(approvals[0]!.detail ?? "").toContain("+x");
+    await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
+  }, 30000);
+
+  it("closes the terminal card when the connected editor answers an edit approval, and ignores a later key on it", async () => {
+    const provider = new ApprovalWaitToolProvider();
+    const c = collector();
+    const lifecycle: LiveControllerLifecycleEvent[] = [];
+    const approvals: TuiApprovalRequest[] = [];
+    const resolved: string[] = [];
+    let editorAsked = 0;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        // The editor rejects the edit before anyone presses a key on the terminal card.
+        ideBridgeApproval: async () => { editorAsked += 1; return false; },
+      },
+      args: ["--model", "fixture", "--max-retries", "0"],
+      workspaceRoot,
+      onLifecycleEvent: (event) => lifecycle.push(event),
+    });
+    c.handlers.onApproval = (request) => { approvals.push(request); };
+    c.handlers.onApprovalResolved = (id) => { resolved.push(id); };
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("run one governed write, then answer");
+
+    await vi.waitFor(() => expect(resolved).toHaveLength(1), { timeout: 15_000 });
+    expect(editorAsked).toBe(1);
+    expect(resolved[0]).toBe(approvals[0]!.id);
+    // A key on the card the editor already answered changes nothing: no session scope, no auto-edit.
+    controller.resolveApproval(approvals[0]!.id, "session");
+    await vi.waitFor(() => expect(c.status.at(-1)?.busy).toBe(false), { timeout: 15_000 });
+    expect(lifecycle.filter((event) => event.stage === "approval.resolved")).toHaveLength(1);
+    expect(c.messages.some((message) => message.text.includes("permission mode →"))).toBe(false);
     await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
   }, 30000);
 
@@ -13294,6 +13333,42 @@ describe("live TUI controller — !shell and @file parity (Gemini CLI / Claude C
     // No turn error — the @mention path ran (resolved or noticed), then the turn completed.
     const errors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(errors, errors.map((e) => e.text).join(" | ")).toHaveLength(0);
+  }, 30000);
+});
+
+describe("live TUI controller — @selection from the connected editor", () => {
+  it("puts the editor's selected text into the model input", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-selection-"));
+    const provider = new CapturingProvider();
+    const c = collector();
+    try {
+      await mkdir(path.join(dir, ".omega"), { recursive: true });
+      await writeFile(path.join(dir, ".omega", "ide-bridge.json"), JSON.stringify({
+        protocol: "omega-ide-bridge/v1", editor: "vscode", port: 4555, token: "bridge-token",
+        workspaceRoot: dir, updatedAt: new Date().toISOString()
+      }), { mode: 0o600 });
+      const requested: string[] = [];
+      const bridgeFetch = (async (input: string | URL | Request) => {
+        requested.push(input instanceof Request ? input.url : String(input));
+        return new Response(JSON.stringify({
+          editor: "vscode", workspaceRoot: dir, activeFile: path.join(dir, "src", "app.ts"),
+          selection: { text: "const pickedFromEditor = 42;", startLine: 7, endLine: 7 }, diagnostics: []
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch;
+      const controller = createLiveTuiController({
+        io: { provider, memory: new InMemoryMemoryStore(), workspace: dir, fetch: bridgeFetch },
+        args: ["--model", "fixture", "--no-society-auto"],
+        workspaceRoot: dir
+      });
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("explain @selection");
+      await vi.waitFor(() => expect(provider.seen.some((request) => request.includes("const pickedFromEditor = 42;"))).toBe(true), { timeout: 15_000 });
+      expect(requested).toContain("http://127.0.0.1:4555/context");
+      expect(c.messages.some((message) => message.text.includes("no active editor selection"))).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   }, 30000);
 });
 
@@ -17563,6 +17638,69 @@ describe("live TUI controller — conversation order (UXC-8)", () => {
       && event.message.text.includes("Build passed.")
     );
     expect(lastResponse?.type === "message" ? lastResponse.message.text : "").not.toContain("Let me run the build.");
+  }, 30000);
+});
+
+/** Turn one narrates, runs a tool and then fails; turn two narrates and runs a tool again. */
+class NarrateToolThenFailProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private response(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    const serialized = JSON.stringify(request);
+    if (serialized.includes("second-tool")) return { content: "Second turn done." };
+    if (serialized.includes("second turn please")) {
+      return { content: "Second narration first.", toolCalls: [{ id: "second-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["two"] } }] };
+    }
+    if (serialized.includes("first-tool")) throw new Error("400 Bad Request: invalid request");
+    return { content: "First narration first.", toolCalls: [{ id: "first-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["one"] } }] };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.response(request);
+    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response };
+  }
+  async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
+    return this.response(request);
+  }
+}
+
+describe("live TUI controller — narration ids across a failed turn", () => {
+  it("keeps the failed turn's narration when the next turn narrates before its tool", async () => {
+    const events: TuiEvent[] = [];
+    let controller: ReturnType<typeof createLiveTuiController>;
+    const handlers: TuiEventHandlers = {
+      onMessage: (m) => events.push({ type: "message", message: m }),
+      onStreamDelta: (t) => events.push({ type: "streamDelta", text: t }),
+      onStreamEnd: () => events.push({ type: "streamEnd" }),
+      onTool: (t) => events.push({ type: "tool", tool: t }),
+      onThinking: () => {},
+      onStatus: (s) => events.push({ type: "status", status: s }),
+      onApproval: (req) => controller.resolveApproval(req.id, "once"),
+      onModelOptions: () => {},
+      onExit: () => {}
+    };
+    controller = createLiveTuiController({
+      io: { provider: new NarrateToolThenFailProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("first turn please");
+    await vi.waitFor(() => expect(events.filter((e) => e.type === "streamEnd").length).toBeGreaterThanOrEqual(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(events.some((e) => e.type === "status" && e.status.busy === false)).toBe(true), { timeout: 10_000 });
+    controller.submit("second turn please");
+    await vi.waitFor(() => expect(events.some((e) => e.type === "streamDelta" && e.text.includes("Second turn done."))
+      || events.some((e) => e.type === "message" && e.message.text.includes("Second turn done."))).toBe(true), { timeout: 10_000 });
+    await tick(100);
+
+    let state = initialTuiState({ model: "fixture", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready" }, false);
+    for (const ev of events) { state = applyTuiEvent(state, ev); }
+    const texts = state.messages.map((message) => message.text);
+    expect(texts.some((text) => text.includes("First narration first.")), texts.join(" | ")).toBe(true);
+    expect(texts.some((text) => text.includes("Second narration first.")), texts.join(" | ")).toBe(true);
   }, 30000);
 });
 

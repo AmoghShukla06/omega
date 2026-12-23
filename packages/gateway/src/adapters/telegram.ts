@@ -279,6 +279,22 @@ export interface TelegramPollOnceDeps {
   readonly timeoutSec: number;
 }
 
+/** Give a long poll a little longer than Telegram's server-side hold time to kill half-open sockets after sleep or network changes. */
+function telegramPollTimeoutMs(timeoutSec: number): number {
+  return Math.max(5_000, (timeoutSec + 5) * 1_000);
+}
+
+/** Fetch with a deadline whose timer is cleared when the request settles (important for a fast injected fetch in tests). */
+async function fetchTelegramWithTimeout(doFetch: typeof fetch, url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => { controller.abort(); }, timeoutMs);
+  try {
+    return await doFetch(url, { redirect: "error", signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * One long-poll cycle: `getUpdates(offset, timeout)`, dispatch each parsed message, return the next offset.
  * Injected fetch → fully testable. THROWS when the Bot API answers `ok: false` (e.g. 409 Conflict from a
@@ -289,7 +305,7 @@ export interface TelegramPollOnceDeps {
  */
 export async function pollTelegramOnce(deps: TelegramPollOnceDeps, dispatch: (e: MessageEvent) => Promise<void>): Promise<number> {
   const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${deps.offset}&timeout=${deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
-  const res = await deps.fetch(url);
+  const res = await fetchTelegramWithTimeout(deps.fetch, url, telegramPollTimeoutMs(deps.timeoutSec));
   const json = (await res.json()) as { ok?: boolean; result?: readonly TelegramUpdate[]; error_code?: number; description?: string };
   if (json.ok !== true) {
     throw new Error(`telegram getUpdates failed${json.error_code !== undefined ? ` (${json.error_code})` : ""}: ${json.description ?? "ok is not true"}`);
@@ -312,6 +328,20 @@ export async function pollTelegramOnce(deps: TelegramPollOnceDeps, dispatch: (e:
   return next;
 }
 
+/** A user-visible lifecycle update from the Telegram long-poll connection. */
+export type TelegramPollerStatus =
+  | { readonly state: "connecting"; readonly attempt: number }
+  | { readonly state: "connected" }
+  | {
+    readonly state: "reconnecting";
+    readonly phase: "startup" | "poll";
+    readonly error: string;
+    readonly retryInMs: number;
+    readonly retryAt: number;
+    readonly failures: number;
+  }
+  | { readonly state: "failed"; readonly error: string };
+
 /** Options for `createTelegramPoller`. */
 export interface TelegramPollerOptions {
   /** The bot token. */
@@ -324,10 +354,16 @@ export interface TelegramPollerOptions {
   readonly timeoutSec?: number;
   /** Backoff (ms) after a poll error (a failed fetch, or an `ok: false` answer such as 409/401) before retrying. Default 1000. */
   readonly errorBackoffMs?: number;
+  /** Number of bounded retries for a network failure while validating the token. Default 2; auth failures are not retried. */
+  readonly startupRetries?: number;
+  /** Do not report the same poll error more often than this interval. A changed cause is reported immediately. Default 10000. */
+  readonly statusIntervalMs?: number;
   /** Injected sleep (tests pass immediate). Default: real setTimeout. */
   readonly sleep?: (ms: number) => Promise<void>;
   /** Called when a message's dispatch throws (the message is dropped, at-most-once), so the loss is observable. */
   readonly onDispatchError?: (event: MessageEvent, error: unknown) => void;
+  /** Called for startup, connection, and reconnect diagnostics. A throwing callback is ignored. */
+  readonly onStatus?: (status: TelegramPollerStatus) => void;
   /** Start each message's delivery without waiting for earlier ones (default false), so a slow turn does not hold later messages. An update is confirmed to Telegram only once its delivery and every earlier one have settled. */
   readonly concurrentDispatch?: boolean;
 }
@@ -336,8 +372,8 @@ export interface TelegramPollerOptions {
 export interface TelegramPoller {
   /** Validate the token (getMe) and start the background loop. Returns false on a bad token. */
   start(): Promise<boolean>;
-  /** Stop polling and close the open `getUpdates` call. With `graceMs` (`concurrentDispatch` only), then wait that long for started deliveries, confirm the settled messages to Telegram and close the calls still open. Resolves with how many deliveries have not settled: Telegram sends those messages again. */
-  stop(graceMs?: number): Promise<number>;
+  /** Stop polling and close the open `getUpdates` call. With `graceMs` (`concurrentDispatch` only), then wait that long for started deliveries, confirm the settled messages to Telegram and close the calls still open. Resolves with how many deliveries have not settled: Telegram sends those messages again. Without `concurrentDispatch`, `graceMs` changes nothing: the delivery being sent goes on, and this resolves with 0. */ stop(graceMs?: number): Promise<number>;
+  /** With `concurrentDispatch`, for a process about to exit: close every call and release each message whose delivery has not settled, all before this returns. Telegram sends those messages again. */ abandon?(): void;
 }
 
 /**
@@ -348,11 +384,40 @@ export interface TelegramPoller {
 export function createTelegramPoller(options: TelegramPollerOptions): TelegramPoller {
   const doFetch = options.fetch ?? fetch, calls = createPollerCalls(doFetch);
   const timeoutSec = options.timeoutSec ?? 30;
-  const backoffMs = options.errorBackoffMs ?? 1000;
+  const backoffMs = Math.max(0, options.errorBackoffMs ?? 1000);
+  const startupRetries = Math.max(0, Math.floor(options.startupRetries ?? 2));
+  const statusIntervalMs = Math.max(0, options.statusIntervalMs ?? 10_000);
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const deliver = (event: MessageEvent, fetch: typeof doFetch) => deliverStreaming({ adapter: createTelegramAdapter({ botToken: options.botToken, fetch }), runner: options.runner, event });
   let running = false;
   let looping = false;
+  let pollFailures = 0;
+  let lastPollError: string | undefined;
+  let lastPollReportAt = Number.NEGATIVE_INFINITY;
+
+  const report = (status: TelegramPollerStatus): void => {
+    try { options.onStatus?.(status); } catch { /* diagnostics must never stop the gateway */ }
+  };
+  const retryDelay = (failure: number): number => Math.min(backoffMs * 2 ** Math.max(0, failure - 1), 30_000);
+  const reportPollFailure = (error: unknown): void => {
+    pollFailures += 1;
+    const message = scrubToken(error, options.botToken);
+    const now = Date.now();
+    if (message !== lastPollError || now - lastPollReportAt >= statusIntervalMs) {
+      const retryInMs = backoffMs;
+      report({ state: "reconnecting", phase: "poll", error: message, retryInMs, retryAt: now + retryInMs, failures: pollFailures });
+      lastPollError = message;
+      lastPollReportAt = now;
+    }
+  };
+  const reportPollSuccess = (): void => {
+    if (pollFailures > 0) {
+      pollFailures = 0;
+      lastPollError = undefined;
+      lastPollReportAt = Number.NEGATIVE_INFINITY;
+      report({ state: "connected" });
+    }
+  };
 
   // Long-poll ingress shares the SAME streaming delivery (typing → placeholder → live edits → final) as the
   // webhook ingress, so a Telegram DM streams identically whether the bot runs via webhook or getUpdates.
@@ -373,10 +438,13 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
     try {
       while (running) {
         try {
-          if (concurrent !== undefined) { await concurrent.cycle(); continue; }
-          offset = await pollTelegramOnce({ fetch: calls.poll, botToken: options.botToken, offset, timeoutSec, ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) }, dispatch);
-        } catch {
-          if (running) await sleep(backoffMs);
+          if (concurrent !== undefined) { await concurrent.cycle(); }
+          else { offset = await pollTelegramOnce({ fetch: calls.poll, botToken: options.botToken, offset, timeoutSec, ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) }, dispatch); }
+          reportPollSuccess();
+        } catch (error) {
+          if (!running) { break; } // stop() ends the open poll: that is no failure to report
+          reportPollFailure(error);
+          await sleep(backoffMs);
         }
       }
     } finally {
@@ -386,18 +454,35 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
 
   return {
     async start(): Promise<boolean> {
-      try {
-        const res = await doFetch(`https://api.telegram.org/bot${options.botToken}/getMe`);
-        const json = (await res.json()) as { ok?: boolean };
-        if (json.ok !== true) { return false; }
-      } catch {
-        return false;
+      report({ state: "connecting", attempt: 1 });
+      let lastError = "telegram getMe failed";
+      for (let attempt = 1; attempt <= startupRetries + 1; attempt += 1) {
+        try {
+          const res = await doFetch(`https://api.telegram.org/bot${options.botToken}/getMe`, { redirect: "error", signal: AbortSignal.timeout(5_000) });
+          const json = (await res.json()) as { ok?: boolean; error_code?: number; description?: string };
+          if (json.ok !== true) {
+            const authError = `telegram getMe failed${json.error_code !== undefined ? ` (${json.error_code})` : ""}: ${json.description ?? "ok is not true"}`;
+            report({ state: "failed", error: authError });
+            return false;
+          }
+          running = true;
+          report({ state: "connected" });
+          void loop();
+          return true;
+        } catch (error) {
+          lastError = scrubToken(error, options.botToken);
+          if (attempt > startupRetries) { break; }
+          const retryInMs = retryDelay(attempt);
+          const now = Date.now();
+          report({ state: "reconnecting", phase: "startup", error: lastError, retryInMs, retryAt: now + retryInMs, failures: attempt });
+          await sleep(retryInMs);
+          report({ state: "connecting", attempt: attempt + 1 });
+        }
       }
-      running = true;
-      void loop();
-      return true;
+      report({ state: "failed", error: lastError });
+      return false;
     },
-    async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined) { calls.closeDeliveries(); concurrent?.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
+    abandon(): void { running = false; calls.closePoll(); if (concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } }, async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined && concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
   };
 }
 
@@ -443,7 +528,7 @@ function concurrentPollCycle(deps: {
     const offset = unconfirmed();
     for (const id of started) { if (id < offset) { started.delete(id); } }
     const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&timeout=${inFlight.size > 0 ? 0 : deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
-    const res = await deps.fetch(url);
+    const res = await fetchTelegramWithTimeout(deps.fetch, url, telegramPollTimeoutMs(deps.timeoutSec));
     const json = (await res.json()) as { ok?: boolean; result?: readonly TelegramUpdate[]; error_code?: number; description?: string };
     if (json.ok !== true) {
       throw new Error(`telegram getUpdates failed${json.error_code !== undefined ? ` (${json.error_code})` : ""}: ${json.description ?? "ok is not true"}`);
@@ -473,13 +558,13 @@ function concurrentPollCycle(deps: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(inFlight.values()), new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
     clearTimeout(timer);
-    const unsettled = inFlight.size, offset = unconfirmed();
+    const offset = unconfirmed();
     if (offset > confirmed) {
       // Only the next getUpdates confirms a settled message. Without this last one, Telegram sends an answered message again.
       const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&limit=1&timeout=0&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
       await deps.confirm(url, { signal: AbortSignal.timeout(CONFIRM_TIMEOUT_MS) }).then((res) => res.json()).catch(() => undefined);
     }
-    return unsettled;
+    return inFlight.size; // counted last: a reply can be accepted during that call
   };
   return { cycle, finish, releaseUndelivered: () => { for (const event of undelivered.values()) deps.release(event); } };
 }

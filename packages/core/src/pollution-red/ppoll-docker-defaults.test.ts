@@ -15,7 +15,7 @@
  * conformance file (harness-os/sandbox-docker/docker-isolation-pollution.conformance.test.ts) holds the adversarial rows.
  * The process never calls hardenIntrinsics() (a library embedder). No Docker, no model call, no network.
  */
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -62,11 +62,21 @@ afterEach(() => assertObjectPrototypeClean(PROTOTYPE_AT_LOAD));
 
 let scratch: string;
 let baseDir: string;
+/** The directory put first on PATH: a Docker and a Podman CLI that start nothing, so no case depends on the host's. */
+let bin: string;
+const hostPath = process.env.PATH;
 beforeAll(() => {
   scratch = realpathSync(mkdtempSync(path.join(os.tmpdir(), "ppoll-docker-defaults-")));
   baseDir = path.join(scratch, "private-base");
+  bin = path.join(scratch, "bin");
+  mkdirSync(bin);
+  for (const name of ["docker", "podman"]) writeFileSync(path.join(bin, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  process.env.PATH = `${bin}${path.delimiter}${hostPath ?? ""}`;
 });
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+afterAll(() => {
+  if (hostPath === undefined) delete process.env.PATH; else process.env.PATH = hostPath;
+  rmSync(scratch, { recursive: true, force: true });
+});
 
 /** The `--user` the provider documents for a config that names none (types.ts `user`): the host's uid:gid on Linux unless root, else the image's. */
 const DOCUMENTED_DEFAULT_USER = process.platform === "linux" && typeof process.geteuid === "function" && process.geteuid() !== 0
@@ -128,7 +138,8 @@ const INHERITED: Readonly<Record<string, unknown>> = Object.freeze({
   pidsLimit: 7777,
   tmpfsSize: "7g",
   network: "bridge",
-  binaryPath: "/nonexistent/ppoll-inherited-runtime"
+  binaryPath: "/nonexistent/ppoll-inherited-runtime",
+  containerRuntime: "podman"
 });
 const CONFIG_FIELDS = Object.keys(INHERITED);
 
@@ -136,9 +147,17 @@ describe("the container provider: a config that names no isolation field gets th
   it(`${CONTROL}: read-only root, --cap-drop ALL, no-new-privileges, the default user, alpine:latest, 512m, 1 CPU, 256 processes, network none`, () => {
     const args = runArgsFor({ baseDir });
     expectSecureDefaults(args);
-    expect(policyFor({ baseDir })).toMatchObject({ binaryPath: "docker", readOnlyRootfs: true, capDropAll: true, noNewPrivileges: true, tmpfsSize: "64m" });
+    expect(policyFor({ baseDir })).toMatchObject({ binaryPath: path.join(bin, "docker"), readOnlyRootfs: true, capDropAll: true, noNewPrivileges: true, tmpfsSize: "64m" });
   });
 
+  it(`${CONTROL}: with no container CLI on PATH, the policy names docker by its bare name`, () => {
+    process.env.PATH = baseDir;
+    try {
+      expect(policyFor({ baseDir })).toMatchObject({ binaryPath: "docker" });
+    } finally {
+      process.env.PATH = `${bin}${path.delimiter}${hostPath ?? ""}`;
+    }
+  });
   for (const mode of MODES) {
     it(`every field on Object.prototype at once (${mode}): the run arguments and the policy equal the clean ones`, () => {
       const clean = { args: runArgsFor({ baseDir }), policy: policyFor({ baseDir }) };
@@ -329,6 +348,7 @@ function fakeBrowserRuntime(directory: string): { readonly runtime: string; read
   writeFileSync(runtime, [
     "#!/usr/bin/env node",
     'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
+    'if (process.argv[2] === "--version") { console.log("Docker version 29.1.3, build f52814d"); process.exit(0); }',
     `const statePath = ${JSON.stringify(statePath)}, callsPath = ${JSON.stringify(callsPath)};`,
     `const networkStatePath = ${JSON.stringify(networkStatePath)};`,
     "const args = process.argv.slice(2);",

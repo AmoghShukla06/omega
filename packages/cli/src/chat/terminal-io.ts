@@ -1,5 +1,6 @@
 import { lineSource } from "./input-source.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+import { writeOut } from "./utils.js";
 
 export interface ControlPromptOptions {
   readonly origin?: string | undefined;
@@ -249,6 +250,8 @@ export interface ChatInputCoordinator {
   stampPhysicalSubmission(result: IteratorYieldResult<string>): void;
   setActiveIterator(iterator: ChatPhysicalIterator, dequeueComposerLine?: () => string | undefined): void;
   activeLineIterable(): AsyncIterable<string>;
+  /** Why the input ended, when reading it failed; undefined after an ordinary end of input. */
+  inputError(): unknown;
   close(): void;
 }
 
@@ -272,6 +275,7 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
   let activeIterator: ChatPhysicalIterator | undefined;
   let dequeueComposerLine: (() => string | undefined) | undefined;
   let inputEnded = false;
+  let inputError: unknown;
   let stopped = false;
   let sessionLive = false;
   let restoreDraft: (() => void) | undefined;
@@ -315,10 +319,14 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
       }
       pump();
     };
-    try {
-      void Promise.resolve(activeIterator.next()).then(finish, () => finish(eof));
-    } catch {
+    const failed = (error: unknown): void => {
+      if (physical === read && !stopped) inputError = error;
       finish(eof);
+    };
+    try {
+      void Promise.resolve(activeIterator.next()).then(finish, failed);
+    } catch (error) {
+      failed(error);
     }
   };
 
@@ -406,6 +414,7 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
         })
       };
     },
+    inputError: () => inputError,
     close
   };
   function close(): void {
@@ -466,4 +475,12 @@ export function isRichChatMode(io: ChatCommandIo, json: boolean): boolean {
 
 export function indentSubsequentLines(text: string, prefix: string): string {
   return text.split("\n").join(`\n${prefix}`);
+}
+
+/** Says that reading the piped input failed, on stderr and, with `--json`, in a record on stdout. */
+export function reportUnreadableInput(io: ChatCommandIo, json: boolean, failure: unknown): void {
+  const reason = failure instanceof Error ? failure.message : String(failure);
+  const message = `omega chat stopped reading its input: ${reason}\nThat line and everything after it were not run.`;
+  (io.stderr ?? process.stderr).write(`${message}\n`);
+  if (json) writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_INPUT_UNREADABLE", error: message })}\n`);
 }

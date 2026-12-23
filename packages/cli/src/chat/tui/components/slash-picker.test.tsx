@@ -155,7 +155,7 @@ describe("SlashMenu rows — argument hints and highlighted matches", () => {
     expect(
       slashMenuArgHint({ name: "/background", summary: "", usage: "/background <agent> <task>" }),
     ).toBe("<agent> <task>");
-    expect(slashMenuArgHint({ name: "/effort", summary: "" })).toBe("<low|medium|high|xhigh|max>");
+    expect(slashMenuArgHint({ name: "/effort", summary: "" })).toBe("<off|low|medium|high|xhigh|max>");
     expect(slashMenuArgHint({ name: "/help", summary: "" })).toBeUndefined();
     const frame = plain(
       render(

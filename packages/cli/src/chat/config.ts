@@ -1,6 +1,6 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSyncWithRetry, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { applyConfigMigrations } from "./config-migrations.js";
@@ -629,6 +629,25 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+/** The longest model id a provider takes: Amazon Bedrock's limit, for an ARN. */
+const MODEL_ID_MAX_CHARS = 2_048;
+
+/** A `model` longer than any model id is left out, and the diagnostic says so without repeating it. */
+function withoutOverlongModel(config: ChatConfig, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
+  if (config.model === undefined || config.model.length <= MODEL_ID_MAX_CHARS) return { config, diagnostics: [] };
+  const { model, ...rest } = config;
+  return {
+    config: rest,
+    diagnostics: [{
+      code: "invalid-shape",
+      source,
+      file,
+      path: "model",
+      message: `${source === "user" ? "User" : "Project"} chat config model not used: it has ${model.length} characters, and a model id has at most ${MODEL_ID_MAX_CHARS}.`
+    }]
+  };
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -648,8 +667,8 @@ export function loadChatConfigWithDiagnostics(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
+  const { config: user, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), "user", userFile);
+  const { config: projectAsRead, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), "project", projectFile);
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -681,7 +700,9 @@ export function loadChatConfigWithDiagnostics(
     config: merged.config,
     diagnostics: [
       ...userRead.diagnostics,
+      ...userModel,
       ...projectRead.diagnostics,
+      ...projectModel,
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -1080,7 +1101,12 @@ export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Reco
   }
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  try {
+    renameSyncWithRetry(tmp, file);
+  } catch (error) {
+    try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
+    throw error;
+  }
 }
 
 export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
