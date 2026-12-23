@@ -352,10 +352,10 @@ export class OmegaProviderStore {
       }
       throw error;
     }
-    let parsed: Record<string, unknown>;
+    let parsed: unknown;
     try {
       const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-      parsed = JSON.parse(text) as Record<string, unknown>;
+      parsed = JSON.parse(text) as unknown;
     } catch (error) {
       if (error instanceof SyntaxError) {
         throw new Error(
@@ -364,12 +364,15 @@ export class OmegaProviderStore {
       }
       throw error;
     }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(
+        `Could not read ${this.file}: not valid JSON. This file holds saved provider credentials; repair the JSON syntax instead of deleting it.`
+      );
+    }
     const extraFields: Record<string, unknown> = {};
-    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-      for (const [key, value] of Object.entries(parsed)) {
-        if (!KNOWN_NATIVE_KEYS.has(key)) {
-          extraFields[key] = value;
-        }
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!KNOWN_NATIVE_KEYS.has(key)) {
+        extraFields[key] = value;
       }
     }
     const typed = parsed as Partial<OnDiskConfig>;
