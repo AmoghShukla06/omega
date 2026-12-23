@@ -74,6 +74,7 @@ export type ToolRateLimitReading = number | null | undefined;
 export type ToolCallSettlement<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
 
+/** How {@link ToolRateLimiter.run} runs one call: the caller's cancellation, and how to tell a 429. */
 export interface ToolRateLimiterRunOptions<T> {
   /** The caller's cancellation: a call that has not started leaves the queue and rejects with the signal's reason. */
   readonly signal?: AbortSignal;
