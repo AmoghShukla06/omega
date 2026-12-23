@@ -98,12 +98,12 @@ export function createChatReasoningEffortProvider(
     // Keep the pricing identity; forward only the selector's effort evidence. A strict wrapper
     // can replace explicit effort, so its selector must retain generic output headroom.
     ...memorySelectionProviderDeclaration(inner, options.overrideExplicitRequestEffort !== true),
-    generate: (request) => inner.generate(
+    generate: (request) => (options.callProvider?.() ?? inner).generate(
       projectModelRequestForProviderToolResultMedia(inner, withEffort(request))
     )
   };
   if (inner.stream !== undefined) {
-    const stream = inner.stream.bind(inner);
+    const stream = (request: ModelRequest) => (options.callProvider?.() ?? inner).stream!(request);
     (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (request): AsyncIterable<ModelStreamEvent> {
       yield* stream(projectModelRequestForProviderToolResultMedia(inner, withEffort(request)));
     };
@@ -148,4 +148,9 @@ export function resolveChatRequestedReasoningEffort(input: {
   readonly providerId?: string;
 }): ChatNativeReasoningEffort | undefined {
   return resolveRouteReasoningEffort(input.effort, { model: input.model, ...(input.providerId !== undefined ? { providerId: input.providerId } : {}) }, true);
+}
+/** Where a call goes, merged into the `ChatReasoningEffortProviderOptions` declared above (declared here so the lines above do not move). */
+export interface ChatReasoningEffortProviderOptions {
+  /** Read at each call: another provider for the same route that takes the call (a retrying copy, inside a society). Undefined: the wrapped one. */
+  readonly callProvider?: () => ModelProvider | undefined;
 }

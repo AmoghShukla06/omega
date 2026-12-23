@@ -227,7 +227,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js";
 import {
-  resolveMaxRetries, resolveRetryWindowMs,
+  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -962,8 +962,8 @@ async function runChatCommand(
     onUnowned: (call) => countUnownedCall?.(call),
   });
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
-    lineInnerProvider = nextProvider;
-    return createChatReasoningEffortProvider(modelCalls.wrapProvider(nextProvider), {
+    lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
+    return createChatReasoningEffortProvider(metered, { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -3938,3 +3938,5 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { societyCallProvider } from "./society/society-model-retry.js";

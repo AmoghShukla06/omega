@@ -114,7 +114,7 @@ export function parseTaskTreeAdvanceInput(
   }
   const depth = depthField(input.depth);
   const roles = stringArrayField(input.roles, 12);
-  const parallelTeams = stringArrayField(input.parallelTeams, 4);
+  const parallelTeams = stringArrayField(input.parallelTeams, Number.POSITIVE_INFINITY); // every named team: past 4 they take turns within one width
   return {
     ok: true,
     request: {

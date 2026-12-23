@@ -111,6 +111,27 @@ describe("runSocietyTree specialist admission: cancellation and deadline", () =>
 });
 
 describe("runSocietyTree specialist admission: refusal", () => {
+  it("a budget spent by the helper's own work refuses the helper and keeps the rest of the run", async () => {
+    const ledger = createPromotionLedger(() => NOW);
+    const registry = new InMemorySpecialistRegistry();
+    let spent = false;
+    const execute = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "", timedOut: false }));
+    const { workerExecutor, ...struggling } = strugglingRoot("helper evidence");
+    const result = await runSocietyTree(charter, candidates, { societyId: "root" }, {
+      getWorkBlockReason: () => spent ? "budget spent" : undefined,
+      runtimeOptions: { ...struggling, workerExecutor: async (input) => {
+        if (input.societyId !== "root") spent = true;
+        return workerExecutor(input);
+      } },
+      specialistAdmission: { ledger, registry, proofChecks: () => [{ id: "duty", command: "check" }], execute },
+    });
+    expect(result.rootResult.terminationReason).toBe("terminated: budget spent");
+    const refusal = result.events.find((event) => event.metadata?.["trigger"] === "specialist-admission");
+    expect(refusal?.metadata).toMatchObject({ admitted: false, reason: "refused: budget spent" });
+    expect(execute).not.toHaveBeenCalled();
+    expect(registry.list()).toEqual([]);
+  });
+
   it("removes a refused helper from the returned topology and keeps the refusal on the event and ledger", async () => {
     const ledger = createPromotionLedger(() => NOW);
     const registry = new InMemorySpecialistRegistry();

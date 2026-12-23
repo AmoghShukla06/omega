@@ -34,7 +34,7 @@
       "packages/core/src/society-runtime.ts:489-538": [{ "text": "/** Guards that stop a society run. Each field is optional and has its own default. */", "sha": "2cfe7833bc5a" }],
       "packages/core/src/society-runtime.ts:6463-6464": [{ "text": "const remainingWallMs = Math.max(0, termination.maxWallClockMs - elapsedMs);", "sha": "291aa306e688" }],
       "packages/core/src/society-runtime.ts:7310-7366": [{ "text": "const laneOutcomes: SocietyRunLaneOutcome[] = subtasks.flatMap((subtask) => {", "sha": "be5e17a7f3be" }],
-      "packages/core/src/society-runtime.ts:7404-7455": [{ "text": "const result: SocietyRunResult = {", "sha": "28f04611683a" }],
+      "packages/core/src/society-runtime.ts:7404-7455": [{ "text": "const result: SocietyRunResult = {", "sha": "74dfe019d85a" }],
       "packages/core/src/society-tree.ts:1039-1040": [{ "text": "// Recursion bound — hard stop", "sha": "4e75a1844053" }],
       "packages/core/src/society-tree.ts:2155": [{ "text": "depthRemaining: updatedNode.charter.budget.depthRemaining - 1,", "sha": "7cf13bb27e52" }],
       "packages/core/src/society-tree.ts:2434-2501": [{ "text": "export async function runSocietyTree(", "sha": "0d1ef115a706" }],
