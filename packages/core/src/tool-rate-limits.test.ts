@@ -8,8 +8,13 @@ import {
   OmegaRuntime,
   ProviderRegistry,
   ToolRegistry,
+  agent,
   connectOmegaMcpServers,
+  createOmega,
   createToolRateLimiter,
+  tool,
+  type ModelProvider,
+  type ModelRequest,
   importMcpTools,
   loadOmegaMcpServers,
   loadOmegaMcpToolRateLimits,
@@ -390,6 +395,52 @@ const burst = (name: string, count: number, prefix = "q"): ToolCall[] =>
   }));
 
 describe("OmegaRuntime toolRateLimits", () => {
+  it("reaches the runtime through createOmega and caps a custom tool's API key from its rateLimitKey", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const search = tool({
+      name: "search",
+      description: "Search one term.",
+      inputSchema: { q: "string" },
+      annotations: { readOnly: true, metadata: { rateLimitKey: "SEARCH_API_KEY" } },
+      execute: async ({ q }: { q: string }) => {
+        peak = Math.max(peak, ++inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight -= 1;
+        return { q };
+      },
+    });
+    const model: ModelProvider = {
+      id: "fan-out",
+      supports: ["text"],
+      async generate(request: ModelRequest) {
+        if (request.messages.some((message) => message.role === "tool")) return { content: "done" };
+        return {
+          content: "",
+          toolCalls: ["a", "b", "c", "d"].map((q, n) => ({
+            id: `c${n}`,
+            name: "search",
+            arguments: { q },
+          })),
+        };
+      },
+    };
+    const researcher = agent({
+      id: "researcher",
+      name: "Researcher",
+      instructions: "x",
+      model: model.id,
+      tools: [search],
+      toolConcurrency: 4,
+    });
+    await createOmega({
+      providers: [model],
+      agents: [researcher],
+      toolRateLimits: { perApiKey: { SEARCH_API_KEY: 1 } },
+    }).run("researcher", "go");
+    expect(peak).toBe(1);
+  });
+
   it("holds a 16-call parallel burst to the server's cap and keeps results in call order", async () => {
     const { client, probe } = memoryMcpClient();
     const tools = await importMcpTools(client, { source: "docs", trustedServer: true });

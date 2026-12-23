@@ -3770,6 +3770,11 @@ interface OmegaRuntimeOptions {
     readonly memoryModel?: string;
 }
 
+// @public (undocumented)
+interface OmegaRuntimeOptions {
+    readonly toolRateLimits?: ToolRateLimitsOptions | ToolRateLimiter;
+}
+
 // @public
 type OmegaSpeechAudioInput = Uint8Array | ArrayBuffer | Blob;
 
@@ -5221,6 +5226,15 @@ interface ToolCallDelta {
 }
 
 // @public
+type ToolCallSettlement<T> = {
+    readonly ok: true;
+    readonly value: T;
+} | {
+    readonly ok: false;
+    readonly error: unknown;
+};
+
+// @public
 interface ToolCapabilityGap {
     readonly capability: string;
     readonly reason: string;
@@ -5502,6 +5516,46 @@ interface ToolProvenance {
     readonly path?: string;
     readonly source?: string;
     readonly version?: string;
+}
+
+// @public
+interface ToolRateLimiter {
+    keysFor(tool: ToolDefinition | undefined): readonly string[];
+    run<T>(keys: readonly string[], task: () => Promise<T>, options?: ToolRateLimiterRunOptions<T>): Promise<T>;
+    stats(): Readonly<Record<string, ToolRateLimitKeyStats>>;
+}
+
+// @public
+interface ToolRateLimiterRunOptions<T> {
+    readonly rateLimit?: (settled: ToolCallSettlement<T>) => ToolRateLimitReading;
+    readonly signal?: AbortSignal;
+}
+
+// @public
+interface ToolRateLimitKeyStats {
+    readonly inFlight: number;
+    readonly limit: number;
+    readonly peakInFlight: number;
+    readonly queued: number;
+    readonly rateLimited: number;
+    readonly retries: number;
+    readonly waiting: number;
+}
+
+// @public
+type ToolRateLimitReading = number | null | undefined;
+
+// @public
+interface ToolRateLimitsOptions {
+    readonly baseRetryDelayMs?: number;
+    readonly maxRetryDelayMs?: number;
+    readonly now?: () => number;
+    readonly perApiKey?: Readonly<Record<string, number>>;
+    readonly perServer?: Readonly<Record<string, number>>;
+    readonly random?: () => number;
+    readonly rateLimitRetries?: number;
+    readonly serverApiKeys?: Readonly<Record<string, string>>;
+    readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 // @public

@@ -26031,6 +26031,9 @@ export function createToolPermissionApprovalRequest<TInput extends JsonObject = 
 export function createToolPermissionPrompt(toolName: ToolName, args?: JsonObject): ToolPermissionPrompt;
 
 // @public
+export function createToolRateLimiter(options?: ToolRateLimitsOptions): ToolRateLimiter;
+
+// @public
 export function createToolRepetitionTracker(): ToolRepetitionTracker;
 
 // @public
@@ -43105,6 +43108,9 @@ export function isToolImprovementProposal(value: unknown): value is ToolImprovem
 export function isToolLibrary(value: unknown): value is ToolLibrary;
 
 // @public
+export function isToolRateLimiter(value: unknown): value is ToolRateLimiter;
+
+// @public
 export function isToolSelfExtensionReceipt(value: unknown): value is ToolSelfExtensionReceipt;
 
 // @public
@@ -46043,6 +46049,12 @@ export function loadOmegaMcpServers(options?: {
 }): Promise<OmegaMcpServerConfig[]>;
 
 // @public
+export function loadOmegaMcpToolRateLimits(options?: {
+    readonly env?: Env;
+    readonly configPath?: string;
+}): Promise<ToolRateLimitsOptions | undefined>;
+
+// @public
 export function loadPdf(pathOrBytes: string | Uint8Array, options?: BinaryDocumentOptions): Promise<LoadedDocument[]>;
 
 // @public
@@ -48362,6 +48374,9 @@ export interface MarkStaleOptions {
     readonly metadata?: JsonObject;
     readonly reason?: string;
 }
+
+// @public
+export function markToolCallRateLimited(error: object, retryAfterMs?: number | null): void;
 
 // @public (undocumented)
 export interface MartingaleGateConfig {
@@ -62837,6 +62852,18 @@ export interface OmegaMcpServerConfig {
 }
 
 // @public (undocumented)
+export interface OmegaMcpServerConfig {
+    readonly rateLimits?: OmegaMcpServerRateLimits;
+}
+
+// @public
+export interface OmegaMcpServerRateLimits {
+    readonly apiKey?: string;
+    readonly apiKeyMaxConcurrentCalls?: number;
+    readonly maxConcurrentCalls?: number;
+}
+
+// @public (undocumented)
 export interface OmegaMcpServerStatus {
     // (undocumented)
     readonly error?: string;
@@ -62846,6 +62873,9 @@ export interface OmegaMcpServerStatus {
     readonly status: "connected" | "disabled" | "failed";
     readonly toolNames: readonly string[];
 }
+
+// @public
+export function omegaMcpToolRateLimits(entries: readonly unknown[]): ToolRateLimitsOptions | undefined;
 
 // @public (undocumented)
 export interface OmegaMcpTools {
@@ -66714,6 +66744,11 @@ export interface OmegaRuntimeOptions {
 // @public (undocumented)
 export interface OmegaRuntimeOptions {
     readonly memoryModel?: string;
+}
+
+// @public (undocumented)
+export interface OmegaRuntimeOptions {
+    readonly toolRateLimits?: ToolRateLimitsOptions | ToolRateLimiter;
 }
 
 // @public
@@ -72674,6 +72709,9 @@ export function parseRealityVerdict(output: string): {
     verdict: RealityVerdict;
     detail: string;
 } | undefined;
+
+// @public
+export function parseRetryAfterMs(value: string | null | undefined, now?: number): number | null;
 
 // @public
 export function parseRows(output: string): readonly Record<string, unknown>[];
@@ -99159,6 +99197,15 @@ export interface ToolCallLimitMiddlewareOptions extends Omit<CallLimitMiddleware
 }
 
 // @public
+export type ToolCallSettlement<T> = {
+    readonly ok: true;
+    readonly value: T;
+} | {
+    readonly ok: false;
+    readonly error: unknown;
+};
+
+// @public
 export interface ToolCapabilityGap {
     readonly capability: string;
     readonly reason: string;
@@ -99608,6 +99655,49 @@ export interface ToolProvenance {
     readonly path?: string;
     readonly source?: string;
     readonly version?: string;
+}
+
+// @public
+export interface ToolRateLimiter {
+    keysFor(tool: ToolDefinition | undefined): readonly string[];
+    run<T>(keys: readonly string[], task: () => Promise<T>, options?: ToolRateLimiterRunOptions<T>): Promise<T>;
+    stats(): Readonly<Record<string, ToolRateLimitKeyStats>>;
+}
+
+// @public
+export interface ToolRateLimiterRunOptions<T> {
+    readonly rateLimit?: (settled: ToolCallSettlement<T>) => ToolRateLimitReading;
+    readonly signal?: AbortSignal;
+}
+
+// @public
+export interface ToolRateLimitKeyStats {
+    readonly inFlight: number;
+    readonly limit: number;
+    readonly peakInFlight: number;
+    readonly queued: number;
+    readonly rateLimited: number;
+    readonly retries: number;
+    readonly waiting: number;
+}
+
+// @public
+export type ToolRateLimitReading = number | null | undefined;
+
+// @public
+export function toolRateLimitReading(error: unknown, now?: number): ToolRateLimitReading;
+
+// @public
+export interface ToolRateLimitsOptions {
+    readonly baseRetryDelayMs?: number;
+    readonly maxRetryDelayMs?: number;
+    readonly now?: () => number;
+    readonly perApiKey?: Readonly<Record<string, number>>;
+    readonly perServer?: Readonly<Record<string, number>>;
+    readonly random?: () => number;
+    readonly rateLimitRetries?: number;
+    readonly serverApiKeys?: Readonly<Record<string, string>>;
+    readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 // @public
