@@ -58,8 +58,8 @@
       "packages/cli/src/chat/tui/components/approval-card-text.ts:280-351": [{ "text": "* change is longer than what anyone can review here).", "sha": "f156ecee4df5" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:402-418": [{ "text": "export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {", "sha": "a3c782e00a4d" }],
       "packages/cli/src/chat/tui/components/approval-keys.ts:273-278": [{ "text": "}", "sha": "a2228e17e470" }],
-      "packages/cli/src/chat/tui/live-controller.ts:10242-10251": [{ "text": "const turnAllowedToolNames = featureInventoryStaysDirect", "sha": "00164df83239" }],
-      "packages/cli/src/chat/tui/live-controller.ts:14724-14729": [{ "text": "// X07 — \"allow edits this session\" on a file-edit card IS the session's auto-edit posture: the same", "sha": "e97548508ffa" }],
+      "packages/cli/src/chat/tui/live-controller.ts:10223-10232": [{ "text": "const turnAllowedToolNames = featureInventoryStaysDirect", "sha": "00164df83239" }],
+      "packages/cli/src/chat/tui/live-controller.ts:14705-14710": [{ "text": "// X07 — \"allow edits this session\" on a file-edit card IS the session's auto-edit posture: the same", "sha": "e97548508ffa" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:104-111": [{ "text": "export function reducedNetworkApprovalRequirement(", "sha": "2835cc4efcae" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:57-64": [{ "text": "export function toolReachesNetwork(annotations: ToolAnnotations | undefined): boolean {", "sha": "eb4685518b21" }],
       "packages/cli/src/society/tool-member-runner.ts:198-200": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "48e02834fd2f" }],
@@ -70,7 +70,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }, { "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tool-source.ts:51-91": [{ "text": "/** A tool as a read-only tool set sees it: its name and its annotations. */", "sha": "3063afcb7052" }],
-      "packages/core/src/worker-command-approval.ts:46-518": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "027a703fe107" }],
+      "packages/core/src/worker-command-approval.ts:46-518": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "b96bcfd474e4" }],
       "packages/core/src/worker-command-approval.ts:501-518": [{ "text": "export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment {", "sha": "60651f6b0ddf" }]
     }
   }
