@@ -1030,6 +1030,18 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
           { status: 200, headers: { "content-type": "application/json" } }
         );
       }
+      if (seenUrl.includes("/api/chat")) {
+        return new Response(
+          JSON.stringify({
+            model: "llama3",
+            message: { role: "assistant", content: "ok" },
+            done: true,
+            prompt_eval_count: 1,
+            eval_count: 1
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
       return new Response(
         JSON.stringify({
           id: "chatcmpl-test",
@@ -1244,6 +1256,17 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
       await openAiProvider.generate({ messages: [{ role: "user", content: "hi" }] });
       expect(openAiStub.seenUrl).toContain("openai-proxy.example/v1/chat/completions");
       expect(openAiStub.seenAuth).toBe(`Bearer ${storedOpenAi}`);
+
+      // A non-OpenAI named model (such as local Ollama) must still route to its own endpoint
+      // even when OMEGA_MODEL_BASE_URL and a stored OpenAI key are present.
+      const ollamaStub = createChatStubFetch();
+      const ollamaProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://my-gateway.example/v1", OMEGA_MODEL: "ollama:llama3" },
+        fetch: ollamaStub.stubFetch
+      });
+      await ollamaProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(ollamaStub.seenUrl).toBe("http://localhost:11434/api/chat");
+      expect(ollamaStub.seenAuth).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
