@@ -176,7 +176,7 @@ omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…-key)
-  not configured (34): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode
+  not configured (39): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode, poe, snowflake-cortex, azure, gitlab, digitalocean
 ```
 
 It lists every vendor the CLI can sign in to. A stored key shows only its last 4 characters, and a key found only in the vendor's variable reads `apiKey (env <VARIABLE>) — not stored; available as a fallback`. `omega run --backend` and `omega chat` read this store. `runAgent` does not: it reads the vendor's variable, such as `ANTHROPIC_API_KEY`.
@@ -185,7 +185,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:560-607`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1050-1086`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7251-7252`).
+The listing is `packages/cli/src/startup-fast-path.ts:568-615`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1050-1086`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7251-7252`).
 
 </details>
 
@@ -272,7 +272,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:525-528`.
+`packages/cli/src/mcp-command.ts:537-540`.
 
 </details>
 

@@ -783,7 +783,7 @@ async function runChatCommand(
     provider: startupProvider,
     chatVendor,
     keylessFallback
-  } = startup.runtime;
+  } = startup.runtime; if (startup.runtime.projectModelLine !== undefined) (io.stderr ?? process.stderr).write(`${startup.runtime.projectModelLine}\n`);
   // `model` is the session's model: the id the backend resolved (`claude-fable-5-1` for `--model fable`), which prices turns;
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
