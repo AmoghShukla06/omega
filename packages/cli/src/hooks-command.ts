@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   LIFECYCLE_HOOK_EVENTS,
   MAX_HOOK_TIMEOUT_MS,
+  parseLifecycleHooksConfig,
   runWorkspaceLifecycleHooks,
   type LifecycleHookEvent,
 } from "./chat/lifecycle-hooks.js";
@@ -139,6 +140,35 @@ function hasHook(
   return Array.isArray(list) && list.some((entry) => isDeepStrictEqual(entry, wanted));
 }
 
+/** Refuses a file Omega would not load at all, as one over a limit: then no hook of the project runs, a guard included. */
+function assertHooksLoad(config: Record<string, unknown>): void {
+  const parsed = parseLifecycleHooksConfig(config);
+  if (!parsed.ok && parsed.hooksByEvent === undefined)
+    throw new Error(`none of the project's hooks would run after that: ${parsed.errors.join(" ")}`);
+}
+
+/** The hooks file as it is now, with the wanted hooks it does not have yet added. */
+async function mergeHooks(
+  targetPath: string,
+  hooks: ClaudeHooksImportPreview["config"]["hooks"],
+): Promise<{
+  readonly config: Record<string, unknown>;
+  readonly added: number;
+  readonly kept: number;
+}> {
+  const config = isPlantedLink(targetPath) ? { hooks: {} } : await readConfig(targetPath);
+  const kept = hookCount(config);
+  let added = 0;
+  for (const event of LIFECYCLE_HOOK_EVENTS)
+    for (const hook of hooks[event] ?? []) {
+      if (hasHook(config, event, { ...hook })) continue;
+      addHook(config, event, { ...hook });
+      added += 1;
+    }
+  if (added > 0) assertHooksLoad(config);
+  return { config, added, kept };
+}
+
 async function addCommand(
   args: readonly string[],
   io: Required<Pick<HooksCommandIo, "workspace" | "stdout" | "stderr">>,
@@ -170,6 +200,7 @@ async function addCommand(
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
     addHook(config, event, hook);
+    assertHooksLoad(config);
     writeHooksFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
     const result = { ok: true, event, configPath, hook };
     if (hasFlag(args, "--json")) io.stdout.write(`${JSON.stringify(result)}\n`);
@@ -461,23 +492,18 @@ async function importHooks(
 
   const targetPath = path.join(cwd, ".omega", "hooks.json");
   // Hooks that are already there stay: one of them may be what keeps a command from running.
-  let config: Record<string, unknown>;
-  let added = 0;
+  let added: number;
   let kept: number;
-  try {
-    config = isPlantedLink(targetPath) ? { hooks: {} } : await readConfig(targetPath);
-    kept = hookCount(config);
-    for (const event of LIFECYCLE_HOOK_EVENTS)
-      for (const hook of preview.config.hooks[event] ?? []) {
-        if (hasHook(config, event, { ...hook })) continue;
-        addHook(config, event, { ...hook });
-        added += 1;
-      }
-  } catch (error) {
+  const cannotAdd = (error: unknown): number => {
     out(
       `Nothing was imported: cannot add to ${targetPath}: ${error instanceof Error ? error.message : String(error)}\n`,
     );
     return 1;
+  };
+  try {
+    ({ added, kept } = await mergeHooks(targetPath, preview.config.hooks));
+  } catch (error) {
+    return cannotAdd(error);
   }
   const result = {
     protocol: OMEGA_HOOKS_IMPORT_PROTOCOL,
@@ -499,10 +525,10 @@ async function importHooks(
     for (const issue of preview.unsupported) out(`  skipped: ${visibleText(issue)}\n`);
   }
 
-  const keeps =
-    kept === 0
+  const stays = (count: number): string =>
+    count === 0
       ? ""
-      : ` The ${kept} hook${kept === 1 ? "" : "s"} already there stay${kept === 1 ? "s" : ""}.`;
+      : ` The ${count} hook${count === 1 ? "" : "s"} already there stay${count === 1 ? "s" : ""}.`;
   if (added === 0) {
     if (!args.includes("--json")) out(`Nothing to import: ${targetPath} already has them.\n`);
     return 0;
@@ -511,18 +537,27 @@ async function importHooks(
     args.includes("--yes") ||
     (await confirmImport(
       io,
-      `${keeps.trimStart()}${kept === 0 ? "" : " "}Trust these exact commands and add them to ${targetPath}?`,
+      `${stays(kept).trimStart()}${kept === 0 ? "" : " "}Trust these exact commands and add them to ${targetPath}?`,
     ));
   if (!approved) {
     out("Import cancelled; no commands were trusted and no files were changed.\n");
     return 1;
   }
 
-  writeHooksFile(targetPath, `${JSON.stringify(config, null, 2)}\n`);
+  // The file may have changed while the question was open: another hook added there must stay.
+  let config: Record<string, unknown>;
+  try {
+    ({ config, added, kept } = await mergeHooks(targetPath, preview.config.hooks));
+    if (added > 0) writeHooksFile(targetPath, `${JSON.stringify(config, null, 2)}\n`);
+  } catch (error) {
+    return cannotAdd(error);
+  }
   if (args.includes("--json")) {
-    out(`${JSON.stringify({ ...result, imported: true })}\n`);
+    out(`${JSON.stringify({ ...result, added, kept, imported: true })}\n`);
   } else {
-    out(`Imported ${added} command hook${added === 1 ? "" : "s"} into ${targetPath}.${keeps}\n`);
+    out(
+      `Imported ${added} command hook${added === 1 ? "" : "s"} into ${targetPath}.${stays(kept)}\n`,
+    );
   }
   return 0;
 }

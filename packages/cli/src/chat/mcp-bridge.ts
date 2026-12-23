@@ -43,7 +43,7 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
-import { confinedServerRefusal, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, pluginStateFolderProblem, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
+import { confinedServerRefusal, folderWithoutLimits, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
 import { createMcpSurfaceClient, describeMcpSurfaceChange, McpSurfaceStore, mcpTrustHint, type McpSurfaceChange } from "./mcp-surface.js";
 
 /**
@@ -1020,7 +1020,7 @@ function pluginMcpSandboxClient(
     updatedAt: new Date().toISOString()
   };
   keepPluginMcpSandboxReceipt(config.receiptPath, initial);
-  if (unconfined) return new McpStdioClient({ ...base, cwd: pluginStateFolderProblem(config.root) === undefined ? config.root : tmpdir() });
+  if (unconfined) return new McpStdioClient({ ...base, ...folderWithoutLimits(config) });
   const sandbox = pluginServerSandbox(config, (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision));
   return new McpStdioClient({
     ...base,

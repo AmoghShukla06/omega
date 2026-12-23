@@ -13,6 +13,12 @@ import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget }
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { normalizeChatLocale, type ChatLocale } from "./locale.js";
 
+export interface PluginFolder {
+  readonly folder: string;
+  /** `<device>:<inode>`; absent when the folder cannot be read. */
+  readonly identity?: string;
+}
+
 export interface ChatMcpServerConfig {
   readonly name: string;
   readonly command?: string;
@@ -43,10 +49,14 @@ export interface ChatMcpServerConfig {
   readonly pluginId?: string;
   /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
   readonly pluginSandbox?: {
-    /** The folder the server runs in and may write. */
+    /** The folder the server runs in and may write when it is confined. */
     readonly root: string;
-    /** Where the plugin's own files are. */
+    /** The folder it runs in without limits: no confined server can write there. */
+    readonly rootWithoutLimits: string;
+    /** Where the plugin's own files are, as it was installed. */
     readonly pluginRoot?: string;
+    /** The real folder behind it, and the device and inode found there before its files were compared: a start holds to them. */
+    readonly pluginFolder?: PluginFolder;
     readonly receiptPath: string;
     readonly network: readonly string[];
     /** False when the plugin's manifest asks to run without limits: a request, which the user answers. */
@@ -57,7 +67,7 @@ export interface ChatMcpServerConfig {
     /** From `--plugin-dir`: an answer holds for this session only. */
     readonly sessionOnly?: boolean;
     /** Set just before the start (`settlePluginConfinement`) for a server that has no sandbox to run in, or asks for none. */
-    readonly unconfined?: { readonly reason: "manifest" | "host"; readonly allowed: boolean; /** A No given before this start. */ readonly remembered?: boolean };
+    readonly unconfined?: { readonly reason: "manifest" | "host"; /** What stood in the way at the trial start, where it is more than "no sandbox here". */ readonly cause?: string; readonly allowed: boolean; /** A No given before this start. */ readonly remembered?: boolean };
   };
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];

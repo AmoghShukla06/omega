@@ -494,7 +494,7 @@ The options and the resolution (`packages/core/src/plugin-registry.ts:85-133`, `
 | `inspect <id> [--json]` | The servers that would start, with resolved commands and the names of their variables, and why any would not. |
 | `verify [<id>] [--json]` | Re-digests the plugins on disk; exits 1 when any has changed or cannot be read. |
 | `enable <id>`, `disable <id>` | Switches a plugin on or off without uninstalling it. |
-| `remove <id>` | Removes the record; the directory on disk is left alone. |
+| `remove <id>` | Removes the record, its stored settings and the data its servers kept; the plugin's directory is left alone. |
 
 The fingerprint covers the manifest, every file under the directory except those in `.git`, `.hg`, `.svn` and `.omega`, and the installed dependencies: every package under `node_modules` by name, version and file content, symbolic links by target. A plugin of more than 512 files or 16 MiB, or a `node_modules` of more than 2,000 packages, 20,000 files or 256 MiB, is refused.
 
@@ -547,7 +547,7 @@ Plugin failures (`packages/cli/src/plugin-command.ts:489-598`, `packages/core/sr
 > - Plugins install from local directories or reviewed Hub references only; there is no download from an arbitrary URL.
 > - A plugin contributes MCP servers and prompt commands and nothing else; hooks and providers are recorded, not loaded.
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
-> - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. `"confine": false` in the manifest, or a computer that has no such sandbox (Windows, and Linux without unprivileged user namespaces), makes chat ask you once, with No as the default. After a Yes it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls, not what the process itself does. After a No, and in a run where nobody can answer, it is not started. A No is remembered too, and each start then prints one line with the command that changes it. A changed plugin is asked about again; `omega plugins enable <id> --unconfined` answers in advance and `--confined` takes that back.
+> - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. `"confine": false` in the manifest, or a computer where that sandbox does not start (Windows, Linux without unprivileged user namespaces, and others: chat makes a short trial start and says what stood in the way), makes chat ask you once, with No as the default. After a Yes it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls, not what the process itself does. After a No, and in a run where nobody can answer, it is not started. A No is remembered too, and each start then prints one line with the command that changes it. A changed plugin, or the same files in another folder, is asked about again; `omega plugins enable <id> --unconfined` answers in advance, and says so when it changes nothing, and `--confined` takes that back. Each copy of a plugin has its own data folder, a run without limits another one, and `omega plugins remove` deletes them.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.
 
 ## Related

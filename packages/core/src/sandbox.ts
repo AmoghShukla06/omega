@@ -507,16 +507,16 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    */
   readonly extraReadOnlyPaths?: readonly string[];
   /**
-   * Protected secret paths that a confined command may read (writes stay denied), for a toolchain
-   * that must read a credentials file, without turning `confineShell` off.
-   *
-   * Entries that are not protected secret paths are ignored: `.env` and `secrets` are readable by
-   * toolchains already, and a git-tracked secret is readable without listing it. An absolute path of a
-   * directory inside one of the home directory's credential stores is taken too, on Linux as well: that
-   * directory is readable and the rest of the store stays hidden. Each entry is listed
-   * in the {@link SandboxConfinementReport}.
+   * Protected secret paths that a confined command may read (writes stay denied), for a toolchain that must read a credentials
+   * file, without turning `confineShell` off. Entries that are not protected secret paths are ignored: `.env` and `secrets` are
+   * readable by toolchains already, and a git-tracked secret is readable without listing it. An absolute path of a directory inside
+   * one of the home directory's credential stores is taken too, on Linux as well: that directory is readable and the rest of the
+   * store stays hidden. Each entry is listed in the {@link SandboxConfinementReport}.
    */
   readonly kernelReadableProtectedPaths?: readonly string[];
+  /** The directory you checked at an entry above, by its real path: `<device>:<inode>`, as `stat` gives them. A command is refused
+   *  when another one, a link or nothing is there at its start. */
+  readonly kernelReadableProtectedIdentities?: Readonly<Record<string, string>>;
   /**
    * Delete programs on the `commandDenylist` (such as `rm`) that are asked about instead of refused,
    * but only while shell confinement is active. Entries not on `commandDenylist` have no effect.
@@ -836,7 +836,7 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "forbiddenPaths") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, "forbiddenPaths")! } : {}),
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
-      ...(ownField(this.policy, "kernelReadableProtectedPaths") !== undefined ? { readablePaths: ownField(this.policy, "kernelReadableProtectedPaths")! } : {}),
+      ...(ownField(this.policy, "kernelReadableProtectedPaths") !== undefined ? { readablePaths: ownField(this.policy, "kernelReadableProtectedPaths")!, readableIdentities: ownField(this.policy, "kernelReadableProtectedIdentities") ?? {} } : {}),
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
       // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
       // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
@@ -1127,7 +1127,7 @@ export class LocalSandbox implements Sandbox {
     args: readonly string[],
     env: NodeJS.ProcessEnv
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[] } {
-    const networkRules = seatbeltNetworkRules(this.network, proxyPort);
+    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
       if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args] };
@@ -8092,7 +8092,7 @@ const DOCKER_SANDBOX_POLICY_FIELDS = [
   "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
   "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes",
   "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
-  "egressDecisionSink", "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "memory", "cpus", "userNamespace"
+  "egressDecisionSink", "kernelReadableProtectedPaths", "kernelReadableProtectedIdentities", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "memory", "cpus", "userNamespace"
 ] as const satisfies readonly (keyof DockerSandboxPolicy)[];
 const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;
 void dockerSandboxPolicyFieldsComplete;
@@ -8100,4 +8100,15 @@ void dockerSandboxPolicyFieldsComplete;
 /** `{ ...policy }` with the fields the policy's class or base object holds too, which a plain spread drops. */
 function heldDockerPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy {
   return { ...policy, ...ownOptionCopy(policy, DOCKER_SANDBOX_POLICY_FIELDS) };
+}
+/** Refuses a command when a directory its caller checked (`kernelReadableProtectedIdentities`) is gone, reached through a link, or another one now. */
+function refuseReplacedReadableDirectories(checked: Readonly<Record<string, string>> | undefined): void {
+  for (const [directory, identity] of Object.entries(checked ?? {})) {
+    let found: string | undefined;
+    try {
+      const stat = lstatSync(directory, { bigint: true });
+      if (stat.isDirectory() && realpathSync(directory) === directory) found = `${stat.dev}:${stat.ino}`;
+    } catch { /* gone: refused below */ }
+    if (found !== identity) throw new Error(`Sandbox command is refused: the directory it may read is not the one that was checked: ${JSON.stringify(directory)}.`);
+  }
 }

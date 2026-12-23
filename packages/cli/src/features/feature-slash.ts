@@ -208,7 +208,7 @@ export function runFeaturesCommand(
         jsonReceipt: receipt,
         output: parsed.json
           ? `${JSON.stringify(receipt)}\n`
-          : `✓ feature ${feature.key} reset to default (${formatFeatureValue(feature.value)})\n`,
+          : `✓ feature ${feature.key} reset${feature.source === "default" ? ` to default (${formatFeatureValue(feature.value)})` : ` here; it is ${formatFeatureValue(feature.value)} from your ${feature.source === "project" ? "project" : "user"} settings`}\n`,
       };
     }
     const receipt = {
@@ -218,6 +218,7 @@ export function runFeaturesCommand(
         key: "all",
         keys: changedKeys,
         files: res.files,
+        ...(res.perUser !== undefined ? { perUser: res.perUser } : {}),
       },
     };
     return {
@@ -227,7 +228,7 @@ export function runFeaturesCommand(
       jsonReceipt: receipt,
       output: parsed.json
         ? `${JSON.stringify(receipt)}\n`
-        : `✓ reset ${changedKeys.length} features to their defaults\n`,
+        : `✓ reset ${changedKeys.length} features${res.perUser === undefined ? " to their defaults" : ` in this project; kept for you in every project, so not changed: ${res.perUser.join(", ")}`}\n`,
     };
   }
 

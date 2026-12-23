@@ -1,12 +1,12 @@
 {
   "flags": {
-    "--last": "Create a receipt for the last session. This is the default.",
+    "--last": "Accepted, and changes nothing: a receipt always covers the uncommitted files of the git work tree and the evidence file.",
     "--out": {
       "summary": "The file to write the receipt to.",
       "default": ".omega/session-receipt.json"
     },
     "--events-file": {
-      "summary": "The JSON file with the session's commands, decisions and models.",
+      "summary": "The JSON file with the commands, decisions and models to sign. You write it: Omega does not record one.",
       "default": ".omega/session-events.json",
       "env": "OMEGA_SESSION_RECEIPT_EVENTS"
     },

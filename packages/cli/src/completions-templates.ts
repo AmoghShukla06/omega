@@ -222,7 +222,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     { name: "skill", summary: "manage skills", aliases: ["skills"] },
     { name: "hooks", summary: "add, test and import lifecycle hooks", subcommands: [
       { name: "add", summary: "add a command hook to .omega/hooks.json" },
-      { name: "test", summary: "dry-run matching hooks and show the decision" },
+      { name: "test", summary: "run matching hooks with a sample payload and show the decision" },
       { name: "import", summary: "import Claude Code command hooks" }
     ] },
     { name: "config", summary: "reset and undo saved feature settings", subcommands: [

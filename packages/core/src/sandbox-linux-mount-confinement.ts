@@ -263,9 +263,9 @@ export interface LinuxMountPlanInput {
   readonly homeDirectories?: readonly string[];
   /**
    * `kernelReadableProtectedPaths`: an absolute path of a directory strictly inside a hidden store is bound back read-only; every
-   * other entry is ignored here.
+   * other entry is ignored here. `kernelReadableProtectedIdentities`: the script takes only the directory the caller checked.
    */
-  readonly readablePaths?: readonly string[];
+  readonly readablePaths?: readonly string[]; readonly readableIdentities?: Readonly<Record<string, string>>;
   /** The host Unix sockets to hide when they exist; a sandbox passes {@link LINUX_MOUNT_HOST_SOCKET_PATHS}. None when absent. */
   readonly hostSocketPaths?: readonly string[];
   /** The sockets under the runtime directory and the one `SSH_AUTH_SOCK` names, hidden when they exist; absent ones are reported in `skipped`. */
@@ -437,7 +437,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   const readableInHidden = readableDirectoriesInStores(input.readablePaths ?? [], stores, tmpIsolation?.root);
   for (const { store, paths } of readableInHidden) {
     for (const target of paths) {
-      const identity = identityOf(target);
+      const identity = Object.hasOwn(input.readableIdentities ?? {}, target) ? input.readableIdentities![target] : identityOf(target);
       if (identity !== undefined) identities[target] = identity;
     }
     // A store inside this one is gone with it, unless a readable directory brings it back: then it is hidden there again.
@@ -1439,7 +1439,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '    [ -d "$k" ] && [ "$(ident "$k")" = "$kw" ] || fail "readable path is not the one that was planned: $k"',
   '    mkdir -p -- "$stage/$r" || fail "cannot prepare the mount point of $k"',
   '    "$mnt" -n --bind -- "$k" "$stage/$r" || fail "cannot bind $k"',
-  '    "$mnt" -n -o remount,bind,ro -- "$stage/$r" "$stage/$r" || fail "cannot make $k read-only"',
+  '    rdonly "$stage/$r" || fail "cannot make $k read-only"',
   '    [ "$(ident "$stage/$r")" = "$kw" ] || fail "readable path changed under the bind: $k"',
   '    is_ro "$stage/$re" || fail "$k is not read-only after the remount"',
   "  done",

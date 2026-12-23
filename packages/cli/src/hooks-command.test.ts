@@ -111,7 +111,20 @@ afterEach(() => {
 
 function tempProject(): string {
   const dir = mkdtempSync(path.join(tmpdir(), "omega-hooks-import-"));
-  tempDirs.push(dir);
+  dirs.push(dir);
+  return dir;
+}
+
+/** A project whose `settings.json` holds one hook to import. */
+function importWorkspace(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-hooks-merge-"));
+  dirs.push(dir);
+  writeFileSync(
+    path.join(dir, "settings.json"),
+    JSON.stringify({
+      hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ command: "exit 0" }] }] },
+    }),
+  );
   return dir;
 }
 
@@ -429,4 +442,55 @@ describe("Claude Code hook import", () => {
     ).toBe(0);
     expect(readFileSync(outside, "utf8")).toBe("keep me\n");
   });
+
+  it("keeps a hook that was added while the question was open", async () => {
+    const dir = importWorkspace();
+    const target = path.join(dir, ".omega", "hooks.json");
+    const guard = { name: "guard", command: "exit 2", matcher: "file_write" };
+    const out = capture();
+    const code = await hooksCommand(["import", "settings.json"], {
+      ...out.io,
+      workspace: dir,
+      ancestry: () => [],
+      confirm: async () => {
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, JSON.stringify({ hooks: { PreToolUse: [guard] } }));
+        return true;
+      },
+    });
+    expect(code, out.out() + out.err()).toBe(0);
+    const { PreToolUse } = JSON.parse(readFileSync(target, "utf8")).hooks;
+    expect(PreToolUse).toHaveLength(2);
+    expect(PreToolUse[0]).toEqual(guard);
+    expect(out.out() + out.err()).toContain("The 1 hook already there stays.");
+  });
+
+  it.each([
+    ["one event", 32, 0, "PreToolUse defines 33 hooks, exceeding maximum of 32."],
+    ["all events", 32, 32, "hooks.json defines 65 hooks, exceeding maximum of 64."],
+  ])(
+    "adds nothing over the limit for %s, where no hook would run any more",
+    async (_what, before, after, reason) => {
+      const dir = importWorkspace();
+      const target = path.join(dir, ".omega", "hooks.json");
+      mkdirSync(path.dirname(target), { recursive: true });
+      const guards = (count: number) =>
+        Array.from({ length: count }, (_, index) => ({ command: `guard-${index}` }));
+      const event = after === 0 ? "PreToolUse" : "Stop";
+      const full = JSON.stringify({
+        hooks: { [event]: guards(before), ...(after > 0 ? { SessionStart: guards(after) } : {}) },
+      });
+      writeFileSync(target, full);
+      for (const args of [
+        ["import", "settings.json", "--yes"],
+        ["add", "PreToolUse", "--command", "exit 2"],
+      ]) {
+        const out = capture();
+        const code = await hooksCommand(args, { ...out.io, workspace: dir, ancestry: () => [] });
+        expect(code, out.out() + out.err()).toBe(1);
+        expect(out.out() + out.err()).toContain(reason);
+        expect(readFileSync(target, "utf8")).toBe(full);
+      }
+    },
+  );
 });

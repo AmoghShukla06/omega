@@ -19,11 +19,22 @@ export function pluginSecretsPath(env: NodeJS.ProcessEnv = process.env): string 
   return path.join(connectHomeDir(env), "plugin-secrets.json");
 }
 
+/** The parser quotes the text around a fault, which here is somebody's secret, so its message is not passed on. */
+function parsedStore(file: string, raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(
+      `${file} is not valid JSON. Repair it, or move it away and enter the plugins' secrets again.`,
+    );
+  }
+}
+
 function readStore(file: string): PluginSecretStore {
   prepareSecretsHome(file);
   const raw = readPrivateFile(file);
   if (raw === undefined) return {};
-  const parsed: unknown = JSON.parse(raw);
+  const parsed = parsedStore(file, raw);
   const store: PluginSecretStore = {};
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return store;
   for (const [scope, values] of Object.entries(parsed)) {

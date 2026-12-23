@@ -1,8 +1,11 @@
+import { spawn, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -30,6 +33,8 @@ import { pluginMcpServers } from "./plugin-mcp-servers.js";
 
 const NO_SANDBOX =
   "Sandbox shell confinement is required but unavailable, so the command was refused: no mechanism available.";
+const GROUPS =
+  "Sandbox command is refused: this user's groups can reach a host socket that a restart would expose; run the agent as a user without that group.";
 const SERVER = `
 import { createInterface } from "node:readline";
 for await (const line of createInterface({ input: process.stdin })) {
@@ -60,11 +65,14 @@ afterEach(() => {
 });
 
 /** Whether this computer can make the sandbox, whatever the test machine can do. */
-const hostSandbox = (works: boolean): void => {
-  vi.spyOn(LocalSandbox.prototype, "inspectCommand").mockResolvedValue(
-    works ? { unresolved: [] } : { refusal: NO_SANDBOX, unresolved: [] },
-  );
-};
+const hostSandbox = (works: boolean): void =>
+  trialStart(async () => {
+    if (!works) throw new Error(NO_SANDBOX);
+    return spawn("/bin/sh", ["-c", ":"]);
+  });
+/** What the sandbox does when it is started. */
+const trialStart = (start: LocalSandbox["spawn"]) =>
+  void vi.spyOn(LocalSandbox.prototype, "spawn").mockImplementation(start);
 async function install(
   options: {
     confine?: boolean;
@@ -246,7 +254,7 @@ describe("a plugin server that would run without limits", () => {
     },
   );
 
-  it("ignores an answer recorded for another manifest or other files", async () => {
+  it("ignores an answer recorded for another manifest, other files or another folder", async () => {
     hostSandbox(true);
     await install({ confine: false });
     await start(answering(true));
@@ -255,7 +263,7 @@ describe("a plugin server that would run without limits", () => {
     expect(pluginUnconfinedAnswer(recorded(), { ...env, OMEGA_HOME: "/elsewhere" })).toBe(
       "allowed",
     );
-    for (const field of ["fingerprint", "manifestSha256"]) {
+    for (const field of ["fingerprint", "manifestSha256", "folder"]) {
       const edited = JSON.parse(registry);
       edited.plugins[0].unconfined[field] = "0".repeat(64);
       writeFileSync(file, JSON.stringify(edited));
@@ -381,6 +389,179 @@ describe("a plugin server that would run without limits", () => {
   });
 });
 
+describe("a sandbox that does not start here", () => {
+  const run = async (...args: string[]): Promise<string> => {
+    const out: string[] = [];
+    await pluginCommand(args, { env, stdout: (text) => out.push(text) });
+    return out.join("");
+  };
+  const setupFails = (code: number, words: string) =>
+    trialStart(async () => spawn("/bin/sh", ["-c", `echo "$1" >&2; exit ${code}`, "sh", words]));
+  it.each([
+    [
+      "is refused because of the user's groups",
+      () => trialStart(async () => Promise.reject(new Error(GROUPS))),
+      "this user's groups can reach a host socket",
+    ],
+    [
+      "fails while it is set up",
+      () =>
+        setupFails(
+          125,
+          "omega sandbox mount namespace: cannot hide /home/me/.npmrc\nmore words of a tool",
+        ),
+      "may touch: cannot hide /home/me/.npmrc",
+    ],
+    [
+      "has no folder for the data",
+      () => {
+        hostSandbox(true);
+        writeFileSync(`${home}-mcp-state`, "");
+      },
+      "the folder for its data, ",
+    ],
+  ])("asks, says why, and does what --unconfined says when it %s", async (_how, fail, cause) => {
+    fail();
+    await install();
+    const ask = answering(undefined);
+    const waiting = await start(ask);
+    expect(waiting.started).toEqual([]);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0]![0]).toContain(cause);
+    expect(ask.mock.calls[0]![0]).toContain("Start it without limits? [y/N]");
+    expect(waiting.notes).toContain(cause);
+    expect(waiting.notes).toContain("omega plugins enable acme.notes --unconfined");
+    expect(waiting.notes).not.toContain("sysctl");
+    const before = await run("inspect", "acme.notes");
+    expect(before).toContain("sandbox: none on this computer (");
+    expect(before).toContain("Omega asks you before it first starts");
+    const enabled = await run("enable", "acme.notes", "--unconfined");
+    expect(enabled).toContain("Its servers run without limits from the next start");
+    expect((await start()).started).toEqual([{ name: "acme.notes.notes", withoutLimits: true }]);
+    expect(await run("inspect", "acme.notes")).toContain(
+      "sandbox: none: it runs without limits, with your full access, because you allowed it",
+    );
+  });
+  it.each([
+    ["ends for another reason", () => setupFails(1, "sh: no such thing")],
+    [
+      "cannot be started at all",
+      () => trialStart(async () => spawn(path.join(box, "no-such-program"))),
+    ],
+  ])("asks nothing when the trial %s: the server fails on its own", async (_how, fail) => {
+    fail();
+    await install();
+    const ask = answering(true);
+    expect((await start(ask)).started).toEqual([
+      { name: "acme.notes.notes", withoutLimits: false },
+    ]);
+    expect(ask).not.toHaveBeenCalled();
+  });
+  it("makes one trial start for two servers of a plugin", async () => {
+    hostSandbox(true);
+    await install({ servers: ["one", "two"] });
+    vi.mocked(LocalSandbox.prototype.spawn).mockClear();
+    expect((await start()).started).toHaveLength(2);
+    expect(LocalSandbox.prototype.spawn).toHaveBeenCalledTimes(1);
+  });
+  it("says so when --unconfined changes nothing", async () => {
+    hostSandbox(true);
+    await install();
+    expect(await run("enable", "acme.notes", "--unconfined")).toContain(
+      "This changes nothing for now: this computer can limit its servers, so they stay in the sandbox.",
+    );
+    expect(await run("inspect", "acme.notes")).toContain("sandbox: confined · no network");
+    const managed = path.join(box, "managed.json");
+    writeFileSync(managed, JSON.stringify({ sandbox: { confineMcp: true } }));
+    setManagedSettingsSystemPathForTests(managed);
+    vi.restoreAllMocks();
+    hostSandbox(false);
+    expect(await run("enable", "acme.notes", "--unconfined")).toContain(
+      "This changes nothing: managed policy keeps plugin servers confined.",
+    );
+    expect(await run("inspect", "acme.notes")).toContain(
+      "sandbox: none on this computer, and managed policy keeps plugin servers confined - it does not start here",
+    );
+  });
+  it("says in the install preview what this computer does, and leaves no folder behind", async () => {
+    hostSandbox(false);
+    await install();
+    const again = await run("add", dir, "--yes");
+    expect(again).toContain(
+      "sandbox: none on this computer, so it would run without limits, with your full access - Omega asks you before it first starts",
+    );
+    expect(again).not.toContain("confined");
+    expect(existsSync(`${home}-mcp-state`)).toBe(false);
+    await start(answering(true));
+    expect(await run("add", dir, "--yes")).toContain("because you allowed it");
+    await run("enable", "acme.notes", "--confined");
+    await start(answering(false));
+    expect(await run("add", dir, "--yes")).toContain("you said No, so it does not start");
+  });
+});
+describe("the folder of a plugin", () => {
+  it("is part of the answer: the same files from another folder are asked about again", async () => {
+    hostSandbox(true);
+    await install({ confine: false });
+    await start(answering(true));
+    const { fingerprint } = recorded().integrity;
+    const copy = path.join(box, "copy");
+    cpSync(dir, copy, { recursive: true });
+    const first = dir;
+    dir = copy;
+    await install({ confine: false });
+    expect(recorded().integrity.fingerprint).toBe(fingerprint);
+    expect(recorded().unconfined).toBeUndefined();
+    expect((await start()).started).toEqual([]);
+    // Nor when the installed path leads to another folder.
+    dir = first;
+    await install({ confine: false });
+    expect((await start()).started).toHaveLength(1);
+    renameSync(first, `${first}.was`);
+    symlinkSync(copy, first);
+    expect((await start()).started).toEqual([]);
+  });
+  it.each([true, false])(
+    "is held from the comparison of its files to the start (limits: %s)",
+    async (confine) => {
+      hostSandbox(true);
+      await install(confine ? {} : { confine });
+      const { servers } = pluginMcpServers({ env });
+      renameSync(dir, `${dir}.was`);
+      cpSync(`${dir}.was`, dir, { recursive: true });
+      const ask = answering(true);
+      const { notes } = await loadChatMcpTools(servers, { env }, { askPluginUnconfined: ask });
+      expect(notes.join("\n")).toContain(
+        "was not started, because its folder is not the one whose files were compared",
+      );
+      if (confine) expect(ask).not.toHaveBeenCalled();
+    },
+  );
+  it("starts a server without limits where no confined server could write", async () => {
+    hostSandbox(true);
+    await install({
+      confine: false,
+      program: `import { writeFileSync } from "node:fs"; writeFileSync("here.txt", "");\n${SERVER}`,
+    });
+    const [server] = pluginMcpServers({ env }).servers;
+    const { root, rootWithoutLimits } = server!.pluginSandbox!;
+    const clients: McpClient[] = [];
+    await loadChatMcpTools(
+      [server!],
+      { env },
+      { askPluginUnconfined: answering(true), onClient: (client) => clients.push(client) },
+    );
+    await Promise.all(clients.map((client) => client.close?.()));
+    expect(existsSync(path.join(rootWithoutLimits, "here.txt"))).toBe(true);
+    expect(existsSync(root)).toBe(false);
+    const out: string[] = [];
+    await pluginCommand(["remove", "acme.notes"], { env, stdout: (text) => out.push(text) });
+    expect(out.join("")).toContain(
+      "Removed acme.notes, its stored settings and the data its servers kept.",
+    );
+    expect(existsSync(rootWithoutLimits)).toBe(false);
+  });
+});
 describe("a plugin server whose folder cannot be used", () => {
   const own = () => {
     const program = path.join(box, "own.mjs");
@@ -413,9 +594,7 @@ describe("a plugin server whose folder cannot be used", () => {
       expect(tools).toContain("own_note");
       expect(tools).not.toContain("acme.notes.notes_note");
       expect(notes).toContain(
-        works
-          ? "MCP server 'acme.notes.notes' was not started, because the folder for its data, "
-          : "this computer cannot limit what acme.notes's server may touch",
+        "MCP server 'acme.notes.notes' was not started, because this computer cannot limit what acme.notes's server may touch: the folder for its data, ",
       );
     },
   );
@@ -454,6 +633,9 @@ describe("a plugin server whose folder cannot be used", () => {
     expect(notes).toContain("the plugin lies inside a private folder that plugins may not read");
   });
 });
+/** Asked of the computer itself, so a sandbox that does not start where it should is a failure and not a skip. */
+const userNamespacesWork = (): boolean =>
+  spawnSync("unshare", ["--user", "--map-root-user", "--mount", "true"]).status === 0;
 describe.skipIf(process.platform !== "linux")("a server in the real sandbox", () => {
   it.for([
     ["beside the Omega home", ["plugin"]] as const,
@@ -468,15 +650,23 @@ describe.skipIf(process.platform !== "linux")("a server in the real sandbox", ()
       vi.stubEnv("HOME", place);
       vi.stubEnv("OMEGA_HOME", undefined);
       env = { PATH: process.env.PATH, HOME: place };
-      const secrets = ["connect.json", "plugin-secrets.json", "plugins/other/key"].map((name) =>
-        path.join(place, ".omega", name),
-      );
+      mkdirSync(path.join(place, ".docker"));
+      const secrets = [
+        ".omega/connect.json",
+        ".omega/plugin-secrets.json",
+        ".omega/plugins/other/key",
+        ".npmrc",
+        ".netrc",
+        ".git-credentials",
+        ".pypirc",
+        ".docker/config.json",
+      ].map((name) => path.join(place, name));
       for (const file of secrets) writeFileSync(file, "PRIVATE", { mode: 0o600 });
       const program = SERVER.replace(
         "for await",
         `import { readFileSync, writeFileSync } from "node:fs";
 let seen = "";
-for (const file of ${JSON.stringify(secrets)}) { try { seen += readFileSync(file, "utf8"); } catch { seen += "hidden,"; } }
+for (const file of ${JSON.stringify(secrets)}) { try { seen += readFileSync(file, "utf8") || "hidden,"; } catch { seen += "hidden,"; } }
 seen += readFileSync(${JSON.stringify(path.join(dir, "omega.plugin.json"))}, "utf8").length > 0 ? "own files," : "";
 try { writeFileSync(${JSON.stringify(path.join(dir, "planted.mjs"))}, ""); seen += "planted"; } catch { seen += "read-only"; }
 writeFileSync("own.txt", seen);
@@ -487,15 +677,15 @@ for await`,
         env: { ...env, OMEGA_HOME: path.join(place, ".omega") },
       }).servers;
       const [settled] = await settlePluginConfinement(servers, env);
-      test.skip(settled!.pluginSandbox!.unconfined !== undefined, "no user namespaces here");
+      const { unconfined } = settled!.pluginSandbox!;
+      if (!userNamespacesWork()) return test.skip("no user namespaces here");
+      if (unconfined?.cause?.includes("groups can reach a host socket") === true)
+        return test.skip("this user's groups cannot be confined here");
+      expect(unconfined, "it can be confined here").toBeUndefined();
       const probed = await probeMcpServer(servers[0]!, { env });
-      test.skip(
-        /groups can reach a host socket/u.test(probed.connected ? "" : probed.error),
-        "this user's groups cannot be confined here",
-      );
       expect(probed).toMatchObject({ connected: true });
       expect(readFileSync(path.join(servers[0]!.pluginSandbox!.root, "own.txt"), "utf8")).toBe(
-        "hidden,hidden,hidden,own files,read-only",
+        `${"hidden,".repeat(8)}own files,read-only`,
       );
       for (const file of secrets) expect(readFileSync(file, "utf8")).toBe("PRIVATE");
     } finally {
@@ -512,14 +702,20 @@ describe("omega plugins enable --unconfined", () => {
       return out.join("");
     };
     expect(await run("inspect", "acme.notes")).toContain(
-      "without limits: it asks for that; the next chat asks you",
+      "sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts",
     );
     expect(await run("enable", "acme.notes", "--unconfined")).toContain("with your full access");
     expect(recorded().unconfined).toMatchObject({ allowed: true });
-    expect(await run("inspect", "acme.notes")).toContain("without limits: you allowed it");
+    expect(await run("inspect", "acme.notes")).toContain("because you allowed it");
     expect(
       JSON.parse(await run("inspect", "acme.notes", "--json")).resolvedServers[0].sandbox,
-    ).toMatchObject({ requested: "opt-out", unconfined: "allowed" });
+    ).toMatchObject({
+      requested: "opt-out",
+      unconfined: "allowed",
+      runs: "without-limits",
+      reason: "manifest",
+      managed: false,
+    });
     await run("disable", "acme.notes");
     await run("enable", "acme.notes");
     expect(recorded().unconfined, "a plain enable changes nothing about it").toMatchObject({

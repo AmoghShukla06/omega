@@ -9,6 +9,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
 import { isMcpCredentialAdmissionError, resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
@@ -17,7 +18,7 @@ import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPlugi
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { resolvePluginSettings, shownPluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
-import { pluginUnconfinedAnswer } from "./plugin-confinement.js";
+import { pluginFolder, pluginUnconfinedAnswer } from "./plugin-confinement.js";
 import { ownField } from "../own-fields.js";
 import { maskForDisplay } from "../environment-variable-name.js";
 import { printableName } from "./directory-trust-preview.js";
@@ -68,21 +69,63 @@ function pluginStateHome(env: NodeJS.ProcessEnv): string {
   const outermost = privateFolders.reduce((outer, folder) => (folder.length < outer.length ? folder : outer), home);
   return path.join(`${outermost}-mcp-state`, path.relative(outermost, home));
 }
-/** Stable per-server data directory for the active Omega home. */
-export function pluginMcpSandboxStatePath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
-  const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
-  return path.join(pluginStateHome(env), pluginSandboxStateName(qualifiedName));
+export interface PluginDataFolders {
+  /** What a confined server may write, and where it runs. */
+  readonly root: string;
+  /** Where a server without limits runs. No confined server ever gets this folder or one that holds it. */
+  readonly rootWithoutLimits: string;
+  readonly receiptPath: string;
 }
-
+/** Folders of `--plugin-dir` plugins, apart from those of installed ones. No plugin id has this name: an id has a dot. */
+const SESSION_PLUGIN_FOLDERS = "plugin-dir";
+const pluginDataHome = (pluginId: string, env: NodeJS.ProcessEnv): string => path.join(pluginStateHome(env), pluginSandboxStateName(pluginId));
+const pluginReceiptHome = (pluginId: string, env: NodeJS.ProcessEnv): string => path.join(connectHomeDir(env), "mcp-receipts", pluginSandboxStateName(pluginId));
 /**
- * Stable receipt path used by chat and `omega plugins inspect`. It sits outside the state directory, which is
- * the confined server's writable root, so the server cannot forge its own receipt or plant a link there.
+ * Where one server of one plugin folder keeps its data, for the active Omega home. Another folder with the same plugin id has its own:
+ * what one plugin leaves there must not be found by another. The receipt sits outside, so the server cannot forge it.
  */
-export function pluginMcpSandboxReceiptPath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
-  const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
-  return path.join(connectHomeDir(env), "mcp-receipts", `${pluginSandboxStateName(qualifiedName)}.json`);
+export function pluginDataFolders(plugin: { readonly id: string; readonly root: string }, serverName: string, sessionOnly: boolean, env: NodeJS.ProcessEnv = process.env): PluginDataFolders {
+  const key = createHash("sha256").update(pluginFolder(plugin.root).folder).digest("hex").slice(0, 16);
+  const server = pluginSandboxStateName(serverName.startsWith(`${plugin.id}.`) ? serverName : `${plugin.id}.${serverName}`);
+  const owner = sessionOnly ? path.join(SESSION_PLUGIN_FOLDERS, pluginSandboxStateName(plugin.id)) : pluginSandboxStateName(plugin.id);
+  const data = path.join(pluginStateHome(env), owner);
+  return {
+    root: path.join(data, key, server),
+    rootWithoutLimits: path.join(data, `${key}-without-limits`, server),
+    receiptPath: path.join(connectHomeDir(env), "mcp-receipts", owner, key, `${server}.json`)
+  };
 }
-
+/** Delete what the servers of an installed plugin wrote, for every folder it was installed from. Returns the folder that could not be deleted. */
+export function forgetPluginData(pluginId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  for (const folder of [pluginDataHome(pluginId, env), pluginReceiptHome(pluginId, env)]) {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      return folder;
+    }
+  }
+  return undefined;
+}
+/** How a plugin's stdio server may be started, before anybody is asked and before it is known what this computer can do. */
+export function pluginSandboxOf(
+  plugin: InstalledOmegaPlugin,
+  server: { readonly name: string; readonly network?: readonly string[]; readonly confine?: boolean },
+  sessionOnly: boolean,
+  env: NodeJS.ProcessEnv,
+  checked = pluginFolder(plugin.root)
+): NonNullable<ChatMcpServerConfig["pluginSandbox"]> {
+  const answer = pluginUnconfinedAnswer(plugin, env);
+  return {
+    ...pluginDataFolders(plugin, server.name, sessionOnly, env),
+    network: [...(ownField(server, "network") ?? [])],
+    confine: ownField(server, "confine") !== false,
+    pluginRoot: plugin.root,
+    pluginFolder: checked,
+    fingerprint: plugin.integrity.fingerprint,
+    ...(answer !== undefined ? { answer } : {}),
+    ...(sessionOnly ? { sessionOnly: true as const } : {})
+  };
+}
 export interface PluginMcpServersOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Server names the operator already configured; a plugin never shadows one. */
@@ -143,6 +186,8 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
     if (plugins.length === 0) {
       return skipped.length === 0 ? EMPTY_PLUGIN_MCP_SERVERS : { servers: [], skipped, contributed: [] };
     }
+    // Taken before the files are compared: a folder put in its place after that is not started.
+    const folders = new Map(plugins.map((plugin) => [plugin.id, pluginFolder(plugin.root)]));
     const resolution = resolveOmegaPluginMcpServers(plugins, {
       env: env as Record<string, string | undefined>,
       configOf: (plugin) => (options.displayOnly === true ? shownPluginSettings(plugin, env) : heldPluginSettings(plugin, env)),
@@ -153,16 +198,9 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       ...(options.configuredServerNames !== undefined ? { reservedServerNames: options.configuredServerNames } : {}),
       joinPath: (root, relative) => path.resolve(root, relative)
     });
-    const sandboxAnswer = (pluginId: string): { pluginRoot?: string; fingerprint?: string; answer?: "allowed" | "refused"; sessionOnly?: true } => {
-      const plugin = plugins.find((entry) => entry.id === pluginId);
-      if (plugin === undefined) return {};
-      const answer = pluginUnconfinedAnswer(plugin, env);
-      return {
-        pluginRoot: plugin.root,
-        fingerprint: plugin.integrity.fingerprint,
-        ...(answer !== undefined ? { answer } : {}),
-        ...(devPlugins.includes(plugin) ? { sessionOnly: true as const } : {})
-      };
+    const sandboxOf = (server: (typeof resolution.servers)[number]) => {
+      const plugin = plugins.find((entry) => entry.id === server.pluginId)!;
+      return pluginSandboxOf(plugin, server, devPlugins.includes(plugin), env, folders.get(plugin.id));
     };
     const servers: ChatMcpServerConfig[] = resolution.servers.map((server) => ({
       name: server.name,
@@ -177,13 +215,7 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
       ...(server.command !== undefined
         ? {
-            pluginSandbox: {
-              root: pluginMcpSandboxStatePath(server.pluginId, server.name, env),
-              receiptPath: pluginMcpSandboxReceiptPath(server.pluginId, server.name, env),
-              network: [...(ownField(server, "network") ?? [])],
-              confine: server.confine !== false,
-              ...sandboxAnswer(server.pluginId)
-            }
+            pluginSandbox: sandboxOf(server)
           }
         : {})
     }));

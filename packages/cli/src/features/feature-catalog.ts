@@ -75,6 +75,8 @@ export interface FeatureResetResult {
   readonly ok: true;
   readonly features: readonly FeatureSnapshot[];
   readonly files: readonly string[];
+  /** Left as they were by a reset of one project: they are kept for the user in every project. */
+  readonly perUser?: readonly string[];
 }
 
 export interface FeatureUndoResult {
@@ -512,6 +514,12 @@ export function getFeature(
   return listFeatures(options).find((item) => item.key === def.key);
 }
 
+/** These settings have one value for each user, so `--project` has nothing to change. */
+const perUserOnly = (def: FeatureDefinition): FeatureErrorResult => ({
+  ok: false,
+  reason: `"${def.key}" is kept for you in every project, not for one project, so nothing was changed. Run it again without --project.`,
+});
+
 /** Update a feature value in `~/.omega/config.json`, `.omega/chat.config.json`, or `tui-preferences.json`. */
 export function setFeature(
   keyOrAlias: string,
@@ -531,7 +539,7 @@ export function setFeature(
   const env = options.env ?? process.env;
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const scope: FeatureScope = ownField(options, "scope") ?? "global";
-
+  if (scope === "project" && def.storage === "tui-prefs") return perUserOnly(def);
   const file =
     def.storage === "tui-prefs"
       ? prefsFilePath(env)
@@ -588,7 +596,7 @@ export function resetFeatures(
   options: FeatureIoOptions & { readonly scope?: FeatureScope } = {},
 ): FeatureResetResult | FeatureErrorResult {
   const all = keyOrAll.trim().toLowerCase() === "all";
-  const defs = all ? OMEGA_FEATURES : (() => {
+  let defs: readonly FeatureDefinition[] | undefined = all ? OMEGA_FEATURES : (() => {
     const def = resolveFeatureDefinition(keyOrAll);
     return def === undefined ? undefined : [def];
   })();
@@ -602,10 +610,13 @@ export function resetFeatures(
   const env = options.env ?? process.env;
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const requestedScope = ownField(options, "scope");
+  if (!all && requestedScope === "project" && defs[0]!.storage === "tui-prefs") return perUserOnly(defs[0]!);
   const files = new Set<string>();
+  const untouched = requestedScope === "project" ? defs.filter((def) => def.storage === "tui-prefs") : [];
+  defs = defs.filter((def) => !untouched.includes(def));
   for (const def of defs) {
     if (def.storage === "tui-prefs") {
-      if (requestedScope !== "project") files.add(prefsFilePath(env));
+      files.add(prefsFilePath(env));
       continue;
     }
     if (requestedScope === undefined || requestedScope === "project") files.add(projectConfigPath(workspaceRoot));
@@ -631,7 +642,7 @@ export function resetFeatures(
   );
   for (const def of defs) {
     const targets = def.storage === "tui-prefs"
-      ? requestedScope === "project" ? [] : [prefsFilePath(env)]
+      ? [prefsFilePath(env)]
       : requestedScope === undefined
         ? [projectConfigPath(workspaceRoot), userConfigPath(env)]
         : [requestedScope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env)];
@@ -649,6 +660,7 @@ export function resetFeatures(
     ok: true,
     features: defs.map((def) => getFeature(def.key, options)!).filter((feature): feature is FeatureSnapshot => feature !== undefined),
     files: [...files],
+    ...(untouched.length > 0 ? { perUser: untouched.map((def) => def.key) } : {}),
   };
 }
 

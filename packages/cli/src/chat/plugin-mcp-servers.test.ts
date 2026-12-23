@@ -1,4 +1,5 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +16,7 @@ import {
 
 import { installedPluginRecord, loadPluginFromDirectory } from "../plugin-store.js";
 import { loadChatMcpTools, pluginMcpSandboxHint, readPluginMcpSandboxReceipt, writePluginMcpSandboxReceipt } from "./mcp-bridge.js";
-import { mergePluginMcpServers, pluginMcpSandboxReceiptPath, pluginMcpSandboxStatePath, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { mergePluginMcpServers, forgetPluginData, pluginDataFolders, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 
 function installed(overrides: Record<string, unknown> = {}, record: Partial<InstalledOmegaPlugin> = {}): InstalledOmegaPlugin {
   const parsed = parseOmegaPluginManifest({
@@ -163,9 +164,8 @@ describe("mergePluginMcpServers", () => {
     expect(result.servers[0]?.pluginSandbox).toMatchObject({
       network: ["api.example.com"],
       confine: false,
-      root: path.resolve("/omega-home-mcp-state/acme.wordcount.wordcount"),
-      pluginRoot: "/plugins/acme",
-      receiptPath: "/omega-home/mcp-receipts/acme.wordcount.wordcount.json"
+      ...pluginDataFolders(plugin, "wordcount", false, { OMEGA_HOME: "/omega-home" }),
+      pluginRoot: "/plugins/acme"
     });
   });
 
@@ -187,17 +187,52 @@ describe("mergePluginMcpServers", () => {
     ["a home inside the usual one", { OMEGA_HOME: path.join(homedir(), ".omega", "second") }, path.join(".omega-mcp-state", "second")],
     ["a home inside another private folder", { OMEGA_HOME: path.join(homedir(), ".config", "omega", "x") }, path.join(".config", "omega-mcp-state", "x")]
   ])("keeps a server's data beside the private folders the sandbox hides, never in one: %s", (_name, env, expected) => {
-    expect(pluginMcpSandboxStatePath("acme.wordcount", "wordcount", env as NodeJS.ProcessEnv)).toBe(path.join(homedir(), expected, "acme.wordcount.wordcount"));
+    const { root, rootWithoutLimits, receiptPath } = pluginDataFolders(installed(), "wordcount", false, env as NodeJS.ProcessEnv);
+    for (const folder of [root, rootWithoutLimits]) {
+      expect(path.dirname(path.dirname(folder))).toBe(path.join(homedir(), expected, "acme.wordcount"));
+      expect(path.basename(folder)).toBe("acme.wordcount.wordcount");
+    }
+    expect(receiptPath).not.toContain("-mcp-state");
+  });
+  it("gives another folder with the same plugin id, a --plugin-dir copy and a start without limits a place of their own", () => {
+    const env = { OMEGA_HOME: "/omega-home" } as NodeJS.ProcessEnv;
+    const at = (root: string, sessionOnly = false) => pluginDataFolders({ id: "acme.wordcount", root }, "wordcount", sessionOnly, env);
+    const places = [at("/plugins/acme"), at("/plugins/other"), at("/plugins/acme", true)];
+    const folders = places.flatMap(({ root, rootWithoutLimits }) => [root, rootWithoutLimits]);
+    expect(new Set(folders).size).toBe(6);
+    expect(new Set(places.map((place) => place.receiptPath)).size).toBe(3);
+    // Nor does one hold another: what a confined server writes is in its own folder.
+    for (const folder of folders) for (const other of folders) if (other !== folder) expect(other.startsWith(`${folder}/`)).toBe(false);
+    expect(at("/plugins/acme")).toEqual(places[0]);
+  });
+  it("deletes an installed plugin's data for every folder it was installed from, and no other plugin's", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-data-"));
+    try {
+      const env = { OMEGA_HOME: path.join(home, "omega") } as NodeJS.ProcessEnv;
+      const put = (id: string, root: string, sessionOnly: boolean) => Object.values(pluginDataFolders({ id, root }, "wordcount", sessionOnly, env)).map((place) => {
+        const file = place.endsWith(".json") ? place : path.join(place, "node_modules", ".bin", "left");
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, "");
+        return file;
+      });
+      const own = [...put("acme.wordcount", "/one", false), ...put("acme.wordcount", "/two", false)];
+      const others = [...put("acme.wordcount", "/one", true), ...put("acme.wordcount-plus", "/one", false)];
+      expect(forgetPluginData("acme.wordcount", env)).toBeUndefined();
+      expect(own.filter((file) => existsSync(file))).toEqual([]);
+      expect(others.filter((file) => !existsSync(file))).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
   it("shortens a long server name to one a file system takes, and keeps two of them apart", () => {
-    const names = ["a", "b"].map((end) => path.basename(pluginMcpSandboxStatePath("acme.wordcount", `${"n".repeat(400)}${end}`, {})));
+    const names = ["a", "b"].map((end) => path.basename(pluginDataFolders(installed(), `${"n".repeat(400)}${end}`, false, {}).root));
     expect(names[0]).not.toBe(names[1]);
     for (const name of names) expect(name.length).toBeLessThan(200);
   });
   it("writes a receipt by replacing a planted link, never through it", () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-receipt-"));
     try {
-      const receiptPath = pluginMcpSandboxReceiptPath("acme.wordcount", "wordcount", { OMEGA_HOME: home } as NodeJS.ProcessEnv);
+      const { receiptPath } = pluginDataFolders(installed(), "wordcount", false, { OMEGA_HOME: home } as NodeJS.ProcessEnv);
       const victim = path.join(home, "victim.txt");
       writeFileSync(victim, "keep me\n");
       mkdirSync(path.dirname(receiptPath), { recursive: true });
@@ -235,7 +270,7 @@ describe("a confined plugin server that needs the network", () => {
     trusted: false,
     enabled: true,
     pluginId: "acme.wordcount",
-    pluginSandbox: { root: "/tmp/state", receiptPath: "/tmp/receipt.json", ...pluginSandbox }
+    pluginSandbox: { root: "/tmp/state", rootWithoutLimits: "/tmp/state-without-limits", receiptPath: "/tmp/receipt.json", ...pluginSandbox }
   });
 
   it("names the plugin, what it may reach and how to declare hosts or opt out", () => {
@@ -249,7 +284,7 @@ describe("a confined plugin server that needs the network", () => {
   });
 
   it("puts that line on a failed start and on a failed call", async () => {
-    const host = vi.spyOn(LocalSandbox.prototype, "inspectCommand").mockResolvedValue({ unresolved: [] }); // a computer that has the sandbox
+    const host = vi.spyOn(LocalSandbox.prototype, "spawn").mockImplementation(async () => spawn("/bin/sh", ["-c", ":"])); // a computer that has the sandbox
     const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
     const failed = await loadChatMcpTools([server({ network: [], confine: true })], {
       env,

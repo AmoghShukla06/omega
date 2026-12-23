@@ -47,9 +47,9 @@ export interface InstalledOmegaPlugin {
   readonly unconfined?: OmegaPluginUnconfinedAnswer;
 }
 
-/** An answer counts only while both digests equal the plugin's own `integrity`: a changed plugin is asked about again. */
+/** An answer counts only while both digests equal the plugin's own `integrity` and its files lie in the same real folder. */
 export interface OmegaPluginUnconfinedAnswer {
-  readonly allowed: boolean;
+  readonly allowed: boolean; /** The real folder of the plugin the answer was given for. */ readonly folder: string;
   readonly fingerprint: string;
   readonly manifestSha256: string;
   readonly answeredAt: string;
@@ -392,12 +392,12 @@ export function parseOmegaPluginRegistry(
 function parseUnconfinedAnswer(value: unknown): OmegaPluginUnconfinedAnswer | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
-  const allowed = ownField(record, "allowed");
+  const allowed = ownField(record, "allowed"), folder = ownField(record, "folder");
   const fingerprint = ownField(record, "fingerprint");
   const manifestSha256 = ownField(record, "manifestSha256");
   const answeredAt = ownField(record, "answeredAt");
-  if (typeof allowed !== "boolean" || typeof fingerprint !== "string" || typeof manifestSha256 !== "string") return undefined;
-  return { allowed, fingerprint, manifestSha256, answeredAt: typeof answeredAt === "string" ? answeredAt : "" };
+  if (typeof allowed !== "boolean" || typeof folder !== "string" || typeof fingerprint !== "string" || typeof manifestSha256 !== "string") return undefined;
+  return { allowed, folder, fingerprint, manifestSha256, answeredAt: typeof answeredAt === "string" ? answeredAt : "" };
 }
 
 /**

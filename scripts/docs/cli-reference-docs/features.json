@@ -2,11 +2,11 @@
   "subcommandFlags": {
     "set": {
       "--global": "Change the setting for every project, in `~/.omega/`. This is the default.",
-      "--project": "Change the setting for this project only, in its `.omega/` folder."
+      "--project": "Change the setting for this project only, in its `.omega/` folder. A setting kept for you in every project, such as `vim` or `compact`, is refused."
     },
     "reset": {
-      "--global": "Change the setting for every project, in `~/.omega/`. This is the default.",
-      "--project": "Change the setting for this project only, in its `.omega/` folder."
+      "--global": "Reset the setting for every project, in `~/.omega/`. This is the default.",
+      "--project": "Reset the setting for this project only, in its `.omega/` folder. A setting kept for you in every project, such as `vim` or `compact`, is refused, and `--all` leaves those as they are."
     }
   },
   "subcommandArguments": {

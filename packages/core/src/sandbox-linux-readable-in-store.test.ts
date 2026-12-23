@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -16,6 +18,7 @@ import {
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
 } from "./sandbox-linux-mount-confinement.js";
+import { LocalSandbox } from "./sandbox.js";
 import { buildMacosSeatbeltProfile } from "./sandbox-seatbelt-profile.js";
 import {
   applySandboxShellConfinement,
@@ -197,4 +200,70 @@ describe("a readable directory inside a hidden store", () => {
       expect(ran.stderr).toContain("readable path is, or is under, a symlink now");
     },
   );
+  it.skipIf(process.platform !== "linux").for([
+    ["before the script looks at it", false, "readable path is not the one that was planned"],
+    ["while the script binds it", true, "readable path changed under the bind"],
+  ] as const)(
+    "refuses the command when another folder takes its place %s",
+    ([, underTheBind, message], test) => {
+      const probe = probeLinuxMountConfinement();
+      if (!probe.ok) return test.skip(probe.reason);
+      const mine = at(".omega", "tools", "mine");
+      const planned = plan([mine]);
+      const swap = `mv ${JSON.stringify(mine)} ${JSON.stringify(`${mine}.was`)} && mv ${JSON.stringify(at(".omega", "tools", "other"))} ${JSON.stringify(mine)}`;
+      const mount = at("mount");
+      writeFileSync(
+        mount,
+        `#!/bin/sh\ncase "$*" in *"--bind -- ${mine} "*) ${swap};; esac\nexec ${probe.mount} "$@"\n`,
+        { mode: 0o755 },
+      );
+      if (!underTheBind) expect(spawnSync("/bin/sh", ["-c", swap]).status).toBe(0);
+      const wrapped = linuxMountCommand(
+        undefined,
+        planned,
+        underTheBind ? { ...probe, mount } : probe,
+        "/bin/echo",
+        ["ran"],
+        { unshare: probe.unshare },
+      );
+      const ran = spawnSync(wrapped.command, wrapped.args, { encoding: "utf8", timeout: 15_000 });
+      expect(ran).toMatchObject({ status: 125, stdout: "" });
+      expect(ran.stderr).toContain(message);
+    },
+  );
+  it("is held to the directory the caller checked, when the caller names it", async () => {
+    const mine = at(".omega", "tools", "mine");
+    const identityOf = (folder: string): string => {
+      const { dev, ino } = lstatSync(folder, { bigint: true });
+      return `${dev}:${ino}`;
+    };
+    const checked = identityOf(mine);
+    const planned = plan([mine], { readableIdentities: { [mine]: "1:2" } });
+    expect(planned.identities?.[mine], "the script compares with this").toBe("1:2");
+    const run = async (kernelReadableProtectedIdentities: Record<string, string>) => {
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root: work,
+        kernelReadableProtectedPaths: [mine],
+        kernelReadableProtectedIdentities,
+      });
+      try {
+        return (await sandbox.run({ command: "echo", args: ["ran"] })).stdout.trim();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        await sandbox.dispose();
+      }
+    };
+    const refusal = "is refused: the directory it may read is not the one that was checked";
+    expect(await run({ [mine]: checked })).toBe("ran");
+    renameSync(mine, `${mine}.was`);
+    expect(await run({ [mine]: checked }), "gone").toContain(refusal);
+    symlinkSync(`${mine}.was`, mine);
+    expect(await run({ [mine]: checked }), "a link to it").toContain(refusal);
+    rmSync(mine);
+    renameSync(at(".omega", "tools", "other"), mine);
+    expect(await run({ [mine]: checked }), "another one").toContain(refusal);
+    expect(await run({ [mine]: identityOf(mine) })).toBe("ran");
+  });
 });

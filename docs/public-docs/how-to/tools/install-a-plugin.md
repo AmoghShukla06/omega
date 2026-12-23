@@ -127,7 +127,7 @@ Notes (acme.notes@1.0.0)
       sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts
       tools bridge as acme.notes.notes_<tool>
 
-  Reads configuration from the environment (values are never stored here):
+  Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):
     NOTES_FILE (required) — The JSON file the notes are kept in.
 
 Installed acme.notes@1.0.0 → <dir>/home/.omega/plugins.json
@@ -138,7 +138,7 @@ $ omega plugins verify acme.notes
 (exit 0)
 $ NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
 Enabled acme.notes.
-Its servers may now run without limits, with your full access, where the plugin asks for that or this computer cannot limit them. A changed plugin is asked about again.
+Its servers run without limits from the next start, with your full access. A changed or moved plugin is asked about again.
 (exit 0)
 $ omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
@@ -164,7 +164,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 <!-- tab: Use it from your own code -->
 `omega chat` starts every available plugin's servers by itself. An agent you run from code does not: read the registry, resolve the servers that may start, and connect to each. See [Use a plugin's tools in your own agent](../../integrations/plugins-and-packs.md#use-a-plugins-tools-in-your-own-agent).
 <!-- tab: Switch it off or remove it -->
-`omega plugins disable acme.notes` leaves it installed but prevents it from starting; `remove` takes it out of the registry.
+`omega plugins disable acme.notes` leaves it installed but prevents it from starting; `remove` takes it out of the registry and deletes its stored settings and the data its servers kept.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
@@ -181,7 +181,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
-> - A sandboxed server keeps its data beside the Omega home (`~/.omega-mcp-state`) and cannot read your private folders. No plugin may lie in one, except the Omega home.
+> - A sandboxed server keeps its data beside the Omega home (`~/.omega-mcp-state`), in a folder for this copy of the plugin, and cannot read your private folders. A copy added from another folder starts with an empty one. No plugin may lie in one, except the Omega home.
 > - Outside the sandbox a server has your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
 
 <details><summary>Source</summary>

@@ -264,7 +264,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   confineShell: "refuse",
   extraWritablePaths: "refuse",
   extraReadOnlyPaths: "refuse",
-  kernelReadableProtectedPaths: "refuse",
+  kernelReadableProtectedPaths: "refuse", kernelReadableProtectedIdentities: "refuse",
   confinedDeletePrograms: "refuse",
   tempDirectory: "ignore",
   dockerExecutable: "ignore",

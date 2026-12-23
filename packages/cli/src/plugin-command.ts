@@ -32,7 +32,8 @@ import { printableName } from "./chat/directory-trust-preview.js";
 import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
-import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
+import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
+import { allowedWithoutLimitsLine, pluginServersNow, sandboxNowLine } from "./plugin-outlook.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
 import {
@@ -248,16 +249,10 @@ function contributedCommandNames(plugin: InstalledOmegaPlugin): string[] {
 }
 
 
-/** What the install approval must show about a local server's sandbox: an opt-out runs with the user's full access. */
-function pluginSandboxPreview(server: { readonly network?: readonly string[]; readonly confine?: boolean }): string {
-  if (ownField(server, "confine") === false) return "sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts";
-  const network = ownField(server, "network") ?? [];
-  return `sandbox: confined · ${network.length > 0 ? `network only to ${maskForDisplay(network.join(", "))}` : "no network"}`;
-}
-
-function pluginSandboxReceipt(pluginId: string, serverName: string, env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
+/** What a chat recorded at the last start of this server from this folder. */
+function pluginSandboxReceipt(plugin: InstalledOmegaPlugin, serverName: string, env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
   try {
-    const value: unknown = JSON.parse(readFileSync(pluginMcpSandboxReceiptPath(pluginId, serverName, env), "utf8"));
+    const value: unknown = JSON.parse(readFileSync(pluginDataFolders(plugin, serverName, false, env).receiptPath, "utf8"));
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
     const record = value as Record<string, unknown>;
     return record.protocol === "omega-plugin-mcp-sandbox/v1" ? record : undefined;
@@ -545,6 +540,14 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
+  const env = io.env ?? process.env;
+  // The same files in the same folder keep the answer about running without limits; a changed or moved plugin is asked about again.
+  const recordAt = (now: string, previous: InstalledOmegaPlugin | undefined): InstalledOmegaPlugin => {
+    const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
+    return previous?.unconfined === undefined || pluginUnconfinedAnswer({ ...record, unconfined: previous.unconfined }, env) === undefined ? record : { ...record, unconfined: previous.unconfined };
+  };
+  const candidate = recordAt("", asJson ? undefined : readPluginRegistry(env).plugins.find((entry) => entry.id === manifest.id));
+  const outlooks = asJson ? new Map() : await pluginServersNow(candidate, env);
   // Print the FULL truth before asking: what will be spawned, what config it reads, what it claimed
   // that we will not honour. An operator approving an install has seen the spawn line.
   if (!asJson) {
@@ -561,7 +564,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
         ? maskForDisplay(`${server.command} ${server.args.join(" ")}`).trim() // the preview is masked before trimming; the manifest's command and args are unchanged (review R32S12/S13-OPS-PLUGIN-*)
         : `HTTP ${server.url ?? ""}`;
       out(`    ${manifest.id}.${server.name}:  ${where}\n`);
-      if (server.command !== undefined) out(`      ${pluginSandboxPreview(server)}\n`);
+      const now = outlooks.get(`${manifest.id}.${server.name}`);
+      if (now !== undefined) out(`      sandbox: ${sandboxNowLine(now, ownField(server, "network") ?? [], pluginUnconfinedAnswer(candidate, env) === "refused")}\n`);
       out(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
     }
     if (manifest.contributes.commands.length > 0) {
@@ -571,7 +575,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       }
     }
     if (manifest.config.length > 0) {
-      out("\n  Reads configuration from the environment (values are never stored here):\n");
+      out("\n  Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):\n");
       for (const entry of manifest.config) {
         out(`    ${entry.name}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
         out(entry.description.length > 0 ? ` — ${entry.description}\n` : "\n");
@@ -597,16 +601,12 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     }
   }
 
-  const env = io.env ?? process.env;
   const now = io.now?.() ?? new Date().toISOString();
-  const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
+  const record = recordAt(now, undefined);
   if (record.enabled && !args.includes("--yes") && !(await promptPluginConfig(record, io, out))) return 1;
   try {
     await updatePluginRegistry(env, (current) => {
-      // The same files keep the answer about running without limits; a changed plugin is asked about again.
-      const previous = current.plugins.find((entry) => entry.id === record.id);
-      const answer = previous === undefined || previous.integrity.fingerprint !== record.integrity.fingerprint ? undefined : previous.unconfined;
-      return { registry: upsertOmegaPlugin(current, answer === undefined ? record : { ...record, unconfined: answer }), result: undefined };
+      return { registry: upsertOmegaPlugin(current, recordAt(now, current.plugins.find((entry) => entry.id === record.id))), result: undefined };
     });
   } catch (error) {
     out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
@@ -715,7 +715,7 @@ async function askValue(io: PluginCommandIo, question: string, masked: boolean):
   }
 }
 
-function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
+async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
   const unknown = unknownFlags(args, READ_FLAGS);
   if (unknown.length > 0) {
     out(`Nothing was inspected: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${READ_FLAGS.join(", ")}\n`);
@@ -745,6 +745,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     integrityOf: io.integrityOf ?? pluginIntegrityCheck,
     joinPath: (root, relative) => path.resolve(root, relative)
   });
+  const outlooks = await pluginServersNow(plugin, env);
   const servers = resolution.servers.map((server) => ({
     name: server.name,
     transport: server.url !== undefined ? "http" : "stdio",
@@ -760,8 +761,9 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
             requested: server.confine === false ? "opt-out" as const : "confined" as const,
             network: [...(ownField(server, "network") ?? [])],
             unconfined: pluginUnconfinedAnswer(plugin, env) ?? "not-asked",
-            ...(pluginSandboxReceipt(plugin.id, server.name, env) !== undefined
-              ? { receipt: pluginSandboxReceipt(plugin.id, server.name, env) }
+            ...outlooks.get(server.name)!,
+            ...(pluginSandboxReceipt(plugin, server.name, env) !== undefined
+              ? { receipt: pluginSandboxReceipt(plugin, server.name, env) }
               : {})
           }
         }
@@ -817,9 +819,8 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
         ? receipt as Record<string, unknown>
         : undefined;
       const denials = receiptRecord?.["egressDenials"];
-      out(`      sandbox: ${server.sandbox.requested}${server.sandbox.network.length > 0 ? ` · network ${server.sandbox.network.join(", ")}` : " · network none"}\n`);
-      out(`      without limits: ${server.sandbox.unconfined === "allowed" ? "you allowed it, where the plugin asks for that or this computer cannot limit it"
-        : server.sandbox.unconfined === "refused" ? "you refused it" : server.sandbox.requested === "opt-out" ? "it asks for that; the next chat asks you, and until then it does not start" : "not asked"}\n`);
+      out(`      sandbox: ${sandboxNowLine(server.sandbox, server.sandbox.network, server.sandbox.unconfined === "refused")}\n`);
+      if (receiptRecord !== undefined) out(`      last start: ${receiptRecord["confined"] === true ? "confined" : "without limits"}\n`);
       if (Array.isArray(denials) && denials.length > 0) out(`      egress denials recorded: ${denials.length}\n`);
     }
   }
@@ -993,7 +994,7 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     return 1;
   }
   out(`${enable ? "Enabled" : "Disabled"} ${id}.\n`);
-  if (allowed === true) out("Its servers may now run without limits, with your full access, where the plugin asks for that or this computer cannot limit them. A changed plugin is asked about again.\n");
+  if (allowed === true) out(`${allowedWithoutLimitsLine(await pluginServersNow(readPluginRegistry(env).plugins.find((plugin) => plugin.id === id)!, env))}\n`);
   else if (answers) out("Its servers do not run without limits until you allow it again.\n");
   return 0;
 }
@@ -1030,7 +1031,12 @@ async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (
     out(`Removed ${id}, but its stored settings could not be cleared: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
   }
-  out(`Removed ${id} and its stored settings. The plugin directory on disk was not touched.\n`);
+  const left = forgetPluginData(id, env);
+  if (left !== undefined) {
+    out(`Removed ${id} and its stored settings, but the data its servers kept could not be deleted: ${maskEchoedSpan(left)}. Delete that folder yourself.\n`);
+    return 1;
+  }
+  out(`Removed ${id}, its stored settings and the data its servers kept. The plugin directory on disk was not touched.\n`);
   return 0;
 }
 
