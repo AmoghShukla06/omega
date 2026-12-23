@@ -51388,6 +51388,9 @@ interface ModelCallDeadlineOptions extends ModelStreamStallOptions {
 // @public
 export function modelCallLimitMiddleware(options: CallLimitMiddlewareOptions): RuntimeMiddleware;
 
+// @public
+export function modelCallPrice(price: OmegaModelPrice, call: OmegaModelPricedCall): OmegaModelPrice;
+
 // @public (undocumented)
 export interface ModelCapability {
     readonly note?: string;
@@ -52242,6 +52245,9 @@ export interface ModelRequest {
 
 // @public
 export function modelRequestDispatchState(error: unknown, gatewayOnly?: boolean): true | false | "unknown" | undefined;
+
+// @public
+export function modelRequestServiceTier(provider: ModelProvider, request: ModelRequest): string | undefined;
 
 // @public
 export interface ModelRequestTooLargeDetails {
@@ -62934,6 +62940,12 @@ export interface OmegaModelPrice {
     readonly inputPerMillionUsd: number;
     // (undocumented)
     readonly outputPerMillionUsd: number;
+}
+
+// @public
+export interface OmegaModelPricedCall {
+    readonly inputTokens?: number | undefined;
+    readonly serviceTier?: string | undefined;
 }
 
 // @public
