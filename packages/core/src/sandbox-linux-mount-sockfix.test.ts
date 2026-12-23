@@ -34,6 +34,8 @@ const SCOPE_LINE = 'Mount confinement hides filesystem sockets only. With networ
 const created: string[] = [];
 const servers: NetServer[] = [];
 const sandboxes: LocalSandbox[] = [];
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+(mount.setLinuxSocketCensusTmpPrefixForTests as ((prefix: string) => void) | undefined)?.("omega-sockfix-");
 afterEach(async () => {
   (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(undefined);
   (mount.setLinuxProcNetUnixPathForTests as ((file: unknown) => void) | undefined)?.(undefined);
@@ -417,7 +419,7 @@ async function fixtureSocket(): Promise<string> {
   return socketPath;
 }
 function hostSockets(): string[] {
-  const found = spawnSync("/usr/bin/find", ["/run", "/tmp", "-type", "s"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  const found = spawnSync("/usr/bin/find", ["/run", "/tmp", "-type", "s"], { encoding: "utf8" }).stdout.split("\n").filter((line) => line !== "" && (!/^\/tmp\/.*\//u.test(line) || line.startsWith("/tmp/omega-sockfix-")));
   return found.filter((socketPath) => spawnSync(process.execPath, CONNECT(socketPath), { encoding: "utf8", timeout: 3000 }).stdout === "CONNECTED");
 }
 function processesWith(marker: string): number {

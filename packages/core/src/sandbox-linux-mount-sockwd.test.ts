@@ -51,6 +51,8 @@ const created: string[] = [];
 const servers: NetServer[] = [];
 const sandboxes: LocalSandbox[] = [];
 const envNames: string[] = [];
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+(mount.setLinuxSocketCensusTmpPrefixForTests as ((prefix: string) => void) | undefined)?.("omega-sockwd-");
 afterEach(async () => {
   (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(undefined);
   (mount.setLinuxProcNetUnixPathForTests as ((file: unknown) => void) | undefined)?.(undefined);

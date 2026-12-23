@@ -1040,7 +1040,7 @@ function scanRootIncremental(
     rootEntryCount += 1;
     const childPath = path.join(realRoot, entry.name);
     if (entry.isDirectory()) {
-      if (!contains(workspace, childPath)) childDirs.push(childPath);
+      if (!contains(workspace, childPath) && !leftOutForTests(realRoot, entry.name)) childDirs.push(childPath);
     } else if (entry.isSocket()) {
       rootSockets.push(childPath);
     } else if (entry.isSymbolicLink()) {
@@ -1857,4 +1857,14 @@ export function linuxSocketCensusRefusal(skipped: readonly { readonly path: stri
   const changed = name === cause.path ? "" : " (not the exact name: cut at 300 characters, or ? stands for a character left out)";
   // Both crash report scrubbers (core's oss-telemetry/scrub.ts, the CLI's telemetry/crash-scrub.ts) cut from " Cause: " on.
   return `${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} Cause: "${name}"${changed}: ${cause.reason}.`;
+}
+
+let socketCensusTmpPrefixForTests: string | undefined;
+/** Test seam: of the directories in `/tmp`, search only those whose name starts with `prefix`, so that a test does not depend on what other programs keep there (`undefined` searches all). */
+export function setLinuxSocketCensusTmpPrefixForTests(prefix: string | undefined): void {
+  socketCensusTmpPrefixForTests = prefix;
+  clearSocketCensusCache();
+}
+function leftOutForTests(realRoot: string, name: string): boolean {
+  return socketCensusTmpPrefixForTests !== undefined && realRoot === "/tmp" && !name.startsWith(socketCensusTmpPrefixForTests);
 }
