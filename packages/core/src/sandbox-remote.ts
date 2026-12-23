@@ -260,7 +260,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   egressAllowedPorts: "refuse",
   commandApproval: "enforced",
   commandApprover: "enforced",
-  confineShell: "refuse",
+  confineShell: "refuse", unattended: "ignore",
   extraWritablePaths: "refuse",
   extraReadOnlyPaths: "refuse",
   kernelReadableProtectedPaths: "refuse",

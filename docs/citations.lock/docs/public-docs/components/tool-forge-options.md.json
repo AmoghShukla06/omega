@@ -5,7 +5,7 @@
     "docs/public-docs/components/tool-forge-options.md": {
       "packages/cli/src/chat/chat-forge-wiring.ts:322-443": [{ "text": "const fileStore: (ForgedToolStore & { lastCorruption?: CorruptStoreFileError }) | undefined = storePath === undefined", "sha": "cb496dda9ab2" }],
       "packages/cli/src/chat/forge-governed-wiring.ts:30-105": [{ "text": "export const CHAT_FORGE_GOVERNANCE_LEDGER_FILE = \"promotions.jsonl\";", "sha": "c59770cce5e2" }],
-      "packages/cli/src/chat/forge-sandbox.ts:8-74": [{ "text": "/**", "sha": "1fedfbf20a79" }],
+      "packages/cli/src/chat/forge-sandbox.ts:8-74": [{ "text": "/**", "sha": "b57b1277c554" }],
       "packages/cli/src/chat/forge-sandbox.ts:87-101": [{ "text": "/**", "sha": "3c19ecb93f84" }],
       "packages/cli/src/chat/forge-surface.ts:222-231": [{ "text": "return [", "sha": "f5e7a9ac2802" }],
       "packages/cli/src/chat/forged-tool-tests.ts:1-123": [{ "text": "/**", "sha": "2738de4adac5" }],

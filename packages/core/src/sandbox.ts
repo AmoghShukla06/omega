@@ -161,7 +161,7 @@ import {
   type SandboxShellConfinementInput,
   type SandboxShellConfinementMode
 } from "./sandbox-shell-confinement.js";
-import { buildLinuxLandlockCommand } from "./sandbox-linux-landlock.js";
+import { buildLinuxLandlockCommand, withUnixSocketsBlockedNote } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import { applySandboxNpmCache } from "./sandbox-npm-cache.js";
 import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding, type SandboxOutputDecoding } from "./sandbox-output-capture.js";
@@ -515,7 +515,7 @@ interface AntiLeakProtectedPathSnapshot {
 }
 
 /** A {@link SandboxPolicy} optionally carrying an opt-in {@link SandboxAntiLeakPolicy}. */
-export type LocalSandboxPolicy = SandboxPolicy & {
+export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
   /**
    * Protected paths and command tokens for this sandbox: paths that may never be touched, paths that
    * may be read but not written, and tokens that deny a command. Off when absent.
@@ -830,7 +830,7 @@ export class LocalSandbox implements Sandbox {
       fileToolReadRoots: this.fileToolReadRoots(),
       shell,
       network: describeSandboxNetwork(this.network, this.egressProxy?.url()),
-      ...(mount === undefined ? {} : { mountNamespace: mount.report })
+      ...(mount === undefined ? {} : { mountNamespace: mount.report, unixSockets: shell.active && blocksUnixSockets(this.policy, mount.tools !== undefined) ? "blocked" as const : "open" as const })
     });
   }
 
@@ -1021,7 +1021,7 @@ export class LocalSandbox implements Sandbox {
     }
     watchdog?.close();
     await this.assertAntiLeakProtectedPathsUnchanged(protectedPathSnapshot, commandLine, result, commandToken);
-    return result;
+    return confined.unixSocketsBlocked === true ? withUnixSocketsBlockedNote(result) : result;
   }
 
   /**
@@ -1133,7 +1133,7 @@ export class LocalSandbox implements Sandbox {
     command: string,
     args: readonly string[],
     env: NodeJS.ProcessEnv
-  ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[] } {
+  ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean } {
     const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
       if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
@@ -1147,13 +1147,13 @@ export class LocalSandbox implements Sandbox {
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
     const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
-    const targetCmd = (landlockWrite || landlockNet)
+    const unixSocketsBlocked = landlockWrite && mountPlan === undefined && blocksUnixSockets(this.policy, mount?.tools !== undefined); const targetCmd = (landlockWrite || landlockNet)
       ? buildLinuxLandlockCommand({
           ...(landlockWrite ? { writableRoots: shell.writableRoots } : {}),
           networkMode: landlockNet ? (this.network.requested === "egress" ? "egress" : "none") : "full",
           ...(landlockNet && proxyPort !== undefined ? { egressProxyPort: proxyPort } : {}),
-          // Confined, and no mount namespace hides the host's Unix sockets (a user service manager, a container daemon): it gets none.
-          command, args, ...(landlockWrite && mountPlan === undefined ? { denyUnixSockets: true } : {})
+          // No mount namespace hides the host's Unix sockets (a user service manager, a container daemon): see `blocksUnixSockets`.
+          command, args, ...(unixSocketsBlocked ? { denyUnixSockets: true } : {})
         })
       : { command, args };
     if (mount?.tools !== undefined && mount.plan.refusal !== undefined) throw new Error(mount.plan.refusal); if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(linuxSocketCensusRefusal(mount.plan.skipped));
@@ -1172,7 +1172,7 @@ export class LocalSandbox implements Sandbox {
       return { ...this.linuxWrapped(undefined, mountPlan, undefined, targetCmd.command, targetCmd.args, env), ...groupExposureWatch(mountPlan?.plan) };
     }
     if (landlockWrite || landlockNet) {
-      return targetCmd;
+      return unixSocketsBlocked ? { ...targetCmd, unixSocketsBlocked } : targetCmd;
     }
     return applySandboxShellConfinement(shell, command, args);
   }
@@ -8273,7 +8273,7 @@ const DOCKER_SANDBOX_POLICY_FIELDS = [
   "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
   "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes", "outputEncoding",
   "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
-  "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
+  "unattended", "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
 ] as const satisfies readonly (keyof DockerSandboxPolicy)[];
 const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;
 void dockerSandboxPolicyFieldsComplete;
@@ -8409,4 +8409,19 @@ function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Pro
   return snapshot.mountedReadOnly === true
     ? ignoredPathState(snapshot.resolved)
     : fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
+}
+
+/** Whether a confined command without a mount plan gets no Unix socket: nobody approves it (`unattended`), it runs under `"required"`, or the mount namespace works. */
+function blocksUnixSockets(policy: LocalSandboxPolicy, mountWorks: boolean): boolean {
+  return mountWorks || ownField(policy, "confineShell") === "required" || ownField(policy, "unattended") === true;
+}
+
+/** Who answers for the commands of a `LocalSandbox`. */
+export interface SandboxAttendancePolicy {
+  /**
+   * `true` when nobody approves this sandbox's commands one by one. A local sandbox reads it on Linux under `confineShell: "auto"`
+   * where the host cannot make the mount namespace that hides its Unix sockets: a confined command then cannot open a Unix socket,
+   * and one that fails on it says so on stderr. Without it, it can. @default false
+   */
+  readonly unattended?: boolean;
 }

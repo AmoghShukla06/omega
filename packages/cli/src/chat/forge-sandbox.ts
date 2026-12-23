@@ -68,7 +68,7 @@ export function chatForgeSandboxOptions(
     inheritEnv: false,
     env: { ...omegaToolCallEnv("omega chat --forge-tools"), npm_config_cache: path.join(root, ".npm-cache") },
     commandDenylist: [...CHAT_DENIED_COMMANDS],
-    confineShell: loadManagedSettings().settings.sandbox?.confineShell ?? resolveSurfaceShellConfinement(args)
+    confineShell: loadManagedSettings().settings.sandbox?.confineShell ?? resolveSurfaceShellConfinement(args), unattended: true
   });
   return { sandbox, pureBodiesInSandbox: true };
 }

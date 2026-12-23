@@ -82,7 +82,7 @@ function webTools(fetchUrl: CreateWebChatServerOptions["fetchUrl"] = {}): ToolDe
 function webSandbox(root: string, confineShell: SandboxShellConfinementMode, track?: SecondSignal["command"]): LocalSandbox {
   const sandbox = new LocalSandbox({
     mode: "local",
-    root, confineShell, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
+    root, confineShell, unattended: true, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
     antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }

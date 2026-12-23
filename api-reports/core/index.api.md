@@ -46186,7 +46186,7 @@ export class LocalSandbox implements Sandbox {
 }
 
 // @public
-export type LocalSandboxPolicy = SandboxPolicy & {
+export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
     readonly antiLeak?: SandboxAntiLeakPolicy;
     readonly egressAllowedPorts?: readonly number[];
     readonly commandApproval?: OmegaWorkerCommandApprovalPolicy;
@@ -80779,6 +80779,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly commandApproval: "enforced";
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
+    readonly unattended: "ignore";
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
@@ -85689,6 +85690,9 @@ export const SANDBOX_TEMP_RUNTIME_DIRECTORY_WARNING: string;
 // @public
 export const SANDBOX_TEMP_SHARED_WARNING: string;
 
+// @public
+export const SANDBOX_UNIX_SOCKETS_OPEN_WARNING = "The host's Unix sockets (docker's, the ssh agent's, the user service manager's) are open to a command, and work it hands them runs outside the sandbox.";
+
 // @public (undocumented)
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
 
@@ -85713,6 +85717,11 @@ export interface SandboxAntiLeakViolation {
     readonly operation: SandboxAntiLeakOperation;
     readonly requested: string;
     readonly rule: "forbidden-path" | "read-only-write" | "forbidden-command-token";
+}
+
+// @public
+export interface SandboxAttendancePolicy {
+    readonly unattended?: boolean;
 }
 
 // @public (undocumented)
@@ -85796,7 +85805,8 @@ export interface SandboxConfinementReport {
         readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only";
         readonly kernelRules?: SandboxKernelRules;
         readonly unconfinedHomeStores?: readonly SandboxUnconfinedHomeStore[];
-        readonly mountNamespace?: SandboxMountNamespaceReport;
+        readonly mountNamespace?: SandboxMountNamespaceReport; /** Present beside a `mountNamespace` that is not enforced: whether a command can open a Unix socket, the host's included. */
+        readonly unixSockets?: "open" | "blocked";
         readonly reason?: string;
         readonly warnings: readonly string[];
     };
@@ -85815,6 +85825,8 @@ export interface SandboxConfinementReportInput {
     readonly sandboxMode: "none" | "local" | "docker";
     // (undocumented)
     readonly shell: SandboxShellConfinement;
+    // (undocumented)
+    readonly unixSockets?: "open" | "blocked";
 }
 
 // @public

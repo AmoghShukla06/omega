@@ -179,6 +179,11 @@ describe("the host sandbox row's cause, in a few words", () => {
     expect(formatDoctorSandboxReport(tmpdir(), off)).toContain("chat's shell writes: not kept in the workspace (Landlock is off: it needs python3 and a kernel that has it)");
     expect(checkHostSandbox({ ...off, chatShellWrites: "enforced" })).toBeUndefined();
   });
+  it("without the mount namespace omega doctor sandbox says that the host's Unix sockets are open", () => {
+    const open = "The host's Unix sockets (docker's, the ssh agent's, the user service manager's) are open to a command";
+    expect(formatDoctorSandboxReport(tmpdir(), report(MOUNT_RESTRICTED))).toContain(open);
+    expect(formatDoctorSandboxReport(tmpdir(), report(MOUNT_HOLDS))).not.toContain("Unix sockets");
+  });
   it("the kernel setting that restricts user namespaces: no user namespaces", () => {
     expect(checkHostSandbox(report(MOUNT_RESTRICTED))?.measured).toBe(SHELL_CLAUSE);
   });
