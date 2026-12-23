@@ -573,6 +573,15 @@ describe("full-screen chat", () => {
     expect(terminal.raw).toBe(true);
     expect(stdout.take()).toContain(`${ESC}[?2004h`);
   });
+  it("draws at the terminal's new size when that changed while the chat was stopped", async () => {
+    const stdout = new ScreenStdout(100, 30);
+    await openChat(stdout, new QuietStdin());
+    await vi.waitFor(() => expect(textOf(stdout)).toContain(`╭${"─".repeat(98)}╮`), patient);
+    stdout.terminal.resize(80, 24); // the shell gets the signal for this, not the chat
+    process.emit("SIGCONT");
+    expect([stdout.columns, stdout.rows]).toEqual([80, 24]);
+    await vi.waitFor(() => expect(textOf(stdout)).toContain(`╭${"─".repeat(78)}╮`), patient);
+  });
   it("shows the shell a cursor when the chat hides its own", async () => {
     const stdout = new ScreenStdout(40, 8);
     vi.spyOn(process, "kill").mockReturnValue(true);

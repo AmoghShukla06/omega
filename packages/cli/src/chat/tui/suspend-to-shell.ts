@@ -46,16 +46,18 @@ export interface SuspendTuiToShellOptions {
 /**
  * A stop the chat did not ask for (`kill -TSTP`, `kill -STOP`) gives it no moment to hand the terminal over. The
  * shell then sets the terminal to whole lines and turns bracketed paste off, and `fg` brings neither back.
+ * After any stop, Ctrl-Z too, the window may have another size: the shell got the signal for it, not the chat.
  * Returns what ends this.
  */
 export function restoreTuiAfterStop(options: {
-  readonly stdout: TtyControlStream;
+  readonly stdout: TtyControlStream & { readonly _refreshSize?: () => void };
   /** The terminal's own switch, as in {@link SuspendTuiToShellOptions.setRawMode}. */
   readonly setRawMode: (enabled: boolean) => void;
   /** False while another program, such as the person's editor, has the terminal. */
   readonly ownsTerminal: () => boolean;
 }): () => void {
   const onContinue = (): void => {
+    options.stdout._refreshSize?.(); // emits "resize" when the size changed
     if (!options.ownsTerminal()) return;
     // Node skips a mode it believes is set already, so switch it off first.
     options.setRawMode(false);
