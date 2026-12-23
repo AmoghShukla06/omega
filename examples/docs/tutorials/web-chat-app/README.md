@@ -45,6 +45,9 @@ into your project, then:
 
 - Replace `ORDERS` and the two tools with your own data and actions.
 - Keep `06-ship-it.ts` as the entry point; set `HOST`, `PORT` and `THREADS_DB` for your platform.
+  When people open the app at another address than `127.0.0.1` or `localhost`, set `PAGE_ORIGIN`
+  to that address, such as `https://chat.example.com`, with no slash at the end. Without it the
+  server answers 403.
 - The step files import `@omega/core`, which is not published to npm: your project needs it from
   a built checkout of this repository.
 - The tests replay the model with `withReplay` and `replyExchange` from `@omega/core/testing` and

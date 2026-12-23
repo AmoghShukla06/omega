@@ -10,6 +10,7 @@ import { ANSWER, collect, fixture, main as check } from "./stream-events-to-a-br
 import {
   createStreamingServer,
   main,
+  PAGE_ORIGINS,
   streamWorkflow,
   weatherHelper
 } from "./stream-events-to-a-browser.ts";
@@ -55,6 +56,24 @@ test("a request with no message, or to another path, gets no stream and no model
       (await fetch(`${base}/chat`)).status
     ]);
     assert.deepEqual(result, [400, 400, 400, 404, 404]);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("another site's page cannot start a run; the page's own origin can", async () => {
+  const server = createStreamingServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/chat`;
+  try {
+    const { result } = await withReplay({ exchanges: [] }, async () => {
+      const statuses = [];
+      for (const [origin, body] of [["https://other.example", '{"message":"hi"}'], ["null", '{"message":"hi"}'], [PAGE_ORIGINS[0]!, "{}"], [PAGE_ORIGINS[1]!, "{}"]] as const) {
+        statuses.push((await fetch(url, { method: "POST", headers: { origin }, body })).status);
+      }
+      return statuses;
+    });
+    assert.deepEqual(result, [403, 403, 400, 400]);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

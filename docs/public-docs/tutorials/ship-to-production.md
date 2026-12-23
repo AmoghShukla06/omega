@@ -467,7 +467,7 @@ The variables the exporter reads, and `undefined` with no endpoint: `packages/co
 
 The desk goes behind an HTTP server: `POST /chat` for customers, `GET /health` for your platform and for the release gate. The server wires in the budget and the exporter from the steps before.
 
-<!-- include: examples/docs/tutorials/ship-to-production/server.ts#L3-L63 -->
+<!-- include: examples/docs/tutorials/ship-to-production/server.ts#L3-L64 -->
 ```ts
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -498,6 +498,7 @@ export function createDeskServer(env = process.env) {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json));
     if (req.method === "GET" && req.url === "/health") return send(200, { status: "ok" }); // (2)
     if (req.method !== "POST" || req.url !== "/chat") return send(404, { error: "Not found." });
+    if (req.headers.origin !== undefined) return send(403, { error: "Not for web pages." }); // (3)
     const message = await readMessage(req);
     if (message === undefined) return send(400, { error: 'Send {"message": "..."}.' });
     try {
@@ -507,11 +508,11 @@ export function createDeskServer(env = process.env) {
       if (error instanceof OmegaSpendBudgetExceededError) {
         return send(429, { error: "This conversation is over its budget." });
       }
-      console.error(error); // (3)
+      console.error(error); // (4)
       return send(502, { error: "The desk could not answer." });
     }
   });
-  const stop = async () => { // (4)
+  const stop = async () => { // (5)
     await new Promise((resolve) => server.close(resolve));
     await exporter?.flush();
     exporter?.close();
@@ -521,7 +522,7 @@ export function createDeskServer(env = process.env) {
 
 export async function main(env = process.env) {
   const { server, stop } = createDeskServer(env);
-  process.once("SIGTERM", () => void stop()); // (5)
+  process.once("SIGTERM", () => void stop()); // (6)
   const port = Number(env.PORT ?? 8787);
   const host = env.HOST ?? "127.0.0.1";
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
@@ -535,9 +536,10 @@ if (process.argv[1] === import.meta.filename) await main();
 <!-- annotations -->
 1. A body over 16 KiB is refused before it reaches the model.
 2. The health check makes no model call, so it answers even when the vendor is down. Step 7 checks its body.
-3. A failed run is logged on the server. The customer gets a fixed message, not the provider's error text.
-4. Stop taking requests, then post the traces still queued. The exporter's own flush runs on `beforeExit`, which Node does not emit when a signal stops the process.
-5. A container is stopped with `SIGTERM`, so that is when the server flushes.
+3. A browser adds `Origin` to a page's POST, so no website can spend your budget. If your own page calls this route, compare the header with that page's origin.
+4. A failed run is logged on the server. The customer gets a fixed message, not the provider's error text.
+5. Stop taking requests, then post the traces still queued. The exporter's own flush runs on `beforeExit`, which Node does not emit when a signal stops the process.
+6. A container is stopped with `SIGTERM`, so that is when the server flushes.
 
 **Checkpoint.** Health, a question, and a request with no message:
 

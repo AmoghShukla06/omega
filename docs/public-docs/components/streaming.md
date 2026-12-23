@@ -461,20 +461,22 @@ The runtime adds `model.stream.started` before your first event, and builds the 
 
 A browser reads a stream as server-sent events. This handler writes each text delta as an `event: delta` line, then the whole answer as `event: done`:
 
-<!-- include: examples/docs/components/streaming/to-browser.ts#L3-L36 -->
+<!-- include: examples/docs/components/streaming/to-browser.ts#L3-L38 -->
 ```ts
 import { createServer, type Server } from "node:http";
 import { runAgent } from "@omega/core";
 
 export function chatServer(): Server {
   return createServer(async (req, res) => {
+    const site = req.headers["sec-fetch-site"];
+    if (site === "cross-site" || site === "same-site") return void res.writeHead(403).end(); // (1)
     const question = new URL(req.url ?? "/", "http://localhost").searchParams.get("q") ?? "";
-    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" }); // (1)
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" }); // (2)
     const send = (event: string, data: unknown) =>
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
     const stop = new AbortController();
-    res.on("close", () => stop.abort()); // (2)
+    res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
         { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
@@ -484,15 +486,15 @@ export function chatServer(): Server {
             signal: stop.signal,
             onModelStreamEvent: (event) => {
               if (event.kind === "model.stream.delta" && typeof event.content === "string") {
-                send("delta", event.content); // (3)
+                send("delta", event.content); // (4)
               }
             }
           }
         }
       );
-      send("done", { content: result.content, usage: result.usage }); // (4)
+      send("done", { content: result.content, usage: result.usage }); // (5)
     } catch (error) {
-      if (!stop.signal.aborted) send("error", { message: (error as Error).message }); // (5)
+      if (!stop.signal.aborted) send("error", { message: (error as Error).message }); // (6)
     }
     res.end();
   });
@@ -500,11 +502,12 @@ export function chatServer(): Server {
 ```
 
 <!-- annotations -->
-1. The server-sent events content type, which a browser's EventSource reads.
-2. A closed connection aborts the run, and the abort cancels the model request.
-3. One event per piece of text.
-4. The collected answer and its usage, once the run is over.
-5. A vendor error reaches the browser as an event, since the status line is already sent.
+1. Over https or on 127.0.0.1, a browser says which site a request comes from, so another site's page is refused. Over plain http the header is missing: put the route behind your sign-in.
+2. The server-sent events content type, which a browser's EventSource reads.
+3. A closed connection aborts the run, and the abort cancels the model request.
+4. One event per piece of text.
+5. The collected answer and its usage, once the run is over.
+6. A vendor error reaches the browser as an event, since the status line is already sent.
 
 Against a recorded OpenAI stream, the browser receives this body:
 

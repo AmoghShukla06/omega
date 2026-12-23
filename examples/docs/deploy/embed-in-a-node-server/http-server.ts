@@ -46,15 +46,16 @@ export function createAgentServer(): Server {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json));
     };
     if (req.method !== "POST" || req.url !== "/chat") return send(404, { error: "Not found." });
+    if (req.headers.origin !== undefined) return send(403, { error: "Not for web pages." }); // (1)
     const read = await readJson(req);
     if (!("body" in read)) return send(read.status, read.json);
     const caller = new AbortController();
-    res.on("close", () => caller.abort()); // (1)
+    res.on("close", () => caller.abort()); // (2)
     try {
       const reply = await answer(read.body, caller.signal);
       send(reply.status, reply.json);
     } catch (error) {
-      console.error(error); // (2)
+      console.error(error); // (3)
       if (!res.headersSent) send(502, { error: "The agent could not answer." });
     }
   });

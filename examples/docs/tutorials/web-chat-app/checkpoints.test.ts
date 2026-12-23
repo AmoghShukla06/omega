@@ -226,6 +226,42 @@ test("step 4: a decision is checked; an edit outside the schema never runs; no a
   });
 });
 
+test("step 4: a decision or a message from another site's page is refused, and the approval still waits", async () => {
+  const approvals = createApprovals();
+  let decision: unknown;
+  const ask = approvals.ask(() => {}, new AbortController().signal);
+  const request = { id: "a1", toolName: "cancel_order", arguments: {} } as unknown as ToolApprovalRequest;
+  const asked = Promise.resolve(ask(request, {} as RuntimeContext)).then((answer) => { decision = answer; });
+  const routes = {
+    "POST /approvals/:id": approvals.route,
+    "POST /chat": chatRoute(answer(provider()))
+  };
+  const { requests } = await withReplay({ exchanges: [] }, () =>
+    serving(createAppServer(routes), async (base) => {
+      const from = (origin: string, path: string, body: unknown) =>
+        fetch(`${base}${path}`, { method: "POST", headers: { origin }, body: JSON.stringify(body) });
+      for (const origin of ["https://other.example", "null", `${base}0`]) {
+        assert.equal((await from(origin, "/approvals/a1", { approved: true })).status, 403);
+        assert.equal((await from(origin, "/chat", { message: WHERE })).status, 403);
+      }
+      assert.equal(approvals.waiting(), 1);
+      const { port } = new URL(base);
+      assert.equal((await from(base, "/approvals/a1", {})).status, 400, "the app's own page gets through");
+      assert.equal((await from(`http://localhost:${port}`, "/approvals/a1", { approved: true })).status, 200, "under both names");
+      process.env.PAGE_ORIGIN = "https://chat.example.com";
+      try {
+        assert.equal((await from("https://chat.example.com", "/approvals/a1", {})).status, 404, "nothing waits any more");
+        assert.equal((await from("https://other.example", "/approvals/a1", {})).status, 403);
+      } finally {
+        delete process.env.PAGE_ORIGIN;
+      }
+    })
+  );
+  await asked;
+  assert.equal((decision as { approved: boolean }).approved, true);
+  assert.equal(requests.length, 0);
+});
+
 test("checkpoint 5: Stop aborts the run and withdraws its approval; maxModelCalls ends a runaway turn", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   t.mock.method(console, "error", () => {});

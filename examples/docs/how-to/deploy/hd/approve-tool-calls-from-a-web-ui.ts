@@ -85,12 +85,12 @@ export async function decide(req: IncomingMessage, res: ServerResponse, id: stri
 }
 
 // Step 4: stream the run, with the approval handler for this request.
-export const PAGE_ORIGIN = "http://127.0.0.1:3000"; // the origin your page is served from
+export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
 
 export function createApprovalServer(timeoutMs?: number): Server {
   return createServer(async (req, res) => {
     const { origin } = req.headers;
-    if (origin !== undefined && origin !== PAGE_ORIGIN) return json(res, 403, { error: "Wrong origin." }); // (1)
+    if (origin !== undefined && !PAGE_ORIGINS.includes(origin)) return json(res, 403, { error: "Wrong origin." }); // (1)
     const decision = /^\/approvals\/([\w-]+)$/.exec(req.url ?? "");
     if (req.method === "POST" && decision !== null) return decide(req, res, decision[1]!);
     if (req.method !== "POST" || req.url !== "/chat") return json(res, 404, { error: "No route." });

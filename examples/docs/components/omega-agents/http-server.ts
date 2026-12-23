@@ -12,6 +12,9 @@ export function createHttpServer(agent: OmegaAgentHandle) {
     if (req.method !== "POST" || req.url !== "/run") {
       req.resume(); return send(404, { error: "Use POST /run" });
     }
+    if (req.headers.origin !== undefined) { // Only browsers send it: no website may start a run.
+      req.resume(); return send(403, { error: "Not for web pages" });
+    }
     if (busy) { req.resume(); return send(409, { error: "Agent busy" }); }
     busy = true;
     const caller = new AbortController();

@@ -5,13 +5,15 @@ import { runAgent } from "@omega/core";
 
 export function chatServer(): Server {
   return createServer(async (req, res) => {
+    const site = req.headers["sec-fetch-site"];
+    if (site === "cross-site" || site === "same-site") return void res.writeHead(403).end(); // (1)
     const question = new URL(req.url ?? "/", "http://localhost").searchParams.get("q") ?? "";
-    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" }); // (1)
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" }); // (2)
     const send = (event: string, data: unknown) =>
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
     const stop = new AbortController();
-    res.on("close", () => stop.abort()); // (2)
+    res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
         { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
@@ -21,15 +23,15 @@ export function chatServer(): Server {
             signal: stop.signal,
             onModelStreamEvent: (event) => {
               if (event.kind === "model.stream.delta" && typeof event.content === "string") {
-                send("delta", event.content); // (3)
+                send("delta", event.content); // (4)
               }
             }
           }
         }
       );
-      send("done", { content: result.content, usage: result.usage }); // (4)
+      send("done", { content: result.content, usage: result.usage }); // (5)
     } catch (error) {
-      if (!stop.signal.aborted) send("error", { message: (error as Error).message }); // (5)
+      if (!stop.signal.aborted) send("error", { message: (error as Error).message }); // (6)
     }
     res.end();
   });
