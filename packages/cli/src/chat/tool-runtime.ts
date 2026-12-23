@@ -1673,7 +1673,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       return undefined;
     }
     const hint = /socket census/iu.test(message)
-      ? "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command."
+      ? (/directory cannot be listed by this user, and a command could still reach a socket in it\.$/u.test(message) ? "Remove the directory it names or make it readable to your user, then retry a shell command." : "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command.")
       : "Inspect host sandbox posture with `omega doctor sandbox` and retry once confinement is available.";
     return { reason: message, recordedAt: new Date().toISOString(), hint };
   };
