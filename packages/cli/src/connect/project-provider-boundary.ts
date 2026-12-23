@@ -28,7 +28,11 @@ import {
   registryVendorRoute,
 } from "@omega/core";
 import { CONNECTOR_CATALOG } from "../chat/connector-recipes.generated.js";
-import { loadCustomProviders as loadProvidersFile } from "../chat/custom-providers/load.js";
+import {
+  customProvidersProblem,
+  loadCustomProviders as loadProvidersFile,
+} from "../chat/custom-providers/load.js";
+import { customProvidersPath } from "../chat/custom-providers/path.js";
 import {
   directoryTrustStorePath,
   onDiskDirectoryIdentity,
@@ -129,6 +133,9 @@ export function projectProviderConflict(
   const own = registry.files.find((file) => file.layer === "global");
   if (own !== undefined && own.errors.length > 0)
     return `your own ${own.path} has errors, so Omega cannot tell which providers are yours; fix that file first (omega models validate)`;
+  const problem = customProvidersProblem(env);
+  if (problem !== undefined)
+    return `your own ${customProvidersPath(env)} ${problem}, so Omega cannot tell which providers are yours; fix that file first`;
   const fromFile = loadProvidersFile(env);
   if (
     own?.doc?.providers?.[id] !== undefined ||
