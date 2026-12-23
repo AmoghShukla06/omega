@@ -121,7 +121,7 @@ export async function resolveSocietyModel(
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!chat.ok) return { ok: false, message: chat.message };
-    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
+    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js");
     return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
@@ -982,6 +982,8 @@ function addSocietyRunMember(members: SocietyRunMember[], row: SocietyRunMember)
   const attempts = earlier.status === "failed" ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
   members[seen] = { ...row, ...(attempts > 1 ? { attempts } : {}) };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { resolvedModelRefusal } from "./model-policy.js";
 
 /** What the members of a fixed or tree run get without `--member-copies`: tools that read and search the workspace, and change nothing. */
 async function societyRunReadTools(io: SocietyRunIo): Promise<{ readonly memberTools: readonly ToolDefinition[] }> {

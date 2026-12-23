@@ -93,12 +93,12 @@ describe("orchestration-script card wraps losslessly", () => {
     await sleep(80);
     expect(readable(lastFrame() ?? "")).toContain("⏎ deny");
     stdin.write("v");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/lines 1–\d+ of\s+\d+/u), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/lines 1–\d+\s+of\s+\d+/u), { timeout: 5_000 });
     const painted = new Set<number>();
     let total = 0;
     for (let page = 0; page < 200; page += 1) {
       const frame = readable(lastFrame() ?? "");
-      const position = /lines (\d+)–(\d+) of\s+(\d+)/u.exec(frame);
+      const position = /lines (\d+)–(\d+)\s+of\s+(\d+)/u.exec(frame);
       expect(position).not.toBeNull();
       const [from, to, all] = [Number(position![1]), Number(position![2]), Number(position![3])];
       total = all;

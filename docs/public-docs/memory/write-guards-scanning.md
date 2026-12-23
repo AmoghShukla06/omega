@@ -118,7 +118,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2288`, `packages/core/src/runtime.ts:9556-9575`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
+`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2291`, `packages/core/src/runtime.ts:9568-9587`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
 
 </details>
 
@@ -143,7 +143,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.assigned-value` | secret | A high-entropy value assigned to a secret-like name (`password: ...`, `GITLAB_TOKEN=...`); only the value is flagged |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | Phone numbers in E.164 form (`+` and 8 to 15 digits) |
-| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check |
+| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count |
 
 The list is exported as `SECRET_AND_PII_DETECTORS`, and the poison patterns as `POISON_DETECTOR`.
 

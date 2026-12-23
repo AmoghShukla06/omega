@@ -9,7 +9,7 @@ import {
   agentMailboxDeliveryToJson,
   omegaDelegatedWorkArtifactRecordToJson,
 } from "@omega/core";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const limit = vi.hoisted(() => ({ settleMs: 60_000 }));
 vi.mock("./delegated-work-mailbox-control.js", async (original) => ({
@@ -37,6 +37,9 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
   /** How the server fails the event delivery with this number, counted from 1: an HTTP status, or no answer at all. */
   let failDelivery: (nth: number) => number | "drop" | undefined;
   let deliveriesSeen: number;
+  /** Whether the server holds an answer to each question, and how it fails the request that says the worker has it. */
+  let hostedAnswers: boolean;
+  let failAnswerAck: number | "drop" | undefined;
 
   beforeAll(async () => {
     await import("./index.js");
@@ -49,6 +52,8 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     replyAfterMs = () => 0;
     failDelivery = () => undefined;
     deliveriesSeen = 0;
+    hostedAnswers = false;
+    failAnswerAck = undefined;
     limit.settleMs = 60_000;
     const mailbox = new FileAgentMailboxStore(path.join(dir, "mailbox.json"));
     const work = new FileOmegaDelegatedWorkArtifactStore(path.join(dir, "work.json"));
@@ -85,7 +90,9 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
         await new Promise((resolve) => setTimeout(resolve, wait));
         const failure = pathname.endsWith("/deliveries")
           ? failDelivery((deliveriesSeen += 1))
-          : undefined;
+          : pathname.includes("/hosted-answer/")
+            ? failAnswerAck
+            : undefined;
         if (failure === "drop") {
           response.destroy();
         } else if (failure !== undefined) {
@@ -108,6 +115,24 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
         } else if (pathname.endsWith("/deliveries")) {
           const added = await mailbox.appendDelivery(body as never);
           delivered.push(added.message.content);
+          if (hostedAnswers && added.message.metadata?.workerTurnKind === "question") {
+            await mailbox.appendDelivery({
+              id: "hosted-answer",
+              sessionId: SESSION,
+              parentDeliveryId: added.id,
+              requiresAck: true,
+              message: {
+                id: "hosted-answer-message",
+                from: { id: "agent:main", kind: "agent" },
+                to: { id: "agent:worker", kind: "subagent" },
+                intent: "response",
+                content: "this one",
+                timestamp: "2026-06-01T15:40:20.000Z",
+                metadata: { workerTurnKind: "answer" },
+              },
+              evidenceRefs: ["proof:answer"],
+            });
+          }
           reply(response, { delivery: agentMailboxDeliveryToJson(added) });
         } else if (pathname === "/delegated-work-artifacts") {
           reply(response, {
@@ -116,10 +141,11 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
             ),
           });
         } else {
-          ack = body;
+          const id = pathname.split("/").at(-2)!;
+          if (id !== "hosted-answer") ack = body;
           reply(response, {
             delivery: agentMailboxDeliveryToJson(
-              await mailbox.acknowledgeDelivery("slow-server-work", body as never),
+              await mailbox.acknowledgeDelivery(id, body as never),
             ),
           });
         }
@@ -190,6 +216,51 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       stdout.mockRestore();
       stderr.mockRestore();
     }
+  }
+  /** The same with a local mailbox: `stored` is what the mailbox holds after the work itself. */
+  async function runLocal(
+    script: string,
+    ...extra: string[]
+  ): Promise<Awaited<ReturnType<typeof runIn>> & { stored: unknown[]; summary?: string }> {
+    const file = path.join(dir, "mailbox.json");
+    const where = ["--mailbox-store", file, "--store", path.join(dir, "work.json")];
+    expect(ack, "the hosted run of this test has already handled the work").toBeUndefined();
+    const result = await runIn(where, script, extra);
+    const [work, ...rest] = (await new FileAgentMailboxStore(file).snapshot(SESSION)).deliveries;
+    const summary = work?.acknowledgement?.summary;
+    return {
+      ...result,
+      stored: rest.map((delivery) => delivery.message.content),
+      ...(summary !== undefined ? { summary } : {}),
+    };
+  }
+  /** Queues more of the same work, which the server then hands out one by one. */
+  async function queueMore(...ids: string[]): Promise<FileAgentMailboxStore> {
+    const mailbox = new FileAgentMailboxStore(path.join(dir, "mailbox.json"));
+    const [work] = (await mailbox.snapshot(SESSION)).deliveries;
+    for (const id of ids) {
+      await mailbox.appendDelivery({
+        id,
+        sessionId: SESSION,
+        message: { ...work!.message, id: `${id}-message` },
+        evidenceRefs: ["proof:work"],
+      });
+    }
+    return mailbox;
+  }
+  /** Makes the local mailbox refuse the turns of one kind. */
+  function refuseLocally(kind: string): void {
+    const append = FileAgentMailboxStore.prototype.appendDelivery;
+    const spy = vi
+      .spyOn(FileAgentMailboxStore.prototype, "appendDelivery")
+      .mockImplementation(function (this: FileAgentMailboxStore, ...input) {
+        return input[0].message.metadata?.workerTurnKind === kind
+          ? Promise.reject(new Error("the disk is full"))
+          : append.apply(this, input);
+      });
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
   }
   const slowEvents = (ms: number) => (pathname: string) =>
     pathname.endsWith("/deliveries") ? ms : 0;
@@ -275,18 +346,8 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
 
   it("waits for a slow answer command with a local mailbox too", async () => {
     limit.settleMs = 600;
-    const mailboxFile = path.join(dir, "mailbox.json");
-    const { code, err } = await runIn(
-      ["--mailbox-store", mailboxFile, "--store", path.join(dir, "work.json")],
-      askAndEnd,
-      answerAfter(1_500),
-    );
-    const { deliveries } = await new FileAgentMailboxStore(mailboxFile).snapshot(SESSION);
-    expect(deliveries.slice(1).map((delivery) => delivery.message.content)).toEqual([
-      "which one?",
-      "this one",
-      "the final answer",
-    ]);
+    const { code, err, stored } = await runLocal(askAndEnd, ...answerAfter(1_500));
+    expect(stored).toEqual(["which one?", "this one", "the final answer"]);
     expect(err).toBe("");
     expect(code).toBe(0);
   }, 30_000);
@@ -311,6 +372,293 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     },
     30_000,
   );
+
+  it("does not report success when a local mailbox refuses the final answer", async () => {
+    refuseLocally("result");
+    const { code, out, err, stored, summary } = await runLocal(worker(0, 0), "--json");
+    expect(stored).toEqual(["working"]);
+    expect(code).toBe(1);
+    expect(JSON.parse(out).stoppedReason).toBe("failure");
+    expect(JSON.parse(out).results[0]).toMatchObject({
+      workerEvents: 2,
+      workerEventsUndelivered: 1,
+    });
+    expect(err).toContain(
+      "1 worker event was not confirmed as delivered. The first: worker event delivery failed: the disk is full",
+    );
+    expect(summary).toContain("1 worker event was not confirmed as delivered.");
+  }, 30_000);
+
+  it("does not report success when a local mailbox refuses the answer to a question", async () => {
+    refuseLocally("answer");
+    const { code, out, err, stored, summary } = await runLocal(askAndEnd, ...answerAfter(0));
+    expect(stored).toEqual(["which one?", "the final answer"]);
+    expect(code).toBe(1);
+    expect(JSON.parse(out).results[0]).toMatchObject({ workerAnswersUndelivered: 1 });
+    expect(err).toContain(
+      "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: the disk is full",
+    );
+    expect(summary).toContain("1 answer to the worker was not confirmed as delivered.");
+  }, 30_000);
+
+  /** The worker only asks, so nothing after the question can show that its answer failed. */
+  const askOnly = `process.stdout.write('OMEGA_TURN '+JSON.stringify({kind:'question',content:'which one?'})+'\\n');`;
+  const answerWith = (code: string, timeoutMs = 20_000): string[] => [
+    "--worker-control-answer-timeout-ms",
+    String(timeoutMs),
+    "--worker-control-answer-command",
+    process.execPath,
+    "--worker-control-answer-arg",
+    "-e",
+    "--worker-control-answer-arg",
+    code,
+    "--json",
+  ];
+  const pollForAnswer = [
+    "--worker-control-poll-server",
+    "--worker-control-poll-ms",
+    "20",
+    "--json",
+  ];
+  const expectIncomplete = (
+    { code, out, err }: { code: number; out: string; err: string },
+    reason: string,
+  ): void => {
+    expect(code).toBe(1);
+    const result = JSON.parse(out).results[0];
+    expect(result).toMatchObject({ workerAnswersIncomplete: 1 });
+    expect(result).not.toHaveProperty("workerEventsUndelivered");
+    expect(result).not.toHaveProperty("workerAnswersUndelivered");
+    expect(result.workerEventParseErrors).toHaveLength(1);
+    expect(err).toContain(
+      `the question "which one?" of delivery slow-server-work was not completely answered, so this run will end with exit code 1. ${reason}`,
+    );
+    expect(err.split("\n"), "it is said once").toHaveLength(2);
+    expect(result.acknowledgement.acknowledgement).toMatchObject({
+      status: "handled",
+      summary: expect.stringContaining("1 answer to the worker was not completed."),
+    });
+  };
+
+  describe.each([
+    [
+      "fails",
+      answerWith("console.error('no key');process.exitCode=3"),
+      "failed with exit 3: no key\n",
+    ],
+    [
+      "runs out of time",
+      answerWith("setInterval(()=>{},1000)", 300),
+      "did not finish within 0.3 s.\n",
+    ],
+  ])("when the command that answers a question %s", (_how, flags, reason) => {
+    const says = `worker event delivered, but answering it failed: Worker control answer command ${reason}`;
+
+    it("says so and does not report success", async () => {
+      const hosted = await run(askAndEnd, ...flags);
+      expect(delivered).toEqual(["which one?", "the final answer"]);
+      expectIncomplete(hosted, says);
+    }, 30_000);
+
+    it("does the same with a local mailbox", async () => {
+      const local = await runLocal(askAndEnd, ...flags);
+      expect(local.stored).toEqual(["which one?", "the final answer"]);
+      expectIncomplete(local, says);
+    }, 30_000);
+  });
+
+  describe("when the command prints its answer and ends with 0 once its time is up", () => {
+    const flags = [
+      "--worker-control-answer-timeout-ms",
+      "500",
+      "--worker-control-answer-command",
+      "/bin/sh",
+      "--worker-control-answer-arg",
+      "-c",
+      "--worker-control-answer-arg",
+      "trap 'exit 0' TERM; echo yes; sleep 30 & wait",
+      "--json",
+    ];
+
+    it.skipIf(process.platform === "win32")(
+      "delivers the answer",
+      async () => {
+        const { code, err } = await run(askAndEnd, ...flags);
+        expect(delivered).toEqual(["which one?", "yes", "the final answer"]);
+        expect(err).toBe("");
+        expect(code).toBe(0);
+      },
+      30_000,
+    );
+
+    it.skipIf(process.platform === "win32")(
+      "does the same with a local mailbox",
+      async () => {
+        const { code, err, stored } = await runLocal(askAndEnd, ...flags);
+        expect(stored).toEqual(["which one?", "yes", "the final answer"]);
+        expect(err).toBe("");
+        expect(code).toBe(0);
+      },
+      30_000,
+    );
+  });
+
+  it("does not stop an answer command at once when its time limit is longer than a timer can be", async () => {
+    const code = "setTimeout(()=>console.log('this one'),300)";
+    const result = await run(askAndEnd, ...answerWith(code, 99_999_999_999));
+    expect(delivered).toEqual(["which one?", "this one", "the final answer"]);
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+  }, 30_000);
+
+  it("goes on with the next delivery of the server after a failed answer and ends with exit code 1", async () => {
+    const mailbox = await queueMore("work-2", "work-3");
+    const flags = answerWith("process.exitCode=3");
+    const { code, out, err } = await run(askAndEnd, ...flags, "--max-deliveries", "3");
+    expect(code).toBe(1);
+    const { results, stoppedReason } = JSON.parse(out);
+    expect(stoppedReason).toBe("max-deliveries");
+    expect(
+      results.map((result: Record<string, unknown>) => result.workerAnswersIncomplete),
+    ).toEqual([1, 1, 1]);
+    for (const id of ["slow-server-work", "work-2", "work-3"]) {
+      expect((await mailbox.getDelivery(id))?.status).toBe("acknowledged");
+      expect(err).toContain(`of delivery ${id} was not completely answered`);
+    }
+  }, 30_000);
+
+  it("stops when the server went silent over an answer, and leaves the next delivery queued", async () => {
+    limit.settleMs = 600;
+    hostedAnswers = true;
+    const mailbox = await queueMore("work-2");
+    replyAfterMs = (pathname) =>
+      pathname.includes("/hosted-answer/") ? Number.POSITIVE_INFINITY : 0;
+    const { code, out } = await run(askOnly, ...pollForAnswer, "--max-deliveries", "2");
+    expect(code).toBe(1);
+    expect(JSON.parse(out).stoppedReason).toBe("failure");
+    expect((await mailbox.getDelivery("work-2"))?.status).toBe("queued");
+  }, 30_000);
+
+  it("stops at an event the server refused, and leaves the next delivery queued", async () => {
+    const mailbox = await queueMore("work-2");
+    failDelivery = (nth) => (nth === 2 ? 503 : undefined);
+    const { code, out } = await run(worker(0, 0), "--json", "--max-deliveries", "2");
+    expect(code).toBe(1);
+    expect(JSON.parse(out).stoppedReason).toBe("failure");
+    expect((await mailbox.getDelivery("work-2"))?.status).toBe("queued");
+  }, 30_000);
+
+  it("reports success when the worker gets an answer from the server and the server is told so", async () => {
+    hostedAnswers = true;
+    const { code, err } = await run(askOnly, ...pollForAnswer);
+    expect(err).toBe("");
+    expect(code).toBe(0);
+  }, 30_000);
+
+  it.each([503, "drop"] as const)(
+    "does not report success when the server refuses to hear that the worker has its answer: %s",
+    async (failure) => {
+      hostedAnswers = true;
+      failAnswerAck = failure;
+      expectIncomplete(
+        await run(askOnly, ...pollForAnswer),
+        "worker event delivered, but answering it failed: the worker has the answer, but acknowledging it on the server failed: ",
+      );
+    },
+    30_000,
+  );
+
+  it("does not report success when the server goes silent on that, also after the worker's last event", async () => {
+    limit.settleMs = 600;
+    hostedAnswers = true;
+    replyAfterMs = (pathname) =>
+      pathname.includes("/hosted-answer/") ? Number.POSITIVE_INFINITY : 0;
+    expectIncomplete(
+      await run(askOnly, ...pollForAnswer),
+      "worker event delivered, but getting an answer to it had not finished after 0.6 s",
+    );
+  }, 30_000);
+
+  it("says when the claim runs out while an answer command without a time limit runs", async () => {
+    limit.settleMs = 600;
+    const flags = answerWith("setTimeout(()=>console.log('this one'),2_000)", 0);
+    const says = "is still running after 0.6 s and has no time limit (its timeout is 0). ";
+    const hosted = await run(askAndEnd, ...flags);
+    expect(delivered).toEqual(["which one?", "this one", "the final answer"]);
+    expect(hosted.err.split(says)).toHaveLength(2);
+    const { claimExpiresAt } = JSON.parse(hosted.out).results[0].delivery;
+    expect(Date.parse(claimExpiresAt)).toBeGreaterThan(Date.now());
+    expect(hosted.err).toContain(
+      `The claim on delivery slow-server-work runs out at ${claimExpiresAt}; after that another worker may run the same work. `,
+    );
+    expect(hosted.code).toBe(0);
+  }, 30_000);
+
+  it("says the same with a local mailbox", async () => {
+    limit.settleMs = 600;
+    const flags = answerWith("setTimeout(()=>console.log('this one'),2_000)", 0);
+    const { code, out, err, stored } = await runLocal(askAndEnd, ...flags, "--lease-ms", "90000");
+    expect(stored).toEqual(["which one?", "this one", "the final answer"]);
+    const { claimedAt, claimExpiresAt } = JSON.parse(out).results[0].delivery;
+    expect(Date.parse(claimExpiresAt) - Date.parse(claimedAt)).toBe(90_000);
+    expect(err).toContain(
+      `The claim on delivery slow-server-work runs out at ${claimExpiresAt}; after that another worker may run the same work. `,
+    );
+    expect(code).toBe(0);
+  }, 30_000);
+
+  it("cuts a very long reason on stderr and keeps it whole in the output", async () => {
+    const { code, out, err } = await run(
+      askOnly,
+      ...answerWith("console.error('E'.repeat(5_000));process.exitCode=3"),
+    );
+    expect(code).toBe(1);
+    const [{ reason }] = JSON.parse(out).results[0].workerEventParseErrors;
+    expect(reason).toContain("E".repeat(5_000));
+    expect(err).toContain(`exit code 1. ${reason.slice(0, 1_000)}...\n`);
+  }, 30_000);
+
+  it("prints no control sequences of the answer command, but keeps its lines", async () => {
+    const { err } = await run(
+      askOnly,
+      ...answerWith(
+        "console.error('\\x1b[2J\\x1b]0;title\\x07no key\\nset one');process.exitCode=3",
+      ),
+    );
+    expect(err).toContain("failed with exit 3: no key\nset one\n");
+    expect(err).not.toMatch(/[\x07\x1b]/u);
+  }, 30_000);
+
+  it("adds what was not confirmed to a summary given with --ack-summary", async () => {
+    failDelivery = (nth) => (nth === 2 ? 503 : undefined);
+    await run(worker(0, 0), "--ack-summary", "Checked by hand");
+    expect(ack).toMatchObject({
+      summary: "Checked by hand. 1 worker event was not confirmed as delivered.",
+    });
+  }, 30_000);
+
+  it("adds it with a local mailbox too", async () => {
+    refuseLocally("result");
+    const { summary } = await runLocal(worker(0, 0), "--ack-summary", "Checked by hand.");
+    expect(summary).toBe("Checked by hand. 1 worker event was not confirmed as delivered.");
+  }, 30_000);
+
+  it("leaves a summary given with --ack-summary alone when everything was confirmed", async () => {
+    await run(worker(0, 0), "--ack-summary", "Checked by hand");
+    expect(ack).toMatchObject({ summary: "Checked by hand" });
+  }, 30_000);
+
+  it("names the answer first when the server went silent on it, not the event that waited behind it", async () => {
+    limit.settleMs = 600;
+    let posted = 0;
+    replyAfterMs = (pathname) =>
+      pathname.endsWith("/deliveries") && (posted += 1) === 2 ? Number.POSITIVE_INFINITY : 0;
+    const { code, err } = await run(askAndEnd, ...answerAfter(0));
+    expect(code).toBe(1);
+    expect(err).toContain(
+      "The first: worker event delivered, but the answer to it is not confirmed: no answer for 0.6 s\n",
+    );
+  }, 30_000);
 
   it("gives up on a silent server, names what was not confirmed and does not report success", async () => {
     limit.settleMs = 600;

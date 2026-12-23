@@ -1,10 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** The built command and a model stub on 127.0.0.1, with real sockets and signals. */
 const cli = resolve(import.meta.dirname, "../dist/index.js");
@@ -69,6 +69,41 @@ const whole =
     );
   };
 
+/** A call for the shell tool to run `command`, in the form the call asked for. */
+const runs =
+  (command: string): Answer =>
+  (res, streams) => {
+    const call = {
+      id: "call_1",
+      type: "function",
+      function: { name: "shell", arguments: JSON.stringify({ command }) },
+    };
+    if (streams) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      chunk(res, { role: "assistant", tool_calls: [{ index: 0, ...call }] });
+      chunk(res, {}, "tool_calls");
+      res.end("data: [DONE]\n\n");
+      return;
+    }
+    const message = { role: "assistant", content: null, tool_calls: [call] };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        id: "r",
+        object: "chat.completion",
+        model: "my-model",
+        choices: [{ index: 0, message, finish_reason: "tool_calls" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+    );
+  };
+
+/** How many processes run `sleep <seconds>`. */
+const sleeping = (seconds: string): number =>
+  execFileSync("ps", ["-axo", "command="], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.trim() === `sleep ${seconds}`).length;
+
 async function startWorld() {
   const signal = createSignal();
   const calls: Array<{ res: ServerResponse; streams: boolean; open: boolean }> = [];
@@ -102,15 +137,35 @@ async function startWorld() {
     });
   });
   await new Promise<void>((done) => endpoint.listen(0, "127.0.0.1", done));
-  const baseUrl = `http://127.0.0.1:${(endpoint.address() as AddressInfo).port}/v1`;
   const root = await mkdtemp(join(tmpdir(), "omega-web-stop-"));
   await Promise.all([mkdir(join(root, "work")), mkdir(join(root, "home"))]);
   const tokenFile = join(root, "token");
+  const baseUrl = `http://127.0.0.1:${(endpoint.address() as AddressInfo).port}/v1`;
+  const env = {
+    PATH: process.env.PATH,
+    HOME: join(root, "home"),
+    OMEGA_HOME: join(root, "home", ".omega"),
+    TMPDIR: root,
+    OMEGA_TELEMETRY: "0",
+    DO_NOT_TRACK: "1",
+    OMEGA_MODEL_BASE_URL: baseUrl,
+    OMEGA_MODEL: "my-model",
+    OMEGA_MODEL_API_KEY: "stub",
+    OMEGA_SPEECH_BASE_URL: baseUrl,
+    OMEGA_SPEECH_API_KEY: "stub",
+  };
   let web: ChildProcess | undefined;
   return {
     calls,
     model,
     until: signal.until,
+    /** Trusts the work directory: the shell tool runs nothing in one that is not trusted. */
+    trust: () =>
+      execFileSync(
+        process.execPath,
+        [cli, "chat", "--backend", "echo", "--trust-directory", "trusted"],
+        { cwd: join(root, "work"), env, input: "/exit\n", stdio: ["pipe", "ignore", "ignore"] },
+      ),
     async start() {
       const child = (web = spawn(
         process.execPath,
@@ -118,19 +173,7 @@ async function startWorld() {
         {
           cwd: join(root, "work"),
           stdio: ["ignore", "pipe", "pipe"],
-          env: {
-            PATH: process.env.PATH,
-            HOME: join(root, "home"),
-            OMEGA_HOME: join(root, "home", ".omega"),
-            TMPDIR: root,
-            OMEGA_TELEMETRY: "0",
-            DO_NOT_TRACK: "1",
-            OMEGA_MODEL_BASE_URL: baseUrl,
-            OMEGA_MODEL: "my-model",
-            OMEGA_MODEL_API_KEY: "stub",
-            OMEGA_SPEECH_BASE_URL: baseUrl,
-            OMEGA_SPEECH_API_KEY: "stub",
-          },
+          env,
         },
       ));
       let output = "";
@@ -211,7 +254,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
         web
           .output()
           .includes(
-            "  · stopping: the request being answered has up to 5 s to finish. Signal again to stop at once.\n",
+            "  · stopping: the request being answered has up to 5 s to finish. Signal again to stop without waiting.\n",
           ),
       );
       w.model.onCall = whole("CONFIRMED");
@@ -314,13 +357,144 @@ describe("omega web on SIGTERM and SIGINT", () => {
     await w.until("the model call", () => w.calls.length === 1);
     web.kill("SIGINT");
     await w.until("the stopping line", () =>
-      web.output().includes("Signal again to stop at once."),
+      web.output().includes("Signal again to stop without waiting."),
     );
     web.kill("SIGINT");
     expect(await web.exit()).toEqual({ code: null, signal: "SIGINT" });
     expect(web.output()).not.toContain("omega web — stopped.");
     expect(await pending).toBe("dropped");
   });
+
+  it("exits within a second on a second signal while it works on a large answer", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    const web = await w.start();
+    const pending = web.post("/api/chat", { message: "hello there" }).catch(() => "dropped");
+    await w.until("the model call", () => w.calls.length === 1);
+    web.kill("SIGTERM");
+    await w.until("the stopping line", () => web.output().includes("Signal again"));
+    const call = w.calls[0]!;
+    const sent = new Promise((done) => call.res.once("finish", done));
+    whole("word ".repeat(1_600_000))(call.res, call.streams); // 8 MB: about 15 s of work that lets no handler run
+    await sent;
+    await new Promise((done) => setTimeout(done, 1_000));
+    const at = performance.now();
+    web.kill("SIGINT");
+    expect(await web.exit()).toEqual({ code: null, signal: "SIGINT" });
+    expect(performance.now() - at).toBeLessThan(1_000);
+    expect(await pending).toBe("dropped");
+  });
+
+  it.skipIf(process.platform === "win32").each([
+    ["one signal", ["SIGTERM"], { code: 0, signal: null }],
+    ["SIGTERM after SIGINT", ["SIGINT", "SIGTERM"], { code: null, signal: "SIGTERM" }],
+    ["SIGINT after SIGTERM", ["SIGTERM", "SIGINT"], { code: null, signal: "SIGINT" }],
+  ] as const)(
+    "leaves no command of a tool running after %s, and does not touch another process",
+    { timeout: 120_000 },
+    async (_name, signals, exit) => {
+      const w = (world = await startWorld());
+      // The process id makes the two commands of this test its own.
+      const [tool, other] = [`300.${process.pid}1`, `300.${process.pid}2`];
+      w.trust();
+      w.model.onCall = runs(`sleep ${tool}`);
+      const web = await w.start();
+      const neighbour = spawn("sleep", [other], { detached: true, stdio: "ignore" });
+      try {
+        const pending = web.post("/api/chat", { message: "run it" }).then(
+          (answer) => answer.status,
+          () => "dropped",
+        );
+        await vi.waitFor(() => expect(sleeping(tool)).toBe(1), {
+          timeout: SEEN_BOUND_MS,
+          interval: 100,
+        });
+        for (const name of signals) {
+          web.kill(name);
+          await w.until("the stopping line", () => web.output().includes("Signal again"));
+        }
+        expect(await web.exit()).toEqual(exit);
+        expect([sleeping(tool), sleeping(other)]).toEqual([0, 1]);
+        expect(await pending).toBe(signals.length === 1 ? 503 : "dropped");
+      } finally {
+        neighbour.kill("SIGKILL");
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    [
+      "a background process that ignores SIGTERM",
+      (id: string) => `(trap "" TERM; exec sleep ${id}1) & sleep ${id}2`,
+      2,
+    ],
+    ["what an ended command left behind", (id: string) => `sleep ${id}1 > /dev/null 2>&1 &`, 1],
+    [
+      "a command that ignores SIGTERM",
+      (id: string) => `trap "" TERM; sleep ${id}1; sleep ${id}2`,
+      1,
+    ],
+  ] as const)(
+    "ends %s on a second signal, however soon a third one follows",
+    { timeout: 120_000 },
+    async (_name, command, count) => {
+      const w = (world = await startWorld());
+      const id = `301.${process.pid}`;
+      const running = (): number => sleeping(`${id}1`) + sleeping(`${id}2`);
+      w.trust();
+      for (const third of [false, true]) {
+        const seen = w.calls.length;
+        w.model.onCall = (res, streams) => {
+          if (w.calls.length === seen + 1) runs(command(id))(res, streams); // the call after it is not answered
+        };
+        const web = await w.start();
+        const pending = web.post("/api/chat", { message: "run it" }).catch(() => "dropped");
+        await vi.waitFor(() => expect(running()).toBe(count), {
+          timeout: SEEN_BOUND_MS,
+          interval: 100,
+        });
+        if (count === 1 && command(id).endsWith("&"))
+          await w.until("the next model call", () => w.calls.length === seen + 2);
+        web.kill("SIGINT");
+        await w.until("the stopping line", () => web.output().includes("Signal again"));
+        web.kill("SIGTERM");
+        if (third) web.kill("SIGINT");
+        expect((await web.exit()) as object).toMatchObject({ code: null });
+        await vi.waitFor(() => expect(running()).toBe(0), { timeout: 1_000 });
+        expect(await pending).toBe("dropped");
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "exits soon on a second signal after it cut off several commands with a large output",
+    { timeout: 120_000 },
+    async () => {
+      const w = (world = await startWorld());
+      const seconds = `302.${process.pid}`;
+      w.trust();
+      w.model.onCall = runs(`yes "a line of output" | head -c 10000000; sleep ${seconds}`);
+      const web = await w.start();
+      const pending = Array.from({ length: 5 }, () =>
+        web.post("/api/chat", { message: "run it" }).catch(() => "dropped"),
+      );
+      await vi.waitFor(() => expect(sleeping(seconds)).toBe(5), {
+        timeout: SEEN_BOUND_MS,
+        interval: 100,
+      });
+      web.kill("SIGINT");
+      await vi.waitFor(() => expect(sleeping(seconds)).toBe(0), {
+        timeout: SEEN_BOUND_MS,
+        interval: 20,
+      });
+      const at = performance.now();
+      web.kill("SIGTERM"); // the outputs alone are over 6 s of work that lets no handler run
+      expect(await web.exit()).toEqual({ code: null, signal: "SIGTERM" });
+      expect(performance.now() - at).toBeLessThan(3_000);
+      await Promise.all(pending);
+    },
+  );
 
   it.each(["SIGTERM", "SIGINT"] as const)(
     "stops with nothing running on %s",

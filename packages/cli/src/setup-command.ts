@@ -375,7 +375,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     });
     // A verified key needs no tag (a refused key is never stored); only a key that could not be checked says so.
     const verifyTag = verification.status === "offline" ? ` (could not verify — offline: ${verification.reason})` : "";
-    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n`);
+    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n${verification.status === "unsupported" && verification.note !== undefined ? `${verification.note}\n` : ""}`);
     if (!defaultUpdated && !makeDefault) {
       writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
     }
@@ -1204,13 +1204,13 @@ async function standaloneLiveModelSmokeCheck(input: {
       next: "use /setup smoke --live inside chat or choose a Connect backend"
     });
   }
-  const resolved = await resolveConnectBackend({
+  const resolved = permittedBackend(await resolveConnectBackend({
     vendor,
     model: input.model,
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
     ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-  });
+  }), input.env, input.backend);
   if (!resolved.ok) {
     return async () => ({
       name: "modelProvider",
@@ -1375,5 +1375,6 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
+import { permittedBackend } from "./chat/managed-settings.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";

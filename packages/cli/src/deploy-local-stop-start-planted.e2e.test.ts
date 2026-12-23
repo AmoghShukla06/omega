@@ -99,6 +99,8 @@ const VERBS = [["stop", ["stop", "--yes"], false], ["start", ["start"], true]] a
 const CONTROL_VERBS = [["stop", ["stop", "--yes"], false], ["start", ["start", "--yes"], true]] as const;
 const changing = (calls: readonly Invocation[]) => calls.filter(({ argv }) => ["exec", "stop", "start", "kill", "rm", "restart", "pause"].includes(argv[0]!));
 
+/** Above the 60 s the CLI process itself may take (runCli), so a hung CLI fails with its output and not as a test timeout. */
+const LIMIT_MS = 70_000;
 const suite = existsSync(CLI) ? describe : describe.skip;
 const title = existsSync(CLI) ? "a planted managed containerId, through the real CLI (stop and start)"
   : `a planted managed containerId, through the real CLI (stop and start): SKIPPED, ${CLI} is missing (build it: pnpm --filter @omega/cli build)`;
@@ -126,7 +128,7 @@ suite(title, () => {
       expect(result.text).not.toContain(victim.id.slice(0, 12));
       expect(changing(readLog(docker.log))).toEqual([]);
       expect(readFileSync(file, "utf8")).toBe(before);
-    });
+    }, LIMIT_MS);
   });
 
   it.each(CONTROL_VERBS)("CONTROL: %s with the record naming a genuinely labelled live boot reaches the fenced exec and exits 0", async (verb, args, stopped) => {
@@ -137,5 +139,5 @@ suite(title, () => {
     expect(result.code, result.text).toBe(0);
     expect(changing(readLog(docker.log)).map(({ argv }) => [argv[0], argv[4], argv.at(-2)]))
       .toEqual([["exec", boot.id, "state"], ["exec", boot.id, verb === "stop" ? "stop" : "resume"]]);
-  });
+  }, LIMIT_MS);
 });

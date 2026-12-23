@@ -49,7 +49,14 @@ const sessionDir = path.join(__dirname, '.omega-sessions');
 const sessionMarker = path.join(sessionDir, String(process.pid));
 let sessionMarkerMade = false;
 try {
-  fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+  // As open as the package itself: accounts that share this install must see that it is in use, and those that may
+  // write it leave their own markers. The names are process ids, nothing more.
+  if (fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 }) !== undefined) {
+    const { uid, gid, mode } = fs.statSync(__dirname);
+    // After \`sudo omega\` the folder must not be root's: the package's owner could leave no marker in it.
+    if (process.getuid && process.getuid() === 0) fs.lchownSync(sessionDir, uid, gid);
+    fs.chmodSync(sessionDir, mode & 0o777);
+  }
   // A marker already here is not ours: a killed process that had this pid left it, or another container that shares
   // this folder made it. Remove it, then create a new one ('wx'), so that a link at this path is never followed.
   // An empty marker counts as a running session, so taking another container's place only makes an update wait.

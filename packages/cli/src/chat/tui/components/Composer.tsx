@@ -1,4 +1,4 @@
-import { Box, Text, renderToString, useInput, useStdout, type DOMElement } from "ink";
+import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
@@ -59,6 +59,7 @@ import {
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
+import { formatInputCostPreview, type ChatInputCostPreview } from "../../input-cost-preview.js";
 import {
   collapsePaste,
   collapsePasteAtCursor,
@@ -123,6 +124,7 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  */
 function codePointCellWidth(cp: number): number {
   if (cp === 0) return 0;
+  if (cp === 0x09) return 2; // Ink draws a tab as two spaces
   if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) return 0;
   if (
     (cp >= 0x300 && cp <= 0x36f)
@@ -195,6 +197,11 @@ function indexAtDisplayCol(line: string, col: number): number {
   return line.length;
 }
 
+/** What wrapping counts: the most cells a terminal may take, so Ink never wraps a chunk again. */
+function wrapCellWidth(text: string): number {
+  return Math.max(displayWidth(text), cellsAtMost(text));
+}
+
 function bidiDisplayColAtIndex(line: string, index: number): number {
   const layout = bidiLayout(line);
   const visualIndex = bidiCursorVisualOffset(layout, index);
@@ -214,7 +221,7 @@ function wrapByDisplayWidth(line: string, width: number): string[] {
   let current = "";
   let currentWidth = 0;
   for (const seg of GRAPHEMES.segment(line)) {
-    const gw = graphemeCellWidth(seg.segment);
+    const gw = wrapCellWidth(seg.segment);
     if (current.length > 0 && currentWidth + gw > width) {
       chunks.push(current);
       current = seg.segment;
@@ -264,7 +271,7 @@ export function composerVisualLines(value: string, cursor: number, width: number
           acc = next;
         }
         // Caret past a chunk that exactly fills the box → a fresh visual line, ASCII and CJK alike.
-        if (col === line.length && chunks.length > 0 && displayWidth(chunks[chunks.length - 1] ?? "") === w) {
+        if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") === w) {
           chunks.push("");
           cursorChunk = chunks.length - 1;
           cursorColInChunk = 0;
@@ -470,6 +477,8 @@ export interface ComposerProps extends WithTheme {
   readonly skillMentionNames?: readonly string[];
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
+  /** Estimates newly attached @file or /load content while the draft is pending. */
+  readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   /**
    * Keep the terminal's own cursor visible at the insertion point (the hardware cursor option that
    * `/access on` turns on), for screen magnifiers and readers that follow the cursor.
@@ -1058,6 +1067,7 @@ export const Composer = memo(function Composer({
   onSuspend,
   messageDraft,
   attachmentsEnabled = true,
+  previewInputCost,
   hardwareCursor = false,
   slashArgChoiceOverrides
 }: ComposerProps) {
@@ -1100,6 +1110,7 @@ export const Composer = memo(function Composer({
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
   const [pathEntries, setPathEntries] = useState<readonly ChatCompletionPathEntry[]>([]);
+  const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
   // I7 — reverse history search; `undefined` = inactive. While set, the search owns the keyboard.
@@ -1250,6 +1261,18 @@ export const Composer = memo(function Composer({
       .catch(() => { if (!cancelled) { setPathEntries([]); } });
     return () => { cancelled = true; };
   }, [listPathEntries, mentionDir]);
+
+  useEffect(() => {
+    if (previewInputCost === undefined || value.trim().length === 0 || (!value.includes("@") && !/^\/load(?:\s|$)/u.test(value.trim()))) {
+      setInputCostPreview(undefined);
+      return;
+    }
+    let cancelled = false;
+    void previewInputCost(value)
+      .then((preview) => { if (!cancelled) setInputCostPreview(preview); })
+      .catch(() => { if (!cancelled) setInputCostPreview(undefined); });
+    return () => { cancelled = true; };
+  }, [previewInputCost, value]);
 
   // Blink the cursor block ~every 500ms — but ONLY while there is something to point AT, and only
   // for a bounded window after the last edit.
@@ -2284,7 +2307,9 @@ export const Composer = memo(function Composer({
                   ? busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
                   // ⇧⏎ is NOT advertised: without a keyboard protocol most terminals send it as a plain
                   // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
-                  : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
+                  : inputCostPreview !== undefined
+                ? `${formatInputCostPreview(inputCostPreview)} · ⏎ send`
+                : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
         </Text>
       </Box>
     </Box>

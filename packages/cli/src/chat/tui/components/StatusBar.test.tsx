@@ -10,7 +10,7 @@ const savedForceColor = vi.hoisted(() => {
 
 import { render } from "ink-testing-library";
 import { DESIGNER_TUI_THEMES } from "../themes.js";
-import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel, shortWorkspacePath, workspaceStatusLabel } from "./StatusBar.js";
+import { StatusBar, cacheExpiryWarning, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel, shortWorkspacePath, workspaceStatusLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
@@ -43,6 +43,33 @@ function baseStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
     ...overrides
   };
 }
+
+describe("prompt-cache expiry warning", () => {
+  const requestAt = 1_000;
+
+  it("warns after the route TTL with an estimate and compact-first action", () => {
+    expect(cacheExpiryWarning({
+      busy: false,
+      cacheWriteTtl: "5m",
+      cacheWriteTracking: true,
+      lastRequestAtMs: requestAt,
+      contextUsed: 42_000,
+    }, requestAt + 5 * 60_000 - 1)).toBeUndefined();
+    expect(cacheExpiryWarning({
+      busy: false,
+      cacheWriteTtl: "5m",
+      cacheWriteTracking: true,
+      lastRequestAtMs: requestAt,
+      contextUsed: 42_000,
+    }, requestAt + 5 * 60_000)).toBe("⚠ next turn will re-send ~42k uncached tokens; /compact first?");
+  });
+
+  it("does not warn while a request is running or when the route has no cache TTL", () => {
+    const expired = { cacheWriteTtl: "1h" as const, cacheWriteTracking: true, lastRequestAtMs: requestAt, contextUsed: 8_000 };
+    expect(cacheExpiryWarning({ ...expired, busy: true }, requestAt + 60 * 60_000)).toBeUndefined();
+    expect(cacheExpiryWarning({ ...expired, busy: false, cacheWriteTracking: false }, requestAt + 60 * 60_000)).toBeUndefined();
+  });
+});
 
 describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
   it("idle renders `<model> · <pct>%` and NOTHING of the retired segments", () => {
@@ -294,6 +321,35 @@ describe("StatusBar — single clipped line (never wraps mid-word)", () => {
 });
 
 describe("context figure labelling (WOW-4)", () => {
+  it("marks the HUD percentage as estimated until provider usage confirms it", () => {
+    const estimated = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({
+          contextUsed: 42000,
+          contextMax: 100000,
+          contextSegments: { system: 1000, pins: 0, history: 40000, toolSchemas: 1000, estimated: true },
+        })}
+      />
+    );
+    expect(plain(estimated.lastFrame() ?? "")).toContain("ctx ~42%");
+
+    const confirmed = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({
+          contextUsed: 42000,
+          contextMax: 100000,
+          contextSegments: { system: 1000, pins: 0, history: 40000, toolSchemas: 1000, estimated: false },
+        })}
+      />
+    );
+    expect(plain(confirmed.lastFrame() ?? "")).toContain("ctx 42%");
+    expect(plain(confirmed.lastFrame() ?? "")).not.toContain("ctx ~42%");
+  });
+
   it("labels the percentage `ctx N%` so a first-time reader knows what it measures", () => {
     const { lastFrame } = render(
       <StatusBar
@@ -494,5 +550,16 @@ describe("StatusBar — light-theme background canvas on dark terminals", () => 
       expect(plain(keysRaw)).toContain("Enter confirm · Esc cancel");
       expect(keysRaw).toContain(expectedBgSgr[themeId]);
     }
+  });
+
+  it("shows cache effectiveness when the provider reports cache usage", () => {
+    const frame = plain(render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        status={baseStatus({ cacheReadInputTokens: 1_500, cacheWriteInputTokens: 500, cacheHitRate: 0.75 })}
+        columns={120}
+      />
+    ).lastFrame() ?? "");
+    expect(frame).toContain("cache 1.5kr/500w · 75% hit");
   });
 });

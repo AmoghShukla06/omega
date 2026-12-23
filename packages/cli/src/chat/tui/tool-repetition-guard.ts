@@ -96,6 +96,10 @@ export function shouldDeliverToolRepetitionNotice(
 }
 
 /** Payload-free operator receipt for each model-facing convergence notice. */
+export function toolCallCapStopReceipt(limit: number): string {
+  return `Tool-call limit reached (${limit} calls); the turn stopped with partial work. Type /continue to resume with a fresh tool budget.`;
+}
+
 export function toolRepetitionVisibleReceipt(notice: ToolRepetitionNotice): string {
   switch (notice.kind) {
     case "post_artifact_compute_convergence":

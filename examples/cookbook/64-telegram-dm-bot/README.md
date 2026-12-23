@@ -127,7 +127,7 @@ The bot keeps its conversations under `.omega/` in the directory you start it fr
 
 <details><summary>Source</summary>
 
-The memory file's path (`packages/cli/src/chat/agent-runtime.ts:1044`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:380-393`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
+The memory file's path (`packages/cli/src/chat/agent-runtime.ts:1072`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:380-393`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
 
 </details>
 
@@ -318,7 +318,7 @@ Saved facts follow a user from a DM into group chats. Name only users who trust 
 
 <details><summary>Source</summary>
 
-The session ids (`packages/cli/src/gateway/gateway-sessions.ts:34-39`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:174-247`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:128-131`, `packages/cli/src/gateway/gateway-turn-policy.ts:67-107`, `packages/cli/src/chat/agent-runtime.ts:1047-1063`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:61-66`, `packages/cli/src/gateway/gateway-command.ts:78-83`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:206-208`, `packages/cli/src/gateway/gateway-command.ts:140`, `packages/cli/src/gateway/gateway-turn-policy.ts:147-148`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:34-41`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
+The session ids (`packages/cli/src/gateway/gateway-sessions.ts:34-39`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:174-247`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:128-131`, `packages/cli/src/gateway/gateway-turn-policy.ts:67-107`, `packages/cli/src/chat/agent-runtime.ts:1075-1091`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:61-66`, `packages/cli/src/gateway/gateway-command.ts:78-83`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:206-208`, `packages/cli/src/gateway/gateway-command.ts:140`, `packages/cli/src/gateway/gateway-turn-policy.ts:147-148`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:34-41`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
 
 </details>
 

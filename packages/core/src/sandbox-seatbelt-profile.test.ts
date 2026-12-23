@@ -256,6 +256,12 @@ describe.skipIf(!seatbeltHost)("seatbelt enforcement on this host (real sandbox-
     // The profile the kernel test spawns is the one LocalSandbox enforces (same policy inputs).
     expect(sandbox.describeConfinement().shell.writeConfinement).toBe("enforced");
     gitHeadBefore = git("rev-parse", "HEAD").stdout.trim();
+    // Apple's git and python3 look the real program up through xcrun, which with Xcode installed takes about a second and
+    // saves its answer in the per-user temp directory. The profile rightly refuses that write (programs outside the sandbox
+    // trust the file), so until something outside has saved it every confined call pays again. Here it is saved first, as on
+    // a machine in use: the tests below check what confined commands may do, with one time limit for several commands.
+    const warmed = spawnSync("bash", ["-lc", "git --version && python3 --version"], { cwd: root, env, encoding: "utf8" });
+    expect(warmed.status, warmed.stderr).toBe(0);
   }, 60_000);
 
   afterAll(async () => {

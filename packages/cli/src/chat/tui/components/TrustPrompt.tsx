@@ -1,5 +1,8 @@
-import { Box, Text, useInput } from "ink";
-import { useEffect, useRef, useState } from "react";
+import { Box, Text, measureElement, useInput, useStdout, type DOMElement } from "ink";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
+import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText } from "../../terminal-text-sanitizer.js";
+import { wrapWords } from "./approval-card-text.js";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
@@ -12,6 +15,7 @@ import {
   safeDefaultIndex
 } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { useShownMs } from "./use-shown-ms.js";
 
 /**
  * W3-05 — the directory trust card: shown the first time the full-screen chat opens in a directory, and again on
@@ -280,10 +284,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** Between a paste's start and end markers, where no key is a shortcut. */
   const pastingRef = useRef(false);
   const [locked, setLocked] = useState(false);
-  const shownAtRef = useRef<number | undefined>(undefined);
-  if (shownAtRef.current === undefined) {
-    shownAtRef.current = now();
-  }
+  const shownMs = useShownMs("trust", now);
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
   /** The `p` keys that just drove the preview: kept text if a sentence follows them ({@link PREVIEW_KEY_PROSE_MS}). */
@@ -291,7 +292,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   useEffect(() => () => onKeyState?.("ready"), [onKeyState]); // off screen (answered, or a tool approval took its place): the next card starts fresh, so the footer must too
   const decide = (choice: TrustPromptChoice): void => {
     decisionPending.current = true;
-    const providers = choice.kind === "decide" && choice.decision === "trusted" && inventory !== undefined ? trustCardShownProviders(inventory, width, compact, maxInventoryRows) : []; onDecide(providers.length > 0 ? { ...choice, providers } as TrustPromptChoice : choice);
+    const providers = choice.kind === "decide" && choice.decision === "trusted" ? providersOnScreen() : []; onDecide(providers.length > 0 ? { ...choice, providers } as TrustPromptChoice : choice);
   };
   const markStray = (): void => {
     strayRef.current = true;
@@ -332,7 +333,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       markStray();
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
+    const armed = consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
     const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
@@ -399,8 +400,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
   const { escalation } = ceremony;
+  const inner = width !== undefined ? (short ? width : width - 4) : undefined;
+  const shown = (text: string): string => cardText(text, inner);
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
+  const texts = [ceremony.directory, current, escalation.scopeNote, escalation.reason, ...(inventory?.groups.flatMap((entry) => entry.items) ?? []), ...(preview ?? [])];
+  const hidden = texts.some((text) => text !== undefined && (hasHiddenApprovalText(text) || hasUnseenText(text)));
   const notice = compact && refusal === TRUST_TYPING_PAUSED ? TRUST_TYPING_PAUSED_COMPACT : refusal;
 
   const actionHint = compact
@@ -416,28 +421,79 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const risk = compact
     ? "Files here can steer the model."
     : "Omega can read, edit and run files here. Only trust folders you know.";
-  const inventoryLines = inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows) : [];
+
+  // The parts that can be shortened share the rows that the rest of the card, and what is drawn around it, leave free.
+  // The list comes first: a provider that is not on the screen is not approved. A path of any length has a fixed limit.
+  const listLines = (most?: number): string[] => short || inventory === undefined ? [] : trustCardInventoryLines(inventory, width, compact, most);
+  const previewLines = short || preview === undefined ? [] : preview.flatMap((line) => shown(`  ${line}`).split("\n"));
+  const rowsOf = (text: string | undefined): number => text === undefined || text === "" ? 0 : shown(text).split("\n").length;
+  const nowText = current !== undefined && !short ? `now ${current}` : "";
+  const reason = short ? escalation.reason ?? escalation.scopeNote : escalation.escalated && escalation.reason !== undefined ? `▲ ${escalation.reason}` : "";
+  const warning = hidden ? APPROVAL_HIDDEN_TEXT_WARNING : "";
+  const [above, setAbove] = useState(0);
+  const room = useRowsLeft(rows === undefined ? undefined : rows - above);
+  const shareWith = (noticeRows: number) => shareRows(room.left, [
+    [noticeRows, noticeRows],
+    [2, listLines(maxInventoryRows).length],
+    [1, Math.min(rowsOf(ceremony.directory), TRUST_PATH_ROWS)],
+    [1, 1],
+    [1, rowsOf(risk)],
+    [1, rowsOf(reason)],
+    [1, rowsOf(nowText)],
+    [1, rowsOf(warning)],
+    [2, previewLines.length]
+  ]);
+  const approvable = (share: ReturnType<typeof shareRows>): readonly ProjectProviderEntry[] =>
+    short || share.short || inventory === undefined ? [] : trustCardShownProviders(inventory, width, compact, share.rows[1]);
+  const wanted = inventory?.providers?.length ?? 0;
+  const roomy = shareWith(0);
+  const tooSmall = approvable(roomy).length < wanted;
+  const share = tooSmall ? shareWith(1) : roomy;
+  const drawnProviders = approvable(share);
+  const [, listRows = 2, pathRows = 1, , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
+  const { stdout } = useStdout();
+  /** What the last layout drew, and in which width: the only providers an answer may cover. */
+  const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined }>({ providers: [], columns: undefined });
+  useLayoutEffect(() => {
+    const nextAbove = rowsAbove(room.card.current);
+    const again = room.measure() || nextAbove !== above; // drawn again at once with the rows just measured
+    if (nextAbove !== above) setAbove(nextAbove);
+    drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns };
+  });
+  /** Read at the key press: the window may have been made smaller after the card was drawn, and then no provider counts as shown. */
+  function providersOnScreen(): readonly ProjectProviderEntry[] {
+    const windowRows = Math.min(rows ?? Infinity, stdout?.rows ?? Infinity);
+    const group = room.card.current?.parentNode;
+    const fits = group !== undefined && inFlowBottom(group) + rowsAbove(room.card.current) <= liveRegionRowLimit(windowRows);
+    return fits && stdout?.columns === drawnRef.current.columns ? drawnRef.current.providers : [];
+  }
+  const shortRows = shortCardRows(room.left, { notice: tooSmall, path: rowsOf(ceremony.directory), risk: rowsOf(risk), warning: rowsOf(warning), remember });
+  const smallNotice = <Box ref={room.part(0)}>{tooSmall ? <Text color={theme.warn} bold>{cardLine(compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL, inner)}</Text> : null}</Box>;
 
   if (short) {
-    const pathBudget = (width ?? 40) * 2;
-    const directory = ceremony.directory.length > pathBudget ? `…${ceremony.directory.slice(1 - pathBudget)}` : ceremony.directory;
+    // The list is not drawn here, so the card says which key shows it, on a row it already has.
+    const choices = "Trust · Run reduced";
+    const choicesWithPreview = `${choices} · p: what it loads`;
     return (
-      <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
-        <Text bold color={theme.warn}>Directory trust check</Text>
-        <Box height={2} overflow="hidden"><Text color={theme.text}>{directory}</Text></Box>
-        <Text color={theme.warn} wrap="truncate-end">{escalation.reason ?? escalation.scopeNote}</Text>
-        <Text color={theme.warn}>{risk}</Text>
-        <Text color={theme.muted}>Trust · Run reduced</Text>
-        <Text color={theme.text} bold>{`Selected: ${TRUST_LABELS[selected]}`}</Text>
-        <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
+      <Box ref={room.card} flexDirection="column" {...(width !== undefined ? { width } : {})}>
+        <Box ref={room.part(1)}>{shortRows.title > 0 ? <Text bold color={theme.warn}>{cardLine("Directory trust check", inner)}</Text> : null}</Box>
+        <Box ref={room.part(2)}><Text color={theme.text}>{pathInRows(ceremony.directory, inner, shortRows.path)}</Text></Box>
+        <Box ref={room.part(3)}>{shortRows.reason > 0 ? <Text color={theme.warn}>{cardLine(reason, inner)}</Text> : null}</Box>
+        <Box ref={room.part(4)}>{hidden ? <Text color={theme.warn}>{startInRows(warning, inner, shortRows.warning)}</Text> : null}</Box>
+        <Box ref={room.part(5)}>{shortRows.risk > 0 ? <Text color={theme.warn}>{startInRows(risk, inner, shortRows.risk)}</Text> : null}</Box>
+        <Text color={theme.muted}>{typedHint || (inner !== undefined && choicesWithPreview.length > inner) ? choices : choicesWithPreview}</Text>
+        <Text color={theme.text} bold wrap="truncate-end">{`Selected: ${TRUST_LABELS[selected]}`}</Text>
+        <Box ref={room.part(6)}>{shortRows.remember > 0 ? <Text color={theme.muted} wrap="truncate-end">{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text> : null}</Box>
         {notice ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}
-        {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
-        <Text color={theme.muted}>{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text>
+        {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "No files to load", inner)}</Text>}
+        {smallNotice}
+        <Box ref={room.part(7)}>{shortRows.keys > 0 ? <Text color={theme.muted} wrap="truncate-end">{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text> : null}</Box>
       </Box>
     );
   }
   return (
     <Box
+      ref={room.card}
       flexDirection="column"
       borderStyle="round"
       borderColor={theme.warn}
@@ -449,15 +505,16 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.warn} bold>{"⚠ "}</Text>
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
       </Box>
-      <Text color={theme.text}>{ceremony.directory}</Text>
-      {current !== undefined ? <Text color={theme.muted}>{`now ${current}`}</Text> : null}
-      <Text color={theme.muted}>{risk}</Text>
-      {escalation.escalated && escalation.reason !== undefined ? (
-        <Text color={theme.warn}>{`▲ ${escalation.reason}`}</Text>
-      ) : null}
-      {inventoryLines.map((line, index) => (
-        <Text key={`inventory-${index}`} color={theme.muted}>{line}</Text>
-      ))}
+      <Box ref={room.part(1)} flexDirection="column">
+        <Text color={theme.text}>{pathInRows(ceremony.directory, inner, pathRows)}</Text>
+        {hidden ? <Text color={theme.warn}>{startInRows(warning, inner, warningRows)}</Text> : null}
+        {nowText !== "" ? <Text color={theme.muted}>{startInRows(nowText, inner, nowRows)}</Text> : null}
+        <Text color={theme.muted}>{startInRows(risk, inner, riskRows)}</Text>
+        {reason !== "" ? <Text color={theme.warn}>{startInRows(reason, inner, reasonRows)}</Text> : null}
+        {listLines(listRows).map((line, index) => (
+          <Text key={`inventory-${index}`} color={theme.muted}>{line}</Text>
+        ))}
+      </Box>
       <Box flexDirection="column" marginTop={1}>
         {TRUST_OPTIONS.map((option, i) => (
           <Text key={option} {...(sel === i ? { color: theme.warn, bold: true } : { color: theme.muted })}>
@@ -469,10 +526,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       {preview !== undefined ? (
         <Box flexDirection="column">
           <Text color={theme.text}>{"would load if trusted (names only; nothing runs):"}</Text>
-          {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
+          <Box ref={room.part(2)} flexDirection="column">
+            {firstRows(previewLines, inner, previewRows).map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{line}</Text>)}
+          </Box>
         </Box>
       ) : null}
       {notice !== undefined ? <Text color={theme.warn}>{notice}</Text> : null}
+      {smallNotice}
       <Text color={theme.muted}>{hint}</Text>
       {remember || locked || saved !== undefined ? <Text color={theme.warn}>{trustRememberLine({ remember, locked, saved }, compact)}</Text> : null}
     </Box>
@@ -496,14 +556,10 @@ export function trustCardInventoryLines(inventory: DirectoryTrustInventory, widt
   const visibleInventory = inventory.groups.every((group) => group.items.length > 0)
     ? inventory
     : { ...inventory, groups: inventory.groups.filter((group) => group.items.length > 0) };
-  const lines = compact
-    ? directoryTrustInventoryLines(visibleInventory, { compact }).map((line) => (inner !== undefined && line.length > inner ? `${line.slice(0, Math.max(1, inner - 1))}…` : line))
-    : directoryTrustInventoryLines(visibleInventory, { ...(inner !== undefined ? { width: inner } : {}), compact });
-  const budget = maxRows !== undefined ? Math.max(2, Math.floor(maxRows)) : undefined;
-  if (budget === undefined || lines.length <= budget) return lines;
-  const kept = lines.slice(0, budget - 1);
-  const more = trustCardInventoryMoreLine(lines.length - kept.length);
-  return [...kept, inner !== undefined && more.length > inner ? `${more.slice(0, Math.max(1, inner - 1))}…` : more];
+  const whole = directoryTrustInventoryLines(visibleInventory, { compact });
+  const lines = compact ? whole.map((line) => cardLine(line, inner))
+    : whole.flatMap((line, index) => hangingRows(line, inner, index === 0 ? "  " : "    "));
+  return firstRows(lines, inner, maxRows);
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
@@ -518,6 +574,101 @@ export function trustCardShownProviders(inventory: DirectoryTrustInventory, widt
   const packed = (text: string): string => text.replace(/\s/gu, "");
   const shown = packed(trustCardInventoryLines(inventory, width, compact, maxRows).join(""));
   return (inventory.providers ?? []).filter((entry) => shown.includes(packed(printableText(projectProviderLine(entry)))));
+}
+
+/** `text` in rows no terminal draws wider than `width`, with hidden characters written out, as on an approval card. */
+function cardText(text: string, width: number | undefined): string {
+  const drawn = drawnApprovalText(sanitizeApprovalText(text));
+  return width === undefined ? drawn : drawn.split("\n").flatMap((line) => wrapWords(line, width)).join("\n");
+}
+
+/** The first of `lines`, at most `maxRows` (at least two): the last row then says how many were left out. */
+function firstRows(lines: string[], width: number | undefined, maxRows?: number): string[] {
+  const budget = maxRows !== undefined ? Math.max(2, Math.floor(maxRows)) : undefined;
+  if (budget === undefined || lines.length <= budget) return lines;
+  const kept = lines.slice(0, budget - 1);
+  return [...kept, cardLine(trustCardInventoryMoreLine(lines.length - kept.length), width)];
+}
+
+/** `text` in at most `most` rows: what does not fit is cut at its end, and an ellipsis says so. */
+function startInRows(text: string, width: number | undefined, most: number): string {
+  const lines = cardText(text, width).split("\n");
+  return lines.length <= most ? lines.join("\n") : [...lines.slice(0, most - 1), cardLine(lines.slice(most - 1).join(" "), width)].join("\n");
+}
+
+/**
+ * The folder's path in at most `most` rows, counted after its hidden characters are written out. A longer one is cut in
+ * the middle, where a mark says so: its start and its end, with the folder's own name, stay.
+ */
+function pathInRows(directory: string, width: number | undefined, most: number): string {
+  const whole = cardText(directory, width);
+  if (width === undefined || whole.split("\n").length <= most) return whole;
+  const characters = Array.from(cardText(directory, undefined).replaceAll("\n", " "));
+  const cut = (kept: number): string => {
+    const start = Math.floor(kept / 3);
+    const mark = width * most >= 120 ? `… (${characters.length - kept} characters cut) …` : "…cut…";
+    return cardText(`${characters.slice(0, start).join("")} ${mark} ${characters.slice(characters.length - kept + start).join("")}`, width);
+  };
+  let [fits, tooMany] = [0, characters.length];
+  while (tooMany - fits > 1) {
+    const kept = Math.floor((fits + tooMany) / 2);
+    if (cut(kept).split("\n").length <= most) fits = kept;
+    else tooMany = kept;
+  }
+  return cut(fits);
+}
+
+/** The rows the App draws above the group that holds the card and cannot shorten (its other boxes). */
+function rowsAbove(card: DOMElement | null): number {
+  const group = card?.parentNode;
+  return (group?.parentNode?.childNodes ?? []).reduce((sum, node) =>
+    node === group || node.nodeName === "#text" || node.style.position === "absolute" || node.style.flexShrink !== 0 ? sum : sum + measureElement(node).height, 0);
+}
+
+/**
+ * The rows of the short card's parts. The folder, the title and the risk get theirs before the others. The card's own
+ * keys are the first to be left out: the footer under the card names them too. Remember keeps its row while it is on.
+ */
+function shortCardRows(
+  left: number | undefined,
+  all: { readonly notice: boolean; readonly path: number; readonly risk: number; readonly warning: number; readonly remember: boolean }
+) {
+  const [, path = 1, title = 1, risk = 1, morePath = 0, remember = 1, moreRisk = 0, reason = 1, warning = 1, keys = 1] = shareRows(left, [
+    [1, all.notice ? 1 : 0],
+    [1, 1],
+    [0, 1],
+    [0, 1],
+    [0, Math.min(all.path, 2) - 1],
+    [all.remember ? 1 : 0, 1],
+    [0, all.risk - 1],
+    [0, 1],
+    [1, all.warning],
+    [0, 1]
+  ]).rows;
+  return { path: path + morePath, title, risk: risk + moreRisk, remember, reason, warning, keys };
+}
+
+/** The most rows the folder's path takes, however long it is. */
+const TRUST_PATH_ROWS = 8;
+/** The answer does not cover a provider that the window cannot show: the card says so. */
+export const TRUST_TOO_SMALL = "Window too small to show every provider: one not shown is not approved";
+/** The same at 60 columns or fewer. */
+export const TRUST_TOO_SMALL_COMPACT = "Window too small for all providers";
+
+/** The same as {@link cardText} on one row: what does not fit is cut, and an ellipsis says so. */
+function cardLine(text: string, width: number | undefined): string {
+  const line = cardText(text, undefined).replaceAll("\n", " ");
+  const fits = width === undefined || wrapWords(line, width).length === 1;
+  return fits ? line : `${wrapWords(line, Math.max(1, width - 2))[0]}…`;
+}
+
+/** The same with `indent` before each row after the first. */
+function hangingRows(text: string, width: number | undefined, indent: string): string[] {
+  const drawn = drawnApprovalText(sanitizeApprovalText(text));
+  if (width === undefined) return [drawn];
+  const first = wrapWords(drawn, width)[0] ?? "";
+  const rest = drawn.slice(first.length).trimStart();
+  return [first, ...(rest.length > 0 ? wrapWords(rest, Math.max(1, width - indent.length)).map((row) => `${indent}${row}`) : [])];
 }
 
 /**
@@ -583,3 +734,6 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
+import { inFlowBottom } from "../live-region-cap.js";
+import { liveRegionRowLimit } from "../live-viewport.js";
+import { shareRows, useRowsLeft } from "../trust-card-rows.js";

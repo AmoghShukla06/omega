@@ -53,6 +53,17 @@ describe("omega optimize --generate", { timeout: 60_000 }, () => {
     await rm(tmp, { recursive: true, force: true });
   });
 
+  it("refuses --suite instead of reading its value as the plan file", async () => {
+    for (const flags of [["--suite", "omega.eval.json"], ["--suite=omega.eval.json", "--plan", "omega.optimize.json"]]) {
+      const run = await runCli(["optimize", "--generate", "--spec", "omega.agent.json", ...flags]);
+      expect(run.code).toBe(2);
+      expect(run.stdout).toBe("");
+      expect(run.stderr).toContain("--suite is not a flag of this command");
+      expect(run.stderr).toContain("evalSuites");
+      expect(run.stderr).toContain("Nothing was run.");
+    }
+  });
+
   it("generates candidates, scores them on the fit set only, and reports rounds, bounds and held-out separately", async () => {
     const run = await runCli(["optimize", "--plan", "omega.optimize.json", "--generate", "--rounds", "2", "--candidates-per-round", "1", "--seed", "5", "--json"]);
     expect(run.stderr).toBe("");

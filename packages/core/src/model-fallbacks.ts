@@ -49,6 +49,8 @@ export interface ModelFallbackInfo {
 export interface ModelFallbackOptions {
   /** Defaults to isTransientModelError; cannot override cancellation or transport finality. */
   readonly shouldFallback?: (error: unknown) => boolean;
+  /** Called for every eligible failed provider, including the last one. A thrown callback stops the chain. */
+  readonly onFailure?: (failure: ModelFallbackFailure) => void;
   /** Called before the next attempt. A thrown callback error stops the chain. */
   readonly onFallback?: (info: ModelFallbackInfo) => void;
 }
@@ -89,8 +91,13 @@ export function withModelFallbacks(
   const providers = [primary, ...fallbacks];
   // Options are opt-in own claims, never inherited defaults.
   const shouldFallback = (Object.hasOwn(options, "shouldFallback") ? options.shouldFallback : undefined) ?? isTransientModelError;
+  const onFailure = Object.hasOwn(options, "onFailure") ? options.onFailure : undefined;
   const onFallback = Object.hasOwn(options, "onFallback") ? options.onFallback : undefined;
-  const normalizedOptions: ModelFallbackOptions = { shouldFallback, ...(onFallback === undefined ? {} : { onFallback }) };
+  const normalizedOptions: ModelFallbackOptions = {
+    shouldFallback,
+    ...(onFailure === undefined ? {} : { onFailure }),
+    ...(onFallback === undefined ? {} : { onFallback }),
+  };
 
   const billingSource = (provider: ModelProvider | undefined): ModelProvider["billingSource"] =>
     provider === undefined ? undefined : ownField(provider, "billingSource");
@@ -119,7 +126,9 @@ export function withModelFallbacks(
     // A predicate can itself attach a terminal decision; never undo it.
     if (!eligible || terminal(error)) throw error;
     const from = ownField(providers[index]!, "id")!;
-    failures.push({ providerId: from, error });
+    const failure = { providerId: from, error };
+    onFailure?.(failure);
+    failures.push(failure);
     if (next === undefined) throw new ModelFallbackError(failures);
     onFallback?.({ from, to: ownField(next, "id")!, error, attempt: index + 1 });
     signal?.throwIfAborted();

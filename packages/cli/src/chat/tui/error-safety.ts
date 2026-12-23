@@ -1,6 +1,7 @@
 import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
+import { sanitizeApprovalText } from "../approval-visible-text.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
 
 /**
@@ -79,7 +80,7 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   // A STRING cause is an already-rendered failure message (a `ToolResult.error`); a thrown value gets the
   // `name: message` labelling. Both take the identical redaction, collapse, and cap.
   const detail = typeof cause === "string" ? safeTuiDetailText(cause) : safeTuiErrorDetail(cause);
-  return `${head} ${detail}\n${tail}`;
+  return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
 }
 
 function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
@@ -162,19 +163,21 @@ function safeTool(tool: TuiTool): TuiTool {
   };
 }
 
+const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), false);
+
 function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   // Approval prompts must mask credential values only, never target or home file paths.
-  const command = safeTuiTextDetailed(request.command, false);
-  const risk = safeTuiTextDetailed(request.risk, false);
-  const factor = request.factor !== undefined ? safeTuiTextDetailed(request.factor, false) : undefined;
-  const detail = request.detail !== undefined ? safeTuiTextDetailed(request.detail, false) : undefined;
-  const kind = request.kind !== undefined ? safeTuiTextDetailed(request.kind, false) : undefined;
+  const command = safeApprovalText(request.command);
+  const risk = safeApprovalText(request.risk);
+  const factor = request.factor !== undefined ? safeApprovalText(request.factor) : undefined;
+  const detail = request.detail !== undefined ? safeApprovalText(request.detail) : undefined;
+  const kind = request.kind !== undefined ? safeApprovalText(request.kind) : undefined;
   const origin = request.origin !== undefined
     ? (request.decisionDisplay !== undefined
         ? redactVisibleTextWithCount(request.origin, false)
-        : safeTuiTextDetailed(request.origin, false))
+        : safeApprovalText(request.origin))
     : undefined;
-  const executionTarget = request.executionTarget !== undefined ? safeTuiTextDetailed(request.executionTarget, false) : undefined;
+  const executionTarget = request.executionTarget !== undefined ? safeApprovalText(request.executionTarget) : undefined;
   const maskedSpans =
     command.maskedSpans +
     risk.maskedSpans +
@@ -366,3 +369,5 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
     }
   };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { managedRefusalAdvice } from "../managed-settings.js";

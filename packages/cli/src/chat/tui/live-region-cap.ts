@@ -56,7 +56,7 @@ function inkRootOf(node: DOMElement): DOMElement | undefined {
 export const YOGA_EDGE_TOP = 1;
 
 /** The lowest row the region's in-flow children reach (`<Static>` is absolute and not counted). */
-function inFlowBottom(region: DOMElement): number {
+export function inFlowBottom(region: DOMElement): number {
   let bottom = 0;
   for (const child of region.childNodes) {
     const node = child.yogaNode;
