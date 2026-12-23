@@ -407,6 +407,7 @@ async function readKeyFile(keyFile: string, noFollow = false): Promise<string> {
 
 /** Throw when the keyfile's `stats` show group or other permission bits, or an owner other than the process user. */
 function refuseSharedKeyFile(keyFile: string, info: { readonly mode: number; readonly uid: number }): void {
+  if (process.platform === "win32") return;
   if ((info.mode & 0o077) !== 0 || info.uid !== process.getuid?.()) {
     throw new MemoryFileKeyError("key_invalid", "The memory key file is readable by other users or is owned by another user. Run chmod 600 on it (as its owner) before it is used.", keyFile);
   }

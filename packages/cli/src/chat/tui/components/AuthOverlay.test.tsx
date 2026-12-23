@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { AuthOverlay, authOverlayAction, AUTH_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 
 describe("a typed line must not pick an auth method", () => {
   // REGRESSION GUARD. This overlay REPLACES the composer, and a digit fired a method IMMEDIATELY —
@@ -268,6 +269,21 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     expect(subscriptionTermsAction("y", { ctrl: true })).toBe("noop");
     expect(subscriptionTermsAction("y", { meta: true })).toBe("noop");
     expect(subscriptionTermsAction("x", {})).toBe("noop");
+    expect(subscriptionTermsAction("y", {}, false)).toBe("noop");
+  });
+
+  it("does not let an Esc-held y answer the card, or a y typed as it appears", async () => {
+    const onAccept = vi.fn();
+    const onDecline = vi.fn();
+    const { stdin } = render(<SubscriptionTermsCard theme={defaultTuiTheme} notice={NOTICE} onAccept={onAccept} onDecline={onDecline} />);
+    stdin.write("\u001by");
+    stdin.write("y");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onAccept).not.toHaveBeenCalled();
+    expect(onDecline).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
+    stdin.write("y");
+    await vi.waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
   });
 
   it("shows the vendor-specific notice, where the answer is kept, and the keys", () => {
@@ -284,6 +300,7 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     const onDecline = vi.fn();
     const { stdin } = render(<SubscriptionTermsCard theme={defaultTuiTheme} notice={NOTICE} onAccept={onAccept} onDecline={onDecline} />);
     stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
     stdin.write("y");
     await vi.waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
     stdin.write("n");

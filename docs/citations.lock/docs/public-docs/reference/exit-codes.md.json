@@ -34,7 +34,7 @@
       "packages/cli/src/deploy-command.ts:865-868": [{ "text": "if (action === \"deploy\" && draft.target === undefined)", "sha": "4a19c0b08cb1" }],
       "packages/cli/src/doctor/doctor-command.ts:258": [{ "text": "const failed = results.some((r) => r.status === \"fail\");", "sha": "f4f9adf35409" }],
       "packages/cli/src/gateway/gateway-config.ts:42": [{ "text": "errors.push(unservedPlatformError(platform));", "sha": "ade937dfda4f" }],
-      "packages/cli/src/index.ts:213": [{ "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }, { "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }],
+      "packages/cli/src/index.ts:214": [{ "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }, { "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }],
       "packages/cli/src/init-command.ts:1000-1001": [{ "text": "if (!INIT_REMOTE_PROVIDERS.includes(provider)) {", "sha": "be22a50a3361" }],
       "packages/cli/src/learn-command.ts:35": [{ "text": "io.stdout.write(`Unknown learn subcommand: ${maskEchoedValue(command)}\\n`);", "sha": "5f1dcd801500" }],
       "packages/cli/src/learn-command.ts:75": [{ "text": "io.stdout.write(`error: cannot read dataset ${maskEchoedValue(dataset)}: file not found\\n`);", "sha": "703d25357be2" }],
@@ -61,7 +61,7 @@
       "packages/cli/src/setup-command.ts:193-197": [{ "text": "const named = setupProviderFlag(args);", "sha": "489dc45f3dcb" }],
       "packages/cli/src/society-run-command.ts:88": [{ "text": "export const SOCIETY_RUN_BUDGET_EXIT = 3;", "sha": "784212856ce2" }],
       "packages/cli/src/unrecognised-option.ts:22-29": [{ "text": "export function unrecognisedOptionRefusal(token: string, position: number, declared: DeclaredFlags): string {", "sha": "b35a3a251a64" }],
-      "packages/cli/src/web-command.ts:1730-1731": [{ "text": "/** The first argument `omega web` does not take: a flag it ignored, named only by its position, or a stray word, as typed; undefined when there is none. */", "sha": "1349cc5fb18a" }],
+      "packages/cli/src/web-command.ts:1734-1735": [{ "text": "/** The first argument `omega web` does not take: a flag it ignored, named only by its position, or a stray word, as typed; undefined when there is none. */", "sha": "1349cc5fb18a" }],
       "packages/cli/src/worker-exit-code.ts:14": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "2f93ed27b434" }],
       "packages/core/src/agent-contract.ts:517": [{ "text": "if (tool.metadata?.preview === true) {", "sha": "a05858772321" }],
       "packages/core/src/project-capabilities.ts:136": [{ "text": "preview: true,", "sha": "f4f2c10c337b" }]

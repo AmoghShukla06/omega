@@ -1016,7 +1016,7 @@ export function registerCorePersonalTools(registry?: ToolRegistry, options?: Cor
 // @public (undocumented)
 export function requiredPermissionsForBuiltInTools(toolNames: readonly ToolName[]): ToolPermissionRequirement[];
 
-// @public (undocumented)
+// @public
 interface ResolvedShell {
     readonly executable: string;
     // (undocumented)
@@ -1239,7 +1239,7 @@ interface SearchResultPart extends ContentPartBase {
     readonly type: "search_result";
 }
 
-// @public (undocumented)
+// @public
 type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
 
 // @public (undocumented)
@@ -1255,7 +1255,7 @@ interface SubagentModelSelection {
     readonly requested?: string;
 }
 
-// @public (undocumented)
+// @public
 const SUPPORTED_SHELL_NAMES: readonly ["bash", "zsh"];
 
 // @public (undocumented)
@@ -1264,7 +1264,7 @@ export type SupportedImageMime = "image/png" | "image/jpeg" | "image/gif" | "ima
 // @public
 export function supportedImageMime(bytes: Uint8Array): SupportedImageMime | undefined;
 
-// @public (undocumented)
+// @public
 type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
 
 // @public

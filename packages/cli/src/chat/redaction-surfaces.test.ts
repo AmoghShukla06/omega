@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildScrubbedCrashReport, scrubCrashText } from "../telemetry/crash-scrub.js";
 import { scrubJsonValue, scrubText } from "./atif-trajectory.js";
-import { redactForShare } from "./share-surface.js";
+import { extractChatShareWorkflow, redactForShare, renderChatShareHtml } from "./share-surface.js";
 import { createTrajectDbBridge } from "./trajectdb-bridge.js";
 
 // Fixtures are joined at run time so no scanner reads a credential-shaped literal in this file.
@@ -71,6 +71,29 @@ describe("/share export text", () => {
   it("masks the process's own credential values and JSON arrays under secret names", () => {
     expect(redactForShare(`your key ${GENERATED} works`, [GENERATED])).not.toContain(GENERATED);
     expect(redactForShare(`{"apiKeys": ["${GENERATED}"]}`, [])).not.toContain(GENERATED);
+  });
+
+  it("masks by name in a shared workflow, and keeps the rest of it", () => {
+    const node = {
+      id: "call",
+      kind: "http",
+      maxTokens: 256,
+      headers: [{ name: "X-Api-Key", value: "fakeplainvalue" }],
+    };
+    const page = renderChatShareHtml({
+      sessionId: "s1",
+      workspace: "/w",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      messages: [],
+      workflow: { id: "handoff", nodes: [{ ...node, password: "fakeplainvalue" }] },
+    });
+    expect(page.html).not.toContain("fakeplainvalue");
+    const workflow = extractChatShareWorkflow(page.html) as { nodes: Record<string, unknown>[] };
+    expect(workflow).toMatchObject({
+      id: "handoff",
+      nodes: [{ id: "call", kind: "http", maxTokens: 256 }],
+    });
+    expect(Object.keys(workflow.nodes[0]!)).toEqual([...Object.keys(node), "password"]);
   });
 });
 

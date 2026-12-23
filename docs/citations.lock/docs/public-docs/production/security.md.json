@@ -8,7 +8,7 @@
       "packages/cli/src/chat/privacy-surface.ts:130-176": [{ "text": "", "sha": "37cfd030118f" }],
       "packages/cli/src/chat/privacy-surface.ts:32-54": [{ "text": "const AUTOMATIC_NETWORK_CHECKS = [", "sha": "4cbc8f530ac3" }],
       "packages/cli/src/cli-main.ts:1552": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
-      "packages/cli/src/index.ts:91": [{ "text": "* timer armed before records zero ticks, measured). Painting at these boundaries puts a rising figure", "sha": "c38e6f6893a9" }],
+      "packages/cli/src/index.ts:92": [{ "text": "* timer armed before records zero ticks, measured). Painting at these boundaries puts a rising figure", "sha": "c38e6f6893a9" }],
       "packages/cli/src/runtime-adapter-command.ts:1124-1165": [{ "text": "function runtimeAdapterCredentialProviderFromArgs(", "sha": "f0d99e24249e" }],
       "packages/cli/src/runtime-adapter-command.ts:631-647": [{ "text": "const dispatch = await dispatchOmegaRuntimeAdapterBridge(manifestRecord.manifest, cleanObject({", "sha": "ccee1b8a1f68" }],
       "packages/cli/src/runtime-adapter-command.ts:810-816": [{ "text": "const poll = await pollOmegaRuntimeAdapterInvocationStatus(manifestRecord.manifest, current.invocation, cleanObject({", "sha": "70a194ff3e19" }],

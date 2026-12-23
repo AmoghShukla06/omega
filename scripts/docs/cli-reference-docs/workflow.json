@@ -70,7 +70,14 @@
       "--repeats": {
         "summary": "Run each case this many times, each in its own session. A case passes only when every run passes, and its score is the mean.",
         "default": "1"
-      }
+      },
+      "--backend": "Run the steps against this model vendor, such as `openai` or `anthropic`.",
+      "--spec": "An agent spec the workflow's steps use. Repeat it for more.",
+      "--max-supersteps": "The most rounds of steps one case may take. The case fails past it.",
+      "--tag": "With `--save-suite`: a tag for the saved suite. Repeat it for more.",
+      "--author": "With `--save-suite`: the author to record on the saved suite.",
+      "--force-new-version": "With `--save-suite`: save a new version even when the suite has not changed.",
+      "--label": "With `--record-run`: a label for the recorded run."
     },
     "optimize": {
       "--repeats": {
@@ -78,6 +85,14 @@
         "default": "1"
       },
       "--ship-cockpit-route-dispatch-plan": "A release scorecard, as `omega release report --out` writes it, whose route-dispatch remediation is folded into the communication profile before optimizing."
+    },
+    "run": {
+      "--backend": "Run the steps against this model vendor, such as `openai` or `anthropic`.",
+      "--spec": "An agent spec the workflow's steps use. Repeat it for more.",
+      "--max-supersteps": {
+        "summary": "The most rounds of steps one run may take. The run fails past it.",
+        "default": "64"
+      }
     }
   },
   "flags": {

@@ -48,6 +48,8 @@ interface WizardKey {
   readonly downArrow?: boolean;
   readonly return?: boolean;
   readonly escape?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
   /** Ink reports Ctrl-C as `c` with `ctrl`; a chord is never text and never a step key. */
   readonly ctrl?: boolean;
   readonly meta?: boolean;
@@ -350,6 +352,8 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onSkip: () => void;
   /** Text typed at the chooser that this overlay does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace/Delete while the wizard is up: remove the last character of the kept draft. */
+  readonly onStrayErase?: () => void;
   readonly onCommand?: (line: string) => void;
   readonly initialState?: WizardState;
   readonly onStateChange?: (state: WizardState) => void;
@@ -401,7 +405,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState ?? { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -443,6 +447,15 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       return;
     }
     const current = stateRef.current;
+    // Ink reports terminal Backspace as `backspace` (and Delete as `delete`). These keys edit the
+    // draft the wizard has been keeping for the composer; they are never wizard actions. Preserve
+    // the typing barrier so erasing cannot turn a sentence into an accidental setup decision.
+    if ((key.backspace === true || key.delete === true) && key.meta !== true) {
+      // Erase the same character the composer drops, so Enter never sends text the user removed.
+      setState({ ...current, strayLine: Array.from(current.strayLine ?? "").slice(0, -1).join("") });
+      onStrayErase?.();
+      return;
+    }
     const currentMode: WizardMode = current.mode ?? "guided";
     const providerConfigured = currentMode === "choose"
       ? chooseConfiguredOption !== undefined

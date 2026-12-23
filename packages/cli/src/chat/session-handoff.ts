@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { execFile as execFileCallback } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import type { Message } from "@omega/core";
@@ -33,6 +35,7 @@ const KEY_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
 /** Where a handoff runs: the local personal-service daemon, or a hosted runtime (same transfer unit). */
 export type SessionHandoffTarget = "daemon" | "hosted";
+export type SessionHandoffHostedProvider = "e2b" | "daytona";
 /**
  * pending → dispatched (claimed by a drain) → completed | failed. Never re-run once terminal/claimed; a claimed
  * run known not to have started goes back to pending. No new status for that: an older Omega refuses the whole
@@ -57,6 +60,11 @@ export interface SessionHandoffAttempt {
 export interface SessionHandoffArtifactRef {
   readonly runId: string;
   readonly summary?: string;
+  /** Workspace-relative path to the patch pulled back from the hosted run. */
+  readonly patchPath?: string;
+  readonly baseSha?: string;
+  readonly headSha?: string;
+  readonly changedFiles?: number;
   readonly worktree?: string;
   readonly mergeReceiptId?: string;
   /** Aligns with the background-merge-review contract so the same review UI applies. */
@@ -78,6 +86,10 @@ export interface SessionHandoffSpec {
   readonly createdAt: string;
   readonly turns: number;
   readonly transcriptDigest: string;
+  /** Repository metadata captured when the handoff is sealed, so a hosted runner never guesses a checkout. */
+  readonly repositoryUrl?: string;
+  readonly commitSha?: string;
+  readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly title?: string;
 }
 
@@ -121,6 +133,9 @@ export interface AppendSessionHandoffInput {
   readonly target: SessionHandoffTarget;
   readonly turns: number;
   readonly transcriptDigest: string;
+  readonly repositoryUrl?: string;
+  readonly commitSha?: string;
+  readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly title?: string;
 }
 
@@ -176,11 +191,15 @@ function loadOrCreateHandoffKey(env: NodeJS.ProcessEnv): Buffer {
 
 /** HMAC over the sealed spec + prevHash — the mutable state fields are intentionally excluded. */
 function handoffHash(key: Buffer, spec: SessionHandoffSpec, prevHash: string): string {
+  const legacyFields = [
+    SESSION_HANDOFF_PROTOCOL, spec.id, spec.sessionId, spec.projectId, spec.instruction, spec.target,
+    String(spec.artifactOnly), spec.createdAt, String(spec.turns), spec.transcriptDigest
+  ];
+  const sealedFields = spec.repositoryUrl !== undefined || spec.commitSha !== undefined || spec.hostedProvider !== undefined
+    ? [spec.repositoryUrl ?? "", spec.commitSha ?? "", spec.hostedProvider ?? ""]
+    : [];
   return createHmac("sha256", key)
-    .update([
-      SESSION_HANDOFF_PROTOCOL, spec.id, spec.sessionId, spec.projectId, spec.instruction, spec.target,
-      String(spec.artifactOnly), spec.createdAt, String(spec.turns), spec.transcriptDigest, spec.title ?? "", prevHash
-    ].join("\n"))
+    .update([...legacyFields, ...sealedFields, spec.title ?? "", prevHash].join("\n"))
     .digest("hex");
 }
 
@@ -222,6 +241,38 @@ function messageText(content: Message["content"] | undefined): string {
   return typeof content === "string" ? content : JSON.stringify(content);
 }
 
+export interface SessionHandoffRepository {
+  readonly repositoryUrl: string;
+  readonly commitSha: string;
+}
+
+const execFile = promisify(execFileCallback);
+const COMMIT_SHA_PATTERN = /^[0-9a-f]{40}$/i;
+
+/** Capture only public checkout metadata; credentials embedded in a remote URL are never sealed. */
+export async function resolveSessionHandoffRepository(workspaceRoot: string): Promise<SessionHandoffRepository | undefined> {
+  try {
+    const [shaResult, remoteResult] = await Promise.all([
+      execFile("git", ["rev-parse", "HEAD"], { cwd: workspaceRoot, maxBuffer: 4096 }),
+      execFile("git", ["remote", "get-url", "origin"], { cwd: workspaceRoot, maxBuffer: 4096 })
+    ]);
+    const commitSha = shaResult.stdout.trim();
+    const remote = remoteResult.stdout.trim();
+    if (!COMMIT_SHA_PATTERN.test(commitSha)) return undefined;
+    const url = new URL(remote);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    url.username = "";
+    url.password = "";
+    // A token can also sit in the query (`?private_token=...`) or the fragment; a clone needs neither.
+    url.search = "";
+    url.hash = "";
+    return { repositoryUrl: url.toString(), commitSha };
+  } catch {
+    // A non-git workspace can still use the local daemon target; hosted execution fails closed later.
+    return undefined;
+  }
+}
+
 function sealHandoffRecord(input: AppendSessionHandoffInput, prevHash: string, key: Buffer, at: Date): SessionHandoffRecord {
   const spec: SessionHandoffSpec = {
     id: randomUUID(),
@@ -233,6 +284,9 @@ function sealHandoffRecord(input: AppendSessionHandoffInput, prevHash: string, k
     createdAt: at.toISOString(),
     turns: input.turns,
     transcriptDigest: input.transcriptDigest,
+    ...(input.repositoryUrl !== undefined ? { repositoryUrl: input.repositoryUrl } : {}),
+    ...(input.commitSha !== undefined ? { commitSha: input.commitSha } : {}),
+    ...(input.hostedProvider !== undefined ? { hostedProvider: input.hostedProvider } : {}),
     ...(input.title !== undefined ? { title: input.title } : {})
   };
   return { ...spec, prevHash, hash: handoffHash(key, spec, prevHash), status: "pending" };
@@ -455,6 +509,8 @@ export interface DrainSessionHandoffsOptions {
   readonly now: number;
   readonly fire: (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome>;
   readonly limit?: number;
+  /** Claim only records for this target; the others stay pending for a runner that executes them. */
+  readonly target?: SessionHandoffTarget;
 }
 
 export interface SessionHandoffDrainRecord {
@@ -502,7 +558,9 @@ function attemptStateOf(outcome: SessionHandoffFireOutcome): SessionHandoffAttem
 export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsOptions): Promise<SessionHandoffDrainSummary> {
   const snapshot = options.store.load();
   const at = new Date(options.now).toISOString();
-  const pendingRecords = snapshot.records.filter((record) => record.status === "pending");
+  const pendingRecords = snapshot.records.filter(
+    (record) => record.status === "pending" && (options.target === undefined || record.target === options.target)
+  );
   if (!snapshot.chainOk) {
     return { chainOk: false, pending: pendingRecords.length, drained: 0, completed: 0, failed: 0, retrying: 0, records: [] };
   }

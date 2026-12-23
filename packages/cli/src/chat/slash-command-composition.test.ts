@@ -326,22 +326,26 @@ describe("true status: chat surfaces state their true status", () => {
     const out = capture();
     const runtime = createChatSlashComposition(fixtureInput({ out }));
     const receipt = await parity(runtime, out, "/platforms --parity --include-compat --json");
-    // The one row Omega does another way: it runs here, and it is counted apart from `covered`.
+    // The rows Omega does another way: they run here, and they are counted apart from `covered`.
     const equivalentRows = receipt.rows.filter((row) => row.coverage === "workflow-equivalent");
-    expect(equivalentRows.map((row) => row.externalCommand)).toEqual(["/background"]);
+    expect(equivalentRows.map((row) => row.externalCommand)).toEqual(["/background", "/deep-research"]);
     expect(dispatchBehaviour(runtime, "/background")).toBe("runs");
-    expect(receipt.workflowEquivalent).toBe(1);
-    expect(receipt.equivalents).toEqual([{ externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" }]);
-    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 40]); // /cd is native now
+    expect(dispatchBehaviour(runtime, "/deep-research")).toBe("runs");
+    expect(receipt.workflowEquivalent).toBe(2);
+    expect(receipt.equivalents).toEqual([
+      { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
+      { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
+    ]);
+    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
-    const equivalent = "1 equivalent (/background, served by /background [researcher|coder] <task>)";
+    const equivalent = "2 equivalent (/background, served by /background [researcher|coder] <task>; /deep-research, served by /deep-research <question>)";
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
-    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release) · visible=`);
-    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release)\n`);
+    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=39 (26 guidance-only, 13 not available in this release) · visible=`);
+    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=39 (26 guidance-only, 13 not available in this release)\n`);
     expect(text).not.toContain("workflow-equivalent=");
     expect(text).not.toContain("68/108 covered"); // the workflow-equivalent row is never counted as covered
   });
@@ -1162,7 +1166,7 @@ describe("chat slash-command composition", () => {
     expect(runtime.registry.resolve("/presence --json")?.command.name).toBe("/notifications");
     expect(runtime.registry.resolve("/passes --json")?.command.name).toBe("/passes");
     expect(runtime.registry.resolve("/stickers --json")?.command.name).toBe("/stickers");
-	    expect(runtime.registry.resolve("/cloud fix ci --json")).toBeUndefined();
+	    expect(runtime.registry.resolve("/cloud fix ci --json")?.command.name).toBe("/offload");
 	    expect(runtime.registry.resolve("/web-setup --json")).toBeUndefined();
 	    expect(runtime.registry.resolve("/remote-env --json")).toBeUndefined();
 	    expect(runtime.registry.resolve("/install-github-app --json")).toBeUndefined();
@@ -6535,6 +6539,11 @@ function fixtureInput(input: {
         input.out.stdout.write(commandJson
           ? `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: "bg-fixture", agent, task, status: "running", artifactOnly: true, scope: agent === "coder" ? "all" : "read-only" } })}\n`
           : `\n  background started: ${args}\n`);
+      },
+      startDeepResearchTask: async (task: string, commandJson: boolean) => {
+        input.out.stdout.write(commandJson
+          ? `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: "bg-fixture", agent: "researcher", task, status: "running", artifactOnly: true, scope: "read-only" } })}\n`
+          : `\n  background started: ${task}\n`);
       },
       resumeBackgroundTask: async (id: string, commandJson: boolean) => {
         input.out.stdout.write(commandJson

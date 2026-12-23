@@ -3,9 +3,16 @@
     "--server": "The URL of the Omega deployment to sign in to.",
     "--email": "Your email address. Without it, a prompt asks for it.",
     "--code": "The one-time sign-in code from your email.",
-    "--password": "Sign in with a password instead of an emailed code."
+    "--password": "Sign in with a password instead of an emailed code.",
+    "--role": {
+      "summary": "Organization role to assign to an invited member (`owner`, `admin`, or `member`).",
+      "default": "member"
+    }
   },
   "arguments": {
-    "ID": "The id of the conversation to pick back up."
+    "ID": "The id of the conversation to pick back up.",
+    "EMAIL": "Email address of the person to invite to the organization.",
+    "ACCOUNT_ID": "Account id of the organization member to update or remove.",
+    "ROLE": "New organization role to assign to the member (`owner`, `admin`, or `member`)."
   }
 }

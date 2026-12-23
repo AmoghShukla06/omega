@@ -1,0 +1,5 @@
+{
+  "flags": {
+    "--echo-test": "Answer with the built-in echo backend instead of the Omega agent, to test an editor connection without a model."
+  }
+}

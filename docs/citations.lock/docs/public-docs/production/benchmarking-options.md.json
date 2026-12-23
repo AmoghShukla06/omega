@@ -36,7 +36,7 @@
       "packages/agent-harness/src/bench/runner.ts:143-148": [{ "text": "try {", "sha": "8ff0b1d6d4f4" }],
       "packages/agent-harness/src/bench/runner.ts:65-68": [{ "text": "const listOptions = {", "sha": "c6e18be57c30" }],
       "packages/agent-harness/src/bench/types.ts:82-90": [{ "text": "/** Options for listing tasks (subset selection happens here so adapters can lazy-load datasets). */", "sha": "3ddfa5e6b321" }],
-      "packages/core/src/web-search-providers.ts:722-780": [{ "text": "export function resolveSearchProvider(options: {", "sha": "08125b219e0f" }]
+      "packages/core/src/web-search-providers.ts:734-792": [{ "text": "export function resolveSearchProvider(options: {", "sha": "08125b219e0f" }]
     }
   }
 }
