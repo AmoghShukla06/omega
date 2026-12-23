@@ -259,8 +259,15 @@ describe("deployed Slack channel", () => {
     expect(metas[2]!.channelDelivery).toEqual({ slackRetry: 2 });
   }, 40_000);
 
-  it("the mounted channel defaults to mention-only admission", async () => {
+  it("the mounted channel answers a message without a mention by default", async () => {
     const f = await serve({}, undefined, { requireMention: undefined });
+    expect((await f.post(event("Ev-plain"))).status).toBe(200);
+    await f.settle();
+    expect(f.runs).toHaveLength(1);
+  });
+
+  it("the mounted channel with requireMention runs only a message that mentions the bot", async () => {
+    const f = await serve({}, undefined, { requireMention: true });
     expect((await f.post(event("Ev-plain"))).status).toBe(200);
     expect(f.runs).toEqual([]);
     expect((await f.post(event("Ev-mention", { type: "app_mention", text: "<@U-bot> Ada", ts: "1700000000.002" }))).status).toBe(200);
