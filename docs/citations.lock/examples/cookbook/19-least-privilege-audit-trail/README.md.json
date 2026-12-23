@@ -18,12 +18,12 @@
       "packages/core/src/harness-os/syscall/capabilities.ts:18-50": [{ "text": "/** The operator / full-trust capability set — holds every capability (maps to `*` on `*`). */", "sha": "e26cfdfe32f6" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
       "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
-      "packages/core/src/runtime.ts:10887": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:11765-11798": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:6168-6232": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:7719-7723": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7805": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/runtime.ts:7868-7919": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
+      "packages/core/src/runtime.ts:10899": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11777-11810": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6180-6244": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:7731-7735": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7817": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:7880-7931": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
       "packages/core/src/types.ts:1883-1914": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }

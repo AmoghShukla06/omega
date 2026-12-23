@@ -12,7 +12,10 @@ import { withBuiltInToolIdentity } from "@omega/core";
 import {
   CHAT_AGENT_ID,
   CHAT_FIND_FILES_TIMEOUT_MS,
+  CHAT_TOOL_OUTPUT_MAX_CHARS,
+  CHAT_TOOL_OUTPUT_MIN_CHARS,
   chatAgent,
+  chatToolOutputChars,
   chatMemoryPolicy,
   chatSearchTool,
   chatTools,
@@ -35,6 +38,63 @@ function fullSurface(tools: readonly ToolDefinition[]) {
 }
 
 describe("chat agent runtime helpers", () => {
+  it("scales tool output with the active model window and clamps both ends", () => {
+    const provider = (contextTokens: number): ModelProvider => ({
+      id: `window-${contextTokens}`,
+      supports: ["text"],
+      limits: { contextTokens: { value: contextTokens, source: "builtin" } },
+      generate: async () => ({ content: "" }),
+    });
+
+    expect(chatToolOutputChars(provider(16_000))).toBe(CHAT_TOOL_OUTPUT_MIN_CHARS);
+    expect(chatToolOutputChars(provider(180_000))).toBe(18_000);
+    expect(chatToolOutputChars(provider(1_048_576))).toBe(CHAT_TOOL_OUTPUT_MAX_CHARS);
+  });
+
+  it("rebuilds the cap when chat tools are rebuilt for a different model", () => {
+    const small = {
+      id: "small-window",
+      supports: ["text"] as const,
+      limits: { contextTokens: { value: 16_000, source: "builtin" as const } },
+      generate: async () => ({ content: "" }),
+    } satisfies ModelProvider;
+    const large = {
+      id: "large-window",
+      supports: ["text"] as const,
+      limits: { contextTokens: { value: 1_048_576, source: "builtin" as const } },
+      generate: async () => ({ content: "" }),
+    } satisfies ModelProvider;
+
+    expect(chatToolOutputChars(small)).toBe(CHAT_TOOL_OUTPUT_MIN_CHARS);
+    expect(chatToolOutputChars(large)).toBe(CHAT_TOOL_OUTPUT_MAX_CHARS);
+    expect(chatTools(small)).not.toBe(chatTools(large));
+  });
+
+  it("rebuilds shell output limits after a model switch", async () => {
+    const output = "x".repeat(20_000);
+    const provider = (contextTokens: number): ModelProvider => ({
+      id: `switch-window-${contextTokens}`,
+      supports: ["text"],
+      limits: { contextTokens: { value: contextTokens, source: "builtin" } },
+      generate: async () => ({ content: "" }),
+    });
+    const sandbox = {
+      mode: "local",
+      run: async () => ({ exitCode: 0, stdout: output, stderr: "", timedOut: false }),
+      writeFile: async () => undefined,
+      listFiles: async () => [],
+    } as unknown as Sandbox;
+    const runShell = async (contextTokens: number) => {
+      const shell = chatTools(provider(contextTokens)).find((tool) => tool.name === "shell")!;
+      return await shell.execute({ command: "printf output" }, { sandbox } as never) as { stdout: string };
+    };
+
+    const small = await runShell(16_000);
+    const large = await runShell(1_048_576);
+    expect(small.stdout).toContain("Output too long to show whole");
+    expect(large.stdout).toBe(output);
+  });
+
   it("bounds broad file search, skips repository noise, and reports traversal telemetry", async () => {
     const listings = new Map<string, readonly SandboxDirectoryEntry[]>([
       [".", [

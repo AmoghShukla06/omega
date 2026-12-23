@@ -181,6 +181,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/recap", "recap what happened this session"],
   ["/export", "export the current transcript as markdown — /export [workspace-relative-file]"],
   ["/fork", "fork this transcript into a new resumable session — /fork [session-id]"],
+  ["/checkpoint-fresh", "checkpoint this task and continue in a fresh session from a compact brief"],
   ["/archive", "archive/checkpoint this session transcript"],
   // GATE-TUI-001/004 — both commands are REGISTERED and answer correctly, but had no palette entry,
   // so the menu's entry list did not know them: typing either opened `No command /x — did you mean:`

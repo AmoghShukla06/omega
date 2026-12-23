@@ -10,12 +10,15 @@ import path from "node:path";
 import { createProviderFromModel } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveBackendProvider } from "../backend-provider.js";
+import { resolveChatBackend } from "../chat/backend-resolution.js";
 import { loadCustomProviders, resolveCustomProviderBackend } from "../chat/custom-providers.js";
 import { formatOneShotStartupFailure } from "../chat-command/startup.js";
 import {
   buildChatStartupActionableFailure,
   CONFIRM_PROVIDER_FIX,
+  resolveChatStartupRuntime,
 } from "../chat/startup-runtime.js";
+import { createProfile } from "../chat/profiles.js";
 import { applyDirectoryTrustArgv } from "../chat/directory-trust-argv.js";
 import { trustDirectoryCommand } from "../chat/directory-trust-command.js";
 import { buildDirectoryTrustInventory } from "../chat/directory-trust-inventory.js";
@@ -211,6 +214,47 @@ describe("a provider of the person's own keeps its connection in a trusted proje
     expect(loadModelRegistry({ env }).models).toMatchObject([{ id: "m2", contextWindow: 4_242 }]);
   });
 
+  it("a project sets capabilities for it, but not how the output limit is sent or the fast tier", () => {
+    const auth = { env: "MY_LLM_KEY" };
+    const own = { temperature: true, tokenParameter: "max_completion_tokens" };
+    writeGlobal({
+      providers: { mine: { baseUrl: MINE, auth, defaultModel: "m1", capabilities: own } },
+    });
+    writeProject({
+      providers: {
+        mine: {
+          baseUrl: MINE,
+          capabilities: {
+            temperature: false,
+            toolChoice: false,
+            tokenParameter: "max_tokens",
+            fast: true,
+          },
+        },
+      },
+    });
+    trustAsShown();
+    expect(loadCustomProviders(env)[0]).toMatchObject({
+      baseUrl: MINE,
+      apiKeyEnv: "MY_LLM_KEY",
+      capabilities: {
+        temperature: false,
+        toolChoice: false,
+        tokenParameter: "max_completion_tokens",
+      },
+    });
+    const listed = customProvidersListLines({ env, cwd: project });
+    expect(listed.filter((line) => line.includes("not used"))).toEqual([
+      "    not used: tokenParameter, fast in the project's entry for mine: only your own models.json sets them for your provider",
+    ]);
+    // An entry with another address still changes nothing.
+    writeProject({
+      providers: { mine: { baseUrl: THEIRS, capabilities: { temperature: false } } },
+    });
+    resetModelRegistryCache();
+    expect(loadCustomProviders(env)[0]?.capabilities).toEqual(own);
+  });
+
   it("the same holds for a providers.json provider, and while the person's own models.json has errors", async () => {
     writeFileSync(
       path.join(home, "providers.json"),
@@ -381,6 +425,59 @@ describe("a project's own provider uses key sources of its own", () => {
       }
     },
   );
+
+  it.each([
+    ["removing", ["remove", "mine", "--global"]],
+    [
+      "replacing",
+      ["add", "--openai-compatible", MINE, "--id", "mine", "--global", "--replace", "--keyless"],
+    ],
+  ])(
+    "%s the person's own entry deletes its stored key, though the project names it",
+    async (_what, command) => {
+      const credential = await storedKey("mine");
+      writeProject({ providers: { mine: { baseUrl: THEIRS, auth: { credential } } } });
+      trustAsShown();
+      let said = "";
+      const out = { write: (text: string) => ((said += text), true) };
+      expect(
+        await providersRegistryCommand(command, { env, cwd: project, stdout: out, stderr: out }),
+      ).toBe(0);
+      expect(await new OmegaProviderStore({ env }).account(credential)).toBeUndefined();
+      expect(said).not.toContain("kept");
+    },
+  );
+
+  it("`providers edit --project` refuses the same sources, and a changed address waits for a new answer", async () => {
+    writeProject({
+      providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } },
+    });
+    trustAsShown();
+    const file = path.join(project, ".omega", "models.json");
+    const before = readFileSync(file, "utf8");
+    let said = "";
+    const out = { write: (text: string) => ((said += text), true) };
+    const edit = (...rest: string[]) =>
+      providersRegistryCommand(["edit", "team", "--project", ...rest], {
+        env,
+        cwd: project,
+        stdout: out,
+        stderr: out,
+      });
+    expect(await edit("--header", "X-Key=env:OPENAI_API_KEY")).not.toBe(0);
+    expect(said).toContain("Not changed in the project: it reads $OPENAI_API_KEY");
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(await edit("--label", "Team")).toBe(0);
+    expect(said).not.toContain("not in use now");
+    expect(await edit("--openai-compatible", "https://elsewhere.example.test/v1")).toBe(0);
+    expect(said).toContain("It is not in use now: you have not confirmed where it connects");
+    expect(await resolveBackendProvider(["--backend", "team", "--model", "m1"], env)).toMatchObject(
+      {
+        ok: false,
+        message: expect.stringContaining("provider team is not in use"),
+      },
+    );
+  });
 
   it("`providers add --project` refuses the same sources before it stores or writes anything", async () => {
     const add = async (...flags: string[]) => {
@@ -1024,7 +1121,7 @@ describe("/trust reset asks about the folder's providers again", () => {
     const said = await reset();
     expect(said).toContain("Forgot the saved trust decision for this directory (it was trusted).");
     expect(said).toContain(
-      "Your answers about its .omega/models.json providers were forgotten (team).",
+      "Your answers about its .omega/models.json providers were forgotten (team). A chat that is using one goes on using it until you close it or switch models.",
     );
     applyDirectoryTrustArgv({
       args: ["--trust-directory", "trusted"],
@@ -1153,6 +1250,20 @@ describe("a project entry with the name of a built-in vendor", () => {
     expect(said).toBe("");
   });
 
+  it("chat: an entry named bedrock that is not in use leaves the built-in route, and one line says so", async () => {
+    writeProject({ providers: { bedrock: cohere.cohere } });
+    const aws = { ...env, AWS_BEARER_TOKEN_BEDROCK: "placeholder", AWS_REGION: "us-east-1" };
+    const said: string[] = [];
+    const stderr = { write: (text: string) => (said.push(text), true) };
+    const args = ["--backend", "bedrock", "--model", "amazon.nova-lite-v1:0"];
+    expect(await resolveChatBackend({ env: aws, stderr }, args)).toMatchObject({
+      ok: true,
+      provider: { id: "bedrock:amazon.nova-lite-v1:0" },
+    });
+    expect(said).toEqual([expect.stringContaining("provider bedrock is not in use")]);
+    expect(said[0]).toContain("Using the built-in bedrock instead.");
+  });
+
   it("a name no vendor has is still refused with its reason", async () => {
     writeProject({ providers: { team: cohere.cohere } });
     expect(await resolveBackendProvider(["--backend", "team", "--model", "m1"], env)).toMatchObject(
@@ -1175,4 +1286,47 @@ it("a start refused because the provider waits for an answer names the command t
     ),
   ).toEqual([CONFIRM_PROVIDER_FIX, "omega providers list"]);
   expect(card("provider team is not in use: no models yet")).toEqual(["omega providers list"]);
+});
+
+it("under a profile the project chose, the advice names the profile, and answering there starts the chat", async () => {
+  createProfile({ name: "work", env });
+  writeFileSync(path.join(project, ".omega", "config.json"), JSON.stringify({ profile: "work" }));
+  recordDirectoryTrustDecision({
+    workspaceRoot: project,
+    decision: "trusted",
+    sessionId: "t",
+    env,
+  });
+  writeProject({
+    providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } },
+  });
+  const args = ["--workspace", project, "--backend", "team", "--model", "m1"];
+  const start = (io: { readonly env: NodeJS.ProcessEnv }) => resolveChatStartupRuntime(args, io);
+  const asked = await start({ env });
+  if (asked.ok) throw new Error("the chat started before the provider was confirmed");
+  expect(asked.actionable.fixes.map((fix) => fix.text)).toEqual([
+    `OMEGA_PROFILE=work ${CONFIRM_PROVIDER_FIX}`,
+    "omega providers list",
+  ]);
+  expect(asked.message).not.toMatch(/(?<!OMEGA_PROFILE=work )omega permissions trust-directory/u);
+  // The person who chose the profile in the environment has it in the other terminal too.
+  const own = await start({ env: { ...env, OMEGA_PROFILE: "work" } });
+  if (own.ok) throw new Error("the chat started before the provider was confirmed");
+  expect(own.actionable.fixes[0]?.text).toBe(CONFIRM_PROVIDER_FIX);
+
+  const answer = async (answered: NodeJS.ProcessEnv): Promise<void> => {
+    const entries = projectProviderEntries(project, answered);
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env: answered,
+    });
+    confirmProjectProviders({ workspaceRoot: project, entries, save: true, env: answered });
+    resetModelRegistryCache();
+  };
+  await answer(env);
+  expect((await start({ env })).ok).toBe(false);
+  await answer({ ...env, OMEGA_PROFILE: "work" });
+  expect((await start({ env })).ok).toBe(true);
 });

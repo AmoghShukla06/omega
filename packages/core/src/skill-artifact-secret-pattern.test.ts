@@ -19,6 +19,12 @@ describe("containsSecretPattern", () => {
     }
   });
 
+  it("does not read the digits of a UUID as a card number, and still finds a card beside one", () => {
+    const id = "trace_3b340882-6418-487f-9c0b-c1405779cab2";
+    expect(containsSecretPattern(`See ${id} for the run.`)).toBe(false);
+    expect(containsSecretPattern(`See ${id}, card 4111 1111 1111 1111.`)).toBe(true);
+  });
+
   it("agrees with the skill scan, which refuses the same text", () => {
     expect(containsSecretPattern("secret: abcdefghijkl")).toBe(true);
     expect(containsSecretPattern("")).toBe(false);

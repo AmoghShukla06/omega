@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -11,7 +11,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 export const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 export const repoRoot = resolve(packageRoot, '../..');
 export const fixtureRoot = join(packageRoot, 'fixtures');
-export const syntheticToken = 'node-bridge-synthetic-test-only';
+// Test files run in parallel processes. A token of its own keeps one from taking another's runtime for the one it started.
+export const syntheticToken = `node-bridge-synthetic-test-only-${randomUUID()}`;
 export const api = '/omega-bridge/v1';
 export const digest = value => createHash('sha256').update(value).digest('hex');
 export const hashFile = async path => digest(await readFile(path));
@@ -122,6 +123,14 @@ async function freePort() {
   return port;
 }
 
+async function portTaken(port) {
+  const server = createServer();
+  return new Promise(resolveTaken => {
+    server.once('error', error => resolveTaken(error.code === 'EADDRINUSE'));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolveTaken(false)));
+  });
+}
+
 export async function deadline(promise, milliseconds, message) {
   let timer;
   try {
@@ -131,7 +140,7 @@ export async function deadline(promise, milliseconds, message) {
   } finally { clearTimeout(timer); }
 }
 
-export async function startRuntime(t, { root = packageRoot, projectRoot, target, env = {}, onLifecycle = () => {} }) {
+export async function startRuntime(t, { root = packageRoot, projectRoot, target, env = {}, onLifecycle = () => {}, portAttempts = 3 }) {
   const runtimePath = requireRuntime(root);
   const dataRoot = join(await workspace(t), 'data');
   await mkdir(dataRoot, { recursive: true, mode: 0o700 });
@@ -172,6 +181,7 @@ export async function startRuntime(t, { root = packageRoot, projectRoot, target,
     ...(body === undefined && raw === undefined ? {} : { body: raw ?? JSON.stringify(body) }),
     signal: options.signal ?? AbortSignal.timeout(8000),
   });
+  let foreign = false;
   try {
     let ready = false;
     const end = Date.now() + 8000;
@@ -179,6 +189,7 @@ export async function startRuntime(t, { root = packageRoot, projectRoot, target,
       try {
         const response = await http(`${api}/health`, { signal: AbortSignal.timeout(500) });
         const body = await response.text();
+        if (response.status === 401) foreign = true;
         if (response.status === 200 && JSON.parse(body).ready === true) { ready = true; break; }
       } catch { /* A listening child may not be ready yet. */ }
       await delay(20);
@@ -186,7 +197,12 @@ export async function startRuntime(t, { root = packageRoot, projectRoot, target,
     assert.ok(ready, 'Runtime child did not provide authenticated health readiness');
     return { http, close, dataRoot, projectRoot, isClosed: () => closed };
   } catch (error) {
+    const exitedEarly = closed;
     await close();
+    // Something else can take the port after freePort() releases it. Only then is another port tried: any other failure to start is reported.
+    if (exitedEarly && portAttempts > 1 && (foreign || await portTaken(port))) {
+      return startRuntime(t, { root, projectRoot, target, env, onLifecycle, portAttempts: portAttempts - 1 });
+    }
     throw error;
   }
 }

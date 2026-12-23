@@ -265,7 +265,7 @@ The store decides where memory lives, not what a search returns. Scopes, tenant 
 
 <details><summary>Source</summary>
 
-The four methods of `MemoryStore` (`packages/memory/src/stores/memory.ts:265-295`). The runtime's store is the one you pass, or a new in-process store (`packages/core/src/runtime.ts:2420`). The pgvector search loads the records of the query's scopes and tenant, then admits and ranks them in your process (`packages/memory/src/backends/memory-pgvector.ts:458-482`, `packages/memory/src/backends/memory-pgvector.ts:647-664`).
+The four methods of `MemoryStore` (`packages/memory/src/stores/memory.ts:265-295`). The runtime's store is the one you pass, or a new in-process store (`packages/core/src/runtime.ts:2423`). The pgvector search loads the records of the query's scopes and tenant, then admits and ranks them in your process (`packages/memory/src/backends/memory-pgvector.ts:458-482`, `packages/memory/src/backends/memory-pgvector.ts:647-664`).
 
 Run the test: `support-org.docker.test.ts` runs the two days on a real PostgreSQL with pgvector, through `psql` in the container, and checks that they print what the in-process store prints. It reads back the 7 records; with no embedder, no vector is written. A second test gives the store a small deterministic embedder and `ann` mode. `indexVectors()` writes one vector per handbook rule into a `vector(5)` column with an HNSW index. A question that shares no word with any rule then finds the duplicate-charge rule, and pgvector's own `<=>` operator ranks it first too. Both tests are skipped when no server answers.
 
@@ -926,7 +926,7 @@ The manager in `scenario.ts` approves no matter what the brief recommends, becau
 
 <details><summary>Source</summary>
 
-`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:873-883`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8168-8178`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7228-7244`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:285`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:264-272`).
+`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:883-893`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8213-8223`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7273-7289`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:285`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:264-272`).
 
 </details>
 

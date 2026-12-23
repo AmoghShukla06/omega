@@ -881,7 +881,7 @@ Unit tests in `packages/core/src/sandbox-temp-directory.test.ts`, `packages/core
 
 <details><summary>Source</summary>
 
-The field (`packages/core/src/sandbox.ts:526-547`); where a command gets the variables (`packages/core/src/sandbox.ts:1011-1012`, `packages/core/src/sandbox.ts:1139-1149`); the confinement per temp directory (`packages/core/src/sandbox.ts:719-751`); `describeTempDirectory` and `dispose` (`packages/core/src/sandbox.ts:871-892`); the directory's life, the variables, the Linux rule and the warnings (`packages/core/src/sandbox-temp-directory.ts:226-387`, `packages/core/src/sandbox-temp-directory.ts:75-105`); the runtime-directory test (`packages/core/src/sandbox-temp-directory.ts:389-403`); the cleanup at process exit and `releaseSandboxTempDirectories` (`packages/core/src/sandbox-temp-directory.ts:173-224`); the runtime's disposal (`packages/core/src/runtime.ts:9938-9964`); the society members' opt-in (`packages/agent-harness/src/agent/create-harness-agent.ts:286-290`, `packages/agent-harness/src/agent/create-harness-agent.ts:813-817`); the harness provider (`packages/core/src/harness-os/sandbox/local-provider.ts:797-823`), for a command (`packages/core/src/harness-os/sandbox/local-provider.ts:522`) and for a service (`packages/core/src/harness-os/sandbox/local-provider.ts:652-654`).
+The field (`packages/core/src/sandbox.ts:526-547`); where a command gets the variables (`packages/core/src/sandbox.ts:1011-1012`, `packages/core/src/sandbox.ts:1139-1149`); the confinement per temp directory (`packages/core/src/sandbox.ts:719-751`); `describeTempDirectory` and `dispose` (`packages/core/src/sandbox.ts:871-892`); the directory's life, the variables, the Linux rule and the warnings (`packages/core/src/sandbox-temp-directory.ts:226-387`, `packages/core/src/sandbox-temp-directory.ts:75-105`); the runtime-directory test (`packages/core/src/sandbox-temp-directory.ts:389-403`); the cleanup at process exit and `releaseSandboxTempDirectories` (`packages/core/src/sandbox-temp-directory.ts:173-224`); the runtime's disposal (`packages/core/src/runtime.ts:9950-9976`); the society members' opt-in (`packages/agent-harness/src/agent/create-harness-agent.ts:286-290`, `packages/agent-harness/src/agent/create-harness-agent.ts:813-817`); the harness provider (`packages/core/src/harness-os/sandbox/local-provider.ts:797-823`), for a command (`packages/core/src/harness-os/sandbox/local-provider.ts:522`) and for a service (`packages/core/src/harness-os/sandbox/local-provider.ts:652-654`).
 
 </details>
 
@@ -1693,7 +1693,7 @@ signal is the run cancellation signal when the runtime supplies one. DockerSandb
 
 <details><summary>Source</summary>
 
-The option types (`packages/core/src/types.ts:2385-2388`, `packages/core/src/types.ts:2401-2437`). `LocalSandbox` validates and applies them (`packages/core/src/sandbox.ts:1401-1562`, `packages/core/src/sandbox.ts:1609-1674`), and `DockerSandbox` passes them on (`packages/core/src/sandbox.ts:2578-2623`). The runtime passes the run's signal (`packages/core/src/runtime.ts:4252-4254`), and `DockerSandbox` checks it before staging and while staging (`packages/core/src/sandbox.ts:2637-2640`, `packages/core/src/sandbox.ts:4060-4130`).
+The option types (`packages/core/src/types.ts:2385-2388`, `packages/core/src/types.ts:2401-2437`). `LocalSandbox` validates and applies them (`packages/core/src/sandbox.ts:1401-1562`, `packages/core/src/sandbox.ts:1609-1674`), and `DockerSandbox` passes them on (`packages/core/src/sandbox.ts:2578-2623`). The runtime passes the run's signal (`packages/core/src/runtime.ts:4255-4257`), and `DockerSandbox` checks it before staging and while staging (`packages/core/src/sandbox.ts:2637-2640`, `packages/core/src/sandbox.ts:4060-4130`).
 
 </details>
 
@@ -2736,7 +2736,7 @@ What each Omega surface shows for a long command is in [Approvals and human in t
 
 A command's environment holds the caller's `env` entries, each one the map holds itself, and what the policy and the defaults add.
 
-For `LocalSandbox` and `DockerSandbox` that is the policy's own `env`, its `secretEnv` names and, when the policy sets `inheritEnv: true`, every host variable.
+For `LocalSandbox` and `DockerSandbox` that is the policy's own `env`, its `secretEnv` names and, when the policy sets `inheritEnv: true`, the host variables that [`inheritEnv` passes](#env-inheritenv-and-secretenv).
 
 Without `inheritEnv`, `LocalSandbox` adds the minimal host variables `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` (and its private temp directory's variables with `tempDirectory: "private"`), and `DockerSandbox` sets `HOME=/tmp` in the container.
 

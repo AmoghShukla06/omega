@@ -1,12 +1,23 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { FileTerminalBenchRepairRunStore } from "@omega/bench";
 import { SqliteOmegaDelegatedWorkArtifactStore } from "@omega/core";
 import { bench } from "./index.js";
 
 describe("bench repair CLI", () => {
+  // The first bench command loads the whole command family, which vitest transforms module by module. Loaded here, so
+  // the test's limit is for the repair.
+  beforeAll(async () => {
+    const silent = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    try {
+      expect(await bench(["help"])).toBe(0);
+    } finally {
+      silent.mockRestore();
+    }
+  }, 120_000);
+
   it("persists proof-grade safe integrity repair records", async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-cli-bench-repair-safe-"));
     const taskDir = path.join(tmp, "task");
@@ -142,5 +153,5 @@ describe("bench repair CLI", () => {
       writeSpy.mockRestore();
       await rm(tmp, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 });

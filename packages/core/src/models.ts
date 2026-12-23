@@ -17,7 +17,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import {
@@ -842,6 +842,16 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * `false` to send an explicit non-strict flag.
    */
   readonly strictTools?: boolean | null;
+  /** Whether the endpoint accepts `temperature`; false omits it from requests. */
+  readonly supportsTemperature?: boolean;
+  /** The output-token field for strict Chat Completions-compatible endpoints. Defaults to `max_tokens`. */
+  readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+  /** Whether any `tool_choice` value is accepted; false omits the field while retaining declared tools. */
+  readonly supportsToolChoice?: boolean;
+  /** Whether `tool_choice: "none"` is accepted; false omits it while retaining declared tools. */
+  readonly supportsToolChoiceNone?: boolean;
+  /** The reasoning field accepted by a strict endpoint; `none` omits the effort field. */
+  readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
   /**
    * The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for
    * example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its
@@ -1053,14 +1063,23 @@ const CHAT_COMPLETIONS_CONTENT_BLOCKED_FINISH_REASONS = new Set([
 const CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA = Object.freeze(["image"] as const);
 
 // HTTP header names are case-insensitive; the last caller default replaces the whole value.
+// `{session_id}` is intentionally resolved at request time so one provider instance can serve a
+// long-lived conversation without freezing its first session id into the route configuration.
 function mergeProviderDefaultHeaders(
   headers: Record<string, string>,
-  defaultHeaders: Record<string, string> | undefined
+  defaultHeaders: Record<string, string> | undefined,
+  sessionKey?: string
 ): Record<string, string> {
   const merged = new Map<string, [string, string]>();
-  for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {
+  const apply = (name: string, value: string): void => {
+    if (value === "{session_id}") {
+      if (sessionKey === undefined || sessionKey.length === 0) return;
+      value = sessionKey;
+    }
     merged.set(name.toLowerCase(), [name, value]);
-  }
+  };
+  for (const [name, value] of Object.entries(headers)) apply(name, value);
+  for (const [name, value] of Object.entries(defaultHeaders ?? {})) apply(name, value);
   return Object.fromEntries(merged.values());
 }
 
@@ -1227,7 +1246,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           providerFramingAllowance(request)
         );
       }
-    };
+    }; if (options.model.startsWith("google/gemini") && isOpenRouterRoute(options.id, options.baseUrl, ownField(options, "openRouter"))) hardBudgetCacheWriteChecks.set(this.hardBudget, (request) => geminiBodyWritesCache(this.chatBody(chatCompletionsPostUrl(this.options.baseUrl), request, true, this.chatToolNames(request))));
   }
 
   /** The `id` given in the options. */
@@ -1275,11 +1294,12 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
     const body = JSON.stringify(this.chatBody(postUrl, providerRequest, false, toolNames));
+    const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
       ...this.openRouterAppHeaders(),
       ...(await this.authHeader())
-    }, this.options.defaultHeaders);
+    }, this.options.defaultHeaders, typeof sessionKey === "string" ? sessionKey.trim() : undefined);
     const maskDiagnostic = modelFailureDiagnosticMask(providerRequest, headers, ownField(this.options, "apiKey"));
     const response = await call.fetch(postUrl, {
       method: "POST",
@@ -1379,12 +1399,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
     const body = JSON.stringify(this.chatBody(postUrl, providerRequest, true, toolNames));
+    const sessionKey = promptCacheKeyField(providerRequest).prompt_cache_key;
     const headers = mergeProviderDefaultHeaders({
       "content-type": "application/json",
       accept: "text/event-stream",
       ...this.openRouterAppHeaders(),
       ...(await this.authHeader())
-    }, this.options.defaultHeaders);
+    }, this.options.defaultHeaders, typeof sessionKey === "string" ? sessionKey.trim() : undefined);
     const maskDiagnostic = modelFailureDiagnosticMask(providerRequest, headers, ownField(this.options, "apiKey"));
     const response = await call.fetch(postUrl, {
       method: "POST",
@@ -1610,9 +1631,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new Error(`Model provider ${this.id} cannot honor toolChoice "required" without a declared tool.`);
     }
     const namedTool = namedToolChoiceName(request, this.id);
-    const toolChoice = namedTool !== undefined
-      ? { type: "function", function: { name: toolNameForward?.get(namedTool) ?? sanitizeChatToolName(namedTool) } }
-      : hasTools ? request.toolChoice : undefined;
+    const toolChoice = this.options.supportsToolChoice === false
+      ? undefined
+      : namedTool !== undefined
+        ? { type: "function", function: { name: toolNameForward?.get(namedTool) ?? sanitizeChatToolName(namedTool) } }
+        : hasTools && !(request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
+          ? request.toolChoice
+          : undefined;
     const webSearchOptions = chatCompletionsWebSearchOptionsField(this.id, ownField(this.options, "webSearchOptions"));
     const { reasoningEffort: requestEffort } = readRequestReasoning(request);
     const reasoningEffort = requestEffort === "" && this.options.emptyReasoningEffort !== undefined ? this.options.emptyReasoningEffort : requestEffort ?? this.options.reasoningEffort;
@@ -1675,16 +1700,22 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(request.parallelToolCalls !== undefined && hasTools
         ? { parallel_tool_calls: request.parallelToolCalls }
         : {}),
-      ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(request.temperature !== undefined && this.options.supportsTemperature !== false ? { temperature: request.temperature } : {}),
       ...chatCompletionsSampling(request),
       ...chatCompletionsLogprobOptions(request),
-      ...(reasoningEffort && openRouter.reasoning === undefined ? { reasoning_effort: reasoningEffort } : {}),
+      ...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== "none"
+        ? this.options.reasoningField === "reasoning"
+          ? { reasoning: { effort: reasoningEffort } }
+          : { reasoning_effort: reasoningEffort }
+        : {}),
       ...(extraBody !== undefined ? { extra_body: extraBody } : {}),
       ...openRouter,
       ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
         const cap = request.maxOutputTokens ?? this.options.defaultMaxOutputTokens;
-        return cap !== undefined ? { max_tokens: positiveOutputTokenCap(cap, this.id) } : {};
+        if (cap === undefined) return {};
+        const field = this.options.outputTokenParameter ?? "max_tokens";
+        return { [field]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
         ? {
@@ -1768,6 +1799,11 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    */
   readonly honorsMaxOutputTokens?: boolean;
   /**
+   * Whether the endpoint accepts any `tool_choice` value. When `false`, the field is left out; tool
+   * schemas stay in the request for replaying earlier calls, and the runtime's tool-call guard stops new calls.
+   */
+  readonly supportsToolChoice?: boolean;
+  /**
    * Whether the endpoint accepts `tool_choice: "none"`. When `false`, the field is left out; tool
    * schemas stay in the request for replaying earlier calls, and the runtime's final-answer
    * instruction and tool-call guard stop new calls instead.
@@ -1782,6 +1818,10 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * @default true
    */
   readonly supportsTemperature?: boolean;
+  /** The output-token field for a strict Responses-compatible endpoint. Defaults to `max_output_tokens`. */
+  readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+  /** The reasoning field accepted by a strict endpoint; `none` omits the effort field. */
+  readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
   /**
    * Whether the resolved model route accepts `detail: "original"` for image inputs. Unknown is
    * conservative: requested original detail is serialized as `auto`, which every Responses image
@@ -3118,7 +3158,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       ...(tok ? { authorization: `Bearer ${tok}` } : {}),
       ...(stream ? { accept: "text/event-stream" } : {}),
       ...(this.options.cacheSystemInInput === true && stickyKey !== undefined ? { session_id: stickyKey } : {})
-    }, this.options.defaultHeaders);
+    }, this.options.defaultHeaders, stickyKey);
   }
 
   /**
@@ -3277,14 +3317,16 @@ export class StructuredResponsesProvider implements ModelProvider {
         }
       }
     }
-    const toolChoice = namedTool !== undefined
-      ? { type: "function", name: toolNames.forward.get(namedTool) ?? sanitizeResponsesToolName(namedTool) }
-      : allowed !== undefined && responsesToolList.length > 0 && request.toolChoice === undefined
-        ? { type: "allowed_tools", mode: allowed.mode, tools: allowed.tools.map((name) => ({ type: "function", name: wireName(name) })) }
-      : responsesToolList.length === 0 ||
-        (request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
-          ? undefined
-          : request.toolChoice;
+    const toolChoice = this.options.supportsToolChoice === false
+      ? undefined
+      : namedTool !== undefined
+        ? { type: "function", name: toolNames.forward.get(namedTool) ?? sanitizeResponsesToolName(namedTool) }
+        : allowed !== undefined && responsesToolList.length > 0 && request.toolChoice === undefined
+          ? { type: "allowed_tools", mode: allowed.mode, tools: allowed.tools.map((name) => ({ type: "function", name: wireName(name) })) }
+          : responsesToolList.length === 0 ||
+            (request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
+              ? undefined
+              : request.toolChoice;
     const { reasoningEffort: requestEffort } = readRequestReasoning(request);
     const reasoningEffort = requestEffort ?? this.options.reasoningEffort;
     const reasoningSummary = this.reasoningSummaryValue(request);
@@ -3347,11 +3389,13 @@ export class StructuredResponsesProvider implements ModelProvider {
       ...(request.temperature !== undefined && this.options.supportsTemperature !== false
         ? { temperature: request.temperature }
         : {}),
-      ...(reasoningEffort || reasoningSummary !== undefined
+      ...(this.options.reasoningField !== "none" && (reasoningEffort || reasoningSummary !== undefined)
         ? { reasoning: { ...(reasoningEffort ? { effort: reasoningEffort } : {}), ...(reasoningSummary !== undefined ? { summary: reasoningSummary } : {}) } }
         : {}),
       ...responsesTextField(request, this.options, isResponsesTextVerbosity(this.options.verbosity) ? this.options.verbosity : undefined),
-      ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
+      ...(maxOutputTokens !== undefined
+        ? { [this.options.outputTokenParameter ?? "max_output_tokens"]: maxOutputTokens }
+        : {}),
       ...serviceTierField(this.requestTier(request)),
       ...(this.bodyOptions.background ? { background: true, store: true } : this.options.store !== undefined ? { store: this.options.store } : {}),
       ...(retention !== undefined ? { prompt_cache_retention: retention } : {}),
@@ -5056,10 +5100,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const body = JSON.stringify(withTokens);
     const { headers: baseHeaders, token } = await this.buildHeaders(stream);
     const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
-    const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.length > 0 ? rawCacheKey : undefined;
-    const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && baseHeaders["session_id"] === undefined
-      ? { ...baseHeaders, session_id: cacheKey }
-      : baseHeaders;
+    const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.trim().length > 0 ? rawCacheKey.trim() : undefined;
+    const resolvedBaseHeaders = mergeProviderDefaultHeaders(baseHeaders, undefined, cacheKey);
+    const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && resolvedBaseHeaders["session_id"] === undefined
+      ? { ...resolvedBaseHeaders, session_id: cacheKey }
+      : resolvedBaseHeaders;
     const response = await call.fetch(`${this.baseUrl}/v1/messages${count === undefined ? "" : "/count_tokens"}`, {
       method: "POST",
       headers,

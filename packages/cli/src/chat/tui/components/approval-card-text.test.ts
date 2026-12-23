@@ -76,6 +76,16 @@ describe("card kinds", () => {
   });
 });
 
+describe("the paid-route card", () => {
+  it("never says the switch is for one message only", () => {
+    expect(approvalCardKind("paid-route")).toBe("paid-route");
+    expect(approvalOptionLabel("paid-route", "once")).toBe("switch");
+    expect(approvalKindGloss("paid-route", "once")).toBe("send this message and every later one to the paid route");
+    expect(approvalKindGloss("paid-route", "deny")).toContain("stay on the subscription");
+    expect(approvalTip("paid-route", false)).toBeUndefined();
+  });
+});
+
 describe("the edit card's session answer (X07)", () => {
   it("names its scope on the pill and in the gloss, only on a file-edit card", () => {
     expect(approvalOptionLabel("file_edit", "session")).toBe("allow edits this session");

@@ -3,19 +3,19 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/read-token-usage.md": {
-      "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "165b6b508934" }],
-      "packages/cli/src/chat/turn-cost.ts:56-122": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
+      "packages/cli/src/chat/turn-cost.ts:154-220": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
+      "packages/cli/src/chat/turn-cost.ts:235-282": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "3128540507d9" }],
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
-      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "97fb672fe8f0" }],
-      "packages/core/src/models.ts:8745-8812": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
-      "packages/core/src/runtime.ts:12260-12264": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
-      "packages/core/src/runtime.ts:4076-4087": [{ "text": "}", "sha": "9ea4cb34016c" }],
+      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "d5f0d66ebee6" }],
+      "packages/core/src/models.ts:8790-8857": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
+      "packages/core/src/runtime.ts:12272-12276": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
+      "packages/core/src/runtime.ts:4079-4090": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/spend-budget.ts:1417-1431": [{ "text": "function responseWithChargedUsage(response: ModelResponse, settlement: OmegaSpendAttemptSettlement): ModelResponse {", "sha": "551cf540a93a" }],
       "packages/core/src/spend-budget.ts:1476-1500": [{ "text": "function requestOutputAllowance(", "sha": "d89827857d8b" }],
       "packages/core/src/spend-budget.ts:1506-1508": [{ "text": "if (policy.maxRunTokens === undefined && policy.maxRunUsd === undefined) {", "sha": "a6c7c94fd328" }],
-      "packages/core/src/spend-budget.ts:936-948": [{ "text": "const price = reservation.modelPrice;", "sha": "eb1341293cb9" }],
+      "packages/core/src/spend-budget.ts:936-948": [{ "text": "const price = settlementPrice(active.modelPrice, usage);", "sha": "4faaaf123a7e" }],
       "packages/core/src/types.ts:1665-1666": [{ "text": "/** Aggregate token usage across every model call in the run, when the provider reports it. */", "sha": "ae121942a06a" }],
       "packages/core/src/vertex-gemini-stream.ts:804-830": [{ "text": "return composeProviderText(part, [providerContentText(part)]);", "sha": "b76d1df79e36" }]
     }

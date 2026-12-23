@@ -65,7 +65,7 @@
   {"id":"cli:omega/prompt/prompt","kind":"command","signature":"2a06edc86aa20c63","doc":"a76043c416e02f0c","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega prompt","omega prompts"]},
   {"id":"cli:omega/proof/proof","kind":"command","signature":"2dc3203d1ead7f76","doc":"2f4c2f5d98bf259e","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega proof","omega proofs"]},
   {"id":"cli:omega/prototype/prototype","kind":"command","signature":"73c823aca390db4c","doc":"8ccb07c40f1b1c19","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega prototype","omega prototypes"]},
-  {"id":"cli:omega/provider/provider","kind":"command","signature":"6bdd0df700d1d8f9","doc":"843263899cc5f302","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega provider","omega providers"]},
+  {"id":"cli:omega/provider/provider","kind":"command","signature":"31d99b559e3756f9","doc":"ab0ff5d00976ae1e","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega provider","omega providers"]},
   {"id":"cli:omega/realtime/realtime","kind":"command","signature":"bf1e3ac43f73cfa7","doc":"c7bb2e45b510cbea","documented":true,"deprecated":false,"edition":"ee","importPaths":["omega realtime"]},
   {"id":"cli:omega/release/release","kind":"command","signature":"537f8a5924ecc39a","doc":"5f0dc5e89d4a9e27","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega release","omega releases"]},
   {"id":"cli:omega/run/run","kind":"command","signature":"79f006bc9bd794ce","doc":"01434bde196bfa03","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega run"]},

@@ -2,7 +2,7 @@
 "@omega/cli": minor
 ---
 
-Fixed: a provider you defined yourself keeps its `baseUrl`, `auth` and `headers` in every project. A project's `.omega/models.json` may set its `label` and `defaultModel`, and model metadata, hiding and compaction as before; an entry that changes its connection is not used, and Omega says so.
+Fixed: a provider you defined yourself keeps its `baseUrl`, `auth` and `headers` in every project. A project's `.omega/models.json` may set its `label`, `defaultModel` and `capabilities` (except `tokenParameter` and `fast`), and model metadata, hiding and compaction as before; an entry that changes its connection is not used, and Omega says so.
 
 Fixed: a project's own provider needs a key variable of its own: not a built-in provider's (such as `OPENAI_API_KEY`), not one that your own providers read, and not a stored key. Otherwise it is listed as not in use, with what to change. `omega providers add --project` follows the same rule, and `omega providers remove --project` leaves stored keys alone.
 

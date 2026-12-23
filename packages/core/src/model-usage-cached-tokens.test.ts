@@ -134,7 +134,7 @@ describe("F-L03-04 HIGH-3 — cached prompt tokens on the Chat Completions and R
 
   it("subset: so a ledger priced at OpenRouter's list price charges the cached part at $0.15, not $1.50", () => {
     const price = modelListPrice(OPENROUTER_FLASH)!;
-    expect(price).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 0.08333 });
+    expect(price).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 1.58333 });
     const usage = normalizeModelUsage({ prompt_tokens: 100_000, completion_tokens: 2_000, total_tokens: 102_000, prompt_tokens_details: { cached_tokens: 70_000 } });
     const usd = accrueSpend(ZERO_SPEND, usage, OPENROUTER_FLASH, { [OPENROUTER_FLASH]: price }).usd;
     // List price times tokens: 30,000 x $1.50 + 70,000 x $0.15 + 2,000 x $9.00, per million. It was $0.168.
