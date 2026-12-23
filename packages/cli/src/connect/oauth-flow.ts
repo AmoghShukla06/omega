@@ -628,7 +628,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       try {
         return await promise;
       } catch (error) {
-        if (browserNotOpened && error instanceof OAuthError && error.status === 408) {
+        if (browserNotOpened && error instanceof OAuthError && (Object.hasOwn(error, "status") ? error.status : undefined) === 408) {
           throw new OAuthError(
             "could not open a browser and timed out waiting for the browser callback.",
             408,

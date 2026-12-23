@@ -9580,12 +9580,12 @@
     },
     {
       "file": "packages/cli/src/connect/oauth-flow.ts",
-      "fn": "waitForCallback.<anonymous>.<anonymous>",
+      "fn": "waitForCallback.<anonymous>.onRequest",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
       "inventory": null,
-      "reason": "egress gate file: an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "reason": "reviewed: req is Node's http.IncomingMessage, whose constructor sets url as an own property, so an inherited url is never read"
     },
     {
       "file": "packages/cli/src/connect/store.ts",

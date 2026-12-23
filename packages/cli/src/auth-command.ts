@@ -1285,7 +1285,7 @@ async function oauthLogin(
       io.supportsCodePastePrompt !== false &&
       (io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY)));
     const loadedManaged = loadManagedSettings(env);
-    const attemptOrg = options.orgId?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const attemptOrg = (Object.hasOwn(options, "orgId") ? options.orgId : undefined)?.trim() || env["OMEGA_ORG_ID"]?.trim();
     const apiKeyPolicyAllowed =
       loadedManaged.failClosed !== true &&
       checkManagedLoginPolicy(loadedManaged.settings, {
