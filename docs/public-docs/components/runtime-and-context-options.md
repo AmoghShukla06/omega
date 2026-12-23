@@ -116,7 +116,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1646-1647`, `packages/core/src/runtime.ts:2762-2767`, `packages/core/src/artifact-service.ts:489-510`, `packages/core/src/types.ts:1757-1761`.
+`packages/core/src/runtime.ts:1646-1647`, `packages/core/src/runtime.ts:2762-2767`, `packages/core/src/artifact-service.ts:482-503`, `packages/core/src/types.ts:1757-1761`.
 
 </details>
 
@@ -2625,7 +2625,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 - `budgetWarning` (default `true`): emits end-of-run `[BUDGET]` warnings when enabled; pass `false` to suppress them.
 - `requestBodyLimitBytes` (default unset): per-run override for the route's request-body byte limit (trimming older context to avoid HTTP 413); pass `false` to disable body-size trimming for the run.
 - `epistemicLedger` (default unset): attaches an `EpistemicLedger` to track modified files, verified checks, and repeated/alternating failure signatures with zero extra LLM calls, appending delta-debugging pivot hints only on thrash/cycle traps.
-- `pidBudgetController` (default unset): attaches a closed-loop `PidBudgetController` to bound per-turn `maxOutputTokens` dynamically and emit at most two prefix-safe convergence advisories to prevent reasoning spirals and wall-time exhaustion. With a provider that declares `honorsMaxOutputTokens: false`, its built-in cap is left out. A cap you chose with `baseMaxOutputTokens` is still passed on, and a provider that cannot apply it, such as the ChatGPT login route, refuses the request.
+- `pidBudgetController` (default unset): attaches a closed-loop `PidBudgetController` to bound per-turn `maxOutputTokens` dynamically and emit at most two prefix-safe convergence advisories to prevent reasoning spirals and wall-time exhaustion. With a provider that declares `honorsMaxOutputTokens: false`, or a fallback chain or router that contains one, its built-in cap is left out. A cap you chose with `baseMaxOutputTokens` is still passed on, and a provider that cannot apply it, such as the ChatGPT login route, refuses the request.
 - `promptCacheKey` (default unset): sets a sticky `prompt_cache_key` forwarded on every model request of the run so multi-turn trajectories hit the same KV cache prefix.
 - `workspaceTransactions` (default unset): attaches a `WorkspaceTransactionManager` that captures external checkpoints (`cp-0`, `cp-pass-N`, `cp-pre-repair`) automatically without polluting the workspace.
 - `contractVerifier` (default unset): configures a clean-context executable Design-by-Contract verifier that runs bounded read-and-probe checks when a mutating workspace run attempts completion and returns concrete counterexamples on failure. The last repair is checked too, without another repair round; `RunOutput.metadata.contractVerification` holds the last verdict and, for a failure, its counterexamples.

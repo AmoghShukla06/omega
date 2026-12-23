@@ -376,7 +376,7 @@ export function globalModelFetch(): typeof fetch {
     warnTestFetch(current);
     return current;
   }
-  return withModelDispatcher(current);
+  return sendsAsIs(withModelDispatcher(current), current);
 }
 
 /**
@@ -559,3 +559,19 @@ function decode(received: PassThrough, contentEncoding: string | null): Readable
   decoder.on("close", () => received.destroy());
   return received.pipe(decoder);
 }
+
+/** @internal `kept` sends through `fetchImpl` ({@link sameHostFetch}): a direct post of ours stays one, for the first send only. */
+export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch): void {
+  const direct = directFetches.get(fetchImpl);
+  if (direct === undefined || kept === fetchImpl) return;
+  directFetches.set(kept, (input, init, refused) => {
+    let sent = false;
+    const send: typeof fetch = (to, options) => {
+      if (sent) return fetchImpl(to, options);
+      sent = true;
+      return direct(to as string | URL, options, refused);
+    };
+    return sameHostFetch(send)(input, init);
+  });
+}
+import { sameHostFetch, sendsAsIs } from "./same-host-fetch.js";

@@ -121,6 +121,17 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
     expect(DESIGNER_TUI_THEMES["future-agi"].appearance).toBe("dark");
   });
 
+  it("does not save a theme over a config file it cannot read", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-theme-unreadable-"));
+    const env = { OMEGA_HOME: home };
+    const file = resolveOmegaConfigPath(env);
+    const text = '{\n  // ours\n  "backend": "openai"\n}\n';
+    writeFileSync(file, text);
+    expect(savePersistedThemeToConfig("tokyo-night", env)).toMatchObject({ ok: false, error: expect.stringContaining("not valid JSON") });
+    expect(readFileSync(file, "utf8")).toBe(text);
+    rmSync(home, { recursive: true, force: true });
+  });
+
   it("persists chosen theme atomically in ~/.omega/config.json (preserving other keys) and via `omega theme` CLI", async () => {
     const env = makeOmegaEnv();
     const cfgPath = resolveOmegaConfigPath(env);

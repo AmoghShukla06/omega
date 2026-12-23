@@ -3,7 +3,7 @@ import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -658,11 +658,37 @@ export function loadChatConfigWithDiagnostics(
   // (preserving the fix-pass quarantine behavior — the next real write still quarantines it).
   if (options.migrate !== false) {
     try {
-      migrateProjectChatConfigFile(workspaceRoot);
+      migrateProjectChatConfigFile(workspaceRoot, { env });
     } catch {
       // swallow — durability of the version stamp is optional; the live config still loads
     }
   }
+  const merged = readChatConfigScopes(workspaceRoot, env);
+  // Only the effective user-scope MCP configuration, after the project trust
+  // floor. Admit before returning even a disabled/unavailable server's values.
+  // Do not filter invalid types: the registry must refuse them, not silently
+  // let startup continue with an unprotected credential.
+  for (const server of merged.config.mcpServers ?? []) {
+    for (const [name, value] of Object.entries(server.env ?? {})) {
+      if (isSensitiveSecretFieldName(name, [], { passphrase: false })) {
+        try { registerHeldSecretValues([value]); } catch (error) {
+          markMcpCredentialAdmissionError(error);
+          throw error;
+        }
+      }
+    }
+  }
+  return { config: merged.config, diagnostics: merged.diagnostics };
+}
+
+/**
+ * The user and the project chat config as the chat uses them, their merge, and the warnings about them. Writes nothing.
+ * The chat, `omega doctor` and `/debug-config` add the one about `profile` (resolveChatProfileEnvironment) to these.
+ */
+export function readChatConfigScopes(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): ChatConfigLoadResult & { readonly user: ChatConfig; readonly project: ChatConfig } {
   const userFile = userChatConfigPath(env);
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
@@ -682,21 +708,9 @@ export function loadChatConfigWithDiagnostics(
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
-  // Only the effective user-scope MCP configuration, after the project trust
-  // floor. Admit before returning even a disabled/unavailable server's values.
-  // Do not filter invalid types: the registry must refuse them, not silently
-  // let startup continue with an unprotected credential.
-  for (const server of merged.config.mcpServers ?? []) {
-    for (const [name, value] of Object.entries(server.env ?? {})) {
-      if (isSensitiveSecretFieldName(name, [], { passphrase: false })) {
-        try { registerHeldSecretValues([value]); } catch (error) {
-          markMcpCredentialAdmissionError(error);
-          throw error;
-        }
-      }
-    }
-  }
   return {
+    user,
+    project,
     config: merged.config,
     diagnostics: [
       ...userRead.diagnostics,
@@ -720,11 +734,11 @@ export function loadChatConfigWithDiagnostics(
  */
 export function migrateProjectChatConfigFile(
   workspaceRoot: string,
-  options: { readonly now?: () => Date } = {}
+  options: { readonly now?: () => Date; readonly env?: NodeJS.ProcessEnv } = {}
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
-  // Loading a workspace with no project config must not create `.omega/` in it.
-  if (!existsSync(file)) return { migrated: false };
+  // Loading a workspace with no project config must not create `.omega/` in it, and nothing in a folder is written, a lock included, before it is trusted.
+  if (!existsSync(file) || projectConfigHold(file, options.env) !== undefined) return { migrated: false };
   return withChatConfigFileLock(file, () => {
     const raw = readJsonFileSafely(file);
     if (raw === undefined || Array.isArray(raw)) {
@@ -990,6 +1004,9 @@ export function projectChatConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "chat.config.json");
 }
 
+/** A config file that cannot be read as settings, so writing it would lose what is in it. */
+export class UnreadableConfigError extends Error {}
+
 /**
  * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
  * current project chat config or the compact `.omega/config.json` form; an explicit environment
@@ -1042,19 +1059,21 @@ export function resolveChatProfileEnvironment(
 }
 
 /**
- * Read a chat config file for a read-merge-write. A MISSING file yields `{}` (a fresh write is
+ * Read a chat config file for a read-merge-write. A MISSING or blank file yields `{}` (a fresh write is
  * fine); a file that EXISTS but does not parse as a JSON object is quarantined (copied
  * byte-for-byte to `chat.config.json.corrupt-<timestamp>`) and the write is REFUSED with a loud
  * error — silently rebuilding from `{}` would destroy every setting in the file over one bad byte.
  * The corrupt original stays in place, so every writer keeps refusing until it is repaired or
- * deleted; `omega doctor` reports it as the `chat-config` failure.
+ * deleted; `omega doctor` reports it as the `chat-config` failure. `keepCopy: false` refuses without the copy.
  */
-export function readChatConfigFileForWrite(file: string): Record<string, unknown> {
+export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {
   if (!existsSync(file)) {
     return {};
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const text = readFileSync(file, "utf8");
+    if (text.trim() === "") return {};
+    const parsed = JSON.parse(text) as unknown;
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
@@ -1064,12 +1083,12 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
   const quarantine = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let preserved = false;
   try {
-    copyFileSync(file, quarantine);
-    preserved = true;
+    if (keepCopy) copyFileSync(file, quarantine);
+    preserved = keepCopy;
   } catch {
     // even without a quarantine copy, the refusal below still protects the original
   }
-  throw new Error(
+  throw new UnreadableConfigError(
     `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
     (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
     " Repair or delete the file, then retry (`omega doctor` diagnoses it)."

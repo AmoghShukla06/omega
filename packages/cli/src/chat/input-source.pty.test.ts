@@ -108,7 +108,7 @@ describe("interactive line source (real PTY)", () => {
     ], {}, { trusted: false });
     expect(run.failedWait).toBeNull();
     expect(run.ok).toBe(true);
-    expect(run.transcript).toContain("this folder stays undecided, so this session runs reduced (nothing saved)");
+    expect(run.transcript).toContain("this folder stays undecided, so this session runs reduced (answer not saved)");
     expect(run.transcript).toContain("Project chat config setup.completedAt, setup.smokePreference not used: this directory is not trusted");
     expect(run.transcript).toContain("this directory is running REDUCED (directory trust)");
     expect(run.transcript.indexOf("Trust this folder?")).toBeLessThan(run.transcript.indexOf("Echo: hello"));

@@ -753,7 +753,10 @@ async function authStatus(
     } else if (vendor === "vertex") {
       writeOut(io, "  vertex: not configured (run `omega auth login --vertex --adc`)\n");
     } else {
-      writeOut(io, `  ${vendor}: not configured\n`);
+      const envFallback = vendorEnvApiKey(vendor, env);
+      writeOut(io, envFallback !== undefined
+        ? `  ${vendor}: apiKey (env ${envFallback.envVar}) — not stored; available as a fallback\n`
+        : `  ${vendor}: not configured\n`);
     }
   }
   const claudeStatus =
@@ -1060,7 +1063,7 @@ async function storeApiKey(
     writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
-    }
+    } else if (verification.note !== undefined) writeOut(io, `${verification.note}\n`);
   }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
@@ -1193,7 +1196,7 @@ export interface OAuthLoginInvocationOptions {
    * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
    * own line (the chat TUI) can drop the generic one. Never carries the error text.
    */
-  readonly onFailure?: (failure: OAuthLoginFailure) => void;
+  readonly onFailure?: (failure: OAuthLoginFailure) => void; readonly defaultModelOverride?: string;
 }
 
 /** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
@@ -1457,7 +1460,7 @@ async function oauthLogin(
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
     if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
-      persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+      persistDefaultUserChatBackend(store.dir, vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
         onlyIfUnset: true,
         ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
       });

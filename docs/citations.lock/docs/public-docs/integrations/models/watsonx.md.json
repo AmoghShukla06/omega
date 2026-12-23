@@ -5,15 +5,15 @@
     "docs/public-docs/integrations/models/watsonx.md": {
       "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
       "packages/core/src/native-provider-support.ts:112-128": [{ "text": "async get(signal) {", "sha": "f20a89d43679" }],
-      "packages/core/src/watsonx-chat.ts:105-170": [{ "text": "export class WatsonxChatProvider implements ModelProvider {", "sha": "77b95dbfcb8e" }],
+      "packages/core/src/watsonx-chat.ts:105-170": [{ "text": "export class WatsonxChatProvider implements ModelProvider {", "sha": "c7a6e325c76e" }],
       "packages/core/src/watsonx-chat.ts:118-126": [{ "text": "constructor(options: WatsonxChatProviderOptions) {", "sha": "05b5aee89c71" }],
       "packages/core/src/watsonx-chat.ts:178-209": [{ "text": "/**", "sha": "5dfca63663c1" }],
       "packages/core/src/watsonx-chat.ts:183-198": [{ "text": "export function createWatsonxProviderFromModelSpec(", "sha": "02bebd928419" }],
       "packages/core/src/watsonx-chat.ts:215-243": [{ "text": "function watsonxTransport(base: typeof fetch, apiVersion: string, scope: JsonObject, iam: IbmIamTokenSource | undefined): typeof fetch {", "sha": "f38fae29fdea" }],
       "packages/core/src/watsonx-chat.ts:226-230": [{ "text": "if (response.status !== 401 || iam === undefined) return response;", "sha": "6e8bf46a7143" }, { "text": "if (response.status !== 401 || iam === undefined) return response;", "sha": "6e8bf46a7143" }],
       "packages/core/src/watsonx-chat.ts:42-99": [{ "text": "export interface WatsonxChatProviderOptions {", "sha": "6fa48c765e4f" }],
-      "packages/core/src/watsonx-iam.ts:23-58": [{ "text": "/**", "sha": "d6791330d63e" }],
-      "packages/core/src/watsonx-iam.ts:37-57": [{ "text": "return createCachedAccessToken(async () => {", "sha": "7607522ae342" }]
+      "packages/core/src/watsonx-iam.ts:23-58": [{ "text": "/**", "sha": "5ef623cdacf1" }],
+      "packages/core/src/watsonx-iam.ts:37-57": [{ "text": "return createCachedAccessToken(async () => {", "sha": "0a87a880268d" }]
     }
   }
 }

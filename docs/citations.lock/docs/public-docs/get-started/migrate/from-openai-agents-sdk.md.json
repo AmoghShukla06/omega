@@ -26,7 +26,7 @@
       "packages/core/src/society-runtime.ts:2043-2052": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2885-2889": [{ "text": "* Throws unless every paid provider of a run is bound to one shared spend ledger, when any of them is.", "sha": "d242e3d1722a" }],
       "packages/core/src/society-runtime.ts:3078": [{ "text": "const maxConcurrentSubtasks = options.maxConcurrentSubtasks ?? 1;", "sha": "9d6f2b9c33b7" }],
-      "packages/core/src/society-runtime.ts:3364-3406": [{ "text": "const rawDecomposition = await abortableSocietyOperation(societySpendIn(spendRun, { kind: \"planner\" }, () => decomposeSocietyGoal({", "sha": "0c6e31ccf27e" }],
+      "packages/core/src/society-runtime.ts:3364-3406": [{ "text": "const rawDecomposition = await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: \"planner\" }, () => decomposeSocietyGoal({", "sha": "fa8bacba9249" }],
       "packages/core/src/society-runtime.ts:4285-4315": [{ "text": "// ask_member / delegate_to_member for a model-backed member (not in a debate, not an executor).", "sha": "318dcef4f2ff" }],
       "packages/core/src/society-runtime.ts:4287-4315": [{ "text": "const adoptedToolsFor = (memberId: string, hostTools: readonly ToolDefinition[] = []): ToolDefinition[] =>", "sha": "2290625d4b55" }],
       "packages/core/src/society-runtime.ts:4429-4443": [{ "text": "if (workerProvider !== undefined) {", "sha": "1fe491ccf093" }],

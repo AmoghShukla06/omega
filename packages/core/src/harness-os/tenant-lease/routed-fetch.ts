@@ -58,7 +58,7 @@ export async function routedFetch(
   if (nodeNames.length === 0) {
     throw new Error("routedFetch: baseUrls must name at least one node");
   }
-  const fetchImpl = init.fetchImpl ?? fetch;
+  const fetchImpl = sameHostFetch(init.fetchImpl ?? fetch);
   const choose = init.chooseInitialNode ?? defaultInitialTenantNode;
   const chosen = choose(tenantId, nodeNames);
   const firstName = endpoints.has(chosen) ? chosen : defaultInitialTenantNode(tenantId, nodeNames);
@@ -141,3 +141,4 @@ async function refusedOwner(response: Response): Promise<string | undefined> {
 
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "../../path-segment.js";
+import { sameHostFetch } from "../../same-host-fetch.js";

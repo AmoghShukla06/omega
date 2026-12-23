@@ -295,7 +295,7 @@ export function createGeminiMultimodalAdapters(options: GeminiAdapterOptions): M
   const model = options.model ?? DEFAULT_GEMINI_MULTIMODAL_MODEL;
   const baseUrl = (options.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const fetchImpl: MultimodalFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
 
   async function callGemini(prompt: string, bytes: Uint8Array, mediaType: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
@@ -404,7 +404,7 @@ export function createOpenRouterMultimodalAdapters(options: OpenRouterAdapterOpt
   const model = options.model ?? DEFAULT_OPENROUTER_MULTIMODAL_MODEL;
   const baseUrl = (options.baseUrl ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const fetchImpl: MultimodalFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
 
   async function callOpenRouter(contentParts: readonly Record<string, unknown>[], signal?: AbortSignal): Promise<Record<string, unknown>> {
     const headers: Record<string, string> = {
@@ -587,7 +587,7 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
   const model = options.model ?? DEFAULT_GEMINI_EMBEDDING_MODEL;
   const baseUrl = (options.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 60_000;
-  const fetchImpl: MultimodalFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
 
   function taskTypeOf(kind: MemoryEmbeddingKind | undefined): string | undefined {
     if (kind === "document") return "RETRIEVAL_DOCUMENT";
@@ -674,3 +674,4 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
     }
   };
 }
+import { sameHostFetch, sendsAsIs } from "../same-host-fetch.js";

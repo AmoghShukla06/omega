@@ -572,11 +572,11 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      const switched = await resolveConnectBackend({
+      const switched = permittedBackend(await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
-        ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      });
+        ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      }), io.env ?? process.env, input.chatVendor);
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
@@ -2854,6 +2854,7 @@ import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { permittedBackend } from "./managed-settings.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
 function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {

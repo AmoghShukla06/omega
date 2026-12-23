@@ -125,8 +125,8 @@ describe.runIf(SEATBELT && NPM_ON_PATH)("npm in a confined LocalSandbox with a f
     const output = `${result.stdout}\n${result.stderr}`;
     expect(made.describeConfinement().shell.writeConfinement).toBe("enforced");
     expect(result.exitCode, output).toBe(0);
-    expect(output).toMatch(/# pass 1/);
-    expect(output).toMatch(/# fail 0/);
+    expect(output).toMatch(/^(?:#|ℹ) pass 1$/mu);
+    expect(output).toMatch(/^(?:#|ℹ) fail 0$/mu);
     expect(output).not.toMatch(/EPERM|sudo chown/);
     // npm could keep its log, and asked no registry whether a newer npm exists.
     const temp = made.describeTempDirectory().path!;
@@ -141,7 +141,7 @@ describe.runIf(SEATBELT && NPM_ON_PATH)("npm in a confined LocalSandbox with a f
     const output = `${result.stdout}\n${result.stderr}`;
     // `node --test` exits 1 when a test fails; npm passes that on.
     expect(result.exitCode, output).toBe(1);
-    expect(output).toMatch(/# fail 1/);
+    expect(output).toMatch(/^(?:#|ℹ) fail 1$/mu);
     expect(output).not.toMatch(/EPERM|sudo chown/);
     expect(npmLogs(path.join(made.describeTempDirectory().path!, "npm-cache")).length).toBeGreaterThan(0);
     expect(registryRequests).toEqual([]);

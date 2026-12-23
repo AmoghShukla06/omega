@@ -36,7 +36,7 @@ export function createIbmIamTokenSource(options: {
 }): IbmIamTokenSource {
   return createCachedAccessToken(async () => {
     const signal = nativeRequestSignal(undefined, options.timeoutMs);
-    const response = await options.fetch(options.tokenUrl ?? IBM_CLOUD_IAM_TOKEN_URL, {
+    const response = await sameHostFetch(options.fetch, { keyInBody: true })(options.tokenUrl ?? IBM_CLOUD_IAM_TOKEN_URL, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({ grant_type: "urn:ibm:params:oauth:grant-type:apikey", apikey: options.apiKey }).toString(),
@@ -59,3 +59,4 @@ export function createIbmIamTokenSource(options: {
 
 // The token endpoint's error body is screened for the API key and secret shapes, then cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorBody, tokenResponseJson } from "./token-endpoint-error-body.js";
+import { sameHostFetch } from "./same-host-fetch.js";

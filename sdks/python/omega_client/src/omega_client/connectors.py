@@ -87,6 +87,96 @@ def assert_safe_outbound_url(raw_url: str) -> urllib.parse.ParseResult:
     return parsed
 
 
+def _origin(url: urllib.parse.SplitResult) -> Tuple[str, str, Optional[int]]:
+    return url.scheme, (url.hostname or "").lower(), url.port or {"http": 80, "https": 443}.get(url.scheme)
+
+
+def _origin_text(url: urllib.parse.SplitResult) -> str:
+    host = url.hostname or ""
+    host = f"[{host}]" if ":" in host else host
+    return f"{url.scheme}://{host}" + (f":{url.port}" if url.port is not None else "")
+
+
+_NEUTRAL_HEADERS = ("accept", "accept-language", "range", "user-agent")
+
+
+# The end of a word that names a key: api_key, accessToken, X-Amz-Signature; not keyword, author, design.
+_KEY_NAME = re.compile(r"(?i)(?:key|token|secret|sig|signature|auth|authorization|credentials?|password)(?![a-z])")
+
+
+def _names_key(name: str) -> bool:
+    return _KEY_NAME.search(re.sub(r"([a-z])([A-Z])", r"\1 \2", name)) is not None
+
+
+def _repeats_key(first: str, target: str, keys: Sequence[str]) -> bool:
+    """Whether ``target`` repeats one of ``keys``, or the value of a parameter of ``first`` that is named like a key."""
+    asked = urllib.parse.parse_qsl(urllib.parse.urlsplit(first).query, keep_blank_values=True)
+    parts = [value or name for name, value in asked if _names_key(name)]
+    query = urllib.parse.parse_qsl(urllib.parse.urlsplit(target).query, keep_blank_values=True)
+    there = [text for pair in query for text in pair]
+    once = urllib.parse.unquote(target)
+    text = " ".join((target, once, urllib.parse.unquote(once)))
+    return any(key and (key in there or key in text) for key in keys) or any(
+        part and (part in there or (len(part) >= 8 and part in text)) for part in parts
+    )
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect on the same address, or from http to https on the same host name, with the key.
+
+    To another host only a GET or HEAD goes on, for a file kept elsewhere: without its headers, to an address a
+    connector may call, and not when that address repeats a key from the query.
+    """
+
+    max_redirections = 20
+    # A service may answer a long call with a redirect to the same address until the result is there.
+    max_repeats = 20
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        start = urllib.parse.urlsplit(req.full_url)
+        first = getattr(req, "_omega_first", req.full_url)
+        keys = getattr(req, "_omega_keys", ())
+        try:
+            target = urllib.parse.urlsplit(newurl)
+            start_origin, target_origin = _origin(start), _origin(target)
+        except ValueError:
+            fp.close()
+            raise ConnectorSecurityError(
+                "REDIRECT_REFUSED",
+                f"{_origin_text(start)} redirected the request to an address that cannot be read, so it was not followed.",
+            ) from None
+        upgraded = start.scheme == "http" and target.scheme == "https" and start_origin[1] == target_origin[1]
+        leaves = start_origin != target_origin and not upgraded
+        reads = req.get_method() in ("GET", "HEAD") and req.data is None
+        if target.username or target.password or (
+            leaves and (not reads or target.scheme not in ("http", "https") or _repeats_key(first, newurl, keys))
+        ):
+            fp.close()
+            raise ConnectorSecurityError(
+                "REDIRECT_REFUSED",
+                f"{_origin_text(start)} redirected the request to {_origin_text(target)}, so it was not followed: "
+                "a key or a body is only sent to the host and port it was set for, and not with a user name in the "
+                "address. If the service has moved there, set that address instead.",
+            )
+        if leaves:
+            try:
+                assert_safe_outbound_url(newurl)
+            except ConnectorSecurityError:
+                fp.close()
+                raise
+        following = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if following is not None:
+            following._omega_first = first  # type: ignore[attr-defined]
+            following._omega_keys = keys  # type: ignore[attr-defined]
+            if leaves:
+                kept = {name: value for name, value in following.headers.items() if name.lower() in _NEUTRAL_HEADERS}
+                following.headers = kept
+        return following
+
+
+_OPENER = urllib.request.build_opener(_SameHostRedirect())
+
+
 def _assert_clean_header(name: str, value: str) -> None:
     if any(ch in name or ch in value for ch in ("\r", "\n", "\x00")):
         raise ConnectorSecurityError("HEADER_INJECTION", f"CRLF/NUL injection rejected in header {name}")
@@ -352,8 +442,11 @@ class ConnectorCatalog:
                 headers=compiled["headers"],
                 method=compiled["method"],
             )
+            key_param = self._by_slug[tool["connectorSlug"]].get("authSpec", {}).get("queryParam")
+            sent_query = urllib.parse.parse_qs(urllib.parse.urlsplit(compiled["url"]).query)
+            req._omega_keys = sent_query.get(key_param, [])  # type: ignore[attr-defined]
             try:
-                with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                with _OPENER.open(req, timeout=timeout_sec) as resp:
                     status = resp.status
                     raw_body = resp.read().decode("utf-8", errors="replace")
             except urllib.error.HTTPError as exc:

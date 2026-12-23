@@ -7,20 +7,61 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 
 | Workflow | Job | What it proves |
 | --- | --- | --- |
-| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `workspace-tests`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate, the blocking Windows subagent suites (`platform-macos` and the Windows smoke steps report without gating until they have passed once), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
+| `ci.yml` | `verify`, `verify-examples`, `lint`, `docs-cookbooks`, `docs-snippets`, `docs-examples`, `docs-outputs-part`, `docs-outputs`, `workspace-tests`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate, the blocking Windows subagent suites (`platform-macos` passes but is not required yet; it and the Windows smoke steps report without gating), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
+| `confinement.yml` | `confinement-macos`, `confinement-linux` | the live sandbox tests ran on macOS and Linux and none was skipped (`scripts/confinement-tests.mjs`); runs on changes to confinement code and on every push to `develop` |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
 | `security-gitleaks.yml` | `gitleaks` | plain gitleaks over the working tree with `.gitleaks.toml`, inline allow comments ignored |
 | `security.yml` | `workflow-policy` | every workflow, and every local action a workflow uses, passes the workflow policy, actionlint and zizmor |
 | `security.yml` | `secrets` | no unreviewed secret in this change's commits or in the commit's tree (gitleaks) |
 | `security.yml` | `dependencies` | no high or critical advisory the baseline does not accept (OSV-Scanner) |
 | `security.yml` | `sast` | no Semgrep finding the baseline does not list |
-| `security.yml` | `codeql` | CodeQL security analysis |
+| `security.yml` | `codeql-part`, `codeql` | CodeQL's default security suite over the JavaScript, TypeScript and Python of the commit, divided over parallel jobs; `codeql` fails unless every part passed and together they ran the whole suite (see "CodeQL in parallel parts") |
 
 The Studio page's browser suite (`packages/studio-ui/e2e`, Chromium, Firefox and WebKit) is not wired in `ci.yml` yet; run it locally with `pnpm --filter "@omega/cli..." build`, Playwright's browsers installed, then `pnpm --filter @omega/studio-ui test:e2e`.
 
 `security.yml` also runs `secrets-history` (gitleaks over commit history) every Tuesday and on manual dispatch.
+
+## CodeQL in parallel parts
+
+One CodeQL job needed 103 minutes for a push to `main` (7a8d395b): reading the TypeScript 10, importing it
+4, the JavaScript queries 85, Python 1.3 and the database upload 2. So `security.yml` runs it as `codeql-part`,
+one job for Python and ten for JavaScript, and `codeql`, which joins them. Every part reads the same commit and
+the same files with the pinned bundle; only the queries are divided.
+
+- `scripts/ci/security/codeql-parts.json` lists the query ids of every JavaScript part but `javascript-rest`,
+  which runs the default suite without the listed ones. A query that a new bundle adds runs there with no edit;
+  move it to a listed part when that part becomes the slowest.
+- CodeQL reads TypeScript on one thread, whatever `threads` says. `codeql.mjs extract` runs its extractor on four
+  groups of directories at once. The last one takes every path the others were not given, so a new directory is
+  always read. The facts it writes are the same, file for file, as those of one extractor.
+- Each part records the queries that left a result in its database and the bundle's default suite. `codeql.mjs
+  merge` refuses a missing or repeated part, another commit, a query of the suite that did not run, one that ran
+  twice, and a merge that lost a result.
+- On a pull request with fewer than 300 changed files CodeQL reports only on the changed lines, and every part asks
+  GitHub for those lines itself. If a part gets no answer, it scans everything; `merge` refuses such a mix. Rerun all
+  jobs then.
+- On a pull request the action leaves out queries that CodeQL tags `exclude-from-incremental`. The pinned bundle has
+  none. If a newer bundle has one, every pull request fails with "did not run": check this when you change the
+  bundle, and let `record` leave those queries out of the suite on pull requests.
+- `codeql` keeps the name `CodeQL (public repository only)`, which the ruleset requires. It has `always()`, because
+  a skipped check does not block a merge, and accepts nothing but success from every part.
+
+GitHub knows an analysis by its workflow file, job id, matrix and category (`.github/workflows/security.yml:codeql`,
+none, `omega-oss`), and compares a pull request with the same analysis on its base. The parts upload no results; the
+`codeql` job uploads the joined ones once under those same values, so no alert is closed or opened by the split.
+Do not rename the job or the category, and do not let the parts upload on their own: the old analysis would stay
+on the Security page, and its alerts would stay open there even once fixed, until somebody deletes it.
+
+Measured on 7a8d395b: the divided and the undivided analysis give the same 651 alerts (rule, file, line, column and
+fingerprint). In three rules that can name several sources (`js/insufficient-password-hash`,
+`js/polynomial-redos`, `js/shell-command-injection-from-environment`) CodeQL's choice of the source in the message
+differs from run to run; two undivided runs over one commit differ in the same way.
+
+To try a new division, change the lists and run a part's queries against one database; `--evaluator-log` with
+`codeql generate log-summary` gives the time of each step and the queries that need it. About 1,100 thread-seconds
+are needed by every data-flow query and repeated in each part, so more parts help less and less.
 
 ## The workflow policy
 
@@ -319,13 +360,17 @@ These are settings and registrations only the owner can make. Until each is done
    satisfy it): `workflow policy, actionlint and zizmor`, `gitleaks over this change and this commit's tree`,
    `OSV-Scanner over every lockfile`, `Semgrep (the SAST gate)` (security.yml); `gitleaks over the working tree`
    (security-gitleaks.yml); `docker-smoke` (docker-publish.yml); `repository-hygiene`
-   (repository-hygiene.yml); `verify`, `lint`, `docs-examples`, `docs-outputs`, `workspace-tests` (one check per shard,
-   `workspace-tests (core)` to `workspace-tests (providers)`; require each), `subagents-windows`, `postgres`,
+   (repository-hygiene.yml); `verify`, `verify-examples`, `lint`, `docs-cookbooks`, `docs-examples` (it fails unless `docs-cookbooks` and
+   every part of `docs-snippets` passed), `docs-outputs` (it fails unless every part of `docs-outputs-part` passed),
+   `workspace-tests` (one check per shard, `workspace-tests (core-1)` to `workspace-tests (providers)`; require each),
+   `subagents-windows`, `postgres`,
    `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `cli-bundle-update` (ci.yml);
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job
    reports without gating merges (version-policy.yml's `node-lines`, the Node lines not yet in the support
-   matrix), so it need not be required. Require code scanning results (CodeQL) on the default branch.
+   matrix), so it need not be required. Require `CodeQL (public repository only)` (security.yml) too, but none of its
+   `codeql-part` jobs: it fails unless all of them passed. It is not in that list, because it runs only while the
+   repository is public. Require code scanning results (CodeQL) on the default branch.
 7. Restrict release tags. In a tag ruleset targeting `refs/tags/v*`: restrict creations, updates and
    deletions, with only the approver on the bypass list. The environment reviewer is still the gate on
    every publish; this stops a writer from pushing a release tag on a commit whose `publish.yml` was

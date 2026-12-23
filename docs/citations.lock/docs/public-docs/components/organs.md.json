@@ -52,7 +52,7 @@
       "packages/core/src/runtime.ts:3459-3540": [{ "text": "verdict.repair !== \"none\" &&", "sha": "815df3d76837" }],
       "packages/core/src/runtime.ts:3517-3524": [{ "text": "attempt: adversarialVerifyRetries + 1,", "sha": "72cf5e6ecec8" }],
       "packages/core/src/runtime.ts:3585-3598": [{ "text": "status: \"refuted\",", "sha": "ad24bfde772a" }],
-      "packages/core/src/runtime.ts:5035-5272": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "c49b3b9efc7c" }],
+      "packages/core/src/runtime.ts:5035-5272": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "44445ed14596" }],
       "packages/core/src/runtime.ts:9223-9405": [{ "text": "guidanceTurnOutcomes.push({", "sha": "26e78c7a139c" }],
       "packages/core/src/runtime.ts:9327-9337": [{ "text": "// can checkpoint it (turn-atomic resume) and commit this turn's evidence/narration. Absent ⇒", "sha": "bc04fa267e12" }],
       "packages/core/src/runtime.ts:9358-9521": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "906b12734246" }],

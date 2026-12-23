@@ -15,13 +15,13 @@ import path from "node:path";
 import {
   FileContextRepairPolicyStore,
   FileContextVersionRegistry,
-  FileMemoryStore,
   InMemoryMemoryStore,
   SqliteContextRepairPolicyStore,
   type ContextRepairPolicyStore,
   type MemoryStore,
   type TraceEvent
 } from "@omega/core";
+import { openNamedMemoryFile } from "./project-memory-store.js";
 
 /** Where `omega context repair-policy-*` commands keep policy records unless given `--policy-store`. */
 export const DEFAULT_CONTEXT_REPAIR_POLICY_RECORD_STORE = ".omega/context-repair-policy-records.json";
@@ -178,7 +178,7 @@ export function refuseLocalWorkerRunFlags(args: readonly string[]): number | und
 /** The run's memory: the file `--memory-store` names, or a fresh in-memory store. */
 export function runMemoryStoreFromArgs(args: readonly string[], cwd: string = process.cwd()): MemoryStore {
   const memoryStore = valueAfter(args, "--memory-store");
-  return memoryStore === undefined ? new InMemoryMemoryStore() : new FileMemoryStore(path.resolve(cwd, memoryStore));
+  return memoryStore === undefined ? new InMemoryMemoryStore() : openNamedMemoryFile(path.resolve(cwd, memoryStore));
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

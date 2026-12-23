@@ -20,7 +20,7 @@ import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-rep
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
-import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
+import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
   XLSX_DEFAULT_ROW_LIMIT,
@@ -462,7 +462,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const maxContentChars = options.maxContentChars ?? DEFAULT_CONTENT_CHARS;
   const maxListEntries = boundedMaxEntries(options.maxListEntries, 200);
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const configuredShell = options.shell;
+  const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);
   const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const terminalExecShellLines = options.terminalExecShellLines ?? "refuse";
   const readToolName = options.fileReadToolName ?? "file_read";
@@ -1307,7 +1307,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // saved-file paths are in their notices.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stderrPreview", "stdoutFile", "stderrFile"]),
       description: terminalExecShellLines === "shell"
-        ? "Run a program with an argument list (command + args) inside the active sandbox. A whole command line in `command` with no `args` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through the selected shell like the shell tool."
+        ? `Run a program with an argument list (command + args) inside the active sandbox. A whole command line in \`command\` with no \`args\` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through ${shellName} like the shell tool.`
         : "Run a structured command (program in `command`, arguments in `args`) inside the active sandbox without shell string evaluation.",
       inputSchema: {
         type: "object",

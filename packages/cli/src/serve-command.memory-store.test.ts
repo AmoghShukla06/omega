@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { serveCommand } from "./serve-command.js";
 
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
@@ -234,4 +234,32 @@ describe("omega serve --memory-store with project authentication", () => {
     }
     expect(await new FileMemoryStore(memoryFile, { graph: true }).list()).toHaveLength(8);
   });
+});
+
+describe("omega serve --memory-store with a clear-text file in a folder that is not trusted", () => {
+  it("serves its records, erases nothing and says why, and leaves the file as it is", async () => {
+    let file = "";
+    let plain = "";
+    let said = "";
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((text) => { said += String(text); return true; });
+    const read = await serve("read-only", (project) => ["--memory-store", path.join(project, ".omega", "chat-memory.json")], async (project) => {
+      file = path.join(project, ".omega", "chat-memory.json");
+      await new FileMemoryStore(file, { encryption: false, readLog: false }).put({ scope: "workspace", workspaceId: "ws", content: "A synthetic note.", tags: [], importance: 0.5 });
+      plain = readFileSync(file, "utf8");
+    });
+    try {
+      const headers = { authorization: `Bearer ${read.token}`, "content-type": "application/json" };
+      const listed = await fetch(`${read.base}/studio/v1/memory/records`, { headers });
+      expect(listed.status).toBe(200);
+      expect((await listed.json() as { records: WireRecord[] }).records.map((record) => record.content)).toEqual(["A synthetic note."]);
+      const erase = await fetch(`${read.base}/studio/v1/memory/erase`, { method: "POST", headers, body: JSON.stringify({ workspaceId: "ws" }) });
+      expect(erase.status).toBe(503);
+      expect(await erase.text()).toContain("only reads the project memory file. Nothing was erased");
+      expect(readFileSync(file, "utf8")).toBe(plain);
+      expect(said).toContain("Its memory is read, but nothing new is saved in it.");
+    } finally {
+      spy.mockRestore();
+      await read.close();
+    }
+  }, 120_000);
 });

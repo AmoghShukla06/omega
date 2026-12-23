@@ -57,7 +57,7 @@
  * for mode:"docker" — requires image + root).
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
-import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
+import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
 import { spawn, spawnSync } from "node:child_process";
@@ -130,12 +130,12 @@ import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOp
 import {
   LINUX_COMMAND_ENV_RESTORE_SCRIPT,
   LINUX_MOUNT_HOST_SOCKET_PATHS,
-  LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL,
   LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   hostLinuxAbstractRuntimeSocketRefusal,
   linuxMountCommand,
   linuxMountGate,
+  linuxSocketCensusRefusal,
   linuxWrapperEnvironment,
   LINUX_MOUNT_GROUP_REFUSAL,
   warnUnrecognisedLinuxMountGate,
@@ -753,7 +753,7 @@ export class LocalSandbox implements Sandbox {
     };
     // Resolved from the same facts that will enforce it, so `describeConfinement()` cannot drift from
     // what `run()` actually does.
-    this.shellConfinement = this.planShellConfinement(this.shellConfinementInputFor(undefined));
+    this.shellConfinement = this.planShellConfinement(this.shellConfinementInputFor(undefined)); if (this.shellConfinement.active) keepAppleToolLookups();
   }
 
   /**
@@ -1150,7 +1150,7 @@ export class LocalSandbox implements Sandbox {
           command, args, ...(landlockWrite && mountPlan === undefined ? { denyUnixSockets: true } : {})
         })
       : { command, args };
-    if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(linuxSocketCensusRefusal(mount.plan.skipped));
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
       if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, targetCmd.command, ...targetCmd.args] };

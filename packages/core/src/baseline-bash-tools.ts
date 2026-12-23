@@ -28,7 +28,7 @@ import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
-import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
+import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
@@ -59,9 +59,9 @@ export interface BaselineBashToolOptions {
   /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;
-  /** Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. */
+  /** Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. */
   readonly loginShell?: boolean;
-  /** Internal seam for callers that already resolved the shell; omitted callers resolve OMEGA_SHELL/SHELL/default. */
+  /** Internal seam for callers that already resolved the shell; omitted callers get `OMEGA_SHELL`, else bash. */
   readonly shell?: ResolvedShell;
   /** Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. */
   readonly shellApproval?: ToolApprovalPolicy;
@@ -210,7 +210,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
   const timeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
   const findFilesTimeoutMs = options.findFilesTimeoutMs ?? timeoutMs;
   const baseCwd = options.cwd ?? ".";
-  const configuredShell = options.shell;
+  const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);
   const bashCommandFlag = options.loginShell === false ? "-c" : "-lc";
   const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const spill = {
@@ -226,12 +226,12 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
-        "Run a full POSIX shell command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
+        `Run a full ${shellName} command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. ` +
         "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
       inputSchema: {
         type: "object",
         properties: {
-          command: { type: "string", description: `The POSIX shell command line to run (evaluated with ${bashCommandFlag}).` },
+          command: { type: "string", description: `The ${shellName} command line to run (evaluated by \`${shellName} ${bashCommandFlag}\`).` },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
           timeoutMs: { type: "number" },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),

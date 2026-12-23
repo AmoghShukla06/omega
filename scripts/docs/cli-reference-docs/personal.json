@@ -25,6 +25,10 @@
     },
     "health": {
       "--fail-on-degraded": "Exit 1 when the process is degraded, not only when it is unhealthy."
+    },
+    "recover": {
+      "--install-service": "Also check the user service and list the step that installs a missing one. `--apply` leaves that step out, because the service needs the hosted Future AGI product.",
+      "--activate-service": "Also check the user service, and with `--apply` load or restart it. A service that would run this CLI is left out."
     }
   }
 }

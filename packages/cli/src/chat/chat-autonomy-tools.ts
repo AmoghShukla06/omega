@@ -242,6 +242,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       text: result.text,
       ...(result.execution !== undefined ? { execution: result.execution } : {}),
       ...(result.planSubstituted === true ? { planSubstituted: true } : {}),
+      ...(result.unfinished !== undefined ? { unfinished: result.unfinished.map((part) => ({ ...part })) } : {}),
       ...(result.brainContribution !== undefined
         ? {
             brainContribution: {

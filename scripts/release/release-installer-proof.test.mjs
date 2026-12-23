@@ -23,6 +23,8 @@ test("the proof checks the generated code, not only the dependency list, and pro
     "positiveControl(",
     "includes(`from ${JSON.stringify(core)}`)",
     'run(process.execPath, ["tools.ts"]',
+    'omegaRun(["chat", "--backend", "echo"]',
+    'chat.code === 0 && chat.stdout.trim() !== ""',
     'ran.stderr.includes("ERR_MODULE_NOT_FOUND")',
     'omegaRun(["update", "--check"], home)',
     "updated omega ${version} → ${next}",

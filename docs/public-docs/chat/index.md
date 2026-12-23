@@ -169,7 +169,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:551-594`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:883-936`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:533-555`. The full-access posture is set at `packages/cli/src/chat-command.ts:802-888`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3227-3233`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-559`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:112-114`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:551-594`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:897-950`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:533-555`. The full-access posture is set at `packages/cli/src/chat-command.ts:802-888`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:70-74`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3227-3233`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-559`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:112-114`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
 
 </details>
 
@@ -310,14 +310,14 @@ echo "/forge" | omega chat --backend echo --json --forge-tools
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/toolbox.ts timeout=90 -->
 ```text
 $ echo "/tools" | omega chat --backend echo --json
-  52 built-in tools, 29 of them read-only, plus the browser tools when a browser is installed
+  55 built-in tools, 30 of them read-only, plus the browser tools when a browser is installed
   memory      4  remember, recall, forget, memory_status
   status      9  tooling_status, society_status, workflow_status, framework_status, harness_status, organism_status, realtime_status, safety_status, component_status
   teams      17  plan_task_tree, wide_research, delegate_to_society, start_background_task, request_background_merge, dispatch_task_tree, run_task_tree, task_tree_receipts, inspect_task_tree, drive_task_tree, continue_task_tree, advance_task_tree, run_task_tree_society, run_task_tree_direct, run_task_tree_elastic, inspect_background_tasks, continue_background_task
   web         4  fetch_url, web_search, web_fetch, web_fetch_many
   shell       2  terminal_exec, shell
   discovery   1  tool_search
-  files      15  file_list, file_read, extract_pdf, extract_spreadsheet, file_write, file_delete, file_move, grep, find_files, edit_file, shell_output, shell_kill, file_search, workspace_search, search_connectors
+  files      18  file_list, file_read, extract_pdf, extract_spreadsheet, file_write, file_delete, file_move, grep, find_files, edit_file, shell_output, shell_kill, file_search, create_visualization, workspace_search, search_connectors, video_transcript, workspace_snapshot
 $ echo "/forge" | omega chat --backend echo --json --forge-tools
   enabled=true  tools: forge_tool, improve_tool
   adoption: test-gated: a forged tool is adopted only if its self-tests pass, then it is callable the same session

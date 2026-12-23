@@ -26,11 +26,11 @@ node docs/public-docs/site/build.mjs --out "$TMPDIR/omega-docs-site"
 
 `check-public-docs.mjs` takes `--paths` as a comma-separated list, `--only <check>` to run named checks, and `--json` for tools. `--root <dir>` checks another tree, as the example below does on a throwaway one. `--baseline <file>` and `--lock-file <file>` read another baseline or lock, and `--no-gates` runs the core checks alone. [What CI runs](writing-docs.md#run-the-checks) lists the same commands as they run on every pull request.
 
-CI runs its workspace and docs checks in three parallel Ubuntu jobs with Node.js 22. `verify` runs the workspace checks, docs gates and type-checks. `docs-examples` builds the packages, runs the cookbooks and snippets, collects their evidence, then builds and tests the site. It reuses Node.js compilation data between subprocesses in its temporary directory to reduce repeated startup work. `docs-outputs` builds the packages and checks every displayed output block. Each job fails the workflow if a check fails; the evidence artifact upload is best effort.
+CI runs its workspace and docs checks in parallel Ubuntu jobs with Node.js 22. `verify` runs the workspace checks, docs gates and type-checks. `verify-examples` runs the SDK examples, the demos and the docs MCP server, type-checks the docs snippets, and checks that the generated pages are current. `docs-cookbooks` builds the packages, runs the cookbooks and tests the site builder. `docs-snippets` runs the snippets in five parts. `docs-examples` waits for both, fails unless every part passed, collects their evidence, then builds the site. The cookbook and snippet jobs reuse Node.js compilation data between subprocesses in their temporary directories to reduce repeated startup work. `docs-outputs-part` checks every displayed output block, also in five parts, and `docs-outputs` fails unless every part passed. To run one part yourself, add `--shard 2/5` to `pnpm docs:snippets` or `pnpm docs:outputs`. Each job fails the workflow if a check fails; the evidence artifact upload is best effort.
 
 <details><summary>Source</summary>
 
-The docs checks in `verify`: `.github/workflows/ci.yml:122-185`. The examples, evidence and site job: `.github/workflows/ci.yml:280-379`. The output job: `.github/workflows/ci.yml:381-425`. The flags: `scripts/check-public-docs.mjs:1221-1284`.
+The docs checks in `verify`: `.github/workflows/ci.yml:122-150`. The examples beside it: `.github/workflows/ci.yml:203-279`. The cookbooks and snippets: `.github/workflows/ci.yml:320-461`. The evidence and site job: `.github/workflows/ci.yml:464-528`. The output jobs: `.github/workflows/ci.yml:530-595`. The flags: `scripts/check-public-docs.mjs:1221-1284`.
 
 </details>
 
@@ -293,7 +293,7 @@ The [component](../_templates/core-component.md) and [integration](../_templates
 
 <details><summary>Source</summary>
 
-Outputs: `scripts/check-doc-outputs.mjs:13-36`. Snippets: `scripts/docs/run-snippets.mjs:19-35`. The evidence file: `scripts/docs/evidence/collect.mjs:1-23`, used at `.github/workflows/ci.yml:350-363`.
+Outputs: `scripts/check-doc-outputs.mjs:13-36`. Snippets: `scripts/docs/run-snippets.mjs:20-36`. The evidence file: `scripts/docs/evidence/collect.mjs:1-23`, used at `.github/workflows/ci.yml:510-515`.
 
 </details>
 

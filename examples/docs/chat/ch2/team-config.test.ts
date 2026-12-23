@@ -12,7 +12,7 @@ test("the user's floors hold, the project's display and backend apply, its MCP s
   const run = await main();
   assert.deepEqual(run.warnings.map((warning) => warning.path), ["learning", "tokenBudget", "mcpServers"]);
   assert.equal(at(run.config, "config.effective.backend"), "echo", "the project's saved backend, with no --backend flag");
-  assert.equal(run.projectFile["_configVersion"], 1, "the chat stamps the schema version into the project file");
+  assert.equal(run.projectFile["_configVersion"], undefined, "the chat leaves the project file as it is in a folder nobody has trusted");
   assert.deepEqual(describe(run), [
     "startup warnings:",
     "  learning: Project chat config requested learning=true, but user config keeps learning=false.",

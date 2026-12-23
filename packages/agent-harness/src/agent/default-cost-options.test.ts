@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnthropicMessagesProvider, createRetryingModelProvider, withVendorToolChoiceNoneRecovery, type ModelProvider } from "@omega/core";
 import * as profiles from "./profiles.js";
 import { alphaParityProfile, fullProfile, leanProfile, longHorizonProfile, longHorizonV2Profile, societyProfile, type HarnessProfile } from "./profiles.js";
@@ -24,6 +24,7 @@ const workdir = (): string => {
   return dir;
 };
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -121,8 +122,10 @@ describe("default cost options: the first request", () => {
     // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
     // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
     // (overwrite | append) and `idempotent: false`.
+    // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names.
+    vi.stubEnv("OMEGA_SHELL", undefined);
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("b9944c842b3d01e54b9c01872ad07e5dacf0f2246b9c4e1540787a2cb47d307c");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("e7dd730a9d8b99c4ed84fa77262970cd55074dbac516b1f77085cf198361b9bc");
   });
 });
 

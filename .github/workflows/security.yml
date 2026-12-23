@@ -16,8 +16,11 @@
 #                     lock, by content under any name); a lock it cannot read, or a file OSV-Scanner's
 #                     own discovery reads that the enumeration missed, fails the job
 #   sast              Semgrep (selected registry security rules + scripts/ci/security/semgrep)
-#   codeql            CodeQL, only when this repository is public (on a private one it needs a
-#                     Code Security licence); Semgrep is the SAST gate either way
+#   codeql-part       CodeQL, only when this repository is public (on a private one it needs a
+#                     Code Security licence); Semgrep is the SAST gate either way. Each part reads the
+#                     whole commit and runs its share of the queries
+#   codeql            fails unless every part passed and together they ran the whole suite; uploads
+#                     their results as one analysis
 #
 # Reproduce any job on a workstation with the same commands (docs/maintainers/CI-SECURITY.md).
 name: Security scanning
@@ -270,16 +273,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-  codeql:
-    name: CodeQL (public repository only)
+  # Each part reads every file of the commit and runs its share of the queries (scripts/ci/security/codeql-parts.json).
+  codeql-part:
     # A schedule event's payload may not carry the repository, so a scheduled run asks GitHub.
     if: ${{ github.event_name == 'schedule' || github.event.repository.visibility == 'public' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      security-events: write # uploads the analysis to code scanning
-    # Main pushes and PRs over 300 changed files run a full (not diff-informed) analysis: ~90 min on main, over 120 with the scale memory code; 180 leaves headroom.
-    timeout-minutes: 180
+      security-events: write # on main, the python and javascript-rest parts keep the databases in code scanning
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [python, javascript-1, javascript-2, javascript-3, javascript-4, javascript-5, javascript-6, javascript-7, javascript-8, javascript-9, javascript-rest]
     steps:
       - name: Is this repository public? (CodeQL on a private one needs a Code Security licence)
         id: visibility
@@ -304,18 +310,113 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/codeql-bundle.tar.gz" "$url"
           echo "$sum  $RUNNER_TEMP/codeql-bundle.tar.gz" | sha256sum -c -
 
+      - name: Which language and queries this part runs
+        if: steps.visibility.outputs.public == 'true'
+        id: plan
+        env:
+          PART: ${{ matrix.part }}
+        run: node scripts/ci/security/codeql.mjs config --part "$PART"
+
       - name: Initialize CodeQL
         if: steps.visibility.outputs.public == 'true'
+        id: init
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           tools: ${{ runner.temp }}/codeql-bundle.tar.gz
-          languages: javascript-typescript, python
-          config: |
-            paths-ignore:
-              - scripts/ci/security/selftest/fixtures
+          languages: ${{ steps.plan.outputs.languages }}
+          config: ${{ steps.plan.outputs.config }}
+          db-location: ${{ runner.temp }}/codeql-databases
+          trap-caching: false # a run that found the cache took as long to read the files as one without
+
+      # CodeQL reads TypeScript on one thread; this runs its extractor over four groups of directories at once.
+      - name: Build the JavaScript database
+        if: steps.visibility.outputs.public == 'true' && matrix.part != 'python'
+        env:
+          CODEQL_CLI: ${{ steps.init.outputs.codeql-path }}
+        run: node scripts/ci/security/codeql.mjs extract --codeql "$CODEQL_CLI" --database "$RUNNER_TEMP/codeql-databases/javascript"
 
       - name: Analyze
         if: steps.visibility.outputs.public == 'true'
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
+          category: omega-oss
+          upload: never # the codeql job uploads every part's results as one analysis
+          post-processed-sarif-path: ${{ runner.temp }}/codeql-sarif
+          upload-database: ${{ matrix.part == 'python' || matrix.part == 'javascript-rest' }}
+
+      - name: Record which queries ran
+        if: steps.visibility.outputs.public == 'true'
+        env:
+          PART: ${{ matrix.part }}
+          CODEQL_CLI: ${{ steps.init.outputs.codeql-path }}
+        run: node scripts/ci/security/codeql.mjs record --part "$PART" --codeql "$CODEQL_CLI" --databases "$RUNNER_TEMP/codeql-databases" --sarif "$RUNNER_TEMP/codeql-sarif/upload.sarif" --out "$RUNNER_TEMP/codeql-part"
+
+      - name: Hand the results to the codeql job
+        if: steps.visibility.outputs.public == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codeql-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/codeql-part/
+          if-no-files-found: error
+          overwrite: true # a rerun of a failed part
+          retention-days: 7
+
+  codeql:
+    name: CodeQL (public repository only)
+    needs: [codeql-part]
+    # Without always() a failed part would skip this job, and a skipped check does not block a merge.
+    if: ${{ always() && (github.event_name == 'schedule' || github.event.repository.visibility == 'public') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write # uploads the analysis to code scanning
+    timeout-minutes: 15
+    steps:
+      - name: Require every part to have passed
+        env:
+          RESULT: ${{ needs.codeql-part.result }}
+        run: echo "$RESULT" && test "$RESULT" = success
+
+      - name: Is this repository public? (CodeQL on a private one needs a Code Security licence)
+        id: visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
+          echo "visibility=$visibility"
+          if [ "$visibility" = public ]; then echo "public=true" >> "$GITHUB_OUTPUT"; else echo "public=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check out repository
+        if: steps.visibility.outputs.public == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the pinned CodeQL bundle and check its sha256 (tools.lock.json publicOnly.codeql)
+        if: steps.visibility.outputs.public == 'true'
+        run: |
+          url=$(jq -r '.publicOnly.codeql.artifact.url' scripts/ci/security/tools.lock.json)
+          sum=$(jq -r '.publicOnly.codeql.artifact.sha256' scripts/ci/security/tools.lock.json)
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/codeql-bundle.tar.gz" "$url"
+          echo "$sum  $RUNNER_TEMP/codeql-bundle.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/codeql-bundle.tar.gz" -C "$RUNNER_TEMP"
+
+      - name: Get every part's results
+        if: steps.visibility.outputs.public == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: codeql-part-*
+          path: ${{ runner.temp }}/codeql-parts
+
+      # Refuses unless the parts together ran every query of the suite once, over this commit.
+      - name: Join the parts into one analysis
+        if: steps.visibility.outputs.public == 'true'
+        run: node scripts/ci/security/codeql.mjs merge --codeql "$RUNNER_TEMP/codeql/codeql" --parts "$RUNNER_TEMP/codeql-parts" --out "$RUNNER_TEMP/codeql-merged/results.sarif"
+
+      # The job id, the category and one upload keep the analysis the Security page already has (CI-SECURITY.md).
+      - name: Upload the analysis
+        if: steps.visibility.outputs.public == 'true'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/codeql-merged/results.sarif
           category: omega-oss

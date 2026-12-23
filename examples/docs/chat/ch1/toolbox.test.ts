@@ -11,14 +11,14 @@ test("the toolbox and the forge, as the page prints them", async (t) => {
   const { lines, tools, offered, browser, total, forge } = await main();
   assert.deepEqual(lines, [
     '$ echo "/tools" | omega chat --backend echo --json',
-    "  52 built-in tools, 29 of them read-only, plus the browser tools when a browser is installed",
+    "  55 built-in tools, 30 of them read-only, plus the browser tools when a browser is installed",
     "  memory      4  remember, recall, forget, memory_status",
     "  status      9  tooling_status, society_status, workflow_status, framework_status, harness_status, organism_status, realtime_status, safety_status, component_status",
     "  teams      17  plan_task_tree, wide_research, delegate_to_society, start_background_task, request_background_merge, dispatch_task_tree, run_task_tree, task_tree_receipts, inspect_task_tree, drive_task_tree, continue_task_tree, advance_task_tree, run_task_tree_society, run_task_tree_direct, run_task_tree_elastic, inspect_background_tasks, continue_background_task",
     "  web         4  fetch_url, web_search, web_fetch, web_fetch_many",
     "  shell       2  terminal_exec, shell",
     "  discovery   1  tool_search",
-    "  files      15  file_list, file_read, extract_pdf, extract_spreadsheet, file_write, file_delete, file_move, grep, find_files, edit_file, shell_output, shell_kill, file_search, workspace_search, search_connectors",
+    "  files      18  file_list, file_read, extract_pdf, extract_spreadsheet, file_write, file_delete, file_move, grep, find_files, edit_file, shell_output, shell_kill, file_search, create_visualization, workspace_search, search_connectors, video_transcript, workspace_snapshot",
     '$ echo "/forge" | omega chat --backend echo --json --forge-tools',
     "  enabled=true  tools: forge_tool, improve_tool",
     "  adoption: test-gated: a forged tool is adopted only if its self-tests pass, then it is callable the same session",
@@ -30,14 +30,15 @@ test("the toolbox and the forge, as the page prints them", async (t) => {
   assert.equal(counted, offered.length);
   assert.equal(offered.length + browser.length, tools.length);
   assert.equal(total, tools.length);
-  // The browser tools: none without a browser, else as many as the browser package builds, with as many of
-  // them read-only.
-  const packaged = createBrowserToolSchemaTemplates();
-  const packagedCounts = [packaged.length, packaged.filter((tool) => tool.annotations?.readOnly === true).length];
-  const browserCounts = [browser.length, browser.filter((tool) => tool.readOnly).length];
-  assert.ok(
-    browserCounts[0] === 0 || (browserCounts[0] === packagedCounts[0] && browserCounts[1] === packagedCounts[1]),
-    `browser tools: ${browserCounts.join(", ")}; the package builds ${packagedCounts.join(", ")}`
-  );
+  // The browser tools: none without a browser, else the ones the browser package builds, with the same ones
+  // read-only, and the download tool, which the package adds because the chat saves downloads.
+  const label = (name: string, readOnly: boolean): string => `${name}${readOnly ? " (read-only)" : ""}`;
+  const packaged = createBrowserToolSchemaTemplates().map((tool) => label(tool.name, tool.annotations?.readOnly === true));
+  if (browser.length > 0) {
+    assert.deepEqual(
+      browser.map((tool) => label(tool.name, tool.readOnly)).sort(),
+      [...packaged, "browser_wait_for_download"].sort()
+    );
+  }
   assert.equal(forge.modelTurn, false);
 });

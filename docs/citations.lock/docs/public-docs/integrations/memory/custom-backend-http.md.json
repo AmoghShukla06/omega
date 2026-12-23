@@ -21,7 +21,7 @@
       "packages/memory/src/remote-memory-backend.ts:378-381": [{ "text": "const caller = await admit(req);", "sha": "7f971f0a07c1" }],
       "packages/memory/src/remote-memory-backend.ts:413-439": [{ "text": "export function memoryHandlerToFetch(", "sha": "c46bb08d277f" }],
       "packages/memory/src/remote-memory-backend.ts:61-68": [{ "text": "const ROUTES = {", "sha": "78f92342d3a5" }],
-      "packages/memory/src/remote-memory-backend.ts:71-132": [{ "text": "export class OmegaRemoteMemoryBackend implements OmegaMemoryBackend {", "sha": "b6592f830680" }],
+      "packages/memory/src/remote-memory-backend.ts:71-132": [{ "text": "export class OmegaRemoteMemoryBackend implements OmegaMemoryBackend {", "sha": "dc2c6469fa5c" }],
       "packages/memory/src/remote-memory-handler-options.ts:134-151": [{ "text": "/**", "sha": "363fec7a40f8" }],
       "packages/memory/src/remote-memory-handler-options.ts:21-81": [{ "text": "/** Thrown by {@link readOption} when it cannot tell an option from a property of `Object.prototype`. */", "sha": "5d344b1f565d" }],
       "packages/memory/src/remote-memory-handler-options.ts:83-91": [{ "text": "/** Why the handler refuses to start when its option `key` could not be read (see {@link readOption}). */", "sha": "899833ee3310" }],

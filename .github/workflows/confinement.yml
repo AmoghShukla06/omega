@@ -1,0 +1,143 @@
+# The live confinement tests: each job runs them on an operating system whose sandbox they start for
+# real, and fails when one of them is skipped (scripts/confinement-tests.mjs picks the files and holds
+# the short list of tests that cannot run on these images).
+
+name: Confinement
+
+on:
+  # `**` also matches `/`. scripts/confinement-tests.test.mjs checks that the filter covers every selected test file.
+  pull_request:
+    paths:
+      - "packages/*/src/**sandbox**"
+      - "packages/*/src/**confine**"
+      - "packages/*/src/**shell**"
+      - "packages/*/src/**terminal-exec**"
+      - "packages/*/src/**temp-directory**"
+      - "packages/*/src/**harness-os/machine/**"
+      - "packages/*/src/**orchestration-script**"
+      - "packages/*/src/**execution-verifier**"
+      - "packages/*/src/**share-tools**"
+      - "packages/*/src/**delegated-work**"
+      - "packages/*/src/**export-recovery**"
+      - "packages/*/src/**kill-tree**"
+      - "packages/*/src/**forge**"
+      - "packages/core/package.json"
+      - "packages/core/vitest.*"
+      - "packages/cli/package.json"
+      - "packages/cli/vitest.*"
+      - "pnpm-lock.yaml"
+      - "scripts/confinement-*"
+      - "scripts/lib/*quarantine*"
+      - "test/quarantine.json"
+      - ".github/workflows/confinement.yml"
+  push:
+    branches: [develop]
+
+# A pull request's newer push replaces its older run; each push to develop keeps its own.
+concurrency:
+  group: confinement-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+jobs:
+  confinement-macos:
+    runs-on: macos-26
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that seatbelt starts
+        run: /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI and its workspace dependencies
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter "@omega/cli..." build
+
+      # Not run here: DW-GIT-CONFINED-PREFERENCES-WRITE and DW-GIT-CONFINED-SYSV-IPC. They probe the host itself and
+      # need OMEGA_DARWIN_HOST_PROBES, which only a disposable machine's harness sets.
+      - name: Run the confinement tests
+        run: node scripts/confinement-tests.mjs
+
+      - name: Time ordinary commands inside the sandbox and outside it
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: node scripts/confinement-timing.mjs
+
+  confinement-linux:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends bubblewrap
+
+      - name: Pull the pinned image of the Docker launcher tests
+        run: docker pull node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      # The runner's cached Node is group- or world-writable, and the script launcher refuses to run such a file.
+      - name: Take the shared write permission off the Node binary
+        run: chmod go-w "$(node -p 'fs.realpathSync(process.execPath)')"
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI and its workspace dependencies
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter "@omega/cli..." build
+
+      - name: Run the tests that need user namespaces refused
+        run: node scripts/confinement-tests.mjs --state userns-restricted
+
+      # The image's AppArmor setting refuses unprivileged user namespaces. The job's machine is its own and is
+      # deleted after it, so this reaches no other job.
+      - name: Allow user namespaces and check that they start
+        if: ${{ !cancelled() }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare --user --map-root-user --mount --net --pid --fork /usr/bin/true
+          bwrap --unshare-all --die-with-parent --ro-bind / / /usr/bin/true
+
+      - name: Run the confinement tests
+        if: ${{ !cancelled() }}
+        run: node scripts/confinement-tests.mjs
+
+      - name: Run the tests that need a machine without the user ID helpers
+        if: ${{ !cancelled() }}
+        run: |
+          sudo rm /usr/bin/newuidmap /usr/bin/newgidmap
+          node scripts/confinement-tests.mjs --state no-id-helpers

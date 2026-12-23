@@ -175,7 +175,7 @@ export class OllamaChatProvider implements ModelProvider {
     this.options = withHiddenSecretFields(options, ["apiKey"]);
     declareToolWireAliasRoute(this, "ollama", nativeToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(this.baseUrl()));
-    this.fetchImpl = options.fetch ?? globalModelFetch();
+    this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.billing = options.billing ?? (options.apiKey !== undefined || options.token !== undefined ? "paid" : "free");
     this.hardBudget = {
       estimateInputTokens: (request: ModelRequest) =>
@@ -457,3 +457,4 @@ function ollamaUsage(raw: JsonObject): ModelUsage | undefined {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
 import { ownField } from "./own-fields.js";
+import { keepModelFetchOnHost } from "./model-no-send.js";

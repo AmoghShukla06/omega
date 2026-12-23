@@ -1,6 +1,7 @@
 // The reply for a failed or cancelled run: first person, from structured fields only; withheld files are counted and named by file name.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHANNEL_APPROVED_FAILED, CHANNEL_REFUSED_NEXT, CHANNEL_REFUSED_REASON, CHANNEL_RUN_TEXT, CHANNEL_SETUP_NEXT, CHANNEL_SETUP_REASON, channelRunClosing, channelRunEnding, channelRunFailure, channelRunNotice, channelRunText, incompleteLine, markedIncomplete, openFence } from "./channel-send.js";
+import { CHANNEL_APPROVED_FAILED, CHANNEL_REFUSED_NEXT, CHANNEL_REFUSED_REASON, CHANNEL_RUN_TEXT, CHANNEL_SETUP_NEXT, CHANNEL_SETUP_REASON, channelRunClosing, channelRunEnding, channelRunFailure, channelRunNotice, channelRunText, incompleteLine, markedIncomplete } from "./channel-send.js";
+import { openFence } from "./channel-files.js";
 import type { ChannelRunFailure } from "./channel-send.js";
 import { fileNotSentNotice } from "@omega/gateway";
 import { maskKnownCredentialValues } from "@omega/core";

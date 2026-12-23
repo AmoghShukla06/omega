@@ -116,7 +116,7 @@ export interface MilvusFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK and no gRPC — one fewer dependency to audit. */
 export function createMilvusFetchClient(options: MilvusFetchClientOptions = {}): MilvusHttpClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:19530").replace(/\/$/, ""); // own options only
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(path: string, body: unknown): Promise<unknown> {
       const response = await doFetch(`${base}/v2/vectordb${path}`, {
@@ -591,3 +591,4 @@ export class MilvusMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

@@ -169,15 +169,15 @@
     },
     "AZURE_OPENAI_ENDPOINT": {
       "group": "Model endpoints",
-      "description": "Azure OpenAI resource endpoint for `azure:<deployment>` model specs, such as `https://<resource>.openai.azure.com`; a path ending in `/openai/v1` selects the v1 API. Required: without it, building the provider throws. The CLI's semantic recall reads it too, with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
+      "description": "Azure OpenAI resource endpoint for `azure:<deployment>` model specs, such as `https://<resource>.openai.azure.com`; a path ending in `/openai/v1` selects the v1 API. Required: without it, building the provider throws. The CLI reads it for `--backend azure` and `--model azure/<deployment>`, and semantic recall reads it with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
     },
     "AZURE_OPENAI_API_KEY": {
       "group": "Model endpoints",
-      "description": "Azure OpenAI API key for `azure:<deployment>` model specs, sent as the `api-key` header. Unset, no key is sent and Azure answers 401. The CLI's semantic recall sends it to `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
+      "description": "Azure OpenAI API key for `azure:<deployment>` model specs, sent as the `api-key` header. Unset, no key is sent and Azure answers 401. The CLI sends it for `--backend azure` and `--model azure/<deployment>`, and semantic recall sends it to `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`."
     },
     "AZURE_OPENAI_API_VERSION": {
       "group": "Model endpoints",
-      "description": "The `api-version` query for `azure:<deployment>` model specs. Unset, the deployments API sends `2024-10-21` and the v1 API sends none. The CLI's Azure OpenAI embedder sends it too."
+      "description": "The `api-version` query for `azure:<deployment>` model specs. Unset, the deployments API sends `2024-10-21` and the v1 API sends none. The CLI sends it for `--backend azure` and `--model azure/<deployment>`, and its Azure OpenAI embedder sends it too."
     },
     "AZURE_OPENAI_EMBEDDING_DEPLOYMENT": {
       "group": "Model endpoints",
@@ -798,6 +798,10 @@
     "OMEGA_ORCHESTRATION_SCRIPT_MAX_ITEMS": {
       "group": "Chat and the terminal CLI",
       "description": "Ceiling on items per `parallel` or `pipeline` call: whole number from 1 to 4096. With no override, the tool defaults to 256 and the ceiling is 4096. See [Cap options](../chat/orchestration-script-runs.md#cap-options). Source: `packages/cli/src/chat/orchestration-script-limits.ts:11-25` and `packages/cli/src/chat/orchestration-script-limits.ts:105-149`."
+    },
+    "OMEGA_SHELL": {
+      "group": "Sandbox and skills",
+      "description": "The shell that runs an agent's command lines and `!` lines: `bash`, `zsh`, or a path to one, such as `/bin/zsh`. With zsh, a line that zsh and bash read differently is asked about first. In a container only the name is used. Default: `bash`, whatever your login shell (`SHELL`) is."
     },
     "OMEGA_SHELL_KERNEL_READABLE": {
       "group": "Sandbox and skills",
@@ -2073,7 +2077,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1092`, `packages/cli/src/cli-main.ts:1673`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1092`, `packages/cli/src/cli-main.ts:1668`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
@@ -2102,6 +2106,10 @@
     "OMEGA_SANDBOX_COMMAND_ENV": {
       "group": "Internal names (not settings)",
       "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:1436-1452`)."
+    },
+    "OMEGA_MEMORY_FILE_ENCRYPTION": {
+      "group": "Stores and paths",
+      "description": "Decides whether `omega` encrypts a clear-text memory file from an older release when it opens it. Unset: yes in a [trusted folder](../chat/sandbox-and-safety-trust.md), unless git tracks the file. A file it leaves in clear text is read, not written, by the commands you point at it. `true` includes a file git tracks. `false` leaves every such file as it is. `FileMemoryStore` does not read this variable."
     },
     "OMEGA_MEMORY_FILE_KEY": {
       "group": "Stores and paths",

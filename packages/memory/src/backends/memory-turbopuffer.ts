@@ -100,7 +100,7 @@ export interface TurbopufferFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK — one fewer dependency to audit and version. */
 export function createTurbopufferFetchClient(options: TurbopufferFetchClientOptions): TurbopufferTransport {
   const base = options.baseUrl.replace(/\/$/, "");
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {
@@ -484,3 +484,4 @@ export class TurbopufferMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

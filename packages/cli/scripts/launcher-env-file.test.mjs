@@ -450,6 +450,74 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it.each([
+    ["see", 0o755],
+    ["see and add", 0o775],
+  ])("lets the other accounts of a shared install %s markers when they may do so in the package", (_, mode) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { statSync } from "node:fs";',
+          "process.stdout.write((statSync(new URL('./.omega-sessions', import.meta.url)).mode & 0o777).toString(8));",
+        ].join("\n"),
+      );
+      chmodSync(dir, mode);
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const result = runCmd("/bin/sh", ["-c", 'umask 022; exec "$1" "$2"', "sh", process.execPath, launcher], {
+        cwd: dir,
+        env,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(mode.toString(8));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("run by root, gives its marker folder to the owner of the package", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(path.join(dir, "omega.mjs"), "");
+      // The launcher believes it is root, and the change of owner is written down instead of done.
+      writeFileSync(
+        path.join(dir, "as-root.cjs"),
+        [
+          'const fs = require("node:fs");',
+          'const own = fs.statSync(__dirname);',
+          "process.getuid = () => Number(process.env.AS_UID);",
+          "fs.lchownSync = (file, uid, gid) =>",
+          '  process.stdout.write(JSON.stringify([require("node:path").relative(__dirname, file), uid === own.uid, gid === own.gid]));',
+        ].join("\n"),
+      );
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const start = (uid) => {
+        rmSync(path.join(dir, ".omega-sessions"), { recursive: true, force: true });
+        const result = runCmd(process.execPath, ["--require", path.join(dir, "as-root.cjs"), launcher], {
+          cwd: dir,
+          env: { ...env, AS_UID: String(uid) },
+        });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout;
+      };
+      expect(start(0)).toBe('[".omega-sessions",true,true]');
+      expect(start(1000)).toBe("");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("replaces a link at its marker path and leaves the file it points to alone, with and without a proxy", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
     try {

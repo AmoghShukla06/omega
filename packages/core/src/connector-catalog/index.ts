@@ -656,7 +656,7 @@ export class EnterpriseConnectorRegistry {
       };
     }
 
-    const fetchFn = options.fetchImpl ?? globalThis.fetch;
+    const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, { download: { allowed: mayCall, keys: keysInQuery(this.connectorBySlug.get(tool.connectorSlug), compiled.url) } });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
     try {
@@ -1357,3 +1357,20 @@ export function createConnectorClient(options: { readonly masterKeyHex?: string 
 }
 
 export * from "./gateway-models.js";
+import { sameHostFetch } from "../same-host-fetch.js";
+
+/** The address check of the first request, for one a service redirects to. */
+function mayCall(to: URL): boolean {
+  try {
+    assertSafeOutboundUrl(to.href);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The keys that a connector puts in the query of a request, which a redirect must not take to another host. */
+function keysInQuery(connector: EnterpriseConnectorEntry | undefined, url: string): string[] {
+  const name = connector?.authSpec.queryParam;
+  return name === undefined ? [] : new URL(url).searchParams.getAll(name);
+}

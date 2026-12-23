@@ -142,11 +142,15 @@ export async function decide(req: IncomingMessage, res: ServerResponse, id: stri
 
 ### Stream the run with this handler
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L87-L122 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L87-L126 -->
 ```ts
 // Step 4: stream the run, with the approval handler for this request.
+export const PAGE_ORIGIN = "http://127.0.0.1:3000"; // the origin your page is served from
+
 export function createApprovalServer(timeoutMs?: number): Server {
   return createServer(async (req, res) => {
+    const { origin } = req.headers;
+    if (origin !== undefined && origin !== PAGE_ORIGIN) return json(res, 403, { error: "Wrong origin." }); // (1)
     const decision = /^\/approvals\/([\w-]+)$/.exec(req.url ?? "");
     if (req.method === "POST" && decision !== null) return decide(req, res, decision[1]!);
     if (req.method !== "POST" || req.url !== "/chat") return json(res, 404, { error: "No route." });
@@ -157,7 +161,7 @@ export function createApprovalServer(timeoutMs?: number): Server {
     res.on("close", () => caller.abort());
     try {
       const result = await runAgent(supportAgent, message, {
-        approveTool: askTheBrowser(send, caller.signal, timeoutMs), // (1)
+        approveTool: askTheBrowser(send, caller.signal, timeoutMs), // (2)
         run: {
           signal: caller.signal,
           onModelStreamEvent: (event) => {
@@ -183,11 +187,12 @@ export async function main(port = 3000) {
 ```
 
 <!-- annotations -->
-1. Each request gets its own handler, bound to its own stream and abort signal.
+1. Browsers send the calling page's `Origin`, so another site cannot start a run or approve a call.
+2. Each request gets its own handler, bound to its own stream and abort signal.
 
 ### Show the approval in the page
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L124-L146 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L128-L150 -->
 ```ts
 // Step 5: in the browser, show each approval and post the reviewer's answer.
 export interface Approval {
@@ -269,11 +274,11 @@ first decision: 200
 second decision on the same id: 404
 ```
 
-A timeout refuses the call with `refusedBy: "no_answer"`. A closed page aborts the run and withdraws the approval. An unknown id gets 404, and so does a second decision, because the first removes the waiting approval.
+A timeout refuses the call with `refusedBy: "no_answer"`. A closed page aborts the run and withdraws the approval. An unknown id gets 404, and so does a second decision.
 
 <details><summary>Source</summary>
 
-`askTheBrowser` settles the wait on the timer, on the request's abort signal, or on a posted decision, and each path removes the id from the waiting map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:37-48`). `decide` answers 404 when the id is not in that map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:72-74`), and the server aborts the run when the response closes (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:97`).
+`askTheBrowser` settles the wait on the timer, on the request's abort signal, or on a posted decision, and each path removes the id from the waiting map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:37-48`). `decide` answers 404 when the id is not in that map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:72-74`), and the server aborts the run when the response closes (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:101`).
 
 </details>
 
@@ -296,7 +301,7 @@ The controller's store lists requests, and `approve` and `reject` decide one: `p
 > **Limits.**
 > - The waiting approvals live in the server's memory, and a restart loses them with the runs that wait on them. Run one server process, or route each decision to the process that holds its run.
 > - This page's buttons approve or refuse a call as the model made it. A decision can also carry edited `arguments` ([Edit a call before it runs](../../components/approvals-and-hitl.md#edit-a-call-before-it-runs)), and a handler can answer in the tool's place ([how](../tools/require-approval.md#answer-in-the-tools-place)); this page's `decide` route passes no such answer. [Details](../../help/known-issues.md#an-approval-cannot-answer-in-the-tools-place)
-> - The decision route checks only that an approval with that id is waiting. Put it behind your authentication.
+> - The routes do not check who sent the decision. Put them behind your authentication.
 
 ## If something goes wrong
 

@@ -39,7 +39,7 @@
       "packages/core/src/models.ts:3555": [{ "text": "* buffering and validating each parameter first (see Anthropic's fine-grained tool streaming guide). The API does", "sha": "808ab42c12e4" }],
       "packages/core/src/models.ts:3627-3629": [{ "text": "/**", "sha": "efa3dc22fd16" }],
       "packages/core/src/models.ts:4599-4600": [{ "text": "/** `true`: `maxOutputTokens` is sent as `max_tokens`. */", "sha": "eb703baadc8a" }],
-      "packages/core/src/models.ts:4725-4733": [{ "text": "// Read at reserve time, after the hard budget's estimate has run: the default lifetime is gone under a hard budget.", "sha": "7281e2ffe54e" }],
+      "packages/core/src/models.ts:4725-4733": [{ "text": "// Read at reserve time, after the hard budget's estimate has run: the default lifetime is gone under a hard budget.", "sha": "a28741d88e77" }],
       "packages/core/src/models.ts:5283-5284": [{ "text": "}", "sha": "412ca345ccf7" }],
       "packages/core/src/models.ts:5351-5356": [{ "text": "const requestedSearch: unknown = Object.hasOwn(request, \"toolSearch\") ? ownField(request, \"toolSearch\") : undefined;", "sha": "f73a3301c2a9" }],
       "packages/core/src/models.ts:5495-5497": [{ "text": "// Anthropic rejects a request whose max_tokens does not exceed thinking.budget_tokens. A smaller cap", "sha": "c50687298e61" }],

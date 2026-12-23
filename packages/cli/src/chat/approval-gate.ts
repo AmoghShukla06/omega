@@ -950,12 +950,12 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
   const builtIn = builtInToolCallName(request), ownTool = builtIn === "shell" || builtIn === "terminal_exec", line = commandLineFromArgs(request.arguments);
   const command = stringField(request.arguments, "command");
   const stdin = stringField(request.arguments, "stdin");
-  const shellExecutable = (): string => {
+  const shellExecutable = (starts = true): string => { // `starts: false`: the line is only read here, so the shell need not be installed
     const target = sandbox === undefined ? "sandbox" : shellResolutionTarget(sandbox);
-    return shellExecutableForSandbox(resolveShellForTarget({}, target), target);
+    return shellExecutableForSandbox(resolveShellForTarget(starts ? {} : { hasExecutable: () => true }, target), target);
   };
   if (builtIn === undefined && command !== undefined && line.trim().length > 0) {
-    return { command: shellExecutable(), args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
+    return { command: shellExecutable(false), args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
   }
   if (!ownTool || command === undefined || command.trim().length === 0) return undefined;
   const cwd = stringField(request.arguments, "cwd") ?? ".";
@@ -2728,7 +2728,7 @@ export function makeChatApproveTool(
         args.length > 14 ? args[14] : undefined
       );
   return async (request, context) => {
-    const decision = await inner(request, context);
+    const decision = await inner(request, context).catch(refuseWithoutShell);
     try {
       const reasonLower = (decision.reason ?? "").toLowerCase();
       const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
@@ -3072,4 +3072,16 @@ export function createUntrustedTurnReadTracker(
       manualTaint = false;
     }
   };
+}
+
+import { ShellResolutionError } from "@omega/core";
+
+/**
+ * Why a shell line cannot run on this host: bash is not installed, or `OMEGA_SHELL` names no usable shell. The chat
+ * and web gates refuse the call with it, so the model reads what is wrong and the turn goes on. `posture` says that no
+ * person declined. Any other error is thrown again.
+ */
+export function refuseWithoutShell(error: unknown): ToolApprovalDecision {
+  if (!(error instanceof ShellResolutionError)) throw error;
+  return { approved: false, reason: error.message, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
 }

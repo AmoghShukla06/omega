@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/models/ollama.md": {
       "packages/core/src/native-provider-support.ts:159-190": [{ "text": "/**", "sha": "4e7df65a8bf7" }],
       "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }],
-      "packages/core/src/ollama-chat.ts:156-184": [{ "text": "export class OllamaChatProvider implements ModelProvider {", "sha": "d23fef655c84" }],
+      "packages/core/src/ollama-chat.ts:156-184": [{ "text": "export class OllamaChatProvider implements ModelProvider {", "sha": "b15ed9a67099" }],
       "packages/core/src/ollama-chat.ts:179": [{ "text": "this.billing = options.billing ?? (options.apiKey !== undefined || options.token !== undefined ? \"paid\" : \"free\");", "sha": "0fbed7c9a009" }],
       "packages/core/src/ollama-chat.ts:187-189": [{ "text": "get id(): string {", "sha": "9c808671111f" }],
       "packages/core/src/ollama-chat.ts:270-320": [{ "text": "async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskModelRequestSecrets(unmaskedRequest);", "sha": "d25859ddff85" }],

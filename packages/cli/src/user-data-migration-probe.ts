@@ -11,7 +11,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { cliVersion, isNewerRelease } from "./cli-version.js";
-import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
+import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js"; import { memoryEncryptionHold, projectConfigHold } from "./project-data-gate.js";
 
 const SCHEMA_VERSION = 2;
 const STATE_VERSION_FILE = "state-version.json";
@@ -170,9 +170,9 @@ export function shouldStepAsideForChatFastBoot(
   const workspaceRoot = resolveChatWorkspaceFlag(args, cwd);
   const wsOmega = path.join(workspaceRoot, ".omega");
   if (existsSync(wsOmega)) {
-    if (needsPlaintextMemoryMigrationFast(path.join(wsOmega, "memory.json"), env)) return true;
-    if (needsPlaintextMemoryMigrationFast(path.join(wsOmega, "chat-memory.json"), env)) return true;
-    if (needsConfigMigrationFast(path.join(wsOmega, "chat.config.json"))) return true;
+    const [memory, chatMemory, config] = ["memory.json", "chat-memory.json", "chat.config.json"].map((name) => path.join(wsOmega, name)) as [string, string, string];
+    if ([memory, chatMemory].some((file) => needsPlaintextMemoryMigrationFast(file, env) && memoryEncryptionHold(file, env) === undefined)) return true;
+    if (needsConfigMigrationFast(config) && projectConfigHold(config, env) === undefined) return true; // a file the upgrade would leave as it is needs no full start
   }
 
   if (!existsSync(omegaHome)) {

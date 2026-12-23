@@ -33,7 +33,7 @@
       "packages/core/src/society-runtime.ts:2043-2052": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2903-2907": [{ "text": "for (const provider of providers) {", "sha": "3c3b3e785382" }],
       "packages/core/src/society-runtime.ts:3078": [{ "text": "const maxConcurrentSubtasks = options.maxConcurrentSubtasks ?? 1;", "sha": "9d6f2b9c33b7" }],
-      "packages/core/src/society-runtime.ts:3364-3406": [{ "text": "const rawDecomposition = await abortableSocietyOperation(societySpendIn(spendRun, { kind: \"planner\" }, () => decomposeSocietyGoal({", "sha": "0c6e31ccf27e" }],
+      "packages/core/src/society-runtime.ts:3364-3406": [{ "text": "const rawDecomposition = await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: \"planner\" }, () => decomposeSocietyGoal({", "sha": "fa8bacba9249" }],
       "packages/core/src/society-runtime.ts:4214-4260": [{ "text": "if (waiter !== undefined) {", "sha": "fe81581ddb3b" }],
       "packages/core/src/society-runtime.ts:4233-4260": [{ "text": "const existing = activeDeliveries.get(subtaskId);", "sha": "e0f170a0edd6" }],
       "packages/core/src/society-runtime.ts:4376-4406": [{ "text": "dependencyContext.length > 0 ? `PRIOR SUBTASK HANDOFF:\\n${dependencyContext}` : \"\",", "sha": "63d423730c4d" }],

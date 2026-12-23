@@ -11,7 +11,7 @@
       "packages/cli/src/gateway/gateway-manage.ts:72": [{ "text": "\"omega gateway <connect|approve|status|disconnect|unpair> — configure the gateway SERVER (hosted).\",", "sha": "7fa252f119e3" }],
       "packages/gateway/src/adapters/telegram.ts:69-71": [{ "text": "export function verifyTelegramSecretToken(secret: string, _rawBody: string, header: HeaderAccessor): boolean {", "sha": "bac07daf6eb7" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
-      "packages/gateway/src/fs-stores.ts:191-204": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "a64bd9aeb17e" }],
+      "packages/gateway/src/fs-stores.ts:197-210": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "a64bd9aeb17e" }],
       "packages/gateway/src/fs-stores.ts:25-28": [{ "text": "export function gatewayHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "69644db2041b" }],
       "packages/gateway/src/fs-stores.ts:47-53": [{ "text": "function writeJson(file: string, value: unknown): void {", "sha": "3d19172ff258" }],
       "packages/gateway/src/fs-stores.ts:56-64": [{ "text": "function jsonArrayPersistence<T>(file: string): { load(): readonly T[]; save(rows: readonly T[]): void } {", "sha": "74aa154419e1" }],

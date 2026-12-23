@@ -121,7 +121,7 @@ export interface AzureSearchFetchClientOptions {
 export function createAzureSearchFetchClient(options: AzureSearchFetchClientOptions): AzureSearchHttpClient {
   const base = options.endpoint.replace(/\/$/, "");
   const version = options.apiVersion ?? "2024-07-01";
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const url = `${base}${path}${path.includes("?") ? "&" : "?"}api-version=${encodeURIComponent(version)}`;
@@ -561,3 +561,4 @@ export class AzureAISearchMemoryStore implements MemoryStore, MemoryVectorSource
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

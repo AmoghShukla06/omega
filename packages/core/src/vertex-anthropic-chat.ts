@@ -176,7 +176,7 @@ function buildProvider(
 ): AnthropicMessagesProvider {
   const root = (options.baseUrl ?? vertexAnthropicBaseUrl(options.location)).replace(/\/+$/, "");
   const { location, model, baseUrl: _bu, fetch: baseFetch, id, ...tuning } = options;
-  const transport = vertexTransport(baseFetch ?? globalModelFetch(), { root, project, location, model }, token);
+  const transport = markKeepsToHost(vertexTransport(keepModelFetchOnHost(baseFetch ?? globalModelFetch()), { root, project, location, model }, token));
   const provider = new AnthropicMessagesProvider({
     // Vertex AI takes the one-hour marker lifetime too; `promptCacheTtl: false` or "5m" opts out.
     ...(ownField(tuning, "promptCacheTtl") === undefined ? { promptCacheTtl: "1h" as const } : {}),
@@ -262,3 +262,5 @@ export function createVertexAnthropicProviderFromModelSpec(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { markProviderWithoutFilesApi } from "./provider-file-reference.js";
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
+import { keepModelFetchOnHost } from "./model-no-send.js";
+import { markKeepsToHost } from "./same-host-fetch.js";

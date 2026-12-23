@@ -471,7 +471,7 @@ describe("Q4: host Unix sockets are hidden with the mount namespace", () => {
     expect(plan.hidden).toEqual([await realpath(socketPath)]);
   });
 
-  it("a hidden socket is covered by /dev/null and not remounted read-only (the kernel refuses that remount on a socket; stub mount)", async () => {
+  it("a hidden socket is covered by /dev/null and not remounted read-only (stub mount)", async () => {
     const dir = await scratch("omega-r3-sockstub-");
     const socketPath = path.join(dir, "docker.sock");
     const server = createNetServer();
@@ -487,7 +487,7 @@ describe("Q4: host Unix sockets are hidden with the mount namespace", () => {
     spawnSync(script[0]!, script.slice(1), { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
     const calls = (await readFile(log, "utf8")).trim().split("\n");
     expect(calls).toContain(`mount --bind -- /dev/null ${socketPath}`);
-    expect(calls).not.toContain(`mount -o remount,bind,ro -- ${socketPath} ${socketPath}`);
+    expect(calls).not.toContain(`mount -o remount,bind,ro -- ${socketPath}`);
   });
 
   it("a sandbox's plan hides every default host socket that exists on this host (and nothing that does not exist)", async () => {
