@@ -9168,7 +9168,7 @@ export class OmegaRuntime {
             }
           }
         }
-        const outcomes = await dispatchToolCalls(pendingDispatchCalls, {
+        const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane
           execute: !canHaltForReliability ? processCall : async (call, callIndex): Promise<ToolCallOutcome> => {
             if (failedReliabilityCall !== undefined) {
               // Pair every unstarted sibling with a not-run result, without entering its middleware,
@@ -14178,3 +14178,6 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";

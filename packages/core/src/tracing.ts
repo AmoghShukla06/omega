@@ -280,7 +280,7 @@ export function traceEvent(traceId: string, runId: string, kind: TraceEventKind,
     runId,
     kind,
     timestamp: nowIso(),
-    data: redactTracePayload(data)
+    data: redactTracePayload(withToolBatchFields(runId, kind, data))
   };
 }
 
@@ -349,3 +349,6 @@ function keepInPlace<T>(items: T[], keep: (item: T) => boolean): void {
 }
 
 import { redactTracePayload } from "./trace-payload-redaction.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { withToolBatchFields } from "./tool-batch-trace.js";

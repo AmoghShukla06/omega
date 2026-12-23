@@ -167,7 +167,7 @@ test("maxToolCalls caps planned calls for the whole run; the rest are refused un
   assert.deepEqual(output.toolResults.map((result) => result.ok), [true, true, true, true, true, true, false, false, false, false]);
   const skipped = output.toolResults[6];
   assert.equal(skipped.error, "Tool call skipped: this run reached its maximum of 6 planned tool calls.");
-  assert.deepEqual(skipped.metadata, { runtimeToolCallBudgetDenied: true, maxToolCalls: 6 });
+  assert.deepEqual(skipped.metadata, { runtimeToolCallBudgetDenied: true, maxToolCalls: 6, batchId: "turn-1.call-0", lane: 1 });
 
   // The model was shown the refusals, and its next call had tools switched off.
   assert.deepEqual(JSON.parse(toolMessages(model.requests[2]).at(-1).content), {

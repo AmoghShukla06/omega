@@ -15,7 +15,7 @@
       "packages/core/src/default-trace-sink.ts:270-302": [{ "text": "*/", "sha": "ac41ff3328b8" }],
       "packages/core/src/default-trace-sink.ts:317-337": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "28cbd3df8b63" }],
       "packages/core/src/default-trace-sink.ts:418-437": [{ "text": "}", "sha": "28be4d7d9b21" }],
-      "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "05dd24f4ec9f" }],
+      "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "7db385d635f2" }],
       "packages/core/src/otel-egress.ts:1004-1015": [{ "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "8e32bb3ea44e" }],
       "packages/core/src/otel-egress.ts:1095-1134": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "b4c142b9128b" }],
       "packages/core/src/otel-egress.ts:202-215": [{ "text": "* Hard ceiling on buffered events. Beyond it, the oldest buffered trace (by first-seen time) is", "sha": "c5573d0175bb" }],

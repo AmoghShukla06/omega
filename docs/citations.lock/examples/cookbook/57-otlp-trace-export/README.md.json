@@ -7,7 +7,7 @@
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/eval-judge-checks.ts:10-69": [{ "text": "/**", "sha": "9985b09fe4e9" }],
-      "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "05dd24f4ec9f" }],
+      "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "7db385d635f2" }],
       "packages/core/src/otel-egress.ts:1095-1138": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "2c8275ada75f" }],
       "packages/core/src/otel-egress.ts:1098-1103": [{ "text": "): OtelEgressSink | undefined {", "sha": "519a0ac7accd" }],
       "packages/core/src/otel-egress.ts:317-321": [{ "text": "export const DEFAULT_OTEL_EXCLUDED_KINDS: readonly string[] = [", "sha": "44fe5d124bf5" }],

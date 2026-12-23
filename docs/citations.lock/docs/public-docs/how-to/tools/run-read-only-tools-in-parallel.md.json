@@ -7,7 +7,10 @@
       "packages/core/src/runtime.ts:8739-8760": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
       "packages/core/src/runtime.ts:8762-8768": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
       "packages/core/src/runtime.ts:8772-8809": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
-      "packages/core/src/tool-dispatch.ts:34-57": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "d1ad7d34b204" }]
+      "packages/core/src/tool-batch-trace.ts:1-18": [{ "text": "/**", "sha": "e3d9f6a65b6f" }],
+      "packages/core/src/tool-batch-trace.ts:64-82": [{ "text": "export function inToolBatchLane<R>(", "sha": "3bd8640c9fe4" }],
+      "packages/core/src/tool-batch-trace.ts:88-97": [{ "text": "export function withToolBatchFields(", "sha": "4064c9736cde" }],
+      "packages/core/src/tool-dispatch.ts:34-57": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "131f1a5cfe61" }]
     }
   }
 }

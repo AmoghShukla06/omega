@@ -94,7 +94,7 @@
       "packages/core/src/runtime.ts:7601-7616": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }, { "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
       "packages/core/src/runtime.ts:7811-7813": [{ "text": "}, responseIdentity.tenancy);", "sha": "e26c3f14c8a4" }],
       "packages/core/src/runtime.ts:906-943": [{ "text": "value = (error as Record<string, unknown>)[field];", "sha": "fd95757a1d90" }],
-      "packages/core/src/runtime.ts:9169-9175": [{ "text": "}", "sha": "144bf49fe32e" }],
+      "packages/core/src/runtime.ts:9169-9175": [{ "text": "}", "sha": "36b4ad982318" }],
       "packages/core/src/society-receipt-carry.ts:97-106": [{ "text": "export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger {", "sha": "c2cd7287b17d" }],
       "packages/core/src/standard-schema.test.ts:123-135": [{ "text": "it(\"refuses a schema it cannot turn into JSON Schema before any model call, naming the fix\", async () => {", "sha": "1f1a49a360a4" }],
       "packages/core/src/standard-schema.test.ts:137-157": [{ "text": "it(\"falls back to the library's input JSON Schema when the output one throws, as Zod 4's does for a transform\", async () => {", "sha": "6c7ff14e73c6" }],

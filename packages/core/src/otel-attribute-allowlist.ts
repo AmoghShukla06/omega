@@ -97,7 +97,7 @@ export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([
   "omega.tool.provenance.source",
   "omega.tool.provenance.operation_id",
   "omega.tool.provenance.method",
-  "omega.tool.provenance.path",
+  "omega.tool.provenance.path", "omega.tool.batch_id", "omega.tool.lane",
   // Recall measurement — the row's own new signal. Counts, scopes, latency, mode.
   "gen_ai.data_source.id",
   "omega.retrieval.query_count",

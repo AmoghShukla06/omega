@@ -150,10 +150,11 @@ All three fetches start before the first one ends. The save starts only after th
 - **A read that must still run alone.** Add `metadata: { executionOrder: "serial" }` to a read-only tool whose result depends on the calls before it, such as a read of a shared browser page ([parallel calls](../../components/tools-options.md#parallel-calls-readonly-and-metadata)).
 - **Cap the calls a run may make.** `maxToolCalls` refuses calls past a limit ([limits on a run](../../components/runtime-and-context.md#limits-on-a-run)).
 - **Keep big results small.** Show the model a summary with `projectResultForModel` ([cookbook 21](../../../../examples/cookbook/21-parallel-readonly-research/README.md)).
+- **Put a batch back in order from its trace.** Calls that run together carry `batchId` and `lane`. Both are on the `tool.started` and `tool.finished` events and in the result's `metadata`. Every call of a batch has the same `batchId`, built from the turn and the plan, never at random. Its `lane` is its position in the model's order. Tool spans export them as `omega.tool.batch_id` and `omega.tool.lane`. A call that runs alone has neither. Scheduling does not change.
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8762-8768`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8762-8768`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
 
 </details>
 

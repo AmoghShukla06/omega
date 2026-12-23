@@ -513,7 +513,7 @@ function toolSpan(started: TraceEvent, finished: TraceEvent | undefined, parentS
       "omega.tool.provenance.source": genAiTextAttr(ownAttr(provenance, "source")),
       "omega.tool.provenance.operation_id": genAiToken(ownAttr(provenance, "operationId")),
       "omega.tool.provenance.method": genAiToken(ownAttr(provenance, "method")),
-      "omega.tool.provenance.path": genAiTextAttr(ownAttr(provenance, "path"))
+      "omega.tool.provenance.path": genAiTextAttr(ownAttr(provenance, "path")), "omega.tool.batch_id": genAiToken(ownAttr(started.data, "batchId") ?? ownAttr(finished?.data, "batchId")), "omega.tool.lane": numberAttr(ownAttr(started.data, "lane") ?? ownAttr(finished?.data, "lane")) // a parallel batch's id and the call's position in it
     }),
     events: [
       {

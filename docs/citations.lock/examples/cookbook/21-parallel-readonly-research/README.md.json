@@ -22,7 +22,7 @@
       "packages/core/src/runtime.ts:8616-8620": [{ "text": "idempotencyKey: journalExecution.idempotencyKey,", "sha": "2a67e02bf065" }],
       "packages/core/src/runtime.ts:8711-8760": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
       "packages/core/src/runtime.ts:8765-8768": [{ "text": "const recheckWrappedArguments = async (wrapped: JsonObject): Promise<{ readonly refused: ToolResult } | { readonly runArguments: JsonObject }> => {", "sha": "e97458c21625" }],
-      "packages/core/src/tool-dispatch.ts:34-59": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "7e8d34469ca5" }],
+      "packages/core/src/tool-dispatch.ts:34-59": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "841699e6d417" }],
       "packages/core/src/types.ts:1155-1162": [{ "text": "/**", "sha": "d91cdf0f4b84" }],
       "packages/core/src/types.ts:2041-2050": [{ "text": "/**", "sha": "93e1268f3980" }],
       "packages/core/src/types.ts:2120-2124": [{ "text": "/**", "sha": "9155a5f04741" }]

@@ -52,7 +52,7 @@ export async function dispatchToolCalls<C, R>(
       i += 1;
     }
     await runBounded(batch, max, async (index) => {
-      results[index] = await options.execute(calls[index]!, index);
+      results[index] = await inToolBatchLane(batch, index, () => options.execute(calls[index]!, index));
     });
   }
   return results;
@@ -92,3 +92,7 @@ async function runBounded<T>(items: readonly T[], limit: number, worker: (item: 
   await Promise.all(runners);
   if (failed) throw firstError;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+// A batched call runs in its lane, so its traces and result name the batch (observability only).
+import { inToolBatchLane } from "./tool-batch-trace.js";
