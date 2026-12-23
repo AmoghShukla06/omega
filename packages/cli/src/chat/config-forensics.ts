@@ -337,6 +337,8 @@ export interface DebugConfigMeta {
   readonly currentVersion: number;
   readonly historyChainOk: boolean;
   readonly envLayer: Readonly<Record<string, string>>;
+  /** What the chat warns about in the two files at startup; in the text view only. */
+  readonly warnings?: readonly string[];
 }
 
 const DEBUG_CONFIG_PROTOCOL = "omega-chat-debug-config/v1";
@@ -416,6 +418,7 @@ export function formatDebugConfig(
     "    precedence         : default < user < project < safety-floor < flags/env",
     `    user config        : ${meta.userConfigPath}`,
     `    project config     : ${meta.projectConfigPath}`,
+    ...(meta.warnings ?? []).map((warning) => `    config warning     : ${warning}`),
     "    keys (effective · winner · layers):",
     ...keyLines,
     envEntries.length > 0

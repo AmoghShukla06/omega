@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -119,6 +119,44 @@ describe("config and permissions chat surface", () => {
       const env = (parseJsonLine(out.text()) as { debugConfig?: { env?: Record<string, string> } }).debugConfig?.env ?? {};
       expect(env.OMEGA_CHAT_COST_BUDGET_USD).toBe("2");
       expect(env).not.toHaveProperty("OMEGA_CHAT_TOKEN_BUDGET");
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("/debug-config leaves out a project model that is too long, as the chat does, and says why", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-debug-config-model-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"));
+      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ model: "m".repeat(3_000), profile: "x" }));
+      const state = createDefaultChatOperatorState();
+      const shown = async (json: boolean): Promise<string> => {
+        const out = capture();
+        const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+          io: { stdout: out.stdout, env: { OMEGA_HOME: path.join(workspace, "home") } },
+          json,
+          buildConfigStatus: (): ChatConfigStatusInput => ({
+            json, model: "fixture-model", providerId: "fixture-provider", backend: "echo", workspaceRoot: workspace,
+            projectId: "fixture-project", rich: false, maxRetries: 0, learningEnabled: false, preactionDeny: true,
+            operator: operatorSnapshot(state), config: {}, mcpServerCount: 0, mcpToolCount: 0
+          }),
+          buildPermissionsStatus: (): ChatPermissionsStatusInput => ({
+            json, workspaceRoot: workspace, preactionDeny: true, deniedCommands: [], forbiddenPaths: [], tools: [],
+            mcpToolNames: new Set(), operator: operatorSnapshot(state)
+          }),
+          operatorState: state,
+          rich: false
+        }));
+        await expect(registry.dispatch(json ? "/debug-config --json" : "/debug-config", undefined)).resolves.toBe(true);
+        return out.text();
+      };
+      const text = await shown(false);
+      expect(text).toContain("config warning     : Project chat config model not used: it has 3000 characters, and a model id has at most 2048.");
+      expect(text).toContain("config warning     : Project chat config profile not used");
+      expect(text).not.toContain("mmmmmmmm");
+      const json = await shown(true);
+      expect(json).not.toContain("mmmmmmmm");
+      expect(Object.keys((parseJsonLine(json) as { debugConfig: object }).debugConfig)).not.toContain("warnings");
     } finally {
       await rm(workspace, { recursive: true, force: true });
     }

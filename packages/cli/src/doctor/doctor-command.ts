@@ -11,7 +11,7 @@ import { connectStorePath } from "../connect/store.js";
 import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
 import { providerStorePath } from "../providers/provider-store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
-import { mergeChatConfigs, pickChatConfig, projectChatConfigPath, userChatConfigPath } from "../chat/config.js";
+import { projectChatConfigPath, readChatConfigScopes, resolveChatProfileEnvironment, userChatConfigPath } from "../chat/config.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
@@ -107,12 +107,10 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const creds = connectStore.parsed?.["credentials"];
   const configuredVendors = creds !== null && typeof creds === "object" ? Object.keys(creds as Record<string, unknown>) : [];
   const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => vendorEnvApiKey(vendor, env) !== undefined);
-  // Match chat/config.ts's loader: validate each scope, then merge user followed by project.
-  // Reuse the pure merge rather than the startup loader, which can migrate/write project files.
-  const user = pickChatConfig(userConfigFile.parsed);
-  const project = pickChatConfig(chatConfigFile.parsed);
+  // What the chat reads, with its warnings. Not the startup loader, which can migrate/write project files.
+  const { user, project, config: mergedChatConfig, diagnostics: configWarnings } = readChatConfigScopes(workspaceRoot, env);
   const chatConfig: DoctorChatConfig | undefined = userConfigFile.parsed !== undefined || chatConfigFile.parsed !== undefined
-    ? mergeChatConfigs(user, project).config
+    ? mergedChatConfig
     : undefined;
   // Backend/model are scalar overrides in mergeChatConfigs. Attribute the selected value, not
   // the last file read or a truthy fallback: even an explicit empty string belongs to its file.
@@ -132,6 +130,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     ...(chatConfig !== undefined ? { chatConfig } : {}),
     chatConfigFile,
     userConfigFile,
+    configWarnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...configWarnings].filter((warning) => warning.path !== "mcpServers"), // the MCP config row says it
     updateCacheFile,
     connectStoreFile: connectStore,
     additionalCredentialStores: [
