@@ -16,7 +16,7 @@
       "packages/memory/src/backends/memory-chroma.ts:446-455": [{ "text": "if (this.mode === \"ann\") {", "sha": "75a9f5f7a487" }],
       "packages/memory/src/backends/memory-chroma.ts:48-51": [{ "text": "* Honest limits: identical to the Qdrant driver's — `search` loads every record (the measured", "sha": "d3cd603dd943" }],
       "packages/memory/src/backends/memory-chroma.ts:62-85": [{ "text": "export interface ChromaFetchClientOptions {", "sha": "a11721e95aaa" }],
-      "packages/memory/src/backends/memory-chroma.ts:91-117": [{ "text": "export function createChromaFetchClient(options: ChromaFetchClientOptions = {}): ChromaHttpClient {", "sha": "ab69e7dd111a" }],
+      "packages/memory/src/backends/memory-chroma.ts:91-117": [{ "text": "export function createChromaFetchClient(options: ChromaFetchClientOptions = {}): ChromaHttpClient {", "sha": "cedf5cdaf97a" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
       "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }]

@@ -8,7 +8,7 @@
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:167": [{ "text": "it.skip(`skipped honestly: nothing kuzu-shaped answered ${KUZU_URL} — start one with: docker run -d -p 58100:8000 kuzudb/api-server:0.11.2`, () => {", "sha": "c03cb441e3a8" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:21": [{ "text": "*   docker run -d --name omega-mk-kuzu -p 58100:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2", "sha": "da8ad90b89c4" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:28-58": [{ "text": "const KUZU_URL = process.env.OMEGA_TEST_KUZU_URL ?? \"http://127.0.0.1:58100\";", "sha": "a1227ec1610f" }],
-      "packages/memory/src/backends/memory-kuzu.ts:107-149": [{ "text": "export interface KuzuFetchClientOptions {", "sha": "b58a9c523569" }],
+      "packages/memory/src/backends/memory-kuzu.ts:107-149": [{ "text": "export interface KuzuFetchClientOptions {", "sha": "08394b7eeceb" }],
       "packages/memory/src/backends/memory-kuzu.ts:152-168": [{ "text": "export interface KuzuStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "2677554bbdec" }],
       "packages/memory/src/backends/memory-kuzu.ts:180-185": [{ "text": "export function assertKuzuIdentifier(name: string): string {", "sha": "4b3a39c328f4" }],
       "packages/memory/src/backends/memory-kuzu.ts:216-241": [{ "text": "private constructor(client: KuzuHttpClient, private readonly options: KuzuStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "4eb884a5db45" }],

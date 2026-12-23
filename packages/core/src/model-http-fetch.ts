@@ -376,7 +376,7 @@ export function globalModelFetch(): typeof fetch {
     warnTestFetch(current);
     return current;
   }
-  return withModelDispatcher(current);
+  return sendsAsIs(withModelDispatcher(current), current);
 }
 
 /**
@@ -574,4 +574,4 @@ export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch): voi
     return sameHostFetch(send)(input, init);
   });
 }
-import { sameHostFetch } from "./same-host-fetch.js";
+import { sameHostFetch, sendsAsIs } from "./same-host-fetch.js";

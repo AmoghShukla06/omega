@@ -120,7 +120,7 @@ export class OmegaRemoteCapabilityRegistry implements CapabilityRegistryPort {
 
   constructor(options: RemoteCapabilityRegistryOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
-    this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
+    this.fetchImpl = sameHostFetch(options.fetch ?? (globalThis.fetch as unknown as FetchLike));
     this.headers = { "content-type": "application/json" };
     if (options.token) this.headers["authorization"] = `Bearer ${options.token}`;
     // The POST is the module's postCapability, called with this client's fields, not a member: a subclass's own
@@ -362,3 +362,4 @@ export function createInMemoryCapabilityRegistry(
     }
   };
 }
+import { sameHostFetch } from "./same-host-fetch.js";

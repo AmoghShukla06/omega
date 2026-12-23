@@ -67,7 +67,7 @@
       "packages/core/src/forged-tool-restore.ts:29-55": [{ "text": "export function restoreForgedToolDefinition(record: ForgedToolRecord, options: ForgedToolRestoreOptions): ToolDefinition | null {", "sha": "a54696bd37c7" }],
       "packages/core/src/harness-os/artifact/index.ts:17-19": [{ "text": "* - **Write-once / immutable.** There is no delete or overwrite API. A `put` of content", "sha": "aa74141926f4" }],
       "packages/core/src/harness-os/artifact/s3-store.ts:1-8": [{ "text": "/**", "sha": "5362e8eb9a2f" }],
-      "packages/core/src/harness-os/artifact/s3-store.ts:41-71": [{ "text": "/** Create an ArtifactFS backed by a MinIO/S3-compatible bucket. */", "sha": "fedcbedd2869" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:41-71": [{ "text": "/** Create an ArtifactFS backed by a MinIO/S3-compatible bucket. */", "sha": "f0a77c2b53bd" }],
       "packages/core/src/harness-os/artifact/store.ts:141-176": [{ "text": "async verify(ref: ArtifactRef): Promise<ArtifactIntegrityResult> {", "sha": "fe342be42d6f" }],
       "packages/core/src/harness-os/artifact/store.ts:26-41": [{ "text": "/** Default cap on the byte length of a single `put` (512 MiB). Configurable per store. */", "sha": "2c5f07780d58" }],
       "packages/core/src/harness-os/artifact/store.ts:320-326": [{ "text": "function requiredText(value: string | undefined, field: string): string {", "sha": "acc586276f99" }],

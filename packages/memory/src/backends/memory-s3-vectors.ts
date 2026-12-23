@@ -128,7 +128,7 @@ export interface S3VectorsFetchClientOptions {
 /** The default transport: `fetch` plus this package's own SigV4 signer, no AWS SDK. */
 export function createS3VectorsFetchClient(options: S3VectorsFetchClientOptions): S3VectorsTransport {
   const endpoint = (ownField(options, "endpoint") ?? `https://s3vectors.${ownField(options, "region")}.api.aws`).replace(/\/$/, "");
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(operation: string, body: unknown): Promise<unknown> {
       const url = `${endpoint}/${operation}`;
@@ -611,3 +611,4 @@ export class S3VectorsMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

@@ -161,7 +161,7 @@ async function request(conn: Connection, tool: string, caller: AbortSignal | und
     try {
       response = await raced(() => conn.send(url, { method, headers: { ...credential, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal }), signal) as YouTubeFetchResponse;
-    } catch { throw stopped() ?? new YouTubeToolError(tool, "http_error"); }
+    } catch (error) { throw stopped() ?? withRedirectReason(new YouTubeToolError(tool, "http_error"), error); }
     const status = ownField(response, "status");
     let text: string;
     try {
@@ -269,7 +269,7 @@ export function createYouTubeTools(options: YouTubeToolsOptions): ToolDefinition
   const maxPages = integer(ownField(options, "maxPages"), "maxPages", DEFAULT_PAGES, MAX_PAGES);
   const conn: Connection = {
     api: baseUrl(ownField(options, "baseUrl")), timeoutMs: integer(ownField(options, "timeoutMs"), "timeoutMs", YOUTUBE_DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS),
-    send: (custom ?? globalThis.fetch) as YouTubeFetch,
+    send: sameHostFetch((custom ?? globalThis.fetch) as YouTubeFetch, { download: { allowed: staysPublic } }),
     credential: async (signal) => {
       if (apiKey !== undefined) return { "x-goog-api-key": apiKey as string };
       const value: unknown = token !== undefined ? token : await raced(() => Reflect.apply(getToken as () => unknown, undefined, []), signal);
@@ -449,3 +449,5 @@ export function createYouTubeTools(options: YouTubeToolsOptions): ToolDefinition
   });
   return tools;
 }
+import { sameHostFetch, withRedirectReason } from "../same-host-fetch.js";
+import { staysPublic } from "../public-url-guard.js";

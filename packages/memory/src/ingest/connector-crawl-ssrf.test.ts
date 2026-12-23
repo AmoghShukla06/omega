@@ -33,14 +33,15 @@ describe("httpCrawlFetch public URL and redirect SSRF guard", () => {
     expect(calls).toBe(1);
   });
 
-  it("strips Authorization, Proxy-Authorization, and Cookie on cross-origin redirects while preserving them on same-origin redirects", async () => {
+  it("sends none of its own headers to another host, except neutral ones, and all of them on the same origin", async () => {
     const seenHeaders: Array<Record<string, string>> = [];
     const crawl = httpCrawlFetch({
       headers: {
         Authorization: "Bearer secret-token",
         "Proxy-Authorization": "Basic proxy-creds",
         Cookie: "sid=abc",
-        "X-Custom": "keep-me"
+        "X-Api-Key": "secret-key",
+        "Accept-Language": "de"
       },
       fetchImpl: (async (url, init) => {
         seenHeaders.push({ ...(init?.headers as Record<string, string>) });
@@ -65,13 +66,31 @@ describe("httpCrawlFetch public URL and redirect SSRF guard", () => {
     expect(seenHeaders[0]!["Authorization"]).toBe("Bearer secret-token");
     expect(seenHeaders[1]!["Authorization"]).toBe("Bearer secret-token");
     expect(seenHeaders[1]!["Cookie"]).toBe("sid=abc");
-    // Hop 2 (cross origin): sensitive headers stripped, custom preserved
+    expect(seenHeaders[1]!["X-Api-Key"]).toBe("secret-key");
+    // Hop 2 (cross origin): only neutral headers are left
     expect(seenHeaders[2]!["Authorization"]).toBeUndefined();
     expect(seenHeaders[2]!["Proxy-Authorization"]).toBeUndefined();
     expect(seenHeaders[2]!["Cookie"]).toBeUndefined();
-    expect(seenHeaders[2]!["X-Custom"]).toBe("keep-me");
+    expect(seenHeaders[2]!["X-Api-Key"]).toBeUndefined();
+    expect(seenHeaders[2]!["Accept-Language"]).toBe("de");
     // Hop 3 (redirected back after crossing origin): stays stripped
     expect(seenHeaders[3]!["Authorization"]).toBeUndefined();
     expect(seenHeaders[3]!["Cookie"]).toBeUndefined();
+    expect(seenHeaders[3]!["X-Api-Key"]).toBeUndefined();
+  });
+
+  it("keeps its headers from http to https on the same host name only", async () => {
+    for (const [target, kept] of [["https://93.184.216.34/start", "secret-key"], ["https://1.1.1.1/start", undefined]] as const) {
+      const sent: Array<Record<string, string>> = [];
+      const crawl = httpCrawlFetch({
+        headers: { "X-Api-Key": "secret-key" },
+        fetchImpl: (async (_url, init) => {
+          sent.push({ ...(init?.headers as Record<string, string>) });
+          return sent.length === 1 ? new Response(null, { status: 308, headers: { location: target } }) : new Response("ok");
+        }) as typeof fetch
+      });
+      await crawl("http://93.184.216.34/start");
+      expect(sent.map((headers) => headers["X-Api-Key"])).toEqual(["secret-key", kept]);
+    }
   });
 });

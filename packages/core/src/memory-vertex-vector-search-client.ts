@@ -67,7 +67,7 @@ export interface VertexVectorSearchFetchTransportOptions {
 export function createVertexVectorSearchFetchTransport(
   options: VertexVectorSearchFetchTransportOptions = {}
 ): VertexVectorSearchTransport {
-  const doFetch = options.fetch ?? fetch;
+  const doFetch = sameHostFetch(options.fetch ?? fetch);
   const token = guardVertexTokenSource(
     options.tokenSource ??
     createServiceAccountTokenSource(
@@ -104,3 +104,4 @@ export function createVertexVectorSearchFetchTransport(
   };
 }
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
+import { sameHostFetch } from "./same-host-fetch.js";

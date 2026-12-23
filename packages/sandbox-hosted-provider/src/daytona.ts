@@ -99,7 +99,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
   const http: HostedHttpConfig = {
     service: "daytona",
     keyVariable: DAYTONA_API_KEY_VARIABLE,
-    fetchImpl: options.fetch ?? ((input, init) => fetch(input, init))
+    fetchImpl: sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)))
   };
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,
@@ -276,3 +276,4 @@ export function createDaytonaSandboxProvider(
 import { ownField } from "./own-fields.js";
 import { hostVariable, ownFieldOf, ownOptionCopy, type EveryField } from "./own-request.js";
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

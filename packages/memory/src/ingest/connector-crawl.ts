@@ -479,14 +479,14 @@ function isPrivateOrLoopbackIp(ip: string): boolean {
   return false;
 }
 
-const SENSITIVE_REDIRECT_HEADERS = new Set(["authorization", "proxy-authorization", "cookie"]);
+const NEUTRAL_HEADERS = new Set(["accept", "accept-language", "range", "user-agent"]); // Any other may hold a key.
 
-function stripSensitiveRedirectHeaders(
+function headersForAnotherHost(
   headers: Readonly<Record<string, string>>
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(headers)) {
-    if (!SENSITIVE_REDIRECT_HEADERS.has(k.toLowerCase())) {
+    if (NEUTRAL_HEADERS.has(k.toLowerCase())) {
       out[k] = v;
     }
   }
@@ -547,13 +547,14 @@ export function httpCrawlFetch(
     try {
       let currentUrl = url;
       let crossedOrigin = false;
-      const initialOrigin = new URL(url).origin;
+      const { origin: initialOrigin, host } = new URL(url);
+      const upgradedOrigin = `https://${host}`;
       for (let hops = 0; hops <= maxRedirects; hops++) {
         if (!allowPrivateNetwork) await assertPublicCrawlUrl(currentUrl);
         const extraHeaders = init.headers === undefined
           ? {}
           : crossedOrigin
-            ? stripSensitiveRedirectHeaders(init.headers)
+            ? headersForAnotherHost(init.headers)
             : init.headers;
         const response = await fetchFn(currentUrl, {
           redirect: "manual",
@@ -568,7 +569,7 @@ export function httpCrawlFetch(
           }
           if (hops === maxRedirects) throw new Error(`crawl refused: exceeded ${maxRedirects} redirects`);
           const nextUrl = new URL(location, currentUrl);
-          if (nextUrl.origin !== initialOrigin) crossedOrigin = true;
+          if (nextUrl.origin !== initialOrigin && nextUrl.origin !== upgradedOrigin) crossedOrigin = true;
           currentUrl = nextUrl.toString();
           continue;
         }

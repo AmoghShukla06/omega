@@ -59,9 +59,9 @@ export function createContextSearchPort(options: {
   if (apiKey.length === 0) {
     throw new Error("createContextSearchPort: apiKey is required (web search is fail-closed).");
   }
-  const fetchImpl =
+  const fetchImpl = sameHostFetch(
     (own(options, "fetchImpl") as ContextFetch | undefined) ??
-    (globalThis.fetch as unknown as ContextFetch);
+    (globalThis.fetch as unknown as ContextFetch));
   const endpoint = ownString(options, "endpoint") ?? CONTEXT_SEARCH_ENDPOINT;
   const timeoutMs = (own(options, "timeoutMs") as number | undefined) ?? WEB_REQUEST_TIMEOUT_MS;
 
@@ -115,3 +115,4 @@ export function createContextSearchPort(options: {
     },
   };
 }
+import { sameHostFetch } from "./same-host-fetch.js";

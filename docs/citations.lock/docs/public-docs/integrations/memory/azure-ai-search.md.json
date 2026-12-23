@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/azure-ai-search.md": {
       "packages/memory/src/backends/memory-azure-ai-search.live.test.ts:31-60": [{ "text": "const ENDPOINT = process.env.OMEGA_TEST_AZURE_SEARCH_ENDPOINT;", "sha": "2b00d6d6d4c8" }],
-      "packages/memory/src/backends/memory-azure-ai-search.ts:121-144": [{ "text": "export function createAzureSearchFetchClient(options: AzureSearchFetchClientOptions): AzureSearchHttpClient {", "sha": "6a371886a8ae" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:121-144": [{ "text": "export function createAzureSearchFetchClient(options: AzureSearchFetchClientOptions): AzureSearchHttpClient {", "sha": "0a1f93d0994e" }],
       "packages/memory/src/backends/memory-azure-ai-search.ts:147-160": [{ "text": "export interface AzureAISearchStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "e6867179ba5c" }],
       "packages/memory/src/backends/memory-azure-ai-search.ts:171-179": [{ "text": "export function azureSearchIndexPrefix(prefix: string): string {", "sha": "5e355918f576" }],
       "packages/memory/src/backends/memory-azure-ai-search.ts:187-189": [{ "text": "export function azureSearchKeyToken(raw: string): string {", "sha": "899ba3b4c447" }],
