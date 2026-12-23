@@ -487,7 +487,7 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
         expect(removed.code).toBe(0);
         expect(removed.stdout).toContain(
           credential === older.id
-            ? `kept (account ${older.id}): a project's entry only names a key; omega providers remove ${older.id} deletes it.`
+            ? `kept (account ${older.id}): ${cwd === projectA ? "a project's entry only names a key" : `it was stored for ${projAConfig}, which no longer uses it`}; omega providers remove ${older.id} deletes it.`
             : `kept (account ${globalDefaultId}): your own provider acme uses it.`,
         );
         expect(await store.accountsFor("acme")).toHaveLength(2);
@@ -518,7 +518,7 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
       "--replace",
     ]);
     expect(replacedOther.stdout).toContain(
-      `kept (account ${older.id}): it was stored for ${projAConfig}; omega providers remove ${older.id} deletes it.`,
+      `kept (account ${older.id}): it was stored for ${projAConfig}, which no longer uses it; omega providers remove ${older.id} deletes it.`,
     );
     expect(await store.accountsFor("acme")).toHaveLength(1);
   });

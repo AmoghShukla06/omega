@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/chat/customize.md": {
       "packages/cli/src/chat-command.ts:2500": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/chat/config.ts:1052-1077": [{ "text": "export function readChatConfigFileForWrite(file: string): Record<string, unknown> {", "sha": "6ae92208a826" }],
-      "packages/cli/src/chat/config.ts:1365-1398": [{ "text": "function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {", "sha": "dfdc0a6e77b6" }],
+      "packages/cli/src/chat/config.ts:1055-1082": [{ "text": "export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {", "sha": "f0486d1e2b11" }],
+      "packages/cli/src/chat/config.ts:1370-1403": [{ "text": "function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {", "sha": "dfdc0a6e77b6" }],
       "packages/cli/src/chat/config.ts:238-271": [{ "text": "function readJsonFileWithDiagnostics(", "sha": "3a8744ffd2bc" }],
       "packages/cli/src/chat/config.ts:374-520": [{ "text": "export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {", "sha": "7a925934d1d5" }],
       "packages/cli/src/chat/config.ts:527-529": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "e52b4a5e733f" }],
