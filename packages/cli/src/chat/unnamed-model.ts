@@ -37,7 +37,8 @@ function gluedFlagValue(args: readonly string[], flag: string): string | undefin
 /** Whether the launch arguments, a saved gateway login or the environment already name where the chat goes. */
 export function chatRouteNamed(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
   if (valueAfter(args, "--backend") !== undefined || valueAfter(args, "--model") !== undefined) return true;
-  if (gluedFlagValue(args, "--model") === "echo") return true;
+  // `--demo` is the offline show, also without a full screen.
+  if (args.includes("--demo") || gluedFlagValue(args, "--model") === "echo") return true;
   if (loadGatewayAuth(env) !== undefined || Boolean(env["OMEGA_CHAT_LIVE"]?.trim())) return true;
   // Only a readable Vertex key routes the chat; one that can not be read does not hide a saved provider.
   const vertexKey = resolveVertexCredentialsPath(env);

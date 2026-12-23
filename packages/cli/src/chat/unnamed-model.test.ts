@@ -122,7 +122,7 @@ describe("which saved provider a plain chat uses", () => {
     expect(await storedChatChoice([], (await setup({}, key)).env)).toBeUndefined();
     expect(await storedChatChoice([], (await setup({})).env)).toBeUndefined();
     const at = await setup({ groq: "apiKey" });
-    for (const args of [["--backend", "echo"], ["--model", "echo"], ["--model=echo"]]) {
+    for (const args of [["--backend", "echo"], ["--model", "echo"], ["--model=echo"], ["--demo"]]) {
       expect(chatRouteNamed(args, at.env), args.join(" ")).toBe(true);
       expect(await storedChatChoice(args, at.env), args.join(" ")).toBeUndefined();
     }
