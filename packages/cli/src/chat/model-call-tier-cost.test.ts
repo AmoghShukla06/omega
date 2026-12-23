@@ -123,14 +123,7 @@ describe("the spend cap counts what each OpenAI call is billed", () => {
       6,
       9.135,
     ],
-    [
-      "a long prompt at the priority tier",
-      "gpt-6.3-astra",
-      { inputTokens: 300_000 },
-      30,
-      4,
-      38.88,
-    ],
+    ["a long prompt at the priority tier", "gpt-6.3-astra", { inputTokens: 300_000 }, 30, 4, 38.88],
     ["no Fast price listed: twice the standard price", "gpt-5.4-nano", {}, 0.25, 6, 0.255],
     [
       "another server, no tier asked or named",
@@ -179,9 +172,9 @@ describe("every other reader of a call's cost", () => {
     const long = await metered(vendor("gpt-5.4", { served: "default", inputTokens: 300_000 }), 1);
     const both = [...short.calls, ...long.calls];
     expect(priceModelCalls(both).usd).toBeCloseTo(3 * 0.265 + 1.5225, 9);
-    expect(requestLedgerFromCalls(both.map((call) => ({ call }))).map((row) => row.costUsd)).toEqual(
-      [0.265, 0.265, 0.265, 1.5225].map((usd) => expect.closeTo(usd, 9)),
-    );
+    expect(
+      requestLedgerFromCalls(both.map((call) => ({ call }))).map((row) => row.costUsd),
+    ).toEqual([0.265, 0.265, 0.265, 1.5225].map((usd) => expect.closeTo(usd, 9)));
   });
 
   it("adds a side call to the session at its tier, on the surface's own price function too", async () => {
