@@ -39,7 +39,7 @@ Give an agent tools to read, write and search files, run commands and fetch URLs
 
 <details><summary>Source</summary>
 
-The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:458-1370`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:210-657`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
+The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:460-1413`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:216-749`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
 
 **Run the live tests.** The examples use recorded model replies. Two live tests add a real network fetch and a real model; CI runs neither:
 
@@ -162,7 +162,7 @@ Read-only file tools carry `risk: "high"` with an approval mode of `never`. Thei
 
 <details><summary>Source</summary>
 
-The file and terminal tools are `packages/core/src/personal-tools.ts:458-1370`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:153-190`, `packages/core/src/personal-tools.ts:1420-1455`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:210-657`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-182`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
+The file and terminal tools are `packages/core/src/personal-tools.ts:460-1413`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:153-190`, `packages/core/src/personal-tools.ts:1420-1455`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:216-749`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-182`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
 
 </details>
 
@@ -203,7 +203,7 @@ tool_search          query*, limit
 
 <details><summary>Source</summary>
 
-The schemas are declared with the tools: `file_read` at `packages/core/src/personal-tools.ts:562-593`, `terminal_exec` at `packages/core/src/personal-tools.ts:1303-1321`, `grep` at `packages/core/src/baseline-bash-tools.ts:317-336`, `edit_file` at `packages/core/src/baseline-bash-tools.ts:578-602` and `fetch_url` at `packages/core/src/fetch-url-tool.ts:225-235`. The search's default limit is `packages/core/src/tool-search.ts:37`.
+The schemas are declared with the tools: `file_read` at `packages/core/src/personal-tools.ts:562-593`, `terminal_exec` at `packages/core/src/personal-tools.ts:1303-1321`, `grep` at `packages/core/src/baseline-bash-tools.ts:317-336`, `edit_file` at `packages/core/src/baseline-bash-tools.ts:584-627` and `fetch_url` at `packages/core/src/fetch-url-tool.ts:225-235`. The search's default limit is `packages/core/src/tool-search.ts:37`.
 
 </details>
 

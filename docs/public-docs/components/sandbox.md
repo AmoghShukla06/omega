@@ -537,7 +537,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2194-2244`); the network and environment projection (`packages/core/src/sandbox.ts:6905-6934`); the command checks in `run` (`packages/core/src/sandbox.ts:2146-2164`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6545-6656`); the file operations (`packages/core/src/sandbox.ts:2580-2603`, `packages/core/src/sandbox.ts:2840-2846`).
+The container flags (`packages/core/src/sandbox.ts:2203-2247`); the network and environment projection (`packages/core/src/sandbox.ts:6905-6934`); the command checks in `run` (`packages/core/src/sandbox.ts:2146-2164`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6545-6656`); the file operations (`packages/core/src/sandbox.ts:2580-2603`, `packages/core/src/sandbox.ts:2840-2846`).
 
 </details>
 
@@ -648,7 +648,7 @@ The options of each provider are on [Sandbox options](sandbox-options.md#harness
 
 <details><summary>Source</summary>
 
-The contract (`packages/core/src/harness-os/sandbox/types.ts:394-417`), the workspace spec (`packages/core/src/harness-os/sandbox/types.ts:17-30`) and the output observer (`packages/core/src/harness-os/sandbox/types.ts:338-352`); the local provider's `createWorkspace` (`packages/core/src/harness-os/sandbox/local-provider.ts:145-176`); the local provider's threat model (`packages/core/src/harness-os/sandbox/local-provider.ts:1-8`); the container defaults (`packages/core/src/harness-os/sandbox-docker/provider.ts:292-356`); the `HarnessConfig` fields (`packages/core/src/harness-os/sdk/types.ts:139-160`).
+The contract (`packages/core/src/harness-os/sandbox/types.ts:394-417`), the workspace spec (`packages/core/src/harness-os/sandbox/types.ts:17-30`) and the output observer (`packages/core/src/harness-os/sandbox/types.ts:338-352`); the local provider's `createWorkspace` (`packages/core/src/harness-os/sandbox/local-provider.ts:145-176`); the local provider's threat model (`packages/core/src/harness-os/sandbox/local-provider.ts:1-8`); the container defaults (`packages/core/src/harness-os/sandbox-docker/provider.ts:295-358`); the `HarnessConfig` fields (`packages/core/src/harness-os/sdk/types.ts:139-160`).
 
 </details>
 

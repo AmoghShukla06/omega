@@ -33,9 +33,9 @@ For bubblewrap, the launcher also checks that the Node binary and shared librari
 
 <details><summary>Source</summary>
 
-Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:769-779` and `packages/cli/src/chat/orchestration-script-launcher.ts:789-813`.
+Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:769-779` and `packages/cli/src/chat/orchestration-script-launcher.ts:790-819`.
 
-Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`, `packages/cli/src/chat/orchestration-script-launcher.ts:616-666` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:236-261`.
+Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`, `packages/cli/src/chat/orchestration-script-launcher.ts:616-666` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:234-248`.
 
 </details>
 
@@ -86,9 +86,9 @@ Before any retry with the same `runId`, follow [Resume a failed or paused orches
 
 <details><summary>Source</summary>
 
-Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:755-766` and `packages/cli/src/chat/orchestration-script-launcher.ts:789-813`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:469-473` and `packages/cli/src/chat/orchestration-script-host.ts:550-554`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:46`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:60-63` and `packages/cli/src/chat/tui/components/MessageLine.tsx:527-540`.
+Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:755-766` and `packages/cli/src/chat/orchestration-script-launcher.ts:790-819`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:469-473` and `packages/cli/src/chat/orchestration-script-host.ts:550-554`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:46`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:60-63` and `packages/cli/src/chat/tui/components/MessageLine.tsx:527-540`.
 
-Full-screen headline and wire status: `packages/cli/src/chat/orchestration-script-outcome.ts:42-48` and `packages/cli/src/chat/orchestration-script-run.ts:964-970`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-119`. Shortened digest: `packages/cli/src/chat/orchestration-script-slash.ts:390-397`. Network refusal text: `packages/cli/src/chat/orchestration-script-network.ts:35-76` and `packages/cli/src/chat/orchestration-script-scan.ts:717-723`.
+Full-screen headline and wire status: `packages/cli/src/chat/orchestration-script-outcome.ts:42-48` and `packages/cli/src/chat/orchestration-script-run.ts:964-970`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-118`. Shortened digest: `packages/cli/src/chat/orchestration-script-slash.ts:390-397`. Network refusal text: `packages/cli/src/chat/orchestration-script-network.ts:35-76` and `packages/cli/src/chat/orchestration-script-scan.ts:717-723`.
 
 </details>
 
@@ -117,7 +117,7 @@ It checks deadlines on the same monotonic clock, identified by Linux boot and ti
 
 <details><summary>Source</summary>
 
-Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-26`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:357-375`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:74-90` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:486-508`.
+Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-26`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:337-355`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:76-92` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:466-488`.
 
 </details>
 

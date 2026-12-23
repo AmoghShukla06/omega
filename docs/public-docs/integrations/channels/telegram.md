@@ -561,13 +561,13 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 > **Limits.**
 > - The webhook answers `202` before the turn runs, so a crash or deploy before it ends loses that update: Telegram does not resend it. Use `ackFirst: false` or a durable queue if you cannot lose one.
 > - Only text reaches the agent; edited messages are ignored. [`omega serve` reads attachments](../../deploy/telegram-channel.md#photos-documents-and-voice-notes).
-> - The poller handles one update at a time, and retries a failing poll forever without reporting it.
+> - The poller handles one update at a time, and retries a failing poll forever; only `onStatus` hears of it.
 > - In the poller, a message whose `authorize`, `gate`, `resolveAccount` or `sessionKey` call throws is dropped, not retried; set `onDispatchError` to see it.
 > - The Telegram secret token authenticates Telegram, not the sender: access control is the runner's `authorize` or `gate`.
 
 <details><summary>Source</summary>
 
-A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again, and nothing reports it (`packages/gateway/src/adapters/telegram.ts:432-453`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:198-245`).
+A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again; only `onStatus` hears of it (`packages/gateway/src/adapters/telegram.ts:432-453`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:198-245`).
 
 </details>
 

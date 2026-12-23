@@ -12,6 +12,7 @@
       "packages/cli/src/chat-command/tui-routing.ts:11-35": [{ "text": "", "sha": "42d3465ccc1f" }],
       "packages/cli/src/chat-command/tui-routing.ts:49-92": [{ "text": "*/", "sha": "542ce6a56494" }],
       "packages/cli/src/chat/approval-gate.ts:72-109": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
+      "packages/cli/src/chat/approval-gate.ts:73-130": [{ "text": "/**", "sha": "4aa6a51bdfe0" }],
       "packages/cli/src/chat/approval-gate.ts:828-834": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
       "packages/cli/src/chat/backend-resolution.ts:332-373": [{ "text": "// is not the vendor's model set, and gating on it refused models the vendor still serves", "sha": "96524f6ef189" }],
       "packages/cli/src/chat/backend-resolution.ts:533-555": [{ "text": "}", "sha": "4286b7190820" }],

@@ -13,6 +13,7 @@
       "packages/core/src/sandbox-network-fix.ts:48-225": [{ "text": "/**", "sha": "df058b32f5ee" }],
       "packages/core/src/sandbox-npm-cache.ts:55-77": [{ "text": "export function applySandboxNpmCache(env: NodeJS.ProcessEnv, input: SandboxNpmCacheInput): string | undefined {", "sha": "e490a7031e68" }],
       "packages/core/src/sandbox-orphan-reap.ts:590-672": [{ "text": "export const SANDBOX_COMMAND_REAPER_SCRIPT = [", "sha": "8c002cd41b92" }],
+      "packages/core/src/sandbox-output-capture.ts:202-279": [{ "text": "export class SandboxOutputCapture {", "sha": "ac441c376d2c" }],
       "packages/core/src/sandbox-output-capture.ts:76-151": [{ "text": "export class SandboxOutputCapture {", "sha": "25db6a53cef8" }],
       "packages/core/src/sandbox-read-only-restore.ts:101-127": [{ "text": "export async function restoreReadOnlyPath(root: string, target: string, copy: SandboxReadOnlyCopy): Promise<void> {", "sha": "306bd7c125ac" }],
       "packages/core/src/sandbox-shell-confinement.ts:358-370": [{ "text": "readonly shell: {", "sha": "899c0a8df11f" }],

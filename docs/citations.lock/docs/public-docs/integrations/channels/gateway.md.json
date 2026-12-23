@@ -56,6 +56,7 @@
       "packages/gateway/src/gate.ts:77": [{ "text": "const allow = new Set(options.allowPlatforms ?? []);", "sha": "35048c52f39b" }],
       "packages/gateway/src/identity-store.ts:73-112": [{ "text": "export function createGatewayIdentityStore(options: GatewayIdentityStoreOptions = {}): GatewayIdentityStore {", "sha": "1088abb35666" }],
       "packages/gateway/src/index.ts:5-148": [{ "text": "export type {", "sha": "7ec4dc5cf29e" }],
+      "packages/gateway/src/index.ts:5-149": [{ "text": "export type {", "sha": "21a416544ecd" }],
       "packages/gateway/src/pairing.ts:101-153": [{ "text": "export function createPairingStore(options: PairingStoreOptions = {}): PairingStore {", "sha": "1266ca8b35d2" }],
       "packages/gateway/src/pairing.ts:104-105": [{ "text": "const ttlMs = Math.max(1000, options.ttlMs ?? 15 * 60 * 1000);", "sha": "cdc0a7b7a6bd" }],
       "packages/gateway/src/pairing.ts:107": [{ "text": "const hash = (code: string): string => createHash(\"sha256\").update(`${salt}:${code}`, \"utf8\").digest(\"hex\");", "sha": "231b74247485" }],
