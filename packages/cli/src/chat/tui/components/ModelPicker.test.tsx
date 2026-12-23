@@ -616,6 +616,24 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/gpt-live-unpriced {2}new {2}price unknown/u));
   });
 
+  it("labels an authenticated-list omission but still lets the person switch to it", async () => {
+    // The highlighted first row (gpt-5.5) is missing from the account's list.
+    setProviderListedModels({ openai: ["gpt-5.5-pro"] }, {});
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="openai" onSelect={() => {}} onSelectModel={onSelectModel} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("OpenAI — pick a model");
+      expect(frame).toContain("not listed for this account");
+    });
+    // The list can be stale or name a dated release of an alias: the provider decides, not the label.
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("openai", "gpt-5.5"));
+  });
+
   it("modelRowNote: 'new' for a new row, 'price unknown' only where a price would be shown", () => {
     expect(modelRowNote({ isNew: true, priceUnknown: true }, false)).toBe("  new  price unknown");
     expect(modelRowNote({ priceUnknown: true }, false)).toBe("");

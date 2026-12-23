@@ -102,7 +102,7 @@ In the local full-screen TUI, `/learn` and `/correct` submit text as a model mes
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:634-658`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:635-659`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -176,7 +176,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3312-3313`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3316-3317`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
@@ -193,7 +193,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:634-658`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1866-2106`.
+Title matching: `packages/cli/src/chat-command.ts:635-659`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1871-2111`.
 
 </details>
 

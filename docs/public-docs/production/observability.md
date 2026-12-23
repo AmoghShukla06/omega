@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2522`, `packages/core/src/types.ts:2707-2714`); the `model.requested` data (`packages/core/src/runtime.ts:5437-5461`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8156-8177`, `packages/core/src/runtime.ts:8603-8612`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2531`, `packages/core/src/types.ts:2716-2723`); the `model.requested` data (`packages/core/src/runtime.ts:5437-5461`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8156-8177`, `packages/core/src/runtime.ts:8603-8612`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
 
 </details>
 

@@ -372,7 +372,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:767-771`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7293-7339`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:770-774`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7312-7358`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
 
 </details>
 
@@ -566,7 +566,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10606-10627`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6402-6405`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11032-11053`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6667-6670`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -693,7 +693,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2535-2559`, plan mode: `packages/cli/src/chat/approval-gate.ts:537-548`, `omega web`: `packages/cli/src/web-approval-gate.ts:185-201`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2559-2583`, plan mode: `packages/cli/src/chat/approval-gate.ts:561-572`, `omega web`: `packages/cli/src/web-approval-gate.ts:185-201`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -1068,7 +1068,7 @@ With the old code, the refunds agent is offered no tools and cannot call `issue_
 
 <details><summary>Source</summary>
 
-An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1888`, `packages/core/src/framework.ts:2225`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2658`, `packages/core/src/workflow.ts:5275-5293`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8467`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2778-2782`).
+An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1888`, `packages/core/src/framework.ts:2225`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2658`, `packages/core/src/workflow.ts:5275-5293`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8467`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2779-2783`).
 
 </details>
 

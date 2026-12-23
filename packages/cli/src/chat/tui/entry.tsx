@@ -31,6 +31,7 @@ import { readOnboardingDismissal } from "../onboarding-persistence.js";
 import { ensureWorkspaceOmegaDirGitignore } from "../omega-dir-gitignore.js";
 import {
   buildTrustCeremony,
+  directoryTrustAllowsRelaxations,
   resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
@@ -39,6 +40,7 @@ import { detectProviders } from "../onboarding-wizard.js";
 import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
+import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
@@ -51,7 +53,8 @@ import {
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
-import type { ChatCommandIo } from "../types.js";
+import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
+import type { ChatCommandIo, ChatConfirmRequest } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
 import {
@@ -656,10 +659,15 @@ export async function prepareChatTuiLaunch(
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
   const managedBearer = managedConfig === undefined ? undefined : readManagedTuiBearer(managedEnv);
-  const managedClient = await createManagedTuiClientForHealthyEndpoint(
-    managedConfig,
-    managedBearer,
-    io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+  const { managedClient, connectConfig } = await loadTuiLaunchPrerequisites(
+    () => createManagedTuiClientForHealthyEndpoint(
+      managedConfig,
+      managedBearer,
+      io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+    ),
+    () => demo
+      ? Promise.resolve(undefined)
+      : profileConnectStore(managedEnv).load().catch(() => undefined),
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
@@ -668,22 +676,17 @@ export async function prepareChatTuiLaunch(
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
-  if (!demo) {
-    try {
-      const connectConfig = await profileConnectStore(managedEnv).load();
-      globalCredentialStored = hasUsableStoredCredential(connectConfig);
-      if (globalCredentialStored) {
-        const firstVendor = CONNECT_VENDORS.find((v) => {
-          const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
-        });
-        if (firstVendor !== undefined) {
-          storedDefaultVendor = firstVendor;
-          storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
-        }
+  if (connectConfig !== undefined) {
+    globalCredentialStored = hasUsableStoredCredential(connectConfig);
+    if (globalCredentialStored) {
+      const firstVendor = CONNECT_VENDORS.find((v) => {
+        const cred = connectConfig.credentials[v];
+        return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
+      });
+      if (firstVendor !== undefined) {
+        storedDefaultVendor = firstVendor;
+        storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
       }
-    } catch {
-      globalCredentialStored = false;
     }
   }
   const hasExplicitOrAutoRoute =
@@ -788,6 +791,17 @@ export async function prepareChatTuiLaunch(
     createTerminalBenchReleaseLifecycleObserver(trustEnv),
     createTuiSimulationLifecycleObserver(trustEnv),
   ].filter((observer): observer is (event: LiveControllerLifecycleEvent) => void => observer !== undefined);
+  const ideReviewEnabled = !demo && trustEnv.OMEGA_IDE_DIFF_REVIEW === "1";
+  const controllerIo: ChatCommandIo = ideReviewEnabled
+    ? {
+        ...io,
+        ideBridgeApproval: async (request: ChatConfirmRequest) => {
+          // An editor may answer an approval card only in a workspace the user trusts.
+          if (request.edit === undefined || !directoryTrustAllowsRelaxations({ workspaceRoot, env: trustEnv })) return undefined;
+          return requestIdeBridgeApproval(workspaceRoot, request.edit, trustEnv, io.fetch);
+        },
+      }
+    : io;
 
   const controller: ChatTuiController = demo
     ? createDemoTuiController()
@@ -804,7 +818,7 @@ export async function prepareChatTuiLaunch(
             MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE
           )
     : createLiveTuiController({
-        io,
+        io: controllerIo,
         args: cfgArgs,
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
@@ -824,7 +838,7 @@ export async function prepareChatTuiLaunch(
   // in full, fill included. Demo stays offline+instant.
   if (!demo) {
     const env = io.env ?? process.env;
-    const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env));
+    const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env), env);
     const preferences = preferencesStore.load();
     const wantsOsc11 = !hooks?.skipOsc11Probe && shouldQueryTerminalBackground({
       theme: preferences.theme,

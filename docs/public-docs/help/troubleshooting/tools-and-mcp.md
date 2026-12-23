@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2616-2621` and `packages/core/src/runtime.ts:4836-4846`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6987-7003` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2625-2630` and `packages/core/src/runtime.ts:4836-4846`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6987-7003` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -216,7 +216,19 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:153-155`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7531-7536`, `packages/cli/src/chat/tui/live-controller.ts:7544-7552`, `packages/cli/src/chat/tui/live-controller.ts:7568-7576`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7116`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:153-155`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7820-7825`, `packages/cli/src/chat/tui/live-controller.ts:7833-7841`, `packages/cli/src/chat/tui/live-controller.ts:7857-7865`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7383`.
+
+</details>
+
+## MCP server is still connecting
+
+When MCP servers take more than a second, full-screen chat prints `Waiting for MCP servers to answer.` It opens without a server that has not answered within 5 seconds, and `/mcp` lists it as `still connecting`. Its tools join the session when it answers. If it never does, chat reports the server as failed after 30 seconds; [probe it](#probe-and-reconnect-an-mcp-server) to see why. Line mode waits up to 30 seconds for each server before its first prompt.
+
+Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-STARTUP-003`). That message names the step that was stuck, such as the provider or the session store. Set `OMEGA_TUI_STARTUP_TIMEOUT_MS` to allow a slow machine more milliseconds. Messages you typed while chat was starting go back to the input box.
+
+<details><summary>Source</summary>
+
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3302`, `packages/cli/src/chat/tui/live-controller.ts:6481-6492`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16175-16189`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:835-847`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:520`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3300`, `packages/cli/src/chat/tui/live-controller.ts:3304-3315`, `packages/cli/src/chat/tui/live-controller.ts:6456-6472`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2121`.
 
 </details>
 
@@ -226,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7477-7484`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7599-7628`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7766-7773`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8098-8115`.
 
 </details>
 
@@ -238,7 +250,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:99-116`, `packages/cli/src/chat/mcp-bridge.ts:215-222`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:120-151`, `packages/cli/src/chat/mcp-bridge.ts:236-253`, `packages/cli/src/chat/mcp-bridge.ts:648-656`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:99-116`, `packages/cli/src/chat/mcp-bridge.ts:215-222`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:120-151`, `packages/cli/src/chat/mcp-bridge.ts:236-253`, `packages/cli/src/chat/mcp-bridge.ts:667-675`.
 
 </details>
 

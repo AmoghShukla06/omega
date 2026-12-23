@@ -140,7 +140,7 @@ The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-10
 
 <details><summary>Source</summary>
 
-`describePermissionMode` and the refused aliases: `packages/cli/src/chat/operator-state.ts:83-119`. Plan mode keeps only tools that declare `readOnly: true`, from a source whose own hints count: `planModeRefuses`, `packages/cli/src/chat/approval-gate.ts:537-548`, and the sources, `packages/core/src/tool-source.ts:1-49`. The launch warning: `packages/cli/src/chat-command.ts:789-796`.
+`describePermissionMode` and the refused aliases: `packages/cli/src/chat/operator-state.ts:83-119`. Plan mode keeps only tools that declare `readOnly: true`, from a source whose own hints count: `planModeRefuses`, `packages/cli/src/chat/approval-gate.ts:561-572`, and the sources, `packages/core/src/tool-source.ts:1-49`. The launch warning: `packages/cli/src/chat-command.ts:790-797`.
 
 </details>
 
@@ -206,9 +206,9 @@ These sets do not change what the gate decides for a call.
 
 <details><summary>Source</summary>
 
-The rule, which reuses the gate's sources and reads a tool's annotations the same way: `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`, which the CLI re-exports (`packages/cli/src/chat/approval-tool-source.ts:1-19`). A trusted server is an entry with `trusted: true`, which the chat's MCP bridge passes to `importMcpTools` (`packages/cli/src/chat/mcp-bridge.ts:494-498`); core records that trust on each tool it imports (`packages/core/src/mcp.ts:4124-4167`). The read-only sub-agent scope: `packages/cli/src/chat/subagents.ts:80-82`. The team's tools: `memberSafeTools`, `packages/cli/src/society/tool-member-runner.ts:198-200`. `--preaction-deny`: `packages/cli/src/chat/omega-runtime.ts:479-491`. The review turn: when `decideOrganismWorkflowChoice` keeps a broad read-only review of the repository direct (`packages/cli/src/chat/organism-workflow-choice/decision.ts:60-77`) and the turn's route mode is not `organism`, `society` or `elastic`, the full-screen terminal offers that turn only the tools whose `readOnly: true` counts, less its coordination tools (`packages/cli/src/chat/tui/live-controller.ts:9475-9514`). The agent harness: `buildGovernance`, `packages/agent-harness/src/agent/governance.ts:89-93`. The approval gate still decides each call.
+The rule, which reuses the gate's sources and reads a tool's annotations the same way: `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`, which the CLI re-exports (`packages/cli/src/chat/approval-tool-source.ts:1-19`). A trusted server is an entry with `trusted: true`, which the chat's MCP bridge passes to `importMcpTools` (`packages/cli/src/chat/mcp-bridge.ts:513-517`); core records that trust on each tool it imports (`packages/core/src/mcp.ts:4124-4167`). The read-only sub-agent scope: `packages/cli/src/chat/subagents.ts:80-82`. The team's tools: `memberSafeTools`, `packages/cli/src/society/tool-member-runner.ts:198-200`. `--preaction-deny`: `packages/cli/src/chat/omega-runtime.ts:479-491`. The review turn: when `decideOrganismWorkflowChoice` keeps a broad read-only review of the repository direct (`packages/cli/src/chat/organism-workflow-choice/decision.ts:60-77`) and the turn's route mode is not `organism`, `society` or `elastic`, the full-screen terminal offers that turn only the tools whose `readOnly: true` counts, less its coordination tools (`packages/cli/src/chat/tui/live-controller.ts:10241-10250`). The agent harness: `buildGovernance`, `packages/agent-harness/src/agent/governance.ts:89-93`. The approval gate still decides each call.
 
-The task-tree question, skipped for the turn's request or after a `session` answer, outside a reduced directory: `packages/cli/src/chat/approval-gate.ts:442-491`; line mode passes no turn request (`packages/cli/src/chat-command.ts:1428-1451`).
+The task-tree question, skipped for the turn's request or after a `session` answer, outside a reduced directory: `packages/cli/src/chat/approval-gate.ts:466-515`; line mode passes no turn request (`packages/cli/src/chat-command.ts:1429-1452`).
 
 </details>
 
@@ -225,7 +225,7 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 
 <details><summary>Source</summary>
 
-Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:831-845`, `:880-893` and `:1170-1207`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2561-2591`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2905-2913`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1300-1319`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`.
+Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:855-869`, `:904-917` and `:1194-1231`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2585-2615`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2929-2937`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1324-1343`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`.
 
 </details>
 
@@ -378,7 +378,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:77-99`, `:746-764`, 
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:487-504`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1164-1181`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:537-540`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:124-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:487-504`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1188-1205`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:561-564`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:124-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { SERVICE_LOOPBACK_HOST } from "../sandbox/service-support.js";
 import type { ResolvedContainerPolicy } from "./run-args.js";
 import { CONTAINER_WORKSPACE_MOUNT } from "./types.js";
+import { containerRuntimeFromExecutable, containerVolumeMount } from "../../container-runtime.js";
 
 /** Parameters for one service `run -d` argv. */
 export interface ServiceRunArgsParams {
@@ -84,7 +85,7 @@ export function buildServiceRunArgs(policy: ResolvedContainerPolicy, params: Ser
     ...(ownField(policy, "user") !== undefined ? ["--user", ownField(policy, "user")!] : []),
     ...publish,
     "-v",
-    `${params.workspaceHostRoot}:${CONTAINER_WORKSPACE_MOUNT}`,
+    containerVolumeMount(params.workspaceHostRoot, CONTAINER_WORKSPACE_MOUNT, ownField(policy, "runtime") ?? containerRuntimeFromExecutable(policy.binaryPath)),
     "-w",
     params.workdir,
     ...params.envArgs,

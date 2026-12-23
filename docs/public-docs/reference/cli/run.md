@@ -34,15 +34,15 @@ For `omega run --events` and line-mode `omega chat`, only the `omega` command ta
 
 Two limits apply to `omega run --events`. A stdio MCP server that ignores SIGTERM and the end of its input can keep the process alive for 4 s after the record is out, or until a second signal when a wrapper such as `sh -c` started it. A second signal that lands while the process is already exiting can end it by that signal instead of an exit code.
 
-`omega chat --json` without `--events` aborts the active turn's model or tool request on the first signal, and that turn's JSON record has `"interrupted": true`. A turn that finishes inside the shutdown window writes its normal record, and the process still exits 130/143. The exit waits for that record's write, within the deadline (`packages/cli/src/chat-command.ts:1161-1163`). The record can be absent if the deadline or a second signal ends the process first.
+`omega chat --json` without `--events` aborts the active turn's model or tool request on the first signal, and that turn's JSON record has `"interrupted": true`. A turn that finishes inside the shutdown window writes its normal record, and the process still exits 130/143. The exit waits for that record's write, within the deadline (`packages/cli/src/chat-command.ts:1162-1164`). The record can be absent if the deadline or a second signal ends the process first.
 
-In the same mode, an error that escapes after a model turn starts and before its record writes the turn's failure record, with `turn`, `input`, `error` and `recovery`, before chat reports the error (`packages/cli/src/chat-command.ts:2658`, `packages/cli/src/chat-command.ts:3690-3698`).
+In the same mode, an error that escapes after a model turn starts and before its record writes the turn's failure record, with `turn`, `input`, `error` and `recovery`, before chat reports the error (`packages/cli/src/chat-command.ts:2662`, `packages/cli/src/chat-command.ts:3699-3707`).
 
 A signal during startup, before `omega run --events` or chat takes over SIGINT and SIGTERM (for example while MCP servers connect), ends the process by that signal with no record. When the signal reaches the `omega` process alone, as from `kill`, a stdio MCP server started by then sees its input end, and one that ignores that keeps running. Ctrl-C in a terminal also signals the server, which runs in the same process group (`packages/cli/src/cli-main.ts:1558`, `packages/cli/src/chat-command.ts:1013-1015`, `packages/core/src/mcp.ts:1684-1690`).
 
-With `omega chat --json --events "prompt"`, the turn's stream exists from the takeover, so a signal from then to the turn's terminal record writes `run.started` and an interrupted `run.finished` (`packages/cli/src/chat-command.ts:1215-1221`).
+With `omega chat --json --events "prompt"`, the turn's stream exists from the takeover, so a signal from then to the turn's terminal record writes `run.started` and an interrupted `run.finished` (`packages/cli/src/chat-command.ts:1216-1222`).
 
-Line-mode chat starts no queued turn or slash command once shutdown begins. In an interactive line-mode session, the first Ctrl-C during a turn stops the turn, not the session. This exception does not apply to a prompt argument (`packages/cli/src/chat-command.ts:2403`, `packages/cli/src/chat-command.ts:2793-2795`).
+Line-mode chat starts no queued turn or slash command once shutdown begins. In an interactive line-mode session, the first Ctrl-C during a turn stops the turn, not the session. This exception does not apply to a prompt argument (`packages/cli/src/chat-command.ts:2404`, `packages/cli/src/chat-command.ts:2797-2799`).
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 

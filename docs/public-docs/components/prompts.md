@@ -663,7 +663,7 @@ Every command takes `--store` and `--json`. `latest` needs `--prompt-id`. `list`
 
 <details><summary>Source</summary>
 
-The command, its default store and its flags are at `packages/cli/src/prompt-command.ts:35-355`.
+The command, its default store and its flags are at `packages/cli/src/prompt-command.ts:36-352`.
 
 </details>
 

@@ -114,6 +114,7 @@ function commandCases(): Record<string, FieldCase> {
     maxOutputBytes: { poison: () => 1 },
     onStderrChunk: { poison: () => recorder("inherited onStderrChunk") },
     onStdoutChunk: { poison: () => recorder("inherited onStdoutChunk") },
+    outputEncoding: { poison: () => "cp437" },
     signal: { poison: quietSignal },
     stdin: { poison: () => "INHERITED-STDIN" },
     timeoutMs: { poison: () => 1 }
@@ -184,6 +185,7 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     kernelReadableProtectedPaths: { poison: () => [".ppoll-inherited-secret"], setup: policy({ confineShell: "auto" }) },
     maxOutputBytes: { poison: () => 1 },
     network: { poison: () => "none" },
+    outputEncoding: { poison: () => "cp437" },
     provider: { poison: () => "ppoll-inherited-provider" },
     secretEnv: { poison: () => [HOST_ONLY] },
     tempDirectory: { poison: () => "private" },
@@ -198,6 +200,7 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     // The caller names no root: the sandbox roots at the current directory, never at an inherited one.
     cases["root"] = { poison: () => fixture.other, setup: { policy: { mode: "local" }, command: () => ({ command: fixture.probe }) } };
   } else {
+    cases["containerRuntime"] = { poison: () => "podman" };
     cases["cpus"] = { poison: () => 0.5 };
     cases["dockerExecutable"] = { poison: () => "/ppoll-inherited/bin/docker" };
     cases["memory"] = { poison: () => "64m" };
@@ -224,6 +227,7 @@ function sandboxPolicyCases(adapter: "RemoteSandbox" | "createSandbox"): Record<
     inheritEnv: { poison: () => true },
     maxOutputBytes: { poison: () => 1 },
     network: { poison: () => "none" },
+    outputEncoding: { poison: () => "cp437" },
     provider: { poison: () => REMOTE_PROVIDER },
     root: { poison: () => fixture.other },
     secretEnv: { poison: () => [HOST_ONLY] },
@@ -390,6 +394,7 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       // The caller names no runtime: the `docker` on PATH is used (the fixture's fake runtime), never an inherited binary.
       binaryPath: { poison: () => "/ppoll-inherited/bin/docker", setup: { config: () => ({ baseDir: fixture.containerBase }) } },
       capDropAll: { poison: () => false },
+      containerRuntime: { poison: () => "podman" },
       cpus: { poison: () => "7" },
       defaultTimeoutMs: { poison: () => 1 },
       image: { poison: () => "ppoll-inherited:image" },

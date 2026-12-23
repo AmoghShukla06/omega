@@ -226,7 +226,7 @@ The CLI has six subcommands, `from-spec`, `version`, `list`, `get`, `render` and
 
 <details><summary>Source</summary>
 
-The file registry: `packages/core/src/prompts.ts:223-289`, `packages/core/src/file-store-lock.ts:50-79`. The CLI's default store and subcommands: `packages/cli/src/prompt-command.ts:35`, `packages/cli/src/prompt-command.ts:54-84`.
+The file registry: `packages/core/src/prompts.ts:223-289`, `packages/core/src/file-store-lock.ts:50-79`. The CLI's default store and subcommands: `packages/cli/src/prompt-command.ts:36`, `packages/cli/src/prompt-command.ts:55-85`.
 
 </details>
 

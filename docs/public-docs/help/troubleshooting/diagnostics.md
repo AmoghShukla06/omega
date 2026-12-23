@@ -22,6 +22,7 @@ omega doctor — checking your setup
 
   core
     ✓ Node.js · Node v<version>
+    ✓ Windows shell prerequisites · not applicable
     ✓ update cache · none yet
     ✓ browser tools · <readiness>
   model
@@ -46,6 +47,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | Check | Fails (`✗`) or warns (`▲`) when | Fix it names |
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
+| Windows shell prerequisites | ✗ on Windows, Git is missing, or neither Git Bash nor WSL is installed; other systems read `not applicable` | [the installation guide](../../get-started/installation.md#before-you-start) |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
@@ -96,7 +98,7 @@ $ omega doctor
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/checks.ts:262-299`.
+`packages/cli/src/doctor/checks.ts:290-327`.
 
 </details>
 
@@ -152,8 +154,8 @@ $ cat .omega/chat.config.json
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/diagnostics/transcripts.ts doctor-json -->
 ```text
 protocol: omega-doctor-report/v1
-ok: true  summary: {"ok":10,"warn":1,"fail":0}
-checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, browser=ok
+ok: true  summary: {"ok":11,"warn":1,"fail":0}
+checks: node=ok, windows-prerequisites=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, browser=ok
 exit status 0
 ```
 
@@ -207,7 +209,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:570-661`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:555-564`.
+`packages/cli/src/providers/providers-command.ts:569-660`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:555-564`.
 
 </details>
 

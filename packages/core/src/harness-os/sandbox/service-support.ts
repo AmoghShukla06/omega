@@ -21,6 +21,8 @@ export const DEFAULT_SERVICE_READINESS_TIMEOUT_MS = 10_000;
 export const DEFAULT_SERVICE_MAX_LOG_BYTES = 256 * 1024;
 /** Delay between reachability attempts while a service is still coming up. */
 const READINESS_RETRY_INTERVAL_MS = 150;
+/** Keep the status line alive without producing noisy output for every connection retry. */
+const READINESS_PROGRESS_INTERVAL_MS = 1_000;
 /** Per-attempt TCP/HTTP connect timeout (an attempt that hangs is retried, not awaited forever). */
 const PER_ATTEMPT_TIMEOUT_MS = 1_000;
 /**
@@ -39,6 +41,12 @@ export interface ReadinessResult {
   readonly lastError?: string;
 }
 
+/** Elapsed/remaining timing emitted while a readiness probe is waiting. */
+export interface ReadinessProgress {
+  readonly elapsedMs: number;
+  readonly remainingMs: number;
+}
+
 /** Parameters for {@link probeReachable}. `healthPath` (set) switches a `tcp` probe to HTTP. */
 export interface ReadinessProbe {
   readonly host: string;
@@ -46,6 +54,8 @@ export interface ReadinessProbe {
   readonly protocol: "tcp" | "http";
   readonly healthPath?: string;
   readonly timeoutMs: number;
+  /** Called periodically while waiting so a caller can render elapsed and remaining time. */
+  readonly onProgress?: (progress: ReadinessProgress) => void;
   /** Called each attempt; return true to abort early (e.g. the process already died). */
   readonly abort?: () => boolean;
 }
@@ -58,26 +68,56 @@ export interface ReadinessProbe {
  * dead process is not waited on for the full budget.
  */
 export async function probeReachable(probe: ReadinessProbe): Promise<ReadinessResult> {
-  const deadline = Date.now() + Math.max(0, probe.timeoutMs);
+  const startedAt = Date.now();
+  const deadline = startedAt + Math.max(0, probe.timeoutMs);
+  const report = (): void => {
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    notifyProgress(probe.onProgress, {
+      elapsedMs,
+      remainingMs: Math.max(0, deadline - Date.now())
+    });
+  };
+  const progressTimer = probe.onProgress === undefined ? undefined : setInterval(report, READINESS_PROGRESS_INTERVAL_MS);
+  progressTimer?.unref?.();
+  report();
   let lastError = "no connection attempt completed";
   const useHttp = probe.protocol === "http" && probe.healthPath !== undefined;
-  do {
-    if (probe.abort?.() === true) {
-      return { reachable: false, lastError: "process exited before becoming reachable" };
+  try {
+    do {
+      if (probe.abort?.() === true) {
+        report();
+        return { reachable: false, lastError: "process exited before becoming reachable" };
+      }
+      const attempt = useHttp
+        ? await httpAttempt(probe.host, probe.port, probe.healthPath as string)
+        : await tcpAttempt(probe.host, probe.port);
+      if (attempt.ok) {
+        return { reachable: true };
+      }
+      lastError = attempt.error;
+      if (Date.now() >= deadline) {
+        break;
+      }
+      await delay(READINESS_RETRY_INTERVAL_MS);
+    } while (Date.now() < deadline);
+    report();
+    return { reachable: false, lastError };
+  } finally {
+    if (progressTimer !== undefined) {
+      clearInterval(progressTimer);
     }
-    const attempt = useHttp
-      ? await httpAttempt(probe.host, probe.port, probe.healthPath as string)
-      : await tcpAttempt(probe.host, probe.port);
-    if (attempt.ok) {
-      return { reachable: true };
-    }
-    lastError = attempt.error;
-    if (Date.now() >= deadline) {
-      break;
-    }
-    await delay(READINESS_RETRY_INTERVAL_MS);
-  } while (Date.now() < deadline);
-  return { reachable: false, lastError };
+  }
+}
+
+function notifyProgress(
+  onProgress: ReadinessProbe["onProgress"],
+  progress: ReadinessProgress
+): void {
+  try {
+    onProgress?.(progress);
+  } catch {
+    // Status rendering is observational and must never change readiness semantics.
+  }
 }
 
 interface Attempt {

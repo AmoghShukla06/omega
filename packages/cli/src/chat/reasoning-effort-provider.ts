@@ -8,7 +8,7 @@ import {
   type ModelStreamEvent
 } from "@omega/core";
 import {
-  canonicalChatEffortMode,
+  canonicalChatEffortSetting,
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
 import { chatModelEffortProfile, fitEffortToProfile, openAiAuthModeFromProvider, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -116,10 +116,12 @@ export function createChatReasoningEffortProvider(
  * closest lower level when it lacks the one asked for), or undefined when it takes none — or, for a model that
  * has always run on its own default, when no level has been picked yet.
  */
-function resolveRouteReasoningEffort(effort: string, route: ChatEffortRoute, chosen: boolean): ChatNativeReasoningEffort | undefined {
+function resolveRouteReasoningEffort(effort: string, route: ChatEffortRoute, chosen: boolean): ChatNativeReasoningEffort | "" | undefined {
+  const requested = canonicalChatEffortSetting(effort);
+  if (requested === "off") return "";
   const profile = chatModelEffortProfile(route);
   if (!profile.sendsWhenUnset && !chosen) return undefined;
-  return fitEffortToProfile(canonicalChatEffortMode(effort), profile)?.level;
+  return fitEffortToProfile(requested, profile)?.level;
 }
 
 /**
@@ -131,7 +133,7 @@ export function resolveChatNativeReasoningEffort(input: {
   readonly effort: string;
   readonly model: string;
   readonly providerId?: string;
-}): ChatNativeReasoningEffort | undefined {
+}): ChatNativeReasoningEffort | "" | undefined {
   return resolveRouteReasoningEffort(input.effort, { model: input.model, ...(input.providerId !== undefined ? { providerId: input.providerId } : {}) }, false);
 }
 
@@ -146,7 +148,7 @@ export function resolveChatRequestedReasoningEffort(input: {
   readonly effort: string;
   readonly model: string;
   readonly providerId?: string;
-}): ChatNativeReasoningEffort | undefined {
+}): ChatNativeReasoningEffort | "" | undefined {
   return resolveRouteReasoningEffort(input.effort, { model: input.model, ...(input.providerId !== undefined ? { providerId: input.providerId } : {}) }, true);
 }
 /** Where a call goes, merged into the `ChatReasoningEffortProviderOptions` declared above (declared here so the lines above do not move). */

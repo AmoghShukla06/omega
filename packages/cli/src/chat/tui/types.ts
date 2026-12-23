@@ -36,6 +36,8 @@ export interface TuiToolCard {
   readonly state: TuiToolState;
   readonly detail?: string;
   readonly output?: string;
+  /** Absolute path to the complete body when the in-memory preview is bounded. */
+  readonly outputPath?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose` (evidence, never destroyed). */
   readonly raw?: string;
   readonly summary?: string;
@@ -60,9 +62,18 @@ export interface TuiCompactionSummary {
 export interface TuiMessage {
   readonly answerLinks?: readonly import("./answer-links.js").AnswerLink[];
   readonly id: string;
+  /**
+   * This is a new version of the row with the same id, so it replaces that row in place. Without it a
+   * message is always a new row, even when another row already uses its id.
+   */
+  readonly updatesRow?: true;
   readonly role: TuiRole;
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
+  /** The provider's bounded reasoning stream, retained after an assistant turn settles. */
+  readonly reasoning?: string;
+  /** How long the provider spent emitting retained reasoning, when known. */
+  readonly reasoningDurationMs?: number;
   /**
    * A restored `/compact` summary row: its label (`summary (turns 1–2)`) and the summary
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
@@ -104,6 +115,8 @@ export interface TuiTool {
   readonly detail?: string;
   /** The tool's output/result body (ST2c) — rendered truncated under the card. */
   readonly output?: string;
+  /** Absolute path to the complete body when the in-memory preview is bounded. */
+  readonly outputPath?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose`. */
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */
@@ -158,6 +171,8 @@ export interface TuiStatus {
    * no effort setting. Undefined: not known (the `/effort` menu then offers the whole ladder).
    */
   readonly effortLevels?: readonly string[] | undefined;
+  /** True when `/effort off` is available; it suppresses provider reasoning even on models with no native ladder. */
+  readonly effortOff?: boolean | undefined;
   /** True when no level is sent and the model runs on its own default until one is picked. */
   readonly effortModelDecides?: boolean | undefined;
   /**
@@ -625,9 +640,9 @@ export interface ChatTuiController {
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
-  undoEdits?(): void;
+  undoEdits?(): void | Promise<void>;
   /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
-  redoEdits?(): void;
+  redoEdits?(): void | Promise<void>;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
@@ -691,6 +706,10 @@ export interface ChatTuiController {
   addressee?(): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */
   listProcesses?(): readonly RunningProcess[];
+  /** Roots of live background worktrees, tried before the main workspace for `/links` file references. */
+  answerLinkWorkspaces?(): readonly string[];
+  /** Async process snapshot for the live panel; avoids running `ps` on the Ink event loop. */
+  listProcessesAsync?(): Promise<readonly RunningProcess[]>;
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;

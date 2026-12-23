@@ -250,6 +250,8 @@ export interface ApprovalOverlayProps extends WithTheme {
   /** Terminal height hint; used to keep the panel usable in compact terminals. */
   readonly rows?: number;
   readonly pendingCount?: number;
+  /** Other approvals parked behind this card. File edits can be reviewed together with `v` before choosing this card. */
+  readonly pendingRequests?: readonly TuiApprovalRequest[];
   readonly submitting?: boolean;
   readonly error?: string;
   readonly errorIdentity?: K1SemanticIdentity;
@@ -340,6 +342,7 @@ export function ApprovalOverlay({
   columns = 80,
   rows = 30,
   pendingCount = 1,
+  pendingRequests = [],
   submitting = false,
   error,
   onStrayInput,
@@ -357,6 +360,11 @@ export function ApprovalOverlay({
   const panelWidth = Math.max(1, Math.floor(columns || 1));
   const cardKind = approvalCardKind(browserLoginTakeover ? undefined : request.kind, request.allowedDecisions);
   const isEdit = cardKind === "file_edit";
+  const pendingFileEdits = pendingRequests.filter((pending) => approvalCardKind(pending.kind, pending.allowedDecisions) === "file_edit");
+  const otherPendingFileEdits = pendingFileEdits.filter((pending) => pending.id !== request.id);
+  // Several tool calls can already be waiting on the same turn. Keep their writes held, but offer an
+  // explicit aggregate review so the operator can see the change set before answering the first card.
+  const transactionViewAvailable = isEdit && otherPendingFileEdits.length > 0;
   const factor = request.factor ?? request.risk;
   const hidden = request.hasHiddenControlCharacters === true || hasHiddenApprovalText([
     request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl, error
@@ -396,6 +404,9 @@ export function ApprovalOverlay({
     ...(destination !== undefined ? [{ text: `sign-in page · ${destination}`, tone: "label" as const }] : [])
   ];
   const queueLabel = approvalQueueLabel(pendingCount);
+  const transactionLabel = transactionViewAvailable
+    ? `review all ${pendingFileEdits.length} pending file changes · press v`
+    : undefined;
   // A kind the headline already states is not repeated as a meta line.
   const kindBit = browserLoginTakeover || cardKind !== "command" ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
@@ -404,7 +415,7 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${drawnApprovalText(sanitizeApprovalText(request.executionTarget))}`;
-  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -540,6 +551,8 @@ export function ApprovalOverlay({
    */
   const [viewTop, setViewTop] = useState<number | undefined>(undefined);
   const viewTopRef = useRef<number | undefined>(undefined);
+  const [viewScope, setViewScope] = useState<"request" | "transaction">("request");
+  const viewScopeRef = useRef<"request" | "transaction">("request");
   /** Written on each render: the card hides something `v` can show, and the full view's size. */
   const fullViewAvailableRef = useRef(false);
   const fullViewSizeRef = useRef({ total: 0, page: 1 });
@@ -577,6 +590,8 @@ export function ApprovalOverlay({
     setNow(mountAtRef.current);
     viewTopRef.current = undefined;
     setViewTop(undefined);
+    viewScopeRef.current = "request";
+    setViewScope("request");
     // Keyed on the id, not the object: a re-created request object for the SAME approval must not
     // clear the typing barrier mid-sentence (that would hand Enter back its power).
   }, [request.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -646,6 +661,13 @@ export function ApprovalOverlay({
     }
   };
 
+  const closeReview = (): void => {
+    viewTopRef.current = undefined;
+    setViewTop(undefined);
+    viewScopeRef.current = "request";
+    setViewScope("request");
+  };
+
   useInput((ch, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     // F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events
     // (`[200~`, `1`, `[201~`), and the marker-only event sanitizes to nothing below — so it is caught
@@ -682,28 +704,31 @@ export function ApprovalOverlay({
         && consentShortcutsArmed({ shownMs: shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
         && (ch === "d" || editReviewRef.current.allowed);
       if (viewLetter) {
-        viewTopRef.current = undefined;
-        setViewTop(undefined);
+        closeReview();
       } else {
         const { total, page } = fullViewSizeRef.current;
         const last = Math.max(0, total - page);
         const at = viewTopRef.current;
         const step = Math.max(1, page - 1);
-        const next = key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o") ? undefined
-          : key.upArrow === true || ch === "k" ? Math.max(0, at - 1)
+        const closes = key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o");
+        if (closes) {
+          closeReview();
+        } else {
+          const next = key.upArrow === true || ch === "k" ? Math.max(0, at - 1)
             : key.downArrow === true || ch === "j" ? Math.min(last, at + 1)
               : key.pageUp === true || ch === "b" ? Math.max(0, at - step)
                 : key.pageDown === true || ch === " " || ch === "f" ? Math.min(last, at + step)
                   : ch === "g" ? 0
                     : ch === "G" ? last
                       : at;
-        // On a slow screen a second key can come before the page of the first one is drawn. Scrolling on from there
-        // would leave rows out that were never on screen, so the key does nothing until that page is drawn.
-        const drawn = drawnViewRef.current;
-        if (next !== undefined && ch !== "g" && ch !== "G"
-          && (drawn === undefined || Math.abs(next - drawn.top) > drawn.rows)) return;
-        viewTopRef.current = next;
-        setViewTop(next);
+          // On a slow screen a second key can come before the page of the first one is drawn. Scrolling on from there
+          // would leave rows out that were never on screen, so the key does nothing until that page is drawn.
+          const drawn = drawnViewRef.current;
+          if (next !== undefined && ch !== "g" && ch !== "G"
+            && (drawn === undefined || Math.abs(next - drawn.top) > drawn.rows)) return;
+          viewTopRef.current = next;
+          setViewTop(next);
+        }
         return;
       }
     }
@@ -722,6 +747,9 @@ export function ApprovalOverlay({
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
       setRefusal(undefined);
+      const scope = transactionViewAvailable ? "transaction" : "request";
+      viewScopeRef.current = scope;
+      setViewScope(scope);
       viewTopRef.current = 0;
       setViewTop(0);
       return;
@@ -757,6 +785,8 @@ export function ApprovalOverlay({
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
       if (fullViewAvailableRef.current && !browserLoginTakeover) {
+        viewScopeRef.current = "request";
+        setViewScope("request");
         viewTopRef.current = 0;
         setViewTop(0);
       }
@@ -930,7 +960,6 @@ export function ApprovalOverlay({
     truncation = commandTruncation(plan.shown);
   }
   const pillCells = makePills();
-  fullViewAvailableRef.current = (plan.anythingHidden || !plan.warningVisible) && !browserLoginTakeover;
   const inner = plan.inner;
   const toneColor = (tone: ApprovalDetailTone): string => tone === "add"
     ? theme.success
@@ -941,19 +970,44 @@ export function ApprovalOverlay({
         : tone === "note"
           ? theme.warn
           : theme.muted;
-  // X06 — `v` shows everything the request carries, scrolled inside the card's own rows.
-  const fullViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [
+  const requestViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [
     { text: approvalBodyLabel(cardKind), tone: "hunk" },
     ...displayRequest.command.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
     ...(displayRequest.detail !== undefined
       ? [{ text: approvalDetailLabel(cardKind), tone: "hunk" as const }, ...layoutDetailRows(displayRequest.detail, plan.bodyWidth, isEdit, cardKind === "orchestration-script")]
       : [])
   ];
+  const pendingRows = otherPendingFileEdits.flatMap((pending) => {
+    const pendingCommand = sanitizeApprovalText(pending.command);
+    const pendingDetail = pending.detail === undefined ? undefined : sanitizeApprovalText(pending.detail);
+    const command = pending.maskedSpanCount === undefined && pending.kind !== "orchestration-script"
+      ? redactApprovalTextWithCount(pendingCommand).text
+      : pendingCommand;
+    const detail = pendingDetail === undefined
+      ? undefined
+      : pending.maskedSpanCount === undefined && pending.kind !== "orchestration-script"
+        ? redactApprovalTextWithCount(pendingDetail).text
+        : pendingDetail;
+    return [
+      { text: `next pending file · ${drawnApprovalText(command)}`, tone: "hunk" as const },
+      ...(detail === undefined ? [] : layoutDetailRows(drawnApprovalText(detail), plan.bodyWidth, true, false))
+    ];
+  });
+  // `v` normally opens the active request. When other file edits are already parked, it opens the
+  // held transaction instead, keeping every write behind its approval while showing the full set.
+  const transactionRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = transactionViewAvailable
+    ? [...requestViewRows, { text: "— more pending file changes —", tone: "hunk" as const }, ...pendingRows]
+    : requestViewRows;
+  const transactionViewOpen = viewScope === "transaction" && transactionViewAvailable;
+  fullViewAvailableRef.current = (transactionViewAvailable || plan.anythingHidden || !plan.warningVisible) && !browserLoginTakeover;
+  const fullViewRows = transactionViewOpen ? transactionRows : requestViewRows;
   // Measure the exact page (including its actual position string), not a maximum
   // digit-count estimate. Every entry below is painted as its own Text node.
-  const viewHeadline = plan.chrome.headline;
+  const viewHeadline = transactionViewOpen ? "Review all pending file changes" : plan.chrome.headline;
   const viewHint = isScriptCard && shortcutsArmed ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}` : APPROVAL_FULL_VIEW_HINT;
-  const viewLabel = isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request";
+  const viewLabel = transactionViewOpen
+    ? "pending file changes"
+    : isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request";
   const page = (count: number) => {
     const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));
     const position = `${viewLabel} · lines ${start + 1}–${Math.min(fullViewRows.length, start + count)} of ${fullViewRows.length}`;
@@ -979,7 +1033,7 @@ export function ApprovalOverlay({
     editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };
   }
   const review = editReviewRef.current;
-  const requiredRows = fullViewRows.flatMap((row, index) => !isEdit || row.main === true
+  const requiredRows = requestViewRows.flatMap((row, index) => !isEdit || row.main === true
     || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
   // What a key decides on is on the terminal first: the highlight, a pending second Enter, and the rows the
   // review below counts as seen. Frames wait their turn on a slow screen; these do not.

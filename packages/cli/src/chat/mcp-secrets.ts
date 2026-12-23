@@ -17,8 +17,7 @@ import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 
 import {
-  assertPrivateFileWriteSupported, PrivateFileUnsafePathError, PrivateFileUnsupportedPlatformError,
-  readPrivateFile, writePrivateFileAtomic
+  assertPrivateFileWriteSupported, PrivateFileUnsafePathError, readPrivateFile, writePrivateFileAtomic
 } from "./private-file-write.js";
 
 const SECRETS_FILE = "mcp-secrets.json";
@@ -90,15 +89,8 @@ function readAll(file: string): Record<string, string> {
 }
 
 function credentialWrite<T>(operation: () => T): T {
-  try {
-    assertPrivateFileWriteSupported();
-    return operation();
-  } catch (error) {
-    if (error instanceof PrivateFileUnsupportedPlatformError) {
-      error.message = "saving this credential isn't supported on Windows in this release";
-    }
-    throw error;
-  }
+  assertPrivateFileWriteSupported();
+  return operation();
 }
 
 function writeAll(file: string, secrets: Record<string, string>): void {

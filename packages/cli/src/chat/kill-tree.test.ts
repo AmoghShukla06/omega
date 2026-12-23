@@ -183,6 +183,28 @@ describe("killGovernedShellTree", () => {
     expect(fabric.live.has(401)).toBe(true); // the background lane kept its process
   });
 
+  it("awaits an async process-table read before selecting the active command", async () => {
+    const fabric = fakeSignals([201, 202, 401]);
+    const result = await killGovernedShellTree({
+      rootPid: ROOT,
+      commandHints: ["pnpm test --filter core"],
+      io: { listProcessTable: async () => TABLE, kill: fabric.kill, sleep: instantSleep }
+    });
+    expect(result.killedProcesses).toBe(2);
+    expect(fabric.live.has(401)).toBe(true);
+  });
+
+  it("has sent SIGTERM when it returns if the process table is read at once", async () => {
+    const fabric = fakeSignals([201, 202, 401]);
+    const result = killGovernedShellTree({
+      rootPid: ROOT,
+      commandHints: ["pnpm test --filter core"],
+      io: { listProcessTable: () => TABLE, kill: fabric.kill, sleep: instantSleep }
+    });
+    expect(fabric.sent.some(({ signal }) => signal === "SIGTERM")).toBe(true);
+    expect((await result).killedProcesses).toBe(2);
+  });
+
   it("no hints ⇒ zero result and NO signals sent (never guess at targets)", async () => {
     const fabric = fakeSignals([201, 202, 401]);
     const result = await killGovernedShellTree({

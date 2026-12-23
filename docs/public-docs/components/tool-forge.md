@@ -744,7 +744,7 @@ OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> \
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/help-text.ts:65-69`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:321-443`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/code-worker-forged-tool-approval.ts:100-148`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:87-101`, `packages/cli/src/chat/forge-sandbox.ts:8-74`, `packages/cli/src/chat/tui/slash.ts:151`.
+`packages/cli/src/chat/help-text.ts:65-69`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:321-443`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/code-worker-forged-tool-approval.ts:100-148`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:87-101`, `packages/cli/src/chat/forge-sandbox.ts:8-74`, `packages/cli/src/chat/tui/slash.ts:153`.
 
 </details>
 

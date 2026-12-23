@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-148`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-149`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
 
 </details>
 

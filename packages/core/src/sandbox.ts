@@ -126,7 +126,8 @@ import {
   probeDockerWorkspaceMount,
   resolveConfiguredDockerExecutableSymlink
 } from "./sandbox-docker-preflight.js";
-import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, dockerSandboxUserArgs } from "./docker-daemon-user-mode.js";
+import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, containerRuntimeUserArgs, podmanUserModeFromInfo } from "./docker-daemon-user-mode.js";
+import { containerBindRelabelOption, containerRuntimeFromExecutable, containerVolumeMount, containerRuntimePreference, resolveDefaultContainerRuntimeExecutable, type ContainerRuntime, type ContainerRuntimePreference } from "./container-runtime.js";
 import {
   LINUX_COMMAND_ENV_RESTORE_SCRIPT,
   LINUX_MOUNT_HOST_SOCKET_PATHS,
@@ -163,7 +164,7 @@ import {
 import { buildLinuxLandlockCommand } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import { applySandboxNpmCache } from "./sandbox-npm-cache.js";
-import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes } from "./sandbox-output-capture.js";
+import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding, type SandboxOutputDecoding } from "./sandbox-output-capture.js";
 import {
   EGRESS_PROXY_BYPASS_VARIABLES,
   describeSandboxNetwork,
@@ -690,7 +691,8 @@ const DOCKER_CLI_RUNNER_SANDBOXES = new WeakSet<LocalSandbox>();
 export class LocalSandbox implements Sandbox {
   /** Always `local`. */
   readonly mode = "local" as const;
-  private readonly root: string;
+  /** Absolute workspace root, exposed so tools can give platform-specific guidance. */
+  readonly root: string;
   private readonly extraReadOnlyRoots: readonly string[];
   private readonly policy: LocalSandboxPolicy;
   private readonly antiLeak: SandboxAntiLeakPolicy | undefined;
@@ -726,6 +728,7 @@ export class LocalSandbox implements Sandbox {
     this.antiLeak = withIgnoredPaths.antiLeak;
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
+    validatedSandboxOutputEncoding(ownField(this.policy, "outputEncoding"), "the sandbox policy's outputEncoding");
     // Made in `os.tmpdir()` read now. With confinement, a command may write this directory and not
     // the shared temp tree around it, where other sandboxes' roots and temp files live.
     this.tempDirectory = new SandboxTempDirectory(
@@ -975,6 +978,7 @@ export class LocalSandbox implements Sandbox {
     const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
+    const outputEncoding = effectiveSandboxOutputEncoding(command.outputEncoding, ownField(this.policy, "outputEncoding"));
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
     // everything it started has ended (`commandToken`).
     const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")));
@@ -996,7 +1000,9 @@ export class LocalSandbox implements Sandbox {
         args: [...confined.args],
         cwd,
         timeoutMs,
-        maxOutputBytes, onSpawn: (pid: number, child: ChildProcess) => { notifySandboxSpawn(command, { pid }); child.once("exit", () => notifySandboxSpawn(command, { exited: true })); },
+        maxOutputBytes,
+        outputEncoding,
+        onSpawn: (pid: number, child: ChildProcess) => { notifySandboxSpawn(command, { pid }); child.once("exit", () => notifySandboxSpawn(command, { exited: true })); },
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this), ...(commandToken === undefined ? {} : { [SANDBOX_COMMAND_TOKEN_ENV]: commandToken }) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
@@ -2051,8 +2057,10 @@ export type DockerSandboxPolicy = Required<Pick<SandboxPolicy, "image" | "root">
   // would be merged with SandboxPolicy's and print the description twice in the
   // DockerSandboxPolicy table.
   readonly containerWorkspaceRoot?: string;
-  /** Absolute Docker CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */
+  /** Absolute Docker-compatible CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */
   readonly dockerExecutable?: string | DockerExecutableTrust;
+  /** Container runtime choice. `auto` prefers Docker and falls back to Podman when Docker is absent. */
+  readonly containerRuntime?: ContainerRuntimePreference;
   /** Memory limit for each container, passed as `docker create --memory` (for example `"512m"`). Unset means no limit. */
   readonly memory?: string;
   /** CPU limit for each container, passed as `docker create --cpus` (for example `1.5`). Unset means no limit. */
@@ -2116,7 +2124,13 @@ export class DockerSandbox implements Sandbox {
     this.containerWorkspaceRoot = resolveDockerContainerWorkspaceRoot(ownField(policy, "containerWorkspaceRoot"));
     dockerResourceLimitArgs(policy);
     effectiveSandboxMaxOutputBytes(undefined, ownField(policy, "maxOutputBytes"));
-    this.dockerExecutable = new ValidatedDockerExecutable(ownField(policy, "dockerExecutable"), execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION, ownField(policy, "root"));
+    const configuredExecutable = ownField(policy, "dockerExecutable");
+    this.dockerExecutable = new ValidatedDockerExecutable(
+      configuredExecutable,
+      execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION,
+      configuredExecutable === undefined ? (ownField(policy, "containerRuntime") ?? containerRuntimePreference()) : containerRuntimeFromExecutable(typeof configuredExecutable === "string" ? configuredExecutable : configuredExecutable.path),
+      ownField(policy, "root")
+    );
     this.dockerCliTransport = captureDockerCliTransport();
     this.currentAntiLeak();
   }
@@ -2131,20 +2145,20 @@ export class DockerSandbox implements Sandbox {
   /**
    * The read-only mounts of a source command. With `protectIgnoredPaths` they hold those of the paths Git ignored when the
    * sandbox was built that exist now, and each ignored path `command` names; it throws when they cannot, so a command never
-   * runs with a part.
+   * runs with a part. `runtime` decides the relabel option; a check before the executable was asked for it leaves it out.
    */
-  private async readOnlyProtection(command: SandboxRunCommand, report: boolean): Promise<DockerReadOnlyProtection> {
+  private async readOnlyProtection(command: SandboxRunCommand, report: boolean, runtime: ContainerRuntime = "docker"): Promise<DockerReadOnlyProtection> {
     const root = path.resolve(ownField(this.policy, "root")!), antiLeak = ownField(this.policy, "antiLeak");
     const explicit = ownFieldOf(antiLeak, "readOnlyPaths") ?? [];
     if (antiLeak === undefined || ownFieldOf(antiLeak, "protectIgnoredPaths") !== true) {
-      return { ...await dockerReadOnlyPathMounts(root, this.containerWorkspaceRoot, explicit), ignored: [] };
+      return { ...await dockerReadOnlyPathMounts(root, this.containerWorkspaceRoot, explicit, runtime), ignored: [] };
     }
     const failure = this.ignoredPaths === undefined ? this.currentAntiLeak().failure : undefined;
     if (failure !== undefined) throw ignoredPathsRefusal(failure);
     const always = this.ignoredPaths ?? [];
     assertIgnoredPathsMountable(root, always);
     const ignored = [...always, ...await this.namedIgnoredPaths(command, report)];
-    const mounts = await dockerReadOnlyPathMounts(root, this.containerWorkspaceRoot, [...explicit, ...ignored]);
+    const mounts = await dockerReadOnlyPathMounts(root, this.containerWorkspaceRoot, [...explicit, ...ignored], runtime);
     await assertIgnoredPathsHeld(root, ignored, mounts.mounted);
     if (ignored.length > 0 && mounts.mountArgs.reduce((length, arg) => length + arg.length + 1, 0) > MAX_IGNORED_PATH_MOUNT_CHARACTERS) {
       throw tooManyIgnoredPaths(mounts.mounted.length);
@@ -2184,6 +2198,11 @@ export class DockerSandbox implements Sandbox {
     throw new Error(message);
   }
 
+  /** What the executable answered it is. Known from the first check of the executable on. */
+  private get containerRuntime(): ContainerRuntime {
+    return this.dockerExecutable.runtime;
+  }
+
   /**
    * Runs one command in a container after the allow, deny and `antiLeak` checks. The timeout is the
    * command's own, else the policy's `timeoutMs`, else 60 seconds.
@@ -2216,7 +2235,7 @@ export class DockerSandbox implements Sandbox {
         // Source runs mount each read-only path `:ro`; the copy puts back one the mounts could not cover
         // (a path the command created, or one behind a link), as the local sandbox does without a kernel rule.
         const root = path.resolve(ownField(this.policy, "root")!), antiLeak = ownField(this.policy, "antiLeak");
-        const protection = await this.readOnlyProtection(command, true);
+        const protection = await this.readOnlyProtection(command, true, this.containerRuntime);
         const readOnlySnapshots = [...await snapshotReadOnlyPaths(root, antiLeak), ...await snapshotIgnoredPaths(root, antiLeak, protection.ignored)];
         const commandLine = [command.command, ...(command.args ?? [])].join(" ");
         let result: SandboxCommandResult;
@@ -2344,7 +2363,7 @@ export class DockerSandbox implements Sandbox {
       ...dockerSocketEnvironmentArgs,
       ...(ownField(this.policy, "dockerSocket") === "host" ? ["-v", "/var/run/docker.sock:/var/run/docker.sock"] : []),
       "-v",
-      `${path.resolve(ownField(this.policy, "root")!)}:${containerWorkspaceRoot}`,
+      containerVolumeMount(path.resolve(ownField(this.policy, "root")!), containerWorkspaceRoot, this.containerRuntime),
       ...readOnlyMountArgs,
       ...(this.execution.verifierPolicyMountArgs ?? []),
       "-w",
@@ -2554,7 +2573,9 @@ export class DockerSandbox implements Sandbox {
       // This start's answer replaces the last one; the workspace check after the create reads it, not a second `info`.
       const asked = docker.run({
         command: docker.executable,
-        args: [...DOCKER_DAEMON_SECURITY_OPTIONS_ARGS],
+        args: this.containerRuntime === "podman"
+          ? ["info", "--format", "{{.Host.Security.Rootless}}"]
+          : [...DOCKER_DAEMON_SECURITY_OPTIONS_ARGS],
         ...boundedDockerCommandOptions(lifecycleOperation)
       });
       this.workspaceUsernsInfo = asked;
@@ -2571,8 +2592,10 @@ export class DockerSandbox implements Sandbox {
           : { exitCode: 124, stdout: "", stderr: lifecycleOperation.timeoutMessage, timedOut: true, timeoutMs }
       };
     }
-    const mode = info.exitCode === 0 && !info.timedOut ? dockerDaemonUserModeFromSecurityOptions(info.stdout) : "default";
-    return { args: dockerSandboxUserArgs(mode, process.getuid(), process.getgid(), ownField(this.policy, "userNamespace")) };
+    const mode = info.exitCode === 0 && !info.timedOut
+      ? this.containerRuntime === "podman" ? podmanUserModeFromInfo(info.stdout) : dockerDaemonUserModeFromSecurityOptions(info.stdout)
+      : "default";
+    return { args: containerRuntimeUserArgs(this.containerRuntime, mode, process.getuid(), process.getgid(), ownField(this.policy, "userNamespace")) };
   }
 
   /**
@@ -2761,7 +2784,7 @@ export class DockerSandbox implements Sandbox {
     options: SandboxExecutedVerificationAttemptOptions = {}
   ): Promise<SandboxExecutedVerificationAttempt> {
     // A Docker refusal kept from construction fails the attempt here, before any lease, staging or container.
-    this.dockerExecutable.assertResolved();
+    await this.dockerExecutable.verifyBeforeInvocation();
     return this.withVerifierOperationLease(() => this.beginExecutedVerificationAttemptInternal(ownOptionCopy(options, EXECUTED_VERIFICATION_ATTEMPT_OPTION_FIELDS)));
   }
 
@@ -2861,7 +2884,7 @@ export class DockerSandbox implements Sandbox {
 
     const verifierResources = new ExecutedVerifierDockerResources();
     const verifierLifecycle = new ExecutedVerifierAttemptLifecycle();
-    const dockerCliEnvironment = isolatedDockerCliEnvironment(dockerCliConfigRoot, this.dockerCliTransport);
+    const dockerCliEnvironment = isolatedDockerCliEnvironment(dockerCliConfigRoot, this.dockerCliTransport, this.dockerExecutable.home);
     const { dockerNetwork: _dockerNetwork, ...sourcePolicy } = heldDockerPolicy(this.policy); // an attempt has no network to join
     const verifierSandbox = new DockerSandbox(
       {
@@ -2999,9 +3022,6 @@ const DEFAULT_DOCKER_SANDBOX_EXECUTION: DockerSandboxExecution = {};
  */
 const FIRST_USE_DOCKER_SANDBOX_EXECUTION: DockerSandboxExecution = Object.freeze({});
 const EXECUTED_VERIFIER_SAFE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-const EXECUTED_VERIFIER_DOCKER_CLI_PATH = process.platform === "win32"
-  ? "C:\\Windows\\System32;C:\\Program Files\\Docker\\Docker\\resources\\bin"
-  : "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin";
 const DOCKER_CLI_TRANSPORT_ENV_KEYS = [
   "DOCKER_HOST",
   "DOCKER_CONTEXT",
@@ -3017,35 +3037,40 @@ const DOCKER_SOURCE_SANDBOX_LABEL = "com.futureagi.omega.docker-sandbox";
 const DOCKER_SOURCE_RUN_LABEL = "com.futureagi.omega.docker-sandbox-run";
 
 interface DockerCli {
-  readonly executable: string;
+  readonly executable: string; readonly runtime: ContainerRuntime;
   run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
 }
 
 class ValidatedDockerExecutable {
-  private readonly resolvedPath: string | undefined;
+  private readonly resolvedPath: string | undefined; private readonly linkTarget: string | undefined; // the file a default executable links to
   private readonly expectedSha256: string | undefined;
   private readonly expectedDevice: string | undefined;
   private readonly expectedInode: string | undefined;
+  /** What the executable is: known at once by the name `podman`, else asked after each check of the file. */
+  private answer: ContainerRuntimeAnswer | undefined;
+  private readonly userHome = containerCliHome(hostVariable("HOME"));
   private lastVerifiedSignature: string | undefined;
   /** The default lookup's refusal at construction, kept to be thrown where the executable is first needed. */
   private readonly deferredRefusal: unknown;
 
-  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, root?: string) {
+  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, runtime: ContainerRuntimePreference = "auto", private readonly root?: string) {
     if (configured === undefined) {
       let resolved: ResolvedDefaultDockerExecutable | undefined;
       try {
-        resolved = resolveDefaultDockerExecutable(root);
+        resolved = resolveDefaultDockerExecutable(runtime, root);
       } catch (error) {
         if (!deferDefaultRefusal) throw error;
         this.deferredRefusal = error;
       }
-      this.resolvedPath = resolved?.path;
+      this.resolvedPath = resolved?.path; this.linkTarget = resolved?.resolvedPath;
+      if (resolved?.runtime === "podman") this.answer = { runtime: "podman" };
       this.expectedSha256 = undefined;
       this.expectedDevice = resolved?.device;
       this.expectedInode = resolved?.inode;
       return;
     }
     const configuredPath = typeof configured === "string" ? configured : configured.path;
+    if (containerRuntimeFromExecutable(configuredPath) === "podman") this.answer = { runtime: "podman" };
     if (
       configuredPath.includes("\0") ||
       !path.isAbsolute(configuredPath) ||
@@ -3077,24 +3102,49 @@ class ValidatedDockerExecutable {
       : String(fileIdentity.inode);
   }
 
+  /** What the trusted executable is. Only {@link verifyBeforeInvocation} finds out, so nothing can act on a guess before it. */
+  get runtime(): ContainerRuntime {
+    if (this.answer === undefined) throw new Error("The container runtime was used before its executable was checked.");
+    return this.answer.runtime;
+  }
+
+  /**
+   * The HOME it runs with: the user's own. Podman reads its configuration and its images there (Docker's configuration
+   * comes from the private `DOCKER_CONFIG`), so a folder other users can write, such as `/tmp`, will not do; nor will one
+   * in the workspace, with which Podman is refused. Undefined when Docker is to use the private folder made for the call:
+   * the user has no home, or it is in the workspace.
+   */
+  get home(): string | undefined {
+    const home = this.userHome;
+    return this.runtime === "docker" && home !== undefined && insideRoot(this.root, pathsFollowed(home)) ? undefined : home;
+  }
+
   /** The trusted executable's path; throws the default lookup's refusal when construction kept one. */
   get path(): string {
     this.assertResolved();
     return this.resolvedPath!;
   }
 
-  /** Throws the refusal construction kept, if any: the same error a direct `new DockerSandbox` throws, raised at first use. */
+  /** Throws the refusal construction kept, if any (the error a direct `new DockerSandbox` throws, raised at first use), or Podman's over its home folder. */
   assertResolved(): void {
     if (this.resolvedPath === undefined) throw this.deferredRefusal;
+    if (this.answer !== undefined) refusePodmanHomeInside(this.root, this.userHome, this.answer);
   }
 
+  /** Checks that the executable is still the trusted file, then what it is and that its settings are safe to use. */
   async verifyBeforeInvocation(): Promise<void> {
+    await this.verifyFile();
+    this.answer = askContainerRuntime(this.path, this.root);
+    this.assertResolved();
+  }
+
+  private async verifyFile(): Promise<void> {
     let before: BigIntStats;
     // A refusal kept from construction is thrown here, before any check, as the lookup's own error.
-    const executable = this.path;
+    const executable = this.linkTarget ?? this.path; if (this.linkTarget !== undefined && await realpath(this.path).catch((error: unknown) => { throw dockerExecutableRefusal.inaccessible(this.path, error); }) !== this.linkTarget) throw dockerExecutableRefusal.identityChanged(this.path);
     try {
       await access(executable, fsConstants.X_OK);
-      before = await lstat(this.path, { bigint: true });
+      before = await lstat(executable, { bigint: true });
     } catch (error) {
       throw dockerExecutableRefusal.inaccessible(this.path, error);
     }
@@ -3116,50 +3166,15 @@ class ValidatedDockerExecutable {
 }
 
 interface ResolvedDefaultDockerExecutable {
-  readonly path: string;
+  readonly path: string; readonly resolvedPath: string;
+  readonly runtime: ContainerRuntime;
   readonly device: string;
   readonly inode: string;
 }
 
-function resolveDefaultDockerExecutable(root?: string): ResolvedDefaultDockerExecutable {
-  const searchPath = hostVariable("PATH");
-  if (searchPath === undefined || searchPath.trim() === "") {
-    throw new Error("Unable to resolve a trusted default Docker executable: PATH is empty.");
-  }
-  const executableNames = process.platform === "win32"
-    ? defaultWindowsDockerExecutableNames(hostVariable("PATHEXT"))
-    : ["docker"];
-  for (const entry of searchPath.split(path.delimiter)) {
-    if (!path.isAbsolute(entry)) continue; // an empty or relative entry names the working directory, which a command can write
-    const directory = path.resolve(entry);
-    for (const executableName of executableNames) {
-      const candidate = path.join(directory, executableName);
-      try {
-        accessSync(candidate, fsConstants.X_OK);
-        const canonical = path.normalize(realpathSync(candidate));
-        if (!path.isAbsolute(canonical) || dockerCandidateInsideRoot(root, directory, canonical)) continue;
-        const metadata = lstatSync(canonical, { bigint: true });
-        if (!metadata.isFile() || metadata.isSymbolicLink()) continue;
-        return {
-          path: canonical,
-          device: metadata.dev.toString(),
-          inode: metadata.ino.toString()
-        };
-      } catch {
-        // Keep searching deterministic PATH candidates; never invoke a shell or `which`.
-      }
-    }
-  }
-  throw new Error("Unable to resolve a trusted default Docker executable from PATH.");
-}
-
-function defaultWindowsDockerExecutableNames(pathExt: string | undefined): string[] {
-  const extensions = (pathExt ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .map((extension) => extension.trim())
-    .filter(Boolean)
-    .map((extension) => extension.startsWith(".") ? extension : `.${extension}`);
-  return [...new Set(extensions.map((extension) => `docker${extension.toLowerCase()}`))];
+function resolveDefaultDockerExecutable(runtime: ContainerRuntimePreference, root?: string): ResolvedDefaultDockerExecutable {
+  const resolved = resolveDefaultContainerRuntimeExecutable({ PATH: hostVariable("PATH"), OMEGA_CONTAINER_RUNTIME: runtime }, root === undefined ? {} : { root });
+  return { path: resolved.path, resolvedPath: resolved.resolvedPath, runtime: resolved.runtime, device: resolved.device, inode: resolved.inode };
 }
 
 function dockerExecutableStatSignature(metadata: BigIntStats): string {
@@ -3237,11 +3252,12 @@ function captureDockerCliTransport(): CapturedDockerCliTransport {
 
 function isolatedDockerCliEnvironment(
   dockerConfigRoot: string,
-  transport: CapturedDockerCliTransport
+  transport: CapturedDockerCliTransport,
+  home: string | undefined
 ): Record<string, string> {
   const env: Record<string, string> = {
-    HOME: "/tmp",
-    PATH: EXECUTED_VERIFIER_DOCKER_CLI_PATH,
+    HOME: home ?? dockerConfigRoot,
+    PATH: CONTAINER_CLI_PATH,
     TMPDIR: "/tmp",
     TMP: "/tmp",
     TEMP: "/tmp",
@@ -3288,7 +3304,7 @@ class EphemeralIsolatedDockerCli implements DockerCli {
 
   get executable(): string {
     return this.trustedExecutable.path;
-  }
+  } get runtime(): ContainerRuntime { return this.trustedExecutable.runtime; }
 
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
     if (command.command !== this.executable) {
@@ -3299,14 +3315,14 @@ class EphemeralIsolatedDockerCli implements DockerCli {
     let commandFailure: unknown;
     try {
       const configRoot = await createIsolatedDockerCliConfig(invocationRoot, this.transport);
+      await this.trustedExecutable.verifyBeforeInvocation();
       const local = dockerCliRunnerSandbox({
         mode: "local",
         root: invocationRoot,
         commandAllowlist: [this.executable],
         inheritEnv: false,
-        env: isolatedDockerCliEnvironment(configRoot, this.transport)
+        env: isolatedDockerCliEnvironment(configRoot, this.transport, this.trustedExecutable.home)
       }, this.executable);
-      await this.trustedExecutable.verifyBeforeInvocation();
       result = await local.run(command);
     } catch (error) {
       commandFailure = error;
@@ -3348,7 +3364,7 @@ class ConfiguredLocalDockerCli implements DockerCli {
 
   get executable(): string {
     return this.trustedExecutable.path;
-  }
+  } get runtime(): ContainerRuntime { return this.trustedExecutable.runtime; }
 
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
     if (command.command !== this.executable) {
@@ -4664,7 +4680,7 @@ async function observeExecutedVerifierDockerContainer(input: {
       "container",
       "inspect",
       "--format",
-      DOCKER_EXECUTED_VERIFIER_PROVENANCE_INSPECT_FORMAT,
+      containerInspectFormat(input.docker, DOCKER_EXECUTED_VERIFIER_PROVENANCE_INSPECT_FORMAT),
       input.containerId
     ],
     ...boundedDockerCommandOptions(input.operation)
@@ -4749,7 +4765,7 @@ async function inspectKnownDockerContainer(
         "container",
         "inspect",
         "--format",
-        DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT,
+        containerInspectFormat(docker, DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT),
         containerId
       ],
       ...(operation !== undefined
@@ -4815,7 +4831,7 @@ async function inspectOwnedDockerContainer(
         "container",
         "inspect",
         "--format",
-        DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT,
+        containerInspectFormat(docker, DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT),
         container.name
       ],
       ...(operation !== undefined
@@ -6140,7 +6156,8 @@ async function assertReadOnlyWorkspaceSymlinksContained(
 async function dockerReadOnlyPathMounts(
   root: string,
   containerRoot: string,
-  readOnlyPaths: readonly string[] | undefined
+  readOnlyPaths: readonly string[] | undefined,
+  runtime: ContainerRuntime
 ): Promise<Pick<DockerReadOnlyProtection, "mountArgs" | "mounted">> {
   const mountArgs: string[] = [], mounted: string[] = [];
   const resolvedRoot = path.resolve(root);
@@ -6159,7 +6176,7 @@ async function dockerReadOnlyPathMounts(
     }
     if (throughLink || metadata === undefined || (!metadata.isFile() && !metadata.isDirectory())) continue;
     mounted.push(source);
-    mountArgs.push(...dockerReadOnlyBindMountArgs(source, path.posix.join(containerRoot, ...relative.split(path.sep))));
+    mountArgs.push(...dockerReadOnlyBindMountArgs(source, path.posix.join(containerRoot, ...relative.split(path.sep)), runtime));
   }
   return { mountArgs, mounted };
 }
@@ -6199,10 +6216,11 @@ function verifierContainerPath(relative: string): string {
   return path.posix.join("/app", ...relative.split(path.sep));
 }
 
-function dockerReadOnlyBindMountArgs(source: string, target: string): string[] {
+function dockerReadOnlyBindMountArgs(source: string, target: string, runtime: ContainerRuntime = "docker"): string[] {
+  const relabel = containerBindRelabelOption(runtime);
   return [
     "--mount",
-    `type=bind,${dockerMountField("src", path.resolve(source))},${dockerMountField("dst", target)},readonly`
+    `type=bind,${dockerMountField("src", path.resolve(source))},${dockerMountField("dst", target)},readonly${relabel === undefined ? "" : `,${relabel}`}`
   ];
 }
 
@@ -6262,6 +6280,7 @@ interface SpawnOptions {
   readonly cwd: string;
   readonly timeoutMs: number;
   readonly env: NodeJS.ProcessEnv;
+  readonly outputEncoding: SandboxOutputDecoding;
   readonly stdin?: string;
   readonly signal?: AbortSignal;
   readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
@@ -6443,8 +6462,8 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       return;
     }
 
-    const stdout = new SandboxOutputCapture("stdout", options.maxOutputBytes);
-    const stderr = new SandboxOutputCapture("stderr", options.maxOutputBytes);
+    const stdout = new SandboxOutputCapture("stdout", options.maxOutputBytes, options.outputEncoding);
+    const stderr = new SandboxOutputCapture("stderr", options.maxOutputBytes, options.outputEncoding);
     const stdoutObserver = new SandboxOutputObserverDispatcher(options.onStdoutChunk);
     const stderrObserver = new SandboxOutputObserverDispatcher(options.onStderrChunk);
     // Settled results carry the captured text; `truncated` and the byte totals only when bytes were dropped.
@@ -7910,21 +7929,6 @@ function remoteProgramLists(policy: LocalSandboxPolicy): Pick<DockerSandboxPolic
   };
 }
 
-// The default Docker executable lookup's workspace check. At the end so that no line above it moves (the docs cite this file by line number).
-/**
- * Whether a default Docker executable candidate (its PATH directory or its resolved file) lies inside the sandbox root,
- * as written or through links: a command the sandbox runs can write there, so a `docker` it planted is never trusted.
- */
-function dockerCandidateInsideRoot(root: string | undefined, directory: string, canonical: string): boolean {
-  if (root === undefined) return false;
-  const roots = new Set([path.resolve(root)]);
-  try { roots.add(realpathSync(path.resolve(root))); } catch { /* a root that does not exist yet is matched as written */ }
-  return [...roots].some((base) => [directory, canonical].some((candidate) => {
-    const relative = path.relative(base, candidate);
-    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-  }));
-}
-
 // The Docker line guard's container paths. At the end so that no line above it moves (the docs cite this file by line number).
 /**
  * A protected-path matcher that also reads a path the container sees: one at or under `containerRoot` (where the container
@@ -8027,7 +8031,7 @@ interface DockerHostValues {
 /**
  * Where each host value (`secretEnv`, `inheritEnv`) asked for by a bare `--env KEY` travels: never on the `docker create`
  * argv, which any local user can read. Most go in the CLI's own environment. A name that steers the Docker CLI process or
- * its runner (PATH, HOME, the temp directories, `DOCKER_*`, Go runtime and proxy settings, code-running names such as
+ * its runner (PATH, HOME, the temp directories, `DOCKER_*`, Podman's `CONTAINER_*`, Go runtime and proxy settings, code-running names such as
  * `LD_*`) would change how the CLI runs there, so it goes in an `--env-file`, and every other pair naming it is dropped:
  * docker reads the file before every `--env`, so `--env HOME=/tmp` would otherwise win over the host's HOME.
  */
@@ -8049,7 +8053,7 @@ function dockerHostValues(args: readonly string[]): DockerHostValues {
 }
 /** Whether a host value goes in the `--env-file` rather than the CLI's environment (see {@link dockerHostValues}). */
 function dockerHostValueInEnvFile(key: string): boolean {
-  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
+  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(PODMAN_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
 }
 
 /**
@@ -8061,6 +8065,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
   if (!dockerHostValueInEnvFile(key) || (ownField(policy, "secretEnv") ?? []).includes(key)) return true;
   return !regExpTest(/[\r\n]/, hostVariable(key) ?? "");
 }
+import { PODMAN_STEERING_ENVIRONMENT } from "./container-runtime-trust.js"; // Podman's own names steer it the same way.
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
 import { checkReadingOnce, LONGEST_PATH, PathReads, type PathLookup } from "./path-lookups.js";
@@ -8189,12 +8194,24 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
   return { excluded: [...excluded.values()], protectedPathOf: (found) => matches(path.resolve(root, found)) };
 }
 
+import { containerCliHome, insideRoot, pathsFollowed, refusePodmanHomeInside } from "./container-runtime-trust.js";
+import { askContainerRuntime, CONTAINER_CLI_PATH, type ContainerRuntimeAnswer } from "./container-runtime-answer.js";
+
+/**
+ * An inspect template in the runtime's own terms: Podman's has `.ID` where Docker's has `.Id`, and Podman gives an image's
+ * ID without the `sha256:` Docker puts before it.
+ */
+function containerInspectFormat(docker: DockerCli, format: string): string {
+  if (docker.runtime !== "podman") return format;
+  return format.replace("{{json .Id}}", "{{json .ID}}").replace("{{json .Image}}", '"sha256:{{.Image}}"');
+}
+
 /** Every field of {@link DockerSandboxPolicy}: a field added to the type and not here stops compiling. */
 const DOCKER_SANDBOX_POLICY_FIELDS = [
   "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
-  "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes",
+  "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes", "outputEncoding",
   "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
-  "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "memory", "cpus", "userNamespace"
+  "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
 ] as const satisfies readonly (keyof DockerSandboxPolicy)[];
 const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;
 void dockerSandboxPolicyFieldsComplete;

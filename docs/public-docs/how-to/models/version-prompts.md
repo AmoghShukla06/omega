@@ -150,7 +150,7 @@ PROMPT_VERSION=promptv_1d213330e56ef2c6 node --import tsx examples/docs/how-to/m
 
 <details><summary>Source</summary>
 
-`FilePromptRegistry`, its lock and its re-read on every call: `packages/core/src/prompts.ts:215-289`. Numbering, the link to the previous version and the content-hash id: `packages/core/src/prompts.ts:296-324`. `createPromptVersionFromAgentSpec`: `packages/core/src/prompts.ts:326-366`. `applyPromptVersionToAgentSpec`: `packages/core/src/prompts.ts:368-388`. `diffPromptVersions`: `packages/core/src/prompts.ts:439-454`. The CLI's default store: `packages/cli/src/prompt-command.ts:35`.
+`FilePromptRegistry`, its lock and its re-read on every call: `packages/core/src/prompts.ts:215-289`. Numbering, the link to the previous version and the content-hash id: `packages/core/src/prompts.ts:296-324`. `createPromptVersionFromAgentSpec`: `packages/core/src/prompts.ts:326-366`. `applyPromptVersionToAgentSpec`: `packages/core/src/prompts.ts:368-388`. `diffPromptVersions`: `packages/core/src/prompts.ts:439-454`. The CLI's default store: `packages/cli/src/prompt-command.ts:36`.
 
 </details>
 
@@ -202,7 +202,7 @@ Several processes, and `omega prompt`, can write one store: each write takes a l
 
 <details><summary>Source</summary>
 
-The version's model replaces the agent's, and the template is copied unrendered: `packages/core/src/prompts.ts:372-381`. A registry has no method that changes a stored version: `packages/core/src/prompts.ts:152-161`. `tag` and `limit`, which keeps the highest-numbered matches: `packages/core/src/prompts.ts:136-146`. The CLI's `version` flags: `packages/cli/src/prompt-command.ts:102-115`.
+The version's model replaces the agent's, and the template is copied unrendered: `packages/core/src/prompts.ts:372-381`. A registry has no method that changes a stored version: `packages/core/src/prompts.ts:152-161`. `tag` and `limit`, which keeps the highest-numbered matches: `packages/core/src/prompts.ts:136-146`. The CLI's `version` flags: `packages/cli/src/prompt-command.ts:103-116`.
 
 </details>
 
@@ -214,7 +214,7 @@ The version's model replaces the agent's, and the template is copied unrendered:
 
 <details><summary>Source</summary>
 
-The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`. The CLI's list line, with the prompt id: `packages/cli/src/prompt-command.ts:154`.
+The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`. The CLI's list line, with the prompt id: `packages/cli/src/prompt-command.ts:155`.
 
 </details>
 

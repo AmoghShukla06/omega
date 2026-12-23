@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/contributing/build-an-integration.md": {
-      ".github/workflows/ci.yml:1069-1077": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
+      ".github/workflows/ci.yml:1075-1083": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
       ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "18fca42373ed" }],
       "examples/docs/_fixtures/support.json:2": [{ "text": "\"about\": \"What each model route is tested to do. Each assertion names the test that proves it: support.test.ts turns every entry whose file is itself into one test (a data-driven check against the route's own wire format), and fails any entry that names another file without that exact test title. scripts/docs/generators/provider-matrix.mjs renders the provider matrix on docs/public-docs/integrations/models/index.md from these entries, so a matrix cell says yes only when a test asserts it. `wireField` is the request field a capability or option is sent as, for tables that list providers per option.\",", "sha": "b8a145b7c1a8" }],
       "examples/docs/tsconfig.json:1-12": [{ "text": "{", "sha": "c08ded219290" }],

@@ -36,6 +36,14 @@ export interface VsCodeTextEditor {
   };
 }
 
+export interface VsCodeDiagnostic {
+  readonly message: string;
+  readonly severity?: number;
+  readonly range?: {
+    readonly start?: { readonly line?: number };
+  };
+}
+
 export interface VsCodeWebview {
   options: { enableScripts?: boolean; localResourceRoots?: readonly VsCodeUri[] };
   html: string;
@@ -60,6 +68,10 @@ export interface VsCodeTextDocumentContentProvider {
 export interface VsCodeExtensionContext {
   readonly extensionPath: string;
   readonly subscriptions: VsCodeDisposable[];
+  readonly workspaceState?: {
+    get<T>(key: string, defaultValue?: T): T | undefined;
+    update(key: string, value: unknown): PromiseLike<void>;
+  };
 }
 
 export interface VsCodeApi {
@@ -79,6 +91,11 @@ export interface VsCodeApi {
       scheme: string,
       provider: VsCodeTextDocumentContentProvider
     ): VsCodeDisposable;
+  };
+  readonly languages?: {
+    getDiagnostics(
+      uri?: VsCodeUri
+    ): ReadonlyArray<readonly [VsCodeUri, ReadonlyArray<VsCodeDiagnostic>]>;
   };
   readonly window: {
     readonly activeTextEditor?: VsCodeTextEditor;

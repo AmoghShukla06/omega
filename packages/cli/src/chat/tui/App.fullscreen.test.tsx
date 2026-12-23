@@ -75,6 +75,8 @@ const CODE_ANSWER = "Here is code:\n\n```js\n"
 const ESC = String.fromCharCode(27);
 const PAGE_UP = `${ESC}[5~`;
 const PAGE_DOWN = `${ESC}[6~`;
+const END = `${ESC}[4~`;
+const SECOND_ANSWER = "Second reply:\n" + Array.from({ length: 24 }, (_, i) => `settling row ${i}`).join("\n");
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -248,4 +250,44 @@ describe("--fullscreen settled transcript (F35)", () => {
       expect(rowIndex(frame, /^ {2}Done\.$/), frame.join("\n")).toBeGreaterThan(0);
     }, 30_000);
   }
+
+  it("keeps a scrolled row anchored while a later reply grows, and End follows latest", async () => {
+    const harness = await mountFullscreen(80, 24);
+    await askForCode(harness);
+
+    harness.stdin.type("second output");
+    await pause(60);
+    harness.stdin.type("\r");
+    await vi.waitFor(() => expect(harness.submitted).toContain("second output"));
+    const streamPrefixLength = 32;
+    for (let at = 0; at < streamPrefixLength; at += 8) {
+      harness.handlers().onStreamDelta(SECOND_ANSWER.slice(at, at + 8));
+      await pause(6);
+    }
+
+    const beforeScroll = screen(harness.terminal).join("\n");
+    harness.stdin.type(PAGE_UP);
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).not.toBe(beforeScroll), { timeout: 5_000 });
+    await pause(100);
+    const scrolled = screen(harness.terminal);
+    const anchoredRow = scrolled.find((row) => /^ {2}│ const v\d+ =/.test(row));
+    expect(anchoredRow, scrolled.join("\n")).toBeDefined();
+
+    for (let at = streamPrefixLength; at < SECOND_ANSWER.length; at += 8) {
+      harness.handlers().onStreamDelta(SECOND_ANSWER.slice(at, at + 8));
+      await pause(6);
+    }
+    await pause(300);
+    expect(screen(harness.terminal), "the first visible row moved while the reply streamed").toContain(anchoredRow!);
+
+    harness.handlers().onStreamEnd();
+    harness.handlers().onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
+    await pause(250);
+    const beforeEnd = screen(harness.terminal).join("\n");
+    harness.stdin.type(END);
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).not.toBe(beforeEnd), { timeout: 5_000 });
+    const latest = screen(harness.terminal);
+    expect(latest.join("\n")).not.toContain("newer · PgDn / End");
+    expect(latest.join("\n")).toContain("settling row 23");
+  }, 30_000);
 });

@@ -347,7 +347,8 @@ export function compactConversationalSystemPrompt(text: string): string {
 export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: ChatToolSurface): ModelRequest {
   if (surface.deferred.size === 0 || request.agent.id !== CHAT_TOOL_SURFACE_AGENT_ID) return request;
   const allowlist = request.agent.tools === undefined ? undefined : new Set(request.agent.tools);
-  if (allowlist !== undefined && [...surface.deferred].some((name) => !allowlist.has(name))) return request;
+  const narrowedOf = (name: string): boolean => !allowlist!.has(name) && surface.mcpToolNames?.has(name) !== true;
+  if (allowlist !== undefined && [...surface.deferred].some(narrowedOf)) return request;
   const { loaded, organismRoute } = chatToolSurfaceLoad(request, surface);
   // On the minimal-entropy lean headless surface, strip heuristic status-inspection / auto-route
   // developer control messages so autonomous engineering prompts mentioning words like "status",
@@ -412,7 +413,7 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
  * full inventory, so every withheld tool remains executable.
  */
 export function createDeferredToolsProvider(provider: ModelProvider, surface: ChatToolSurface): ModelProvider {
-  if (surface.deferred.size === 0) return provider;
+  if (surface.mode === "full") return provider; // the others can come to withhold tools of an MCP server that joins later
   const spendBinding = provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
   const wrapped: ModelProvider = {
     get id() { return provider.id; },

@@ -14,6 +14,7 @@ import {
 } from "./types.js"; import { types as utilTypes } from "node:util";
 import type { ValidatedSensitiveEnvironment } from "../sandbox/sensitive-environment.js";
 import { validateAppArmorProfile, validateSeccompProfile } from "./seccomp.js";
+import { containerRuntimeFromExecutable, containerVolumeMount } from "../../container-runtime.js";
 
 /** Host env keys forwarded to the CLI process itself so the runtime can find its socket/config. */
 const MINIMAL_CLI_ENV_KEYS = [
@@ -56,6 +57,8 @@ export function containerSandboxEngine(): { readonly key: "DOCKER_CONTEXT" | "DO
 export interface ResolvedContainerPolicy {
   /** The container CLI to run, such as `docker` or `podman`. */
   readonly binaryPath: string;
+  /** Selected Docker-compatible runtime, used for Podman bind compatibility. */
+  readonly runtime?: "docker" | "podman";
   /** The image the container starts from. */
   readonly image: string;
   /** The container's network mode (`--network`). */
@@ -168,7 +171,7 @@ export function buildRunArgs(policy: ResolvedContainerPolicy, params: BuildRunAr
     ...(ownField(policy, "user") !== undefined ? ["--user", ownField(policy, "user")!] : []),
     ...(params.interactive === true ? ["-i"] : []),
     "-v",
-    `${params.workspaceHostRoot}:${CONTAINER_WORKSPACE_MOUNT}`,
+    containerVolumeMount(params.workspaceHostRoot, CONTAINER_WORKSPACE_MOUNT, ownField(policy, "runtime") ?? containerRuntimeFromExecutable(policy.binaryPath)),
     "-w",
     params.containerWorkdir,
     ...params.envArgs,
@@ -198,7 +201,7 @@ export function projectEnvArgs(input: Pick<SandboxExecInput, "env" | "envPassthr
   const engine = containerSandboxEngine();
   for (const key of request.envPassthrough ?? []) {
     // The sandbox's own engine replaces the host's client settings, so none of them is passed into the container either.
-    if (engine !== undefined && HOST_ENGINE_KEYS.has(key)) continue;
+    if (engine !== undefined && namesHostEngine(key)) continue;
     // Explicit command values win over host passthrough, including empty strings.
     if (!capturedHasOwn(request.env ?? {}, key) && hostVariable(key) !== undefined) {
       args.push("--env", key);
@@ -224,7 +227,7 @@ export function buildCliEnv(
   const env: NodeJS.ProcessEnv = childEnvironment();
   const engine = containerSandboxEngine();
   for (const key of [...MINIMAL_CLI_ENV_KEYS, ...cliEnvKeys]) {
-    if (engine !== undefined && HOST_ENGINE_KEYS.has(key)) continue;
+    if (engine !== undefined && namesHostEngine(key)) continue;
     const value = hostVariable(key);
     if (value !== undefined) {
       env[key] = value;
@@ -282,7 +285,7 @@ import { ContainerSandboxError } from "./types.js";
 /** Every field of {@link ResolvedContainerPolicy}, isolation fields first (a refusal names the first undetermined one). */
 const RESOLVED_CONTAINER_POLICY_FIELDS = [
   "readOnlyRootfs", "capDropAll", "noNewPrivileges", "seccompProfile", "apparmorProfile", "user", "userNamespace", "image", "memory", "cpus", "pidsLimit", "tmpfsSize", "network",
-  "binaryPath"
+  "binaryPath", "runtime"
 ] as const satisfies readonly (keyof ResolvedContainerPolicy)[];
 const resolvedContainerPolicyFieldsComplete: EveryField<ResolvedContainerPolicy, typeof RESOLVED_CONTAINER_POLICY_FIELDS> = true;
 void resolvedContainerPolicyFieldsComplete;
@@ -307,6 +310,7 @@ export function ownContainerPolicy(policy: ResolvedContainerPolicy): ResolvedCon
   const own = ownIsolationFields(policy, RESOLVED_CONTAINER_POLICY_FIELDS, "The container isolation policy");
   const resolved = Object.create(null) as { -readonly [K in keyof ResolvedContainerPolicy]: ResolvedContainerPolicy[K] };
   resolved.binaryPath = own.binaryPath ?? DEFAULT_CONTAINER_BINARY;
+  resolved.runtime = own.runtime ?? containerRuntimeFromExecutable(resolved.binaryPath);
   resolved.image = own.image ?? DEFAULT_CONTAINER_IMAGE;
   resolved.network = own.network ?? "none";
   resolved.memory = own.memory ?? DEFAULT_CONTAINER_MEMORY;
@@ -389,3 +393,33 @@ import {
   DEFAULT_CONTAINER_PIDS_LIMIT,
   DEFAULT_CONTAINER_TMPFS_SIZE
 } from "./types.js";
+
+import { regExpTest } from "../../own-fields.js";
+import { containerCliHome, PODMAN_STEERING_ENVIRONMENT, refusePodmanHomeInside } from "../../container-runtime-trust.js";
+import type { ContainerRuntimeAnswer } from "../../container-runtime-answer.js";
+
+/** Whether a host variable could point the CLI at another engine than the sandbox's own: Docker's names and Podman's. */
+function namesHostEngine(key: string): boolean {
+  return HOST_ENGINE_KEYS.has(key) || regExpTest(PODMAN_STEERING_ENVIRONMENT, key);
+}
+
+/** Podman does not read the sandbox's own engine, so it would run the containers locally instead: refused, as is a CLI that may be Podman. */
+export function refusePodmanForOwnEngine({ runtime, unsure }: ContainerRuntimeAnswer): void {
+  const engine = containerSandboxEngine();
+  if (engine === undefined || (runtime === "docker" && unsure === undefined)) return;
+  const name = engine.key === "DOCKER_HOST" ? ENGINE_HOST_ENV : ENGINE_CONTEXT_ENV;
+  throw new ContainerSandboxError(
+    "invalid_config",
+    `${name} names a Docker engine for container sandboxes, but the container CLI here ${unsure === undefined ? "is Podman" : `may be Podman, as ${unsure}`}, which does not use it. ` +
+      `Install the Docker CLI, or unset ${name} to run the containers with Podman on this host.`
+  );
+}
+
+/** Refuses Podman when a sandboxed command could change the files it takes its settings, programs and images from. */
+export function refusePodmanHome(answer: ContainerRuntimeAnswer, baseDir: string): void {
+  try {
+    refusePodmanHomeInside(baseDir, containerCliHome(hostVariable("HOME")), answer);
+  } catch (error) {
+    throw new ContainerSandboxError("invalid_config", error instanceof Error ? error.message : String(error));
+  }
+}

@@ -36,6 +36,7 @@ import { registryList, registryShow } from "./registry/read.js";
 import { REF_USAGE, isHubRef, parseHubRef, refProblem } from "./registry/refs.js";
 import { registryRemix } from "./registry/remix.js";
 import { statusCommand } from "./registry/submissions.js";
+import { readStdinBounded } from "../stdin-input.js";
 
 type Parse = (allowed: string[]) => { positional: string[]; values: Map<string, string>; flags: Set<string>; passthrough: string[]; error?: string };
 
@@ -56,9 +57,7 @@ export function usesRegistry(sub: string, rest: readonly string[]): boolean {
 }
 
 async function readAll(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Buffer));
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 async function promptHidden(question: string): Promise<string> {

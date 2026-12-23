@@ -46,7 +46,7 @@ import {
   type CognitionClassification
 } from "./chat-cognition-header.js";
 import {
-  chatSessionSummaries,
+  listChatSessionSummaries,
   openChatSessionStore,
   persistPinnedContexts as persistSessionPinnedContexts,
   persistTaskTreeReceipts,
@@ -145,6 +145,7 @@ import {
   handleQuickShell,
   resolveFileMentions
 } from "./chat/input-workflow.js";
+import { resolveEditorSelectionMention } from "./ide-command.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
   renderUnknownSlashCommand
@@ -162,7 +163,7 @@ import {
 } from "./chat/session-runtime.js";
 import {
   chatOutputColumns,
-  createChatInputCoordinator,
+  createChatInputCoordinator, reportUnreadableInput,
   installInterruptTrigger,
   isChatOutputTty,
   isInteractiveChatIo
@@ -2563,9 +2564,12 @@ async function runChatCommand(
     pendingBackgroundMerge = undefined;
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
-    // augmented input; the USER sees the original line + an "included" notice per file.
+    // augmented input; the USER sees the original line + an "included" notice per file. `@selection`
+    // is supplied by the editor bridge rather than the local file sandbox so remote IDE context works.
+    const editorSelection = await resolveEditorSelectionMention(prompt, workspaceRoot, io.env ?? process.env);
+    const mentionOptions = editorSelection !== undefined ? { editorSelection } : {};
     const mentionResult = prompt.includes("@")
-      ? await resolveFileMentions(prompt, mentionSandbox)
+      ? await resolveFileMentions(prompt, mentionSandbox, mentionOptions)
       : { input: prompt, notices: [] as readonly string[] };
     const launchAttachmentResult = pendingLaunchAttachments.length > 0
       ? await buildChatAttachmentInput(pendingLaunchAttachments, { workspaceRoot })
@@ -3661,6 +3665,11 @@ async function runChatCommand(
   }
 
   if (operatorInputEnded && !stopping) {
+    const failure = inputCoordinator.inputError();
+    if (failure !== undefined) {
+      structuredIoExitCode ??= 2;
+      reportUnreadableInput(io, json, failure);
+    }
     await settleLanesAfterInputEnded();
   }
 
@@ -3757,10 +3766,10 @@ async function resolveContinueSessionArgs(
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
   const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
-  let summaries: ReturnType<typeof chatSessionSummaries> = [];
+  let summaries: Awaited<ReturnType<typeof listChatSessionSummaries>> = [];
   try {
     const userId = resolveChatUserId(args);
-    summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
+    summaries = await listChatSessionSummaries(sessionStore, projectId, "", userId);
   } catch {
     summaries = [];
   }

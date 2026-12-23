@@ -4,6 +4,8 @@
  * prefix) from other text; masking the exact values the process holds can.
  */
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, redactSecretsInText } from "@omega/core";
+import { ownField } from "../own-fields.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
 import { OmegaConnectStore } from "./store.js";
 
 /**
@@ -16,19 +18,34 @@ export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, pa
 }
 
 /**
- * {@link environmentSecretValues}, plus every key and OAuth token in the connect store `env` points at. A store
- * that cannot be read (missing, loose permissions) adds nothing.
+ * {@link environmentSecretValues}, plus every key and OAuth token in the connect store and the provider store `env`
+ * points at, for every account. A store that cannot be read (missing, loose permissions) adds nothing.
  */
 export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
   const stored = await new OmegaConnectStore({ env }).load().then(
     (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
     () => [] as string[]
   );
+  stored.push(...await providerSecretValues(env).catch(() => [] as string[]));
   const environment = environmentSecretValues(env);
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
   registerHeldSecretValues([...environment, ...stored]);
   return [...new Set([...environment, ...stored, ...heldSecretValues()])];
+}
+
+/** The keys and tokens of every account in the provider store, in use or not. Its connect-store rows are read above. */
+async function providerSecretValues(env: NodeJS.ProcessEnv): Promise<string[]> {
+  const store = new OmegaProviderStore({ env });
+  const accounts = (await store.list()).accounts.filter((account) => ownField(account, "provenance") !== "connect-v1");
+  // One damaged entry must not leave the other accounts' keys out.
+  const materials = await Promise.allSettled(accounts.map((account) => store.resolveSecret(account.id)));
+  return materials.flatMap((read) => {
+    const material = read.status === "fulfilled" ? read.value : undefined;
+    if (material?.kind === "api-key") return [material.secret.reveal()];
+    if (material?.kind === "oauth") return [material.access.reveal(), ...(material.refresh !== undefined ? [material.refresh.reveal()] : [])];
+    return [];
+  });
 }
 
 /**
@@ -67,6 +84,14 @@ export function registerHeldSecretValues(values: Iterable<string>): void {
 /** The registered held values (see {@link registerHeldSecretValues}). */
 function heldSecretValues(): string[] {
   assertHeldSecretAdmission(); return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
+}
+
+/**
+ * {@link knownSecretValues} without reading the connect store again, for a caller that cannot wait: the environment's
+ * values and every value registered so far (a session save registers the connect store's keys).
+ */
+export function heldSecretValuesNow(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set([...environmentSecretValues(env), ...heldSecretValues()])];
 }
 
 /**

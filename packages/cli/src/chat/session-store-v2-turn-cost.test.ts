@@ -211,6 +211,16 @@ describe("what the saved work must not weaken", () => {
     expect(await writes(() => persistWorkflowReceipt(store, id, undefined))).toBe(0);
   });
 
+  it("does not write the record again for an unchanged receipt when a search wrote its index in between", async () => {
+    const store = open();
+    const id = await start(store);
+    await saveTurn(store, id, 3);
+    expect((await store.searchCandidates("question")).records).toHaveLength(1);
+    work.writes = 0;
+    await persistWorkflowReceipt(store, id, receipt("no signals"));
+    expect(work.writes).toBe(0);
+  });
+
   it("keeps the turns another window saved when this one saves something else", async () => {
     const first = open();
     const id = await start(first);

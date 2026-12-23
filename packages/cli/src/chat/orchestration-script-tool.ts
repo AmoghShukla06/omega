@@ -316,7 +316,7 @@ function createOrchestrationScriptToolBase(options: CreateOrchestrationScriptToo
           launcher: runs === undefined ? launcher : reportingLauncher(launcher, () => runs.progress(runId, {})),
           journal: options.openJournal(runId),
           ...(journalPath !== undefined ? { lockPath: orchestrationRunLockPath(journalPath) } : {}),
-          host: tapOrchestrationSandboxReceipt(host),
+          host: tapOrchestrationSandboxReceipt(host, orchestrationWorkspaceRoot(ownField(context, "sandbox"))),
           approval,
           ...(approved === undefined ? { isPermissionApprovalRequired: () => options.permissionMode?.() !== "full-access" } : {}),
           ...(owner !== undefined

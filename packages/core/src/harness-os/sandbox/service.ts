@@ -36,6 +36,7 @@ import type {
   ServicePortBinding,
   ServiceProtocol,
   ServiceRecord,
+  ServiceStartupProgress,
   ServiceStatus,
   StartServiceInput
 } from "./service-types.js";
@@ -89,6 +90,8 @@ export class LocalServiceManager {
       containerPort: assertValidPort(p.containerPort, (m) => new SandboxError("invalid_service", m)),
       protocol: (p.protocol ?? "tcp") as ServiceProtocol
     }));
+    const startupStartedAtMs = Date.now();
+    const readinessTimeoutMs = positiveOr(input.readinessTimeoutMs, DEFAULT_SERVICE_READINESS_TIMEOUT_MS);
     // Symlink-aware, same as exec: a lexical in-root cwd can escape through an in-workspace symlink.
     const cwd = await resolveExistingInsideRoot(rootDir, input.cwd ?? ".");
     const environment = serviceEnvironment(input), env = buildScrubbedEnv(environment.env, environment.envPassthrough); // as the caller set them
@@ -143,16 +146,36 @@ export class LocalServiceManager {
       }
     });
     services.set(id, entry);
+    reportServiceProgress(input, {
+      stage: "starting",
+      elapsedMs: elapsedSince(startupStartedAtMs),
+      timeoutMs: readinessTimeoutMs,
+      remainingMs: readinessTimeoutMs
+    });
 
-    const readinessTimeoutMs = positiveOr(input.readinessTimeoutMs, DEFAULT_SERVICE_READINESS_TIMEOUT_MS);
     const bindings: ServicePortBinding[] = [];
     for (const port of ports) {
+      const stage = port.protocol === "http" && input.healthPath !== undefined ? "waiting_for_health" : "waiting_for_port";
+      reportServiceProgress(input, {
+        stage,
+        elapsedMs: elapsedSince(startupStartedAtMs),
+        timeoutMs: readinessTimeoutMs,
+        remainingMs: readinessTimeoutMs,
+        port: port.containerPort
+      });
       const readiness = await probeReachable({
         host: SERVICE_LOOPBACK_HOST,
         port: port.containerPort,
         protocol: port.protocol,
         ...(input.healthPath !== undefined ? { healthPath: input.healthPath } : {}),
         timeoutMs: readinessTimeoutMs,
+        onProgress: ({ remainingMs }) => reportServiceProgress(input, {
+          stage,
+          elapsedMs: elapsedSince(startupStartedAtMs),
+          timeoutMs: readinessTimeoutMs,
+          remainingMs,
+          port: port.containerPort
+        }),
         abort: () => entry.exited
       });
       if (!readiness.reachable) {
@@ -161,9 +184,17 @@ export class LocalServiceManager {
         services.delete(id);
         const tail = truncateTail(stderr.text() || stdout.text());
         const cause = spawnError ?? readiness.lastError ?? "unknown";
+        reportServiceProgress(input, {
+          stage: "timed_out",
+          elapsedMs: elapsedSince(startupStartedAtMs),
+          timeoutMs: readinessTimeoutMs,
+          remainingMs: 0,
+          port: port.containerPort,
+          detail: `${stage}: ${cause}`
+        });
         throw new SandboxError(
           "service_unreachable",
-          `Service '${id}' port ${port.containerPort} never became reachable (${cause}).`,
+          `Service '${id}' timed out at ${stage} on port ${port.containerPort} (${cause}).`,
           { detail: tail }
         );
       }
@@ -177,6 +208,12 @@ export class LocalServiceManager {
     }
 
     entry.record = { ...entry.record, status: "running", ports: bindings };
+    reportServiceProgress(input, {
+      stage: "ready",
+      elapsedMs: elapsedSince(startupStartedAtMs),
+      timeoutMs: readinessTimeoutMs,
+      remainingMs: 0
+    });
     return entry.record;
   }
 
@@ -274,6 +311,22 @@ export class LocalServiceManager {
         }
       }, SERVICE_KILL_GRACE_MS);
     });
+  }
+}
+
+function elapsedSince(startedAtMs: number): number {
+  return Math.max(0, Date.now() - startedAtMs);
+}
+
+/** Progress is observational: a broken status renderer must never fail a service start. */
+function reportServiceProgress(
+  input: StartServiceInput,
+  progress: Omit<ServiceStartupProgress, "serviceId">
+): void {
+  try {
+    input.onProgress?.({ serviceId: input.id, ...progress });
+  } catch {
+    // Ignore consumer errors; readiness and cleanup remain authoritative.
   }
 }
 
