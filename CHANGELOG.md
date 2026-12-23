@@ -16,6 +16,14 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.9.0 (2026-12-21)
+
+- **Trajectory export, prompt-cache-stable hints, and authenticated mailbox peers.** Omega 1.9.0 adds ATIF-v1.6 trajectory export, `omega project export` and `import`, `omega gateway unpair` and configurable stream deadlines for local models, keeps per-turn hints out of the cached prompt prefix on OpenAI Responses and Bedrock Claude, loads the SDK without the core root barrel, enforces authenticated peer edges for protected agent mailbox sessions, and fixes everyday `omega chat` problems. See the [Omega 1.9.0 release notes](docs/public-docs/releases/1.9.0.md).
+
+### v1.8.3 (2026-12-20)
+
+- **Projects that import JSON load in Studio.** Omega 1.8.3 lets `omega dev` and `omega serve` load projects that import JSON, and makes the opt-in stream-cut resend work on providers with the default retry wrapper. See the [Omega 1.8.3 release notes](docs/public-docs/releases/1.8.3.md).
+
 ### v1.8.2 (2026-12-20)
 
 - **Saved provider and account files load on Windows.** Omega 1.8.2 stops `omega provider` and the account commands from refusing the saved `providers.json` and `account.json` on Windows, where Node reports mode 0666 for every file. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
@@ -116,6 +124,47 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.9.0 (2026-12-21)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. It also carries the two v1.8.3 fixes. See the [Omega 1.9.0 release notes](docs/public-docs/releases/1.9.0.md).
+
+### Security
+
+- Policy-protected agent mailbox sessions enforce adapter-authenticated, directed peer edges, and claiming an unknown session id reports that the session was not found. Upgrade: mailbox callers pass the adapter-authenticated identity in the new caller options when they use protected sessions; existing unprotected sessions keep working.
+
+### Added
+
+- Native ATIF-v1.6 trajectory export (`--atif-path <path>` / `OMEGA_ATIF_PATH`), Chat Completions reasoning capture, `OmegaAppOptions.threadHistoryMode` (`"summary" | "full"`), `normalizeChatToolParameterSchema`, `OMEGA_CHAT_STATE_DIR`, a POSIX `--` prompt separator, and Apache-2.0 benchmark adapters under `integrations/harbor/`, `integrations/bfcl/` and `integrations/tau2/`. Upgrade: `RUNTIME_DEFAULT_RECALL.limit` rises from 10 to 12, `DEFAULT_MEMORY_SELECTION_TIMEOUT_MS` from 5000 to 20000 and `DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS` from 2048 to 4096; pass explicit values to keep the old ones.
+- `omega project export <archive>` and `omega project import <archive>` move chat sessions, background task records and safe chat settings to another workspace (never credentials, connectors, skills or memory); `omega gateway unpair <platform> <platform-user-id>` revokes one linked gateway user; remote TUI approval and tool cards name the workspace host that runs the action.
+- The chat-completions, responses and Anthropic messages provider options take optional `firstByteTimeoutMs` and `streamIdleTimeoutMs`, and local model providers use a longer default deadline while loading and streaming.
+
+### Changed
+
+- Per-turn runtime hints no longer change the cached prompt prefix on OpenAI Responses and Amazon Bedrock Claude: routes that declare `keepsTurnHints` send a shown hint as a `developer` input item (Responses) or a `<system-reminder>` block in the user turn (Bedrock) instead of in `instructions` or `system`.
+- `import "@future-agi/omega-sdk"` no longer loads the `@future-agi/omega-core` root barrel (about 840 fewer modules on a cold import); `@future-agi/omega-core/framework` is now a stable entry point and `@future-agi/omega-core/leaf-utilities` a new evolving one. Every exported name, type and value is unchanged.
+- An agent run with several `mcp.servers` starts them all at once; tools, names, limits and errors stay in config order, and a run canceled during startup stops every server it started.
+- Interactive `omega chat` starts its update-notice check after the first frame, and terminal `omega chat` and `omega web` no longer send the metacognition model call on a troubled turn.
+- `SandboxNetworkNoneHostInput` takes an optional `probeEgressNamespace` test seam, so the no-network host check sees the same egress answer as the sandbox confinement.
+
+### Fixed
+
+- In `omega chat`, a reply cut partway through is sent once more and replaces the partial answer, with a one-line notice; a certificate-verification failure shows a setup card instead of retrying in a loop; stopping a shell turn also stops `setsid` descendants; a render crash reloads the screen once; Ctrl-V and `/paste` read the Windows clipboard; and a background bundle update waits for running sessions.
+- A closed stderr no longer crashes the CLI or changes its exit code, and the certificate-setup hint matches with the RegExp method captured at load.
+- `omega run --review` (and `--permission-store`) no longer lets a standing `workflow`, `session` or `until-revoked` grant approve a gated MCP call while the run's directory is not trusted; the call is queued as a new request that names the withheld grant and the command that trusts the directory.
+- With `connectionBackoff` on, a call whose kept-alive socket was closed before any response is resent after 0-50 ms instead of the 1-1.5 s floor.
+- Opening an existing SQLite memory database runs its schema migrations in one transaction and leaves the file unchanged on error.
+- Usage telemetry counts a Gemini invalid or expired API key as an authentication error, and no longer reports `omega code-worker` without its provider key as a crash.
+- The docs say `LocalSandbox` confines shell writes on macOS and Linux, what a memory search does when the embedder throws, and point moved source citations at the lines they describe.
+
+## v1.8.3 (2026-12-20)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.3 release notes](docs/public-docs/releases/1.8.3.md).
+
+### Fixed
+
+- `omega dev` and `omega serve` load projects that import JSON. The protected Studio worker refused every JSON module with "The json module format is not supported in the protected worker."; it now loads a file ending `.json` when Node resolves it as JSON, inside the admitted folders only, and reports a JSON file that does not parse by its project-relative name. Other non-JavaScript formats stay refused.
+- `modelRetry.resendStreamCutAfterOutput` on `OmegaRuntime` resends a mid-stream transport cut after output on a provider with the default retry wrapper (such as `chatCompletionsModel`), which had ruled the cut final at its first attempt, and the durable journal record of a failed tool result supplied by a `beforeTool` hook masks known credential values in its error text.
 
 ## v1.8.2 (2026-12-20)
 

@@ -197,7 +197,7 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
   const allowInTest = own(options, "allowInTest") === true;
   const vscodeApi = own(options, "vscode") as VsCodeApi | undefined;
   const customFetch = own(options, "fetch") as VsCodeTelemetryFetch | undefined;
-  const version = ownStr(options, "extensionVersion") ?? "1.8.2";
+  const version = ownStr(options, "extensionVersion") ?? "1.9.0";
 
   let vscodeHostEnabled = vscodeApi?.env?.isTelemetryEnabled !== false;
   let cachedInstallId: string | undefined;

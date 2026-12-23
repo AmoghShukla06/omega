@@ -9,7 +9,7 @@ TypeScript framework for agents that work together: simple enough for one tool l
 - [What you can build](get-started/use-cases.md): Use cases, each with a tested example.
 <!-- /cards -->
 
-Omega's packages are `@future-agi/omega` for the CLI and libraries under the `@future-agi` scope. The source tree builds version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->, which `omega --version` prints. See [Installation](get-started/installation.md).
+Omega's packages are `@future-agi/omega` for the CLI and libraries under the `@future-agi` scope. The source tree builds version <!-- n: version:@omega/cli -->1.9.0<!-- /n -->, which `omega --version` prints. See [Installation](get-started/installation.md).
 
 ## From one loop to a team
 

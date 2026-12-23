@@ -155,7 +155,7 @@ spans exported: 6, failed posts: 0
 collector: 1 POST /v1/traces
 content-type: application/json
 authorization: Bearer collector-token
-resource: service.name=order-desk, service.version=1.8.2, telemetry.sdk.name=omega
+resource: service.name=order-desk, service.version=1.9.0, telemetry.sdk.name=omega
 spans: 6, 5 of them children of invoke_agent order-desk
 ids: 32-hex-digit trace ids, 16-hex-digit span ids
 kinds: 2 client (model calls), 4 internal

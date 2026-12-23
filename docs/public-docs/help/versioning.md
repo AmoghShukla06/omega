@@ -17,7 +17,7 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-144`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-154`.
 </details>
 
 ## The version promise

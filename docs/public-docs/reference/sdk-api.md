@@ -4,7 +4,7 @@
 
 This page lists what you can import: the runtime (value) exports of `@omega/sdk`, and every subpath that `@omega/core` exports. Summaries are quoted from the source. For an SDK export, the summary is the first sentence of the doc comment above its declaration, and **Declared at** cites that line. A dash means the declaration has no doc comment yet.
 
-The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.8.2`) and `@future-agi/omega-core` (version `1.8.2`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
+The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.9.0`) and `@future-agi/omega-core` (version `1.9.0`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
 
 To import `@omega/sdk` by package name from a built checkout in your own project, [link the SDK package](../how-to/deploy/add-dataset-rows-in-bulk.md#install-the-typescript-sdk).
 

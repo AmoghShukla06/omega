@@ -14,7 +14,7 @@
       "packages/sdk/src/surface.ts:98-128": [{ "text": "* the supported runtime surface per 8G; `surface.test.ts` asserts the facade exports exactly these.", "sha": "09304267e2ea" }],
       "release/export-stability.json:1-27": [{ "text": "{", "sha": "a45793bd46e8" }],
       "release/export-stability.json:9-12": [{ "text": "\"cli\": {", "sha": "251b7a22d3d6" }],
-      "release/version-policy.json:1-144": [{ "text": "{", "sha": "17945a3f66d4" }],
+      "release/version-policy.json:1-154": [{ "text": "{", "sha": "be0e62cc71f5" }],
       "release/version-policy.json:46-50": [{ "text": "\"deprecation\": {", "sha": "6f958cb52fc5" }],
       "release/version-policy.json:51-54": [{ "text": "\"securityFixes\": {", "sha": "6281a0eaf60a" }],
       "scripts/check-contract-drift.mjs:1-27": [{ "text": "/**", "sha": "1df7560e9aab" }],

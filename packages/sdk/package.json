@@ -1,6 +1,6 @@
 {
   "name": "@omega/sdk",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "The stable public API of Omega: the main functions of @omega/core for building governed agents.",

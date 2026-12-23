@@ -1,6 +1,6 @@
 {
   "name": "@omega/computer-use-provider",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "Computer use for Omega agents: a sandboxed Linux desktop in Docker, operated by screenshots, mouse and keyboard, with per-action approvals, a numbered session record and human take-over.",

@@ -43,7 +43,7 @@ Mem0 is a focused memory layer: 22 vector stores in Python with Qdrant by defaul
 | Erasure with receipts | Each deleted record returns a receipt that says whether it is gone | [Erasure and retention](../../memory/erasure-and-retention.md) |
 | Memory for agents and teams | The same store backs an agent's memory policy, a tool's `context.remember`, and every agent in an app | [Memory in agents](../../memory/in-agents.md) |
 
-**What you give up.** A managed memory service: Omega's stores run in your process or against a server you operate. Sub-linear search by default: each search reads the records under the store's prefix and ranks them in your process, and a backend's ANN mode trades exact equivalence for fewer bytes per query. A published memory benchmark score. Omega memory itself is the `@future-agi/omega-memory` package at <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../installation.md)). The full list is in [What has no equivalent](#what-has-no-equivalent).
+**What you give up.** A managed memory service: Omega's stores run in your process or against a server you operate. Sub-linear search by default: each search reads the records under the store's prefix and ranks them in your process, and a backend's ANN mode trades exact equivalence for fewer bytes per query. A published memory benchmark score. Omega memory itself is the `@future-agi/omega-memory` package at <!-- n: version:@omega/cli -->1.9.0<!-- /n --> ([Installation](../installation.md)). The full list is in [What has no equivalent](#what-has-no-equivalent).
 
 <details><summary>Source</summary>
 

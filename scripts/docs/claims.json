@@ -74,135 +74,135 @@
       "from": "docs/public-docs/tutorials/*.md"
     },
     "version:@omega/agent-harness": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/agent-harness package.json version"
     },
     "version:@omega/agent-server": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/agent-server package.json version"
     },
     "version:@omega/bench": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/bench package.json version"
     },
     "version:@omega/bridge-runtime-node": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/bridge-runtime-node package.json version"
     },
     "version:@omega/browser-tools-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/browser-tools-provider package.json version"
     },
     "version:@omega/cli": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/cli package.json version"
     },
     "version:@omega/code-worker-adapter": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/code-worker-adapter package.json version"
     },
     "version:@omega/computer-use-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/computer-use-provider package.json version"
     },
     "version:@omega/core": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/core package.json version"
     },
     "version:@omega/gateway": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/gateway package.json version"
     },
     "version:@omega/hub": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/hub package.json version"
     },
     "version:@omega/langchain-adapter": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/langchain-adapter package.json version"
     },
     "version:@omega/memory": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/memory package.json version"
     },
     "version:@omega/model-chat-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/model-chat-provider package.json version"
     },
     "version:@omega/model-provider-adapter": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/model-provider-adapter package.json version"
     },
     "version:@omega/model-response-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/model-response-provider package.json version"
     },
     "version:@omega/realtime-adapter": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/realtime-adapter package.json version"
     },
     "version:@omega/realtime-room-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/realtime-room-provider package.json version"
     },
     "version:@omega/realtime-soniox-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/realtime-soniox-provider package.json version"
     },
     "version:@omega/realtime-telephony-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/realtime-telephony-provider package.json version"
     },
     "version:@omega/realtime-web-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/realtime-web-provider package.json version"
     },
     "version:@omega/robotics-adapter": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/robotics-adapter package.json version"
     },
     "version:@omega/robotics-ros2-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/robotics-ros2-provider package.json version"
     },
     "version:@omega/sandbox-hosted-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/sandbox-hosted-provider package.json version"
     },
     "version:@omega/sdk": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/sdk package.json version"
     },
     "version:@omega/studio": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/studio package.json version"
     },
     "version:@omega/studio-adapter-bridge": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/studio-adapter-bridge package.json version"
     },
     "version:@omega/studio-adapter-omega-agents": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/studio-adapter-omega-agents package.json version"
     },
     "version:@omega/studio-protocol": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/studio-protocol package.json version"
     },
     "version:@omega/studio-ui": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/studio-ui package.json version"
     },
     "version:@omega/workflow-graph-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/workflow-graph-provider package.json version"
     },
     "version:@omega/workflow-local-provider": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/workflow-local-provider package.json version"
     },
     "version:@omega/workflow-runtime-adapter": {
-      "value": "1.8.2",
+      "value": "1.9.0",
       "from": "@omega/workflow-runtime-adapter package.json version"
     }
   }

@@ -2,7 +2,7 @@
   "name": "omega-vscode",
   "displayName": "Omega Agent",
   "description": "Sidebar Omega chat, workspace file context, inline diff preview/apply, and Agent Client Protocol (ACP) bridge for VS Code and Cursor.",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "publisher": "future-agi",
   "license": "Apache-2.0",
   "repository": {

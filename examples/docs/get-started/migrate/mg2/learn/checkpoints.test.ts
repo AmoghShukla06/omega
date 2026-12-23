@@ -11,7 +11,7 @@ const REPLAY = ["--import", "tsx", "--import", "./examples/docs/_shared/preload.
 
 /** Step name -> [node arguments, a line the output must contain]. */
 export const CHECKPOINTS: Record<string, [string[], string]> = {
-  "1. Install": [["packages/cli/dist/index.js", "--version"], "1.8.2"],
+  "1. Install": [["packages/cli/dist/index.js", "--version"], "1.9.0"],
   "2. Quickstart": [["--import", "tsx", "examples/docs/get-started/hello-no-key.ts"], "tool get_weather ok=true"],
   "3. Agents": [[...REPLAY, "examples/docs/components/agents/smallest-example-output.ts"], "Order A-1042"],
   "4. Tools": [[...REPLAY, "examples/docs/components/tools/smallest-example-output.ts"], "tool check_stock ok=true"],

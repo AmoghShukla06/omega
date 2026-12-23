@@ -72,7 +72,7 @@ function ownProp<T>(obj: unknown, key: string): T | undefined {
 }
 
 function buildEnvelope(options: OssTelemetryClientOptions): Readonly<Record<string, OssTelemetryPrimitive | undefined>> {
-  const version = ownProp<string>(options, "version") ?? "1.8.2";
+  const version = ownProp<string>(options, "version") ?? "1.9.0";
   const sdkLanguage = ownProp<string>(options, "sdkLanguage") ?? "typescript";
   return {
     surface: options.surface,
