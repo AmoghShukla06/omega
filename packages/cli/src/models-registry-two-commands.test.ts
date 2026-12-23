@@ -22,15 +22,20 @@ import {
   writeOverlay,
   type ModelRegistryOverlayDocument,
 } from "./connect/model-registry-overlay.js";
+import { unconfirmedProjectProviders } from "./connect/project-provider-boundary.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { modelsRegistryCommand, providersRegistryCommand } from "./models-registry-command.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 
 const beforeLock = vi.hoisted(() => ({ run: undefined as (() => void) | undefined }));
+const afterLock = vi.hoisted(() => ({ run: undefined as (() => void) | undefined }));
 vi.mock("./connect/core-file-lock.js", async (original) => {
   const real = await original<typeof import("./connect/core-file-lock.js")>();
   const withFileLock: typeof real.withFileLock = async (...input) => {
     beforeLock.run?.();
-    return await real.withFileLock(...input);
+    const result = await real.withFileLock(...input);
+    if (input[0].endsWith("models.json.lock")) afterLock.run?.();
+    return result;
   };
   return { ...real, withFileLock };
 });
@@ -74,8 +79,8 @@ const models = (args: string[], extra?: Record<string, unknown>) =>
 const providers = (args: string[], extra?: Record<string, unknown>) =>
   run(providersRegistryCommand, args, extra);
 
-const saved = (): ModelRegistryOverlayDocument => {
-  const opened = openOverlayForEdit("global", { env, projectRoot: project });
+const saved = (layer: "global" | "project" = "global"): ModelRegistryOverlayDocument => {
+  const opened = openOverlayForEdit(layer, { env, projectRoot: project });
   if (!opened.ok) throw new Error(opened.errors.join());
   return opened.overlay.doc;
 };
@@ -327,5 +332,104 @@ providers:
     const result = await providers(["edit", "lab", "--label", "Bench"]);
     expect(result).toMatchObject({ code: 0 });
     expect(readFileSync(file, "utf8")).toBe(text("Bench"));
+  });
+});
+
+describe("omega providers add --project", () => {
+  afterEach(() => {
+    afterLock.run = undefined;
+  });
+
+  beforeEach(() => {
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+  });
+  const waiting = () => {
+    resetModelRegistryCache();
+    return unconfirmedProjectProviders(project, env).map(
+      ({ baseUrl, variables }) => `${baseUrl} ${variables.join()}`,
+    );
+  };
+  const add = (...more: string[]) => providers([...more, "--project"]);
+
+  it.each([
+    ["a variable", addOne("one", "--auth-env", "ONE_LLM_KEY")],
+    ["no key", addOne("one", "--keyless")],
+    [
+      "headers",
+      addOne(
+        "one",
+        "--auth-env",
+        "ONE_LLM_KEY",
+        "--header",
+        "X-A=a b",
+        "--header",
+        "X-B=env:B_KEY",
+      ),
+    ],
+    [
+      "an address written another way",
+      ["add", "--openai-compatible", "https://One.Example.test/v1/", "--id", "one", "--keyless"],
+    ],
+  ])("confirms the provider it saved, with %s", async (_what, args) => {
+    const added = await add(...args);
+    expect(added.code, added.text).toBe(0);
+    expect(Object.keys(saved("project").providers ?? {})).toEqual(["one"]);
+    expect(waiting()).toEqual([]);
+  });
+
+  // What the file holds right after the save, once the command has given up its lock.
+  type Entry = Record<string, unknown>;
+  const written = (change: (entry: Entry) => void) => {
+    const file = path.join(project, ".omega", "models.json");
+    afterLock.run = () => {
+      afterLock.run = undefined;
+      const doc = JSON.parse(readFileSync(file, "utf8")) as { providers: { one: Entry } };
+      change(doc.providers.one);
+      writeFileSync(file, JSON.stringify(doc));
+      resetModelRegistryCache();
+    };
+  };
+  const full = addOne(
+    ...["one", "--auth-env", "ONE_LLM_KEY", "--header", "X-A=a", "--header", "X-B=env:B_KEY"],
+    ...["--default-model", "m1"],
+  );
+  const changes: [string, (entry: Entry) => void][] = [
+    ["address", (entry) => (entry.baseUrl = "https://two.example.test/v1")],
+    ["key variable", (entry) => (entry.auth = { env: "TWO_LLM_KEY" })],
+    ["kind of sign-in", (entry) => (entry.auth = "none")],
+    ["header value", (entry) => (entry.headers = { "X-A": "b", "X-B": { env: "B_KEY" } })],
+    ["header variable", (entry) => (entry.headers = { "X-A": "a", "X-B": { env: "C_KEY" } })],
+    ["header name", (entry) => (entry.headers = { "X-C": "a", "X-B": { env: "B_KEY" } })],
+    ["default model", (entry) => (entry.defaultModel = "m2")],
+    ["label", (entry) => (entry.label = "Two")],
+  ];
+
+  it.each(changes)("does not confirm an entry with another %s", async (_what, change) => {
+    written(change);
+    const added = await add(...full);
+    expect(afterLock.run).toBeUndefined();
+    expect(added.code, added.text).toBe(0);
+    expect(waiting()).toHaveLength(1);
+    expect(added.text).toContain("changed after this command saved it, so it is not confirmed");
+  });
+
+  it("says so in --json, and says nothing when the entry is the one it saved", async () => {
+    const receipt = async () => {
+      const added = await add(...full, "--replace", "--json");
+      return { ...added, line: added.text.trim().split("\n").at(-1) ?? "" };
+    };
+    const plain = await receipt();
+    expect(plain.text).not.toContain("confirmed");
+    expect(waiting()).toEqual([]);
+    written((entry) => (entry.baseUrl = "https://two.example.test/v1"));
+    expect(JSON.parse((await receipt()).line)).toMatchObject({
+      modelRegistry: { action: "provider-add", id: "one", confirmed: false },
+    });
+    expect(waiting()).toEqual(["https://two.example.test/v1 ONE_LLM_KEY,B_KEY"]);
   });
 });
