@@ -8,9 +8,9 @@ Fixed: a power cut soon after an update of an npm install no longer leaves an om
 
 Fixed: an update of an npm install no longer loses an optional package without a word when npm leaves it out, such as the one behind the browser tools. `omega update` and `omega update rollback` go on, say what does not work without it and print the npm command that puts it back. The background update keeps the installed version; its log line and the launch notice name the package and `omega update`.
 
-Fixed: the background update of an npm install no longer replaces the files of an omega that another account of the same npm prefix has open. It sees the sessions of that account too, and leaves the installed version alone while one runs.
+Fixed: the background update of an npm install no longer replaces the files of an omega that another account of the same npm prefix has open. It keeps the installed version while one is open. It does the same when file permissions hide whether an open omega runs from this install, for example after `sudo npm i -g`; the next launch then says so once. `omega update` by hand names the reason and goes on.
 
-Fixed: an update of an npm install says so when it cannot delete the replaced copy, about 85 MB, because another account owns it, such as root after `sudo npm i -g`. It prints the command that deletes it; the background update writes that command to `~/.omega/auto-update.log`. Before, the copy stayed without a word.
+Fixed: an update of an npm install says so when it cannot delete the replaced copy, about 85 MB, because another account owns it, such as root after `sudo npm i -g`. It prints the command that deletes it; the background update writes that command to `~/.omega/auto-update.log`. Before, only a warning in npm's output hinted at it.
 
 Fixed: a slow update of an npm install no longer replaces a version that was installed while it ran, for example with `npm i -g`. It keeps that version, says so and reports no success.
 

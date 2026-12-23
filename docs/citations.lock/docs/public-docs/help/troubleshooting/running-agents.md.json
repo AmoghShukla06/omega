@@ -13,7 +13,7 @@
       "packages/cli/src/cli-main.ts:928-930": [{ "text": "// shared layer answers for it with that command's slice of the complete reference.", "sha": "ec0ee70cf129" }],
       "packages/cli/src/connect/models-dev.ts:182": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "947bc87740ee" }],
       "packages/cli/src/run-spec-file.ts:122-137": [{ "text": "* Produce a safe JSON parse failure reason without echoing raw file content prefixes", "sha": "ebb05ed99b99" }],
-      "packages/cli/src/update/start-notice.ts:29": [{ "text": "const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;", "sha": "a177e3196b4d" }],
+      "packages/cli/src/update/start-notice.ts:31": [{ "text": "const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;", "sha": "a177e3196b4d" }],
       "packages/cli/src/update/update-command.ts:711-713": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }],
       "packages/cli/src/worker-exit-code.ts:63-72": [{ "text": "if (input.dispatched === 0 && input.failOnIdle) {", "sha": "10905e6a92c2" }],
       "packages/cli/src/worker-exit-code.ts:86-232": [{ "text": "/**", "sha": "9bac7c22adbb" }],
