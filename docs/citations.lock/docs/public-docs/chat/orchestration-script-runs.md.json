@@ -8,7 +8,7 @@
       "packages/cli/src/chat/approval-decline-copy.ts:21-55": [{ "text": "export const APPROVAL_CHOSE_DENY_MARK = \"the operator chose deny\";", "sha": "efcd93adc4b8" }],
       "packages/cli/src/chat/approval-decline-copy.ts:68-86": [{ "text": "/**", "sha": "317c485b8e5f" }],
       "packages/cli/src/chat/approval-gate.ts:2245-2248": [{ "text": "/** The interactive quick-pick choices for the gated terminal/non-shell confirmation. */", "sha": "a1c984243e9f" }],
-      "packages/cli/src/chat/approval-gate.ts:2345-2363": [{ "text": "if (hasInteractiveApprovalInput(io, isTty)) {", "sha": "bbc2a19aae06" }],
+      "packages/cli/src/chat/approval-gate.ts:2345-2363": [{ "text": "if (hasInteractiveApprovalInput(io, isTty)) {", "sha": "6bd7fbaa9be0" }],
       "packages/cli/src/chat/approval-gate.ts:2378-2387": [{ "text": "function decideConfirmChoice(answer: string | undefined, request: ChatConfirmRequest): boolean | undefined {", "sha": "dc472cddafca" }, { "text": "function decideConfirmChoice(answer: string | undefined, request: ChatConfirmRequest): boolean | undefined {", "sha": "dc472cddafca" }],
       "packages/cli/src/chat/approval-gate.ts:2476": [{ "text": "`  Choice: ${choices} (default: deny) >`,", "sha": "024cf344869a" }],
       "packages/cli/src/chat/approval-gate.ts:270-276": [{ "text": "*/", "sha": "4535923ccf8c" }],

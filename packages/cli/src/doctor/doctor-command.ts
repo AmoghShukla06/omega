@@ -516,7 +516,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  return row === undefined ? collected : { ...collected, results: [...collected.results, row] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -536,3 +536,4 @@ export async function doctorBrowserProbe(env: NodeJS.ProcessEnv): Promise<Doctor
 
 // Imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
 import type { DoctorBrowserProbe } from "./checks.js";
+import { collectGatewayAccessDoctorCheck } from "./access-control.js";

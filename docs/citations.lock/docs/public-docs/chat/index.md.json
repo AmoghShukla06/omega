@@ -8,7 +8,7 @@
       "packages/cli/src/chat-command.ts:2253-2293": [{ "text": "// session's own schedules (workspaceScheduledTaskStore). One plain notice says what was withheld.", "sha": "28ed65e448f9" }],
       "packages/cli/src/chat-command.ts:3227-3233": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
       "packages/cli/src/chat-command.ts:551-594": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "5456c708d4f3" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "5456c708d4f3" }],
-      "packages/cli/src/chat-command.ts:802-888": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "dfb50ab72956" }],
+      "packages/cli/src/chat-command.ts:802-888": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "acfb7daa6e1b" }],
       "packages/cli/src/chat-command/tui-routing.ts:11-35": [{ "text": "", "sha": "42d3465ccc1f" }],
       "packages/cli/src/chat-command/tui-routing.ts:49-92": [{ "text": "*/", "sha": "542ce6a56494" }],
       "packages/cli/src/chat/approval-gate.ts:72-109": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
