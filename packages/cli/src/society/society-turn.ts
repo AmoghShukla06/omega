@@ -365,7 +365,7 @@ export function resolveSocietyTurnMaxWallClockMs(
   return value;
 }
 
-export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input)); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
   // One total for roster preparation, recursive member work and final synthesis: the caller's setting, else
   // the user's OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else the society default for a run with a worker (a 60 s
   // total could never give one member its own limit).
@@ -375,7 +375,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
   // One ledger for every call of the turn: the provider path, the member runner and the session budget.
   const ledger = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {});
   const provider = ledger.provider(input.provider);
-  const diagnostics = createSocietyExecutionRecorder();
+  const diagnostics = createSocietyExecutionRecorder(), planLog = createSocietyPlanLog();
   // The tree as of the last event before the deadline: the partial result names the members that finished in time.
   const retainedFold = createSocietyTreeFold();
   try {
@@ -393,14 +393,14 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
       ...(input.onTreeModel !== undefined ? {
         onTreeModel: (fold: SocietyTreeFold) => { if (bound.reason() === undefined) input.onTreeModel?.(fold); },
       } : {}),
-    }, bound, provider, diagnostics);
+    }, bound, provider, diagnostics, planLog);
   } catch (error) {
     if (bound.reason() !== "deadline") {
       input.signal?.throwIfAborted();
       throw error;
     }
-    const retainedTree = retainedFold.snapshot();
-    const text = withSocietyPartialResult(withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies), retainedTree, ledger.memberOutputs()); // the finished members' work is the partial result
+    await planLog.settled(PLAN_LOG_SETTLE_MS); const unfinished = planLog.unfinished(), retainedTree = retainedFold.snapshot(), finishedWork = planLog.finished();
+    const text = withUnfinishedNote((finishedWork.some((work) => work.team !== undefined) ? withSocietyTeamsPartialResult(finishedWork) : withSocietyPartialResult)(withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies), retainedTree, ledger.memberOutputs()), unfinished); // the finished members' work is the partial result
     const rescueFold = createSocietyTreeFold(retainedTree);
     for (const node of retainedTree.nodes.values()) {
       for (const agent of node.agents) {
@@ -412,14 +412,14 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
     const tree = rescueFold.snapshot();
     input.onEvent?.({ kind: "final", text });
     input.onTree?.(tree);
-    return { text, tree, usage: provider.totals(), members: ledger.participants(), deliverable: false,
+    return { text, tree, usage: provider.totals(), members: ledger.participants(), deliverable: false, ...(unfinished.length > 0 ? { unfinished } : {}),
       execution: diagnostics.snapshot("deadline", provider.totals(), societyNestedRuntimeUsage(input.workerExecutor !== undefined, ledger.memberRunnerReported())),
       candidateReconciliation: societyCandidateReconciliation({ workers: [], synthesized: text }) };
   } finally { diagnostics.close(); bound.dispose(); }
 }
 
 async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: ElasticExecutionBound,
-  provider: SocietyLedgerProvider, diagnostics: SocietyExecutionRecorder): Promise<SocietyChatTurnResult> {
+  provider: SocietyLedgerProvider, diagnostics: SocietyExecutionRecorder, planLog: SocietyPlanLog): Promise<SocietyChatTurnResult> {
   const fold = createSocietyTreeFold();
   bound.check();
 
@@ -468,7 +468,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     },
     {
       provider,
-      executionRecorder: diagnostics,
+      executionRecorder: diagnostics, planLog,
       maxWallClockMs: Math.max(0, bound.deadlineAt - Date.now()),
       ...(seedRoster.length > 0 ? { roles: seedRoster } : {}),
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
@@ -517,7 +517,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   if (result.stoppedEarly !== undefined) {
     finalText = finalText.trim().length > 0
       ? `${finalText}\n\n_Partial result: the team stopped early (${result.stoppedEarly})._`
-      : `I stopped before producing an answer: the team stopped early (${result.stoppedEarly}), and no member returned anything usable. Ask me again, or narrow the task.`;
+      : `I stopped before producing an answer: the team stopped early (${result.stoppedEarly}), and no member returned anything usable. Ask me again, or narrow the task.`; finalText = withUnfinishedNote(finalText, result.unfinished ?? []);
   }
   // Keep the tree's `final` consistent with the answer we actually return (callers settle on `text`).
   const finalTree: SocietyTree = finalText === result.text ? result.tree : { ...result.tree, final: finalText };
@@ -614,7 +614,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     members: provider.ledger.participants(),
     execution: diagnostics.snapshot(result.stoppedEarly !== undefined ? "failed" : "returned", provider.totals(), societyNestedRuntimeUsage(input.workerExecutor !== undefined, provider.ledger.memberRunnerReported())),
     ...(recapMesh !== undefined ? { mesh: recapMesh } : {}),
-    ...(result.stoppedEarly !== undefined ? { deliverable: false } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
+    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}) } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
     ...(result.planSubstituted === true ? { planSubstituted: true as const } : {}),
     ...(brainContribution !== undefined ? { brainContribution } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}),
     candidateReconciliation,
@@ -695,7 +695,7 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
 
 /** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnInput {
-  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number, or Infinity (default 4). */
+  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number (default: every named team). */
   readonly maxParallelTeams?: number;
 }
 
@@ -721,3 +721,24 @@ export interface SocietyChatTurnInput {
   /** With `memberCopies`: the most files and bytes a workspace may hold to be copied (core's defaults otherwise). */
   readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { withSocietyModelRetry } from "./society-model-retry.js";
+/** How long a turn stopped at its time limit waits for its societies to report what they had finished. */
+const PLAN_LOG_SETTLE_MS = 500;
+/** `text` with the undone parts named under it, when there are any. */
+function withUnfinishedNote(text: string, unfinished: readonly SocietyUnfinishedPart[]): string {
+  const note = societyUnfinishedNote(unfinished);
+  return note === undefined ? text : `${text}\n\n${note}`;
+}
+/** As `withSocietyPartialResult`, for a run with named teams: each team's finished work under the team's own name. */
+function withSocietyTeamsPartialResult(work: readonly SocietyFinishedWork[]): typeof withSocietyPartialResult {
+  return (stopText) => `${stopText}\n\nPartial result: what the teams finished before the limit.\n\n${
+    work.map(({ team, text }) => `### ${team ?? "The whole request"}\n\n${text}`).join("\n\n")}`;
+}
+/** The undone parts, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnResult {
+  /** On a turn that stopped before it was done: the parts of the request nobody finished, by name, each with its reason. */
+  readonly unfinished?: readonly SocietyUnfinishedPart[];
+}
+// Imported last (imports are hoisted) so the lines above do not move.
+import { createSocietyPlanLog, societyUnfinishedNote, type SocietyFinishedWork, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";

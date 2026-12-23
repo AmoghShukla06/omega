@@ -10,7 +10,7 @@
       "packages/core/src/society-runtime.ts:2614-2646": [{ "text": "/**", "sha": "70184cc5924d" }],
       "packages/core/src/society-runtime.ts:3030-3035": [{ "text": "const maxPeerRounds = options.maxPeerRounds ?? 0;", "sha": "177027b10624" }],
       "packages/core/src/society-runtime.ts:3134-3138": [{ "text": "// The planner defaults to the worker model, as the bidder does: a society given a model plans with it.", "sha": "59bf136ede39" }],
-      "packages/core/src/society-runtime.ts:3353-3381": [{ "text": "const decompositionModel = configuredDecompositionProvider !== undefined", "sha": "9007e9b32fc0" }],
+      "packages/core/src/society-runtime.ts:3353-3381": [{ "text": "const decompositionModel = configuredDecompositionProvider !== undefined", "sha": "9b36b6e867e8" }],
       "packages/core/src/society-runtime.ts:3431-3493": [{ "text": "// The fallback emits exactly `minimumSubtasks` lanes (at most 3), each a materially different stage", "sha": "7d8a095afd2c" }],
       "packages/core/src/society-runtime.ts:3614-3663": [{ "text": "// Build owner map: subtaskId → actual society member agent id.", "sha": "2a58eda2908a" }],
       "packages/core/src/society-runtime.ts:4244-4405": [{ "text": "const memberHandle = memberHandles.get(toId);", "sha": "1e9f4b7d654c" }],

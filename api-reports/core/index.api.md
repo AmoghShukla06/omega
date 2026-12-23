@@ -92267,6 +92267,11 @@ export interface SocietyRunResult {
 }
 
 // @public
+export interface SocietyRunResult {
+    readonly planningFailure?: string;
+}
+
+// @public
 export interface SocietyRunTelemetry {
     readonly coordination: SocietyTelemetrySpend;
     readonly integrator?: SocietyIntegratorTelemetry;

@@ -47,7 +47,7 @@
       "packages/core/src/society-tree.ts:1369-1371": [{ "text": "// VERIFICATION first — cheapest high-value move (MAST: confident-wrong dominates MAS failures).", "sha": "208d296a73c1" }],
       "packages/core/src/society-tree.ts:1813-1815": [{ "text": "const finishedSubs = await Promise.all(", "sha": "756a3b8ffedb" }],
       "packages/core/src/society-tree.ts:1920-1957": [{ "text": "const runtimeOptions: SocietyRuntimeOptions = {", "sha": "e09e04e43462" }],
-      "packages/core/src/society-tree.ts:2147-2155": [{ "text": "const helperTokens = helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);", "sha": "61af91772d38" }],
+      "packages/core/src/society-tree.ts:2147-2155": [{ "text": "const helperTokens = specialist === null ? 0 : helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);", "sha": "981937393314" }],
       "packages/core/src/society-tree.ts:2148-2150": [{ "text": "const helpCharter: Charter = {", "sha": "3f73ac156ae3" }],
       "packages/core/src/society-tree.ts:2242-2262": [{ "text": "// Roll-up: merge sub-society artifacts into this node's merged artifact", "sha": "b26b75fbea0c" }],
       "packages/core/src/society-tree.ts:2314-2320": [{ "text": "/**", "sha": "47781cc2c392" }],

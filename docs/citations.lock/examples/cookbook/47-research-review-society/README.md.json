@@ -12,7 +12,7 @@
       "packages/core/src/society-runtime.ts:2626": [{ "text": "export function createMockDecompositionProvider(subtasks: readonly {", "sha": "72377a35fcdd" }],
       "packages/core/src/society-runtime.ts:3030": [{ "text": "const maxPeerRounds = options.maxPeerRounds ?? 0;", "sha": "970f50988108" }],
       "packages/core/src/society-runtime.ts:3126": [{ "text": ": createDefaultBidder(orchestrationProvider, { candidates });", "sha": "4100b3036e3d" }],
-      "packages/core/src/society-runtime.ts:3207-3231": [{ "text": "// Roles from the goal (EMG-01): the caller's, else one bounded model call proposes them, else the fixed set.", "sha": "46182c7ff911" }],
+      "packages/core/src/society-runtime.ts:3207-3231": [{ "text": "// Roles from the goal (EMG-01): the caller's, else one bounded model call proposes them, else the fixed set.", "sha": "9741cdf2160a" }],
       "packages/core/src/society-runtime.ts:3297-3301": [{ "text": "if (formedPlan.status === \"blocked\") {", "sha": "888ea7a206d2" }],
       "packages/core/src/society-runtime.ts:3623-3647": [{ "text": "/**", "sha": "976ffb76e02d" }],
       "packages/core/src/society-runtime.ts:4266-4372": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "2a34ffa6886e" }],

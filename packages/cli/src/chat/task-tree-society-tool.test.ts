@@ -188,8 +188,8 @@ describe("task-tree society tool", () => {
         "memory bridge review",
         "tool safety review",
         "organism evidence review",
-        "fourth capped team",
-        "fifth team should be ignored",
+        "fourth named team",
+        "fifth named team",
       ],
     }, {} as never) as Record<string, unknown>;
 
@@ -201,7 +201,8 @@ describe("task-tree society tool", () => {
       "memory bridge review",
       "tool safety review",
       "organism evidence review",
-      "fourth capped team",
+      "fourth named team",
+      "fifth named team",
     ]);
     expect(delegateCalls[0]?.task).toContain("Task-tree node integrate");
     expect(delegateCalls[0]?.task).toContain("Planning context:");
@@ -226,7 +227,8 @@ describe("task-tree society tool", () => {
         "memory bridge review",
         "tool safety review",
         "organism evidence review",
-        "fourth capped team",
+        "fourth named team",
+        "fifth named team",
       ],
       planningContext: {
         planningIntent: "organism_entry",
