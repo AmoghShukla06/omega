@@ -352,7 +352,10 @@ describe("quota-aware provider accounts behind the call meter", () => {
     expect(wrapped.id).toBe("gpt-4o");
     await expect(wrapped.generate(request)).resolves.toMatchObject({ content: "ok" });
     const lead = { providerId: "gpt-4o", model: "gpt-4o" };
-    expect(asked).toEqual([lead, lead]);
+    expect(asked).toEqual([
+      { ...lead, call: {} },
+      { ...lead, call: {} },
+    ]);
     expect(counted).toEqual([expect.objectContaining(lead)]);
     expect(counted[0]).not.toHaveProperty("otherProvider");
     expect(markExhausted).toHaveBeenCalledWith("acct_first", expect.any(Number));
