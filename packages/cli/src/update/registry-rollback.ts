@@ -20,7 +20,8 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { regExpTest } from "../own-fields.js";
-import { installStagedNpm, type StagedInstallSeams } from "./staged-install.js";
+import { withAutoUpdateLock } from "./auto-update.js";
+import { changedInstall, installStagedNpm, leftoverNote, lockRefusal, missingPackageNote, npmLowSpaceReason, npmPackageDir, type StagedInstallSeams } from "./staged-install.js";
 
 const HISTORY_FILE = "registry-install-history.json";
 const MAX_ENTRIES = 5;
@@ -165,10 +166,10 @@ export type RegistryRollbackOutcome =
   | { readonly kind: "prefix-mismatch"; readonly recordedPrefix: string }
   | { readonly kind: "dry-run"; readonly entry: RegistryInstallEntry }
   | { readonly kind: "unsupported-platform"; readonly entry: RegistryInstallEntry }
-  | { readonly kind: "npm-failed"; readonly entry: RegistryInstallEntry; readonly line: string }
+  | { readonly kind: "npm-failed"; readonly entry: RegistryInstallEntry; readonly line: string; readonly changed?: string }
   /** The new copy was not put in place; `line` says why. */
-  | { readonly kind: "refused"; readonly entry: RegistryInstallEntry; readonly line: string; readonly oldCopyKept: boolean }
-  | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry };
+  | { readonly kind: "refused"; readonly entry: RegistryInstallEntry; readonly line: string; readonly oldCopyKept: boolean; readonly changed?: string }
+  | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry; readonly missing?: string; readonly leftover?: string };
 
 /** The version a rollback goes back to: the newest recorded one for this package that is not the running version. */
 export function pickRollbackTarget(
@@ -212,10 +213,12 @@ export async function rollbackRegistryInstall(input: {
   const entry = target.entry;
   if (!yes) return { kind: "dry-run", entry };
   if (process.platform === "win32") return { kind: "unsupported-platform", entry };
-  const result = await installStagedNpm({
+  // The lock `omega update` and the background update take, so none of them replaces the copy another one installs.
+  const locked = await withAutoUpdateLock(env, () => installStagedNpm({
     prefix: entry.prefix,
     packageName: entry.packageName,
     env,
+    acceptMissing: true,
     ...(input.seams === undefined ? {} : { seams: input.seams }),
     runNpm: (stagingPrefix, npmEnv) => {
       try {
@@ -226,10 +229,19 @@ export async function rollbackRegistryInstall(input: {
         return error instanceof Error ? error.message : "npm was not run";
       }
     }
-  });
-  if (!result.ok) return { kind: result.npmFailed ? "npm-failed" : "refused", entry, line: result.reason, oldCopyKept: result.oldCopyKept };
+  }));
+  // Someone may have installed another version while this ran; then say which one, not that nothing changed.
+  const now = runningVersion === undefined ? undefined : changedInstall(npmPackageDir(entry.prefix, entry.packageName), runningVersion);
+  const changed = now === undefined ? {} : { changed: now };
+  if (!locked.acquired) {
+    const line = lockRefusal(env, locked.writeError, () => npmLowSpaceReason(entry.prefix, entry.packageName, env, input.seams?.freeBytes));
+    return { kind: "refused", entry, line, oldCopyKept: true, ...changed };
+  }
+  const result = locked.value;
+  if (!result.ok) return { kind: result.npmFailed ? "npm-failed" : "refused", entry, line: result.reason, oldCopyKept: result.oldCopyKept, ...changed };
   if (result.version !== entry.version) return { kind: "refused", entry, line: `npm installed ${result.version}, not ${entry.version}`, oldCopyKept: true };
-  return { kind: "rolled-back", entry };
+  const { missing, leftover } = result;
+  return { kind: "rolled-back", entry, ...(missing === undefined ? {} : { missing }), ...(leftover === undefined ? {} : { leftover }) };
 }
 
 /** The text and exit code for an outcome. Pure. */
@@ -250,10 +262,10 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "unsupported-platform":
       return [`omega update rollback — running npm from here is not supported on Windows. Run it yourself:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
     case "npm-failed":
-      return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  the installed version is unchanged; to run npm by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+      return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  ${outcome.changed ?? "the installed version is unchanged"}; to run npm by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
     case "refused":
-      return [`omega update rollback — not rolled back to ${outcome.entry.version}: ${visibleText(outcome.line)}.\n${outcome.oldCopyKept ? "  the installed version is unchanged.\n" : ""}`, 1];
+      return [`omega update rollback — not rolled back to ${outcome.entry.version}: ${visibleText(outcome.line)}.\n${outcome.oldCopyKept ? `  ${outcome.changed ?? "the installed version is unchanged"}.\n` : ""}`, 1];
     case "rolled-back":
-      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n`, 0];
+      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}${outcome.leftover === undefined ? "" : `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", outcome.leftover]))}`}`, 0];
   }
 }

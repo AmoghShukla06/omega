@@ -14,7 +14,7 @@ import { createChannelStopHold } from "./channel-stop-hold.js";
 import { createChannelRedrive } from "./channel-redrive.js";
 import { isReservedCredentialEnvName } from "./channel-credential-env.js";
 import { markChannelRunBody } from "./channel-run-body.js";
-import { channelRunFailure, channelRunNotice } from "./channel-send.js";
+import { channelRunFailure, channelRunNotice, NO_ANSWER_EMPTY } from "./channel-send.js";
 import { channelCancelledText, channelRunControl } from "./channel-run-control.js";
 
 /** Trusted host configuration. OAuth credentials are startup environment references, never worker inputs. */
@@ -206,11 +206,11 @@ function gmailMount(config: GmailChannelConfig, credentials: { clientId: string;
   // The agent's replies follow `format`; approval mails stay one text/plain part.
   const replyFormat = { format: config.format === "plain" ? "plain" : "markdown" } as const, plain = { format: "plain" } as const;
   // Shared with approval continuations: commit the final text before sending it, then complete the admission.
-  // The reply carries the files committed with it as attachments (see ChannelInbox.outputFiles).
-  const withFiles = (item: ChannelInboxItem) => ({ ...replyFormat, files: inbox.outputFiles(item) });
+  // The reply carries the files committed with it as attachments (see ChannelInbox.outputFiles). A reply with no text and no file says so.
+  const sendReply = (message: GmailInboundMessage, item: ChannelInboxItem, text: string, files = inbox.outputFiles(item)) => adapter.reply(message, text === "" && files.length === 0 ? NO_ANSWER_EMPTY : text, { ...replyFormat, files });
   const deliver = async (item: ChannelInboxItem, message: GmailInboundMessage, output: unknown) => {
     const reply = inbox.recordOutput(item, output);
-    await adapter.reply(message, reply, withFiles(item));
+    await sendReply(message, item, reply);
     inbox.deliver(item); active.delete(item.eventId);
   };
   const deploymentStopped = () => options.stopped?.() === true;
@@ -223,7 +223,7 @@ function gmailMount(config: GmailChannelConfig, credentials: { clientId: string;
   const run = async (message: GmailInboundMessage, item: ChannelInboxItem<Payload>): Promise<boolean | "held"> => {
     closing.signal.throwIfAborted();
     if (!sender(message.from)) throw fault();
-    if (item.output !== undefined) { await adapter.reply(message, item.output, withFiles(item)); return false; }
+    if (item.output !== undefined) { await sendReply(message, item, item.output); return false; }
     if (stopHold.hold(inbox.get(item) ?? item)) return "held";
     const key = item.threadKey, client = clientFor(message.from);
     const metadata = { channelKey: key }, listed = await client.listThreads({ entry: config.entryId, metadata: JSON.stringify(metadata) });
@@ -244,7 +244,7 @@ function gmailMount(config: GmailChannelConfig, credentials: { clientId: string;
     // The notice reads as an email: a greeting and a sign-off around it, as a reply mail has. It is recorded wrapped, so a restart re-sends the same mail.
     const ended = notice === undefined ? undefined : gmailRunNotice(notice, config.displayName);
     const reply = inbox.recordOutput(item, ended ?? joined.output, ended === undefined ? undefined : { ending: true });
-    await adapter.reply(message, reply, ended === undefined ? withFiles(item) : replyFormat);
+    await sendReply(message, item, reply);
     return false;
   };
   /** One admitted message: a reply in an approver thread, ordinary mail from an allowed sender, or nothing. */
