@@ -463,8 +463,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** Read at the key press: the window may have been made smaller after the card was drawn, and then no provider counts as shown. */
   function providersOnScreen(): readonly ProjectProviderEntry[] {
     const windowRows = Math.min(rows ?? Infinity, stdout?.rows ?? Infinity);
-    const group = room.card.current?.parentNode ?? room.card.current;
-    const fits = group !== null && group !== undefined && measureElement(group).height + rowsAbove(room.card.current) <= liveRegionRowLimit(windowRows);
+    const group = room.card.current?.parentNode;
+    const fits = group !== undefined && inFlowBottom(group) + rowsAbove(room.card.current) <= liveRegionRowLimit(windowRows);
     return fits && stdout?.columns === drawnRef.current.columns ? drawnRef.current.providers : [];
   }
   const directory = pathInRows(ceremony.directory, inner, pathRows);
@@ -626,7 +626,7 @@ function rowsAbove(card: DOMElement | null): number {
 }
 
 /** The most rows the folder's path takes, however long it is. */
-const TRUST_PATH_ROWS = 4;
+const TRUST_PATH_ROWS = 8;
 /** The answer does not cover a provider that the window cannot show: the card says so. */
 export const TRUST_TOO_SMALL = "Window too small to show every provider: one not shown is not approved";
 /** The same at 60 columns or fewer. */
@@ -711,5 +711,6 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
+import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js";

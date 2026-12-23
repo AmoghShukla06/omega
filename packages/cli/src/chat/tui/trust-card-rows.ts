@@ -1,5 +1,6 @@
 import { measureElement, type DOMElement } from "ink";
 import { useRef, useState, type RefObject } from "react";
+import { inFlowBottom } from "./live-region-cap.js";
 import { liveRegionRowLimit } from "./live-viewport.js";
 
 /**
@@ -33,7 +34,7 @@ export interface RowsLeft {
 
 /**
  * The rows a window leaves to the parts of a card that can be shortened. Everything drawn in the card's group is measured,
- * the rows under the card included, so a wrapped line, a notice or typed text is counted without being listed here.
+ * the rows over and under the card included, so a wrapped line, a notice or typed text is counted without being listed here.
  */
 export function useRowsLeft(rows: number | undefined): RowsLeft {
   const card = useRef<DOMElement | null>(null);
@@ -49,8 +50,9 @@ export function useRowsLeft(rows: number | undefined): RowsLeft {
     left: rows === undefined ? undefined : liveRegionRowLimit(rows) - taken,
     measure: () => {
       if (rows === undefined || card.current === null) return false;
-      const group = card.current.parentNode ?? card.current;
-      const next = height(group) - boxes.current.reduce((sum, box) => sum + height(box), 0);
+      const group = card.current.parentNode;
+      const drawn = group === undefined ? height(card.current) : inFlowBottom(group);
+      const next = drawn - boxes.current.reduce((sum, box) => sum + height(box), 0);
       if (next === taken) return false;
       setTaken(next);
       return true;
