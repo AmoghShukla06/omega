@@ -22,7 +22,7 @@
  * unpriced turn carries the reason it has no USD figure, so `/cost` and `--cost-budget-usd` can say it.
  */
 import {
-  accrueSpend,
+  accrueSpend, modelCallPrice,
   modelListPrice,
   OMEGA_MODEL_LIST_PRICES,
   VERTEX_REGION_PLACEHOLDER,
@@ -33,7 +33,7 @@ import {
   type OmegaModelPrice
 } from "@omega/core";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
-import { ModelCallAccount, type ModelCallRecord } from "./model-call-account.js";
+import { callsOfUsage, ModelCallAccount, type ModelCallRecord, type ModelCallTerms } from "./model-call-account.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 import { gatewayTurnCost } from "./gateway-billed-cost.js";
 import type { ChatRequestLedgerRow } from "./request-ledger.js";
@@ -199,7 +199,7 @@ export function chatTurnPrice(providerId: string, model?: string, vendor?: strin
 }
 
 /**
- * USD for one settled turn on `providerId` (the active provider's id; `model` is the chat's `--model`; `vendor` is
+ * USD at the list price for one settled turn on `providerId` (the active provider's id; `model` is the chat's `--model`; `vendor` is
  * the provider id of the route the active provider declares), or `undefined` when there is no list price or the
  * turn reported no usage.
  */
@@ -216,7 +216,7 @@ export function estimateChatTurnCostUsd(
   if (price === undefined) {
     return undefined;
   }
-  return accrueSpend(ZERO_SPEND, usage, providerId, { [providerId]: price }).usd;
+  return usageCostUsd(providerId, usage, price);
 }
 
 /** Estimated savings from cache reads compared with charging those same prompt tokens at the input rate. */
@@ -226,10 +226,7 @@ export function estimateChatCacheSavingsUsd(
   model?: string,
   vendor?: string
 ): number | undefined {
-  const read = finiteTokenCount(usage?.cacheReadInputTokens);
-  const price = chatTurnPrice(providerId, model, vendor);
-  if (read === 0 || price?.cacheReadPerMillionUsd === undefined) return undefined;
-  return read / 1_000_000 * Math.max(0, price.inputPerMillionUsd - price.cacheReadPerMillionUsd);
+  return cacheSavedUsd(usage, chatTurnPrice(providerId, model, vendor));
 }
 
 /** One settled turn's price: its USD figure, or the reason it has none. */
@@ -252,8 +249,8 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  *   OAuth credential) is unpriced with {@link CHAT_PLAN_BILLED_REASON}, even for a model the list prices;
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
- * - any other route is priced at its vendor's list price ({@link estimateChatTurnCostUsd}), else unpriced with
- *   {@link CHAT_NO_LIST_PRICE_REASON}.
+ * - any other route is priced at its vendor's list price ({@link chatTurnPrice}), each call at the rate of its own
+ *   service tier and prompt length (core's `modelCallPrice`), else unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
  *
  * `undefined` when the turn reported no usage (nothing to count).
  */
@@ -266,6 +263,8 @@ export function priceChatTurn(input: {
   readonly model?: string;
   /** The route the active provider declares (`provider.route`), forwarded by every wrapper. */
   readonly route?: ModelProvider["route"];
+  /** Set when `usage` is an estimate of one call: what the call will ask for. A metered usage carries its own calls. */
+  readonly call?: ModelCallTerms;
 }): ChatTurnCost | undefined {
   if (input.usage === undefined) {
     return undefined;
@@ -280,11 +279,30 @@ export function priceChatTurn(input: {
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
   }
-  const usd = estimateChatTurnCostUsd(input.providerId, input.usage, input.model, input.route?.providerId);
-  const cacheSavingsUsd = estimateChatCacheSavingsUsd(input.providerId, input.usage, input.model, input.route?.providerId);
-  return usd !== undefined
-    ? { usd, ...(cacheSavingsUsd !== undefined ? { cacheSavingsUsd } : {}) }
-    : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
+  const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId);
+  if (price === undefined) return { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
+  const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
+  const rated = calls.map(({ usage, terms }) => ({ usage, price: modelCallPrice(price, { ...terms, inputTokens: usage.inputTokens }) }));
+  // Calls that all have one rate are priced as their sum, as a usage nobody metered is, at the list price.
+  const parts = rated.some((call) => call.price !== rated[0]!.price) ? rated : [{ usage: input.usage, price: rated[0]?.price ?? price }];
+  let usd = 0;
+  let cacheSavingsUsd: number | undefined;
+  for (const part of parts) {
+    usd += usageCostUsd(input.providerId, part.usage, part.price);
+    const saved = cacheSavedUsd(part.usage, part.price);
+    if (saved !== undefined) cacheSavingsUsd = (cacheSavingsUsd ?? 0) + saved;
+  }
+  return { usd, ...(cacheSavingsUsd !== undefined ? { cacheSavingsUsd } : {}) };
+}
+
+function usageCostUsd(providerId: string, usage: TurnUsageTokens, price: OmegaModelPrice): number {
+  return accrueSpend(ZERO_SPEND, usage, providerId, { [providerId]: price }).usd;
+}
+
+function cacheSavedUsd(usage: TurnUsageTokens | undefined, price: OmegaModelPrice | undefined): number | undefined {
+  const read = finiteTokenCount(usage?.cacheReadInputTokens);
+  if (read === 0 || price?.cacheReadPerMillionUsd === undefined) return undefined;
+  return read / 1_000_000 * Math.max(0, price.inputPerMillionUsd - price.cacheReadPerMillionUsd);
 }
 
 /** A provider request's cumulative token reading, grouped by the work that caused it. */

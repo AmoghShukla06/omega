@@ -24,7 +24,7 @@
 
 import { OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, modelRouteTakesServerTools, type ModelProvider } from "./types.js";
 import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
-import { memorySelectionStamp } from "./agent-memory-selection-reasoning.js";
+import { memorySelectionStamp } from "./agent-memory-selection-reasoning.js"; import { requestServiceTierDeclaration } from "./model-request-reasoning.js";
 import { toolWireAliasRouteDeclaration, type ToolWireAliasRouteDeclaration } from "./tool-wire-aliases.js";
 export { memorySelectionProviderDeclaration } from "./agent-memory-selection-reasoning.js";
 
@@ -61,7 +61,7 @@ export function modelProviderDeclaration(provider: ModelProvider): ModelProvider
     ...(provider.billingSource !== undefined ? { billingSource: provider.billingSource } : {}),
     ...(provider.cacheWriteTtl !== undefined ? { cacheWriteTtl: provider.cacheWriteTtl } : {}),
     ...modelProviderTurnHintsDeclaration([provider]),
-    ...memorySelectionStamp(provider),
+    ...memorySelectionStamp(provider), ...requestServiceTierDeclaration(provider),
     ...toolWireAliasRouteDeclaration(provider),
     ...(modelRouteTakesServerTools(provider) ? { [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE]: true as const } : {})
   };

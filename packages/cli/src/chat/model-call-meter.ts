@@ -2,6 +2,7 @@ import {
   carryModelProviderDefaults,
   keepInternalCallsOnGenerate,
   modelProviderDeclaration,
+  modelRequestServiceTier,
   normalizeModelUsage,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -13,15 +14,20 @@ import {
 } from "@omega/core";
 import { openGatewayCallBilling } from "./gateway-billed-cost.js";
 import {
+  markCallUsage,
   ModelCallAccount,
   readWithin,
   reportedUsage,
   withCallTotal,
   type ModelCallRecord,
+  type ModelCallTerms,
 } from "./model-call-account.js";
 
 /** What prices one physical call. */
-export type ModelCallPricing = Pick<ModelCallRecord, "providerId" | "model" | "route">;
+export interface ModelCallPricing extends Pick<ModelCallRecord, "providerId" | "model" | "route"> {
+  /** What the call asks for, known before it is sent. A finished call's usage carries what it got, and that wins. */
+  readonly call?: ModelCallTerms;
+}
 
 /** The chat's active provider id, `--model` and route. */
 export interface ModelCallContext {
@@ -33,21 +39,31 @@ export interface ModelCallContext {
 /**
  * The identity a physical call is priced by. The lead (the leaf the chat's active provider id names) keeps the
  * chat's own provider id and `--model`; any other leaf (a delegate, verifier or fallback on another model) is
- * priced by its own id, wire model and route, never by the lead's.
+ * priced by its own id, wire model and route, never by the lead's. With `request`, the service tier it asks for is read
+ * too.
  */
-export function modelCallPricing(leaf: ModelProvider, context: ModelCallContext): ModelCallPricing {
+export function modelCallPricing(
+  leaf: ModelProvider,
+  context: ModelCallContext,
+  request?: ModelRequest,
+): ModelCallPricing {
+  const serviceTier = request === undefined ? undefined : modelRequestServiceTier(leaf, request);
+  const call =
+    request === undefined ? {} : { call: serviceTier === undefined ? {} : { serviceTier } };
   if (leaf.id === context.providerId) {
     const route = leaf.route ?? context.route;
     return {
       providerId: context.providerId,
       model: context.model,
       ...(route !== undefined ? { route } : {}),
+      ...call,
     };
   }
   return {
     providerId: leaf.id,
     model: leaf.requestModel ?? leaf.route?.modelId ?? leaf.id,
     ...(leaf.route !== undefined ? { route: leaf.route } : {}),
+    ...call,
   };
 }
 
@@ -76,7 +92,8 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
 
   const openCall = (leaf: ModelProvider, request: ModelRequest) => {
     const context = options.getContext();
-    const pricing = modelCallPricing(leaf, context);
+    const pricing = modelCallPricing(leaf, context, request);
+    const { call: asked, ...identity } = pricing;
     options.beforeCall?.(pricing);
     const account = ModelCallAccount.current();
     const billing = openGatewayCallBilling();
@@ -94,10 +111,11 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         }
         const own = withCallTotal({ ...usage });
         billing.attach(own);
+        markCallUsage(own, { ...asked, ...servedTier(response) });
         const call: ModelCallRecord = {
           usage: own,
           completed,
-          ...pricing,
+          ...identity,
           ...(leaf.id !== context.providerId ? { otherProvider: true as const } : {}),
           ...servedModel(response),
           agentId: typeof request.agent?.id === "string" ? request.agent.id : "other",
@@ -214,6 +232,12 @@ function servedModel(response: unknown): { readonly servedModel?: string } {
   return typeof model === "string" && model.length > 0 && model.length <= 200
     ? { servedModel: model }
     : {};
+}
+
+/** The service tier the vendor says served the call (OpenAI's `service_tier`), whether or not the request named one. */
+function servedTier(response: unknown): ModelCallTerms {
+  const serviceTier = field(field(response, "raw"), "service_tier");
+  return typeof serviceTier === "string" ? { serviceTier } : {};
 }
 
 /** `value`'s usage when it counts tokens. A reading with a price or a total alone cannot be metered. */

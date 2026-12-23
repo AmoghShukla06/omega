@@ -16,8 +16,8 @@
  *
  * Left out on purpose:
  * - models whose rate depends on the prompt's length (GPT-5.5 above 272,000 input tokens, Claude Haiku 5.5 above
- *   100,000): one rate per token class would misprice a long prompt, and a turn's summed usage cannot tell the tier.
- *   The Gemini API's Pro models and the GPT-6 models below are listed at the short-context rate their `source.row` names;
+ *   100,000). The Gemini API's Pro models, GPT-5.4 and the GPT-6 models below are listed at their short-prompt rate;
+ *   {@link modelCallPrice} gives one OpenAI call its long-prompt or Fast rate. A budget of `spend-budget.ts` does not use it;
  * - models no price page lists: `gemini-3.5-flash` on the Gemini API (`google:`), whose price page
  *   does not list it, and Gemini 3.5 Pro, which no Google price page lists.
  *
@@ -324,4 +324,85 @@ function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModel
  */
 function openRouterGeminiPrice(input: number, output: number, cachedInput: number, cacheStorage: number): OmegaModelPrice {
   return { ...openaiPrice(input, output, cachedInput), cacheWritePerMillionUsd: Number((input + cacheStorage).toFixed(5)) };
+}
+
+/** What decides the rate of one call, beside its model. */
+export interface OmegaModelPricedCall {
+  /** The service tier that served the call, else the one it asked for. Only OpenAI's own models (`openai:`) are priced by it. */
+  readonly serviceTier?: string | undefined;
+  /** The input tokens of this one call, cached ones included. Never the sum of several calls. */
+  readonly inputTokens?: number | undefined;
+}
+
+/** The other rates a vendor's page prints for a model: above 272,000 input tokens, on the Fast tier, and both. */
+interface CallRates {
+  readonly long?: OmegaModelPrice;
+  readonly fast?: OmegaModelPrice;
+  readonly fastLong?: OmegaModelPrice;
+}
+
+/** Above this many input tokens OpenAI charges the long-context rates for the whole request, output included. */
+const LONG_PROMPT_TOKENS = 272_000;
+
+/**
+ * Read on 2026-12-23 (UTC) from OpenAI's "Standard pricing data" (long context) and "Fast pricing data" tables, and from
+ * the price OpenRouter's model pages print from 272,000 prompt tokens. OpenAI calls the `priority` tier Fast since
+ * 2026-07-30. `model-list-prices.test.ts` compares every rate with the tables quoted in `model-list-prices.fixture.ts`.
+ */
+export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Object.freeze({
+  "openai:gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
+  "openai:gpt-6.2-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
+  "openai:gpt-6.1-terra": { long: gpt6Price(2, 7.5, 0.1, 2.5), fast: gpt6Price(2, 10, 0.1, 2.5), fastLong: gpt6Price(4, 15, 0.2, 5) },
+  "openai:gpt-6-luna": { long: gpt6Price(0.2, 0.75, 0.02, 0.25), fast: gpt6Price(0.2, 1, 0.02, 0.25), fastLong: gpt6Price(0.4, 1.5, 0.04, 0.5) },
+  "openai:gpt-5.4": { long: openaiPrice(5, 22.5, 0.5), fast: openaiPrice(5, 30, 0.5) },
+  "openai:gpt-5.4-mini": { fast: openaiPrice(1.5, 9, 0.15) },
+  "openai:gpt-5.2": { fast: openaiPrice(3.5, 28, 0.35) },
+  "openai:gpt-5.1": { fast: openaiPrice(2.5, 20, 0.25) },
+  "openai:gpt-4.1": { fast: openaiPrice(3.5, 14, 0.875) },
+  "openai:gpt-4.1-mini": { fast: openaiPrice(0.7, 2.8, 0.175) },
+  "openai:gpt-4o": { fast: openaiPrice(4.25, 17, 2.125) },
+  "openai:gpt-4o-mini": { fast: openaiPrice(0.25, 1, 0.125) },
+  "openrouter:openai/gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20) },
+  "openrouter:openai/gpt-6.2-astra": { long: gpt6Price(16, 60, 0.8, 20) },
+  "openrouter:openai/gpt-6.1-terra": { long: gpt6Price(2, 7.5, 0.1, 2.5) },
+  "openrouter:openai/gpt-6-luna": { long: gpt6Price(0.2, 0.75, 0.02, 0.25) },
+  "openrouter:openai/gpt-5.4": { long: openaiPrice(5, 22.5, 0.5) }
+});
+
+/** `rate` of each token class of two prices; a class neither names stays charged at the input rate. */
+function combinePrices(a: OmegaModelPrice, b: OmegaModelPrice, rate: (a: number, b: number) => number): OmegaModelPrice {
+  const cached = (field: "cacheReadPerMillionUsd" | "cacheWritePerMillionUsd"): Partial<OmegaModelPrice> =>
+    a[field] === undefined && b[field] === undefined ? {} : { [field]: rate(a[field] ?? a.inputPerMillionUsd, b[field] ?? b.inputPerMillionUsd) };
+  return Object.freeze({
+    inputPerMillionUsd: rate(a.inputPerMillionUsd, b.inputPerMillionUsd), outputPerMillionUsd: rate(a.outputPerMillionUsd, b.outputPerMillionUsd),
+    ...cached("cacheReadPerMillionUsd"), ...cached("cacheWritePerMillionUsd")
+  });
+}
+
+/** Every rate of a listed OpenAI model, by its list price. A gap takes the dearer guess, so that a budget never counts too little. */
+const callRatesByPrice: ReadonlyMap<OmegaModelPrice, Required<CallRates>> = new Map(
+  OMEGA_MODEL_LIST_PRICES.filter((listed) => /^(?:openai:|openrouter:openai\/)/.test(listed.ids[0]!)).map((listed) => {
+    const rates: CallRates = OMEGA_MODEL_CALL_RATES[listed.ids[0]!] ?? {};
+    const long = rates.long ?? listed.price;
+    // OpenRouter serves its listed price: it has no Fast tier to read. No Fast price on OpenAI's page: twice the standard one.
+    const fast = listed.ids[0]!.startsWith("openrouter:") ? listed.price : rates.fast ?? combinePrices(listed.price, listed.price, (a, b) => a + b);
+    return [listed.price, { long, fast, fastLong: rates.fastLong ?? combinePrices(fast, long, Math.max) }] as const;
+  })
+);
+
+/** Tiers billed at the standard rate or below it. `scale` is capacity paid for in advance. */
+const STANDARD_TIERS: ReadonlySet<string | undefined> = new Set([undefined, "default", "standard", "flex", "batch", "scale"]);
+
+/**
+ * The price of ONE call of the model whose list price is `price` (the object {@link modelListPrice} gives): the Fast rate
+ * when its service tier is `priority` or `fast`, the long-prompt rate above 272,000 input tokens, or both. A tier with an
+ * unknown name counts as Fast. A model with no published Fast rate counts twice its standard one. Any other vendor's price,
+ * and a price that is not from the list, comes back unchanged.
+ */
+export function modelCallPrice(price: OmegaModelPrice, call: OmegaModelPricedCall): OmegaModelPrice {
+  const rates = callRatesByPrice.get(price);
+  if (rates === undefined) return price;
+  const long = (call.inputTokens ?? 0) > LONG_PROMPT_TOKENS;
+  if (STANDARD_TIERS.has(call.serviceTier)) return long ? rates.long : price;
+  return long ? rates.fastLong : rates.fast;
 }

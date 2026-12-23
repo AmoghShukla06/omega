@@ -162,6 +162,7 @@ export function sumCallUsage(
   calls: readonly Pick<ModelCallRecord, "usage">[],
 ): ModelUsage | undefined {
   if (calls.length <= 1) return calls[0]?.usage;
+  const parts = calls.flatMap(({ usage }) => callsByUsage.get(usage) ?? [{ usage, terms: {} }]);
   const sum: Record<string, number> = {};
   for (const { usage } of calls) {
     for (const field of USAGE_FIELDS) {
@@ -170,5 +171,34 @@ export function sumCallUsage(
     }
   }
   mergeGatewayRunTallies(sum, ...calls.map((call) => call.usage));
+  callsByUsage.set(sum, parts);
   return sum as ModelUsage;
+}
+
+/** What prices one call beside its model and route. */
+export interface ModelCallTerms {
+  /** The service tier that served the call, else the one it asked for. */
+  readonly serviceTier?: string;
+}
+
+/** One call behind a usage object: its own token counts and terms. */
+export interface PricedModelCall {
+  readonly usage: ModelUsage;
+  readonly terms: ModelCallTerms;
+}
+
+/**
+ * The calls each usage object stands for. A call's rate depends on its own prompt length and tier, so a sum cannot be
+ * priced from its totals. Keyed by the object, as the gateway's billed costs are: a copy of a usage has no calls.
+ */
+const callsByUsage = new WeakMap<object, readonly PricedModelCall[]>();
+
+/** Records that `usage` is one call's, billed on `terms`. */
+export function markCallUsage(usage: ModelUsage, terms: ModelCallTerms): void {
+  callsByUsage.set(usage, [{ usage, terms }]);
+}
+
+/** The calls `usage` stands for, `undefined` when nobody recorded them. */
+export function callsOfUsage(usage: object): readonly PricedModelCall[] | undefined {
+  return callsByUsage.get(usage);
 }

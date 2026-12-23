@@ -1,4 +1,4 @@
-import type { ModelRequest } from "./types.js";
+import type { ModelProvider, ModelRequest } from "./types.js";
 import { carryProviderRequestMask, maskModelRequestForProvider } from "./provider-secret-mask.js";
 import { requestPromptCache } from "./prompt-cache.js";
 
@@ -49,4 +49,27 @@ export function readRequestReasoning(request: ModelRequest, minimumBudget = 0) {
     }
   }
   return { reasoningEffort, thinkingBudget };
+}
+
+type RequestServiceTier = (request: ModelRequest) => string | undefined;
+const requestServiceTierKey = Symbol.for("omega.model-provider.request-service-tier");
+type ServiceTierDeclaration = { readonly [requestServiceTierKey]?: RequestServiceTier };
+
+/** Lets a provider say which service tier it asks for with a request, before it sends it. */
+export function declareRequestServiceTier(provider: ModelProvider, read: RequestServiceTier): void {
+  Object.defineProperty(provider, requestServiceTierKey, { value: read });
+}
+
+/** The declaration of {@link declareRequestServiceTier}, as a spread for a wrapper of `provider`. */
+export function requestServiceTierDeclaration(provider: ModelProvider): ServiceTierDeclaration {
+  const read = (provider as ModelProvider & ServiceTierDeclaration)[requestServiceTierKey];
+  return read === undefined ? {} : { [requestServiceTierKey]: read };
+}
+
+/**
+ * The service tier `provider` asks for when it sends `request` (OpenAI's `service_tier`), or `undefined` when it asks for
+ * none or does not say. The vendor may serve another one: the answer names it.
+ */
+export function modelRequestServiceTier(provider: ModelProvider, request: ModelRequest): string | undefined {
+  return requestServiceTierDeclaration(provider)[requestServiceTierKey]?.(request);
 }

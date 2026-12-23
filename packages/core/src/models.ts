@@ -19,7 +19,7 @@ import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpo
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
 import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
-import { maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
+import { declareRequestServiceTier, maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING
 } from "./types.js";
@@ -2507,7 +2507,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     }
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     providerAppliedDefaultsReaders.set(this, (request, hint) => this.appliedDefaultsFor(request, hint));
-    declareToolWireAliasRoute(this, "responses", chatToolAliasRules);
+    declareToolWireAliasRoute(this, "responses", chatToolAliasRules); declareRequestServiceTier(this, (request) => this.requestTier(request));
     this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "text");
     this.honorsMaxOutputTokens = options.honorsMaxOutputTokens !== false;
     if (options.keepsTurnHints === true) {

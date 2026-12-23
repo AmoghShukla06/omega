@@ -21,7 +21,7 @@ import {
   type StructuredResponsesOptions
 } from "./models.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
-import { ownField } from "./own-fields.js";
+import { declareRequestServiceTier, modelRequestServiceTier } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
 import type {
   JsonObject,
   Modality,
@@ -271,6 +271,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
 
     this.responsesProvider = new StructuredResponsesProvider(responsesOptions);
     this.chatProvider = new ChatCompletionsCompatibleProvider(chatOptions);
+    declareRequestServiceTier(this, (request) => this.activeTransport === "responses" ? modelRequestServiceTier(this.responsesProvider, request) : undefined);
 
     if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && this.preferResponses)) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
