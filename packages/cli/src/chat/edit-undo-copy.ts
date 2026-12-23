@@ -8,7 +8,7 @@ const COPIES_DIR = ".omega/undo-copies";
 
 export const CHANGED_SINCE = "the file is not as Omega left it";
 export const forceHint = (command: "undo" | "redo"): string =>
-  `/${command} --force ${command === "undo" ? "undoes" : "redoes"} it anyway, and first keeps a copy of the file as it is now in ${COPIES_DIR}`;
+  `/${command} --force tries it anyway, and first keeps a copy of the file as it is now in ${COPIES_DIR}`;
 export const keptCopyNote = (copies: readonly string[]): string =>
   `The file${copies.length === 1 ? "" : "s"} had changed. The text from before this is in ${copies.join(", ")}`;
 

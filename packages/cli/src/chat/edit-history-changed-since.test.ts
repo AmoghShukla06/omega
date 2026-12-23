@@ -235,6 +235,18 @@ describe("/undo of a file only Omega changed", () => {
       expect(read("a.txt")).toBe(left);
     },
   );
+
+  it("follows a later edit_file that names the file in another way, past a link", async () => {
+    writeFileSync(at("a.txt"), "old\n");
+    symlinkSync(at("a.txt"), at("link.txt"));
+    write("link.txt", "new\n");
+    const gate = notingOwnEdits(async () => ({ approved: true }), root, undoStack);
+    await gate({ toolName: "edit_file", callId: "e1", arguments: { path: "a.txt" } });
+    writeFileSync(at("a.txt"), "new, edited\n");
+    result("a.txt", "", { callId: "e1", tool: "edit_file" });
+    await command("/undo");
+    expect(read("a.txt")).toBe("old\n");
+  });
 });
 
 describe("/redo after a write that never happened", () => {

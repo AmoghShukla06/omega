@@ -293,6 +293,42 @@ describe("/undo when the file of the last turn is already as before it", () => {
   }, 120_000);
 });
 
+describe("/undo and /redo of more than one change", () => {
+  it("can try the file of a turn again that was left alone", async () => {
+    const { undo, redo, read, put } = await chat(
+      { "a.txt": "a0\n", "b.txt": "b0\n" },
+      [[write("a.txt", "a1\n"), write("b.txt", "b1\n")]],
+      FULL_ACCESS,
+    );
+    put("b.txt", "mine\n");
+    expect(undo()).toMatch(/undid 1 file change .*left alone: b\.txt: .*\/undo --force tries it/u);
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["a0\n", "mine\n"]);
+    expect(undo()).toMatch(/^couldn't undo b\.txt: the file is not as Omega left it/u);
+    put("b.txt", "b1\n");
+    expect(undo()).toContain("undid 1 file change");
+    expect(read("b.txt").toString()).toBe("b0\n");
+    redo();
+    redo();
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["a1\n", "b1\n"]);
+  }, 120_000);
+
+  it("puts an edit_file and a file_write of one file back in the order they were made", async () => {
+    const { undo, redo, read } = await chat(
+      { "a.txt": "a0\n" },
+      [
+        [["edit_file", { path: "a.txt", oldString: "a0", newString: "a1" }]],
+        [write("a.txt", "a2\n")],
+      ],
+      [],
+    );
+    const steps = [undo, undo, redo, redo, undo, undo].map((step) => {
+      step();
+      return read("a.txt").toString();
+    });
+    expect(steps).toEqual(["a1\n", "a0\n", "a1\n", "a2\n", "a1\n", "a0\n"]);
+  }, 120_000);
+});
+
 describe.each([
   ["with the old bytes held", []],
   ["with only a diff", FULL_ACCESS],

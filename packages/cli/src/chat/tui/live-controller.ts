@@ -298,7 +298,7 @@ import {
   responseScopeFidelityRevisionInstruction,
 } from "../response-scope-fidelity.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
-import { describeLeftFiles, diffEditOf, noteRedoneFromBytes, noteUndoneFromBytes, redoDiffFiles, undoDiffTurn, type DiffEdit, type DiffTurn, type UndoneFile } from "../edit-diff-undo.js"; import { CHANGED_SINCE, forceHint, keptCopyNote } from "../edit-undo-copy.js";
+import { describeLeftFiles, diffEditOf, noteRedoneFromBytes, noteUndoneFromBytes, redoDiffFiles, turnToRetry, undoDiffTurn, type DiffEdit, type DiffTurn, type UndoneFile } from "../edit-diff-undo.js"; import { CHANGED_SINCE, forceHint, keptCopyNote } from "../edit-undo-copy.js";
 import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
 import { resolvesToSavedWorkflow } from "../saved-workflow-lane.js";
 import { setMcpSecret } from "../mcp-secrets.js";
@@ -5069,7 +5069,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // /undo (edit-diff-undo.ts).
   let turnDiffs: DiffEdit[] = [];
   const undoStack: DiffTurn[] = [];
-  const redoStack: Array<{ readonly turn: number; readonly files: readonly UndoneFile[] }> = [];
+  const redoStack: Array<{ readonly turn: number; readonly files: readonly UndoneFile[] }> = []; let undoCount = 0; const undoneAt = new WeakMap<object, number>(); // /redo takes the newest /undo first, from the bytes or from a diff
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
   let structuredEditUndoTrimmed = 0;
@@ -14301,7 +14301,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           if (structured.before === null) rmSync(targetAbs, { force: true });
           else writeFileSync(targetAbs, structured.beforeBytes ?? structured.before);
-          structuredEditRedoStack.push(noteFileLeft(structured, options.workspaceRoot)); noteUndoneFromBytes(undoStack, options.workspaceRoot, structured); const kept = guard.copy === undefined ? "" : ` · ${keptCopyNote([guard.copy])}`;
+          structuredEditRedoStack.push(noteFileLeft(structured, options.workspaceRoot)); noteUndoneFromBytes(undoStack, options.workspaceRoot, structured); undoneAt.set(structured, ++undoCount); const kept = guard.copy === undefined ? "" : ` · ${keptCopyNote([guard.copy])}`;
           handlers?.onMessage({ id, role: "system", text: structured.before === null ? `↩ removed ${structured.path} · /redo to restore${shellNote}${kept}` : `↩ restored ${structured.path} · /redo to reapply${shellNote}${kept}` });
         } catch {
           structuredEditUndoStack.push(structured);
@@ -14320,8 +14320,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (entry === undefined || r === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
       const left = describeLeftFiles(r.left);
       if (r.undone.length > 0) {
-        redoStack.push({ turn: entry.turn, files: r.undone });
-        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`}${r.already.length === 0 ? "" : ` (already as before it: ${r.already.join(", ")})`} · /redo to restore${shellNote}${r.copies.length === 0 ? "" : ` · ${keptCopyNote(r.copies)}`}` });
+        const undone = { turn: entry.turn, files: r.undone }; redoStack.push(undone); undoneAt.set(undone, ++undoCount); const retry = turnToRetry(entry, r.left); if (retry !== undefined) undoStack.push(retry); // the files left alone can be tried again
+        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`}${r.already.length === 0 ? "" : ` (already as before it: ${r.already.join(", ")})`} · /redo to restore${r.left.some((file) => file.why === CHANGED_SINCE) ? ` · ${forceHint("undo")}` : ""}${shellNote}${r.copies.length === 0 ? "" : ` · ${keptCopyNote(r.copies)}`}` });
       } else if (r.left.some((file) => file.retry)) {
         undoStack.push(entry); // nothing was changed → keep the entry so the user can retry
         handlers?.onMessage({ id, role: "system", text: `couldn't undo ${left}. Nothing was changed${r.left.some((file) => file.why === CHANGED_SINCE) ? `. ${forceHint("undo")}` : ""}${shellNote}` });
@@ -14331,7 +14331,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     redoEdits(force = false) {
       const id = `redo-${createIdentifierSuffix()}`; dropUnwrittenEdits(structuredEditUndoStack, structuredEditRedoStack);
-      const structured = structuredEditRedoStack.pop();
+      const undoneLast = (stack: readonly object[]): number => undoneAt.get(stack[stack.length - 1] ?? {}) ?? 0; const structured = undoneLast(redoStack) > undoneLast(structuredEditRedoStack) ? undefined : structuredEditRedoStack.pop();
       if (structured !== undefined) {
         try {
           const targetAbs = path.resolve(options.workspaceRoot, structured.path); const guard = guardChangedFile(structured, "redo", options.workspaceRoot, force);

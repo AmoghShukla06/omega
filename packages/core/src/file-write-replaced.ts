@@ -118,7 +118,7 @@ function messageOf(error: unknown): string {
  */
 export function appendRefusal(filePath: string, before: FileBeforeWrite): string | undefined {
   const cannot = `file_write: cannot append to ${filePath} because`;
-  if (before.state === "unreadable") return `${cannot} its existing contents are unreadable. Nothing was written. Make the file readable first, or append with a shell command.`;
+  if (before.state === "unreadable") return `${cannot} its existing contents could not be read: it is not readable, or it is too large. Nothing was written. Append with a shell command.`;
   if (before.state === "absent") {
     if (before.proven) return undefined;
     const why = before.why.split("\n", 1)[0]!.trim().slice(0, 300).replace(/\.$/u, "");

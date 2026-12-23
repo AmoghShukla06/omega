@@ -170,6 +170,13 @@ export function undoDiffTurn(
   return { undone, already, left, copies };
 }
 
+/** The part of a turn that `undoDiffTurn` left alone and that can work later; undefined when there is none. */
+export function turnToRetry(turn: DiffTurn, left: readonly LeftFile[]): DiffTurn | undefined {
+  const names = new Set(left.filter((file) => file.retry).map((file) => file.path));
+  const edits = turn.edits.filter((edit) => names.has(edit.path));
+  return edits.length === 0 ? undefined : { turn: turn.turn, edits };
+}
+
 /** Puts back what `undoDiffTurn` undid, in each file nobody changed since; with `force` in those too, after a copy. */
 export function redoDiffFiles(
   files: readonly UndoneFile[],

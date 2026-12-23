@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
@@ -364,8 +364,17 @@ export function notingOwnEdits<Request extends { readonly toolName: string; read
 function entriesFor(undoStack: readonly ChatEditDelta[], workspaceRoot: string, callArguments: unknown): ChatEditDelta[] {
   const target = ownField(callArguments, "path");
   if (typeof target !== "string") return [];
-  const file = path.resolve(workspaceRoot, target);
-  return undoStack.filter((edit) => path.resolve(workspaceRoot, edit.path) === file);
+  const file = realFile(path.resolve(workspaceRoot, target));
+  return undoStack.filter((edit) => realFile(path.resolve(workspaceRoot, edit.path)) === file);
+}
+
+/** One file can be named in two ways, by a link and by its own name. */
+function realFile(file: string): string {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
 }
 
 /** What /redo held when a write was approved. The write ends it, unless the write never happens. */
