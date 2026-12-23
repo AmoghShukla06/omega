@@ -224,7 +224,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js";
 import {
-  resolveMaxRetries, resolveRetryWindowMs,
+  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -937,7 +937,7 @@ async function runChatCommand(
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
     const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
-    return createChatReasoningEffortProvider(budgeted, { callProvider: societyCallProvider(budgeted, io.env ?? process.env),
+    return createChatReasoningEffortProvider(budgeted, { callProvider: societyCallProvider(budgeted, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,

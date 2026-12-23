@@ -7,7 +7,7 @@ Fixed: a society no longer leaves out part of the work when there is more of it 
 
 Fixed: the run-wide limit (`runLimiter`, `--max-concurrent-subtasks`) now counts every model call of a society, not only its members' work: proposing roles, bidding, planning, naming a helper, the integrating step and the fix round take turns with the members. Before, every team's planning call started at once. Several societies that one member starts at once still plan side by side, on that member's one place. A paused member no longer keeps its place in the width: the others go on, and it takes one again when it is resumed.
 
-Fixed: in `omega chat`, a model call of a society that the provider refuses with a rate limit is sent again after a wait, as in any other turn. A team whose planning call still fails is named with the reason, the other teams' work is kept, and the run is reported as not delivered (`omega society run` exits 1). That team still works on generic subtasks, as before, but no longer counts as done because of it.
+Fixed: in `omega chat`, a model call of a society that the provider refuses with a rate limit is sent again after a wait, up to 6 times or as many as `--max-retries` or a saved `maxRetries` says (0: never). A team whose planning call still fails is named with the reason, the other teams' work is kept, and the run is reported as not delivered (`omega society run` exits 1). That team still works on generic subtasks, as before, but no longer counts as done because of it.
 
 Fixed: a society stopped by its budget or time limit names the parts nobody finished, under the partial result and as `unfinished` in `omega society run --json`.
 
