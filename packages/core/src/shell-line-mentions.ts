@@ -281,7 +281,7 @@ function rowsOf(words: readonly (string | undefined)[]): {
       index += 1;
   }
   const key = `${names.join(" ")} `;
-  return { rows: PROGRAMS.filter((row) => row.program.test(key)), from };
+  return { rows: PROGRAMS.filter((row) => regExpTest(row.program, key)), from };
 }
 
 /** Where the values of an option stand: the next word, or the same one after `=`. A `--` ends the options, but for a script's. */
