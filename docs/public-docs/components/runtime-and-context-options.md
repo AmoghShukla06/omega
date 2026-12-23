@@ -2973,7 +2973,7 @@ The test asserts both tool choices, both tool lists and the `reasoning` field of
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1443-1489`).
+The options (`packages/core/src/runtime.ts:1459-1476`).
 
 </details>
 

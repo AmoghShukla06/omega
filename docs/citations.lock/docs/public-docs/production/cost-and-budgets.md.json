@@ -16,7 +16,7 @@
       "packages/cli/src/chat/model-call-meter.ts:74-191": [{ "text": "export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {", "sha": "d49d5a465ee3" }],
       "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:88-99": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
-      "packages/cli/src/chat/tui/live-controller.ts:10507-10517": [{ "text": ": fanOutPlan.members;", "sha": "423ccf317097" }],
+      "packages/cli/src/chat/tui/live-controller.ts:10461-10471": [{ "text": ": fanOutPlan.members;", "sha": "423ccf317097" }],
       "packages/cli/src/chat/turn-cost.ts:154-220": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
       "packages/cli/src/chat/turn-cost.ts:235-282": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "3128540507d9" }],
       "packages/cli/src/chat/turn-cost.ts:364-434": [{ "text": "export interface ChatSessionCost {", "sha": "3c18668ea2b2" }],

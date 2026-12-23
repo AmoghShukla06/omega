@@ -20,7 +20,7 @@ Some commands exit 0 even though the result is negative. They are marked **Exits
 | `omega --version` | 0 | matches `^\d+\.\d+\.\d+` | Prints the CLI version: three dot-separated numbers. |
 | `omega help` | 0 | `Getting started:` | `omega --help` and `omega -h` print the same short help; `omega help --all` prints every public command, and `omega <command> --help` every option of one command. |
 | `omega -h` | 0 | `Getting started:` | `-h` used to be an unknown command. |
-| `omega no-such-command` | 1 | `Unknown command: no-such-command` | main() throws (`packages/cli/src/cli-main.ts:1603`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:214`). Every error a command throws ends the same way. |
+| `omega no-such-command` | 1 | `Unknown command: no-such-command` | main() throws (`packages/cli/src/cli-main.ts:1603`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:215`). Every error a command throws ends the same way. |
 | `omega valdate` | 1 | `Did you mean omega validate?` | An unknown command that is one or two keystrokes from a public command names it, and says where the commands are listed. |
 | `omega serve` | 1 | `omega serve needs a bearer token` | `omega serve` serves a Studio project and never starts without a token from `--token-file` or `OMEGA_SERVE_TOKEN` (`packages/agent-server/src/serve/token.ts:82`). |
 | `omega serve --help` | 0 | `Serve a Studio project over /studio/v1` | Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:208-210`). |
