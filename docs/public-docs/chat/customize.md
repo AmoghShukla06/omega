@@ -139,7 +139,7 @@ in force (/config):
   MCP servers: 0
 ```
 
-The two files merge key by key: the project's backend and theme apply, and your status line setting stays. Flags on the command line override both files. On the first start, the chat stamps a `_configVersion` into the project file.
+The two files merge key by key: the project's backend and theme apply, and your status line setting stays. Flags on the command line override both files. On the first start in a [trusted folder](sandbox-and-safety-trust.md), the chat stamps a `_configVersion` into the project file.
 
 The project cannot loosen five things:
 
