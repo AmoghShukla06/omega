@@ -20,10 +20,12 @@ import {
   fileUrlPaths,
   managedLineHit,
   managedLineOperands,
+  managedMentionHit,
   managedPathHit,
   placesFrom,
   urlInput,
   type ManagedPathHit,
+  type ManagedPathRule,
 } from "./managed-path-rules.js";
 import { pathArgumentTargets, pathGlobMatches } from "./tool-argument-validators.js";
 
@@ -41,6 +43,8 @@ export type ManagedPolicyDecision =
 export interface ManagedToolPolicyContext {
   /** Relative paths, and `path:` rules, resolve against this directory. Default the process cwd. */
   readonly workspaceRoot?: string;
+  /** Another directory a deny or ask `path:` rule also resolves against: a lane's session workspace. */
+  readonly sharedRoot?: string;
   /** The directory the command runs in, relative to the workspace root or absolute. */
   readonly cwd?: string;
   /** The call's literal path arguments (`path`, `from`, `to`, …), each one path, never shell syntax. */
@@ -162,17 +166,8 @@ export async function evaluateManagedToolPolicy(
 ): Promise<ManagedPolicyDecision> {
   if (policy === undefined) return { decision: "defer" };
   const line = commandLine?.trim() ?? "";
-  const targets = line.length > 0 ? [toolName, `${toolName}:${line}`, line] : [toolName];
-  const segments = line.length === 0 ? [] : omegaShellCommandSegments(line);
+  const { targets, segments, scoped } = ruleCandidates(toolName, line);
   const paths = new CallPaths(toolName, line, context);
-  const scoped = [
-    ...targets,
-    ...operationCandidates(toolName, line.length === 0 ? undefined : line),
-    ...(line.length === 0 ? [] : [`risk:${classifyOmegaCommandRisk(line).level}`]),
-  ];
-  const covers = (rule: string, candidates: readonly string[], mode: Mode): boolean =>
-    !isPathRule(rule) &&
-    candidates.some((candidate) => matchesCommandPolicyPattern(rule.trim(), candidate, mode));
   const matchesAny = async (
     rules: readonly string[] | undefined,
   ): Promise<ManagedPathHit | undefined> => {
@@ -245,6 +240,47 @@ export async function evaluateManagedToolPolicy(
   return { decision: "defer" };
 }
 
+/** What a call's name, command, operation and risk rules are compared with. */
+function ruleCandidates(toolName: string, line: string) {
+  const targets = line.length > 0 ? [toolName, `${toolName}:${line}`, line] : [toolName];
+  const scoped = [
+    ...targets,
+    ...operationCandidates(toolName, line.length === 0 ? undefined : line),
+    ...(line.length === 0 ? [] : [`risk:${classifyOmegaCommandRisk(line).level}`]),
+  ];
+  return { targets, scoped, segments: line.length === 0 ? [] : omegaShellCommandSegments(line) };
+}
+
+function covers(rule: string, candidates: readonly string[], mode: Mode): boolean {
+  return (
+    !isPathRule(rule) &&
+    candidates.some((candidate) => matchesCommandPolicyPattern(rule.trim(), candidate, mode))
+  );
+}
+
+/**
+ * Why a call must reach the approval gate although its tool asks nobody: a deny or an ask covers it, or it
+ * carries a command line that such a rule has to read. {@link evaluateManagedToolPolicy} decides there; this
+ * answers at once, for the runtime's `approvalRequired`, and never misses a call that one stops.
+ */
+export function managedToolPolicyMayStop(
+  policy: ManagedToolPolicy | undefined,
+  toolName: string,
+  commandLine?: string,
+  context: ManagedToolPolicyContext = {},
+): string | undefined {
+  const rules = [...(policy?.deny ?? []), ...(policy?.ask ?? [])];
+  if (rules.length === 0) return undefined;
+  const line = commandLine?.trim() ?? "";
+  if (!regExpTest(/^[\w-]{0,64}$/u, line))
+    return `A policy rule must read the command of "${toolName}".`;
+  const { scoped, segments } = ruleCandidates(toolName, line);
+  const rule =
+    rules.find((each) => covers(each, [...scoped, ...segments], "deny")) ??
+    new CallPaths(toolName, line, context).literalHit(rules.filter(isPathRule))?.rule;
+  return rule === undefined ? undefined : `Policy rule "${rule}" covers "${toolName}".`;
+}
+
 /** The paths a call names: its literal path arguments, and those of the command line it runs. */
 class CallPaths {
   private readonly options: { readonly workspaceRoot: string; readonly platform?: NodeJS.Platform };
@@ -266,12 +302,34 @@ class CallPaths {
     this.lineIsPath = line.length > 0 && regExpTest(PATH_TOOL, toolName);
   }
 
+  /** The first deny or ask rule that covers a path the call's arguments name, without its command line. */
+  literalHit(
+    patterns: readonly string[],
+    rules = this.compiled(patterns),
+  ): ManagedPathHit | undefined {
+    const mentions = this.context.mentions ?? [];
+    return (
+      managedPathHit(rules, [...this.named(), ...this.places(mentions)], this.options) ??
+      managedMentionHit(rules, mentions, this.starts, this.options)
+    );
+  }
+
+  private compiled(patterns: readonly string[]): readonly ManagedPathRule[] {
+    const { sharedRoot } = this.context;
+    const roots = new Set([this.options.workspaceRoot]);
+    if (sharedRoot !== undefined) roots.add(path.resolve(sharedRoot));
+    return patterns.flatMap((pattern) =>
+      [...roots].map((workspaceRoot) =>
+        compileManagedPathRule(pattern, { ...this.options, workspaceRoot }),
+      ),
+    );
+  }
+
   /** The first deny or ask rule that covers a path the call names, or that must because it is unknown. */
   async hit(patterns: readonly string[]): Promise<ManagedPathHit | undefined> {
     if (patterns.length === 0) return undefined;
-    const rules = patterns.map((pattern) => compileManagedPathRule(pattern, this.options));
-    const mentioned = this.places(this.context.mentions);
-    const literal = managedPathHit(rules, [...this.named(), ...mentioned], this.options);
+    const rules = this.compiled(patterns);
+    const literal = this.literalHit(patterns, rules);
     if (literal !== undefined || this.line.length === 0) return literal;
     if (this.lineIsPath && (this.context.paths ?? []).includes(this.line)) return undefined;
     const { line, starts } = this;

@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { guardShellCommand } from "@omega/core";
 import { regExpTest } from "../own-fields.js";
+import { isRegexpWildcard } from "./quoted-wildcard.js";
 import {
   pathArgumentTargets,
   pathGlobMatcher,
@@ -87,6 +88,29 @@ export function managedPathHit(
       const resolved = resolvePathArgument(place, options);
       const rule = rules.find((each) => each.covers(resolved));
       if (rule !== undefined) return { rule: rule.rule };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The first rule that covers a path beside other text in one of the call's one-word strings
+ * (`--file=a/b`, `x,a/b`, `HEAD:a/b`). A string longer than any path is read only as a whole, by the caller.
+ */
+export function managedMentionHit(
+  rules: readonly ManagedPathRule[],
+  mentions: readonly string[],
+  starts: readonly string[] | undefined,
+  options: ManagedPathOptions,
+): ManagedPathHit | undefined {
+  if (starts === undefined || rules.length === 0) return undefined;
+  const words = new WordPaths(rules, options);
+  for (const mention of new Set(mentions)) {
+    if (mention.length > MAX_PATH) continue;
+    for (const value of words.read(mention, starts, true)) {
+      const places = placesFrom(starts, value);
+      const hit = places === undefined ? undefined : managedPathHit(rules, [places], options);
+      if (hit !== undefined) return hit;
     }
   }
   return undefined;
@@ -269,14 +293,37 @@ class WordPaths {
   read(word: string, directories: readonly string[], input: boolean): readonly string[] {
     if (!input && regExpTest(BREAKS, word) && !this.seen.has(word)) {
       this.seen.add(word);
-      // A `*` on its own is a bullet, a column list or a schedule before it is a glob.
-      const text = word.replace(/(?<!\S)\*(?:\/\d+)?(?!\S)/gu, "_");
+      // A `*` on its own is a bullet, a column list or a schedule before it is a glob, and a `.*` between
+      // the words of a search or a message is a regular expression.
+      const text = word
+        .replace(/(?<!\S)\*(?:\/\d+)?(?!\S)/gu, (match) => "_".repeat(match.length))
+        .replace(/(?<![\w./*?~$-])\.\*(?![\w.*?-])/gu, (match, at: number) =>
+          isRegexpWildcard(word, at, directories) ? "_" : match,
+        );
       this.scripts.push({ text, directories });
     }
     for (const directory of directories) this.met.add(directory);
     const found = new Set<string>();
     for (const value of pathsInText(word)) this.consider(expandHome(value), directories, found);
+    const tops = repositoryPaths(word);
+    if (tops.length > 0)
+      for (const root of this.tops(directories))
+        for (const value of tops)
+          for (const place of [
+            path.join(root, value),
+            ...this.asPattern(root, value),
+            ...this.withInput(root, value),
+          ])
+            if (this.covered(place)) found.add(place);
     return [...found];
+  }
+
+  /** Every directory that may be the top of the repository a program runs in. */
+  private tops(directories: readonly string[]): ReadonlySet<string> {
+    const tops = new Set<string>();
+    for (const directory of [...directories, this.options.workspaceRoot])
+      for (let at = this.real(directory); !tops.has(at); at = path.dirname(at)) tops.add(at);
+    return tops;
   }
 
   private consider(value: string, directories: readonly string[], found: Set<string>): void {
@@ -345,7 +392,7 @@ class WordPaths {
 
   /**
    * A pattern the program itself expands, as curl does (`{a,b}`, `[a-z]`): the protected path it can
-   * name. A segment that is only a wildcard says nothing by itself (`*\/5 * * * *`).
+   * name. A segment that is only a wildcard says nothing by itself (`*\/5 * * * *`, `s/ .*\//`).
    */
   private asPattern(directory: string, value: string): string[] {
     if (!/[*?[{]/u.test(value) || !value.includes("/")) return [];
@@ -380,7 +427,7 @@ const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/u;
 /** Whether one segment of a program's own pattern may stand for `name`: `*`, `?`, `[…]` and `{a,b}`. */
 function segmentMayName(segment: string, name: string): boolean {
   if (segment === name) return true;
-  if (!/[*?[{]/u.test(segment) || /^[*?]+$/u.test(segment)) return false;
+  if (!/[*?[{]/u.test(segment) || /^\.?[*?]+$/u.test(segment)) return false;
   // Too many wildcards to try: it may name anything.
   if ((segment.match(/[*?[{]/gu)?.length ?? 0) > 8) return true;
   const source = segment
@@ -449,6 +496,26 @@ function pathsInText(text: string): Set<string> {
     }
   }
   return found;
+}
+
+/**
+ * The paths in a text that git reads from the top of the repository, wherever it runs: what follows a
+ * revision (`HEAD:a/b`, `:0:a/b`), and a pathspec that starts at the top (`:/a/b`, `:(top)a/b`).
+ */
+function repositoryPaths(text: string): string[] {
+  const found = new Set<string>();
+  if (!text.includes(":")) return [];
+  for (const token of new Set([text, ...text.split(/\s+/u)])) {
+    const word = token.slice(-MAX_PATH).replace(/["'\\]/gu, "");
+    const top = /(?:^|[=,])(?::\/+|:\((?:[^)]*,)?top(?:,[^)]*)?\)\/*)(.+)$/su.exec(word)?.[1];
+    for (const value of [
+      top,
+      word.slice(word.indexOf(":") + 1),
+      word.slice(word.lastIndexOf(":") + 1),
+    ])
+      if (value !== undefined && value !== "" && !value.startsWith("/")) found.add(value);
+  }
+  return [...found];
 }
 
 /** Every value attached inside a word: after `=`, `:`, `@` or `,`, from `file:`, after a `sed` letter, or in a short-option group. */

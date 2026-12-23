@@ -873,7 +873,10 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(await viaArgs(fileTools, "fetch", { url: `file://${root}/src/a.ts?x=1#L2` })).toBe(
         "allow",
       );
-      expect(await viaArgs(fileTools, "fetch", { input: "profile:build/secrets" })).toBe("allow");
+      // `profile:` is no `file:` URL, but what follows the `:` may be a path to the tool.
+      expect(managedArgumentMentions({ input: "profile:build/x" })).toEqual(["profile:build/x"]);
+      expect(await viaArgs(fileTools, "fetch", { input: "profile:src/a.ts" })).toBe("allow");
+      expect(await viaArgs(fileTools, "fetch", { input: "profile:build/secrets" })).toBe("deny");
       // A long run of prefixes is read once, not in every combination.
       expect(managedArgumentMentions({ input: "url:".repeat(2_000) })).toHaveLength(1);
       expect(managedArgumentMentions({ input: `a${'"'.repeat(200_000)}b` })).toHaveLength(1);
@@ -1242,6 +1245,112 @@ describe("Managed settings layer and named permission profiles", () => {
     const unread = await decide('cat "$DIR"/token.txt');
     expect(unread).toMatchObject({ decision: "deny" });
     expect("reason" in unread ? unread.reason : "").toContain("known only when the line runs");
+  });
+
+  it("a path deny reads a loop over directories, and a path from the top of the repository", async () => {
+    const root = await makeTempDir("omega-managed-path-loop-");
+    await mkdir(path.join(root, "build", "secrets"), { recursive: true });
+    await mkdir(path.join(root, "packages", "app", "build"), { recursive: true });
+    const decide = async (rule: string, command: string, cwd?: string) =>
+      (
+        await evaluateManagedToolPolicy({ deny: [rule] }, "shell", command, {
+          workspaceRoot: root,
+          ...(cwd !== undefined ? { cwd } : {}),
+        })
+      ).decision;
+    for (const [rule, command] of [
+      ["path:**/.env", "for p in packages/*/; do cat ${p}.env; done"],
+      ["path:**/.env", 'for d in ./*/; do cat "${d}.env"; done'],
+      ["path:build/secrets/token.txt", "for d in build/*/; do cat ${d}token.txt; done"],
+      ["path:build/secrets/token.txt", "cd build && for d in */; do cat ${d}token.txt; done"],
+    ] as const)
+      expect(await decide(rule, command), command).toBe("deny");
+    expect(await decide("path:**/.env", "for p in packages/*/; do ls ${p}src; done")).toBe("defer");
+
+    const rule = "path:build/secrets/*";
+    for (const command of [
+      "git show HEAD:build/secrets/token.txt",
+      "git show :0:build/secrets/token.txt",
+      "git cat-file -p 'HEAD~2:build/secrets/token.txt'",
+      "git log -p -- :/build/secrets",
+      "git log -p -- ':(top)build/secrets'",
+      "git restore --source=HEAD :/build/secrets/token.txt",
+      "echo HEAD:build/secrets/token.txt | git cat-file --batch",
+    ])
+      for (const cwd of [undefined, "build", "packages/app"])
+        expect(await decide(rule, command, cwd), `${cwd}: ${command}`).toBe("deny");
+    for (const command of [
+      "git show HEAD:src/a.ts",
+      "git log -- :/packages",
+      "ls build",
+      "docker run -v ./build:/build/secrets alpine",
+      "curl http://localhost:3000/build/secrets",
+    ])
+      expect(await decide(rule, command, "packages/app"), command).toBe("defer");
+  });
+
+  it("a dotfile deny tells a regular expression from the glob of a quoted command", async () => {
+    const root = await makeTempDir("omega-managed-path-wildcard-");
+    await writeFile(path.join(root, ".env"), "x", "utf8");
+    const decide = async (rule: string, command: string) =>
+      (await evaluateManagedToolPolicy({ deny: [rule] }, "shell", command, { workspaceRoot: root }))
+        .decision;
+    for (const rule of ["path:.env", "path:**/.env"]) {
+      for (const command of [
+        'grep -rn "const .* = require" src',
+        'grep -rn "export .* from" src',
+        'rg "class .* extends" src',
+        'rg "(.*) from" src',
+        "sed -i 's/const .* = 1/const a = 2/' src/a.ts",
+        "sed 's/ .*//' src/a.ts",
+        "sed -n '/export .*/p' src/a.ts",
+        "git log --grep='fix .* bug'",
+        'git commit -m "drop .* from the glob"',
+        'npx vitest run -t "loads .* files"',
+      ])
+        expect(await decide(rule, command), `${rule} ${command}`).toBe("defer");
+      for (const command of [
+        "cat .*",
+        "bash -c 'cat .*'",
+        "script -qc 'cat .*' /dev/null",
+        "script -qc 'true; A=1 cat .* | head' /dev/null",
+        "script -qc 'for f in .*; do cat $f; done' /dev/null",
+        "script -qc './show .*' /dev/null",
+        "script -qc '. .*' /dev/null",
+        "awk 'BEGIN{system(\"cat .*\")}'",
+      ])
+        expect(await decide(rule, command), `${rule} ${command}`).toBe("deny");
+    }
+  });
+
+  it("a path deny reads a path beside other text in a one-word argument", async () => {
+    const root = path.join(os.tmpdir(), "omega-managed-path-mention");
+    const decide = async (args: Record<string, unknown>) =>
+      (
+        await evaluateManagedToolPolicy(
+          { deny: ["path:build/secrets/*"], allow: ["files_convert"] },
+          "files_convert",
+          undefined,
+          {
+            workspaceRoot: root,
+            paths: managedPathArguments(args),
+            mentions: managedArgumentMentions(args),
+          },
+        )
+      ).decision;
+    for (const args of [
+      { args: ["--file=build/secrets/token.txt"] },
+      { files: "src/a.ts,build/secrets/token.txt" },
+      { ref: "HEAD:build/secrets/token.txt" },
+      { json: '{"path":"build/secrets/token.txt"}' },
+    ])
+      expect(await decide(args), JSON.stringify(args)).toBe("deny");
+    for (const args of [
+      { args: ["--file=src/a.ts"] },
+      { url: "https://example.com/?next=build/secrets/x" },
+      { text: "x".repeat(200_000) },
+    ])
+      expect(await decide(args), JSON.stringify(args).slice(0, 80)).toBe("allow");
   });
 
   it("a long command line is judged in a time that follows its length", async () => {
