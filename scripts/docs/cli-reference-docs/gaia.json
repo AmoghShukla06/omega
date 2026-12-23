@@ -1,5 +1,11 @@
 {
   "subcommands": {
-    "run": "Answer a held-out question set and grade each answer against its gold answer."
+    "run": "Answer a held-out question set and grade each answer against its gold answer.",
+    "fetch": "Write a tasks file from the GAIA validation split on Hugging Face, using your own access token."
+  },
+  "subcommandFlags": {
+    "fetch": {
+      "--out": "The tasks file to write."
+    }
   }
 }

@@ -2,11 +2,11 @@
  * Vendor list prices: the price of each model Omega prices, with the public page it was read from. This is Omega's
  * one price table: every other table of model prices in `@omega/core` is derived from it.
  *
- * Every entry is the vendor's own list price for a standard, on-demand request (not batch, flex,
- * priority, provisioned throughput or a negotiated rate), in US dollars per million tokens, read signed
- * out from `source.url` on `source.accessed` (a UTC date). `model-list-prices.test.ts` compares every
- * entry with `model-list-prices.fixture.ts`, a pinned snapshot of the values on those pages, so a price
- * changes here only together with a new reading of its page.
+ * Every entry is the vendor's own list price for a standard, on-demand request (not batch, flex, priority, provisioned
+ * throughput or a negotiated rate), in US dollars per million tokens, read signed out from `source.url` on `source.accessed`
+ * (a UTC date), except the cache-write rate of an `openrouter:anthropic/*` or `openrouter:google/gemini*` entry: it is derived
+ * (`openRouterAnthropicCacheWrite` and `openRouterGeminiPrice`, at the end). `model-list-prices.test.ts` compares every entry
+ * with `model-list-prices.fixture.ts`, a pinned snapshot of those pages' values, so a read price changes only with a new reading.
  *
  * Two surfaces use the list:
  * - the entries marked `builtIn`, Gemini 3.5 Flash on Vertex AI and GLM-5 on Vertex AI's model-as-a-service
@@ -80,7 +80,7 @@ function entry(
   row: string,
   builtIn = true
 ): OmegaModelListPrice {
-  return Object.freeze({ ids: Object.freeze([...ids]), price: Object.freeze({ ...price }), source: Object.freeze({ ...source, row }), builtIn });
+  return Object.freeze({ ids: Object.freeze([...ids]), price: Object.freeze({ ...price, ...openRouterAnthropicCacheWrite(ids, price) }), source: Object.freeze({ ...source, row }), builtIn });
 }
 
 /** Both prefixes Omega accepts for an Anthropic model. */
@@ -125,7 +125,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(["vertex-maas:zai-org/glm-5-maas", "vertex-maas:zai-org/glm-5-maas@global"],
     { inputPerMillionUsd: 1, outputPerMillionUsd: 3.2, cacheReadPerMillionUsd: 0.1 }, VERTEX_AI, "GLM's models: GLM-5 (Input, Output, Cache Hit)", true),
   entry(["openrouter:google/gemini-3.5-flash"],
-    { inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 0.08333 },
+    openRouterGeminiPrice(1.5, 9, 0.15, 0.08333),
     OPENROUTER, "How much does Gemini 3.5 Flash cost? (input, output, Cache Read, Cache Write)"),
   // Anthropic
   entry(claude("claude-fable-5-1"), anthropicPrice(10, 50, 12.5, 0.25), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5.1`),
@@ -242,17 +242,17 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(["openrouter:anthropic/claude-haiku-4.5", "openrouter:anthropic/claude-haiku-4-5"],
     openaiPrice(1, 5, 0.1), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: anthropic/claude-haiku-4.5`),
   entry(["openrouter:google/gemini-2.5-flash"],
-    openaiPrice(0.3, 2.5, 0.03), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-2.5-flash`),
+    openRouterGeminiPrice(0.3, 2.5, 0.03, 0.08333), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-2.5-flash`), // cache write: an estimate, OpenRouter's model list has no such id
   entry(["openrouter:google/gemini-2.5-flash-lite"],
-    openaiPrice(0.1, 0.4, 0.01), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-2.5-flash-lite`),
+    openRouterGeminiPrice(0.1, 0.4, 0.01, 0.08333), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-2.5-flash-lite`),
   entry(["openrouter:google/gemini-2.5-pro"],
-    openaiPrice(1.25, 10, 0.125), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-2.5-pro`),
+    openRouterGeminiPrice(1.25, 10, 0.125, 0.375), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-2.5-pro`), // cache write: an estimate, OpenRouter's model list has no such id
   entry(["openrouter:google/gemini-3-flash", "openrouter:google/gemini-3-flash-preview"],
-    openaiPrice(0.5, 3, 0.05), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-3-flash`),
+    openRouterGeminiPrice(0.5, 3, 0.05, 0.08333), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-3-flash`),
   entry(["openrouter:google/gemini-3-pro", "openrouter:google/gemini-3-pro-preview"],
-    openaiPrice(2, 12, 0.2), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-3-pro`),
+    openRouterGeminiPrice(2, 12, 0.2, 0.375), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-3-pro`), // cache write: an estimate, OpenRouter's model list has no such id
   entry(["openrouter:google/gemini-4", "openrouter:google/gemini-4-pro"],
-    openaiPrice(2, 12, 0.2), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-4`),
+    openRouterGeminiPrice(2, 12, 0.2, 0.375), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-4`), // cache write: an estimate, OpenRouter's model list has no such id
   entry(["openrouter:deepseek/deepseek-chat"],
     openaiPrice(0.28, 0.42, 0.028), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: deepseek/deepseek-chat`),
   entry(["openrouter:deepseek/deepseek-reasoner"],
@@ -280,4 +280,31 @@ export function modelListPrice(providerId: string): OmegaModelPrice | undefined 
     if (listed.ids.some((id) => wanted.includes(id.toLowerCase()))) return listed.price;
   }
   return undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The cache-write rate of an `openrouter:anthropic/*` entry, which OpenRouter's catalog does not print: 1.25 times input.
+ * OpenRouter's prompt-caching guide (https://openrouter.ai/docs/guides/best-practices/prompt-caching) says Anthropic
+ * "Cache writes (5-minute TTL): charged at 1.25x the price of the original input pricing"; it is also Anthropic's own
+ * 5-minute write rate, and `model-list-prices.test.ts` checks it against the rate Anthropic's page prints for the same
+ * model. The OpenRouter Anthropic default marks requests with `{ type: "ephemeral" }` (the 5-minute cache), so a spend
+ * budget reserves and settles its cache writes at this rate and `omega chat` prices them with it. Any other entry, or one
+ * that carries its own write rate, gets none.
+ */
+function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModelPrice): Pick<OmegaModelPrice, "cacheWritePerMillionUsd"> {
+  if (price.cacheWritePerMillionUsd !== undefined || !ids.every((id) => id.startsWith("openrouter:anthropic/"))) return {};
+  return { cacheWritePerMillionUsd: price.inputPerMillionUsd * 1.25 };
+}
+
+/**
+ * The price of an `openrouter:google/gemini*` entry. `cacheStorage` is what five minutes of cache storage costs per
+ * million tokens, which OpenRouter's model list prints as the model's cache-write price. A write also costs the input
+ * price: OpenRouter's prompt-caching guide (https://openrouter.ai/docs/guides/best-practices/prompt-caching) gives
+ * "Cache write cost = Input token price + (Cache storage price × (5 minutes / 60 minutes))". For an id that
+ * list does not have, the write rate is an estimate: it takes the highest storage price listed for that kind of model (Flash or Pro).
+ * `OPENROUTER_GEMINI_CACHE_STORAGE` in model-list-prices.fixture.ts records which is which, and the test derives every rate.
+ */
+function openRouterGeminiPrice(input: number, output: number, cachedInput: number, cacheStorage: number): OmegaModelPrice {
+  return { ...openaiPrice(input, output, cachedInput), cacheWritePerMillionUsd: Number((input + cacheStorage).toFixed(5)) };
 }

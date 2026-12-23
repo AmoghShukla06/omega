@@ -3,6 +3,7 @@ import path from "node:path";
 import { LocalSandbox, type AgentMailboxDelivery, type AgentMailboxSession, type JsonObject, type JsonValue } from "@omega/core";
 import { agentMailboxReference } from "./agent-mailbox-command.js";
 import {
+  DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS,
   delegatedWorkMailboxWorkerEventRefs,
   type DelegatedWorkMailboxWorkerEvent
 } from "./delegated-work-mailbox-events.js";
@@ -86,6 +87,12 @@ export function delegatedWorkMailboxHostedWorkerControlPollMs(args: string[]): n
 
 export function delegatedWorkMailboxHostedWorkerControlTimeoutMs(args: string[]): number {
   return Math.max(0, optionalInt(args, "--worker-control-poll-timeout-ms") ?? 30_000);
+}
+
+/** The limit for a finished worker's last events. Waiting for a hosted answer is part of delivering a question, so it adds that wait. */
+export function delegatedWorkMailboxWorkerEventSettleMs(args: string[]): number {
+  const waitsForAnswer = delegatedWorkMailboxShouldPollHostedWorkerControl(args) || delegatedWorkMailboxShouldStreamHostedWorkerControl(args);
+  return DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS + (waitsForAnswer ? delegatedWorkMailboxHostedWorkerControlTimeoutMs(args) : 0);
 }
 
 export function delegatedWorkMailboxHasWorkerControlResponder(
@@ -345,7 +352,7 @@ export async function delegatedWorkMailboxWorkerControlAnswerFromCommand(
     command: command.command,
     args: [...command.args],
     cwd: ".",
-    timeoutMs: command.timeoutMs ?? 10_000,
+    timeoutMs: command.timeoutMs ?? WORKER_CONTROL_ANSWER_COMMAND_TIMEOUT_MS,
     stdin: `${JSON.stringify(payload)}\n`
   });
   if (result.exitCode !== 0) {
@@ -616,4 +623,18 @@ function uniqueStrings(values: readonly string[]): string[] {
 
 function sanitizeCliId(value: string): string {
   return value.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "id";
+}
+
+const WORKER_CONTROL_ANSWER_COMMAND_TIMEOUT_MS = 10_000;
+
+/** How long the command that answers a worker's question may run: 0 when there is none, Infinity when it has no deadline. */
+export function delegatedWorkMailboxWorkerControlAnswerCommandMs(
+  args: string[],
+  responderProfile?: DelegatedWorkMailboxWorkerControlResponderProfile
+): number {
+  const command = delegatedWorkMailboxWorkerControlAnswerCommand(args, responderProfile);
+  if (command === undefined) return 0;
+  const timeoutMs = command.timeoutMs ?? WORKER_CONTROL_ANSWER_COMMAND_TIMEOUT_MS;
+  if (timeoutMs === 0) return Number.POSITIVE_INFINITY;
+  return timeoutMs > 0 ? timeoutMs : 30_000; // a sandbox runs a command with an unusable deadline for its own 30 s
 }

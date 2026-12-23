@@ -97,7 +97,7 @@ app.run(input)     -> Echo: hello | app.run(id, input) sessionId: s1
 
 <details><summary>Source</summary>
 
-`runtime.run` takes the agent first (`packages/core/src/runtime.ts:2523`); `app.run` looks the agent up
+`runtime.run` takes the agent first (`packages/core/src/runtime.ts:2528`); `app.run` looks the agent up
 and falls back to `defaultAgent` (`packages/core/src/framework.ts:1778-1782`, `packages/core/src/framework.ts:1830-1841`, `packages/core/src/framework.ts:1885-1888`); `runAgent` is
 `packages/core/src/framework.ts:2747`.
 
@@ -137,7 +137,7 @@ not name the mistake, so if you see `Cannot convert undefined or null to object`
 
 <details><summary>Source</summary>
 
-`RunInput`: `packages/core/src/types.ts:1478-1517`.
+`RunInput`: `packages/core/src/types.ts:1496-1535`.
 
 </details>
 
@@ -152,7 +152,7 @@ say: `memoriesRecalled` when recall found records, `usage` when the provider rep
 
 <details><summary>Source</summary>
 
-`RunOutput`: `packages/core/src/types.ts:1575`.
+`RunOutput`: `packages/core/src/types.ts:1593`.
 
 </details>
 

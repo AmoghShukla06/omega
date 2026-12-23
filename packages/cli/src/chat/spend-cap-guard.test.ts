@@ -239,10 +239,10 @@ describe("GATE-CMP-018 — hard spend caps are refused, not silently accepted", 
 
     it("says what chat's own budgets do now: they warn and start no further society route or task-tree member, never stopping the lead's turn (SOC-S2)", () => {
       const message = formatUnsupportedChatSpendFlagError(["--spend-max-usd"]);
-      expect(message).toContain("Chat's own session budgets (they warn; past them no further member of a society route or task-tree team starts, never the lead's turn; delegate_to_society, plan_task_tree and wide_research are not counted or bound yet):");
+      expect(message).toContain("Chat's own session budgets (they warn; past them no further member of a society route or task-tree team starts, never the lead's turn; delegate_to_society, plan_task_tree and wide_research are counted but not stopped):");
       expect(message).not.toContain("they do not block");
       expect(() => assertChatSpendCapsUnset(["--spend-max-usd", "5"]))
-        .toThrow("session budgets, which warn and, past them, start no further member of a society route or task-tree team, never stopping the lead's turn (delegate_to_society, plan_task_tree and wide_research are not counted or bound yet).");
+        .toThrow("session budgets, which warn and, past them, start no further member of a society route or task-tree team, never stopping the lead's turn (delegate_to_society, plan_task_tree and wide_research are counted but not stopped).");
       expect(() => assertChatSpendCapsUnset(["--spend-max-usd", "5"])).not.toThrow(/advisory session budgets/);
     });
 

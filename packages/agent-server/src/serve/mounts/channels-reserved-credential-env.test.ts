@@ -18,7 +18,7 @@ const ENTRIES = {
   gmail: { deploymentId: "d", entryId: "greet", address: "agent@example.test", pushAudience: "https://deployment.example/channels/gmail/greet",
     pushServiceAccount: "push@fixture.iam.gserviceaccount.com", allowedSenders: ["ada@example.test"],
     clientIdRef: { env: "FIXTURE_ID" }, clientSecretRef: { env: "FIXTURE_SECRET" }, refreshTokenRef: { env: "FIXTURE_REFRESH" } },
-  slack: { deploymentId: "d", entryId: "greet", teamId: "T1", appId: "A1", botUserId: "U1", allowedChannels: [], allowedUsers: [],
+  slack: { deploymentId: "d", entryId: "greet", teamId: "T1", appId: "A1", botUserId: "U1", requireMention: false, allowedChannels: [], allowedUsers: [],
     signingSecretRef: { env: "FIXTURE_SIGNING" }, botTokenRef: { env: "FIXTURE_BOT" } },
   teams: { deploymentId: "d", entryId: "greet", appId: "app", allowedTenants: ["t"], allowedUsers: ["u"], appPasswordRef: { env: "FIXTURE_PASSWORD" } },
   telegram: { deploymentId: "d", entryId: "greet", allowedChats: ["12345"], botTokenRef: { env: "FIXTURE_BOT" }, secretTokenRef: { env: "FIXTURE_SECRET" } },

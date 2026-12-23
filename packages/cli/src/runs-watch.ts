@@ -10,6 +10,7 @@ import {
   RemoteError, RemoteStatusError, UsageError, activeProfileConnection, bearerSource, boundedJson, hasRunConnectionFlag, jsonLine, request, runFailureOf,
   selectPair, serverUrl
 } from "./runs-remote.js";
+import { isPathSegment } from "./path-segment.js";
 
 /**
  * `omega runs watch`: a live view of every run on a Studio server, one line per change. It only reads
@@ -90,7 +91,7 @@ function parse(args: readonly string[]): { options: Options; flags: Map<string, 
 function validRow(value: unknown): Row | undefined {
   const id = field(value, "id"), status = field(value, "status"), created = field(value, "createdAt"), updated = field(value, "updatedAt");
   const entry = field(value, "entryId"), workflow = field(value, "workflowId");
-  if (typeof id !== "string" || id.length === 0 || id.length > 4096 || typeof status !== "string" || !READ_STATUSES.includes(status)) return undefined;
+  if (typeof id !== "string" || !isPathSegment(id) || id.length > 4096 || typeof status !== "string" || !READ_STATUSES.includes(status)) return undefined;
   if (typeof created !== "string" || !Number.isFinite(Date.parse(created)) || typeof updated !== "string" || !Number.isFinite(Date.parse(updated))) return undefined;
   if ((entry !== null && typeof entry !== "string") || typeof workflow !== "string") return undefined;
   return { id, entry: typeof entry === "string" && entry.length > 0 ? entry : workflow, workflow, status, createdAt: Date.parse(created), updatedAt: updated };

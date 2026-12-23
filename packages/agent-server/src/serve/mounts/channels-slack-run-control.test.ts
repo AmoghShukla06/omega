@@ -122,7 +122,7 @@ async function serve(channel: Partial<SlackChannelConfig> = {}, withControl = tr
     })().catch(() => { res.writeHead(500); res.end(); });
   });
   const slackBase = await listen(slack);
-  const installation: SlackChannelConfig = { deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+  const installation: SlackChannelConfig = { deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
     allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false,
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }, ...channel, apiBaseUrl: `${slackBase}/api/` };
   const inbox = new ChannelInbox();

@@ -87,6 +87,7 @@ describe.skipIf(!existsSync(bin))("piped omega chat --json whose turn fails (bui
       .map((line) => JSON.parse(line) as Record<string, unknown>)
       .filter((record) => typeof record["turn"] === "number");
   const chatArgs = ["chat", "--json", "--backend", "ollama", "--model", "qwen2.5:3b"];
+  const plainChatArgs = ["chat", "--backend", "ollama", "--model", "qwen2.5:3b"];
 
   it("a 401 on a piped turn: its failure record, the next piped turn still runs, exit 1", async () => {
     const result = await run(chatArgs, "please fail\nhello again\n");
@@ -109,6 +110,12 @@ describe.skipIf(!existsSync(bin))("piped omega chat --json whose turn fails (bui
     const records = turnRecords(result.stdout);
     expect(records.map((record) => record["turn"]), result.stdout).toEqual([1, 2]);
     for (const record of records) expect(record).not.toHaveProperty("error");
+  }, 150_000);
+
+  it("a failed plain-text piped turn keeps the non-zero exit after a later success", async () => {
+    const result = await run(plainChatArgs, "please fail\nhello again\n");
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(1);
+    expect(result.stdout).toContain("hi there");
   }, 150_000);
 
   it("the one-shot form with the same 401: exit 1", async () => {

@@ -193,6 +193,20 @@ describe("omega trace ship", () => {
     expect(c.hits).toHaveLength(0); expect(st.seen).toHaveLength(0);
   });
 
+  it("accepts a header file with Windows mode metadata", async () => {
+    const st = await studio(IN_WINDOW), c = await collector(), s = await setup(st.url);
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
+    await chmod(s.headerFile, 0o644);
+    try {
+      Object.defineProperty(process, "platform", { ...platformDescriptor, value: "win32" });
+      const r = await ship(s, c.url, "--header-file", s.headerFile);
+      expect(r.code).toBe(0);
+      expect(c.hits).toHaveLength(1);
+    } finally {
+      Object.defineProperty(process, "platform", platformDescriptor);
+    }
+  });
+
   it("refuses Host, Content-Length, Content-Type, connection-specific and Content-Encoding headers, invalid names, and text fetch cannot send, with exit 2 before any request", async () => {
     const st = await studio(IN_WINDOW), c = await collector(), s = await setup(st.url);
     const refused = ["Host: collector.example", "content-length: 5", "Content-Type: text/plain", "bad name: value", "Connection: close", "Keep-Alive: timeout=5",

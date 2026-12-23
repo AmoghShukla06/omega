@@ -1,0 +1,20 @@
+{
+  "subcommandFlags": {
+    "acp": {
+      "--echo-test": "Answer with the built-in echo backend instead of the Omega agent, to test an editor connection without a model."
+    },
+    "connect": {
+      "--port": "The port the editor's bridge listens on, on this machine. Without it, `OMEGA_IDE_PORT` is read.",
+      "--token": "The bearer token the editor's bridge expects. Without it, `OMEGA_IDE_TOKEN` is read.",
+      "--editor": {
+        "summary": "The editor the bridge belongs to.",
+        "default": "vscode"
+      }
+    },
+    "diff": {
+      "--file": "The file the change is for.",
+      "--proposed": "A file holding the proposed content.",
+      "--title": "A title for the diff in the editor."
+    }
+  }
+}

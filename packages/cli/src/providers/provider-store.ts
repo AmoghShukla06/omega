@@ -18,7 +18,7 @@
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { AuthMethodId } from "@omega/core";
-import { OmegaConnectStore, connectHomeDir } from "../connect/store.js";
+import { OmegaConnectStore, connectHomeDir, type ConnectVendor } from "../connect/store.js";
 import {
   accountHint,
   mintAccountId,
@@ -131,9 +131,46 @@ export class OmegaProviderStore {
     );
   }
 
+  /** Accounts that are usable now, preserving default-first order. */
+  async availableAccountsFor(providerId: string, now = Date.now()): Promise<readonly ProviderAccount[]> {
+    return (await this.accountsFor(providerId)).filter((account) =>
+      (account.status === "active" || account.status === "unverified") &&
+      (account.quotaExhaustedUntil === undefined || account.quotaExhaustedUntil <= now)
+    );
+  }
+
   /** One account by id, or undefined. Public projection only. */
   async account(accountId: string): Promise<ProviderAccount | undefined> {
     return (await this.list()).accounts.find((candidate) => candidate.id === accountId);
+  }
+
+  /**
+   * Persist a quota cooldown without touching the secret keyspace. Legacy connect-v1 accounts are
+   * read-only and return false; a failed write never becomes a model-call failure.
+   */
+  async markQuotaExhausted(accountId: string, until: number): Promise<boolean> {
+    if (!Number.isFinite(until) || until < 0) return false;
+    try {
+      return await this.withLock(async () => {
+        const current = await this.readNative();
+        const account = current.accounts.find((candidate) => candidate.id === accountId);
+        if (account !== undefined) {
+          const nextUntil = Math.max(account.quotaExhaustedUntil ?? 0, until);
+          if (nextUntil === account.quotaExhaustedUntil) return true;
+          await this.writeNative({
+            ...current,
+            accounts: current.accounts.map((candidate) =>
+              candidate.id === accountId ? { ...candidate, quotaExhaustedUntil: nextUntil } : candidate
+            )
+          });
+          return true;
+        }
+        const legacy = (await this.readLegacyAccounts()).accounts.find((candidate) => candidate.id === accountId);
+        return legacy === undefined ? false : await this.connectStore.markQuotaExhausted(legacy.providerId as ConnectVendor, until);
+      });
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -181,6 +218,58 @@ export class OmegaProviderStore {
         extraFields: current.extraFields
       });
       return account;
+    });
+  }
+
+  /** Update public account metadata without ever loading its secret into the returned value. */
+  async updateAccount(
+    accountId: string,
+    input: { readonly label?: string; readonly endpointId?: string | null },
+  ): Promise<ProviderAccount | undefined> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const account = current.accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) return undefined;
+      const label = input.label?.trim();
+      if (input.label !== undefined && (label === undefined || label.length === 0)) return undefined;
+      let next: ProviderAccount = {
+        ...account,
+        ...(label !== undefined ? { label } : {}),
+        ...(input.endpointId !== undefined && input.endpointId !== null ? { endpointId: input.endpointId } : {}),
+      };
+      if (input.endpointId === null) {
+        const withoutEndpoint: Record<string, unknown> = { ...next };
+        delete withoutEndpoint.endpointId;
+        next = withoutEndpoint as unknown as ProviderAccount;
+      }
+      await this.writeNative({
+        ...current,
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next : candidate),
+      });
+      return next;
+    });
+  }
+
+  /**
+   * Replace a stored credential atomically. The caller must validate the replacement first. A different API key
+   * ends the old key's quota cooldown; refreshed sign-in tokens belong to the same plan, so theirs stays.
+   */
+  async replaceSecret(accountId: string, material: ProviderSecretMaterial): Promise<ProviderAccount | undefined> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const account = current.accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) return undefined;
+      const hint = accountHint(material);
+      const next: Record<string, unknown> = { ...account, authMethod: material.kind === "api-key" ? "api-key" : account.authMethod };
+      if (hint === undefined) delete next.hint;
+      else next.hint = hint;
+      if (material.kind === "api-key" && current.secrets[accountId]?.secret !== material.secret.reveal()) delete next.quotaExhaustedUntil;
+      await this.writeNative({
+        ...current,
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as unknown as ProviderAccount : candidate),
+        secrets: { ...current.secrets, [accountId]: materialToDisk(material) },
+      });
+      return next as unknown as ProviderAccount;
     });
   }
 
@@ -265,11 +354,12 @@ export class OmegaProviderStore {
     }
     let parsed: Record<string, unknown>;
     try {
-      parsed = JSON.parse(raw) as Record<string, unknown>;
+      const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+      parsed = JSON.parse(text) as Record<string, unknown>;
     } catch (error) {
       if (error instanceof SyntaxError) {
         throw new Error(
-          `Could not read ${this.file}: not valid JSON. Fix or remove ${this.file} to recover.`
+          `Could not read ${this.file}: not valid JSON. This file holds saved provider credentials; repair the JSON syntax instead of deleting it.`
         );
       }
       throw error;

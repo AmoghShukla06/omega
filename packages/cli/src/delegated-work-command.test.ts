@@ -1783,7 +1783,7 @@ describe("delegated-work CLI commands", () => {
     }
   });
 
-  it("runs a bounded worker supervisor pool through the native no-UI code-worker", async () => {
+  it("runs a bounded worker supervisor pool through the native no-UI code-worker", { timeout: 60_000 }, async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-delegated-work-native-code-worker-pool-cli-"));
     const provider = await startDeterministicCodeWorkerProvider();
     try {

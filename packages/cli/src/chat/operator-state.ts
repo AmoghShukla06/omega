@@ -10,6 +10,7 @@ import {
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
 import type { MutableChatEffortPosture } from "./operator-effort-posture.js";
+import type { ChatLocale } from "./locale.js";
 
 export type { ChatEffortMode } from "./operator-effort.js";
 export type ChatThemeMode = "auto" | "plain" | "color";
@@ -166,6 +167,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
    */
   declinedWritePaths: string[];
   extraReadDirs: string[];
+  /** Session-scoped repository roots explicitly granted file-tool writes by `/add-dir --write`. */
+  extraWritableDirs?: string[];
   archivedAt: string | undefined;
   /** Named permission posture (Phase Y). Drives the approval-gate policy + the HUD mode tag. */
   permissionMode: ChatPermissionMode;
@@ -190,6 +193,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   fastSteering?: boolean;
   /** Active reusable named permission profile, if any. */
   permissionProfile: string | undefined;
+  /** Chat language preference; `auto` follows LC_ALL, LC_MESSAGES, LANG, then LANGUAGE. */
+  locale?: ChatLocale;
 }
 
 export interface ChatOperatorSnapshot {
@@ -211,6 +216,7 @@ export interface ChatOperatorSnapshot {
   readonly feedbackCount: number;
   readonly approvedCommands: readonly string[];
   readonly extraReadDirs: readonly string[];
+  readonly extraWritableDirs?: readonly string[];
   readonly archivedAt: string | undefined;
   // Optional on the snapshot VIEW (real `operatorSnapshot()` always sets it); kept optional so the many
   // hand-built test/status fixtures of this view don't all have to specify it.
@@ -224,6 +230,7 @@ export interface ChatOperatorDefaults {
   readonly statusline?: boolean;
   readonly keymap?: ChatKeymapMode;
   readonly vimMode?: boolean;
+  readonly locale?: ChatLocale;
 }
 
 export function createDefaultChatOperatorState(): ChatOperatorState {
@@ -247,10 +254,12 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     approvedCommandPrefixes: [],
     declinedWritePaths: [],
     extraReadDirs: [],
+    extraWritableDirs: [],
     archivedAt: undefined,
     permissionMode: "default",
     browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
-    permissionProfile: undefined
+    permissionProfile: undefined,
+    locale: "auto"
   };
 }
 
@@ -282,6 +291,9 @@ export function createChatOperatorState(defaults: ChatOperatorDefaults | undefin
     state.vimMode = defaults.vimMode;
     state.keymap = defaults.vimMode ? "vim" : "default";
   }
+  if (defaults.locale !== undefined) {
+    state.locale = defaults.locale;
+  }
   return state;
 }
 
@@ -304,6 +316,9 @@ export function operatorSnapshot(state: ChatOperatorState): ChatOperatorSnapshot
     feedbackCount: state.feedbackItems.length,
     approvedCommands: [...state.approvedCommandPrefixes],
     extraReadDirs: [...state.extraReadDirs],
+    ...(state.extraWritableDirs !== undefined && state.extraWritableDirs.length > 0
+      ? { extraWritableDirs: [...state.extraWritableDirs] }
+      : {}),
     archivedAt: state.archivedAt,
     permissionMode: state.permissionMode
   };

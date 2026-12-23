@@ -292,3 +292,53 @@ test("lock: heal --fix that shifts adjacent citations onto each other's old numb
   assert.equal(healed.status, 0, JSON.stringify(healed.json.violations));
   assert.equal(healed.json.citationLock.renumbered.length, 2);
 });
+
+test("lock: an in-place first-line edit stays unresolved until re-locked, then heals clean until edited again", (t) => {
+  const root = repo(t);
+  assert.equal(check(root, ["--update-lock", "--only", "citation-lock"]).status, 0);
+  commit(root, "lock");
+
+  // Edit the first cited line of beta() in place without touching the page.
+  editApp(root, (lines) => lines.map((line, i) => (i === 4 ? "export function beta(flag = false) {" : line)));
+  commit(root, "edit beta signature in place");
+
+  // Before re-locking, heal-citations must still flag it unresolved (exit 1).
+  const beforeLock = heal(root);
+  assert.equal(beforeLock.status, 1);
+  assert.equal(outcome(beforeLock.json)["src/app.ts:5-7"], "unresolved");
+
+  // Once a human verifies the claim and re-records the citation lock, heal-citations recognizes it as locked.
+  assert.equal(check(root, ["--update-lock", "--only", "citation-lock"]).status, 0);
+  commit(root, "re-lock after reviewing beta signature");
+  const afterLock = heal(root);
+  assert.equal(afterLock.status, 0);
+  assert.equal(outcome(afterLock.json)["src/app.ts:5-7"], "unchanged");
+  assert.equal(afterLock.json.records.find((r) => r.citation === "src/app.ts:5-7").via, "citation-lock");
+
+  // A subsequent edit to that line after the lock must go back to unresolved.
+  editApp(root, (lines) => lines.map((line, i) => (i === 4 ? "export function beta(flag = true, mode = 1) {" : line)));
+  const driftedAgain = heal(root);
+  assert.equal(driftedAgain.status, 1);
+  assert.equal(outcome(driftedAgain.json)["src/app.ts:5-7"], "unresolved");
+});
+
+test("lock: a renumbered lock entry on the same page and file satisfies heal-citations when text and sha match", (t) => {
+  const root = repo(t);
+  assert.equal(check(root, ["--update-lock", "--only", "citation-lock"]).status, 0);
+  commit(root, "lock");
+
+  // Edit beta() in place, shift it down by 2 lines, re-lock at 7-9, then shift back to 5-7 without rewriting the lock key.
+  editApp(root, (lines) => ["// a", "// b", ...lines.map((line, i) => (i === 4 ? "export function beta(v = 1) {" : line))]);
+  write(root, "docs/public-docs/index.md", PAGE.replace("src/app.ts:5-7", "src/app.ts:7-9").replace("src/app.ts:6.", "src/app.ts:8.").replace("src/app.ts:9", "src/app.ts:11"));
+  assert.equal(check(root, ["--update-lock", "--only", "citation-lock"]).status, 0);
+  commit(root, "relock at shifted lines");
+
+  // Now shift code back up by 2 lines and update page back to original lines while keeping the lock shard under 7-9.
+  editApp(root, (lines) => lines.slice(2));
+  write(root, "docs/public-docs/index.md", PAGE);
+  commit(root, "repoint page while preserving existing lock shard");
+
+  // Even when a second commit shifts blame, the renumbered lock entry still matches the exact current text and sha.
+  assert.equal(check(root, ["--only", "citation-lock"]).status, 0);
+  assert.equal(heal(root).status, 0);
+});

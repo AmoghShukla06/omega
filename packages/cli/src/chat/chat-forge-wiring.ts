@@ -57,6 +57,7 @@ import {
 } from "@omega/core";
 import { resolveForgeEmbedder } from "../forge-embedder-consent.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { chatForgeGovernedRequested, resolveChatForgeGovernedAdmission } from "./forge-governed-wiring.js";
 import { chatForgeSandboxOptions, resolveChatForgeInProcess } from "./forge-sandbox.js";
 import { workspaceOmegaStoresTrusted } from "./scheduler-store.js";
@@ -91,11 +92,7 @@ export function resolveChatForgedToolStorePath(
   if (value !== undefined && value.trim().length > 0 && !value.startsWith("--")) {
     return { path: path.resolve(workspaceRoot, value.trim()), explicit: true };
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return { path: path.join(path.resolve(chatStateDir), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
-  }
-  return { path: path.join(workspaceRoot, ".omega", CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
+  return { path: path.join(resolveChatStateDirectory(workspaceRoot, env), CHAT_FORGED_TOOL_STORE_FILE), explicit: false };
 }
 
 /** The policy every tool the chat's forge attaches asks under (see `attachedToolAnnotations` in core). */

@@ -1,9 +1,10 @@
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   LocalSandbox,
+  type Sandbox,
   builtInPersonalToolManifest,
   createToolMediaAdmissionBudget,
   createToolPermissionPrompt,
@@ -18,6 +19,8 @@ import {
   type LearningItem,
   type LearningSignal,
   type MemoryRecord,
+  type ModelProvider,
+  type ModelRequest,
   type ToolExecutionContext
 } from "./index.js";
 import { sheetToXlsx } from "./harness-os/deliverables/sheet/xlsx.js";
@@ -153,6 +156,125 @@ describe("built-in personal tools", () => {
     }
   });
 
+  it("writes a large text file through overwrite and append chunks", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-filewrite-chunks-"));
+    try {
+      const registry = registerCorePersonalTools();
+      const context = toolContext(new LocalSandbox(root));
+      const schema = registry.schemas(["file_write"])[0]!;
+      expect(schema.description).toContain('mode: "append"');
+
+      const firstChunk = "first line\n".repeat(1_000);
+      const secondChunk = "second line\n".repeat(1_000);
+      const first = await registry.execute("file_write", { path: "large.txt", content: firstChunk }, context);
+      const second = await registry.execute(
+        "file_write",
+        { path: "large.txt", content: secondChunk, mode: "append" },
+        context
+      );
+
+      expect(first.ok).toBe(true);
+      expect(second.ok).toBe(true);
+      expect(second.content).toMatchObject({ mode: "append", totalBytes: Buffer.byteLength(firstChunk + secondChunk, "utf8") });
+      await expect(context.sandbox.readFile("large.txt")).resolves.toBe(firstChunk + secondChunk);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  describe("file_write append over what is already at the path", () => {
+    const append = async (existing: Buffer | undefined, fileMode?: number) => {
+      const root = await mkdtemp(path.join(tmpdir(), "omega-filewrite-append-"));
+      const file = path.join(root, "a.txt");
+      try {
+        if (existing !== undefined) await writeFile(file, existing);
+        if (fileMode !== undefined) await chmod(file, fileMode);
+        const result = await registerCorePersonalTools().execute(
+          "file_write",
+          { path: "a.txt", content: "next\n", mode: "append" },
+          toolContext(new LocalSandbox(root))
+        );
+        if (fileMode !== undefined) await chmod(file, 0o600);
+        return { content: result.content as Record<string, unknown>, bytes: await readFile(file) };
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    };
+
+    it.each([
+      ["Latin-1", Buffer.from("caf\u00e9\n", "latin1")],
+      ["UTF-16 with a byte order mark", Buffer.from("\ufeffone\n", "utf16le")],
+      ["a character cut in half at the end", Buffer.from("caf\u00e9", "utf8").subarray(0, -1)]
+    ])("refuses %s and leaves every byte", async (_name, existing) => {
+      const { content, bytes } = await append(existing);
+      expect(content.ok).toBe(false);
+      expect(content.error).toContain("cannot append to a.txt because it is not UTF-8 text");
+      expect(bytes.equals(existing)).toBe(true);
+    });
+
+    it.skipIf(process.getuid?.() === 0)("refuses a file it cannot read and leaves every byte", async () => {
+      const existing = Buffer.from("one\n");
+      const { content, bytes } = await append(existing, 0o200);
+      expect(content.ok).toBe(false);
+      expect(bytes.equals(existing)).toBe(true);
+    });
+
+    // A sandbox on another machine: its reads can fail for a moment, or give only text.
+    const remoteAppend = async (reads: Partial<Pick<Sandbox, "readFile" | "readFileBytes">>) => {
+      const written: string[] = [];
+      const sandbox = {
+        mode: "custom",
+        readFile: async () => { throw new Error("not used"); },
+        writeFile: async (_path: string, content: string) => { written.push(content); },
+        ...reads
+      } as unknown as Sandbox;
+      const result = await registerCorePersonalTools().execute("file_write", { path: "a.txt", content: "next\n", mode: "append" }, toolContext(sandbox));
+      return { content: result.content as Record<string, unknown>, written };
+    };
+    const fails = (message: string, code?: string) => async () => { throw Object.assign(new Error(message), code === undefined ? {} : { code }); };
+
+    it.each([
+      ["a server error", fails("File download failed with HTTP 503")],
+      ["a rate limit", fails("File download failed with HTTP 429")],
+      ["a network failure", fails("fetch failed")],
+      ["a policy refusal", fails("Sandbox anti-leak policy forbids read of protected path: a.txt")]
+    ])("writes nothing when %s hides what is there", async (_name, readFileBytes) => {
+      const { content, written } = await remoteAppend({ readFileBytes });
+      expect(content.ok).toBe(false);
+      expect(content.error).toContain("it could not be read first");
+      expect(written).toEqual([]);
+    });
+
+    it.each([
+      ["ENOENT", fails("gone", "ENOENT")],
+      ["the hosted sandbox's words", fails("No such file in the workspace: a.txt")]
+    ])("creates the file when the read finds nothing there (%s)", async (_name, readFileBytes) => {
+      expect((await remoteAppend({ readFileBytes })).written).toEqual(["next\n"]);
+    });
+
+    it.each([
+      ["has no byte reads", undefined],
+      ["says it has none", fails("This remote sandbox does not support readFileBytes")]
+    ])("judges the text of a sandbox that %s", async (_name, readFileBytes) => {
+      const bytes = readFileBytes === undefined ? {} : { readFileBytes };
+      const damaged = await remoteAppend({ ...bytes, readFile: async () => "caf\ufffd\n" });
+      expect(damaged.content.error).toContain("it is not UTF-8 text");
+      expect(damaged.written).toEqual([]);
+      expect((await remoteAppend({ ...bytes, readFile: async () => "caf\u00e9\n" })).written).toEqual(["caf\u00e9\nnext\n"]);
+    });
+
+    it.each([
+      ["UTF-8 with a byte order mark", Buffer.from("\ufeffcaf\u00e9\n", "utf8")],
+      ["text with CRLF, a NUL and no line end", Buffer.from("one\r\n\u0000two", "utf8")],
+      ["an empty file", Buffer.alloc(0)],
+      ["no file", undefined]
+    ])("adds to %s and keeps what was there", async (_name, existing) => {
+      const { content, bytes } = await append(existing);
+      expect(content).toMatchObject({ mode: "append", totalBytes: bytes.byteLength });
+      expect(bytes.equals(Buffer.concat([existing ?? Buffer.alloc(0), Buffer.from("next\n")]))).toBe(true);
+    });
+  });
+
   it("withholds view_image unless the active transport explicitly opts in", () => {
     const registry = registerCorePersonalTools();
     expect(registry.get("view_image")).toBeUndefined();
@@ -235,6 +357,94 @@ describe("built-in personal tools", () => {
           expect.objectContaining({ page: 2, text: expect.stringContaining("Northwind Freight") }),
           expect.objectContaining({ page: 3, text: expect.stringContaining("final page marker") })
         ]
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("OCRs image-only PDF pages with the configured vision model and reports its usage", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-ocr-"));
+    try {
+      const requests: ModelRequest[] = [];
+      const visionModel: ModelProvider = {
+        id: "test-pdf-vision",
+        supports: ["text", "file"],
+        async generate(request) {
+          requests.push(request);
+          return {
+            content: JSON.stringify({ pages: [
+              { page: 1, text: "Scanned contract page" },
+              { page: 2, text: "Text layer page" }
+            ] }),
+            usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, costUsd: 0.0012 }
+          };
+        }
+      };
+      const registry = registerCorePersonalTools(undefined, { pdfVisionModel: visionModel });
+      const context = toolContext(new LocalSandbox(root));
+      await writeFile(path.join(root, "scan.pdf"), buildPdf(["", "Text layer page"]));
+
+      const result = await registry.execute("extract_pdf", { path: "scan.pdf" }, context);
+      expect(result.ok).toBe(true);
+      expect(result.content).toMatchObject({
+        parser: "vision-ocr",
+        ocrModel: "test-pdf-vision",
+        usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, costUsd: 0.0012 },
+        totalPages: 2,
+        pages: [
+          expect.objectContaining({ page: 1, text: "Scanned contract page" }),
+          expect.objectContaining({ page: 2, text: "Text layer page" })
+        ]
+      });
+      expect(requests).toHaveLength(1);
+      const content = requests[0]!.messages[0]!.content as { type: string; mimeType?: string }[];
+      expect(content[1]).toMatchObject({ type: "file", mimeType: "application/pdf" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a mixed PDF's text pages when OCR is unavailable or unsupported", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-mixed-"));
+    try {
+      await writeFile(path.join(root, "signed.pdf"), buildPdf(["Contract terms page", ""]));
+      const textOnly: ModelProvider = {
+        id: "test-text-only",
+        supports: ["text"],
+        async generate() {
+          throw new Error("must not be called");
+        }
+      };
+      for (const options of [{}, { pdfVisionModel: textOnly }]) {
+        const registry = registerCorePersonalTools(undefined, options);
+        const result = await registry.execute("extract_pdf", { path: "signed.pdf" }, toolContext(new LocalSandbox(root)));
+        expect(result.ok).toBe(true);
+        expect(result.content).toMatchObject({
+          totalPages: 2,
+          extractedPages: 1,
+          pages: [expect.objectContaining({ page: 1, text: "Contract terms page" })],
+          dropped: [expect.objectContaining({ page: 2, reason: expect.stringContaining("needs OCR") })]
+        });
+        expect(result.content).not.toHaveProperty("parser");
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("explains how to enable OCR when a scanned PDF has no vision model", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-no-ocr-"));
+    try {
+      const registry = registerCorePersonalTools();
+      const context = toolContext(new LocalSandbox(root));
+      await writeFile(path.join(root, "scan.pdf"), buildPdf([""]));
+
+      const result = await registry.execute("extract_pdf", { path: "scan.pdf" }, context);
+      expect(result.content).toMatchObject({
+        ok: false,
+        ocrRequired: true,
+        error: expect.stringContaining("Configure pdfVisionModel")
       });
     } finally {
       await rm(root, { recursive: true, force: true });

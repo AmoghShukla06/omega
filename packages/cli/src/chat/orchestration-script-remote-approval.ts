@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { serverUrl } from "../runs-remote.js";
 import { safeTuiText } from "./tui/error-safety.js";
+import { isPathSegment } from "../path-segment.js";
 
 export const SCRIPT_APPROVAL_TEXT_LIMIT = 16384;
 export const SCRIPT_APPROVAL_DEFAULT_TTL_MS = 600_000;
@@ -234,7 +235,7 @@ export function createOrchestrationScriptRemoteApprovals(input: CreateOrchestrat
         ...(request.threadId !== undefined ? { threadId: request.threadId } : {})
       }, REGISTER_TIMEOUT_MS);
       const id = answer !== undefined && answer.status === 201 ? own(own(answer.body, "approval"), "id") : undefined;
-      if (typeof id !== "string" || id.length === 0) {
+      if (typeof id !== "string" || !isPathSegment(id)) {
         if (!told) {
           told = true;
           notice(`Studio at ${server} did not take the script approval${answer === undefined ? "" : ` (HTTP ${answer.status})`}; the terminal card decides alone.`);

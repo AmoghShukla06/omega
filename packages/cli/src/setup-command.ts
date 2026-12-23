@@ -30,7 +30,8 @@ import {
   projectChatConfigPath,
   readChatConfigFileForWrite,
   userChatConfigPath,
-  writeChatConfigFileAtomically,
+  withChatConfigFileLock,
+  writeChatConfigFileAtomicallyWhileLocked,
   writeProjectChatConfig,
   type ChatConfig
 } from "./chat/config.js";
@@ -443,18 +444,20 @@ async function saveLocalServerChoice(
   const file = userChatConfigPath(env);
   let defaultUpdated = false;
   try {
-    const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
-    const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
-    const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
-    if (makeDefault || existingBackend.length === 0 || sameBackend) {
-      target.backend = vendor;
-      target.model = choice.model;
-      writeChatConfigFileAtomically(file, raw);
-      defaultUpdated = true;
-    }
+    withChatConfigFileLock(file, () => {
+      const raw = readChatConfigFileForWrite(file);
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? raw.chat as Record<string, unknown>
+        : raw;
+      const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
+      const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
+      if (makeDefault || existingBackend.length === 0 || sameBackend) {
+        target.backend = vendor;
+        target.model = choice.model;
+        writeChatConfigFileAtomicallyWhileLocked(file, raw);
+        defaultUpdated = true;
+      }
+    });
   } catch (error) {
     writeOut(io, `Could not save the choice: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -1216,13 +1219,13 @@ async function standaloneLiveModelSmokeCheck(input: {
       next: "use /setup smoke --live inside chat or choose a Connect backend"
     });
   }
-  const resolved = await resolveConnectBackend({
+  const resolved = permittedBackend(await resolveConnectBackend({
     vendor,
     model: input.model,
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
     ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-  });
+  }), input.env, input.backend);
   if (!resolved.ok) {
     return async () => ({
       name: "modelProvider",
@@ -1387,5 +1390,6 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
+import { permittedBackend } from "./chat/managed-settings.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";

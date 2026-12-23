@@ -817,8 +817,9 @@
       "pageSource": "omega help --all",
       "expandedUsage": [
         "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
-        "omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content \"...\" [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]",
-        "omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary \"...\"] [--evidence-ref ref] [--takeover-reason \"...\"] [--store .omega/agent-mailboxes.json] [--json]"
+        "omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content \"...\" [--caller agent:main] [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--caller agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox ack <deliveryId> --by agent:worker [--caller agent:worker] [--status handled|blocked|failed] [--summary \"...\"] [--evidence-ref ref] [--takeover-reason \"...\"] [--store .omega/agent-mailboxes.json] [--json]"
       ],
       "collapsedUsage": []
     },
@@ -1059,6 +1060,7 @@
         "omega memory consolidation receipt apply --receipt <receiptId|receipt.json> --bundle .omega/memory/baseline.json [--rehearsal rehearsal.json] [--mode dry_run|apply] [--json]",
         "omega memory consolidation rollback apply --receipt <receiptId|receipt.json> --rollback-bundle .omega/memory/baseline.json [--undo-rehearsal undo.json] [--apply-result apply.json] [--mode dry_run|apply] [--approval-ref approval:id] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--json]",
         "omega memory dream schedule [--store .omega/memory.json] [--cron \"0 3 * * *\"] [--idle-after <duration>] [--max-cost <usd>] [--max-tokens <n>] [--enable|--disable] [--json]",
+        "omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]",
         "omega memory put --content \"...\" --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note \"...\"] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]"
       ],
       "collapsedUsage": []
@@ -1419,7 +1421,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]"
+        "omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]"
       ],
       "collapsedUsage": []
     },

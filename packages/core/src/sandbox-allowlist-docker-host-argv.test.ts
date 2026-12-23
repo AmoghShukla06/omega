@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 
 const scratch: string[] = [];
-const assignmentRefusal = "Sandbox command is not in commandAllowlist: the line sets a variable that runs code or changes which program or startup file runs (LD_*, BASH_ENV, ENV, PS4, HOME, ZDOTDIR, PATH…)";
+const assignmentRefusal = "Sandbox command is not in commandAllowlist: the line sets a variable that runs code or changes which program or startup file runs (LD_*, BASH_ENV, ENV, PS4, HOME, ZDOTDIR, PATH…). Add the exact canonical line to trustedCommandLines to allow a deliberately nested command.";
 const containerCommand = { command: "sh", args: ["-c", "HOME=/tmp true"] };
 
 async function newRoot(): Promise<string> {

@@ -18,6 +18,7 @@ import {
 // by name instead of as Node's bare "fetch failed".
 import { fetchOmegaServerOrExplain } from "./omega-server-unreachable.js";
 import { SseDecoder, type SseEvent } from "./permission-watch.js";
+import { SERVER_RECORD_SPEC_REFUSAL, isInvalidAgentSpecRefusal } from "./telemetry/agent-spec-refusal.js";
 
 export interface OmegaCliServerAuth {
   readonly enabled: boolean;
@@ -129,7 +130,7 @@ export async function completeRemoteRun(
   output: RunOutput,
   metadata: JsonObject
 ): Promise<JsonObject> {
-  const response = await postServerJson(serverUrl, `/runs/${encodeURIComponent(id)}/complete`, {
+  const response = await postServerJson(serverUrl, `/runs/${pathSegment(id)}/complete`, {
     output: JSON.parse(JSON.stringify(output)) as JsonObject,
     metadata
   }, auth);
@@ -143,7 +144,7 @@ export async function failRemoteRun(
   error: string,
   metadata: JsonObject
 ): Promise<JsonObject> {
-  const response = await postServerJson(serverUrl, `/runs/${encodeURIComponent(id)}/fail`, {
+  const response = await postServerJson(serverUrl, `/runs/${pathSegment(id)}/fail`, {
     error,
     metadata
   }, auth);
@@ -238,7 +239,7 @@ export async function getRemoteAgentMailboxSnapshot(
   auth: OmegaCliServerAuth,
   sessionId: string
 ): Promise<AgentMailboxSnapshot> {
-  const response = await getServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}`, auth);
+  const response = await getServerJson(serverUrl, `/agent-mailboxes/${pathSegment(sessionId)}`, auth);
   return readJsonObjectField(response, "snapshot") as unknown as AgentMailboxSnapshot;
 }
 
@@ -247,7 +248,7 @@ export async function tryGetRemoteAgentMailboxSnapshot(
   auth: OmegaCliServerAuth,
   sessionId: string
 ): Promise<AgentMailboxSnapshot | undefined> {
-  const response = await tryGetServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}`, auth);
+  const response = await tryGetServerJson(serverUrl, `/agent-mailboxes/${pathSegment(sessionId)}`, auth);
   if (response === undefined) {
     return undefined;
   }
@@ -259,7 +260,7 @@ export async function tryGetRemoteAgentMailboxSession(
   auth: OmegaCliServerAuth,
   sessionId: string
 ): Promise<AgentMailboxSession | undefined> {
-  const parsed = await tryGetServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}`, auth);
+  const parsed = await tryGetServerJson(serverUrl, `/agent-mailboxes/${pathSegment(sessionId)}`, auth);
   if (parsed === undefined) {
     return undefined;
   }
@@ -287,7 +288,7 @@ export async function appendRemoteAgentMailboxDelivery(
   sessionId: string,
   input: JsonObject
 ): Promise<AgentMailboxDelivery> {
-  const response = await postServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}/deliveries`, input, auth);
+  const response = await postServerJson(serverUrl, `/agent-mailboxes/${pathSegment(sessionId)}/deliveries`, input, auth);
   return readJsonObjectField(response, "delivery") as unknown as AgentMailboxDelivery;
 }
 
@@ -299,7 +300,7 @@ export async function claimRemoteAgentMailboxDelivery(
 ): Promise<AgentMailboxDelivery | undefined> {
   const response = await postServerJson(
     serverUrl,
-    `/agent-mailboxes/${encodeURIComponent(sessionId)}/claim`,
+    `/agent-mailboxes/${pathSegment(sessionId)}/claim`,
     cleanJsonObject(body),
     auth
   );
@@ -314,7 +315,7 @@ export async function acknowledgeRemoteAgentMailboxDelivery(
   deliveryId: string,
   body: JsonObject
 ): Promise<AgentMailboxDelivery> {
-  const response = await postServerJson(serverUrl, `/agent-mailbox-deliveries/${encodeURIComponent(deliveryId)}/ack`, body, auth);
+  const response = await postServerJson(serverUrl, `/agent-mailbox-deliveries/${pathSegment(deliveryId)}/ack`, body, auth);
   return readJsonObjectField(response, "delivery") as unknown as AgentMailboxDelivery;
 }
 
@@ -349,7 +350,7 @@ export async function getRemoteDelegatedWorkArtifactRecord(
   recordId: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<OmegaDelegatedWorkArtifactRecord | undefined> {
-  const pathname = `/delegated-work-artifacts/${encodeURIComponent(recordId)}`;
+  const pathname = `/delegated-work-artifacts/${pathSegment(recordId)}`;
   const response = await tryGetServerJson(serverUrl, pathname, auth, fetchImpl);
   if (response === undefined) {
     return undefined;
@@ -408,7 +409,7 @@ export async function getRemoteWorkerRuntimeAdmissionRecord(
   recordId: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<OmegaWorkerRuntimeAdmissionRecord | undefined> {
-  const pathname = `/worker-runtime-admissions/${encodeURIComponent(recordId)}`;
+  const pathname = `/worker-runtime-admissions/${pathSegment(recordId)}`;
   const response = await tryGetServerJson(serverUrl, pathname, auth, fetchImpl);
   if (response === undefined) {
     return undefined;
@@ -500,10 +501,20 @@ function parseDurableRunRecord(value: JsonValue | undefined): DurableRunRecord {
   }
   return {
     ...value,
-    agent: parseAgentSpec(value.agent),
+    agent: parseServerAgentSpec(value.agent),
     input: value.input as unknown as DurableRunRecord["input"],
     checkpoints: Array.isArray(value.checkpoints) ? (value.checkpoints as unknown as DurableRunRecord["checkpoints"]) : []
   } as DurableRunRecord;
+}
+
+/** The agent spec in a server's record: a bad one is the server's fault, so the error says so instead of reading as the user's spec. Any other error is the parser's own and passes as it is. */
+function parseServerAgentSpec(value: unknown): DurableRunRecord["agent"] {
+  try {
+    return parseAgentSpec(value);
+  } catch (error) {
+    if (!isInvalidAgentSpecRefusal(error)) throw error;
+    throw new Error(`${SERVER_RECORD_SPEC_REFUSAL}${error.message}`, { cause: error });
+  }
 }
 
 function parseRemoteWorkflowRun(value: unknown): AgentWorkflowRunOutput {
@@ -586,3 +597,4 @@ export function serverAuthSecretValues(headers: Readonly<Record<string, string>>
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpExec, regExpTest } from "./own-fields.js";
+import { pathSegment } from "./path-segment.js";

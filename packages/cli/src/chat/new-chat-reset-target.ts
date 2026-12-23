@@ -46,8 +46,9 @@ export interface PreservedChatSession {
 
 /**
  * Where the reset lands. `reused` empties a record that was already empty (no data can be lost);
- * `fresh` leaves every existing record untouched and starts a new one; `in-memory-only` means no
- * durable record could be resolved or created, so only the in-process history was cleared.
+ * `fresh` leaves every existing record untouched and starts a new one; `carried` starts a new
+ * session with a reviewable brief; `in-memory-only` means no durable record could be resolved or
+ * created, so only the in-process history was cleared.
  */
 export type NewChatResetTarget =
   | { readonly kind: "reused"; readonly sessionId: string; readonly recordId: string }
@@ -56,6 +57,13 @@ export type NewChatResetTarget =
       readonly sessionId: string;
       readonly recordId: string;
       readonly preserved: PreservedChatSession;
+    }
+  | {
+      readonly kind: "carried";
+      readonly sessionId: string;
+      readonly recordId: string;
+      readonly preserved: PreservedChatSession;
+      readonly brief: string;
     }
   | { readonly kind: "in-memory-only"; readonly reason: string };
 
@@ -69,6 +77,8 @@ export interface NewChatResetTargetInput {
   readonly startup: ChatLiveSessionRef;
   /** The session new turns currently save to (differs from `startup` after `/fork` or `/resume`). */
   readonly live: ChatLiveSessionRef;
+  /** Optional reviewed brief to seed into a new session instead of starting empty. */
+  readonly carryBrief?: string;
   readonly now?: () => Date;
 }
 
@@ -81,6 +91,18 @@ export async function resolveNewChatResetTarget(
   input: NewChatResetTargetInput
 ): Promise<NewChatResetTarget> {
   const live = await readChatSessionTurns(input.store, input.live.recordId);
+  const carryBrief = input.carryBrief?.trim();
+  if (carryBrief !== undefined && carryBrief.length > 0) {
+    const preserved: PreservedChatSession = {
+      sessionId: input.live.sessionId,
+      turns: live?.turns ?? 0
+    };
+    const created = await createFreshChatSession(input, carryBrief);
+    if (created !== undefined) {
+      return { kind: "carried", sessionId: created.sessionId, recordId: created.recordId, preserved, brief: carryBrief };
+    }
+    return { kind: "in-memory-only", reason: "session_create_failed" };
+  }
   if (live !== undefined && live.turns === 0) {
     return { kind: "reused", sessionId: input.live.sessionId, recordId: input.live.recordId };
   }
@@ -125,7 +147,8 @@ async function readChatSessionTurns(
  * because `/new` starts a conversation rather than branching one.
  */
 async function createFreshChatSession(
-  input: NewChatResetTargetInput
+  input: NewChatResetTargetInput,
+  carryBrief?: string
 ): Promise<{ readonly sessionId: string; readonly recordId: string } | undefined> {
   const now = input.now?.() ?? new Date();
   const sessionId = freshChatSessionId(input.startup.sessionId, now);
@@ -135,12 +158,14 @@ async function createFreshChatSession(
       input: { input: "", sessionId, workspaceId: input.projectId },
       metadata: {
         [CHAT_SESSION_METADATA_KEY]: sessionId,
-        [CHAT_TRANSCRIPT_METADATA_KEY]: [] as unknown as JsonValue,
+        [CHAT_TRANSCRIPT_METADATA_KEY]: (carryBrief === undefined
+          ? []
+          : [{ role: "user", content: carryBrief, synthetic: "new-carry" }]) as unknown as JsonValue,
         chatSessionProtocol: CHAT_SESSION_PROTOCOL,
         projectId: input.projectId,
         ...(input.userId !== undefined ? { [CHAT_SESSION_USER_METADATA_KEY]: input.userId } : {}),
         startedAt: now.toISOString(),
-        startedBy: "new-chat"
+        startedBy: carryBrief === undefined ? "new-chat" : "new-chat-carry"
       }
     });
     return { sessionId, recordId: record.id };

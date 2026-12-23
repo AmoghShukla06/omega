@@ -60,6 +60,23 @@ function workflowReceipt(): ChatWorkflowTurnReceipt {
 }
 
 describe("/browser status", () => {
+  it("shows the persistent profile and attached Chrome warning", () => {
+    const out = capture();
+    runBrowserStatus(
+      out.io,
+      "/browser",
+      false,
+      undefined,
+      undefined,
+      new Set(BROWSER_DRIVER_TOOLS),
+      undefined,
+      { name: "work", path: "/private/omega/browser-profiles/work.json", clear: () => true, save: async () => true },
+      "http://127.0.0.1:9222"
+    );
+    expect(out.text()).toContain("Profile: work");
+    expect(out.text()).toContain("Warning: the agent and you share this Chrome's tabs, cookies, and page actions.");
+  });
+
   it("lists the governed browser tools in human mode", () => {
     const out = capture();
     runBrowserStatus(out.io, "/browser", false, undefined, undefined, new Set(BROWSER_DRIVER_TOOLS));

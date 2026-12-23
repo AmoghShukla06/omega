@@ -151,3 +151,52 @@ export function sameIpAddress(left: string, right: string): boolean {
   const b = parseIpv6(right);
   return a !== undefined && b !== undefined && a.every((byte, index) => byte === b[index]);
 }
+
+/** True when an IP literal is inside a valid IPv4 or IPv6 CIDR range. */
+export function isIpAddressInCidr(address: string, cidr: string): boolean {
+  const separator = cidr.lastIndexOf("/");
+  if (separator <= 0 || separator === cidr.length - 1) return false;
+  const network = cidr.slice(0, separator);
+  const prefixText = cidr.slice(separator + 1);
+  const addressFamily = isIP(address);
+  const networkFamily = isIP(network);
+  if ((addressFamily !== 4 && addressFamily !== 6) || (networkFamily !== 4 && networkFamily !== 6)) return false;
+
+  // IPv4-mapped IPv6 addresses inherit the IPv4 policy everywhere else, so make a
+  // configured IPv4 range apply to their embedded address too.
+  const normalizedAddress = addressFamily === 6 ? mappedIpv4(address) : address;
+  const normalizedAddressFamily = isIP(normalizedAddress);
+  if (normalizedAddressFamily !== 4 && normalizedAddressFamily !== 6) return false;
+  if (normalizedAddressFamily !== networkFamily) return false;
+
+  const maxBits = networkFamily === 4 ? 32 : 128;
+  const prefix = Number(prefixText);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits) return false;
+  const addressBytes = ipBytes(normalizedAddress, networkFamily);
+  const networkBytes = ipBytes(network, networkFamily);
+  if (addressBytes === undefined || networkBytes === undefined) return false;
+  return matchesIpv6Prefix(addressBytes, [...networkBytes], prefix);
+}
+
+/** True when an IP literal is inside any valid CIDR in `cidrs`. */
+export function isIpAddressInCidrs(address: string, cidrs: readonly string[]): boolean {
+  return cidrs.some((cidr) => isIpAddressInCidr(address, cidr));
+}
+
+function mappedIpv4(address: string): string {
+  const bytes = parseIpv6(address);
+  if (bytes === undefined || !bytes.slice(0, 10).every((byte) => byte === 0) || bytes[10] !== 0xff || bytes[11] !== 0xff) {
+    return address;
+  }
+  return `${bytes[12]}.${bytes[13]}.${bytes[14]}.${bytes[15]}`;
+}
+
+function ipBytes(address: string, family: 4 | 6): Uint8Array | undefined {
+  if (family === 4) {
+    const octets = address.split(".").map(Number);
+    return octets.length === 4 && octets.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255)
+      ? Uint8Array.from(octets)
+      : undefined;
+  }
+  return parseIpv6(address);
+}

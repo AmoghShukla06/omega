@@ -16,6 +16,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 /** The kind of thing a library item holds. */
 export type OmegaLibraryItemKind = "text" | "url" | "file" | "deliverable";
@@ -98,11 +99,6 @@ export class OmegaLibraryResource {
   remove<T = { deleted: boolean; id: string }>(id: string, options?: OmegaRequestOptions): OmegaApiPromise<T> {
     return this.t.request<T>({ method: "DELETE", path: `/workspace/library/${seg(id)}`, ...overrides(options) });
   }
-}
-
-/** Encode one path segment safely. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 /** Fold `OmegaRequestOptions` into the per-request overrides an `OmegaRequestInit` accepts. */

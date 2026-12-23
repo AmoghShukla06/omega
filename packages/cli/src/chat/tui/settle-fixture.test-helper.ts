@@ -233,6 +233,10 @@ export interface PressureControllerOptions {
   readonly store?: DurableRunStore;
   /** Record that the operator trusted the workspace (default: undecided, which runs reduced). */
   readonly trusted?: boolean;
+  /** More `omega chat` arguments, such as `--session <id>`. */
+  readonly args?: readonly string[];
+  /** Reuse a workspace: saved sessions belong to one. Default: a new one. */
+  readonly workspaceRoot?: string;
 }
 
 /**
@@ -244,7 +248,7 @@ export async function createPressureController(options: PressureControllerOption
   controller: ChatTuiController;
   provider: ContextPressureProvider;
 }> {
-  const workspaceRoot = await createGitTestWorkspace("omega-tui-settle-");
+  const workspaceRoot = options.workspaceRoot ?? await createGitTestWorkspace("omega-tui-settle-");
   const omegaHome = await mkdtemp(path.join(tmpdir(), "omega-tui-settle-home-"));
   vi.stubEnv("OMEGA_HOME", omegaHome);
   // A society turn opens the shared brain; OMEGA_BRAIN_DIR from the environment would take it outside this home.
@@ -259,7 +263,7 @@ export async function createPressureController(options: PressureControllerOption
       sessionStore: options.store ?? new InMemoryDurableRunStore(),
       workspace: workspaceRoot,
     },
-    args: [...(options.autoFold ? [] : ["--no-auto-compact"]), "--model", "gemini-3.5-flash", "--no-society-auto", "--max-retries", "0"],
+    args: [...(options.autoFold ? [] : ["--no-auto-compact"]), "--model", "gemini-3.5-flash", "--no-society-auto", "--max-retries", "0", ...(options.args ?? [])],
     workspaceRoot,
   });
   registerSettleCleanup(async () => {

@@ -267,9 +267,15 @@ function resultSignatureHash(result: unknown, expectedName: string): string | un
   const observable = ["ok", "content", "error", "media"].some((key) =>
     Object.prototype.hasOwnProperty.call(result, key));
   if (!observable) return undefined;
+  // Tools such as the browser report per-call `timing` inside content; it changes on every call.
+  let content = result.content;
+  if (isRecord(content) && Object.prototype.hasOwnProperty.call(content, "timing")) {
+    const { timing: _timing, ...observableContent } = content;
+    content = observableContent;
+  }
   return sha256("omega-tool-result", boundedCanonical({
     ok: result.ok,
-    content: result.content,
+    content,
     error: result.error,
     media: result.media,
   }));
