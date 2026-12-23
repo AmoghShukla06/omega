@@ -124,6 +124,10 @@ const UP = `${ESC}[A`;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const packed = (rows: readonly string[]): string => rows.join("").replace(/[\s│╭╮╰╯─]/gu, "");
 
+/** Waits until the screen, without spaces, shows this: a busy machine may draw it later than the key was pressed. */
+const seen = (window: Window, words: RegExp): Promise<void> =>
+  vi.waitFor(() => expect(packed(window.screen())).toMatch(words), { timeout: 8_000 });
+
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((clean) => clean()));
 afterAll(() => {
@@ -229,6 +233,7 @@ describe("the trust card of a folder whose path does not fit the window", () => 
       expect(packed(window.screen())).toContain("z-END");
       expect(packed(window.screen())).toContain("\u2026");
       await keys.press(UP);
+      await seen(window, /❯trustthis|Selected:trust/u);
       const screen = window.screen().join("\n");
       expect(screen).toMatch(rows > 17 ? /❯ trust this directory/u : /Selected: trust/u);
       expect(screen).toMatch(/run reduced/iu);
@@ -377,6 +382,7 @@ describe("the trust card of a folder whose path does not fit the window", () => 
     ]);
     await keys.press("p");
     await keys.press(UP);
+    await seen(window, /❯trustthis/u);
     const screen = window.screen().join("\n");
     expect(screen).toContain("would load if trusted");
     expect(screen).toContain("❯ trust this directory");
@@ -398,6 +404,7 @@ describe("the trust card in a window of nine to twelve rows", () => {
     async (columns, rows) => {
       const { window, keys } = await openCard(columns, rows, ["plain"]);
       for (const choice of ["Selected: run reduced", "Selected: trust this di"]) {
+        await seen(window, choice.endsWith("reduced") ? /Selected:runreduced/u : /Selected:trust/u);
         const screen = window.screen().join("\n");
         expect(screen).toContain("Directory trust check");
         expect(packed(window.screen())).toMatch(/\/plain/u);
@@ -414,6 +421,7 @@ describe("the trust card in a window of nine to twelve rows", () => {
   it("typed text leaves the title, the folder's name and the choices on the screen", async () => {
     const { window, keys } = await openCard(24, 10, ["plain"]);
     await keys.press("hello");
+    await seen(window, /Enterpaused/u);
     const screen = window.screen().join("\n");
     expect(screen).toContain("Directory trust check");
     expect(packed(window.screen())).toMatch(/\/plain/u);
@@ -427,6 +435,7 @@ describe("the trust card in a window of nine to twelve rows", () => {
     expect(window.screen().join("\n")).not.toContain("Remember");
     await pause(700); // a key counts as a shortcut only once the card has been on the screen for 600 ms
     await keys.press(" ");
+    await seen(window, /Remember:on/u);
     const screen = window.screen().join("\n");
     expect(screen).toContain("Remember: on");
     expect(screen).toContain("Selected: run reduced");
@@ -452,6 +461,8 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
     const { window, keys } = await openCard(columns, rows, [name]);
     await pause(700); // a key counts as a shortcut only once the card has been on the screen for 600 ms
     for (const key of [...STATES[state], UP]) await keys.press(key);
+    // Ten columns by three rows hold nothing that can be read.
+    if (columns > 10) await seen(window, /Selected:trust|oosmall:enlarge|oosmalltotrust/u);
     const screen = packed(window.screen()).replaceAll("↳", ""); // the mark of a continued row
     await keys.press("\r");
     await vi.waitFor(() => expect(window.written()).toMatch(ANSWERED), {
@@ -528,12 +539,10 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
   it("trust chosen in a larger window is taken back when the window gets too small, and says so", async () => {
     const { window, keys } = await openCard(40, 12, ["plain"]);
     await keys.press(UP);
-    expect(packed(window.screen())).toContain("Selected:trust");
+    await seen(window, /Selected:trust/u);
     window.resize(40, 7, true);
     await pause(700);
-    const screen = packed(window.screen());
-    expect(screen).toContain("Selected:runreduced");
-    expect(screen).toContain("Windowtoosmalltotrust");
+    await seen(window, /Selected:runreduced.*Windowtoosmalltotrust/u);
     await keys.press("\r");
     await vi.waitFor(() => expect(window.written()).toMatch(ANSWERED), { timeout: 8_000 });
     expect(ANSWERED.exec(window.written())?.[1]).toBe("Runningreduced");
@@ -548,14 +557,15 @@ describe("trust needs the title, the folder's name, the risk and the choice on t
       const { window, keys } = await openCard(24, 9, ["plain"]);
       await pause(700);
       await keys.press(UP);
-      expect(packed(window.screen())).toContain("Selected:trust");
+      await seen(window, /Selected:trust/u);
       await keys.press(" ");
+      await seen(window, /Toosmall:enlargeit/u);
       const screen = packed(window.screen());
       expect(screen).toContain("Selected:runreduced");
       expect(screen).not.toContain("Remember:on");
       expect(screen).toContain("Toosmall:enlargeit");
       for (const key of more) await keys.press(key);
-      expect(packed(window.screen()).includes("Remember:on")).toBe(more.length > 0);
+      await seen(window, more.length > 0 ? /Remember:on/u : /^(?!.*Remember:on)/u);
       await keys.press("\r");
       await vi.waitFor(() => expect(window.written()).toMatch(ANSWERED), { timeout: 8_000 });
       expect(window.written()).toContain(answered);
