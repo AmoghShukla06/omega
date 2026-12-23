@@ -87,7 +87,7 @@
       "packages/core/src/tool-emulator.ts:30-45": [{ "text": "", "sha": "4fbcc32db57c" }],
       "packages/core/src/tool-selection-middleware.ts:54-76": [{ "text": "/**", "sha": "5c2a22f8550a" }],
       "packages/core/src/tool-skill.ts:138-146": [{ "text": "export interface OmegaToolSkillRecord {", "sha": "ae3a6c4a9489" }],
-      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
+      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "1c95f2a5d38e" }],
       "packages/core/src/types.ts:164-184": [{ "text": "export interface Message {", "sha": "419edd37c6b6" }],
       "packages/core/src/types.ts:2180-2189": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "97114b0764b9" }],
       "packages/core/src/types.ts:241-256": [{ "text": "/**", "sha": "671dc545a484" }],

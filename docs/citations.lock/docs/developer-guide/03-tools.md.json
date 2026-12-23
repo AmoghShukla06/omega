@@ -8,7 +8,7 @@
       "packages/core/src/runtime.ts:11267": [{ "text": "},", "sha": "e52a1813c460" }],
       "packages/core/src/runtime.ts:7185-7193": [{ "text": "finalizationPending = true;", "sha": "158e2420a423" }],
       "packages/core/src/tools.ts:528-540": [{ "text": "register(tool: ToolDefinition): this {", "sha": "7264725179ef" }],
-      "packages/core/src/tools.ts:631-653": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "e5d5f3a09501" }],
+      "packages/core/src/tools.ts:631-653": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "a4ae1644ccbf" }],
       "packages/core/src/tools.ts:934-948": [{ "text": "const toolErrors = executionOptions.toolErrors ?? this.options.toolErrors ?? \"return\";", "sha": "fb77dcce84b5" }]
     }
   }

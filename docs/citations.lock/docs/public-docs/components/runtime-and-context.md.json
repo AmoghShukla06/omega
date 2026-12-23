@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:9774-9787": [{ "text": "}", "sha": "93013242c919" }],
       "packages/core/src/runtime.ts:9808-9823": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/streaming.ts:380-388": [{ "text": "function throwIfModelStreamAborted(signal: AbortSignal | undefined, providerId?: string): void {", "sha": "e758d11974b9" }, { "text": "function throwIfModelStreamAborted(signal: AbortSignal | undefined, providerId?: string): void {", "sha": "e758d11974b9" }],
-      "packages/core/src/tools.ts:644-662": [{ "text": "const validation = snapshotFailed ? { valid: false, errors: [{ path: \"\", message: \"must be acyclic JSON with dense data arrays\" }] } : validateAgainstSchema(args, tool.inputSchema);", "sha": "d32058b10b3b" }],
+      "packages/core/src/tools.ts:644-662": [{ "text": "const validation = snapshotFailed ? { valid: false, errors: [{ path: \"\", message: \"must be acyclic JSON with dense data arrays\" }] } : validateAgainstSchema(args, checkedInputSchema(tool));", "sha": "1fa09e6f930a" }],
       "packages/core/src/types.ts:1469-1554": [{ "text": "export interface RuntimeJournalOptions {", "sha": "e1db87c3a927" }],
       "packages/core/src/types.ts:1536-1540": [{ "text": "/**", "sha": "b777b49bfae7" }],
       "packages/core/src/types.ts:1598-1608": [{ "text": "/**", "sha": "597333ad2dc4" }],

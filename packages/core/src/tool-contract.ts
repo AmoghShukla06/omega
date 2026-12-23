@@ -1,6 +1,6 @@
 import { types as utilTypes } from "node:util";
 import { ownField } from "./own-fields.js";
-import { restrictingField } from "./declared-field.js";
+import { restrictingField } from "./declared-field.js"; import { isMcpToolSchema } from "./registered-tool-name.js";
 import { CHECKED_JSON_SCHEMA_FORMATS, checkJsonSchemaFormat } from "./json-schema-formats.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
@@ -31,8 +31,8 @@ import type { JsonObject, JsonValue } from "./types.js";
  * keyword; otherwise they pass the value, as they did before they were checked at all.
  *
  * `pattern` is compiled as an unanchored JavaScript regex with the `u` flag (without it when only that
- * compiles) and cached; a pattern that does not compile either way is ignored. Patterns are not screened for catastrophic backtracking, so a schema
- * from an untrusted source (an MCP server, say) can make a check slow.
+ * compiles) and cached; a pattern that does not compile either way is ignored. The patterns in the schema of an MCP server's
+ * tool are not run when it is called: they are the server's own, and it checks its input by them. Do not pass another schema from an untrusted source.
  */
 
 export interface SchemaValidationError {
@@ -71,7 +71,7 @@ export function validateAgainstSchema(value: unknown, schema: JsonObject, option
   try {
     // An unreadable explicit root is not an absent root: fallback would silently skip local refs.
     const root = readSchema(options, () => restrictingField(options, "root", "The schema validation options")) ?? schema;
-    validateNode(value, schema, "", errors, { root, following: new Set(), schemaFields: new WeakMap(), steps: 0 });
+    validateNode(value, schema, "", errors, { root, following: new Set(), schemaFields: new WeakMap(), steps: 0, patterns: !isMcpToolSchema(schema) });
   } catch (error) {
     if (error === SCHEMA_TOO_COMPLEX) {
       errors.push({ path: "", message: "schema too complex to validate safely" });
@@ -91,7 +91,7 @@ interface ValidationContext {
   /** One descriptor read per field for this validation, shared with references and certainty checks. */
   readonly schemaFields: WeakMap<object, Map<string, JsonValue | undefined>>;
   /** Total validateNode invocations in this validation pass, capping exponential `$ref` fan-out. */
-  steps: number;
+  steps: number; readonly patterns: boolean; // patterns: whether `pattern` and `patternProperties` are run; without it each is skipped, as one that does not compile
 }
 
 /** A single human/model-readable string, e.g. "input.count must be a number; input.mode must be one of dev, prod". */
@@ -275,7 +275,7 @@ function isFullyChecked(schema: JsonObject, context: ValidationContext): boolean
           if (normalizeTypes(keyValue, context).some((type) => !KNOWN_TYPES.has(type))) return false;
           break;
         case "pattern":
-          if (typeof keyValue !== "string" || compiledPattern(keyValue) === undefined) return false;
+          if (typeof keyValue !== "string" || compiledPattern(keyValue, context) === undefined) return false;
           break;
         case "format":
           // An unknown format is not checked, so a value that "passes" it is not known to match.
@@ -301,7 +301,7 @@ function isFullyChecked(schema: JsonObject, context: ValidationContext): boolean
           if (!pushSchema(keyValue)) return false;
           break;
         case "patternProperties":
-          if (!isJsonObject(keyValue) || schemaKeys(keyValue).some((source) => compiledPattern(source) === undefined || !pushSchema(ownSchemaField(keyValue, source, context)))) return false;
+          if (!isJsonObject(keyValue) || schemaKeys(keyValue).some((source) => compiledPattern(source, context) === undefined || !pushSchema(ownSchemaField(keyValue, source, context)))) return false;
           break;
         case "items":
           if (!(keyValue === true || (isJsonObject(keyValue) && pushSchema(keyValue)))) return false;
@@ -391,7 +391,7 @@ function validateObject(value: Record<string, unknown>, schema: JsonObject, path
   }
   const patternSchemas = ownSchemaField(schema, "patternProperties", context);
   validatePatternPropertyValues(value, patternSchemas, path, errors, context);
-  const patterns = patternPropertyMatchers(patternSchemas);
+  const patterns = patternPropertyMatchers(patternSchemas, context);
   validateAdditionalPropertyValues(value, schema, properties, patterns, path, errors, context); validateObjectKeywords(value, schema, path, errors, context);
   if (ownSchemaField(schema, "additionalProperties", context) === false && patterns !== undefined) {
     for (const key of Object.keys(value)) {
@@ -430,7 +430,7 @@ function validateString(value: string, schema: JsonObject, path: string, errors:
   }
   const pattern = ownSchemaField(schema, "pattern", context);
   if (typeof pattern === "string") {
-    const regex = compiledPattern(pattern);
+    const regex = compiledPattern(pattern, context);
     if (regex !== undefined && !regex.test(value)) {
       errors.push({ path, message: `must match the pattern ${pattern}` });
     }
@@ -443,13 +443,13 @@ function validateString(value: string, schema: JsonObject, path: string, errors:
 
 /**
  * The key patterns `patternProperties` names, which `additionalProperties: false` must allow. `[]`
- * when there are none; `undefined` when one does not compile, so no key can be refused as extra.
+ * when there are none; `undefined` when one does not compile or is not run, so no key can be refused as extra.
  */
-function patternPropertyMatchers(patternProperties: JsonValue | undefined): RegExp[] | undefined {
+function patternPropertyMatchers(patternProperties: JsonValue | undefined, context: ValidationContext): RegExp[] | undefined {
   if (!isJsonObject(patternProperties)) return [];
   const matchers: RegExp[] = [];
   for (const source of schemaKeys(patternProperties)) {
-    const pattern = compiledPattern(source);
+    const pattern = compiledPattern(source, context);
     if (pattern === undefined) return undefined;
     matchers.push(pattern);
   }
@@ -465,10 +465,10 @@ function codePointLength(value: string): number {
 const PATTERN_CACHE = new Map<string, RegExp | null>();
 
 // A schema `pattern` as a regex (`u` flag, unanchored, as JSON Schema specifies; without `u` when only
-// that compiles, such as an identity escape like `\_`), or undefined when it does not compile at all.
+// that compiles, such as an identity escape like `\_`), or undefined when it does not compile at all or this check runs none.
 // Cached, because a tool's schema is checked on every call.
-function compiledPattern(pattern: string): RegExp | undefined {
-  let regex = PATTERN_CACHE.get(pattern);
+function compiledPattern(pattern: string, context: ValidationContext): RegExp | undefined {
+  let regex = context.patterns ? PATTERN_CACHE.get(pattern) : null;
   if (regex === undefined) {
     regex = tryRegExp(pattern, "u") ?? tryRegExp(pattern, "") ?? null;
     if (PATTERN_CACHE.size >= 512) PATTERN_CACHE.clear();
@@ -601,11 +601,11 @@ function validateConditional(value: unknown, schema: JsonObject, path: string, e
 }
 
 // Each key a `patternProperties` pattern matches (declared or not) has its value checked against that schema.
-// A pattern that does not compile is skipped, never a rejection.
+// A pattern that does not compile, or is not run, is skipped, never a rejection.
 function validatePatternPropertyValues(value: Record<string, unknown>, patternProperties: JsonValue | undefined, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
   if (!isJsonObject(patternProperties)) return;
   for (const source of schemaKeys(patternProperties)) {
-    const regex = compiledPattern(source);
+    const regex = compiledPattern(source, context);
     if (regex === undefined) continue;
     const [sub] = asSchema(ownSchemaField(patternProperties, source, context) ?? null);
     if (sub === undefined) continue;
