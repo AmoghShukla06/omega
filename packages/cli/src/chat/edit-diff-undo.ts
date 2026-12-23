@@ -98,11 +98,13 @@ export function noteUndoneFromBytes(
     .filter(
       (edit) => !undoneFromBytes.has(edit) && path.resolve(workspaceRoot, edit.path) === file,
     );
-  const at = later.findLastIndex(
-    (edit) =>
-      edit.previousSha256 === before &&
-      (edit.callId === undefined || write.callId === undefined || edit.callId === write.callId),
-  );
+  const at = later
+    .map(
+      (edit) =>
+        edit.previousSha256 === before &&
+        (edit.callId === undefined || write.callId === undefined || edit.callId === write.callId),
+    )
+    .lastIndexOf(true);
   if (at < 0) return;
   for (const edit of later.slice(at)) undoneFromBytes.add(edit);
   diffOfWrite.set(write, later[at]!);
