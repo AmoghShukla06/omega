@@ -39,7 +39,7 @@ import {
   type SessionHandoffTarget
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { textAndBytes, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -349,7 +349,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         switched,
         sessionId: target,
         previousSessionId: previous.sessionId,
-        turns, ...(turnCount.summaries > 0 ? { turnCount } : {}),
+        turns, ...(turnCount.summaries > 0 || turnCount.failed !== undefined ? { turnCount } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
@@ -1258,7 +1258,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
         loadedSessionId: input.sessionId,
         previousSessionId: input.previousSessionId,
         turns: input.turns,
-        ...(input.turnCount !== undefined ? summarizedTurnsFields(input.turnCount) : {}),
+        ...(input.turnCount !== undefined ? { ...summarizedTurnsFields(input.turnCount), ...failedTurnsFields(input.turnCount) } : {}),
         currentSessionId: input.sessionId,
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.taskTreeReceipts !== undefined ? { taskTreeReceipts: input.taskTreeReceipts } : {}),
@@ -1298,7 +1298,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
     input.switched
       ? `  ↺ switched to session ${input.sessionId} — new turns save there.`
       : `  ↺ already in session ${input.sessionId} — reloaded its saved transcript.`,
-    `  Restored ${input.turns} turn(s)${input.turnCount !== undefined ? summarizedTurnsSuffix(input.turnCount) : ""}.`,
+    input.turnCount === undefined ? `  Restored ${input.turns} turn(s).` : `  Restored ${answeredTurns(input.turnCount)} turn(s)${failedTurnsSuffix(input.turnCount)}.`,
     ...(input.title !== undefined ? [`  Title: ${input.title}`] : []),
     ...(input.taskTreeReceipts !== undefined
       ? [`  Restored ${input.taskTreeReceipts} task-tree receipt(s) — continue parked work with /task-tree drive.`]
