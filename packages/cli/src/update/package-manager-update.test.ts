@@ -673,14 +673,35 @@ describe("the launch refresh on a global npm install", () => {
     const byHand = await attempt([]);
     expect(byHand.code).toBe(1);
     expect(byHand.text).toContain(
-      "✗ not updated: omega 1.5.0 was installed while this ran.\n    omega 1.5.0 is still installed; nothing about it changed.\n",
+      "✗ not updated: omega 1.5.0 was installed while this ran.\n    omega 1.5.0 is installed now.\n",
     );
     expect(byHand.text).not.toContain("✓");
     const background = await attempt(["--check", "--background"]);
     expect([background.code, background.text]).toEqual([0, ""]);
     expect(background.log).toMatch(
-      / omega 1\.0\.1 was not updated to 1\.4\.0: omega 1\.5\.0 was installed while this ran\. omega 1\.5\.0 is still installed\.\n$/u,
+      / omega 1\.0\.1 was not updated to 1\.4\.0: omega 1\.5\.0 was installed while this ran\. omega 1\.5\.0 is installed now\.\n$/u,
     );
+  });
+
+  it("does not say that the old version is still installed while another npm is replacing it", async () => {
+    for (const args of [[], ["--check", "--background"]]) {
+      const { prefix, method, env } = npmInstall();
+      const manifest = path.join(prefix, "lib/node_modules/@future-agi/omega/package.json");
+      const out = capture(env);
+      await runPackageManagerUpdate({
+        args,
+        io: out.io,
+        env,
+        method,
+        seams: seams([], { publishedSize: async () => void rmSync(manifest) }),
+      });
+      const log = path.join(env["OMEGA_HOME"]!, "auto-update.log");
+      const said = args.length === 0 ? out.text() : readFileSync(log, "utf8");
+      expect(said).toMatch(
+        /\/omega was changed while this ran\.\s+no complete omega is installed at this moment, as while an npm runs; check with `omega --version`\.\n$/u,
+      );
+      expect(said).not.toContain("still installed");
+    }
   });
 
   it("does not replace the package under an omega that was started while npm ran", async () => {

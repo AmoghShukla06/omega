@@ -60,6 +60,7 @@ import { commandLine, recordRegistryInstall, visibleText } from "./registry-roll
 import { isNewerVersion } from "./release-source.js";
 import { regExpTest } from "../own-fields.js";
 import {
+  changedInstall,
   chatStartProblem,
   defaultProbeVersion,
   installStagedNpm,
@@ -558,6 +559,17 @@ function installedNpmVersion(method: PackageManagerInstall): string | undefined 
   }
 }
 
+/** {@link changedInstall} for a global npm install; undefined for the others, which nobody else swaps. */
+function changedNow(
+  method: PackageManagerInstall,
+  before: string | undefined,
+): string | undefined {
+  const installDir = npmInstallDir(method);
+  return installDir === undefined || before === undefined
+    ? undefined
+    : changedInstall(installDir, before);
+}
+
 /** Why a step failed, or undefined when it did not. */
 function stepProblem(result: StepResult, timeoutMs?: number): string | undefined {
   if (result.errorCode === "ETIMEDOUT" && timeoutMs !== undefined)
@@ -738,10 +750,9 @@ async function runUpdate(
     }); // for `omega update rollback`
   }
   // Read when it is printed: someone may have installed another version while this ran.
-  const kept = (): string => {
-    const version = installedNpmVersion(method) ?? current;
-    return `omega${version === undefined ? "" : ` ${version}`} is still installed`;
-  };
+  const kept = (rest: string): string =>
+    changedNow(method, current) ??
+    `omega${current === undefined ? "" : ` ${current}`} is still installed; ${rest}`;
   const announce = (step: PackageManagerStep): void =>
     writeOut(io, `  $ ${stepLine(step, platform)}\n`);
   const lowSpaceNow = (): string | undefined =>
@@ -771,13 +782,13 @@ async function runUpdate(
         ({ missing, leftover } = result);
         return result.version;
       }
-      const after = result.oldCopyKept ? `\n    ${kept()}; nothing about it changed.` : "";
+      const after = result.oldCopyKept ? `\n    ${kept("nothing about it changed")}.` : "";
       writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}\n`);
       return undefined;
     }
     const lowSpace = lowSpaceNow();
     if (lowSpace !== undefined) {
-      writeOut(io, `  ✗ not updated: ${visibleText(lowSpace)}.\n    ${kept()}; nothing ran.\n`);
+      writeOut(io, `  ✗ not updated: ${visibleText(lowSpace)}.\n    ${kept("nothing ran")}.\n`);
       return undefined;
     }
     for (const step of steps) {
@@ -786,7 +797,7 @@ async function runUpdate(
       if (why !== undefined) {
         writeOut(
           io,
-          `  ✗ \`${stepLine(step, platform)}\` failed (${why}). ${kept()}; nothing after it ran.\n`,
+          `  ✗ \`${stepLine(step, platform)}\` failed (${why}). ${kept("nothing after it ran")}.\n`,
         );
         return undefined;
       }
@@ -814,7 +825,7 @@ async function runUpdate(
       io,
       locked.writeError === undefined
         ? `  ✗ ${why}; nothing ran. Run \`omega update\` again when it finishes.\n`
-        : `  ✗ not updated: ${why}.\n    ${kept()}; nothing ran.\n`,
+        : `  ✗ not updated: ${why}.\n    ${kept("nothing ran")}.\n`,
     );
     return 1;
   }
@@ -949,7 +960,7 @@ async function runBackgroundRefresh(
   const logLine = (text: string): string => `${new Date().toISOString()} omega ${text}\n`;
   const notUpdated = (reason: string, kept = true): string =>
     logLine(
-      `${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${installedNpmVersion(method) ?? current} is still installed.` : ""}`,
+      `${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` ${changedNow(method, current) ?? `omega ${current} is still installed`}.` : ""}`,
     );
   // Not knowing counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
   const othersRunning = (): string | undefined => {

@@ -504,6 +504,15 @@ async function syncFiles(dir: string): Promise<void> {
   await Promise.all(Array.from({ length: 8 }, worker));
 }
 
+/** What is installed now, when that is no longer version `before`: someone else may install one meanwhile. */
+export function changedInstall(live: string, before: string | undefined): string | undefined {
+  const { version } = manifestOf(live);
+  if (version === before) return undefined;
+  return typeof version === "string"
+    ? `omega ${version} is installed now`
+    : "no complete omega is installed at this moment, as while an npm runs; check with `omega --version`";
+}
+
 /** Swap the staged copy in. Returns why it could not, after putting the old copy back. */
 function swapIn(input: {
   readonly live: string;

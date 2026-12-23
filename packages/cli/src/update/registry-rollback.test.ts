@@ -204,6 +204,25 @@ describe("registry install: omega update rollback", () => {
     expect(code).toBe(0);
   });
 
+  it("says which version it found when another one was installed while it ran", async () => {
+    for (const [meanwhile, found] of [
+      ["2.1.0", "omega 2.1.0 is installed now"],
+      [undefined, "no complete omega is installed at this moment, as while an npm runs; check with `omega --version`"],
+    ] as const) {
+      const f = await updated();
+      const manifest = path.join(f.packageRoot, "package.json");
+      const publishedSize = async (): Promise<undefined> => {
+        if (meanwhile === undefined) rmSync(manifest);
+        else writeFileSync(manifest, JSON.stringify({ name: PACKAGE, version: meanwhile }));
+        return undefined;
+      };
+      const { code, text } = await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize });
+      expect(text.endsWith(` while this ran.\n  ${found}.\n`), text).toBe(true);
+      expect(text).not.toContain("unchanged");
+      expect(code).toBe(1);
+    }
+  });
+
   it("waits its turn: while an update holds the lock it runs no npm, and it holds the lock itself while npm runs", async () => {
     const f = await updated();
     const lock = autoUpdateLockPath(f.env);
