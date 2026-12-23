@@ -34,6 +34,7 @@ import {
   APPROVAL_FULL_VIEW_HINT,
   APPROVAL_REVIEW_REQUIRED_HINT,
   APPROVAL_UNREVIEWABLE_HINT,
+  APPROVAL_WINDOW_TOO_SMALL,
   approvalCardRowBudget,
   approvalFooterHint,
   approvalTightFooterHint,
@@ -780,7 +781,8 @@ export function ApprovalOverlay({
       setConfirmHint(undefined);
       selRef.current = approvalDefaultIndex(opts);
       setSel(selRef.current);
-      setRefusal(fullViewAvailableRef.current && !browserLoginTakeover ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+      setRefusal(browserLoginTakeover ? APPROVAL_UNREVIEWABLE_HINT : !paintFitsRef.current ? APPROVAL_WINDOW_TOO_SMALL
+        : fullViewAvailableRef.current ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
       return;
     }
     if (action.kind === "decide" || action.kind === "confirm") {

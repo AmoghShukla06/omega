@@ -28,7 +28,7 @@ import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
-import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
+import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 
@@ -1914,6 +1914,21 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={onDecide} columns={40} rows={12} />);
     await sleep(ARMED_AFTER_MS);
     expect(readable(lastFrame() ?? "")).toContain("⏎ deny");
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+  }, 30_000);
+
+  it.each([[16, true], [20, false]])("says near the top that the window is too small to approve, only when it is: 80x%i", async (rows, tooSmall) => {
+    const onDecide = vi.fn();
+    const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={rows} />);
+    await sleep(ARMED_AFTER_MS);
+    // A terminal of this height never shows the last rows of a card that is taller, the choices among them.
+    const top = (): string => readable((lastFrame() ?? "").split("\n").slice(0, 4).join("\n"));
+    expect(top().includes(APPROVAL_WINDOW_TOO_SMALL)).toBe(tooSmall);
+    stdin.write("1");
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain(tooSmall ? APPROVAL_WINDOW_TOO_SMALL : "review hidden lines first"), { timeout: 5_000 });
+    expect(readable(lastFrame() ?? "").includes("review hidden lines first")).toBe(!tooSmall);
+    expect(onDecide).not.toHaveBeenCalled();
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
   }, 30_000);

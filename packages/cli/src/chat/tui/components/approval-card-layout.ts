@@ -47,6 +47,9 @@ export const APPROVAL_REVIEW_REQUIRED_HINT = "review hidden lines first: press v
 /** Shown on the choice screen when parts of the change cannot be reviewed at the current terminal size / preview cap (M10K-003). */
 export const APPROVAL_UNREVIEWABLE_HINT = "cannot approve while parts of the change cannot be reviewed here — resize terminal or press esc to deny";
 
+/** Shown under the headline when even the smallest card does not fit, so nothing on it can be approved. */
+export const APPROVAL_WINDOW_TOO_SMALL = "window too small to approve · make it larger, or esc to deny";
+
 /** The card's key line: what Enter picks right now, or, after typing, that the next key only hands the keys back. */
 export function approvalFooterHint(label: string, typed: boolean): string {
   return typed
@@ -232,6 +235,9 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     && chromeHeight(frame) + bodyHeight(painted) <= budget
     && chromeTexts(frame).every((text) => fitsWidth(text, inner))
     && painted.every((row) => fitsWidth(row.text, bodyWidth));
+  /** A card that does not fit loses its last rows, the choices among them, so it says why near the top. */
+  const paintedChrome = (value: ApprovalCardChrome, fits: boolean): ApprovalCardChrome =>
+    fits || input.takeover === true ? value : { ...value, wait: APPROVAL_WINDOW_TOO_SMALL };
   const narrow = panelWidth <= 52 || input.rows <= 20;
   const tiers: readonly ApprovalCardTier[] = narrow ? ["compact", "tight"] : ["full", "compact", "tight"];
   const editShown = allLines.slice(0, allLines.length > 2 ? 1 : 2);
@@ -277,7 +283,7 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     const fits = paintFits(frame, painted);
     const overflow = allLines.length - editShown.length;
     return {
-      tier, inner, bodyWidth, chrome: frame, body: painted, paintFits: fits,
+      tier, inner, bodyWidth, chrome: paintedChrome(frame, fits), body: painted, paintFits: fits,
       shown: editShown, overflow, detail: fitted.rows, detailHiddenLine,
       hiddenChanged: fitted.hiddenChanged, notPreviewed: fitted.notPreviewed,
       hidesChanges: fitted.hiddenChanged > 0 || fitted.notPreviewed > 0 || !fits || !reviewable,
@@ -311,7 +317,7 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
   const fits = paintFits(frame, painted);
   const overflow = input.takeover === true ? 0 : allLines.length - shown.length;
   return {
-    tier, inner, bodyWidth, chrome: frame, body: painted, paintFits: fits,
+    tier, inner, bodyWidth, chrome: paintedChrome(frame, fits), body: painted, paintFits: fits,
     shown, overflow, detail, detailHiddenLine, hiddenChanged: 0, notPreviewed: 0,
     hidesChanges: false, reviewable, warningVisible: input.warning === undefined || fits,
     anythingHidden: overflow > 0 || detailOverflow > 0 || !fits || compactOn, bodyRows: room
