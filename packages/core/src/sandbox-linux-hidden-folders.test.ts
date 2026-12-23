@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   existsSync,
@@ -11,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -154,6 +156,98 @@ describe.runIf(LINUX)("the plan", () => {
     writeFileSync(path.join(work, "sub/keep"), "");
     close(path.join(work, "sub"));
     expect(plan({ protectedPaths: ["sub/keep"] }).readOnly).toEqual([path.join(work, "sub")]);
+  });
+});
+
+/** Counts the answers of `check` while the permissions of `folder` change. */
+async function whilePermissionsChange(
+  folder: string,
+  times: number,
+  check: () => string,
+): Promise<Record<string, number>> {
+  closed.push(folder);
+  const change = `const f=require("fs"),d=${JSON.stringify(folder)};console.log("on");for(;;){f.chmodSync(d,0);f.chmodSync(d,0o700)}`;
+  const other = spawn(process.execPath, ["-e", change], { stdio: ["ignore", "pipe", "ignore"] });
+  const answers: Record<string, number> = {};
+  try {
+    await once(other.stdout, "data");
+    for (let i = 0; i < times; i += 1) {
+      const answer = check();
+      answers[answer] = (answers[answer] ?? 0) + 1;
+    }
+    return answers;
+  } finally {
+    const ended = once(other, "close");
+    other.kill("SIGKILL");
+    await ended;
+  }
+}
+
+describe.runIf(LINUX && !ROOT_USER)("looking up a path while permissions change", () => {
+  it("gives a settled answer", async () => {
+    const answers = await whilePermissionsChange(path.join(home, ".config"), 6000, () => {
+      const at = lookUpLinuxPath(path.join(home, ".config/gcloud"));
+      return at.real !== undefined ? "there" : at.closed?.own === true ? "closed" : "not there";
+    });
+    expect(Object.keys(answers).sort()).toEqual(["closed", "there"]);
+  });
+  it("plans the same hiding every time", async () => {
+    const answers = await whilePermissionsChange(path.join(home, ".config"), 1500, () => {
+      const { hidden, refusal } = plan();
+      const names = [".config/gcloud", ".config"].map((name) => path.join(home, name));
+      return refusal !== undefined || names.some((name) => hidden.includes(name)) ? "safe" : "open";
+    });
+    expect(answers).toEqual({ safe: 1500 });
+  });
+  it("plans the same sockets every time", { timeout: 30_000 }, async () => {
+    const gnupg = path.join(base, "runtime/gnupg");
+    mkdirSync(gnupg, { recursive: true });
+    const names = ["S.gpg-agent", "S.gpg-agent.ssh"].map((name) => path.join(gnupg, name));
+    const servers = names.map((name) => createServer().listen(name));
+    try {
+      await Promise.all(servers.map((server) => once(server, "listening")));
+      const runtimeSockets = { environments: [{ XDG_RUNTIME_DIR: path.join(base, "runtime") }] };
+      const agent = { environments: [{ SSH_AUTH_SOCK: names[1]! }] };
+      const answers = await whilePermissionsChange(gnupg, 500, () => {
+        const safe = [
+          { made: plan({ runtimeSockets }), all: names },
+          { made: plan({ runtimeSockets: agent }), all: [names[1]!] },
+          { made: plan({ hostSocketPaths: names }), all: names },
+        ].map(
+          ({ made, all }) =>
+            made.refusal !== undefined ||
+            made.hidden.includes(gnupg) ||
+            all.every((name) => made.hidden.includes(name)),
+        );
+        return safe.map((one) => (one ? "safe" : "open")).join(" ");
+      });
+      expect(answers).toEqual({ "safe safe safe": 500 });
+    } finally {
+      for (const server of servers) server.close();
+    }
+  });
+});
+
+describe.runIf(LINUX && !ROOT_USER)("a path that cannot be looked at", () => {
+  it("refuses the command and names it, when a folder can be entered but not listed", () => {
+    const gnupg = path.join(base, "runtime/gnupg");
+    mkdirSync(gnupg, { recursive: true });
+    closed.push(gnupg);
+    chmodSync(gnupg, 0o100);
+    const runtimeSockets = { environments: [{ XDG_RUNTIME_DIR: path.join(base, "runtime") }] };
+    expect(plan({ runtimeSockets }).refusal).toContain(
+      `could not find out what is at ${path.join(gnupg, "S.gpg-agent")} (EACCES)`,
+    );
+  });
+  it("hides the closed folder that a link among the sockets leads into", () => {
+    const run = path.join(base, "run"),
+      apart = path.join(base, "apart");
+    mkdirSync(run);
+    mkdirSync(apart);
+    symlinkSync("../apart/agent", path.join(run, "agent"));
+    expect(plan({ socketCensusRoots: [run] }).hidden).not.toContain(apart);
+    close(apart);
+    expect(plan({ socketCensusRoots: [run] }).hidden).toContain(apart);
   });
 });
 

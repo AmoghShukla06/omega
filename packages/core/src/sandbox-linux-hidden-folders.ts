@@ -20,24 +20,33 @@ export interface LinuxPathLookup {
   readonly closed?: { readonly folder: string; readonly own: boolean };
 }
 
-/** Whether the caller owns `target`, and so may open it again. Root may open every folder. */
-function ownedByCaller(target: string): boolean {
+/** How often a path is looked at before the command is refused, when its permissions change meanwhile. */
+const MAX_LOOKS = 50;
+/** Whether the caller owns `target`, and so may open it again; `undefined` when that cannot be seen. Root may open every folder. */
+function ownedByCaller(target: string): boolean | undefined {
   const uid = process.getuid?.();
   if (uid === undefined || uid === 0) return true;
   try {
     return lstatSync(target).uid === uid;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-function isPermissionError(error: unknown): boolean {
-  const code =
-    error !== null && typeof error === "object" && "code" in error ? error.code : undefined;
-  return code === "EACCES" || code === "EPERM";
+function codeOf(error: unknown): unknown {
+  return error !== null && typeof error === "object" && "code" in error ? error.code : undefined;
 }
 
-/** The real folder that keeps `absolute` from being looked up; `undefined` when the path only is not there. */
+function isPermissionError(error: unknown): boolean {
+  return ["EACCES", "EPERM"].includes(String(codeOf(error)));
+}
+
+/** Whether an error says that the path leads nowhere. Any other error says nothing about what is there. */
+export function isNotThere(error: unknown): boolean {
+  return ["ENOENT", "ENOTDIR", "ELOOP", "ENAMETOOLONG"].includes(String(codeOf(error)));
+}
+
+/** The real folder that keeps `absolute` from being looked up; `undefined` when none does at this moment. */
 function closedFolderOn(absolute: string): string | undefined {
   let current = path.parse(absolute).root;
   const pending = absolute.split(path.sep).filter(Boolean);
@@ -66,25 +75,61 @@ function closedFolderOn(absolute: string): string | undefined {
   return undefined;
 }
 
-/** {@link LinuxPathLookup} of an absolute path. "Not there" and "may not be looked at" are different answers. */
-export function lookUpLinuxPath(absolute: string): LinuxPathLookup {
-  try {
-    return { real: realpathSync(absolute) };
-  } catch (error) {
-    const folder = isPermissionError(error) ? closedFolderOn(absolute) : undefined;
-    return folder === undefined ? {} : { closed: { folder, own: ownedByCaller(folder) } };
+/** The refusal when it cannot be found out what is at a path that may have to be hidden. */
+export class LinuxPathUnsettledError extends Error {
+  constructor(target: string, code: unknown) {
+    super(
+      `Sandbox command is refused: Omega could not find out what is at ${target} (${String(code)}), so it cannot hide it from the command. If another command is changing the permissions on the way there, try again when it has ended; else look at them with: ls -ld '${target.replace(/'/gu, "'\\''")}'`,
+    );
+    this.name = "LinuxPathUnsettledError";
   }
 }
 
-/** Whether the caller could rename or remove `folder`: it owns the folder above, or may write in it. */
+/**
+ * What `read` says about `absolute`: its value; the closed folder that keeps it from being read; or neither, only when the path is
+ * not there. When the answer is none of these it looks again, and in the end throws {@link LinuxPathUnsettledError}.
+ */
+export function lookUntilSettled<T>(
+  absolute: string,
+  read: () => T,
+): { readonly value?: T; readonly closed?: LinuxPathLookup["closed"] } {
+  let code: unknown;
+  for (let look = 0; look < MAX_LOOKS; look += 1) {
+    try {
+      return { value: read() };
+    } catch (error) {
+      if (isNotThere(error)) return {};
+      code = codeOf(error);
+      const folder = isPermissionError(error) ? closedFolderOn(absolute) : undefined;
+      const own = folder === undefined ? undefined : ownedByCaller(folder);
+      if (folder !== undefined && own !== undefined) return { closed: { folder, own } };
+    }
+  }
+  throw new LinuxPathUnsettledError(absolute, code);
+}
+
+/** {@link LinuxPathLookup} of an absolute path. "Not there" and "may not be looked at" are different answers. */
+export function lookUpLinuxPath(absolute: string): LinuxPathLookup {
+  const { value, closed } = lookUntilSettled(absolute, () => realpathSync(absolute));
+  return value !== undefined ? { real: value } : closed !== undefined ? { closed } : {};
+}
+
+/** Whether the path itself is a Unix socket, or may be one: a closed folder of the caller's own keeps it from being seen. */
+export function mayBeLinuxSocket(absolute: string): boolean {
+  const { value, closed } = lookUntilSettled(absolute, () => lstatSync(absolute).isSocket());
+  return value ?? closed?.own === true;
+}
+
+/** Whether the caller could rename or remove `folder`, or one above it: it owns the folder that holds it, or may write in it. */
 function movableByCaller(folder: string): boolean {
   const parent = path.dirname(folder);
-  if (ownedByCaller(parent)) return true;
+  if (parent === folder) return false;
+  if (ownedByCaller(parent) !== false) return true;
   try {
     accessSync(parent, fsConstants.W_OK);
     return true;
   } catch {
-    return false;
+    return movableByCaller(parent);
   }
 }
 
@@ -106,12 +151,8 @@ export function movableFoldersAbove(targets: Iterable<string>): string[] {
 }
 
 function identityOf(target: string): string | undefined {
-  try {
-    const found = lstatSync(target, { bigint: true });
-    return `${found.dev}:${found.ino}`;
-  } catch {
-    return undefined;
-  }
+  const found = lookUntilSettled(target, () => lstatSync(target, { bigint: true })).value;
+  return found === undefined ? undefined : `${found.dev}:${found.ino}`;
 }
 
 /** Where this process found each store it was asked to hide: every real path, with the inode of the folder that held it. */
@@ -130,7 +171,10 @@ export function linuxStorePaths(store: string): {
     places = seenStores.get(store) ?? new Map<string, string | undefined>();
   const paths = new Set(now.real !== undefined || now.closed?.own === true ? [store] : []);
   if (now.real !== undefined)
-    seenStores.set(store, places.set(now.real, identityOf(path.dirname(now.real))));
+    seenStores.set(
+      store,
+      places.set(now.real, identityOf(path.dirname(now.real)) ?? places.get(now.real)),
+    );
   let lost = false;
   for (const [real, folder] of places) {
     if (real === now.real) continue;
