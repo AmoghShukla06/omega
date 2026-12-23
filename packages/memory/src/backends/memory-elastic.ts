@@ -105,7 +105,7 @@ export interface ElasticFetchClientOptions {
  */
 export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:9200").replace(/\/$/, "");
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   const auth: Record<string, string> = {};
   if (ownField(options, "apiKey") !== undefined) {
     auth.authorization = `ApiKey ${ownField(options, "apiKey")}`;
@@ -601,3 +601,4 @@ export class ElasticMemoryStore implements MemoryStore, MemoryVectorSource {
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "../same-host-fetch.js";
