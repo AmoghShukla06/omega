@@ -222,7 +222,7 @@ A skipped suite says why in its test name, so a green run does not hide what did
 
 <details><summary>Source</summary>
 
-`pnpm verify` in CI's `verify` job, which skips its `pnpm test`: `.github/workflows/ci.yml:86-92`. That `pnpm test`, split into shards in the `workspace-tests` job: `.github/workflows/ci.yml:1258-1266`. Suites that skip by name: `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`, `packages/memory/src/backends/memory-pinecone.live.test.ts:115-120`, `packages/memory/src/backends/memory-faiss.optdep.test.ts:62`. The memory package runs every `*.test.ts`: `packages/memory/vitest.config.ts:5`.
+`pnpm verify` in CI's `verify` job, which skips its `pnpm test`: `.github/workflows/ci.yml:86-92`. That `pnpm test`, split into shards in the `workspace-tests` job: `.github/workflows/ci.yml:1264-1272`. Suites that skip by name: `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`, `packages/memory/src/backends/memory-pinecone.live.test.ts:115-120`, `packages/memory/src/backends/memory-faiss.optdep.test.ts:62`. The memory package runs every `*.test.ts`: `packages/memory/vitest.config.ts:5`.
 
 </details>
 
