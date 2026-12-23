@@ -17,6 +17,7 @@ import {
   type AcpSessionSummary,
   type AcpSessionUpdateNotification
 } from "./acpClient.js";
+import { configuredAcpMode } from "./acpMode.js";
 import type { OmegaDiffProvider } from "./diffProvider.js";
 import type {
   VsCodeApi,
@@ -235,9 +236,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
       }
     }
 
-    const cfg = this.vscode.workspace.getConfiguration("omega");
-    const mode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
-    await this.acp.newSession(this.workspaceRoot, mode);
+    await this.acp.newSession(this.workspaceRoot, configuredAcpMode(this.vscode));
     await this.rememberSession();
   }
 

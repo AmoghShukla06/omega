@@ -11,7 +11,8 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { AcpClient, type AcpMode } from "./acpClient.js";
+import { AcpClient } from "./acpClient.js";
+import { configuredAcpMode } from "./acpMode.js";
 import { OmegaChatViewProvider, type AcpSessionStore } from "./chatViewProvider.js";
 import { OMEGA_DIFF_SCHEME, OmegaDiffProvider } from "./diffProvider.js";
 import { createVsCodeTelemetryClient, type VsCodeTelemetryClient } from "./telemetry.js";
@@ -96,7 +97,7 @@ export function activateWithApi(
     extensionPath: context.extensionPath,
     workspaceRoot
   });
-  const defaultMode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
+  const defaultMode = configuredAcpMode(vscode);
 
   const acp = options.acpClient ?? new AcpClient({ command: launch.command, args: launch.args, cwd: workspaceRoot });
   activeClient = acp;

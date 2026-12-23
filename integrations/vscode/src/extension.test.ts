@@ -58,7 +58,8 @@ function createMockVsCode(workspaceRoot = "/workspace/demo") {
         }
       },
       getConfiguration: () => ({
-        get: <T,>(_key: string, defaultValue?: T) => defaultValue
+        get: <T,>(_key: string, defaultValue?: T) => defaultValue,
+        inspect: () => undefined
       }),
       registerTextDocumentContentProvider: () => ({ dispose: () => undefined })
     },

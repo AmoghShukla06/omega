@@ -26,7 +26,7 @@ for (const vendor of VENDORS) {
   const env = { [MODEL_KEY_ENV[vendor]]: "placeholder-key" };
   const helper = { name: "Helper", instructions: "Answer in one sentence.", model };
 
-  test(`${model}: an image goes out as an image_url part with a data URL`, async () => {
+  if (vendor !== "groq") test(`${model}: an image goes out as an image_url part with a data URL`, async () => {
     const { requests } = await captureWire([replyExchange(model, { text: "A pixel." })], env, () =>
       runAgent(helper, [
         { type: "text", text: "What is in this picture?" },
@@ -130,3 +130,14 @@ for (const vendor of VENDORS) {
     });
   });
 }
+
+// Groq's model here, gpt-oss, reads text only; the other four vendors above take the image.
+test(`${MODELS.groq}: an image is refused before any request is sent`, async () => {
+  const { requests } = await captureWire([], { [MODEL_KEY_ENV.groq]: "placeholder-key" }, async () => {
+    await assert.rejects(
+      runAgent({ name: "Helper", instructions: "Answer in one sentence.", model: MODELS.groq }, [{ type: "image", mimeType: "image/png", data: PIXEL }]),
+      (err: unknown) => err instanceof Error && err.message.includes(`Model provider ${MODELS.groq} does not support required modalities: image.`)
+    );
+  });
+  assert.equal(requests.length, 0);
+});

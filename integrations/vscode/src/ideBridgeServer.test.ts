@@ -47,7 +47,10 @@ function mockVsCode(workspaceRoot: string): {
     workspace: {
       workspaceFolders: [{ uri: makeUri(workspaceRoot), name: "demo" }],
       fs: { writeFile: async () => undefined, readFile: async () => Buffer.from("") },
-      getConfiguration: () => ({ get: <T>(_key: string, defaultValue?: T) => defaultValue }),
+      getConfiguration: () => ({
+        get: <T>(_key: string, defaultValue?: T) => defaultValue,
+        inspect: () => undefined,
+      }),
       registerTextDocumentContentProvider: () => ({ dispose: () => undefined }),
     },
     languages: {

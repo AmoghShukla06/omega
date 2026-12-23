@@ -86,7 +86,18 @@ export interface VsCodeApi {
       writeFile(uri: VsCodeUri, content: Uint8Array): PromiseLike<void>;
       readFile(uri: VsCodeUri): PromiseLike<Uint8Array>;
     };
-    getConfiguration(section?: string): { get<T>(key: string, defaultValue?: T): T | undefined };
+    getConfiguration(section?: string, scope?: VsCodeUri): {
+      get<T>(key: string, defaultValue?: T): T | undefined;
+      /** The value from each place it is set in: `globalValue` is the user or remote settings, the other two a project's. */
+      inspect<T>(key: string):
+        | {
+            readonly defaultValue?: T;
+            readonly globalValue?: T;
+            readonly workspaceValue?: T;
+            readonly workspaceFolderValue?: T;
+          }
+        | undefined;
+    };
     registerTextDocumentContentProvider(
       scheme: string,
       provider: VsCodeTextDocumentContentProvider

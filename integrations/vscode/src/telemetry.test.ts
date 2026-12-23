@@ -70,7 +70,8 @@ function createMockVsCode(options: { isTelemetryEnabled?: boolean; settingEnable
         get: <T,>(key: string, defaultValue?: T): T | undefined => {
           if (key === "telemetry.enabled") return (options.settingEnabled ?? true) as unknown as T;
           return defaultValue;
-        }
+        },
+        inspect: () => undefined
       }),
       registerTextDocumentContentProvider: () => ({ dispose: () => undefined })
     },

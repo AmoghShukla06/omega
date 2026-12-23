@@ -97,7 +97,8 @@
         "omega.acp.command": {
           "type": "string",
           "default": "",
-          "description": "Optional executable override used to launch the Omega ACP stdio server. Leave empty to use the bundled Omega ACP server."
+          "scope": "machine",
+          "description": "Optional executable override used to launch the Omega ACP stdio server. Leave empty to use the bundled Omega ACP server. Read from user or remote settings only, not from a project."
         },
         "omega.acp.args": {
           "type": "array",
@@ -105,7 +106,8 @@
             "type": "string"
           },
           "default": [],
-          "description": "Optional arguments passed to omega.acp.command. Leave empty to use the bundled Omega ACP server."
+          "scope": "machine",
+          "description": "Optional arguments passed to omega.acp.command. Leave empty to use the bundled Omega ACP server. Read from user or remote settings only, not from a project."
         },
         "omega.acp.mode": {
           "type": "string",
@@ -117,7 +119,8 @@
             "full-access"
           ],
           "default": "default",
-          "description": "Default ACP permission mode for new sessions."
+          "scope": "resource",
+          "description": "Default ACP permission mode for new sessions. Read from user or remote settings. A project can only set read-only; its other values are ignored."
         },
         "omega.telemetry.enabled": {
           "type": "boolean",

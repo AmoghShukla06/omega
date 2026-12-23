@@ -58,7 +58,7 @@ import {
   type ToolDefinition,
   type ToolExecutionContext,
   type ToolResult,
-} from "@omega/core";
+} from "@omega/core"; import { createAcpImageGuard } from "./acp-image-guard.js";
 
 export const ACP_PROTOCOL_VERSION = 1;
 export const ACP_MAX_FRAME_BYTES = 4 * 1024 * 1024; // 4 MiB hard cap
@@ -399,7 +399,7 @@ function contentHasImage(content: string | ContentPart[]): boolean {
 function withoutImages(content: string | ContentPart[]): string | ContentPart[] {
   if (typeof content === "string") return content;
   const remaining = content.filter((part) => part.type !== "image");
-  return remaining.length > 0 ? remaining : "";
+  return remaining.length > 0 ? remaining : "[image not sent to the model]"; // Providers refuse an empty message.
 }
 
 export interface OmegaAcpBackendOptions {
@@ -1445,7 +1445,7 @@ function acpResult(stopReason: AcpStopReason, usage: AcpUsageAccumulator): AcpPr
  * its contents, but the backend never registers a write, delete, edit, shell, network, plan, or execution tool.
  */
 export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): AcpAgentBackend {
-  let cachedProvider: ModelProvider | undefined = options.provider;
+  let cachedProvider: ModelProvider | undefined = options.provider; const images = createAcpImageGuard(withoutImages);
   const getProvider = (): ModelProvider => {
     if (!cachedProvider) cachedProvider = resolveOmegaAcpProvider(options);
     return cachedProvider;
@@ -1479,7 +1479,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
         for (let index = 0; index < messages.length; index += 1) {
           const message = messages[index]!;
           messages[index] = { ...message, content: withoutImages(message.content) };
-        }
+        } images.remove(ctx.session); // The model of a session does not change: later prompts need neither the image nor this notice again.
       }
       const modalities: Array<"text" | "image"> =
         hasImage && supportsImages ? ["text", "image"] : ["text"];
@@ -1520,7 +1520,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
             modalities,
             signal: ctx.signal,
           };
-          const response = await runAcpModelTurn(provider, request, ctx);
+          const turnResponse = runAcpModelTurn(provider, request, ctx); const response = await (turn === 0 && hasImage && supportsImages ? images.guard(ctx, turnResponse) : turnResponse);
           if (response === undefined || ctx.signal.aborted) {
             return acpResult("cancelled", usage);
           }
