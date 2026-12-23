@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-langgraph.md": {
       "packages/agent-harness/src/agent/profiles.ts:154-182": [{ "text": "export interface OrganToggles {", "sha": "c1a65e20bc2b" }],
-      "packages/cli/src/chat/background-worktrees.ts:60-67": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "c00daf298deb" }],
+      "packages/cli/src/chat/background-worktrees.ts:62-69": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "c00daf298deb" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],

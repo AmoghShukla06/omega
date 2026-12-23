@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5099,
+    "filesScanned": 5102,
     "variables": 652,
     "documented": 521,
     "undocumented": 131,
@@ -3310,7 +3310,7 @@
       "reads": [
         "packages/cli/src/chat/agent-runtime.ts:1032",
         "packages/cli/src/chat/chat-forge-wiring.ts:94",
-        "packages/cli/src/chat/session-controls.ts:859"
+        "packages/cli/src/chat/session-controls.ts:861"
       ],
       "named": [],
       "literals": []
@@ -8822,10 +8822,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/worktree-sweep.ts:42"
+        "packages/cli/src/chat/worktree-sweep.ts:43"
       ],
       "named": [
-        "packages/cli/src/chat/worktree-sweep.ts:23"
+        "packages/cli/src/chat/worktree-sweep.ts:24"
       ],
       "literals": []
     },

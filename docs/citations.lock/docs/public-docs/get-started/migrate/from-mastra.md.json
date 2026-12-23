@@ -7,7 +7,7 @@
       "examples/docs/get-started/migrate/mg1/mastra/suspend.ts:15-37": [{ "text": "export const sendEmail = tool({", "sha": "d01f835a87c4" }],
       "examples/docs/get-started/migrate/mg1/mastra/suspend.ts:40-49": [{ "text": "export async function main() {", "sha": "7f7d20286a42" }],
       "packages/agent-harness/src/agent/profiles.ts:153-181": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "d4575ddc7c48" }],
-      "packages/cli/src/chat/background-worktrees.ts:60-67": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "c00daf298deb" }],
+      "packages/cli/src/chat/background-worktrees.ts:62-69": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "c00daf298deb" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
