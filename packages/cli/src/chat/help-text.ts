@@ -168,14 +168,15 @@ function wrapHelpList(items: readonly string[], indent: string): string[] {
 }
 
 /**
- * How `omega chat` picks the model, in the order `resolveChatBackend` (backend-resolution.ts) applies. A test there
- * runs each rule against these lines.
+ * How `omega chat` picks the model, in the order `resolveChatBackend` (backend-resolution.ts) and `storedChatChoice`
+ * (unnamed-model.ts) apply. A test there runs each rule against these lines.
  */
 export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "Which model answers: --backend <b>, or else the backend saved in .omega/chat.config.json or ~/.omega/config.json.",
   "A --model <vendor>/<model> (or <vendor>:<model>) names its own vendor when no backend names another one. With neither,",
   "a readable Vertex AI service-account key (OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS)",
-  "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; otherwise the offline",
-  `echo model answers; each reply says so and names the vendor whose key you stored, if any. ${localServerNote()}.`,
+  "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you",
+  "signed in to or whose key you saved, with several the one used last. Otherwise the offline echo model answers, and",
+  `each reply says so. ${localServerNote()}.`,
   "An API key in the environment never picks a backend: OPENAI_API_KEY alone leaves the chat on echo until --backend openai."
 ];

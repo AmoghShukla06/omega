@@ -35,11 +35,7 @@ import {
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
-import { profileConnectStore } from "../profiles.js";
-import { vertexCredentialPresent } from "../vertex-backend.js";
-import { loadGatewayAuth } from "../../gateway-auth-store.js";
-import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
-import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
+import { defaultModelForVendor } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
   nodeTerminalBackgroundIo,
@@ -634,43 +630,21 @@ export async function prepareChatTuiLaunch(
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
   // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
+  // `storedChatChoice` picks among several the one used last, the same one line mode picks, and the
+  // chat's first line says which. A chat somewhere else (a remote workspace, a managed daemon) keeps
+  // the model of that place.
   let globalCredentialStored = false;
-  let storedDefaultVendor: ConnectVendor | undefined;
-  let storedDefaultModel: string | undefined;
+  let storedChoice: StoredChatChoice | undefined;
   if (!demo) {
-    try {
-      const connectConfig = await profileConnectStore(managedEnv).load();
-      globalCredentialStored = hasUsableStoredCredential(connectConfig);
-      if (globalCredentialStored) {
-        const firstVendor = CONNECT_VENDORS.find((v) => {
-          const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
-        });
-        if (firstVendor !== undefined) {
-          storedDefaultVendor = firstVendor;
-          storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
-        }
-      }
-    } catch {
-      globalCredentialStored = false;
+    globalCredentialStored = (await storedChatVendors(managedEnv)).size > 0;
+    if (remoteWorkspace === undefined && !managedDaemonConfigured) {
+      storedChoice = await storedChatChoice(cfgArgs, managedEnv);
     }
   }
-  const hasExplicitOrAutoRoute =
-    backend !== undefined ||
-    valueAfter(cfgArgs, "--model") !== undefined ||
-    loadGatewayAuth(managedEnv) !== undefined ||
-    vertexCredentialPresent(managedEnv) ||
-    Boolean(managedEnv.OMEGA_CHAT_LIVE?.trim());
-  if (
-    !demo &&
-    remoteWorkspace === undefined &&
-    !managedDaemonConfigured &&
-    !hasExplicitOrAutoRoute &&
-    storedDefaultVendor !== undefined
-  ) {
-    backend = storedDefaultVendor;
-    model = storedDefaultModel ?? "echo";
-    cfgArgs.push("--backend", storedDefaultVendor);
+  if (storedChoice !== undefined) {
+    backend = storedChoice.vendor;
+    model = defaultModelForVendor(storedChoice.vendor, storedChoice.authMode);
+    cfgArgs.push("--backend", storedChoice.vendor);
   }
   const onboarding = shouldOnboard(
     args,
@@ -772,7 +746,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io,
-        args: cfgArgs,
+        args: cfgArgs, ...(storedChoice !== undefined ? { storedChoice } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -1040,3 +1014,4 @@ import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
+import { storedChatChoice, storedChatVendors, type StoredChatChoice } from "../unnamed-model.js";

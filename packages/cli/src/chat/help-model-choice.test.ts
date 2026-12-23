@@ -22,7 +22,7 @@ const text = CHAT_MODEL_CHOICE_HELP.join(" ");
 
 describe("chat --help says how the model is chosen, in the resolver's order", () => {
   it("the help names the rules in order, and no line ties a real model to OMEGA_CHAT_LIVE", () => {
-    const order = ["--backend <b>", "chat.config.json", "--model <vendor>/<model>", "Vertex AI", "OMEGA_CHAT_LIVE", "echo model"];
+    const order = ["--backend <b>", "chat.config.json", "--model <vendor>/<model>", "Vertex AI", "OMEGA_CHAT_LIVE", "whose key you saved", "echo model"];
     const at = order.map((phrase) => text.indexOf(phrase));
     expect(at.every((index) => index >= 0), JSON.stringify(at)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
