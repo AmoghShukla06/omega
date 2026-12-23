@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadChatConfigWithDiagnostics } from "../chat/config.js";
 import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { ChatApp } from "../chat/tui/App.js";
@@ -148,6 +149,33 @@ describe("a run setting saved for the project", () => {
     expect(save().output).not.toContain("not used");
     expect(listed()).toMatchObject({ value: "high", source: "project" });
   });
+
+  it.each([
+    { key: "thinking", project: true, user: "medium", used: true },
+    { key: "thinking", project: "high", user: "high", used: true },
+    { key: "thinking", project: "high", user: "HIGH", used: false },
+    { key: "thinking", project: false, user: "low", used: false },
+    { key: "verifyMode", project: "off", user: undefined, used: false },
+    { key: "verifyMode", project: "deep", user: "deep", used: true },
+    { key: "societyAuto", project: true, user: undefined, used: false },
+    { key: "societyAuto", project: true, user: true, used: true },
+  ])(
+    "$key $project over the user's $user is listed as the project's only if an untrusted launch uses it",
+    ({ key, project, user, used }) => {
+      const { home, workspace, env } = makeSandbox();
+      mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+      mkdirSync(home, { recursive: true });
+      writeFileSync(
+        path.join(workspace, ".omega", "chat.config.json"),
+        JSON.stringify({ [key]: project }),
+      );
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ [key]: user }));
+
+      const { diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
+      expect(diagnostics.some(({ code }) => code === "trust-withheld")).toBe(!used);
+      expect(getFeature(key, { env, workspaceRoot: workspace })?.source === "project").toBe(used);
+    },
+  );
 });
 
 describe("provider-catalog-data default model parity", () => {

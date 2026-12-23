@@ -5,9 +5,13 @@
  * goes on, what it costs and how much of it is checked. Outside a trusted directory they are left out of the merge, as
  * `permissionMode` and `setup` are, and the user's own values apply. `backend` and `model` are not among them: `/model`
  * saves the user's own choice in the project file.
+ *
+ * `omega features` starts without `@omega/core` and reads this file, so nothing imported here may lead there.
  */
-import { DEFAULT_CHAT_MAX_RETRIES } from "./retry-policy.js";
 import type { ChatConfig, ChatConfigDiagnostic } from "./config.js";
+
+/** `DEFAULT_CHAT_MAX_RETRIES` of retry-policy.ts, which loads core; project-run-settings.test.ts keeps the two equal. */
+const DEFAULT_MAX_RETRIES = 3;
 
 const TRUST_GATED_PROJECT_RUN_SETTINGS = [
   "maxRetries",
@@ -28,7 +32,7 @@ export function projectRunSettingsToWithhold(
     if (project[key] === undefined || project[key] === user[key]) return false;
     // Fewer retries than the user would make only end a failing run sooner, and `omega setup` saves a count here.
     return !(
-      key === "maxRetries" && project.maxRetries! <= (user.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES)
+      key === "maxRetries" && project.maxRetries! <= (user.maxRetries ?? DEFAULT_MAX_RETRIES)
     );
   });
 }

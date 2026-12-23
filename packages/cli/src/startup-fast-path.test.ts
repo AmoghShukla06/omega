@@ -381,11 +381,22 @@ function staticChainToCore(entry: string): string | undefined {
   return undefined;
 }
 
-describe("the chat help page and the stores it reads start without @omega/core", () => {
+describe("the commands the bin answers itself, and the stores they read, start without @omega/core", () => {
   it.each([
     ["omega chat --help", "chat/help-text.ts"],
     ["the check before the first screen", "user-data-migration-probe.ts"],
     ["the dispatcher that starts them", "cli-fast-dispatch.ts"],
+    ["omega features", "features-command.ts"],
+    ["omega theme", "chat/tui/themes.ts"],
+    ["omega migrate", "migrate/index.ts"],
+    ["omega subscribe and omega auth", "auth/index.ts"],
+    ["omega whoami, credits and logout", "gateway-cli-commands.ts"],
+    ["omega model --help", "model-help.ts"],
+    ["the hosted help banner", "hosted-help.ts"],
+    ["omega --help and omega auth status", "startup-fast-path.ts"],
+    ["the help page layout", "help-public.ts"],
+    ["the help page filter", "help-family-filter.ts"],
+    ["the loader of the first screen", "chat/tui/react-production-load.ts"],
     ["the connect store", "connect/store.ts"],
     ["the provider store", "providers/provider-store.ts"]
   ])("%s: no static import leads to @omega/core", (_what, entry) => {

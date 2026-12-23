@@ -10,7 +10,7 @@ import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
-import { pickChatConfig } from "../chat/config.js";
+import type { ChatConfig } from "../chat/config.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { projectRunSettingsToWithhold } from "../chat/project-run-settings.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -439,6 +439,21 @@ export function parseFeatureInputValue(
   return { ok: true, value: lc };
 }
 
+/**
+ * The chat features `chat` sets, as a launch reads them: a word in another case, or `on`, is not one of its values.
+ * `pickChatConfig` reads the same, but it loads `@omega/core`, which `omega features` starts without.
+ */
+function featuresAtLaunch(chat: Record<string, unknown>): ChatConfig {
+  const read: Record<string, unknown> = {};
+  for (const def of OMEGA_FEATURES) {
+    if (def.storage !== "chat-config") continue;
+    const raw = readNestedKey(chat, def.configPath);
+    const value = normalizeFeatureValue(def, raw);
+    if (typeof raw !== "string" || raw === value) read[def.configPath] = value;
+  }
+  return read as ChatConfig;
+}
+
 /** The settings of the project's file that a launch here leaves out, because the directory is not trusted. */
 function withheldProjectSettings(
   projectChat: Record<string, unknown>,
@@ -447,8 +462,8 @@ function withheldProjectSettings(
   env: NodeJS.ProcessEnv,
 ): ReadonlySet<string> {
   const settings = projectRunSettingsToWithhold(
-    pickChatConfig(projectChat),
-    pickChatConfig(userChat),
+    featuresAtLaunch(projectChat),
+    featuresAtLaunch(userChat),
   );
   return new Set(
     settings.length > 0 && !directoryTrustAllowsRelaxations({ workspaceRoot, env }) ? settings : [],

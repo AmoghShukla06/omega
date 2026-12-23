@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { augmentArgsWithConfig, loadChatConfigWithDiagnostics } from "./config.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { DEFAULT_CHAT_MAX_RETRIES } from "./retry-policy.js";
 
 let root: string;
 let workspace: string;
@@ -80,8 +81,8 @@ describe("a project file's run settings", () => {
 
   it.each([
     { project: 0, user: undefined, used: 0 },
-    { project: 3, user: undefined, used: 3 },
-    { project: 4, user: undefined, used: undefined },
+    { project: DEFAULT_CHAT_MAX_RETRIES, user: undefined, used: DEFAULT_CHAT_MAX_RETRIES },
+    { project: DEFAULT_CHAT_MAX_RETRIES + 1, user: undefined, used: undefined },
     { project: 4, user: 6, used: 4 },
     { project: 2, user: 1, used: 1 },
   ])(
