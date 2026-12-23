@@ -910,7 +910,7 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
       let sent: ModelRequest | undefined;
       const provider: ModelProvider = {
         id: "paced",
-        modalities: ["text"],
+        supports: ["text"],
         ...(honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens } : {}),
         async generate(request) {
           sent = request;
