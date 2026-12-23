@@ -50,10 +50,10 @@ test("test:demo-rsi-e runs its demo test file through its own vitest config", ()
   assert.match(PACKAGE.scripts["test:demo-rsi-e"], /--root \.\.\/\.\. --config examples\/demos\/rsi-e\/vitest\.config\.ts/);
 });
 
-test("the blocking verify job of ci.yml runs the demo tests", () => {
+test("the blocking verify-examples job of ci.yml runs the demo tests", () => {
   const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
   const lines = ci.split("\n");
-  const start = lines.indexOf("  verify:");
+  const start = lines.indexOf("  verify-examples:");
   const end = lines.findIndex((line, index) => index > start && /^ {2}\S/.test(line));
   assert.ok(lines.slice(start, end).some((line) => /^ {8}run: pnpm test:demos$/.test(line)));
 });

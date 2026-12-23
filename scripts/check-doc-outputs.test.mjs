@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { formatReport, parseMarker, runChecks } from "./check-doc-outputs.mjs";
+import { formatReport, parseArgs, parseMarker, runChecks, shardPages } from "./check-doc-outputs.mjs";
 import { chatShellHost, mountNamespaceSkip } from "./lib/chat-shell-host.mjs";
 
 const checkerPath = fileURLToPath(new URL("./check-doc-outputs.mjs", import.meta.url));
@@ -417,4 +417,21 @@ test("a command that would open a browser is not run, and a Node process that tr
   assert.equal(existsSync(join(root, "ran.txt")), false, "the blocked command never ran");
   assert.match(JSON.stringify(nodeBlock), /opens a browser \(open https:\/\/claude\.ai\/oauth\/authorize\)/);
   assert.match(JSON.stringify(cliBlock), /in child process \d+: opens a browser \(open https:\/\/claude\.ai\/oauth\/authorize\)/);
+});
+
+test("--shard: the parts check every page with a marker once, and a page without one belongs to no part", async (t) => {
+  const pages = Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`docs/public-docs/${name}.md`, page(marked(`echo ${name}`, "text", [name]))]));
+  const root = writeTree(t, { ...pages, "docs/public-docs/plain.md": "# no block\n" });
+  const paths = [...Object.keys(pages), "docs/public-docs/plain.md"];
+  const parts = [1, 2].map((index) => shardPages(root, paths, { index, count: 2 }));
+  assert.deepEqual(parts.map((part) => part.map((file) => file.slice("docs/public-docs/".length))), [["a.md", "c.md", "e.md"], ["b.md", "d.md"]]);
+  assert.deepEqual(shardPages(root, paths, undefined), paths);
+  assert.throws(() => shardPages(root, paths, { index: 6, count: 6 }), /selects no page/);
+  assert.deepEqual(parseArgs(["--shard", "2/5"]).shard, { index: 2, count: 5 });
+  assert.throws(() => parseArgs(["--shard", "6/5"]), /--shard needs/);
+
+  // A wrong block is found in its own part, and only there.
+  writeFileSync(join(root, "docs/public-docs/b.md"), page(marked("echo b", "text", ["wrong"])));
+  assert.equal(run(root, ["--shard", "1/2"]).status, 0);
+  assert.equal(run(root, ["--shard", "2/2"]).status, 1);
 });
