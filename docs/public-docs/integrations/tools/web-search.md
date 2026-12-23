@@ -630,7 +630,7 @@ Google [ends the Custom Search JSON API](https://developers.google.com/custom-se
 
 Omega does not pick Google from a key. Set `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, the search engine's id, and select it with `OMEGA_SEARCH_PROVIDER=google`.
 
-The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are. When Google refuses the key or the project, or the address is gone, the error says that Google is ending this API and how to choose another provider.
+The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are. When Google refuses the key or the project, or the address is gone, the error says Google is ending this API and how to choose another provider.
 
 <details><summary>Source</summary>
 
