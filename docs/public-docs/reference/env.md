@@ -725,7 +725,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_FUSION_MODEL` | `packages/core/src/clth-fusion.ts:152` | `@omega/core` |
 | `OMEGA_FUSION_TRIGGER_FRACTION` | `packages/core/src/clth-fusion.ts:185` | `@omega/core` |
 | `OMEGA_FUSION_TRIGGER_TURNS` | `packages/core/src/clth-fusion.ts:179` | `@omega/core` |
-| `OMEGA_GATEWAY_API_KEY` | `packages/agent-server/src/acp-server.ts:1041`, `packages/cli/src/chat/model-surface.ts:368`, `packages/cli/src/gateway-cli-commands.ts:86` | `@omega/agent-server`, `@omega/cli` |
+| `OMEGA_GATEWAY_API_KEY` | `packages/agent-server/src/acp-server.ts:1041`, `packages/cli/src/chat/model-surface.ts:368`, `packages/cli/src/gateway-cli-commands.ts:88` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:756`, `packages/cli/src/chat/backend-resolution.ts:210`, `packages/cli/src/chat/provider-catalog.ts:88` (+8 more) | `@omega/cli` |
 | `OMEGA_GITHUB_COPILOT_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:337`, `packages/core/src/model-registry/builtin-providers.ts:355` | `@omega/cli`, `@omega/core` |
 | `OMEGA_GITLAB_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:380`, `packages/core/src/model-registry/builtin-providers.ts:395` | `@omega/cli`, `@omega/core` |

@@ -439,7 +439,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     });
 
     const bareErr = capture();
-    const bareCode = await authCommand(["logout"], makeIo({ stderr: bareErr.stdout, env }));
+    const bareCode = await authCommand(
+      ["logout"],
+      makeIo({ stderr: bareErr.stdout, env, isTty: true }),
+    );
     expect(bareCode).toBe(2);
     expect(bareErr.text()).toContain("custom");
     expect(bareErr.text()).toContain("corp-endpoint");
@@ -755,7 +758,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(badAllErr.text()).toContain("providers.json");
 
     const badBareErr = capture();
-    const badBareCode = await authCommand(["logout"], makeIo({ stderr: badBareErr.stdout }));
+    const badBareCode = await authCommand(
+      ["logout"],
+      makeIo({ stderr: badBareErr.stdout, isTty: true }),
+    );
     expect(badBareCode).toBe(1);
     expect(badBareErr.text()).not.toContain("No stored vendor credentials found.");
     expect(badBareErr.text()).toContain("providers.json");
@@ -1563,5 +1569,40 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(loadGatewayAuth(gwEnv)).toBeUndefined();
     expect((await store.load()).credentials.anthropic).toBeDefined();
     expect(quietErr.text()).toMatch(/ignoring unrecognized logout option --quiet/i);
+
+    // An unknown flag carrying an arbitrary secret-like value without a known prefix must never echo the value.
+    seedGateway();
+    const secretVal = "opaquevalue998877665544";
+    const secretFlagOut = capture();
+    const secretFlagErr = capture();
+    expect(
+      await gatewayLogoutCommand([`--token=${secretVal}`], {
+        stdout: secretFlagOut.stdout,
+        stderr: secretFlagErr.stdout,
+        env: gwEnv,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(secretFlagOut.text()).not.toContain(secretVal);
+    expect(secretFlagErr.text()).not.toContain(secretVal);
+    expect(secretFlagErr.text()).toContain("(not shown)");
+
+    // Configured OAuth provider flags from config.json route to auth logout.
+    writeFileSync(
+      path.join(home, "config.json"),
+      JSON.stringify({
+        oauthProviders: {
+          "corp-sso": {
+            label: "Corp SSO",
+            authorizeUrl: "https://sso.example.com/authorize",
+            tokenUrl: "https://sso.example.com/token",
+            clientId: "corp-client",
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    expect(shouldRouteLogoutToAuth(["--corp-sso"], gwEnv)).toBe(true);
   });
 });

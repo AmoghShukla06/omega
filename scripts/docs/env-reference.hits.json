@@ -602,7 +602,7 @@
         "packages/agent-server/src/acp-server.ts:870",
         "packages/cli/src/auth/cli-commands.ts:353",
         "packages/cli/src/chat/model-surface.ts:367",
-        "packages/cli/src/gateway-cli-commands.ts:86",
+        "packages/cli/src/gateway-cli-commands.ts:88",
         "packages/core/src/builder.ts:315",
         "packages/core/src/one-key-gateway.ts:611",
         "packages/core/src/one-key-gateway.ts:656",
@@ -4646,7 +4646,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:1041",
         "packages/cli/src/chat/model-surface.ts:368",
-        "packages/cli/src/gateway-cli-commands.ts:86"
+        "packages/cli/src/gateway-cli-commands.ts:88"
       ],
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
@@ -4667,12 +4667,12 @@
         "packages/cli/src/chat/backend-resolution.ts:210",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
-        "packages/cli/src/gateway-cli-commands.ts:78",
-        "packages/cli/src/gateway-cli-commands.ts:122",
-        "packages/cli/src/gateway-cli-commands.ts:588",
-        "packages/cli/src/gateway-cli-commands.ts:589",
-        "packages/cli/src/gateway-cli-commands.ts:677",
-        "packages/cli/src/gateway-cli-commands.ts:678"
+        "packages/cli/src/gateway-cli-commands.ts:80",
+        "packages/cli/src/gateway-cli-commands.ts:124",
+        "packages/cli/src/gateway-cli-commands.ts:602",
+        "packages/cli/src/gateway-cli-commands.ts:603",
+        "packages/cli/src/gateway-cli-commands.ts:691",
+        "packages/cli/src/gateway-cli-commands.ts:692"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:539"
@@ -6403,7 +6403,7 @@
         "packages/cli/src/connect/backend.ts:1098",
         "packages/cli/src/connect/known-secret-values.ts:30",
         "packages/cli/src/connect/providers.ts:577",
-        "packages/cli/src/gateway-cli-commands.ts:500",
+        "packages/cli/src/gateway-cli-commands.ts:514",
         "packages/cli/src/providers/provider-store.ts:69",
         "packages/cli/src/setup-command.ts:587"
       ],

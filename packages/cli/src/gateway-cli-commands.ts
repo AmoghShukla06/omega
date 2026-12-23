@@ -1,5 +1,7 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
+import { configuredOAuthProviderIds } from "./connect/providers.js";
+import { looksLikePastedCredential } from "./connect/vendor-argument.js";
 import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
@@ -317,7 +319,11 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
  * Decides whether `omega logout <args...>` targets a model vendor or `--all` / `--claude-token`
  * instead of the bare Future AGI AI Gateway logout (`omega logout [--json]`).
  */
-export function shouldRouteLogoutToAuth(args: readonly string[]): boolean {
+export function shouldRouteLogoutToAuth(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  const configured = new Set<string>(configuredOAuthProviderIds(env));
   let afterDoubleDash = false;
   for (const raw of args) {
     const trimmed = raw.trim();
@@ -338,7 +344,7 @@ export function shouldRouteLogoutToAuth(args: readonly string[]): boolean {
         return true;
       }
       const bare = flag.startsWith("--") ? flag.slice(2) : "";
-      if (bare.length > 0 && eq < 0 && vendorForBackend(bare) !== undefined) {
+      if (bare.length > 0 && eq < 0 && (vendorForBackend(bare) !== undefined || configured.has(bare))) {
         return true;
       }
       continue;
@@ -351,6 +357,14 @@ export function shouldRouteLogoutToAuth(args: readonly string[]): boolean {
 }
 
 const GATEWAY_LOGOUT_KNOWN_FLAGS = new Set(["--json", "--help", "-h", "--yes", "-y"]);
+
+function formatUnknownLogoutFlag(flag: string): string {
+  const bare = flag.replace(/^-+/, "");
+  if (flag.length <= 32 && /^--?[A-Za-z0-9][A-Za-z0-9-]*$/.test(flag) && !looksLikePastedCredential(bare)) {
+    return flag;
+  }
+  return "(not shown)";
+}
 
 /** `omega logout [--json]` */
 export async function gatewayLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
@@ -372,7 +386,7 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     if (!GATEWAY_LOGOUT_KNOWN_FLAGS.has(arg)) {
       writeErr(
         io,
-        `Warning: ignoring unrecognized logout option ${arg}. Run \`omega logout --help\` for supported flags.\n`
+        `Warning: ignoring unrecognized logout option ${formatUnknownLogoutFlag(arg)}. Run \`omega logout --help\` for supported flags.\n`
       );
     }
   }
@@ -730,7 +744,7 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
 
 /** Top-level `omega logout <args...>` dispatch: routes vendor/`--all`/`--claude-token` to `authCommand`, else gateway logout. */
 export async function runCliLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
-  if (shouldRouteLogoutToAuth(args)) {
+  if (shouldRouteLogoutToAuth(args, io.env ?? process.env)) {
     const { authCommand } = await import("./auth-command.js");
     return await authCommand(["logout", ...args], {
       stdout: io.stdout,
