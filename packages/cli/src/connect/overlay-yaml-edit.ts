@@ -41,6 +41,17 @@ type Node =
 
 const isValues = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+/** The same text for equal values, whatever the order of their keys. */
+function canonical(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join()}]`;
+  if (!isValues(value)) return String(value);
+  const fields = Object.entries(value).filter(([, field]) => field !== undefined);
+  return `{${fields
+    .map(([name, field]) => `${JSON.stringify(name)}:${canonical(field)}`)
+    .sort()
+    .join()}}`;
+}
 const isEmpty = (value: unknown): boolean =>
   Array.isArray(value) ? value.length === 0 : isValues(value) && Object.keys(value).length === 0;
 
@@ -211,12 +222,16 @@ export function editOverlayYaml(
     const wrap = (parts: readonly string[], open: string, close: string): string =>
       parts.length === 0 ? open + close : `${open}${pad}${parts.join(", ")}${pad}${close}`;
     if (Array.isArray(value)) {
-      const left = [...(was?.parts ?? [])];
+      // Each part is read once: a list can hold thousands.
+      const left = new Map<string, string[]>();
+      for (const part of was?.parts ?? []) {
+        const key = canonical(format.read(part));
+        const same = left.get(key);
+        if (same === undefined) left.set(key, [part]);
+        else same.push(part);
+      }
       return wrap(
-        value.map((item) => {
-          const same = left.findIndex((part) => isDeepStrictEqual(format.read(part), item));
-          return same < 0 ? inline(item) : left.splice(same, 1)[0]!;
-        }),
+        value.map((item) => left.get(canonical(item))?.shift() ?? inline(item)),
         "[",
         "]",
       );
@@ -279,8 +294,10 @@ export function editOverlayYaml(
     ) {
       const ids = was.map(format.identity);
       const wanted = now.map(format.identity);
-      const kept = ids.filter((id) => wanted.includes(id));
-      const twice = node.items.find((_, i) => ids.indexOf(ids[i]!) < i);
+      const places = new Map(wanted.map((id, i) => [id, i] as const).reverse());
+      const kept = ids.filter((id) => places.has(id));
+      const seen = new Set<string>();
+      const twice = node.items.find((_, i) => seen.has(ids[i]!) || !seen.add(ids[i]!));
       if (twice !== undefined)
         throw new OverlayYamlEditError(
           `line ${twice.first.line + 1} repeats an item of the list above it`,
@@ -291,8 +308,8 @@ export function editOverlayYaml(
         );
       if (now.length === 0) replace(node, "[]");
       node.items.forEach((item, i) => {
-        const at = wanted.indexOf(ids[i]!);
-        if (at < 0) remove(item.first, item.value.last);
+        const at = places.get(ids[i]!);
+        if (at === undefined) remove(item.first, item.value.last);
         else edit(item.value, was[i], now[at]);
       });
       if (now.length > kept.length) append(node, now.slice(kept.length));

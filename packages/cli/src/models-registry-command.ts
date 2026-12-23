@@ -289,7 +289,8 @@ async function changeOverlay<T>(
     made = mkdirSync(dir, { recursive: true, ...(layer === "global" ? { mode: 0o700 } : {}) });
     const { withFileLock } = await import("./connect/core-file-lock.js");
     // One lock for the folder: the file in it is models.json or models.yaml. Its age limit is longer than the wait for
-    // the key store's own lock, the longest thing done under this one.
+    // the key store's own lock. A change that takes longer still loses nothing: `writeOverlay` saves only over the file it
+    // read.
     return await withFileLock(
       path.join(dir, "models.json.lock"),
       async () => {
@@ -862,11 +863,16 @@ async function importModels(
   let unchanged = 0;
   const merge = (overlay: EditableOverlay): string | undefined => {
     const models = [...(overlay.doc.models ?? [])];
+    const places = new Map<string, number>();
+    models.forEach((entry, index) => {
+      const key = modelKey(entry.provider, entry.id);
+      if (!places.has(key)) places.set(key, index);
+    });
     for (const model of mapped.models) {
-      const index = models.findIndex(
-        (entry) => modelKey(entry.provider, entry.id) === modelKey(model.provider, model.id),
-      );
-      if (index < 0) {
+      const key = modelKey(model.provider, model.id);
+      const index = places.get(key);
+      if (index === undefined) {
+        places.set(key, models.length);
         models.push(model);
         added += 1;
         continue;

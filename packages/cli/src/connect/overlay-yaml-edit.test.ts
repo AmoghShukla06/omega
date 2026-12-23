@@ -12,6 +12,7 @@ import {
   writeOverlay,
 } from "./model-registry-overlay.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
+import { editOverlayYaml } from "./overlay-yaml-edit.js";
 
 const HAND_WRITTEN = `# Team models. Ask Dana before changing prices.
 version: 1
@@ -349,6 +350,31 @@ describe("a models.yaml that starts with a byte order mark", () => {
     expect(marked.output.split("\n")[0]).toBe(plain.output.split("\n")[0]);
     expect(marked).toMatchObject({ code: 0, after: `\uFEFF${plain.after}` });
   });
+});
+
+it("reads each item of a long one-line list once", () => {
+  const models = Array.from({ length: 400 }, (_, i) => ({ id: `m${i}`, size: 1 }));
+  const line = (items: typeof models) =>
+    `models: [${items.map(({ id, size }) => `{ id: ${id}, size: ${size} }`).join(", ")}]\n`;
+  const changed = models.map((model) => ({ ...model, size: 2 }));
+  let reads = 0;
+  const after = editOverlayYaml(
+    line(models),
+    { models },
+    { models: changed },
+    {
+      block: toOverlayYaml,
+      scalar: String,
+      identity: JSON.stringify,
+      read: (text) => {
+        reads += 1;
+        const parsed = parseOverlayText(`value: ${text}`, "yaml");
+        return parsed.ok ? (parsed.value as { value: unknown }).value : undefined;
+      },
+    },
+  );
+  expect(after).toBe(line(changed));
+  expect(reads).toBe(models.length);
 });
 
 describe("a value in a message", () => {

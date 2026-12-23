@@ -869,6 +869,7 @@ export function parseOverlayText(
 export function readOverlayFile(
   layer: OverlayLayer,
   options: OverlayLocationOptions = {},
+  onText?: (text: string) => void,
 ): OverlayFileState {
   const dir = overlayDirectory(layer, options);
   const present = MODEL_REGISTRY_FILE_NAMES.filter((name) => statKey(path.join(dir, name)) !== "-");
@@ -896,6 +897,7 @@ export function readOverlayFile(
   let text: string;
   try {
     text = readFileSync(file, "utf8");
+    onText?.(text);
   } catch (error) {
     return {
       layer,
@@ -1311,6 +1313,8 @@ export interface EditableOverlay {
   readonly exists: boolean;
   /** The document as the file held it when it was opened. */
   readonly opened?: ModelRegistryOverlayDocument;
+  /** The file's text when it was opened or last saved; undefined when there was no file. */
+  text?: string;
   doc: ModelRegistryOverlayDocument;
 }
 
@@ -1321,7 +1325,8 @@ export function openOverlayForEdit(
 ):
   | { readonly ok: true; readonly overlay: EditableOverlay }
   | { readonly ok: false; readonly path: string; readonly errors: readonly string[] } {
-  const file = readOverlayFile(layer, options);
+  let text: string | undefined;
+  const file = readOverlayFile(layer, options, (read) => (text = read));
   if (file.errors.length > 0) return { ok: false, path: file.path, errors: file.errors };
   return {
     ok: true,
@@ -1331,6 +1336,7 @@ export function openOverlayForEdit(
       format: file.format,
       exists: file.exists,
       ...(file.doc !== undefined ? { opened: file.doc } : {}),
+      ...(text !== undefined ? { text } : {}),
       doc: file.doc ?? { version: MODEL_REGISTRY_OVERLAY_VERSION },
     },
   };
@@ -1493,6 +1499,19 @@ function editedOverlayText(
   }
 }
 
+/** Whether the folder still holds the file, and only the file, that `overlay` was read from, unchanged. */
+function isAsOpened(overlay: EditableOverlay): boolean {
+  const dir = path.dirname(overlay.path);
+  const present = MODEL_REGISTRY_FILE_NAMES.filter((name) => statKey(path.join(dir, name)) !== "-");
+  if (overlay.text === undefined) return present.length === 0;
+  if (present.length !== 1 || present[0] !== path.basename(overlay.path)) return false;
+  try {
+    return readFileSync(overlay.path, "utf8") === overlay.text;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Validate and write one layer atomically (temp file + rename). The global file is private (0600 in a 0700
  * directory), like everything else in the Omega home. Returns the errors instead of writing an invalid document.
@@ -1516,7 +1535,14 @@ export function writeOverlay(
   try {
     mkdirSync(dir, { recursive: true, ...(overlay.layer === "global" ? { mode: 0o700 } : {}) });
     writeFileSync(tmp, next.text, { encoding: "utf8", mode });
+    // The last step before the save, whatever came in between: another command that took over a lock held too long, or
+    // an editor.
+    if (!isAsOpened(overlay)) {
+      rmSync(tmp, { force: true });
+      return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
+    }
     renameSync(tmp, overlay.path);
+    overlay.text = next.text;
     chmodSync(overlay.path, mode);
   } catch (error) {
     try {

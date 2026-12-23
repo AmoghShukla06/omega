@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   openOverlayForEdit,
   resetModelRegistryCache,
+  writeOverlay,
   type ModelRegistryOverlayDocument,
 } from "./connect/model-registry-overlay.js";
 import { modelsRegistryCommand, providersRegistryCommand } from "./models-registry-command.js";
@@ -101,6 +103,27 @@ describe.each(["models.json", "models.yaml"])("two commands changing %s at once"
     expect(saved().models).toEqual([{ id: "gpt-9", provider: "openai" }]);
   });
 
+  it("saves nothing once another command took over its lock and saved", async () => {
+    class SlowStore extends OmegaProviderStore {
+      override async addAccount(...input: Parameters<OmegaProviderStore["addAccount"]>) {
+        const account = await super.addAccount(...input);
+        const old = new Date(Date.now() - 60_000);
+        utimesSync(path.join(home, "models.json.lock"), old, old);
+        expect((await models(["add", "gpt-9", "--provider", "openai"])).code).toBe(0);
+        return account;
+      }
+    }
+    const first = await providers(addOne("one", "--key-stdin"), {
+      store: new SlowStore({ env }),
+      readStdin: async () => KEY,
+    });
+    expect(first.code).toBe(1);
+    expect(first.text).toContain(`${name} changed while this command ran. Run it again`);
+    expect(saved().models).toEqual([{ id: "gpt-9", provider: "openai" }]);
+    expect(saved().providers).toBeUndefined();
+    expect((await new OmegaProviderStore({ env }).list()).accounts).toEqual([]);
+  });
+
   it("does not bring back a provider the other one removed", async () => {
     const plain = new OmegaProviderStore({ env });
     await providers(addOne("gone", "--key-stdin"), { store: plain, readStdin: async () => KEY });
@@ -180,6 +203,45 @@ describe.each(["models.json", "models.yaml"])("two commands changing %s at once"
     expect(saved().models).toHaveLength(48);
     expect(readdirSync(home).filter((name) => name.includes(".lock"))).toEqual([]);
   }, 60_000);
+});
+
+describe("a file that is not the one that was read", () => {
+  const open = () => {
+    const opened = openOverlayForEdit("global", { env, projectRoot: project });
+    if (!opened.ok) throw new Error(opened.errors.join());
+    opened.overlay.doc = { ...opened.overlay.doc, hide: ["mine"] };
+    return opened.overlay;
+  };
+  const JSON_FILE = JSON.stringify({ hide: ["a"] });
+  it.each([
+    ["another value", "models.json", JSON_FILE, "models.json", JSON.stringify({ hide: ["b"] })],
+    ["another comment", "models.yaml", "hide: [a]\n", "models.yaml", "hide: [a] # mine\n"],
+    ["a first file", undefined, "", "models.json", JSON_FILE],
+    ["a second file", "models.json", JSON_FILE, "models.yaml", "hide: [b]\n"],
+  ])("is not written over: %s", (_what, name, text, other, now) => {
+    if (name !== undefined) writeFileSync(path.join(home, name), text);
+    const overlay = open();
+    writeFileSync(path.join(home, other), now);
+    const before = readdirSync(home);
+    expect(writeOverlay(overlay)).toMatchObject({
+      ok: false,
+      errors: [expect.stringContaining("changed while this command ran. Run it again")],
+    });
+    expect(readdirSync(home)).toEqual(before);
+    expect(readFileSync(path.join(home, other), "utf8")).toBe(now);
+  });
+
+  it("does not come back after it was removed, and one overlay can be saved twice", () => {
+    writeFileSync(path.join(home, "models.json"), JSON_FILE);
+    const overlay = open();
+    expect(writeOverlay(overlay).ok).toBe(true);
+    overlay.doc = { ...overlay.doc, hide: ["mine", "too"] };
+    expect(writeOverlay(overlay).ok).toBe(true);
+    expect(saved().hide).toEqual(["mine", "too"]);
+    rmSync(path.join(home, "models.json"));
+    expect(writeOverlay(overlay).ok).toBe(false);
+    expect(readdirSync(home)).toEqual([]);
+  });
 });
 
 describe("the lock on models.json", () => {
