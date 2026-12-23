@@ -191,6 +191,18 @@ const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/**
+ * `PATH=$PATH:<plain text>`, as a word's text shows it. Only directories added at the end: they do not change which program
+ * a known name runs, as a directory in front does.
+ */
+const APPENDS_TO_PATH = /^PATH=\$\{PATH\}(?::[^$`*?[{:]+)+$/;
+
+/** `PATH` named anywhere else than in a read or in an addition at the end: the line may have put a directory in front. */
+const SETS_PATH_OTHERWISE = /(?<![\w$]|\$\{)PATH(?!\w|=["']?\$(?:PATH|\{PATH\}):)/;
+
+/** A line that may define a function or an alias, so that a builtin's name can run something else. */
+const REDEFINES = /\(\s*\)|\b(?:function|alias|enable)\b/;
+
 /** A plain read of a variable, as a word's text shows it: `$a'b'` is `${a}b`. */
 const PLAIN_READ = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
@@ -334,10 +346,12 @@ function readsAsDeployment(command: string, depth: number): boolean {
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
     const runs = !TEXT_PROGRAMS.has(program);
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
+    // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
+    const exported = (index: number): boolean => literals[0] === "export" && index > 0 && APPENDS_TO_PATH.test(texts[index]!) && !REDEFINES.test(command) && !SETS_PATH_OTHERWISE.test(command);
     for (let i = 0; i < literals.length; i += 1) {
       const runtime = firstRuntime >= 0 && firstRuntime < i;
       // Only a word that may name the launcher has a subcommand.
-      if (literals[i] === undefined ? !runs || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
+      if (literals[i] === undefined ? !runs || exported(i) || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
       spendShellReading(literals.length - i); // each launcher word reads the rest of its command
       for (const sub of subcommandIndexes(literals, i)) {
         const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
