@@ -12,8 +12,8 @@ export const PERSONAL_COMMANDS: FamilyCommandInventory = {
       detail: "Check persisted process state and optional hosted server health."
     },
     {
-      usage: "omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]",
-      detail: "Build a recovery plan from persisted state and health checks."
+      usage: "omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]",
+      detail: "Build a recovery plan from persisted state and health checks. --apply starts an installed service; it does not install one."
     },
     {
       usage: "omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]",

@@ -189,13 +189,17 @@ describe("createModelHttpFetch", () => {
   }
 
   it("does not replay an accepted POST after an injected fetch follows a redirect to a refused connection", async () => {
-    const destination = await closedOrigin();
+    // The redirect stays on the same origin, and nothing listens there any more when it is followed.
     const received: string[] = [];
-    routes.set("/redirect/chat/completions", (req, res) => {
+    const gone = createServer((req, res) => {
       received.push(req.method!);
-      res.writeHead(307, { location: destination }).end();
+      req.resume().on("end", () => {
+        gone.close();
+        res.writeHead(307, { location: "/moved", connection: "close" }).end();
+      });
     });
-    const provider = chat(`${base}/redirect`, globalThis.fetch);
+    await new Promise<void>((resolve) => gone.listen(0, "127.0.0.1", resolve));
+    const provider = chat(`http://127.0.0.1:${(gone.address() as AddressInfo).port}/redirect`, globalThis.fetch);
     const generate = vi.spyOn(provider, "generate");
     const wrapped = createRetryingModelProvider(provider, { totalRetryBudgetMs: 500, sleep: async () => {} });
     await expect(wrapped.generate(request)).rejects.toMatchObject({ cause: { code: "ECONNREFUSED" } });

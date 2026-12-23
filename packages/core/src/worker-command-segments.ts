@@ -228,7 +228,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
 
 /**
  * Whether an allow list covers a `-c` line of `shell` by the commands of its script: only when the commands read here
- * are the ones that shell runs. `zsh` counts too: it is a login shell people's lines run in, and rules name its commands.
+ * are the ones that shell runs. `zsh` counts too: `OMEGA_SHELL` can choose it, and rules name its commands.
  */
 function scriptStandsForLine(shell: string): boolean {
   return readsLinesLikeBash(shell) || shell === "zsh";

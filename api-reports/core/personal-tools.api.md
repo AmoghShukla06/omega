@@ -1242,7 +1242,7 @@ interface SearchResultPart extends ContentPartBase {
 }
 
 // @public
-type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+type ShellResolutionSource = "OMEGA_SHELL" | "default";
 
 // @public (undocumented)
 type SkillName = string;

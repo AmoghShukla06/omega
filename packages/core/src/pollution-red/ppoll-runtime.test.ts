@@ -69,8 +69,8 @@ import type {
 } from "../types.js";
 
 const CONTROL = "control, clean prototype";
-// The shell tool spawns the shell OMEGA_SHELL or SHELL resolves; the default keeps the recorded runs host-independent.
-beforeEach(() => { vi.stubEnv("OMEGA_SHELL", ""); vi.stubEnv("SHELL", ""); });
+// The shell tool spawns the shell OMEGA_SHELL names, else bash; the default keeps the recorded runs host-independent.
+beforeEach(() => { vi.stubEnv("OMEGA_SHELL", ""); });
 afterEach(() => { vi.unstubAllEnvs(); });
 afterEach(() => {
   vi.restoreAllMocks();

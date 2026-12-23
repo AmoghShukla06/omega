@@ -11,7 +11,6 @@ import { pathToFileURL } from "node:url";
 import {
   DEFAULT_GEMINI_MULTIMODAL_MODEL,
   DEFAULT_OPENROUTER_MULTIMODAL_MODEL,
-  FileMemoryStore,
   FileSystemMediaVault,
   createGeminiMultimodalAdapters,
   createOpenRouterMultimodalAdapters,
@@ -25,6 +24,7 @@ import {
   type MultimodalAdapterBundle,
   type MultimodalIngestOptions
 } from "@omega/core";
+import { openMemoryFile, requireWritableMemory } from "./project-memory-store.js";
 import { requirePermittedModel } from "./model-policy.js";
 
 const DEFAULT_STORE_PATH = ".omega/memory.json";
@@ -243,10 +243,11 @@ export async function memoryMultimodalCommand(
 
   const storePath = flagValue(rest, "--store") ?? DEFAULT_STORE_PATH;
   const vaultDir = flagValue(rest, "--vault") ?? DEFAULT_VAULT_DIR;
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const vault = new FileSystemMediaVault(vaultDir);
   const tenant = parseTenantFromArgs(rest);
 
+  if (subcommand === "ingest" || subcommand === "erase") requireWritableMemory(store);
   if (subcommand === "ingest") {
     const filePath = positionalArgs(rest)[0];
     if (filePath === undefined) {

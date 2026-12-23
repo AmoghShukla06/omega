@@ -94,7 +94,7 @@ export interface QdrantFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK — one fewer dependency to audit and version. */
 export function createQdrantFetchClient(options: QdrantFetchClientOptions = {}): QdrantHttpClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:6333").replace(/\/$/, "");
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {
@@ -527,3 +527,4 @@ export class QdrantMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

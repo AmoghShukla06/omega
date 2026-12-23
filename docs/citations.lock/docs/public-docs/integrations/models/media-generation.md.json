@@ -9,10 +9,10 @@
       "packages/core/src/harness-os/deliverables/types.ts:77-95": [{ "text": "export type ImagePort = ImageProvider;", "sha": "0cde546ca612" }],
       "packages/core/src/harness-os/deliverables/video/generator.ts:38-50": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: VideoSpec }> {", "sha": "69ac63437e9b" }],
       "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "5b61a6cbe024" }],
-      "packages/core/src/vertex-imagen.ts:14-93": [{ "text": "/** Options for `createVertexImagenProvider`. */", "sha": "505e76a8f1e0" }],
+      "packages/core/src/vertex-imagen.ts:14-93": [{ "text": "/** Options for `createVertexImagenProvider`. */", "sha": "d8b71ee45217" }],
       "packages/core/src/vertex-tts.test.ts:48-60": [{ "text": "it(\"MUSIC: routes to Vertex Lyria predict and returns the inline WAV bytes\", async () => {", "sha": "58e150ec1547" }],
-      "packages/core/src/vertex-tts.ts:16-100": [{ "text": "export interface VertexTtsProviderOptions {", "sha": "2bce00030ac1" }],
-      "packages/core/src/vertex-veo.ts:17-126": [{ "text": "export interface VertexVeoProviderOptions {", "sha": "5a0b0486db3c" }]
+      "packages/core/src/vertex-tts.ts:16-100": [{ "text": "export interface VertexTtsProviderOptions {", "sha": "0eb602a20078" }],
+      "packages/core/src/vertex-veo.ts:17-126": [{ "text": "export interface VertexVeoProviderOptions {", "sha": "b673106c3cb4" }]
     }
   }
 }

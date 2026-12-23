@@ -9,6 +9,7 @@ import { LocalSandbox } from "./sandbox.js";
 import {
   LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+  linuxSocketCensusRefusal,
   planLinuxMountConfinement,
   setLinuxMountProbeForTests,
   setLinuxProcNetUnixPathForTests,
@@ -183,6 +184,9 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
       const planLocked = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
       expect(planLocked.socketCensusComplete).toBe(false);
       expect(planLocked.skipped.some((entry) => entry.path === locked)).toBe(true);
+      expect(linuxSocketCensusRefusal(planLocked.skipped)).toBe(
+        `${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} Cause: ${JSON.stringify(locked)}: the directory cannot be listed by this user, and a command could still reach a socket in it.`
+      );
     } finally {
       await chmod(locked, 0o700).catch(() => {});
     }
@@ -215,13 +219,24 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
       extraWritablePaths: [keptTmpDir]
     });
     try {
-      await expect(
-        sandbox.run({ command: process.execPath, args: ["-e", "process.exit(0)"] })
-      ).rejects.toThrow(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+      const refused = sandbox.run({ command: process.execPath, args: ["-e", "process.exit(0)"] });
+      await expect(refused).rejects.toThrow(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+      await expect(refused).rejects.toThrow(JSON.stringify(keptLockedChild));
     } finally {
       await chmod(keptLockedChild, 0o700).catch(() => {});
       await sandbox.dispose();
     }
+  });
+
+  it("the refusal names the directory that stopped the census, not one the census may leave out, on one line whatever its name holds", () => {
+    const leftOut = { path: "/run/lvm", reason: "the directory cannot be listed by this user, so a socket in it is not found by the census" };
+    expect(linuxSocketCensusRefusal([leftOut])).toBe(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    const blocking = { path: "/tmp/a\n\u001b[2J\u202eb", reason: "the directory cannot be listed by this user, and a command could still reach a socket in it" };
+    expect(linuxSocketCensusRefusal([leftOut, blocking])).toBe(`${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} Cause: "/tmp/a??[2J?b" (not the exact name: cut at 300 characters, or ? stands for a character left out): ${blocking.reason}.`);
+    // A copied name runs nothing in a shell, where double quotes still expand.
+    const named = linuxSocketCensusRefusal([{ ...blocking, path: "/tmp/$(id)`id`\\\"x" }]);
+    expect(named).toContain('Cause: "/tmp/?(id)?id???x" (not the exact name');
+    expect(linuxSocketCensusRefusal([{ ...blocking, path: `/tmp/${"x".repeat(400)}` }])).toMatch(/Cause: "\/tmp\/x{295}" \(not the exact name/);
   });
 
   it("fails closed (socketCensusComplete: false) and refuses confinement when a reachable census root itself cannot be listed", async () => {

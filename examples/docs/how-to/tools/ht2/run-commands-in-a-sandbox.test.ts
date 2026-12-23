@@ -6,23 +6,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DockerSandbox, LocalSandbox, resolveShell } from "@omega/core";
+import { DockerSandbox, LocalSandbox } from "@omega/core";
 import { COMMANDS, createWorkspace, main as output } from "./run-commands-in-a-sandbox-output.ts";
 import { containerSandbox, logEachCommand, main, shellTools, workspaceSandbox } from "./run-commands-in-a-sandbox.ts";
 
 test("the check prints each command, the test passing, the refusal, no token, and the build kept", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const { result, requests, buildKept } = await output();
-  // The refused line names the shell as the `shell` tool spawned it: `bash` with no SHELL, as the page's check
-  // runs, and the SHELL path (`/bin/bash`, say) where it names bash or zsh.
-  const shell = resolveShell().executable;
-  assert.match(shell, /^[\w./-]+$/, "a shell path the refusal shows unquoted");
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     "$ node test.mjs",
     "$ rm -rf build",
     "$ echo token=${DEPLOY_TOKEN:-unset}",
     "exit 0: PASS 3 tests",
-    `refused: Sandbox command-approval requires_approval (risk high): ${shell} -c 'rm -rf build' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove`,
+    "refused: Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf build' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove",
     "exit 0: token=unset",
     "answer: The tests pass. Deleting build was refused, and the shell sees no deploy token.",
     "build folder still there: true"

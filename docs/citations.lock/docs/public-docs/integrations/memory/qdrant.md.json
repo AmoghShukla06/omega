@@ -19,7 +19,7 @@
       "packages/memory/src/backends/memory-qdrant.ts:488-499": [{ "text": "if (this.mode === \"ann\" && this.dimensions !== undefined) {", "sha": "2aeba0b847ab" }],
       "packages/memory/src/backends/memory-qdrant.ts:56-66": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "d2179ca8f160" }],
       "packages/memory/src/backends/memory-qdrant.ts:78-92": [{ "text": "export interface QdrantFetchClientOptions {", "sha": "a98b31acee2c" }],
-      "packages/memory/src/backends/memory-qdrant.ts:95-121": [{ "text": "export function createQdrantFetchClient(options: QdrantFetchClientOptions = {}): QdrantHttpClient {", "sha": "2ec58d134c51" }],
+      "packages/memory/src/backends/memory-qdrant.ts:95-121": [{ "text": "export function createQdrantFetchClient(options: QdrantFetchClientOptions = {}): QdrantHttpClient {", "sha": "eea6035a0696" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
       "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }]

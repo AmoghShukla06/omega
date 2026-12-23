@@ -20,6 +20,7 @@ import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
   applySandboxShellConfinement,
+  createOmega,
   resolveSandboxShellConfinement,
   type JsonObject,
   type ModelProvider,
@@ -30,8 +31,10 @@ import {
   type ToolDefinition
 } from "@omega/core";
 import { chatTools } from "./agent-runtime.js";
-import { makeChatApproveTool } from "./approval-gate.js";
+import { inspectBeforeApproval, makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
+import { handleQuickShell } from "./input-workflow.js";
+import { createWebApprovalHandler } from "../web-approval-gate.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
@@ -160,9 +163,128 @@ describe("F7 — chat terminal_exec with a whole command line (seatbelt executor
   });
 });
 
+/** Lines models write for bash. zsh reads many of them another way, so under zsh the gate asks about those. */
+const BASH_LINES = [
+  "ls *.txt | wc -l",
+  "ls *.nomatch 2>/dev/null; echo after",
+  'X="a b"; for i in $X; do echo "item $i"; done',
+  "echo a{1..3}",
+  "[[ abc == a* ]] && echo match",
+  "arr=(one two); echo ${arr[0]}",
+  'read -r -a w <<< "one two"; echo ${w[0]}',
+  "for f in *.txt; do echo $f; done"
+];
+
 const createdRoots: string[] = [];
 afterEach(async () => {
   while (createdRoots.length > 0) await rm(createdRoots.pop()!, { recursive: true, force: true });
+});
+
+describe.skipIf(process.platform === "win32")("the shell that runs a line is bash, whatever the login shell is", () => {
+  /** Each line through the chat's gate and tools, and as a `!` line, over the chat's own sandbox policy. */
+  async function outcomes(env: { readonly SHELL: string; readonly OMEGA_SHELL: string }): Promise<readonly unknown[]> {
+    vi.stubEnv("SHELL", env.SHELL);
+    vi.stubEnv("OMEGA_SHELL", env.OMEGA_SHELL);
+    const root = await mkdtemp(path.join(tmpdir(), "omega-chat-login-shell-"));
+    createdRoots.push(root);
+    for (const name of ["a1.txt", "a2.txt"]) await writeFile(path.join(root, name), "hi\n", "utf8");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+    const asked: string[] = [];
+    const confirm = async (request: ChatConfirmRequest): Promise<boolean> => { asked.push(request.factor ?? "asked"); return false; };
+    const approve = makeChatApproveTool(
+      { stdout: sink, confirm },
+      true, sandbox, false, () => [], undefined, undefined, undefined, undefined, trustedDirectory
+    );
+    const tools = chatTools(provider);
+    const results: unknown[] = [];
+    for (const toolName of ["shell", "terminal_exec"]) {
+      for (const command of BASH_LINES) {
+        const args = { command };
+        const { approved } = await approve(asBuiltInCall({
+          id: `approval-${toolName}`, toolName: toolName as ToolApprovalRequest["toolName"], callId: `call-${toolName}`, arguments: args, reason: "test approval"
+        }));
+        const output = approved
+          ? (await tools.find((tool) => tool.name === toolName)!.execute(args, { sandbox } as never)) as { exitCode: number; stdout: string; evidence: { commandLine: string[] } }
+          : undefined;
+        results.push({ toolName, command, asked: asked.splice(0), exitCode: output?.exitCode, stdout: output?.stdout, ran: output?.evidence.commandLine });
+      }
+    }
+    for (const command of BASH_LINES) {
+      let shown = "";
+      const stdout = { write: (text: string) => { shown += text; return true; } };
+      await handleQuickShell({ command, sandbox, io: { stdout }, json: false, escalation: quickShellEscalation, confirm });
+      results.push({ toolName: "!", command, asked: asked.splice(0), shown });
+    }
+    return results;
+  }
+
+  it("refuses a shell line with the reason when the shell cannot be found, so the turn goes on", async () => {
+    vi.stubEnv("OMEGA_SHELL", "/not/installed/zsh");
+    const root = await mkdtemp(path.join(tmpdir(), "omega-chat-no-shell-"));
+    createdRoots.push(root);
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+    const chat = makeChatApproveTool({ stdout: sink, confirm: async () => true }, true, sandbox, false, () => [], undefined, undefined, undefined, undefined, trustedDirectory);
+    const web = createWebApprovalHandler({ trustAllowsAutoApprovals: () => true, inspect: (request) => inspectBeforeApproval(sandbox, request) });
+    for (const gate of [chat, web]) {
+      const decision = await gate(approval({ command: "echo hi | wc -l" }));
+      expect(decision).toMatchObject({ approved: false, metadata: { posture: "sandbox-policy" } });
+      expect(decision.reason).toMatch(/^Shell "\/not\/installed\/zsh" from OMEGA_SHELL was not found .* or unset OMEGA_SHELL\.$/u);
+      expect(await gate(approval({ command: "echo", args: ["one"] }))).toMatchObject({ approved: true });
+    }
+  });
+
+  it.each([
+    ["/not/installed/zsh", "default", "was not found or is not executable"],
+    ["/not/installed/zsh", "full-access", "was not found or is not executable"],
+    ["fish", "default", "Omega supports bash and zsh"]
+  ] as const)("a turn goes on after a shell line with OMEGA_SHELL=%s (%s): the next call runs", async (shell, mode, reason) => {
+    vi.stubEnv("OMEGA_SHELL", shell);
+    const root = await mkdtemp(path.join(tmpdir(), "omega-chat-no-shell-turn-"));
+    createdRoots.push(root);
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+    // `foreign` is not Omega's own: the gate reads its `command` as a shell line, but it starts no shell.
+    const foreign: ToolDefinition = {
+      name: "foreign", description: "Takes a command.", inputSchema: { type: "object", properties: {}, additionalProperties: true },
+      annotations: { approval: { mode: "always" } }, execute: () => ({ ok: true })
+    };
+    const calls = [
+      { id: "1", name: "shell", arguments: { command: "echo hi | wc -l" } },
+      { id: "2", name: "foreign", arguments: { command: "echo hi | wc -l" } },
+      { id: "3", name: "terminal_exec", arguments: { command: "echo", args: ["one"] } }
+    ];
+    let turn = 0;
+    const model: ModelProvider = {
+      id: "one-call-a-turn", supports: ["text"],
+      generate: async () => { const call = calls[turn++]; return call === undefined ? { content: "Done." } : { content: "", toolCalls: [call] }; }
+    };
+    const app = createOmega({
+      providers: [model], tools: [...chatTools(provider).filter((tool) => tool.name === "shell" || tool.name === "terminal_exec"), foreign], sandboxFactory: () => sandbox,
+      approveTool: makeChatApproveTool({ stdout: sink, confirm: async () => true }, true, sandbox, false, () => [], undefined, undefined, () => mode, undefined, trustedDirectory)
+    });
+    const result = await app.runtime.run({ id: "a", name: "A", model: model.id, instructions: "Go.", tools: calls.map((call) => call.name) }, { input: "go" });
+    expect(result.toolResults.map((call) => [call.name, call.ok])).toEqual([["shell", false], ["foreign", shell !== "fish"], ["terminal_exec", true]]);
+    expect(JSON.stringify(result.toolResults[0])).toContain(reason);
+    expect(turn).toBe(4);
+  });
+
+  it("answers and runs each line the same under SHELL=zsh and SHELL=/bin/bash; OMEGA_SHELL=zsh still asks", async () => {
+    const bin = await mkdtemp(path.join(tmpdir(), "omega-chat-zsh-"));
+    createdRoots.push(bin);
+    const zsh = path.join(bin, "zsh");
+    await writeFile(zsh, "#!/bin/sh\necho 'zsh ran this'\n", { mode: 0o755 });
+
+    const underBash = await outcomes({ SHELL: "/bin/bash", OMEGA_SHELL: "" });
+    expect(await outcomes({ SHELL: zsh, OMEGA_SHELL: "" })).toEqual(underBash);
+    expect(underBash).toContainEqual({
+      toolName: "shell", command: "echo a{1..3}", asked: [], exitCode: 0, stdout: "a1 a2 a3\n", ran: ["bash", "-lc", "echo a{1..3}"]
+    });
+
+    const chosen = await outcomes({ SHELL: "/bin/bash", OMEGA_SHELL: zsh });
+    for (const toolName of ["shell", "terminal_exec", "!"]) {
+      expect(chosen).toContainEqual(expect.objectContaining({ toolName, command: "echo a{1..3}", asked: ["unresolvable_shell_construct"] }));
+    }
+    expect(chosen).toContainEqual(expect.objectContaining({ toolName: "shell", command: "ls *.txt | wc -l", asked: [], ran: [zsh, "-lc", "ls *.txt | wc -l"] }));
+  }, 60_000);
 });
 
 describe.skipIf(process.platform !== "darwin" || !existsSync(MACOS_SEATBELT_EXECUTABLE))(

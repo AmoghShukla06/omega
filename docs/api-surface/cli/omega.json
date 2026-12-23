@@ -56,7 +56,7 @@
   {"id":"cli:omega/orchestrate/orchestrate","kind":"command","signature":"11eee7f8018b7b23","doc":"71c00770a931081f","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega orchestrate","omega orchestration"]},
   {"id":"cli:omega/os/os","kind":"command","signature":"a4c8176924459f26","doc":"49d375590546a948","documented":true,"deprecated":false,"edition":"ee","importPaths":["omega os"]},
   {"id":"cli:omega/permissions/permissions","kind":"command","signature":"7a326812afe2b118","doc":"7fbd47fab31b4f28","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega permissions"]},
-  {"id":"cli:omega/personal/personal","kind":"command","signature":"b3c42855b5d8dac9","doc":"ce48799bd339abef","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega personal"]},
+  {"id":"cli:omega/personal/personal","kind":"command","signature":"720414303313fd34","doc":"ce48799bd339abef","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega personal"]},
   {"id":"cli:omega/plugins/plugins","kind":"command","signature":"0ba2e289a3862823","doc":"4d81c9f2fe0ad3fe","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega plugins","omega plugin"]},
   {"id":"cli:omega/portable/portable","kind":"command","signature":"596ad523fd0bf645","doc":"f38332a55132562b","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega portable","omega pcl"]},
   {"id":"cli:omega/prices/prices","kind":"command","signature":"9151030b36d7f44d","doc":"b6a51781787e0b42","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega prices"]},

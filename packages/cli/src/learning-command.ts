@@ -8,7 +8,6 @@ import {
   FileLearningRunbookStore,
   FileLearningSkillStore,
   FileLearningStore,
-  FileMemoryStore,
   FileRegressionPackStore,
   FileTraceSink,
   FileWorkflowCommunicationPolicyStore,
@@ -60,6 +59,7 @@ import {
   type TraceLearningFeedbackOptions,
   type TraceLearningTrendOptions
 } from "@omega/core";
+import { openNamedMemoryFile } from "./project-memory-store.js";
 import { withEvalRegistry } from "./eval-registry-store.js"; import { DEFAULT_LEARNING_REVIEW_STORE, DEFAULT_LEARNING_RUNBOOK_STORE, DEFAULT_LEARNING_SKILL_STORE } from "./skill-inventory.js";
 
 export interface LearningCommandIo {
@@ -592,7 +592,7 @@ async function applyLearningReview(args: string[], io: LearningCommandIo): Promi
     evalRegistry,
     regressionPackStore: new FileRegressionPackStore(regressionStorePath),
     runbookStore: new FileLearningRunbookStore(runbookStorePath),
-    memoryStore: new FileMemoryStore(memoryStorePath),
+    memoryStore: openNamedMemoryFile(memoryStorePath),
     releaseChecklistStore: new FileLearningReleaseChecklistStore(releaseChecklistStorePath),
     learningSkillStore: new FileLearningSkillStore(skillStorePath),
     workflowCommunicationPolicyStore: new FileWorkflowCommunicationPolicyStore(workflowCommunicationPolicyStorePath),

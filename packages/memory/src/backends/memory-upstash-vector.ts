@@ -101,7 +101,7 @@ export function createUpstashVectorFetchClient(options: UpstashVectorFetchClient
   if (base.length === 0) {
     throw new Error("upstash-vector: a REST url is required (the UPSTASH_VECTOR_REST_URL value from the console)");
   }
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {
@@ -520,3 +520,4 @@ export class UpstashVectorMemoryStore implements MemoryStore, MemoryVectorSource
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

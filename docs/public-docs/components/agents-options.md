@@ -147,7 +147,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2762-2767`, `packages/core/src/artifact-service.ts:489-510`, `packages/core/src/types.ts:1757-1761`.
+`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2762-2767`, `packages/core/src/artifact-service.ts:482-503`, `packages/core/src/types.ts:1757-1761`.
 
 </details>
 
@@ -356,7 +356,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2762-2767`, `packages/core/src/artifact-service.ts:489-510`, `packages/core/src/types.ts:1757-1761`.
+`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2762-2767`, `packages/core/src/artifact-service.ts:482-503`, `packages/core/src/types.ts:1757-1761`.
 
 </details>
 

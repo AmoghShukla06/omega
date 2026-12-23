@@ -66,7 +66,7 @@ mkdir ~/proj-tui && cd ~/proj-tui && echo hello > notes.txt
 omega chat --backend gateway
 ```
 
-- **What you see:** the card `New directory — trust check`, which opens on **run reduced**. Press Enter to keep the session reduced (`Running reduced for this session (nothing saved)`), or press ↑ then Enter to trust the folder for this session (`Directory trusted for this session (nothing saved)`). Ask `what is in notes.txt?`: a `Read · notes.txt` card shows `hello`, then the answer.
+- **What you see:** the card `New directory — trust check`, which opens on **run reduced**. Press Enter to keep the session reduced (`Running reduced for this session (answer not saved)`), or press ↑ then Enter to trust the folder for this session (`Directory trusted for this session (answer not saved)`). Ask `what is in notes.txt?`: a `Read · notes.txt` card shows `hello`, then the answer.
 - **If it fails:** if the trust card does not appear, check that you are in an interactive terminal and check for a saved decision with `omega permissions trust-directory status` (`/trust reset` forgets a saved trust; for a saved reduced choice, use `/trust` or start in a fresh folder), then re-run `omega chat --backend gateway`. If you picked the wrong choice, type `/trust` inside chat, move to the row you want with ↑/↓, then press Enter; or `/exit` and re-run `omega chat --backend gateway` since session-only answers save nothing. In reduced mode, `file_read` only reads, so it still runs; shell commands and network tools ask first.
 - **Source:** the card, `packages/cli/src/chat/directory-trust.ts`; the walk's pseudo-terminal driver, `examples/journeys/core/pty-walk.mjs`.
 

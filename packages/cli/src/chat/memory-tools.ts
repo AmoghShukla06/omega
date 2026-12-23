@@ -26,7 +26,7 @@ import {
 } from "@omega/core";
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
-import { requiredStringArg } from "./utils.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
+import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import type { SocietyBrain } from "../society/brain.js";
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
 export interface ChatMemoryToolsDeps {
@@ -345,7 +345,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         // of the paths the default flip exists for: the law arrives without this call site asking.
         const results = await deps.memory
           .search(scopedRecallQuery(deps, query, undefined))
-          .catch(() => [] as MemorySearchResult[]);
+          .catch((error: unknown) => memoryFileProblem(error) ?? ([] as MemorySearchResult[])); if ("text" in results) return { ok: false, found: 0, reason: results.reason, detail: results.text }; // the file could not be read: not "nothing found"
         const kept = (results as unknown[]).filter((r) => resultContent(r).length > 0).slice(0, 5), memories = kept.map(resultContent), ids = kept.map((r) => resultId(r) ?? "");
         // NAME THE LAW IN THE RESULT. A ranking the user cannot interrogate is the thing a flat menu of
         // search types already gives them; the tool card and the model both read this, so "why did it
@@ -393,8 +393,8 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         let hits: unknown[];
         try {
           hits = (await deps.memory.search(scopedRecallQuery(deps, query, "off"))) as unknown[];
-        } catch {
-          return { ok: false, forgotten: 0, proof: [], note: "could not read memory; nothing was forgotten" };
+        } catch (error) {
+          return { ok: false, forgotten: 0, proof: [], note: memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten" };
         }
         // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
         const ids = (hits as unknown[]).map(resultId).filter((id): id is string => id !== undefined).slice(0, 5);

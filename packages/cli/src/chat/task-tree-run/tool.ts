@@ -70,7 +70,7 @@ export function createTaskTreeRunTool(
           items: { type: "string" },
           description:
             "Optional delegated-society independent root teams to seed in parallel. " +
-            "Use for isolated or merge-gated branches; capped at 4.",
+            "Use for isolated or merge-gated branches. Every named team runs.",
         },
       },
       required: ["task"],

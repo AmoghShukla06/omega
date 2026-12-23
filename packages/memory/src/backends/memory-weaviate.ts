@@ -89,7 +89,7 @@ export interface WeaviateFetchClientOptions {
  */
 export function createWeaviateFetchClient(options: WeaviateFetchClientOptions = {}): WeaviateHttpClient {
   const base = `${(ownField(options, "url") ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/v1`;
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {
@@ -525,3 +525,4 @@ export class WeaviateMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

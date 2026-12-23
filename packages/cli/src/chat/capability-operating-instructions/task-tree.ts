@@ -60,7 +60,7 @@ export function taskTreeCapabilityInstructions(input: CapabilityInstructionInput
   if (taskTree.organismEntrypoints.includes("run_task_tree") || taskTree.coreTools.includes("drive_task_tree") || taskTree.organismEntrypoints.includes("advance_task_tree")) {
     lines.push(
       "When you intentionally route a ready society node through delegated fixed society and the work has " +
-      "independent isolated or merge-gated approaches, pass `parallelTeams` (up to 4 short team goals, with " +
+      "independent isolated or merge-gated approaches, pass `parallelTeams` (any number of short team goals, with " +
       "`depth` 2+) so chat seeds real parallel root sub-societies instead of only a flat role roster.",
     );
   }

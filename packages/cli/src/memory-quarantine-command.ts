@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { FileMemoryStore, clearDamagedSidecars, isSealedMemoryFile } from "@omega/core";
 import { requestsHelp } from "./cli-command-help.js";
 import { MEMORY_QUARANTINE_CLEAR_USAGE } from "./memory-quarantine-usage.js";
-import type { MemoryCommandIo } from "./memory-command.js";
+import type { MemoryCommandIo } from "./memory-command.js"; import { memoryFileHold, openMemoryFile, requireWritableMemory } from "./project-memory-store.js";
 
 /** Run `omega memory quarantine <subcommand>`; only `clear` exists. */
 export async function memoryQuarantineCommand(args: string[], io: MemoryCommandIo): Promise<number> {
@@ -35,7 +35,8 @@ export async function memoryQuarantineCommand(args: string[], io: MemoryCommandI
   // Damaged entries come from stores that write clear text, so a document that is not a sealed envelope opens with `encryption: false`; a sealed or absent document opens with the default posture.
   const text = await readFile(store, "utf8").catch(() => undefined);
   const clearText = text !== undefined && text.trim().length > 0 && !isSealedMemoryFile(text);
-  const result = await clearDamagedSidecars(clearText ? new FileMemoryStore(store, { encryption: false }) : new FileMemoryStore(store), { actorKind: "operator", dryRun });
+  const file = memoryFileHold(store) !== undefined ? openMemoryFile(store) : clearText ? new FileMemoryStore(store, { encryption: false }) : new FileMemoryStore(store); if (!dryRun) requireWritableMemory(file); // a file Omega leaves as it is keeps its side files too
+  const result = await clearDamagedSidecars(file, { actorKind: "operator", dryRun });
   io.stdout.write(dryRun ? `quarantine: ${result.count} damaged entries\n` : `quarantine: cleared ${result.cleared} damaged entries\n`);
   return 0;
 }

@@ -5,7 +5,6 @@ import {
   FileContextRepairPolicyStore,
   FileContextVersionRegistry,
   FileContextVersionRepairPolicyApplicationStore,
-  FileMemoryStore,
   SqliteContextRepairPolicyStore,
   applyContextRepairPolicyRollback, contextRepairPolicyNotice, contextRepairPolicyQuarantineReason, optInContextRepairPolicyAcrossUsers, retireContextRepairPolicy,
   assembleContextPack,
@@ -50,6 +49,7 @@ import {
   type JsonObject,
   type RuntimeContext
 } from "@omega/core";
+import { openNamedMemoryFile } from "./project-memory-store.js";
 
 export interface ContextCommandIo {
   readonly stdout: {
@@ -169,7 +169,7 @@ async function contextCapture(args: string[], io: ContextCommandIo): Promise<voi
   }
   const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
   const context = contextFromArgs(args, agent);
-  const memory = new FileMemoryStore(memoryStorePathFromArgs(args));
+  const memory = openNamedMemoryFile(memoryStorePathFromArgs(args));
   const pack = await assembleContextPack({
     memory,
     agent,

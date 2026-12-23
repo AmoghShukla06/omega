@@ -83,6 +83,14 @@ export function shellProgramName(program: string): string {
   return base.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
 }
 
+/**
+ * The shell a tool description names, from the program chosen for it (an `OMEGA_SHELL` value, say): `zsh` for a zsh,
+ * else `bash`. It never throws: a choice that cannot run is reported by the call that needs it.
+ */
+export function describedShellName(program: string | undefined): "bash" | "zsh" {
+  return shellProgramName(program?.trim() ?? "") === "zsh" ? "zsh" : "bash";
+}
+
 /** Shells: `-c STRING` runs a command line; with no script operand they read commands from stdin. */
 export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "yash", "ash", "posh", "csh", "tcsh", "fish"]);
 

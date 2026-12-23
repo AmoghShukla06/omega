@@ -212,7 +212,7 @@ export class QdrantVectorStore implements VectorStore {
     if (!this.dims) throw new TypeError("dimensions must be positive");
     const fetchOption = own(options, "fetch") ?? globalThis.fetch;
     if (typeof fetchOption !== "function") throw new TypeError("fetch must be a function");
-    this.send = (input, init) => Reflect.apply(fetchOption, undefined, [input, init]);
+    this.send = sameHostFetch(sendsAsIs(((input, init) => Reflect.apply(fetchOption, undefined, [input, init])) as typeof fetch, fetchOption));
     const url = own(options, "url");
     let parsed: URL;
     try { parsed = new URL(typeof url === "string" ? url : ""); } catch { throw new TypeError("url must be an absolute http or https URL"); }
@@ -257,8 +257,8 @@ export class QdrantVectorStore implements VectorStore {
     let response: Response;
     try {
       response = await this.send(`${this.base}${path}`, { method, headers: { ...this.#headers }, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
-    } catch {
-      throw new QdrantVectorStoreError(operation, undefined, reason() ?? "network_error");
+    } catch (error) {
+      throw withRedirectReason(new QdrantVectorStoreError(operation, undefined, reason() ?? "network_error"), error);
     }
     let status: unknown, json: unknown;
     try {
@@ -418,3 +418,4 @@ export class QdrantVectorStore implements VectorStore {
     return { size: points.length, page };
   }
 }
+import { sameHostFetch, sendsAsIs, withRedirectReason } from "./same-host-fetch.js";

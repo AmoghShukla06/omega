@@ -133,7 +133,7 @@ export interface Neo4jFetchClientOptions {
 export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:7474").replace(/\/$/, "");
   const database = ownField(options, "database") ?? "neo4j";
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (ownField(options, "username") !== undefined && ownField(options, "password") !== undefined) {
     headers.authorization = `Basic ${Buffer.from(`${ownField(options, "username")}:${ownField(options, "password")}`).toString("base64")}`;
@@ -493,3 +493,4 @@ export async function neo4jQueryApiPresent(url: string, doFetch: typeof fetch = 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "../same-host-fetch.js";

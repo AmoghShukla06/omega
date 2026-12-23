@@ -6,7 +6,7 @@
       "packages/memory/src/backends/aws-sigv4.ts:30-38": [{ "text": "/** Long-lived or STS credentials. `sessionToken` is present only for STS/role credentials. */", "sha": "7596391d0224" }],
       "packages/memory/src/backends/memory-neptune-analytics.live.test.ts:34-57": [{ "text": "const GRAPH_ID = process.env.OMEGA_TEST_NEPTUNE_GRAPH_ID;", "sha": "2b26422928b3" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:104-127": [{ "text": "export interface NeptuneAnalyticsFetchClientOptions {", "sha": "9bc1a2ce4235" }],
-      "packages/memory/src/backends/memory-neptune-analytics.ts:130-175": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "d7a4606bd410" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:130-175": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "f2387129b8d1" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:145-156": [{ "text": "const signed = signAwsRequestV4({", "sha": "789b72d5ab2c" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:182-213": [{ "text": "export const NEPTUNE_ANALYTICS_STATEMENTS = {", "sha": "5f5a455bd9af" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:188": [{ "text": "loadRecords: \"MATCH (n:OmegaMemoryRecord {partition: $partition}) RETURN n.id AS id, n.seq AS seq, n.record AS record\",", "sha": "876c1e7dd37d" }],

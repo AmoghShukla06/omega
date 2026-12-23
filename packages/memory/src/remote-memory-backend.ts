@@ -76,7 +76,7 @@ export class OmegaRemoteMemoryBackend implements OmegaMemoryBackend {
 
   constructor(options: RemoteMemoryBackendOptions) {
     this.baseUrl = (readOption(options, "baseUrl") as string).replace(/\/$/, ""); // each option as the handler reads its own (P-POLL B2)
-    this.fetchImpl = (readOption(options, "fetch") as FetchLike | undefined) ?? (globalThis.fetch as unknown as FetchLike);
+    this.fetchImpl = sameHostFetch((readOption(options, "fetch") as FetchLike | undefined) ?? (globalThis.fetch as unknown as FetchLike));
     this.backend = (readOption(options, "backendId") as string | undefined) ?? "remote";
     this.headers = { "content-type": "application/json" }; // so a token only Object.prototype holds is never sent, nor a URL it names
     if (readOption(options, "token")) this.headers["authorization"] = `Bearer ${readOption(options, "token") as string}`;
@@ -440,3 +440,4 @@ export function memoryHandlerToFetch(
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownField } from "./internal/own-fields.js";
+import { sameHostFetch } from "./same-host-fetch.js";

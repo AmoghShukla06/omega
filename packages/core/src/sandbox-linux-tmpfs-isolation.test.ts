@@ -11,6 +11,7 @@ import {
   LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   linuxMountCommand,
+  linuxSocketCensusRefusal,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
 } from "./sandbox-linux-mount-confinement.js";
@@ -80,6 +81,7 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
       socketCensusRoots: [syntheticTmp],
     });
     expect(unisolated.socketCensusComplete).toBe(false);
+    expect(linuxSocketCensusRefusal(unisolated.skipped)).toMatch(/ Cause: "[^"]+": the socket census stopped after 100000 entries/u);
 
     // With isolateTmp, syntheticTmp is never walked at all: O(1) and complete.
     const t0 = performance.now();
