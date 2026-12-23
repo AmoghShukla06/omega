@@ -1049,7 +1049,7 @@ function projectProviderProblems(registry: MergedModelRegistry, env: NodeJS.Proc
     const why = overlayProviderRefusal(provider, registry, env);
     return why !== undefined ? [`not used: ${provider.id}: ${why}`] : [];
   });
-  return [...refusedProviderLines(registry, env), ...inactive];
+  return [...ignoredFieldLines(registry), ...inactive];
 }
 
 async function compaction(
@@ -1854,18 +1854,12 @@ async function removeProvider(
   return layer === "global" && key.kept?.error !== undefined ? 1 : 0;
 }
 
-/** One line per project entry, or part of one, that would have changed the person's own provider: theirs is used. */
-function refusedProviderLines(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): string[] {
-  return [
-    ...registry.refusedProviders.map(
-      ({ id, baseUrl }) =>
-        `not used: the project's entry for ${id} (${connectedAddress(baseUrl)}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
-    ),
-    ...registry.ignoredCapabilities.map(
-      ({ id, fields }) =>
-        `not used: ${fields.join(", ")} in the project's entry for ${id}: only your own models.json sets ${fields.length === 1 ? "it" : "them"} for your provider`,
-    ),
-  ];
+/** One line per part of a project entry that would have changed the person's own provider: theirs is used. */
+function ignoredFieldLines(registry: MergedModelRegistry): string[] {
+  return registry.ignoredCapabilities.map(
+    ({ id, fields }) =>
+      `not used: ${fields.join(", ")} in the project's entry for ${id}: only your own models.json sets ${fields.length === 1 ? "it" : "them"} for your provider`,
+  );
 }
 
 /** The `omega providers list` section for custom providers (empty when the overlay defines none). */
@@ -1892,7 +1886,7 @@ export function customProvidersListLines(io: ModelRegistryCommandIo = {}): strin
       `    ${provider.id}  ${connectedAddress(provider.baseUrl)}  ${auth}${headers}  ${models} model(s)  [${provider.layer}]${inactive !== undefined ? `  inactive: ${inactive}` : ""}`,
     );
   }
-  for (const line of refusedProviderLines(registry, env)) lines.push(`    ${line}`);
+  for (const line of ignoredFieldLines(registry)) lines.push(`    ${line}`);
   for (const error of registry.errors) lines.push(`    error: ${error}`);
   return lines;
 }

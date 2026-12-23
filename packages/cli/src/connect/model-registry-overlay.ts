@@ -22,8 +22,8 @@
  * - A project overlay takes effect only in a folder the person trusted (`/trust`): its models, hidden models and
  *   compaction are not applied there otherwise, and its providers are listed but stay inactive. A cloned repository
  *   must not be able to point a key at a host of its choosing, nor shrink a session's window or force its folds.
- * - A provider's connection (base URL, auth, headers) comes from one layer, never a mix: a project entry for a provider the
- *   global file defines is refused, and the person's own stays in use ({@link RefusedProjectProvider}).
+ * - A project entry that changes the connection (base URL, auth, headers) of a provider the global file defines counts as the
+ *   project's provider ({@link MergedOverlayProvider.replaces}), so nothing is sent for it until the person confirms it.
  *   project-provider-boundary.ts holds what a project's own provider may use.
  * - A chat session's lookups are scoped to the provider it runs on; a session on a backend no entry is filed under
  *   (gateway, vertex, echo, injected, claude-code) takes no model entry at all.
@@ -1054,19 +1054,14 @@ export interface MergedOverlayModel extends OverlayModel {
 export interface MergedOverlayProvider extends OverlayProvider {
   readonly id: string;
   readonly layer: OverlayLayer;
-}
-
-/** A project entry for a provider the global file defines, with another connection. It is not used. */
-export interface RefusedProjectProvider {
-  readonly id: string;
-  readonly baseUrl: string;
+  /** The base URL of the global file's provider with this id, when this is a project entry with another connection. */
+  readonly replaces?: string;
 }
 
 /** The global and project overlays merged (project wins), over nothing else: hooks layer this over the catalog. */
 export interface MergedModelRegistry {
   readonly files: readonly OverlayFileState[];
   readonly providers: readonly MergedOverlayProvider[];
-  readonly refusedProviders: readonly RefusedProjectProvider[];
   /** Capability fields a project entry set for the person's own provider, or a model of it, that only their file may set. */
   readonly ignoredCapabilities: readonly { readonly id: string; readonly fields: readonly string[] }[];
   readonly models: readonly MergedOverlayModel[];
@@ -1142,14 +1137,14 @@ function projectCapabilities(asked: OverlayCapabilities | undefined): {
 
 /**
  * Merge validated layers, lowest precedence first. Pure. Only a provider's label, default model and the capabilities
- * above merge across layers, and only when the later layer leaves the connection alone; an entry that changes it is
- * refused whole. A later layer's entry for a model of that provider may set the same capabilities and no others.
+ * above merge across layers, and only when the later layer leaves the connection alone; an entry that changes it takes
+ * the provider over, with what it leaves out from the earlier one, and the result is the later layer's. A later layer's
+ * entry for a model of an earlier layer's provider may set the same capabilities and no others.
  */
 export function mergeOverlayLayers(
   layers: readonly { readonly layer: OverlayLayer; readonly doc: ModelRegistryOverlayDocument }[],
 ): Omit<MergedModelRegistry, "files" | "errors" | "projectRoot"> {
   const providers = new Map<string, MergedOverlayProvider>();
-  const refusedProviders: RefusedProjectProvider[] = [];
   const ignoredCapabilities: { readonly id: string; readonly fields: readonly string[] }[] = [];
   const models = new Map<string, MergedOverlayModel>();
   const hide: string[] = [];
@@ -1169,7 +1164,7 @@ export function mergeOverlayLayers(
           ...(used !== undefined ? { capabilities: { ...previous.capabilities, ...used } } : {}),
         });
       } else {
-        refusedProviders.push({ id, baseUrl: provider.baseUrl });
+        providers.set(id, { ...previous, ...provider, id, layer, replaces: previous.baseUrl });
       }
     }
     // The providers an earlier layer defined: the person's own, while the project's file is merged.
@@ -1195,7 +1190,6 @@ export function mergeOverlayLayers(
   }
   return {
     providers: [...providers.values()],
-    refusedProviders,
     ignoredCapabilities,
     models: [...models.values()],
     hide,

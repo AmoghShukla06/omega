@@ -13,6 +13,7 @@
 import type { CustomProviderCapabilities, CustomProviderDef } from "../chat/custom-providers/types.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
+import { stopStartupProgress } from "../startup-progress.js";
 import type { ModelLimits } from "@omega/core";
 import {
   findOverlayModel,
@@ -25,7 +26,6 @@ import {
 import {
   isProjectProviderConfirmed,
   keepProvidersOfEarlierRelease,
-  projectProviderConflict,
   projectProviderEntry,
   projectProviderUnconfirmed,
 } from "./project-provider-boundary.js";
@@ -40,7 +40,11 @@ export function overlayProviderRefusal(
   if (!directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env }))
     return "defined in this project's .omega/models.json, and this folder is not trusted (/trust)";
   const kept = keepProvidersOfEarlierRelease(registry.projectRoot, env);
-  if (kept !== undefined) process.stderr.write(`omega: ${kept}\n`);
+  if (kept !== undefined) {
+    // The start's elapsed time stands on the line this one is to have.
+    stopStartupProgress();
+    process.stderr.write(`omega: ${kept}\n`);
+  }
   const entry = projectProviderEntry(provider.id, provider, registry, env);
   const why =
     entry.conflict ??
@@ -95,7 +99,7 @@ export function waitingOverlayProviders(
     .filter(
       (provider) =>
         overlayProviderRefusal(provider, registry, env) !== undefined &&
-        projectProviderConflict(provider.id, provider, registry, env) === undefined,
+        projectProviderEntry(provider.id, provider, registry, env).conflict === undefined,
     )
     .map(({ id, defaultModel }) => ({
       id,

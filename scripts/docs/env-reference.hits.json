@@ -52,7 +52,7 @@
       "packages/core/src/child-env-scrub.ts:35"
     ],
     "JINA_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:77"
+      "packages/cli/src/connect/project-provider-boundary.ts:79"
     ],
     "LANGCHAIN_API_KEY": [
       "packages/core/src/child-env-scrub.ts:41"
@@ -61,7 +61,7 @@
       "packages/core/src/child-env-scrub.ts:40"
     ],
     "NOMIC_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:78"
+      "packages/cli/src/connect/project-provider-boundary.ts:80"
     ],
     "OMEGA_A2A_EPHEMERAL_SIGNING_KEY": [
       "packages/agent-server/src/serve/mounts/a2a-card.ts:209"
@@ -112,6 +112,7 @@
       "packages/studio-adapter-bridge/src/host-reserved-env.ts:13"
     ],
     "OMEGA_BRIDGE_TOKEN": [
+      "packages/cli/src/connect/project-provider-boundary.ts:130",
       "packages/studio-adapter-bridge/src/protocol.ts:349",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
@@ -226,9 +227,11 @@
       "packages/cli/src/chat/locale.ts:547"
     ],
     "OMEGA_MANAGED_ACCOUNT_BEARER": [
+      "packages/cli/src/connect/project-provider-boundary.ts:138",
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MANAGED_BEARER": [
+      "packages/cli/src/connect/project-provider-boundary.ts:139",
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
@@ -566,7 +569,7 @@
       "packages/core/src/runtime.ts:6010"
     ],
     "PINECONE_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:79"
+      "packages/cli/src/connect/project-provider-boundary.ts:81"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -582,7 +585,7 @@
       "packages/core/src/child-env-scrub.ts:20"
     ],
     "VOYAGE_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:80"
+      "packages/cli/src/connect/project-provider-boundary.ts:82"
     ]
   },
   "variables": {
@@ -2497,7 +2500,8 @@
       ],
       "named": [],
       "literals": [
-        "packages/agent-server/src/serve/mounts/a2a-card.ts:119"
+        "packages/agent-server/src/serve/mounts/a2a-card.ts:119",
+        "packages/cli/src/connect/project-provider-boundary.ts:125"
       ]
     },
     "OMEGA_A2A_SIGNING_KEY_FILE": {
@@ -2534,7 +2538,9 @@
         "packages/agent-server/src/serve/mounts/a2a-card.ts:105"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:126"
+      ]
     },
     "OMEGA_A2A_SIGNING_PREVIOUS_JWKS": {
       "group": "Undocumented",
@@ -2560,7 +2566,9 @@
         "packages/agent-server/src/serve/mounts/a2a-card.ts:109"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:127"
+      ]
     },
     "OMEGA_A2A_SIGNING_PRIVATE_KEY_PEM": {
       "group": "Undocumented",
@@ -2572,7 +2580,9 @@
         "packages/agent-server/src/serve/mounts/a2a-card.ts:105"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:128"
+      ]
     },
     "OMEGA_ACCOUNT_TOKEN": {
       "group": "Integrations",
@@ -2585,7 +2595,9 @@
         "packages/cli/src/account/session-store.ts:71",
         "packages/cli/src/account/session-store.ts:230"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:129"
+      ]
     },
     "OMEGA_ACP_BACKEND": {
       "group": "Undocumented",
@@ -3265,7 +3277,9 @@
         "packages/cli/src/capability-packs-command.ts:911"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:131"
+      ]
     },
     "OMEGA_CEREBRAS_MODEL": {
       "group": "Model endpoints",
@@ -3618,7 +3632,9 @@
         "packages/cli/src/code-worker-provider-setup.ts:217"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:132"
+      ]
     },
     "OMEGA_CODE_WORKER_OAUTH_TOKEN": {
       "group": "Code worker",
@@ -3630,7 +3646,9 @@
         "packages/cli/src/code-worker-provider-setup.ts:215"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:133"
+      ]
     },
     "OMEGA_CODE_WORKER_REASONING_EFFORT": {
       "group": "Code worker",
@@ -3823,6 +3841,7 @@
         "packages/cli/src/dev/dev-start.ts:121"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:134",
         "packages/cli/src/deploy-profile-connection.ts:204"
       ]
     },
@@ -4835,7 +4854,9 @@
         "packages/cli/src/hub/registry/config.ts:122"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:135"
+      ]
     },
     "OMEGA_HUB_TOKEN_FILE": {
       "group": "Integrations",
@@ -4897,7 +4918,9 @@
         "packages/cli/src/ide-command.ts:321"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:136"
+      ]
     },
     "OMEGA_INITIATOR": {
       "group": "Undocumented",
@@ -5117,7 +5140,8 @@
       ],
       "named": [],
       "literals": [
-        "packages/agent-server/src/deploy/local-revision-mac.ts:187"
+        "packages/agent-server/src/deploy/local-revision-mac.ts:187",
+        "packages/cli/src/connect/project-provider-boundary.ts:137"
       ]
     },
     "OMEGA_LOCAL_ONLY": {
@@ -5243,7 +5267,9 @@
       "named": [
         "packages/memory/src/stores/memory-file-encryption.ts:38"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:140"
+      ]
     },
     "OMEGA_MEMORY_GOVERNANCE": {
       "group": "Code worker",
@@ -5724,7 +5750,9 @@
       "named": [
         "packages/cli/src/connect/providers.ts:396"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:141"
+      ]
     },
     "OMEGA_OAUTH_HUGGINGFACE_CLIENT_ID": {
       "group": "Undocumented",
@@ -6197,6 +6225,7 @@
         "packages/agent-server/src/serve/token.ts:157"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:142",
         "packages/core/src/child-env-scrub.ts:46",
         "packages/core/src/openai-responses-state.ts:34"
       ]
@@ -6282,6 +6311,7 @@
         "packages/core/src/oss-telemetry/config.ts:13"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:143",
         "packages/cli/src/telemetry/telemetry-command.ts:145"
       ]
     },
@@ -6567,6 +6597,7 @@
         "packages/agent-server/src/serve/token.ts:19"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:144",
         "packages/core/src/child-env-scrub.ts:45",
         "packages/core/src/openai-responses-state.ts:34"
       ]
@@ -6734,6 +6765,7 @@
         "packages/agent-server/src/serve/run-events/config.ts:19"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:145",
         "packages/core/src/child-env-scrub.ts:49"
       ]
     },
@@ -6800,6 +6832,7 @@
       ],
       "literals": [
         "packages/agent-server/src/serve/token.ts:178",
+        "packages/cli/src/connect/project-provider-boundary.ts:146",
         "packages/core/src/child-env-scrub.ts:48"
       ]
     },
@@ -7100,6 +7133,7 @@
         "packages/cli/src/serve-ready.ts:63"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:147",
         "packages/cli/src/serve-ready.ts:65",
         "packages/cli/src/serve-ready.ts:69",
         "packages/core/src/child-env-scrub.ts:44"
@@ -7177,7 +7211,9 @@
       "named": [
         "packages/core/src/harness-os/sdk/define-skill.ts:34"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:148"
+      ]
     },
     "OMEGA_SNOWFLAKE_CORTEX_MODEL": {
       "group": "Undocumented",
@@ -7398,7 +7434,9 @@
         "packages/core/src/store-encryption.ts:258"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:149"
+      ]
     },
     "OMEGA_STORE_SERVER": {
       "group": "Chat and the terminal CLI",
@@ -7506,7 +7544,9 @@
         "packages/cli/src/dev/dev-key.ts:132",
         "packages/studio-ui/src/connection/key-facts-copy.ts:10"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:150"
+      ]
     },
     "OMEGA_STUDIO_TOOL_JOURNAL_REQUIRED": {
       "group": "Internal names (not settings)",
@@ -7932,7 +7972,8 @@
       ],
       "literals": [
         "packages/bench/src/official-campaign-harbor.ts:105",
-        "packages/bench/src/official-campaign-harbor.ts:1905"
+        "packages/bench/src/official-campaign-harbor.ts:1905",
+        "packages/cli/src/connect/project-provider-boundary.ts:151"
       ]
     },
     "OMEGA_TB_OAUTH_TOKEN": {
@@ -7949,7 +7990,8 @@
       ],
       "literals": [
         "packages/bench/src/official-campaign-harbor.ts:103",
-        "packages/bench/src/official-campaign-harbor.ts:1903"
+        "packages/bench/src/official-campaign-harbor.ts:1903",
+        "packages/cli/src/connect/project-provider-boundary.ts:152"
       ]
     },
     "OMEGA_TB_OFFICIAL_RUN": {
@@ -8136,7 +8178,9 @@
       "named": [
         "packages/cli/src/telemetry/detached-flush.ts:33"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:153"
+      ]
     },
     "OMEGA_TELNYX_MODEL": {
       "group": "Model endpoints",
@@ -8273,7 +8317,9 @@
       "named": [
         "packages/studio-ui/src/run-options/snippet-code.ts:31"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:154"
+      ]
     },
     "OMEGA_TOOL_CALL": {
       "group": "Internal names (not settings)",
