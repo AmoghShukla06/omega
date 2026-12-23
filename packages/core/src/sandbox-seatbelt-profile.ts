@@ -131,6 +131,8 @@ export function buildMacosSeatbeltProfile(
     "(version 1)",
     "(allow default)",
     ...SEATBELT_LAUNCH_DENY_RULES,
+    // That includes the per-user temp directory, where xcrun keeps which program `git` is. Never allow it: programs outside
+    // the sandbox trust that file. Omega fills it itself (`sandbox-apple-tool-lookup.ts`).
     "(deny file-write*)",
     ...block("(allow file-write*", [...subpaths(writableRoots), ...SEATBELT_WRITABLE_DEVICE_RULES]),
     // History/state, toolchain-config and read-only paths: readable, never written.

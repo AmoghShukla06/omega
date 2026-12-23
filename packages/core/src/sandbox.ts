@@ -57,7 +57,7 @@
  * for mode:"docker" — requires image + root).
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
-import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
+import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
 import { spawn, spawnSync } from "node:child_process";
@@ -753,7 +753,7 @@ export class LocalSandbox implements Sandbox {
     };
     // Resolved from the same facts that will enforce it, so `describeConfinement()` cannot drift from
     // what `run()` actually does.
-    this.shellConfinement = this.planShellConfinement(this.shellConfinementInputFor(undefined));
+    this.shellConfinement = this.planShellConfinement(this.shellConfinementInputFor(undefined)); if (this.shellConfinement.active) keepAppleToolLookups();
   }
 
   /**
