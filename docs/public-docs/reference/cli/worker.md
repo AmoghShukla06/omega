@@ -20,14 +20,14 @@ omega worker
 See [Full CLI help](../cli.md#omega-worker) for the full help screen.
 ## Drain a queue
 
-- **Local queue:** Submit a run with [`omega run --durable --queued`](./run.md#durable-runs), then run `omega worker`. Both commands default to `.omega/runs.json`. To use a different store, pass the same `--run-store <path>` to both commands. (`packages/cli/src/cli-main.ts:1568-1582`, `packages/cli/src/cli-main.ts:5912-5923`)
-- **Server queue:** Use `omega worker --server <url>` to claim runs from an Omega server. The worker executes them locally and reports their results back to the server. (`packages/cli/src/cli-main.ts:6059-6067`, `packages/cli/src/cli-main.ts:6080-6108`)
+- **Local queue:** Submit a run with [`omega run --durable --queued`](./run.md#durable-runs), then run `omega worker`. Both commands default to `.omega/runs.json`. To use a different store, pass the same `--run-store <path>` to both commands. (`packages/cli/src/cli-main.ts:1575-1589`, `packages/cli/src/cli-main.ts:5919-5930`)
+- **Server queue:** Use `omega worker --server <url>` to claim runs from an Omega server. The worker executes them locally and reports their results back to the server. (`packages/cli/src/cli-main.ts:6066-6074`, `packages/cli/src/cli-main.ts:6087-6115`)
 
-Without `--watch`, the worker drains up to `--max-runs` runs (default `1`) and, with no `--idle-timeout-ms`, stops at the first empty poll. With `--watch`, it has no run limit unless you set `--max-runs`, and with no `--idle-timeout-ms` it keeps polling an empty queue. `--concurrency N` dispatches up to N runs at once (default `1`). In either mode, `--idle-timeout-ms N` stops the worker at the first empty poll at least `N` milliseconds after startup. (`packages/cli/src/cli-main.ts:5975-5990`, `packages/cli/src/cli-main.ts:6022-6051`)
+Without `--watch`, the worker drains up to `--max-runs` runs (default `1`) and, with no `--idle-timeout-ms`, stops at the first empty poll. With `--watch`, it has no run limit unless you set `--max-runs`, and with no `--idle-timeout-ms` it keeps polling an empty queue. `--concurrency N` dispatches up to N runs at once (default `1`). In either mode, `--idle-timeout-ms N` stops the worker at the first empty poll at least `N` milliseconds after startup. (`packages/cli/src/cli-main.ts:5982-5997`, `packages/cli/src/cli-main.ts:6029-6058`)
 
 ## Output and exit codes
 
-The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8876-8950`, `packages/cli/src/cli-main.ts:9042-9052`)
+The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8883-8957`, `packages/cli/src/cli-main.ts:9049-9059`)
 
 For a completed drain, the worker exits `0` if no run failed, including an empty queue by default. With `--fail-on-idle`, it exits `1` if it dispatched nothing. It exits `2` if any drained run has status `failed`. (`packages/cli/src/worker-exit-code.ts:13-18`, `packages/cli/src/worker-exit-code.ts:45-73`)
 

@@ -188,7 +188,7 @@ async function launch(
   const provider = new RecordingProvider();
   const messages: TuiMessage[] = [];
   const status: Partial<TuiStatus>[] = [];
-  const returned: string[][] = [];
+  const returned: string[] = [];
   const handlers: TuiEventHandlers = {
     onMessage: (message) => {
       messages.push(message);
@@ -205,8 +205,8 @@ async function launch(
     onExit: () => {},
     ...(hasComposer
       ? {
-          onHeldInputReturned: (texts: readonly string[]) => {
-            returned.push([...texts]);
+          onTextReturned: (text: string) => {
+            returned.push(text);
           },
         }
       : {}),
@@ -450,8 +450,8 @@ describe("a chat startup that fails keeps what the user typed", () => {
       });
       chat.live.submit("sent afterwards");
       expect(chat.text()).toContain(says);
-      expect(chat.returned).toEqual([["queued first", LONG_MESSAGE]]);
-      expect(chat.text()).toContain("back in the input box");
+      expect(chat.returned).toEqual(["queued first", LONG_MESSAGE]);
+      expect(chat.text()).toContain("back in the message box");
       expect(chat.text()).toContain("“/status”");
       expect(tuiTurnQueueOf(chat.live)!.size()).toBe(0);
       if (!refused) {
@@ -460,7 +460,7 @@ describe("a chat startup that fails keeps what the user typed", () => {
           ok: false,
           reason: expect.stringContaining("omega chat"),
         });
-        expect(chat.returned).toHaveLength(1);
+        expect(chat.returned).toHaveLength(2);
       }
       expect(chat.provider.turns).toEqual([]);
     },

@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:574-602`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6439-6442`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2394-2398`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:574-602`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6462-6465`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2397-2401`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6643-6665`) and the guard's refusal (`packages/core/src/sandbox.ts:1027-1031`).
+The list check (`packages/core/src/sandbox.ts:6666-6688`) and the guard's refusal (`packages/core/src/sandbox.ts:1027-1031`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6657-6664`.
+`packages/core/src/sandbox.ts:6680-6687`.
 
 </details>
 
@@ -366,7 +366,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6134-6147`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:920`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6157-6170`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:920`).
 
 </details>
 
@@ -500,7 +500,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6991-7059`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
+The comparison and the restore (`packages/core/src/sandbox.ts:7014-7082`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
 
 </details>
 
@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7963-7982`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:8008-8027`).
 
 </details>
 
@@ -573,7 +573,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6443-6464`).
+`createSandbox` (`packages/core/src/sandbox.ts:6466-6487`).
 
 </details>
 
@@ -598,7 +598,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6452-6455`.
+`packages/core/src/sandbox.ts:6475-6478`.
 
 </details>
 

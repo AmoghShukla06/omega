@@ -1,5 +1,7 @@
 {
-  "include": ["_server"],
+  "include": [
+    "_server"
+  ],
   "flags": {
     "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_STORE_SERVER and OMEGA_STORE_TOKEN_FILE together, or give neither to use the active profile's server and token file."
   },
@@ -10,21 +12,54 @@
     "namespaces": {
       "--prefix": "List only namespaces that start with these parts, a JSON array of up to 8 nonempty strings of at most 128 bytes each.",
       "--suffix": "List only namespaces that end with these parts, a JSON array of up to 8 nonempty strings of at most 128 bytes each.",
-      "--max-depth": { "summary": "Cut each namespace to at most this many parts, a whole number from 1 to 8.", "default": 8 },
-      "--limit": { "summary": "Show at most this many namespaces, a whole number from 1 to 100.", "default": 100 },
-      "--offset": { "summary": "Skip this many namespaces before showing any.", "default": 0 }
+      "--max-depth": {
+        "summary": "Cut each namespace to at most this many parts, a whole number from 1 to 8.",
+        "default": 8
+      },
+      "--limit": {
+        "summary": "Show at most this many namespaces, a whole number from 1 to 100.",
+        "default": 100
+      },
+      "--offset": {
+        "summary": "Skip this many namespaces before showing any.",
+        "default": 0
+      }
     },
     "search": {
       "--namespace-prefix": "Search the items whose namespace starts with these parts, a JSON array of up to 8 nonempty strings of at most 128 bytes each; '[]' searches every namespace.",
       "--query": "The text to search the items for, at most 2048 bytes.",
       "--filter": "Match only items whose value matches this JSON object of at most 4096 bytes, such as '{\"theme\":\"dark\"}'.",
-      "--limit": { "summary": "Show at most this many items, a whole number from 1 to 100.", "default": 10 },
-      "--offset": { "summary": "Skip this many items before showing any.", "default": 0 }
+      "--limit": {
+        "summary": "Show at most this many items, a whole number from 1 to 100.",
+        "default": 10
+      },
+      "--offset": {
+        "summary": "Skip this many items before showing any.",
+        "default": 0
+      }
+    },
+    "put": {
+      "--namespace": "The namespace of the item, a JSON array of up to 8 nonempty strings of at most 128 bytes each, such as '[\"users\",\"u1\"]'.",
+      "--value": "The item's value, a JSON object of at most 1 MiB.",
+      "--ttl-seconds": "Expire the item after this many seconds, a whole number from 1 to 31536000."
+    },
+    "delete": {
+      "--namespace": "The namespace of the item, a JSON array of up to 8 nonempty strings of at most 128 bytes each, such as '[\"users\",\"u1\"]'."
     }
   },
   "subcommandArguments": {
     "get": {
       "key": "The key of the item, 1 to 256 bytes."
+    },
+    "put": {
+      "key": "The key of the item, 1 to 256 bytes."
+    },
+    "delete": {
+      "key": "The key of the item, 1 to 256 bytes."
     }
+  },
+  "subcommands": {
+    "put": "Save one item, replacing the item under the same key.",
+    "delete": "Delete one item."
   }
 }

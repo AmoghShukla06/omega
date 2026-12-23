@@ -48,5 +48,7 @@ export interface CreateTaskTreeDirectToolOptions {
   readonly getTasks: () => readonly ChatBackgroundTask[] | undefined;
   readonly waitForRunningTasks?: (maxMs: number) => Promise<void>;
   readonly provider: ModelProvider;
+  /** Optional per-node provider wrapper used to keep direct-node usage in separate cost rows. */
+  readonly providerForNode?: (node: ChatTaskPlanNode) => ModelProvider;
   readonly recordArtifact?: TaskTreeNodeArtifactRecorder;
 }

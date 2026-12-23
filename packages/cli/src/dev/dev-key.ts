@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { ensureOmegaDirGitignore } from "../chat/omega-dir-gitignore.js";
+import { hasPrivateFilePermissions } from "../private-file-permissions.js";
 import { regExpTest } from "../own-fields.js";
 
 /** Where the key lives, relative to the project directory. Studio's watcher never reloads for `.omega/`. */
@@ -106,7 +107,7 @@ export function projectStudioKey(root: string, options: { readonly rotate?: bool
 function readKept(file: string): string | undefined {
   let stats;
   try { stats = lstatSync(file); } catch { return undefined; }
-  if (!stats.isFile() || (stats.mode & 0o077) !== 0) return undefined;
+  if (!stats.isFile() || !hasPrivateFilePermissions(stats.mode)) return undefined;
   if (typeof process.getuid === "function" && stats.uid !== process.getuid()) return undefined;
   let text: string;
   try { text = readFileSync(file, "utf8").trim(); } catch { return undefined; }

@@ -104,6 +104,7 @@ const servicePlan: PersonalServicePlan = {
   scheduleDaemon: {
     scheduledTaskStorePath: "/repo/.omega/scheduled-tasks.json",
     durableTaskSchedulesPath: "/repo/.omega/durable-task-schedules.json",
+    handoffStorePath: "/repo/.omega/handoff-runs.json",
     heartbeatPath: "/repo/.omega/schedule-daemon-heartbeat.json"
   }
 };

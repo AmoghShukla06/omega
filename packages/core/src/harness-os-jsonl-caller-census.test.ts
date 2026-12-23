@@ -386,7 +386,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
   // every other reference is still visited, and any implementation edit invalidates the pin and
   // requires review. No raw append site is allowlisted. Pin updates require a source review.
   const implementationPins = new Map<string, { sha256: string; expressions: readonly string[] }>([
-    [SYNC_HELPER, { sha256: "6e2696e307e94f199ae7042983a48d2f243fcb40c3fabda133e0b19a3a5d56f4", expressions: [
+    [SYNC_HELPER, { sha256: "7e1cb13072a061bd2f270fd4bdd9695e7546d09de90085ad3d4e45fc41d915a9", expressions: [
       "openSync(filePath, flags, mode)", "writeSync(fd, data, offset, length)"
     ] }],
     [ASYNC_HELPER, { sha256: "d7ae8feef9e5cdb54dac557deb40cb85a2b50debdf04f3752c2d03e1e557aee1", expressions: [

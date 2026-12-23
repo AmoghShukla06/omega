@@ -10,10 +10,15 @@ export function typeText(ctx, node) {
   return new TypeBuilder(ctx.resolveRef, ctx.checker).node(node).build();
 }
 
+/** A type as the checker prints it. It writes `import("…")` with the full path of the checkout; the model keeps the part inside the repository. */
+function checkedType(ctx, type, node) {
+  const text = ctx.checker.typeToString(type, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope);
+  return plainType(ctx.repoPrefixes.reduce((out, prefix) => out.replaceAll(`import("${prefix}`, 'import("'), text));
+}
+
 /** Inferred type of a node without an annotation. */
 export function inferredType(ctx, node) {
-  const t = ctx.checker.getTypeAtLocation(node);
-  return plainType(ctx.checker.typeToString(t, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope));
+  return checkedType(ctx, ctx.checker.getTypeAtLocation(node), node);
 }
 
 export function typeParameters(ctx, nodes, docs) {
@@ -136,7 +141,7 @@ function returnType(ctx, node) {
     const signature = ctx.checker.getSignatureFromDeclaration(node);
     if (signature) {
       const t = ctx.checker.getReturnTypeOfSignature(signature);
-      return { inferred: plainType(ctx.checker.typeToString(t, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope)) };
+      return { inferred: checkedType(ctx, t, node) };
     }
   } catch {
     // fall through: a signature the checker cannot resolve has no return type to print

@@ -44,6 +44,7 @@ import {
   type LiveControllerLifecycleEvent,
   shouldUseTuiRetryWindow
 } from "./live-controller.js";
+import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
@@ -2974,6 +2975,54 @@ class ToolThenProviderFailureProvider implements ModelProvider {
   }
 }
 
+/** A completed tool-call response, a billed failed pass, and a billed recovery continuation. */
+class ToolThenUsageFailureProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private calls = 0;
+
+  private toolCall(): ToolCall {
+    return {
+      id: "usage-failure-tool-1",
+      name: "terminal_exec" as ToolCall["name"],
+      arguments: { command: process.execPath, args: ["-e", "process.stdout.write('usage-before-failure')"] },
+    };
+  }
+
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    return { content: "recovered usage answer", usage: { inputTokens: 50, outputTokens: 5, totalTokens: 55 } };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (isHarnessSkeptic(request)) {
+      yield { kind: "model.stream.completed", response: HARNESS_SKEPTIC_RESPONSE };
+      return;
+    }
+    const serialized = JSON.stringify(request);
+    this.calls += 1;
+    if (serialized.includes("previous pass ran tools and then the provider failed before a written answer")) {
+      yield { kind: "model.stream.delta", content: "recovered usage answer" };
+      yield { kind: "model.stream.completed", response: { content: "recovered usage answer", usage: { inputTokens: 50, outputTokens: 5, totalTokens: 55 } } };
+      return;
+    }
+    if (this.calls === 1) {
+      const response = { content: "", toolCalls: [this.toolCall()], usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 } };
+      yield { kind: "model.stream.tool_call", toolCall: response.toolCalls[0]! };
+      yield { kind: "model.stream.completed", response };
+      return;
+    }
+    throw Object.assign(new Error("response stream disconnected after billed work"), {
+      name: "CodexTransportError",
+      code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
+      phase: "stream",
+      replaySafe: false,
+      retryable: false,
+      usage: { inputTokens: 200, outputTokens: 20, totalTokens: 220 },
+    });
+  }
+}
+
 /** Drives saved fetch -> observed artifact-backed compute -> shortened final draft. */
 class ComputedResultFidelityProvider implements ModelProvider {
   readonly id = "fixture";
@@ -4329,9 +4378,10 @@ function orchestrationCards(approvals: readonly unknown[]): unknown[] {
   });
 }
 
-function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: TuiMessage[]; status: Partial<TuiStatus>[]; trees: (SocietyTree | undefined)[]; tools: TuiTool[] } {
+function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: TuiMessage[]; status: Partial<TuiStatus>[]; trees: (SocietyTree | undefined)[]; tools: TuiTool[]; attachmentFailures: { text: string; failures: readonly { ref: string; message: string }[] }[] } {
   const deltas: string[] = [];
   const messages: TuiMessage[] = [];
+  const attachmentFailures: { text: string; failures: readonly { ref: string; message: string }[] }[] = [];
   const status: Partial<TuiStatus>[] = [];
   const trees: (SocietyTree | undefined)[] = [];
   const tools: TuiTool[] = [];
@@ -4345,9 +4395,10 @@ function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: 
     onApproval: () => {},
     onModelOptions: () => {},
     onSocietyTree: (t) => trees.push(t),
+    onAttachmentFailure: (failure) => attachmentFailures.push(failure),
     onExit: () => {}
   };
-  return { handlers, deltas, messages, status, trees, tools };
+  return { handlers, deltas, messages, status, trees, tools, attachmentFailures };
 }
 
 /** The transcript's assistant answers joined. A delivered society turn ships its final answer as a
@@ -5705,8 +5756,7 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(controllerSource).toContain('id: "structured-row-mapping-deadline"');
     expect(controllerSource).toContain("noTools: true");
     expect(controllerSource).toContain("contextLedger.reportTurnPromptTokens");
-    expect(controllerSource).toContain("turnModelCallCount += 1");
-    expect(controllerSource).toContain("turnModelCallCount\n            );");
+    expect(controllerSource).toContain("turnCalls.calls.length || (out?.toolResults.length");
     expect(controllerSource).toContain("recalledMemory: turnRecalledMemoryChars");
     expect(controllerSource).toContain("loadedSkills: turnLoadedSkillChars");
     expect(controllerSource).toContain("history: historyCharCount.value");
@@ -5989,6 +6039,11 @@ describe("live TUI controller (real runtime turn)", () => {
     for (const card of [...latestCards.values()].slice(1)) {
       expect(card.output).toContain("shared tool-call budget was exhausted");
     }
+    expect(c.messages.some((message) => (
+      message.role === "system" && message.text.includes("Tool-call limit reached (1 calls)")
+        && message.text.includes("/continue")
+    ))).toBe(true);
+    expect(controller.hasInterruptedTurn?.()).toBe(true);
     expect(JSON.parse(await readFile(witnessPath, "utf8"))).toEqual({
       protocol: TUI_STRICT_TASK_TOOL_CAP_WITNESS_PROTOCOL,
       limit: 1,
@@ -5996,6 +6051,11 @@ describe("live TUI controller (real runtime turn)", () => {
       remaining: 0,
       deniedResultCount: 2,
     });
+    expect(controller.resumeInterrupted?.()).toBe(true);
+    await vi.waitFor(() => expect(c.status.filter((status) => (
+      status.busy === false && status.settledTurn === true
+    ))).toHaveLength(2), { timeout: 10_000 });
+    expect(controller.hasInterruptedTurn?.()).toBe(false);
     await rm(witnessControlRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);
 
@@ -9922,6 +9982,26 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.messages.some((message) => message.text.includes("recovering from completed tool results"))).toBe(true);
   }, 30000);
 
+  it("keeps failed-pass usage when a settled-tool recovery succeeds", async () => {
+    const provider = new ToolThenUsageFailureProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      workspaceRoot,
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("inspect with a tool and recover while retaining usage");
+
+    await vi.waitFor(() => {
+      expect(c.deltas.join("")).toContain("recovered usage answer");
+      expect(c.status.some((status) => status.busy === false && status.settledTurn === true)).toBe(true);
+    }, { timeout: 8_000 });
+    expect(c.status.some((status) => status.inputTokens === 350 && status.outputTokens === 35)).toBe(true);
+  }, 30000);
+
   it("persists failed-turn evidence after a tool settles and the provider fails", async () => {
     const sessionStore = new InMemoryDurableRunStore();
     const provider = new ToolThenFailProvider();
@@ -13109,7 +13189,19 @@ describe("live TUI controller — commands submitted during startup are held, no
       args: ["--model", "fixture"],
       workspaceRoot: process.cwd()
     });
-    const started = controller.start(c.handlers);
+    // The ready step runs the first held line; each later one runs when the line before it settles. The
+    // App does that, so this test does it in the App's place.
+    const queue = tuiTurnQueueOf(controller)!;
+    const started = controller.start({
+      ...c.handlers,
+      onStatus: (status) => {
+        c.handlers.onStatus(status);
+        if (status.settledTurn !== true) return;
+        const next = queue.shiftNext();
+        if (next?.run === "shell") controller.runShell!(next.payload.slice(1));
+        else if (next !== undefined) controller.dispatchSlash!(next.payload);
+      }
+    });
     // Land both BEFORE startup resolves: pre-fix these printed "still starting up — try again in a
     // moment." and dropped the input into the void; now they are held and drained at ready, exactly
     // like a held message (T8).
@@ -13425,7 +13517,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
     }
   }, 30_000);
 
-  it("a missing image file surfaces a notice NAMING the file and does NOT crash the turn", async () => {
+  it("a missing image file holds the exact message for retry instead of sending text-only", async () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider: new FixtureProvider("ack"), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
@@ -13434,17 +13526,19 @@ describe("live TUI controller — image input (Phase Q)", () => {
     });
     await controller.start(c.handlers);
     controller.submit("look at @/nope/does-not-exist.png please");
-    const notFound = '⚠ image not attached — "/nope/does-not-exist.png" was not found. Your message was sent without it.';
+    const notFound = '⚠ attachment not attached — "/nope/does-not-exist.png" was not found. Message held in composer; retry, remove the attachment, or send without it.';
     await vi.waitFor(() => {
       expect(c.messages.some((message) => message.role === "system" && message.text === notFound)).toBe(true);
-      expect(c.deltas.join("")).toContain("ack");
+      expect(c.attachmentFailures).toHaveLength(1);
     }, { timeout: 8_000 });
+    expect(c.attachmentFailures[0]?.text).toBe("look at @/nope/does-not-exist.png please");
+    expect(c.deltas.join("")).not.toContain("ack");
+    expect(c.status.some((status) => status.statusLabel === "attachment failed")).toBe(true);
     const turnErrors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(turnErrors, turnErrors.map((e) => e.text).join(" | ")).toHaveLength(0);
-    // f0014 — the per-image notice says which file and why; it never blames the connection
-    // (pre-fix: "Image input couldn't complete. [TUI-FILE-001] Check the connection and configuration").
+    // f0014 — the per-image notice says which file and why; it never blames the connection or
+    // silently runs the text-only turn.
     expect(c.messages.some((m) => m.role === "system" && /TUI-FILE-001|Check the connection/.test(m.text))).toBe(false);
-    expect(c.deltas.join("")).toContain("ack");
   }, 30000);
 
   it("image file names mentioned in prose reach the model verbatim, with no attachment notice (f0014)", async () => {
@@ -13463,7 +13557,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
     // Pre-fix the names were lifted out as attachments: the model received "optimize and".
     expect(cap.seen.join("\n")).toContain("optimize public/logo.png and public/hero.jpg");
     expect(cap.seen.join("\n")).not.toContain('"type":"image"');
-    expect(c.messages.filter((m) => m.role === "system" && /image not attached|Image input|TUI-FILE-001/.test(m.text))).toEqual([]);
+    expect(c.messages.filter((m) => m.role === "system" && /not attached|Image input|TUI-FILE-001/.test(m.text))).toEqual([]);
   }, 30000);
 
   it("a text-only model + an image gives a friendly switch-model notice (no cryptic crash)", async () => {

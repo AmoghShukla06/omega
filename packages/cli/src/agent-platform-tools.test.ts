@@ -396,7 +396,7 @@ describe("discoverPlatformAgentTools picks the search provider from its key alon
   it("lists the variable of every provider in the auto order when no key is set", async () => {
     const { notes } = await discoverPlatformAgentTools({ env: {}, enableBrowser: false });
     expect(webSearchNote(notes)).toBe(
-      "web_search: set PARALLEL_API_KEY, OMEGA_BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, FIRECRAWL_API_KEY, YOUCOM_API_KEY, PERPLEXITY_API_KEY, SERPER_API_KEY or SERPAPI_API_KEY to enable"
+      "web_search: set PARALLEL_API_KEY, OMEGA_BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, FIRECRAWL_API_KEY, YOUCOM_API_KEY, CONTEXT_DEV_API_KEY, PERPLEXITY_API_KEY, SERPER_API_KEY or SERPAPI_API_KEY to enable"
     );
   });
 

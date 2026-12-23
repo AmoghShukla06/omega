@@ -105,7 +105,7 @@ The organs outside the turn loop take your records and return a decision or a pr
 
 <details><summary>Source</summary>
 
-The runtime options (`packages/core/src/runtime.ts:1921`, `packages/core/src/runtime.ts:2003`, `packages/core/src/runtime.ts:2021`, `packages/core/src/runtime.ts:2041`, `packages/core/src/runtime.ts:2031`, `packages/core/src/runtime.ts:2040`, `packages/core/src/runtime.ts:2056`, `packages/core/src/runtime.ts:2076`, `packages/core/src/runtime.ts:2086`, `packages/core/src/runtime.ts:2088`, `packages/core/src/runtime.ts:2106`). The profile switches and their costs (`packages/agent-harness/src/agent/profiles.ts:27-182`, `packages/agent-harness/src/agent/organs.ts:1-9`). The metacognition bounds (`packages/core/src/metacognition-payload.ts:23`, `packages/core/src/metacognition-gate.ts:55`). The context manager's other ports and its goal stack (`packages/core/src/runtime-context-manager.ts:157-178`, `packages/core/src/runtime-context-manager.ts:238-246`). A forge writes the tool once and diagnoses each failed round before the last (`packages/core/src/tool-forge-loop.ts:452-469`, `packages/core/src/tool-forge-loop.ts:607-619`). Foraging's estimate is 0.7 after new results, 0.2 after a repeated call and 0.45 otherwise (`packages/core/src/runtime.ts:9440-9446`); its model confidence check runs every turn, and its relevance judge once per result; without a judge the results keep the engine's order (`packages/core/src/runtime-foraging.ts:211-229`, `packages/core/src/runtime-foraging.ts:246-259`). Embodiment's episodes live on the instance (`packages/core/src/embodiment-profile.ts:416-418`). The executed checks are written by one model call per run and reused across repairs, and a second call repairs an incomplete set (`packages/core/src/spec-grounded-verify.ts:2316-2338`, `packages/core/src/spec-grounded-verify.ts:2916-2948`). The library organs' own contracts (`packages/core/src/body-cycle.ts:53-73`, `packages/core/src/organ-admission.ts:1-19`).
+The runtime options (`packages/core/src/runtime.ts:1924`, `packages/core/src/runtime.ts:2006`, `packages/core/src/runtime.ts:2024`, `packages/core/src/runtime.ts:2044`, `packages/core/src/runtime.ts:2034`, `packages/core/src/runtime.ts:2043`, `packages/core/src/runtime.ts:2059`, `packages/core/src/runtime.ts:2079`, `packages/core/src/runtime.ts:2089`, `packages/core/src/runtime.ts:2091`, `packages/core/src/runtime.ts:2109`). The profile switches and their costs (`packages/agent-harness/src/agent/profiles.ts:27-182`, `packages/agent-harness/src/agent/organs.ts:1-9`). The metacognition bounds (`packages/core/src/metacognition-payload.ts:23`, `packages/core/src/metacognition-gate.ts:55`). The context manager's other ports and its goal stack (`packages/core/src/runtime-context-manager.ts:157-178`, `packages/core/src/runtime-context-manager.ts:238-246`). A forge writes the tool once and diagnoses each failed round before the last (`packages/core/src/tool-forge-loop.ts:452-469`, `packages/core/src/tool-forge-loop.ts:607-619`). Foraging's estimate is 0.7 after new results, 0.2 after a repeated call and 0.45 otherwise (`packages/core/src/runtime.ts:9452-9458`); its model confidence check runs every turn, and its relevance judge once per result; without a judge the results keep the engine's order (`packages/core/src/runtime-foraging.ts:211-229`, `packages/core/src/runtime-foraging.ts:246-259`). Embodiment's episodes live on the instance (`packages/core/src/embodiment-profile.ts:416-418`). The executed checks are written by one model call per run and reused across repairs, and a second call repairs an incomplete set (`packages/core/src/spec-grounded-verify.ts:2316-2338`, `packages/core/src/spec-grounded-verify.ts:2916-2948`). The library organs' own contracts (`packages/core/src/body-cycle.ts:53-73`, `packages/core/src/organ-admission.ts:1-19`).
 
 </details>
 
@@ -417,7 +417,7 @@ Curiosity reacts to the first repeat, the forge hint, foraging and pressure to t
 
 <details><summary>Source</summary>
 
-Before the request (`packages/core/src/runtime.ts:5032-5269`); after the tool calls: forge adoption, embodiment, forge hints and the rot detector (`packages/core/src/runtime.ts:9346-9509`), the context review (`packages/core/src/runtime.ts:9211-9393`), then curiosity, foraging, pressure and tool skill (`packages/core/src/runtime.ts:9395-9535`). The completion check's message joins the conversation (`packages/core/src/runtime.ts:3582-3595`).
+Before the request (`packages/core/src/runtime.ts:5035-5272`); after the tool calls: forge adoption, embodiment, forge hints and the rot detector (`packages/core/src/runtime.ts:9358-9521`), the context review (`packages/core/src/runtime.ts:9223-9405`), then curiosity, foraging, pressure and tool skill (`packages/core/src/runtime.ts:9407-9547`). The completion check's message joins the conversation (`packages/core/src/runtime.ts:3585-3598`).
 
 </details>
 
@@ -477,7 +477,7 @@ In the first run the fourth request carries no tool results, only the brief: the
 
 <details><summary>Source</summary>
 
-The fresh start resets the forge-hint counters and the goal stack (`packages/core/src/runtime.ts:9315-9325`); an escalation stops the loop (`packages/core/src/runtime.ts:9384-9391`).
+The fresh start resets the forge-hint counters and the goal stack (`packages/core/src/runtime.ts:9327-9337`); an escalation stops the loop (`packages/core/src/runtime.ts:9396-9403`).
 
 </details>
 
@@ -541,7 +541,7 @@ For team setups and using organs outside the loop, see [Organs in teams and outs
 
 <details><summary>Source</summary>
 
-The budget refusals (`packages/core/src/runtime.ts:3254-3278`). The handoff and rot exits come before the context review (`packages/core/src/runtime.ts:9542-9564`). Foraging's query and page reads go straight to its ports (`packages/core/src/runtime.ts:9818-9824`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). A forged tool's tests run in process (`packages/core/src/forge-compile.ts:28-58`), and `forge_tool` is below the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1847-1854`).
+The budget refusals (`packages/core/src/runtime.ts:3257-3281`). The handoff and rot exits come before the context review (`packages/core/src/runtime.ts:9554-9576`). Foraging's query and page reads go straight to its ports (`packages/core/src/runtime.ts:9830-9836`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). A forged tool's tests run in process (`packages/core/src/forge-compile.ts:28-58`), and `forge_tool` is below the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1850-1857`).
 
 </details>
 
@@ -557,7 +557,7 @@ The budget refusals (`packages/core/src/runtime.ts:3254-3278`). The handoff and 
 
 <details><summary>Source</summary>
 
-Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/core/src/runtime-foraging.ts:125-153`); the skeptic, wrapped in its eligibility gate, blocks on error (`packages/agent-harness/src/agent/organs.ts:262-269`); exhaustion (`packages/core/src/runtime.ts:3456-3537`); the `declined` and `abstained` receipts (`packages/core/src/runtime.ts:3294-3306`, `packages/core/src/runtime.ts:3514-3521`); the declared policy wins (`packages/agent-harness/src/agent/organs.ts:292-302`).
+Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/core/src/runtime-foraging.ts:125-153`); the skeptic, wrapped in its eligibility gate, blocks on error (`packages/agent-harness/src/agent/organs.ts:262-269`); exhaustion (`packages/core/src/runtime.ts:3459-3540`); the `declined` and `abstained` receipts (`packages/core/src/runtime.ts:3297-3309`, `packages/core/src/runtime.ts:3517-3524`); the declared policy wins (`packages/agent-harness/src/agent/organs.ts:292-302`).
 
 </details>
 
@@ -592,7 +592,7 @@ Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/c
 >
 <details><summary>Source</summary>
 
-Foraging's query and page reads (`packages/core/src/runtime.ts:9818-9824`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). The ports `buildOrgans` sets (`packages/agent-harness/src/agent/organs.ts:200-220`) and the engine choice (`packages/core/src/web-search-providers.ts:727-780`). The full profile turns foraging on, and the society profile extends it (`packages/agent-harness/src/agent/profiles.ts:370-395`, `packages/agent-harness/src/agent/profiles.ts:495-497`).
+Foraging's query and page reads (`packages/core/src/runtime.ts:9830-9836`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). The ports `buildOrgans` sets (`packages/agent-harness/src/agent/organs.ts:200-220`) and the engine choice (`packages/core/src/web-search-providers.ts:739-792`). The full profile turns foraging on, and the society profile extends it (`packages/agent-harness/src/agent/profiles.ts:370-395`, `packages/agent-harness/src/agent/profiles.ts:495-497`).
 
 </details>
 

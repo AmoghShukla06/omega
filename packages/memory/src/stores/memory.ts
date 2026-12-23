@@ -3261,7 +3261,7 @@ export * from "./memory-operation-chain.js";
 export * from "./memory-read-log.js";
 export type { MemoryFileDocumentList, MemoryFileLoadReport, MemoryFileUnreadableEntry } from "./memory-file-document.js";
 
-/** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */
+/** The key the dreaming engine finds the store's rollback hook under. */
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
 
 interface DreamRollbackStorePatch {
@@ -3298,7 +3298,7 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
   for (const record of patch.restorePurged) memoryCallId(record.id, "applyDreamRollback", "record id");
 }
 
-export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+/** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
   readonly perSearchSelector = true as const;
   /** `restoreSnapshot` compares `expectedStateFingerprint` after its last await; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;

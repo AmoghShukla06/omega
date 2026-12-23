@@ -18,15 +18,15 @@ import { normalizeChatEffortMode, type ChatNativeReasoningEffort } from "./opera
 import { contentToText, valueAfter } from "./utils.js";
 
 /**
- * Native ATIF-v1.6 (`trajectory.json`) exporter for `omega chat`.
+ * Native ATIF-v1.8 (`trajectory.json`) exporter for `omega chat`.
  *
- * Emits trajectories strictly conforming to Harbor RFC 0001 (ATIF-v1.6),
+ * Emits trajectories strictly conforming to Harbor RFC 0001 (ATIF-v1.8),
  * compatible with:
  *   - `harbor.models.trajectories.Trajectory` / `TrajectoryValidator`
  *   - `harbor-framework/terminal-bench` `leaderboard.ci.static_analysis`
  *   - Hugging Face Harness Leaderboard (`harness-hub/harness-leaderboard`) + `huggingface/atif-scan`
  */
-export const ATIF_SCHEMA_VERSION = "ATIF-v1.6" as const;
+export const ATIF_SCHEMA_VERSION = "ATIF-v1.8" as const;
 export const ATIF_LICENSE = "Apache-2.0" as const;
 export const ATIF_REPOSITORY = "https://github.com/future-agi/omega" as const;
 
@@ -69,10 +69,10 @@ export interface AtifStep {
 }
 
 export interface AtifFinalMetrics {
-  readonly total_prompt_tokens: number;
-  readonly total_completion_tokens: number;
-  readonly total_cached_tokens: number;
-  readonly total_cost_usd: number;
+  readonly total_prompt_tokens?: number;
+  readonly total_completion_tokens?: number;
+  readonly total_cached_tokens?: number;
+  readonly total_cost_usd?: number;
   readonly total_steps: number;
 }
 
@@ -260,6 +260,28 @@ function finiteNonNegFloat(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+/**
+ * ATIF token counts for one usage record. Omega counts reasoning beside `outputTokens`; ATIF's
+ * `completion_tokens` is every generated token. A count the provider did not report stays absent.
+ */
+function atifTokenCounts(
+  usage: Readonly<Record<string, unknown>> | undefined,
+): Pick<AtifStepMetrics, "prompt_tokens" | "completion_tokens" | "cached_tokens"> {
+  const input = finiteNonNegInt(usage?.inputTokens);
+  const output = finiteNonNegInt(usage?.outputTokens);
+  const reasoning = finiteNonNegInt(usage?.reasoningTokens);
+  const cached = finiteNonNegInt(usage?.cacheReadInputTokens);
+  return {
+    // prompt_tokens includes cached_tokens, so it is never below them.
+    ...(input !== undefined || cached !== undefined
+      ? { prompt_tokens: Math.max(input ?? 0, cached ?? 0), cached_tokens: cached ?? 0 }
+      : {}),
+    ...(output !== undefined || reasoning !== undefined
+      ? { completion_tokens: (output ?? 0) + (reasoning ?? 0) }
+      : {}),
+  };
+}
+
 function toOpenAiToolDefinitions(
   tools?: readonly ToolDefinition[],
 ): Record<string, unknown>[] | undefined {
@@ -317,24 +339,27 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
   };
 
   const build = (): AtifTrajectory => {
-    let totalPrompt = 0;
-    let totalCompletion = 0;
-    let totalCached = 0;
-    let totalCost = 0;
-
-    for (const step of steps) {
-      if (step.metrics) {
-        totalPrompt += step.metrics.prompt_tokens ?? 0;
-        totalCompletion += step.metrics.completion_tokens ?? 0;
-        totalCached += step.metrics.cached_tokens ?? 0;
-        totalCost += step.metrics.cost_usd ?? 0;
-      }
-    }
-
-    totalPrompt += turnFallbackPromptTokens;
-    totalCompletion += turnFallbackCompletionTokens;
-    totalCached += turnFallbackCachedTokens;
-    totalCost += turnFallbackAddedCostUsd;
+    // A total is absent when nothing reported it, never a made-up 0.
+    const total = (
+      key: "prompt_tokens" | "completion_tokens" | "cached_tokens" | "cost_usd",
+      turnFallback: number,
+    ): number | undefined => {
+      const known = steps.flatMap((step) => step.metrics?.[key] ?? []);
+      return known.length > 0 || turnFallback > 0
+        ? known.reduce((sum, value) => sum + value, turnFallback)
+        : undefined;
+    };
+    const totalPrompt = total("prompt_tokens", turnFallbackPromptTokens);
+    const totalCompletion = total("completion_tokens", turnFallbackCompletionTokens);
+    const totalCached = total("cached_tokens", turnFallbackCachedTokens);
+    // As in Harbor, one unpriced call leaves the whole cost unknown: a partial sum is not a total.
+    const unpriced = steps.some(
+      (step) => step.metrics !== undefined && step.metrics.cost_usd === undefined,
+    );
+    const totalCost =
+      unpriced && turnFallbackAddedCostUsd === 0
+        ? undefined
+        : total("cost_usd", turnFallbackAddedCostUsd);
 
     const toolDefinitions = toOpenAiToolDefinitions(options.tools);
     return {
@@ -355,10 +380,10 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
       },
       steps,
       final_metrics: {
-        total_prompt_tokens: totalPrompt,
-        total_completion_tokens: totalCompletion,
-        total_cached_tokens: totalCached,
-        total_cost_usd: Number(totalCost.toFixed(10)),
+        ...(totalPrompt !== undefined ? { total_prompt_tokens: totalPrompt } : {}),
+        ...(totalCompletion !== undefined ? { total_completion_tokens: totalCompletion } : {}),
+        ...(totalCached !== undefined ? { total_cached_tokens: totalCached } : {}),
+        ...(totalCost !== undefined ? { total_cost_usd: Number(totalCost.toFixed(10)) } : {}),
         total_steps: steps.length,
       },
       extra: {
@@ -423,21 +448,13 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         }));
 
         const usageObj = (data.usage as Record<string, unknown> | undefined) ?? undefined;
-        const rawInput = finiteNonNegInt(usageObj?.inputTokens);
         const rawOutput = finiteNonNegInt(usageObj?.outputTokens);
         const rawCached = finiteNonNegInt(usageObj?.cacheReadInputTokens);
         const rawCacheWrite = finiteNonNegInt(usageObj?.cacheWriteInputTokens);
         const rawReasoningTokens = finiteNonNegInt(usageObj?.reasoningTokens);
 
-        // ATIF prompt_tokens includes cached_tokens; clamp prompt_tokens >= cached_tokens.
-        const cachedTokens = rawCached ?? 0;
-        const promptTokens =
-          rawInput !== undefined
-            ? Math.max(rawInput, cachedTokens)
-            : cachedTokens > 0
-              ? cachedTokens
-              : undefined;
-        const completionTokens = rawOutput;
+        const tokenCounts = atifTokenCounts(usageObj);
+        const promptTokens = tokenCounts.prompt_tokens;
 
         let stepCostUsd = finiteNonNegFloat(data.providerReportedCost);
         if (
@@ -448,7 +465,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           const priced = options.priceUsage(
             {
               ...(promptTokens !== undefined ? { inputTokens: promptTokens } : {}),
-              ...(completionTokens !== undefined ? { outputTokens: completionTokens } : {}),
+              ...(rawOutput !== undefined ? { outputTokens: rawOutput } : {}),
               ...(rawCached !== undefined ? { cacheReadInputTokens: rawCached } : {}),
               ...(rawCacheWrite !== undefined ? { cacheWriteInputTokens: rawCacheWrite } : {}),
               ...(rawReasoningTokens !== undefined ? { reasoningTokens: rawReasoningTokens } : {}),
@@ -462,17 +479,11 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         if (rawCacheWrite !== undefined) metricsExtra.cache_write_tokens = rawCacheWrite;
         if (rawReasoningTokens !== undefined) metricsExtra.reasoning_tokens = rawReasoningTokens;
 
-        const hasUsage =
-          promptTokens !== undefined ||
-          completionTokens !== undefined ||
-          rawCached !== undefined ||
-          stepCostUsd !== undefined;
+        const hasUsage = Object.keys(tokenCounts).length > 0 || stepCostUsd !== undefined;
         const metrics: AtifStepMetrics | undefined = hasUsage
           ? {
-              prompt_tokens: promptTokens ?? 0,
-              completion_tokens: completionTokens ?? 0,
-              cached_tokens: cachedTokens,
-              cost_usd: Number((stepCostUsd ?? 0).toFixed(10)),
+              ...tokenCounts,
+              ...(stepCostUsd !== undefined ? { cost_usd: Number(stepCostUsd.toFixed(10)) } : {}),
               ...(Object.keys(metricsExtra).length > 0 ? { extra: metricsExtra } : {}),
             }
           : undefined;
@@ -552,13 +563,25 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
             owner.observation.results.push(obsResult);
           }
         } else {
-          // Rare fallback if a tool finished before any model.responded was captured.
+          // Rare fallback if a tool finished before any model.responded was captured. The step carries
+          // the call too: Harbor rejects a source_call_id that names no tool call of its step.
           steps.push({
             step_id: nextStepId(),
             timestamp: event.timestamp,
             source: "agent",
             model_name: options.modelName,
             message: "",
+            ...(callId !== undefined
+              ? {
+                  tool_calls: [
+                    {
+                      tool_call_id: callId,
+                      function_name: typeof data.name === "string" ? data.name : "unknown_tool",
+                      arguments: toolStartArgs.get(callId) ?? {},
+                    },
+                  ],
+                }
+              : {}),
             observation: { results: [obsResult] },
           });
         }
@@ -571,13 +594,9 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
 
     endTurn(fallback): void {
       if (!turnHasAgentStep && fallback?.assistantText !== undefined) {
-        const usage = fallback.usage;
-        const promptTokens = finiteNonNegInt(usage?.inputTokens);
-        const completionTokens = finiteNonNegInt(usage?.outputTokens);
-        const cachedTokens = finiteNonNegInt(usage?.cacheReadInputTokens) ?? 0;
+        const tokenCounts = atifTokenCounts(fallback.usage as Record<string, unknown> | undefined);
         const costUsd = finiteNonNegFloat(fallback.costUsd);
-        const hasMetrics =
-          promptTokens !== undefined || completionTokens !== undefined || costUsd !== undefined;
+        const hasMetrics = Object.keys(tokenCounts).length > 0 || costUsd !== undefined;
         steps.push({
           step_id: nextStepId(),
           timestamp: new Date().toISOString(),
@@ -590,10 +609,8 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           ...(hasMetrics
             ? {
                 metrics: {
-                  prompt_tokens: Math.max(promptTokens ?? 0, cachedTokens),
-                  completion_tokens: completionTokens ?? 0,
-                  cached_tokens: cachedTokens,
-                  cost_usd: Number((costUsd ?? 0).toFixed(10)),
+                  ...tokenCounts,
+                  ...(costUsd !== undefined ? { cost_usd: Number(costUsd.toFixed(10)) } : {}),
                 },
               }
             : {}),
@@ -616,9 +633,10 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           turnFallbackAddedCostUsd += fallback.costUsd;
         }
         if (stepTotalPrompt === 0 && fallback.usage) {
-          turnFallbackPromptTokens += finiteNonNegInt(fallback.usage.inputTokens) ?? 0;
-          turnFallbackCompletionTokens += finiteNonNegInt(fallback.usage.outputTokens) ?? 0;
-          turnFallbackCachedTokens += finiteNonNegInt(fallback.usage.cacheReadInputTokens) ?? 0;
+          const tokenCounts = atifTokenCounts(fallback.usage as Record<string, unknown>);
+          turnFallbackPromptTokens += tokenCounts.prompt_tokens ?? 0;
+          turnFallbackCompletionTokens += tokenCounts.completion_tokens ?? 0;
+          turnFallbackCachedTokens += tokenCounts.cached_tokens ?? 0;
         }
       }
       writeAtomic();

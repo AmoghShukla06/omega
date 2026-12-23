@@ -3,7 +3,8 @@
 // the next call; a file that is not valid JSON is never overwritten; and a model call is priced tokens × price, with
 // anything unpriceable left null and every other event untouched.
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { OMEGA_KNOWN_MODEL_PRICES, type AgentWorkflowStreamEvent } from "@omega/core";
@@ -63,6 +64,24 @@ describe("the price table", () => {
     prices.remove(FLASH);
     expect(prices.priceOf(FLASH)).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9 });
     expect(() => prices.remove(FLASH)).toThrow(/You set no price/);
+  });
+
+  it("keeps a price another process saves right after this one wrote the file", () => {
+    const { prices, file, root } = book("two-processes");
+    const other = StudioPriceBook.forStore(path.join(path.dirname(file), "studio.sqlite"), root);
+    const rates = { inputPerMillionUsd: 1, outputPerMillionUsd: 2 };
+    const { renameSync } = fs;
+    fs.renameSync = (from, to) => {
+      renameSync(from, to);
+      fs.renameSync = renameSync;
+      syncBuiltinESMExports();
+      other.set("test:theirs", rates);
+    };
+    syncBuiltinESMExports();
+    try { prices.set("test:mine", rates); } finally { fs.renameSync = renameSync; syncBuiltinESMExports(); }
+    expect(prices.priceOf("test:theirs")).toEqual(rates);
+    prices.set("test:next", rates);
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).prices)).toEqual(["test:mine", "test:next", "test:theirs"]);
   });
 
   it("applies a hand edit to the next lookup, and never overwrites a file that is not valid JSON", () => {

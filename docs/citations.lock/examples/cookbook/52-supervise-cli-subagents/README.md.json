@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/52-supervise-cli-subagents/README.md": {
-      "packages/cli/src/family-inventories/agent-mailbox.ts:20-27": [{ "text": "{ usage: `omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]` },", "sha": "79bb09414694" }],
+      "packages/cli/src/family-inventories/agent-mailbox.ts:20-27": [{ "text": "{ usage: `omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]` },", "sha": "9a8270f8fb0a" }],
       "packages/cli/src/subagent-command.ts:456": [{ "text": "return hasFlag(args, \"--check\") && !comparison.passed ? 1 : 0;", "sha": "5e1d3abe83bf" }],
       "packages/cli/src/subagent-command.ts:596": [{ "text": "Use repeated --arg flags to pass command arguments without shell evaluation. --arg <value> passes the next word as it is, even one that starts with -- (such as --max-depth for a child omega subagent run); --arg=<value> passes the rest of the word.", "sha": "aefc94b5fc7d" }],
       "packages/cli/src/subagent-command.ts:81-159": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "3371bdf04fdd" }],

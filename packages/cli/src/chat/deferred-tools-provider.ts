@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   keepInternalCallsOnGenerate, modelProviderDeclaration,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -224,10 +225,68 @@ function mentionsToolName(text: string, name: string): boolean {
   return new RegExp(`(?<![\\w./-])${escaped}${NOT_IN_PATH}`, "u").test(text);
 }
 
-function withLoadedInstructions(messages: readonly Message[], lines: readonly string[]): Message[] {
-  const addendum = ["# Loaded tools", ...lines].join("\n");
-  // Append as a trailing developer message so the cached system message prefix is never mutated when tools load.
-  return [...messages, { role: "developer", content: addendum }];
+const LOADED_TOOLS_HEADING = "# Loaded tools";
+const PROMPT_SECTION_PROTOCOL = "omega-prompt-sections/v0";
+const PROMPT_SECTION_METADATA_KEY = "omegaPromptSections";
+
+/** A stable, provider-independent address for a prompt section's exact bytes. */
+export function promptSectionHash(section: string): string {
+  return createHash("sha256").update(section, "utf8").digest("hex").slice(0, 16);
+}
+
+function uniquePromptSections(lines: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return lines.filter((line) => {
+    const hash = promptSectionHash(line);
+    if (seen.has(hash)) return false;
+    seen.add(hash);
+    return true;
+  });
+}
+
+function loadedInstructionsMetadata(lines: readonly string[]): NonNullable<Message["metadata"]> {
+  return {
+    [PROMPT_SECTION_METADATA_KEY]: {
+      protocol: PROMPT_SECTION_PROTOCOL,
+      hashes: lines.map(promptSectionHash),
+      sizes: lines.map((line) => line.length),
+    },
+  };
+}
+
+function isLoadedInstructionsMessage(message: Message): boolean {
+  return message.role === "developer" && typeof message.content === "string" &&
+    (message.content === LOADED_TOOLS_HEADING || message.content.startsWith(`${LOADED_TOOLS_HEADING}\n`));
+}
+
+/**
+ * Keep one current loaded-tools block and address each line by hash. Provider wrappers can shape a
+ * request more than once, and older blocks can remain in replayed messages; retaining all of them
+ * quietly grows every subsequent prompt and invalidates the cacheable suffix. The latest block is
+ * authoritative, so a changed tool set replaces stale guidance instead of appending it.
+ */
+export function withLoadedInstructions(messages: readonly Message[], lines: readonly string[]): Message[] {
+  const sections = uniquePromptSections(lines);
+  const loadedIndices = messages.flatMap((message, index) => isLoadedInstructionsMessage(message) ? [index] : []);
+  if (sections.length === 0) {
+    return loadedIndices.length === 0 ? [...messages] : messages.filter((_, index) => !loadedIndices.includes(index));
+  }
+  const content = [LOADED_TOOLS_HEADING, ...sections].join("\n");
+  const metadata = loadedInstructionsMetadata(sections);
+  const lastLoadedIndex = loadedIndices.at(-1);
+  const existing = lastLoadedIndex === undefined ? undefined : messages[lastLoadedIndex];
+  if (
+    loadedIndices.length === 1 && existing !== undefined && existing.content === content &&
+    JSON.stringify(existing.metadata) === JSON.stringify(metadata)
+  ) {
+    return [...messages];
+  }
+  const replacement: Message = { role: "developer", content, metadata };
+  if (lastLoadedIndex === undefined) return [...messages, replacement];
+  return messages.flatMap((message, index) => {
+    if (index === lastLoadedIndex) return [replacement];
+    return isLoadedInstructionsMessage(message) ? [] : [message];
+  });
 }
 
 function requestHasToolOrRouteActivity(request: ModelRequest): boolean {
@@ -334,17 +393,16 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
         loadedNames: loaded,
         organismRoute,
       });
-  const messagesChanged = shapedMessages !== request.messages &&
-    (shapedMessages.length !== request.messages.length || shapedMessages.some((m, i) => m !== request.messages[i]));
-  if (tools.length === request.tools.length && lines.length === 0 && !messagesChanged) return request;
+  // Loaded guidance is a replaceable prompt section, not an append-only transcript entry. This
+  // also removes a stale block when a later request no longer needs deferred tools.
+  const promptMessages = withLoadedInstructions(shapedMessages, lines);
+  const messagesChanged = promptMessages.length !== request.messages.length ||
+    promptMessages.some((message, index) => message !== request.messages[index]);
+  if (tools.length === request.tools.length && !messagesChanged) return request;
   return {
     ...request,
     tools,
-    ...(lines.length > 0
-      ? { messages: withLoadedInstructions(shapedMessages, lines) }
-      : messagesChanged
-        ? { messages: shapedMessages }
-        : {}),
+    ...(messagesChanged ? { messages: promptMessages } : {}),
   };
 }
 

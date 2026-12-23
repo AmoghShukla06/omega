@@ -49,7 +49,7 @@ Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`
 
 <details><summary>Source</summary>
 
-Startup checks: `packages/cli/src/chat/orchestration-script-host.ts:1-19` and `packages/cli/src/chat/orchestration-script-host.ts:559-602`. Run status of host failures: `packages/cli/src/chat/orchestration-script-run.ts:964-969`. Card outcome: `packages/cli/src/chat/orchestration-script-outcome.ts:24` and `packages/cli/src/chat/orchestration-script-outcome.ts:42-69`. Line-mode wrapping: `packages/cli/src/chat/stream-records.ts:196-206`. Node releases: `packages/cli/src/chat/forged-tools.ts:99-103`. Tool result: `packages/cli/src/chat/orchestration-script-tool.ts:387-403`. Directory selection: `packages/cli/src/chat/orchestration-script-launcher.ts:744-752`.
+Startup checks: `packages/cli/src/chat/orchestration-script-host.ts:1-19` and `packages/cli/src/chat/orchestration-script-host.ts:564-607`. Run status of host failures: `packages/cli/src/chat/orchestration-script-run.ts:964-969`. Card outcome: `packages/cli/src/chat/orchestration-script-outcome.ts:24` and `packages/cli/src/chat/orchestration-script-outcome.ts:42-69`. Line-mode wrapping: `packages/cli/src/chat/stream-records.ts:196-206`. Node releases: `packages/cli/src/chat/forged-tools.ts:99-103`. Tool result: `packages/cli/src/chat/orchestration-script-tool.ts:387-403`. Directory selection: `packages/cli/src/chat/orchestration-script-launcher.ts:744-752`.
 
 </details>
 
@@ -86,7 +86,7 @@ Before any retry with the same `runId`, follow [Resume a failed or paused orches
 
 <details><summary>Source</summary>
 
-Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:755-766` and `packages/cli/src/chat/orchestration-script-launcher.ts:789-813`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:464-468` and `packages/cli/src/chat/orchestration-script-host.ts:545-549`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:46`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:60-63` and `packages/cli/src/chat/tui/components/MessageLine.tsx:527-540`.
+Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:755-766` and `packages/cli/src/chat/orchestration-script-launcher.ts:789-813`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:469-473` and `packages/cli/src/chat/orchestration-script-host.ts:550-554`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:46`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:60-63` and `packages/cli/src/chat/tui/components/MessageLine.tsx:527-540`.
 
 Full-screen headline and wire status: `packages/cli/src/chat/orchestration-script-outcome.ts:42-48` and `packages/cli/src/chat/orchestration-script-run.ts:964-970`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-119`. Shortened digest: `packages/cli/src/chat/orchestration-script-slash.ts:390-397`. Network refusal text: `packages/cli/src/chat/orchestration-script-network.ts:35-76` and `packages/cli/src/chat/orchestration-script-scan.ts:717-723`.
 
@@ -117,7 +117,7 @@ It checks deadlines on the same monotonic clock, identified by Linux boot and ti
 
 <details><summary>Source</summary>
 
-Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-26`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:358-376`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:74-90` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:487-509`.
+Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-26`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:357-375`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:74-90` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:486-508`.
 
 </details>
 

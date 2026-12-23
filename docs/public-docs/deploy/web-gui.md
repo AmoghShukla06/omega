@@ -68,12 +68,12 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. Either one closes the server and exits 0. Sessions and traces live in the process and end with it, and so does memory unless you pass `--mind-dir`.
+Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an error without unfinished text, and the server exits 0. A second signal ends a running tool command and exits. Sessions, traces, and memory without `--mind-dir` end with the process.
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:167-202`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:393`, `packages/cli/src/web-command.ts:404`, `packages/cli/src/web-command.ts:638`. The chat route and its per-session history: `packages/cli/src/web-command.ts:668-737`. The signal handlers: `packages/cli/src/web-command.ts:1921-1924`.
+The backends: `packages/cli/src/web-command.ts:171-206`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:404`, `packages/cli/src/web-command.ts:415`, `packages/cli/src/web-command.ts:651`. The chat route and its per-session history: `packages/cli/src/web-command.ts:668-739`. The signal handlers: `packages/cli/src/web-command.ts:1928-1944`.
 
 </details>
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:346-385` and `packages/cli/src/web-command.ts:500-515`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1854-1862`, `packages/cli/src/web-command.ts:1863-1868`. `--spec`: `packages/cli/src/web-command.ts:137-153`, `packages/cli/src/web-command.ts:1824-1838`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:357-396` and `packages/cli/src/web-command.ts:513-528`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1862-1870`, `packages/cli/src/web-command.ts:1871-1876`. `--spec`: `packages/cli/src/web-command.ts:141-157`, `packages/cli/src/web-command.ts:1832-1846`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -161,7 +161,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:167-202`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1748-1924`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:171-206`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1756-1942`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:53-57`.
 
 </details>
 
@@ -180,7 +180,7 @@ A turn that reads as a task and changes something, such as a file write, also ge
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:134-146`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:174-179`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:65-104`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-201`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:439`). The line at start: `packages/cli/src/web-approval-gate.ts:217-226`, printed at `packages/cli/src/web-command.ts:406`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
+The agent: `packages/cli/src/web-command.ts:138-150`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:174-179`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:66-108`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-201`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:450`). The line at start: `packages/cli/src/web-approval-gate.ts:217-226`, printed at `packages/cli/src/web-command.ts:417`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
 
 </details>
 
@@ -189,7 +189,7 @@ The agent: `packages/cli/src/web-command.ts:134-146`; browser tools only with a 
 | Route | What it does |
 | --- | --- |
 | `GET /` | The chat page |
-| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters |
+| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters; a turn cancelled by a stop gets `503 { error }` |
 | `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A caveat also arrives as a last `{ delta }` before `done` |
 | `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first. Each entry has `runId`, `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
@@ -225,7 +225,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:108-132`, `packages/cli/src/web-command.ts:499-631`, the run-log entry `packages/cli/src/web-command.ts:210-223`, the traces route `packages/cli/src/web-command.ts:556-560`, the memory handler `packages/cli/src/web-command.ts:846-874`, `packages/cli/src/web-command.ts:246`, and the stream handler at `packages/cli/src/web-command.ts:745-839`.
+`packages/cli/src/web-command.ts:112-136`, `packages/cli/src/web-command.ts:512-644`, the run-log entry `packages/cli/src/web-command.ts:214-227`, the traces route `packages/cli/src/web-command.ts:569-573`, the memory handler `packages/cli/src/web-command.ts:849-877`, `packages/cli/src/web-command.ts:250`, and the stream handler at `packages/cli/src/web-command.ts:747-842`.
 
 </details>
 

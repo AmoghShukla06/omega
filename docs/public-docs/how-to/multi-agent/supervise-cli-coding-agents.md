@@ -105,7 +105,7 @@ export async function runTasks(checkout: string, tasks: readonly CodingTask[]) {
 
 ### Compare a rerun with the baseline
 
-Before you trust a new version of the agent, or a new prompt, rerun a task and compare the two sessions.
+Before you trust a new agent version or prompt, rerun a task and compare the two sessions.
 
 <!-- include: examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.ts#L49-L55 -->
 ```ts
@@ -207,7 +207,7 @@ The task goes to the command's stdin, and the command runs through the sandbox (
 > **Limits.**
 > - Even with `confineShell`, the agent can read any file your user can, except paths an `antiLeak` policy protects. A local sandbox does not isolate the network; [Docker mode](../../components/sandbox.md#dockersandbox) with `network: "none"` does.
 > - The agent sees only `PATH`, `HOME` and a few basic variables. Give it its API key with `--pass-env <NAME>`.
-> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files; subagents are not otherwise run there. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
+> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 <details><summary>Source</summary>
 
@@ -225,7 +225,7 @@ More errors are listed under [Societies and subagents](../../help/troubleshootin
 
 <details><summary>Source</summary>
 
-The variables a sandbox with `inheritEnv: false` passes (`packages/core/src/sandbox.ts:6837-6873`); a program that cannot start (`packages/core/src/subagents.ts:1160-1180`); the failed and timed-out sessions, tested in `examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.test.ts:57-86`.
+The variables a sandbox with `inheritEnv: false` passes (`packages/core/src/sandbox.ts:6860-6896`); a program that cannot start (`packages/core/src/subagents.ts:1160-1180`); the failed and timed-out sessions, tested in `examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.test.ts:57-86`.
 
 </details>
 

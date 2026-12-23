@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ModelRequest } from "@omega/core";
 import { markTestFetch } from "@omega/core/testing";
 import { vertexCredentialPresent } from "./vertex-backend.js";
+import { resolveBackendProvider } from "../backend-provider.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import * as modelsDev from "../connect/models-dev.js";
 import {
@@ -604,6 +605,89 @@ describe("unknown-model copy helpers", () => {
     expect(text).toContain("openrouter");
     expect(text).toContain("/model");
     expect(text).toContain("omega models");
+  });
+});
+
+describe("--backend bedrock", () => {
+  const model = "amazon.nova-lite-v1:0";
+  const args = ["--backend", "bedrock", "--model", model];
+  // Placeholders: every call goes to the injected fetch, never to AWS.
+  const env = {
+    OMEGA_HOME: EMPTY_OMEGA_HOME,
+    AWS_BEARER_TOKEN_BEDROCK: "placeholder-bedrock-token",
+    AWS_REGION: "us-east-1",
+    OMEGA_MODEL_RETRY: "off"
+  } as NodeJS.ProcessEnv;
+  function recordingFetch(): { fetch: typeof fetch; urls: string[] } {
+    const urls: string[] = [];
+    const impl = (async (url: string | URL) => {
+      urls.push(String(url));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: "assistant", content: "pong" }, finish_reason: "stop" }] }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }) as unknown as typeof fetch;
+    return { fetch: markTestFetch(impl), urls };
+  }
+
+  it("chat builds the core bedrock route and sends through the injected fetch", async () => {
+    const recorder = recordingFetch();
+    const chat = await resolveChatBackend({ env, fetch: recorder.fetch }, args);
+    expect(chat.ok, chat.ok ? undefined : chat.message).toBe(true);
+    if (!chat.ok) return;
+    expect(chat.provider.id).toBe(`bedrock:${model}`);
+    await chat.provider.generate(request).catch(() => undefined); // the fake answer is not a Converse body
+    expect(recorder.urls.length).toBeGreaterThan(0);
+    expect(recorder.urls.every((url) => url.startsWith("https://bedrock-runtime.us-east-1.amazonaws.com/model/"))).toBe(true);
+  });
+
+  it("other commands still get the same bedrock provider", async () => {
+    const line = await resolveBackendProvider(args, env);
+    expect(line.ok, line.ok ? undefined : line.message).toBe(true);
+    if (!line.ok) return;
+    expect(line.provider.id).toBe(`bedrock:${model}`);
+    // omega web runs its agent on `model ?? provider.id`, which must be the id the provider registers under.
+    expect(line.model ?? line.provider.id).toBe(line.provider.id);
+  });
+
+  it.each([["0", 1], ["1", 2]])("--max-retries %s sends a refused call %i time(s)", async (retries, sent) => {
+    let calls = 0;
+    const refusing = markTestFetch((async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ message: "Too many requests" }), { status: 429, headers: { "content-type": "application/json", "retry-after": "0" } });
+    }) as unknown as typeof fetch);
+    const { OMEGA_MODEL_RETRY: _off, ...retrying } = env;
+    const chat = await resolveChatBackend({ env: retrying as NodeJS.ProcessEnv, fetch: refusing }, [...args, "--max-retries", retries]);
+    expect(chat.ok, chat.ok ? undefined : chat.message).toBe(true);
+    if (!chat.ok) return;
+    await expect(chat.provider.generate(request)).rejects.toThrow(/429/);
+    expect(calls).toBe(sent);
+  });
+
+  it("without --model, says to pass one", async () => {
+    const chat = await resolveChatBackend({ env }, ["--backend", "bedrock"]);
+    expect(chat.ok).toBe(false);
+    if (chat.ok) return;
+    expect(chat.message).toContain("pass --model <id>");
+    expect(chat.message).not.toContain("unknown custom provider");
+  });
+
+  it("a custom provider named bedrock is still used ahead of the core route", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-bedrock-custom-"));
+    const file = path.join(dir, "providers.json");
+    writeFileSync(file, JSON.stringify({ providers: [{ id: "bedrock", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKeyEnv: "BEDROCK_PROXY_KEY", defaultModel: model }] }));
+    try {
+      const recorder = recordingFetch();
+      const chat = await resolveChatBackend({ env: { ...env, OMEGA_PROVIDERS_FILE: file, BEDROCK_PROXY_KEY: "placeholder" }, fetch: recorder.fetch }, args);
+      expect(chat.ok, chat.ok ? undefined : chat.message).toBe(true);
+      if (!chat.ok) return;
+      expect(chat.provider.id).not.toBe(`bedrock:${model}`);
+      await chat.provider.generate(request).catch(() => undefined);
+      expect(recorder.urls.length).toBeGreaterThan(0);
+      expect(recorder.urls.every((url) => url.startsWith("http://127.0.0.1:9/v1"))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -140,7 +140,7 @@ describe("background lanes of one chat session reach the provider one at a time"
       expect(store.lists).toBe(2);
       expect(statusOf(runtime, second)).toBe("running");
       expect(usage).toHaveBeenCalledTimes(1);
-      expect(usage).toHaveBeenLastCalledWith({ inputTokens: 7, outputTokens: 3 });
+      expect(usage).toHaveBeenLastCalledWith({ inputTokens: 7, outputTokens: 3 }, expect.objectContaining({ id: "bg-1" }));
       provider.calls[1]!.gate.resolve();
       await vi.waitFor(() => expect(statusOf(runtime, second)).toBe("done"));
       expect(usage).toHaveBeenCalledTimes(2);

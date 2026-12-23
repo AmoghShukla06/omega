@@ -9,11 +9,12 @@ const synced = vi.hoisted(() => ({ paths: [] as string[], opened: new Map<number
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   return {
     ...actual,
     openSync: (...args: Parameters<typeof actual.openSync>) => {
       const fd = actual.openSync(...args);
-      synced.opened.set(fd, String(args[0]));
+      synced.opened.set(fd, storePathOf(args[0]));
       return fd;
     },
     fsyncSync: (fd: number) => {

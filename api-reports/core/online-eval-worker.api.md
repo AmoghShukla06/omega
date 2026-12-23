@@ -520,7 +520,7 @@ type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "block
 // @public (undocumented)
 type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
 
-// @public (undocumented)
+// @public
 interface AgentMailboxPeerEdge {
     readonly fromId: string;
     readonly toId: string;

@@ -233,6 +233,8 @@ export class PidBudgetController {
   private readonly baseCap: number;
   private readonly minCap: number;
   private readonly disableOutputTokenCap: boolean;
+  /** Whether the caller chose the output cap. The built-in one is left out on a route that refuses capped requests. */
+  private readonly outputCapChosen: boolean;
   private readonly spikeThreshold: number;
   private readonly unproductiveIntegralCap: number;
   private readonly startedAtMs: number;
@@ -285,6 +287,7 @@ export class PidBudgetController {
     const defaultMinCap = Math.max(2_048, Math.round(this.baseCap * 0.75));
     this.minCap = Math.min(this.baseCap, Math.max(2_048, Math.floor(options.minMaxOutputTokens ?? defaultMinCap)));
     this.disableOutputTokenCap = options.disableOutputTokenCap === true;
+    this.outputCapChosen = options.baseMaxOutputTokens !== undefined;
     this.spikeThreshold = Math.max(REASONING_SPIKE_THRESHOLD, Math.round(this.baseCap * 0.85));
     this.unproductiveIntegralCap = Math.max(UNPRODUCTIVE_REASONING_INTEGRAL_CAP, Math.round(this.baseCap * 2.2));
     this.startedAtMs = options.startedAtMs ?? Date.now();

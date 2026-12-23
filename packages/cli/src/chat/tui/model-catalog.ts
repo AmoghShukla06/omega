@@ -19,7 +19,7 @@ import {
   providerModelAvailability,
 } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
-import { checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
+import { checkLoadedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import {
   isModelHidden,
   loadModelRegistry,
@@ -188,8 +188,7 @@ export function modelRowsForVendor(
   const now = Date.now();
   const managed = loadManagedSettings(env ?? process.env);
   const managedPolicyReason = (id: string): string | undefined => {
-    if (managed.failClosed === true) return "Model switching is blocked because managed settings failed closed.";
-    const check = checkManagedModelPolicy(managed.settings, id, vendor);
+    const check = checkLoadedModelPolicy(managed, id, vendor);
     return check.allowed ? undefined : check.reason;
   };
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {

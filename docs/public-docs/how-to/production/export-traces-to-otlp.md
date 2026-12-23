@@ -94,7 +94,7 @@ export async function shutdown() {
 
 <details><summary>Source</summary>
 
-The variables are read by `resolveOtelEgressFromEnv`: `packages/core/src/otel-egress.ts:1095-1138`. A runtime with no `trace` resolves its sink from the environment: `packages/core/src/runtime.ts:2379-2381`, `packages/core/src/default-trace-sink.ts:271-309`. The per-trace POST: `packages/core/src/otel-egress.ts:581-587`. The `beforeExit` hook: `packages/core/src/otel-egress.ts:510-519`. `closeDefaultTraceEgress` flushes and closes every exporter the environment built: `packages/core/src/default-trace-sink.ts:317-337`.
+The variables are read by `resolveOtelEgressFromEnv`: `packages/core/src/otel-egress.ts:1095-1138`. A runtime with no `trace` resolves its sink from the environment: `packages/core/src/runtime.ts:2382-2384`, `packages/core/src/default-trace-sink.ts:271-309`. The per-trace POST: `packages/core/src/otel-egress.ts:581-587`. The `beforeExit` hook: `packages/core/src/otel-egress.ts:510-519`. `closeDefaultTraceEgress` flushes and closes every exporter the environment built: `packages/core/src/default-trace-sink.ts:317-337`.
 
 </details>
 
@@ -147,7 +147,7 @@ Ratio sampling uses `OTEL_TRACES_SAMPLER_ARG` from 0 to 1; `OTEL_TRACES_SAMPLER`
 
 <details><summary>Source</summary>
 
-The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1554`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5234`, `packages/cli/src/cli-main.ts:2245`, `packages/cli/src/cli-main.ts:2433`), `omega eval` (`packages/cli/src/cli-main.ts:6208`), `omega simulate` (`packages/cli/src/cli-main.ts:6208`) and `omega optimize` (`packages/cli/src/cli-main.ts:6304`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
+The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1561`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5241`, `packages/cli/src/cli-main.ts:2252`, `packages/cli/src/cli-main.ts:2440`), `omega eval` (`packages/cli/src/cli-main.ts:6215`), `omega simulate` (`packages/cli/src/cli-main.ts:6215`) and `omega optimize` (`packages/cli/src/cli-main.ts:6311`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
 
 </details>
 

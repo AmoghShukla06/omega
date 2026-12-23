@@ -2,6 +2,7 @@ import { constants, realpathSync, statSync, type BigIntStats } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cutForDisplay } from "./display-cut.js";
+import { hasPrivateFilePermissions } from "./private-file-permissions.js";
 import { ownField } from "./own-fields.js";
 
 /** Include the default base and named homes from the same profile snapshot.
@@ -38,7 +39,7 @@ function checkFile(stat: BigIntStats): void {
   if (!stat.isFile()) refuse("Profile token rule: a regular file is required.");
   if (stat.nlink > 1n) refuse("Profile token link rule: multiply linked files are not allowed.");
   if (typeof process.getuid === "function" && stat.uid !== BigInt(process.getuid())) refuse("Profile token owner rule: the file must belong to the current user.");
-  if ((stat.mode & 0o077n) !== 0n) refuse("Profile token permission rule: group and other permission bits must be clear.");
+  if (!hasPrivateFilePermissions(stat.mode)) refuse("Profile token permission rule: group and other permission bits must be clear.");
   if (stat.size > 4096n) refuse("Profile token size rule: the file must not exceed 4 KiB.");
 }
 function contains(home: string, file: string): boolean {

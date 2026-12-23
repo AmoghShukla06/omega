@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2394-2398`, `packages/core/src/runtime.ts:1743-1747`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2144-2148`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2144-2148`).
 
 </details>
 
@@ -244,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2450-2529`). Which members each class implements (`packages/core/src/sandbox.ts:574-602`, `packages/core/src/sandbox.ts:972`, `packages/core/src/sandbox.ts:1407-1696`, `packages/core/src/sandbox.ts:2573-2655`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9938-9964`).
+The interface (`packages/core/src/types.ts:2450-2529`). Which members each class implements (`packages/core/src/sandbox.ts:574-602`, `packages/core/src/sandbox.ts:972`, `packages/core/src/sandbox.ts:1407-1696`, `packages/core/src/sandbox.ts:2576-2658`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9950-9976`).
 
 </details>
 
@@ -290,7 +290,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6434-6464`); `NoopSandbox` (`packages/core/src/sandbox.ts:570-602`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6457-6487`); `NoopSandbox` (`packages/core/src/sandbox.ts:570-602`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -529,7 +529,7 @@ The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and
 - `--memory` and `--cpus` only when the policy sets `memory` (for example `"512m"`) or `cpus` (for example `1.5`); unset means no limit, and a value Docker would not accept is refused when the sandbox is built;
 - `--network none` only when `network` is `"none"`; any other value, or none, gives `bridge`;
 - read-only mounts of the existing `antiLeak.readOnlyPaths`;
-- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and the whole host environment only when `inheritEnv` is `true`.
+- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and [most host variables](sandbox-options.md#env-inheritenv-and-secretenv) when `inheritEnv` is `true`.
 
 The container runtime must share `root` with its VM, or the first command throws before it starts ([When the runtime does not share root](#when-the-runtime-does-not-share-root)). `dockerExecutable` may be a symlink, as Homebrew's `docker` is; the sandbox resolves it to the real file ([Sandbox options](sandbox-options.md#dockersandboxpolicy)).
 
@@ -537,7 +537,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2194-2244`); the network and environment projection (`packages/core/src/sandbox.ts:6882-6911`); the command checks in `run` (`packages/core/src/sandbox.ts:2143-2161`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6522-6633`); the file operations (`packages/core/src/sandbox.ts:2577-2600`, `packages/core/src/sandbox.ts:2837-2843`).
+The container flags (`packages/core/src/sandbox.ts:2194-2244`); the network and environment projection (`packages/core/src/sandbox.ts:6905-6934`); the command checks in `run` (`packages/core/src/sandbox.ts:2146-2164`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6545-6656`); the file operations (`packages/core/src/sandbox.ts:2580-2603`, `packages/core/src/sandbox.ts:2840-2846`).
 
 </details>
 
@@ -586,7 +586,7 @@ On native Linux Docker both lines should read `the container sees root`; the cap
 
 <details><summary>Source</summary>
 
-The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2373-2385`, `packages/core/src/sandbox.ts:2477-2548`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
+The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2376-2388`, `packages/core/src/sandbox.ts:2480-2551`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
 
 </details>
 
@@ -679,7 +679,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 
 <details><summary>Source</summary>
 
-Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6189-6194`); the container flags are listed under [DockerSandbox](#dockersandbox).
+Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6212-6217`); the container flags are listed under [DockerSandbox](#dockersandbox).
 
 </details>
 
@@ -707,7 +707,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1698-1739`, `packages/core/src/sandbox.ts:1755-1783`, `packages/core/src/sandbox.ts:1810-1824`, `packages/core/src/sandbox.ts:6991-7059`, `packages/core/src/sandbox.ts:6615-6629` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:78-112`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:114-185`.
+The messages are thrown in `packages/core/src/sandbox.ts:1698-1739`, `packages/core/src/sandbox.ts:1755-1783`, `packages/core/src/sandbox.ts:1810-1824`, `packages/core/src/sandbox.ts:7014-7082`, `packages/core/src/sandbox.ts:6638-6652` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
 
 </details>
 
@@ -719,7 +719,7 @@ The messages are thrown in `packages/core/src/sandbox.ts:1698-1739`, `packages/c
 > - Where neither Landlock nor Seatbelt is active, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
 > - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
 > - `.env` and `secrets/` are readable by a command that does not name them.
-> - `inheritEnv: true` passes the whole host environment, API keys included; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
+> - `inheritEnv: true` passes the host environment except known provider credentials; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
 > - Locally, `network: "egress"` holds on macOS only. See [Known issues](../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
 > - Without a `commandApprover`, a line `commandApproval` grades `requires_approval` is refused unless `ask: "approveTool"` is set.
 > - Where kernel write confinement is inactive, a write to a protected path is reported after the command: a read-only path is put back.

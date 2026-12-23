@@ -20,7 +20,7 @@ const STATUS: TuiStatus = {
 };
 
 describe("messages a failed start could not run", () => {
-  it("come back to the composer in full, after what is being typed", async () => {
+  it("come back to the composer in full, before what is being typed", async () => {
     let handlers: TuiEventHandlers | undefined;
     const submitted: string[] = [];
     const controller = {
@@ -42,9 +42,9 @@ describe("messages a failed start could not run", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("half typed"));
 
     const long = `review ${"every row of ".repeat(12)}the export`;
-    handlers!.onHeldInputReturned!(["first message", long]);
+    for (const text of ["first message", long]) handlers!.onTextReturned!(text);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first message"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(submitted).toEqual([`half typed\nfirst message\n${long}`]));
+    await vi.waitFor(() => expect(submitted).toEqual([`first message\n${long}\nhalf typed`]));
   });
 });

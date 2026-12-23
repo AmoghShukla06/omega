@@ -105,7 +105,7 @@ The wrapper keeps the inner provider's `id`, so the router and the agent still f
 
 <details><summary>Source</summary>
 
-The defaults: `packages/core/src/model-retry.ts:41-46`. The transient classifier and its message pattern: `packages/core/src/model-retry.ts:109`, `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The backoff: `packages/core/src/model-retry.ts:378-383`. A retry needs replay-safety and a transient error, and `replaySafe: false` wins: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:445`, `packages/core/src/model-retry.ts:530-536`. The stream rule: `packages/core/src/model-retry.ts:586-596`, `packages/core/src/model-retry.ts:560-583`. The wrapper keeps `id`: `packages/core/src/model-retry.ts:471-472`. The built-in error, its message and its `status` field: `packages/core/src/model-provider-http-error.ts:30-70`, `packages/core/src/model-provider-http-error.ts:120-137`. The status reader: `packages/core/src/model-retry.ts:358-375`.
+The defaults: `packages/core/src/model-retry.ts:41-46`. The transient classifier and its message pattern: `packages/core/src/model-retry.ts:109`, `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The backoff: `packages/core/src/model-retry.ts:378-383`. A retry needs replay-safety and a transient error, and `replaySafe: false` wins: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:445`, `packages/core/src/model-retry.ts:530-536`. The stream rule: `packages/core/src/model-retry.ts:586-596`, `packages/core/src/model-retry.ts:560-583`. The wrapper keeps `id`: `packages/core/src/model-retry.ts:471-472`. The built-in error, its message and its `status` field: `packages/core/src/model-provider-http-error.ts:39-83`, `packages/core/src/model-provider-http-error.ts:133-153`. The status reader: `packages/core/src/model-retry.ts:358-375`.
 
 </details>
 
@@ -175,7 +175,7 @@ The router stamps each response with its routing decision, and the runtime copie
 
 <details><summary>Source</summary>
 
-The router's evidence on the response: `packages/core/src/framework.ts:4887-4910`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:6039-6049`, `packages/core/src/runtime.ts:11909-11953`.
+The router's evidence on the response: `packages/core/src/framework.ts:4887-4910`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:6044-6054`, `packages/core/src/runtime.ts:11921-11965`.
 
 </details>
 

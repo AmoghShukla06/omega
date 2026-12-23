@@ -476,7 +476,7 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   omega memory doctor [--store .omega/memory.json] [--fix] [--json]
   omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
   omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
-  omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+  omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
   omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
   omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 

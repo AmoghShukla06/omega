@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13885
+    "fields": 13912
   },
   "types": [
     {
@@ -5238,11 +5238,6 @@
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
-          "name": "containerRuntime",
-          "from": "ContainerSandboxProviderConfig",
-          "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
-        },
-        {
           "name": "maxOutputBytes",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
@@ -5314,7 +5309,6 @@
         "baseDir",
         "workspaceDeletion",
         "binaryPath",
-        "containerRuntime",
         "image",
         "network",
         "defaultTimeoutMs",
@@ -9789,11 +9783,6 @@
           "in": "packages/core/src/types.ts"
         },
         {
-          "name": "outputEncoding",
-          "from": "SandboxPolicy",
-          "in": "packages/core/src/types.ts"
-        },
-        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9874,7 +9863,6 @@
           "in": "packages/core/src/sandbox.ts"
         },
         "dockerExecutable",
-        "containerRuntime",
         "memory",
         "cpus",
         "userNamespace"
@@ -16076,11 +16064,6 @@
           "in": "packages/core/src/types.ts"
         },
         {
-          "name": "outputEncoding",
-          "from": "SandboxPolicy",
-          "in": "packages/core/src/types.ts"
-        },
-        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16680,11 +16663,6 @@
         },
         {
           "name": "readinessTimeoutMs",
-          "from": "StartServiceInput",
-          "in": "packages/core/src/harness-os/sandbox/service-types.ts"
-        },
-        {
-          "name": "onProgress",
           "from": "StartServiceInput",
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
         },
@@ -24089,6 +24067,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "extraBody",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24256,6 +24259,31 @@
         },
         {
           "name": "strictTools",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24521,6 +24549,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "extraBody",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24706,6 +24759,31 @@
         },
         {
           "name": "strictTools",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -25258,6 +25336,31 @@
         },
         {
           "name": "strictTools",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27423,6 +27526,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -27434,16 +27562,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27744,6 +27862,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -27755,16 +27898,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27998,6 +28131,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -28009,16 +28167,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -29967,6 +30115,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -29978,16 +30151,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -34839,7 +35002,6 @@
       "reachedFrom": "buildRunArgs(policy) (@omega/core API imported by a docs example)",
       "fields": [
         "binaryPath",
-        "runtime",
         "image",
         "network",
         "memory",
@@ -36746,7 +36908,6 @@
         "dockerSocket",
         "timeoutMs",
         "env",
-        "outputEncoding",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
@@ -36795,8 +36956,7 @@
         "signal",
         "onStdoutChunk",
         "onStderrChunk",
-        "maxOutputBytes",
-        "outputEncoding"
+        "maxOutputBytes"
       ]
     },
     {
@@ -38528,7 +38688,6 @@
         "cwd",
         "healthPath",
         "readinessTimeoutMs",
-        "onProgress",
         "maxLogBytes"
       ]
     },
@@ -38607,8 +38766,11 @@
         "store",
         "metadata",
         "honorsMaxOutputTokens",
+        "supportsToolChoice",
         "supportsToolChoiceNone",
         "supportsTemperature",
+        "outputTokenParameter",
+        "reasoningField",
         "supportsOriginalImageDetail",
         "parallelToolCalls",
         "truncation",
@@ -39430,11 +39592,8 @@
         "fetch",
         "timeoutSec",
         "errorBackoffMs",
-        "startupRetries",
-        "statusIntervalMs",
         "sleep",
         "onDispatchError",
-        "onStatus",
         "concurrentDispatch"
       ]
     },
