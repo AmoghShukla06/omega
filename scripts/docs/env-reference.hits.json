@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5155,
-    "variables": 665,
+    "filesScanned": 5165,
+    "variables": 666,
     "documented": 529,
-    "undocumented": 136,
+    "undocumented": 137,
     "namedOnly": 294,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 689,
+    "readSites": 690,
     "namedSites": 866
   },
   "describedButNotFound": [
@@ -3932,7 +3932,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:325"
+        "packages/cli/src/chat/verify-tree.ts:337"
       ],
       "named": [],
       "literals": []
@@ -8294,6 +8294,18 @@
       ],
       "literals": []
     },
+    "OMEGA_TOOL_REPETITION_GUARD": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/repeated-call-stop.ts:41"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_TRACES_SERVER": {
       "group": "Chat and the terminal CLI",
       "documented": true,
@@ -8793,7 +8805,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:321"
+        "packages/cli/src/chat/verify-tree.ts:333"
       ],
       "named": [],
       "literals": []
@@ -8805,10 +8817,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:321"
+        "packages/cli/src/chat/verify-tree.ts:333"
       ],
       "named": [
-        "packages/cli/src/chat/verify-tree.ts:35"
+        "packages/cli/src/chat/verify-tree.ts:39"
       ],
       "literals": []
     },
@@ -9005,10 +9017,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/worktree-sweep.ts:44"
+        "packages/cli/src/chat/worktree-sweep.ts:45"
       ],
       "named": [
-        "packages/cli/src/chat/worktree-sweep.ts:23"
+        "packages/cli/src/chat/worktree-sweep.ts:24"
       ],
       "literals": []
     },
