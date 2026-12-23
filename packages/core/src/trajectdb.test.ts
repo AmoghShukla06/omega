@@ -9,7 +9,6 @@ import {
   scrubTrajectPiiDeep,
   TRAJECTDB_EVAL_CASE_VERSION,
   TRAJECTDB_SCHEMA_VERSION,
-  scrubTrajectPiiDeep,
   type TraceEvent
 } from "./trajectdb.js";
 

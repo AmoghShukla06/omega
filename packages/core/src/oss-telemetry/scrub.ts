@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import os from "node:os";
-import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
+import { regExpExec, regExpMatchAll, regExpReplace, regExpTest } from "../own-fields.js";
 import { collectKnownSecretValues } from "../provider-secret-mask.js";
 import { redactSecretsInTextAndJson } from "../json-text-redaction.js";
+import type { SecretFinder } from "../secret-redaction.js";
 
 /** Path prefixes stripped when redacting strings and crash stack traces. */
 export interface OssTelemetryScrubOptions {
@@ -15,7 +16,14 @@ const MAX_MESSAGE_LENGTH = 240;
 const MAX_STACK_LENGTH = 2000;
 const MAX_STACK_LINES = 25;
 
-// Build secret detection patterns cleanly without embedding literal secret fixtures. A value that ends in the next name takes that name's value too.
+// A credential's name, what stands between it and its value, and a character of the value. A value ends where the next name
+// starts that is set apart from its own value (`a_secret: b_token: <value>`), so that name is found with its value too. What
+// a value goes on with after a mark (`<value>|token = <value>`) is part of it when it has a digit.
+const NAME = String.raw`(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)`;
+const BETWEEN = String.raw`(?:\\{0,7}["'])?\s*[:=]\s*(?:\\{0,7}["'])?`;
+const VALUE_CHAR = String.raw`(?!${NAME}(?![:=](?!\\{0,7}["'])[^\s"',;})])${BETWEEN}[^\s"',;})]{4})[^\s"',;})]`;
+const NAMED_SECRET = new RegExp(String.raw`(${NAME}${BETWEEN})(?=[^\s"',;})]{4})(?:${VALUE_CHAR})+(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?["']?(?=[^\s"',;})]*\d)(?:${VALUE_CHAR})+)*["']?`, "gi");
+// Secret detection patterns, built without literal secret fixtures. The first group of a pattern, where it has one, is what stays readable before the secret.
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
   [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
@@ -26,10 +34,7 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bAKIA[0-9A-Z]{16}\b/g, "<redacted-token>"],
   [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "<redacted-token>"],
   [/\b(?:npm|pypi|studio|omega)[-_][A-Za-z0-9_-]{12,}\b/gi, "<redacted-token>"],
-  [
-    /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)\\?["']?\s*[:=]\s*\\?["']?[^\s"',;})]{4,}(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?["']?(?=[^\s"',;})]*\d)[^\s"',;})]+)*["']?/gi,
-    "<redacted-secret>"
-  ],
+  [NAMED_SECRET, "<redacted-secret>"],
   [/([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+/gi, "$1<redacted>"]
 ];
 
@@ -75,7 +80,7 @@ function normalizeAbsolutePath(rawPath: string): string {
  * and absolute filesystem paths from an arbitrary string.
  */
 export function scrubTelemetryString(input: string, options: OssTelemetryScrubOptions = {}): string {
-  let out = redactTelemetrySecrets(String(input));
+  let out = redactTelemetrySecrets(String(input), telemetrySecrets);
   if (out.length === 0) return out;
 
   const homeDir = (Object.hasOwn(options, "homeDir") ? options.homeDir : undefined) ?? (() => {
@@ -144,14 +149,17 @@ const TELEMETRY_TEXT_WINDOW_CHARS = 8_192;
  * keys, token shapes, URL credentials) plus the process's own credential values, before the telemetry-specific
  * scrubbing. Every Node telemetry scrubber calls it first, so their secret rules cannot drift apart. It reads only the
  * first {@link TELEMETRY_TEXT_WINDOW_CHARS} characters (a word cut there is dropped), so the time every later step takes
- * is bounded whatever the size of the error.
+ * is bounded whatever the size of the error. `find` finds what the scrubber's own secret rules mask, in the same text.
  */
-export function redactTelemetrySecrets(text: string): string {
+export function redactTelemetrySecrets(text: string, find?: SecretFinder): string {
   if (text.length === 0) return text;
   let values: readonly string[] = [];
   try { values = collectKnownSecretValues(process.env).values; } catch { /* the rules still apply */ }
-  return redactSecretsInTextAndJson(telemetryWindow(text), { values });
+  return redactSecretsInTextAndJson(telemetryWindow(text), { values, ...(find === undefined ? {} : { find }) });
 }
+/** What {@link SECRET_PATTERNS} find in `text`. */
+const telemetrySecrets: SecretFinder = (text) => SECRET_PATTERNS.flatMap(([pattern]) =>
+  regExpMatchAll(text, pattern).map(({ 0: match, 1: kept, index }) => [index + (kept?.length ?? 0), index + match.length] as const));
 
 /** `text` cut to the telemetry window, without the word the cut would split (a token half kept matches no shape). */
 function telemetryWindow(text: string): string {
@@ -165,7 +173,7 @@ function telemetryWindow(text: string): string {
 export function scrubStackTrace(stack: string | undefined, options: OssTelemetryScrubOptions = {}): string {
   if (typeof stack !== "string" || stack.trim().length === 0) return "";
   // Credentials first, on the whole stack, so a block that spans lines (a private key in the message) is seen whole.
-  const lines = regExpReplace(redactTelemetrySecrets(stack), CRLF_RE, "\n")
+  const lines = regExpReplace(redactTelemetrySecrets(stack, telemetrySecrets), CRLF_RE, "\n")
     .split("\n")
     .slice(0, MAX_STACK_LINES)
     .map((line) => scrubTelemetryString(line, { ...options, maxLength: 240 }));

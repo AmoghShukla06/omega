@@ -24,6 +24,7 @@ import {
   SECRET_TEXT_REDACTION_RULES,
   secretPairName,
 } from "./secret-redaction.js";
+import { scrubTrajectPiiDeep } from "./trajectdb.js";
 import type { JsonValue } from "./types.js";
 
 // Fixtures are joined at run time so no scanner reads a credential-shaped literal in this file.
@@ -1579,6 +1580,133 @@ describe("free text: what a value stands next to", () => {
     for (const lead of ['{"a":"', '[ "', "[1, ", "[[", "[{", "[true,", "[-1.5e3 ,", "{ }"]) {
       const json = `${lead}${" x".repeat(140_000)}`;
       expect(encoder.text(json), lead).toBe("[redacted oversized JSON]");
+    }
+  });
+});
+
+describe("free text: a name whose value stands on the next line, and names joined by a mark", () => {
+  const VALUE = fake("correct", "horse");
+  const nested = (text: string, depth: number): string =>
+    depth === 0 ? text : JSON.stringify({ a: nested(text, depth - 1) });
+
+  it("masks both parameters of a query, whatever their names are", () => {
+    for (const first of ["session_key", "password", "db_secret", "key_data"]) {
+      for (const next of ["credential", "private_key", "authorization", "client_secret"]) {
+        for (const lead of ["", "https://a.test/cb?", "POST body "]) {
+          const text = `${lead}${first}=evxavkr2x&${next}=${VALUE}`;
+          expect(scrubTelemetryString(text), text).not.toMatch(/correcthorse|evxavkr2x/);
+        }
+      }
+    }
+    for (const next of [`private_key=${VALUE}`, `credential=${VALUE}&view=1`]) {
+      const masked = redactSecretsInText(`session_key=evxavkr2x&${next}`);
+      expect(masked).not.toMatch(/correcthorse|evxavkr2x/);
+      expect(masked).toContain(`&${next.slice(0, next.indexOf("=") + 1)}`);
+    }
+  });
+
+  it("telemetry masks the value below a name that has none", () => {
+    for (const text of [
+      `db:\n  db_secret:\n  password: ${VALUE}\n`,
+      `[db]\nrefresh_token = \ntoken = ${VALUE}\n`,
+      `bad config client_secret:  token: ${VALUE}`,
+    ]) {
+      expect(scrubTelemetryString(text), text).not.toContain(VALUE);
+      expect(scrubStackTrace(`Error: ${text}`), text).not.toContain(VALUE);
+    }
+  });
+
+  it("masks what a surface's own rules find, read in the text as it is", () => {
+    const find = (text: string) => {
+      const at = text.indexOf("pin ");
+      return at === -1 ? [] : [[at + 4, at + 12] as const];
+    };
+    const text = `session_key=evxavkr2x&${"pin fourfour"} next`;
+    expect(redactSecretsInText(text)).toContain("fourfour");
+    expect(redactSecretsInText(text, { find })).not.toContain("fourfour");
+    const json = JSON.stringify({ a: 'pin "four"x', token: null });
+    expect(JSON.parse(redactSecretsInText(json, { find }))).toMatchObject({ token: null });
+  });
+
+  it("keeps a document held with its quotes written as escapes parseable", () => {
+    const held = JSON.stringify({ m: `token: facgh3&wuzuyw\r\npassword: ${GENERATED}` });
+    const text = `{"a":"${held.replaceAll("\\", "\\\\").replaceAll('"', "\\u0022")}"}`;
+    expect(JSON.parse(JSON.parse(text).a).m).toContain(GENERATED);
+    for (const mask of [redactSecretsInText, redactSecretsInTextAndJson]) {
+      const masked = mask(text);
+      expect(masked).not.toContain(GENERATED);
+      expect(JSON.parse(JSON.parse(masked).a).m).toContain("password:");
+    }
+  });
+
+  it("masks a value whole when the document spells its marks as escapes", () => {
+    const text = String.raw`{"data":{"app.env":"DB_PASSWORD=Tr0ub\u0026dor3xyz\nMODE=prod\n"},"password":"abc"}`;
+    const encoder = new ContentEncoder({ captureContent: true });
+    for (const masked of [
+      encoder.json({ content: text }),
+      encoder.text(text),
+      redactSecretsInTextAndJson(text),
+      scrubTrajectPiiDeep([text]).scrubbed[0]!,
+    ]) {
+      expect(masked).not.toMatch(/Tr0ub|dor3xyz/);
+    }
+  });
+
+  it("keeps the escapes of a document it masks", () => {
+    const text = String.raw`{"html":"\u003cb\u003e a \u0026 b","password":"abc"}`;
+    expect(redactSecretsInJsonText(text)).toBe(
+      String.raw`{"html":"\u003cb\u003e a \u0026 b","password":"${R}"}`,
+    );
+  });
+
+  it("keeps lists inside lists under a secret name parseable, over several lines", () => {
+    const value = {
+      token: [[PLAIN], { id: [PLAIN, 7, true] }, PLAIN],
+      secret: [[], null],
+      ok: "yes",
+    };
+    for (const indent of [undefined, 1, 2, "\t"]) {
+      const masked = redactSecretsInText(JSON.stringify(value, null, indent));
+      expect(JSON.parse(masked)).toMatchObject({ secret: [[], null], ok: "yes" });
+    }
+    const lines = `{\n"token": [["${PLAIN}"],\n["${PLAIN}", 7]\n],\n"secret": [\n  {\n    "on": true,\n    "n": 7,\n    "v": "${PLAIN}",\n    "w": 1\n  }\n]\n}`;
+    const masked = redactSecretsInText(lines);
+    expect(JSON.parse(masked)).toEqual({
+      token: [[R], [R, 7]],
+      secret: [{ on: true, n: 7, v: R, w: 1 }],
+    });
+  });
+
+  it("keeps an empty quoted header value as it is, however deep it is held", () => {
+    for (const text of [
+      'authorization:""\nok',
+      '-H "authorization: " -H "host: x"',
+      'x\nauthorization:""',
+    ]) {
+      for (let depth = 0; depth < 5; depth += 1) {
+        const held = nested(text, depth);
+        expect(redactSecretsInText(held), held).toBe(held);
+      }
+    }
+  });
+
+  it("reads no login in a time format or in the ids a container runs as", () => {
+    for (const text of [
+      "date -u +%H:%M:%S",
+      "docker run --user 1000:1000 img",
+      "docker exec -u 0:0 c ls",
+    ]) {
+      expect(redactSecretsInText(text)).toBe(text);
+      expect(redactSecretsInText(JSON.stringify({ cmd: text }))).toBe(
+        JSON.stringify({ cmd: text }),
+      );
+    }
+    for (const text of [
+      `curl -u ${fake("1234:", "567890")} x`,
+      `curl -u ada:${VALUE} x`,
+      `curl --user ada:${VALUE}`,
+    ]) {
+      expect(redactSecretsInText(text), text).toMatch(/:\[redacted\]/);
     }
   });
 });

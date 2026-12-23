@@ -17,7 +17,7 @@
  * returned byte-identical.
  */
 
-import { regExpExec, splitLiteral } from "./own-fields.js";
+import { regExpExec, regExpMatchAll, regExpReplace, splitLiteral } from "./own-fields.js";
 import { isReadableUnderSecret, isSensitiveSecretFieldName, isTokenCountFieldName, redactSecretsInJsonValue, redactSecretsInText, REDACTED_PLACEHOLDER, type SecretTextRedactionOptions } from "./secret-redaction.js";
 import type { JsonValue } from "./types.js";
 
@@ -55,12 +55,12 @@ function parseJson(json: string): JsonValue | undefined {
   }
 }
 
-/** The redacted serialization of `parsed`, undefined when nothing was masked, the marker when it cannot be walked. */
-function redactParsed(parsed: JsonValue, indent: boolean): string | undefined {
+/** The redacted serialization of `parsed`, which `written` holds: undefined when nothing was masked, the marker when it cannot be walked. */
+function redactParsed(parsed: JsonValue, indent: boolean, written: string): string | undefined {
   try {
     const redacted = redactJsonInStrings(redactSecretsInJsonValue(parsed, { scanValues: false }));
     if (JSON.stringify(redacted) === JSON.stringify(parsed)) return undefined;
-    return JSON.stringify(redacted, null, indent && !nestsDeeperThan(redacted, MAX_INDENTED_DEPTH) ? 2 : undefined);
+    return spelledAs(written, JSON.stringify(redacted, null, indent && !nestsDeeperThan(redacted, MAX_INDENTED_DEPTH) ? 2 : undefined));
   } catch {
     return UNWALKABLE_JSON_MARKER;
   }
@@ -154,7 +154,7 @@ export function redactSecretsInJsonText(text: string): string {
   if (trimmed[0] === "{" || trimmed[0] === "[") {
     const parsed = parseJson(trimmed);
     if (parsed === UNWALKABLE_JSON_MARKER) return parsed;
-    if (parsed !== undefined) return redactParsed(parsed, text.includes("\n")) ?? text;
+    if (parsed !== undefined) return redactParsed(parsed, text.includes("\n"), trimmed) ?? text;
   }
   const out: string[] = [];
   let rest: string[] = []; // the lines since the last one that holds a whole JSON document
@@ -175,7 +175,7 @@ function redactJsonLine(line: string): string | undefined {
     const json = line.slice(start).trimEnd();
     const parsed = parseJson(json);
     if (parsed === undefined) continue;
-    const redacted = parsed === UNWALKABLE_JSON_MARKER ? parsed : redactParsed(parsed, false);
+    const redacted = parsed === UNWALKABLE_JSON_MARKER ? parsed : redactParsed(parsed, false, json);
     return redacted === undefined ? line : `${line.slice(0, start)}${redacted}${line.slice(start + json.length)}`;
   }
   return undefined;
@@ -197,4 +197,18 @@ function isConditionInCode(text: string, at: number, written: string): boolean {
 
 function isSpace(char: string | undefined): boolean {
   return char === " " || char === "\n" || char === "\t" || char === "\r";
+}
+/** The marks a JSON writer may spell as an escape (Go writes `&` as `\u0026`), by their code. */
+const SPELLED_MARK = /(?<!\\)(?:\\\\)*(\\u00(22|26|27|3c|3e))/gi;
+const MARKS: ReadonlyMap<string, string> = new Map([["22", "\\\""], ["26", "&"], ["27", "'"], ["3c", "<"], ["3e", ">"]]);
+/** An escape in a JSON string, or a mark that may be spelled as one. */
+const ESCAPE_OR_MARK = /\\.|[&'<>]/g;
+/**
+ * `json` with each mark that `written` spells as an escape spelled that way: a rule that reads the text next ends a value at
+ * the same place as in `written` (`&` ends one, `\u0026` does not).
+ */
+function spelledAs(written: string, json: string): string {
+  if (!written.includes("\\u00")) return json;
+  const spelled = new Map(regExpMatchAll(written, SPELLED_MARK).map(({ 1: escape, 2: code }) => [MARKS.get(code!.toLowerCase())!, escape!]));
+  return spelled.size === 0 ? json : regExpReplace(json, ESCAPE_OR_MARK, (mark: string) => spelled.get(mark) ?? mark);
 }

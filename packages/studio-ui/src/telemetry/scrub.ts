@@ -32,6 +32,15 @@ export const STUDIO_UI_EVENT_ALLOWLIST: ReadonlyMap<StudioUiEventName, ReadonlyS
   ]
 ]);
 
+// A credential's name, what stands between it and its value, and a character of the value. A value ends where the next name
+// starts that is set apart from its own value (`a_secret: b_token: <value>`), so that name is found with its value too. What
+// a value goes on with after a mark (`<value>|token = <value>`) is part of it when it has a digit.
+const NAME = String.raw`(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|credential|token|secret)`;
+const BETWEEN = String.raw`(?:\\{0,7}["'])?\s*[:=]\s*(?:\\{0,7}["'])?`;
+const NEXT_NAME = String.raw`${NAME}(?![:=](?!\\{0,7}["'])[^\s"',;})])${BETWEEN}[^\s"',;})]{4}`;
+const VALUE_CHAR = String.raw`(?!${NEXT_NAME})[^\s"',;})]`;
+const NAMED_SECRET = new RegExp(String.raw`${NAME}${BETWEEN}(?=[^\s"',;})]{4})(?:${VALUE_CHAR})+(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?["']?(?=[^\s"',;})]*\d)(?:${VALUE_CHAR})+)*["']?`, "gi");
+const QUERY_SECRET = new RegExp(String.raw`([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)(?:(?!${NEXT_NAME})[^&#\s])+`, "gi");
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
   [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
@@ -42,11 +51,11 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bAKIA[0-9A-Z]{16}\b/g, "<redacted-token>"],
   [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "<redacted-token>"],
   [/\b(?:npm|pypi|studio|omega)[-_][A-Za-z0-9_-]{12,}\b/gi, "<redacted-token>"],
+  [QUERY_SECRET, "$1<redacted>"],
   [
-    /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|credential|token|secret)\\?["']?\s*[:=]\s*\\?["']?[^\s"',;})]{4,}(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?["']?(?=[^\s"',;})]*\d)[^\s"',;})]+)*["']?/gi,
+    NAMED_SECRET,
     "<redacted-secret>"
-  ],
-  [/([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+/gi, "$1<redacted>"]
+  ]
 ];
 
 const URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|rediss?|mongodb(?:\+srv)?|amqps?|ftps?|file):\/\/[^\s)'"<>]+/gi;
@@ -68,8 +77,17 @@ function collapsePath(raw: string): string {
   return leaf.length > 0 ? `<path>/${leaf}` : "<path>";
 }
 
+/** The most of a text the scrubber reads: every field keeps far less, and the time each pattern takes is bounded by it. */
+const TEXT_WINDOW_CHARS = 8_192;
+
+/** `text` cut to the window, without the word the cut would split (half a token matches no pattern). */
+function textWindow(text: string): string {
+  if (text.length <= TEXT_WINDOW_CHARS) return text;
+  return text.slice(0, TEXT_WINDOW_CHARS).replace(/(?<!\S)\S{1,512}$/, "");
+}
+
 export function scrubBrowserString(input: string, maxLength = 120): string {
-  let out = String(input);
+  let out = textWindow(String(input));
   if (out.length === 0) return out;
   // Preserve only asset/package basename for URLs inside stack frames, scrub all other URLs to <url>.
   out = out.replace(URL_RE, (match) => {

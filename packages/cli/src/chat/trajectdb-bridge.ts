@@ -29,7 +29,7 @@ import {
   persistUserChatTrajectDbConfig,
   type ChatTrajectDbConfig
 } from "./config.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { credentialSpans, redactSensitiveText } from "./local-diagnostics.js";
 import { profileHome } from "./profiles.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -222,7 +222,7 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
 function sanitizeText(text: string, maxLen: number): string {
   let values: readonly string[] = [];
   try { values = knownSecretValuesNow(); } catch { /* the rules still apply */ }
-  const redacted = redactSensitiveText(redactSecretsInTextAndJson(text, { values })).split("\r\n").join("\n").trim();
+  const redacted = redactSensitiveText(redactSecretsInTextAndJson(text, { values, find: credentialSpans })).split("\r\n").join("\n").trim();
   return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
 }
 

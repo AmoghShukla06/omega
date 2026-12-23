@@ -3,7 +3,7 @@
 // Ordinary manifest values keep core's 8-character floor; explicit inline LangGraph values use a 4-character floor.
 
 import { REDACTED_PLACEHOLDER, redactSecretsInText } from "@omega/core";
-import { ownField, regExpReplace, regExpReplacer } from "../own-fields.js";
+import { ownField, regExpMatchAll, regExpReplace, regExpReplacer } from "../own-fields.js";
 
 /** The shortest manifest env value Studio replaces in what it sends; `omega dev --help` states the same floor. */
 export const STUDIO_MIN_REDACTED_LENGTH = 8;
@@ -177,12 +177,18 @@ const UNKNOWN_CREDENTIAL_PATTERNS: readonly RegExp[] = [
   /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|password|passwd|token)\s*[:=]\s*)(["'])([^"'\r\n]{8,})\2/gi
 ];
 
+/** What {@link UNKNOWN_CREDENTIAL_PATTERNS} find in `text`: the values, without the name and the quote before them. */
+function credentialSpans(text: string): Array<readonly [start: number, end: number]> {
+  return UNKNOWN_CREDENTIAL_PATTERNS.flatMap((pattern) => regExpMatchAll(text, pattern).map(({ 0: match, 1: name = "", 2: quote = "", index }) =>
+    [index + name.length + quote.length, index + match.length - quote.length] as const));
+}
+
 /**
  * Redacts unknown credential-shaped text (bearer headers, API keys, and quoted secret assignments)
  * using core's secret redactor plus Studio's credential patterns.
  */
 export function redactUnknownCredentials(text: string): string {
-  let out = redactSecretsInText(text);
+  let out = redactSecretsInText(text, { find: credentialSpans });
   out = regExpReplace(out, UNKNOWN_CREDENTIAL_PATTERNS[0]!, `$1${REDACTED_PLACEHOLDER}`);
   out = regExpReplace(out, UNKNOWN_CREDENTIAL_PATTERNS[1]!, `$1$2${REDACTED_PLACEHOLDER}$2`);
   return out;

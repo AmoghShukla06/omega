@@ -1,4 +1,4 @@
-import { regExpReplace } from "../own-fields.js";
+import { regExpExec, regExpMatchAll, regExpReplace } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
 import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
@@ -11,10 +11,22 @@ interface RedactionRule {
   readonly valueGated?: boolean;
 }
 
+const WHITE_SPACE = String.raw`[^\S\r\n]`;
+const GAP = `${WHITE_SPACE}*`;
+/** A name that says it holds a credential. */
+const NAME = String.raw`[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*`;
+/** A value that is itself such a name with a value after it (`a_secret: b_token: <value>`) is read as the name it is. */
+const NO_NAME = String.raw`(?!${NAME}[:=]${WHITE_SPACE}+(?!${NAME}${GAP}[:=])[^\s,}{\\])`;
+/** A value ends at a written line break (`\n`) when the line below it starts with such a name. */
+const NO_NEXT_LINE = String.raw`(?!\\{1,7}[nrt]${NAME}\\{0,7}["']?[:=])`;
+
+/** The quote that ends a string in JSON, also when it is spelled `\u0022`, by the mark and the value that follow it. */
+const STRING_ENDS = String.raw`\\{0,7}"(?:[\]}]+(?:[\s,"\\]|$)|[,:](?:[\s"\\[{]|-?\d|true|false|null|$))|\\{1,7}u0022[\]},:]`;
+
 const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
   {
     name: "bearer-token",
-    pattern: /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi,
+    pattern: /\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi,
     replace: "Bearer [redacted]",
   },
   {
@@ -34,24 +46,31 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     // M10K-011 — exclude backtick `` so inline Markdown code fences are never eaten.
     name: "credential-assignment",
     valueGated: true,
-    pattern:
-      /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s"'`,}{]+/gi,
+    pattern: new RegExp(
+      String.raw`(?<![\w-])(?=[\w-]+["']?${GAP}[:=]${GAP}["']?[^\s"'${"`"},}{])-*(${NAME})["']?${GAP}[:=]${GAP}["']?${NO_NAME}(?:${NO_NEXT_LINE}[^\s"'${"`"},}{])+`,
+      "gi",
+    ),
     replace: "$1=[redacted]",
   },
   {
     // The same assignment after a tool result or argv has been JSON-stringified.
     name: "escaped-credential-assignment",
     valueGated: true,
-    pattern:
-      /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?[^\s\\"'`,}{]+/gi,
+    pattern: new RegExp(
+      String.raw`(?<![\w-])(?=[\w-]+\\{0,7}["']?${GAP}[:=]${GAP}\\{0,7}["']?[^\s\\"'${"`"},}{])-*(${NAME})\\{0,7}["']?${GAP}[:=]${GAP}\\{0,7}["']?${NO_NAME}[^\s\\"'${"`"},}{]+`,
+      "gi",
+    ),
     replace: "$1=[redacted]",
   },
   {
     // Command receipts frequently preserve argv (--api-key VALUE) instead of key/value syntax.
+    // The value ends where the string that holds the command ends.
     name: "credential-argument",
     valueGated: true,
-    pattern:
-      /(?<![\w-])(--?[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*[^\S\r\n]+)[^\s]+/gi,
+    pattern: new RegExp(
+      String.raw`(?<![\w-])(?=-[\w-]*${WHITE_SPACE}+\S)(--?${NAME}${WHITE_SPACE}+)(?:(?!${STRING_ENDS})${NO_NEXT_LINE}\S)+`,
+      "gi",
+    ),
     replace: "$1[redacted]",
   },
 ];
@@ -73,7 +92,71 @@ const REDACTION_RULES: readonly RedactionRule[] = [
 /** The human-readable names of the redaction rules (for the export's redaction receipt). */
 export const REDACTION_RULE_NAMES: readonly string[] = REDACTION_RULES.map((rule) => rule.name);
 
-const SEPARATED_ASSIGNMENT_PREFIX_RE = /^\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?/u;
+const SEPARATED_ASSIGNMENT_PREFIX_RE = /^\\{0,7}["']?[^\S\r\n]*[:=][^\S\r\n]*\\{0,7}["']?/u;
+
+/** A value that stands next to a credential's name, and has to be hidden: where it is, and what a mask of it reads. */
+interface NamedValue {
+  readonly start: number;
+  readonly end: number;
+  /** The text from the name to the end of the value, masked. */
+  readonly masked: string;
+}
+
+/** The value `rule` found next to the name `key` in `whole`, undefined when it may stay. `match` stands at `offset`. */
+function namedValue(
+  rule: RedactionRule,
+  match: string,
+  key: string,
+  offset: number,
+  whole: string,
+): NamedValue | undefined {
+  const keyStart = offset + match.indexOf(key);
+  const keyEnd = keyStart + key.length;
+  const matchEnd = offset + match.length;
+  const separatorAndValue = whole.slice(keyEnd, matchEnd);
+  // OCI/Docker image refs precede the repo segment with `/` and attach a tag/digest with `:`.
+  if (keyStart > 0 && whole[keyStart - 1] === "/" && separatorAndValue.startsWith(":"))
+    return undefined;
+  const value = regExpReplace(separatorAndValue, SEPARATED_ASSIGNMENT_PREFIX_RE, "");
+  if (!credentialValueMustBeHidden(value)) return undefined;
+  const prose = credentialAssignmentIsProse({
+    before: whole.slice(Math.max(0, keyStart - 8), keyStart), // the word that runs into the name: its end is enough
+    separatorAndValue,
+    after: whole.slice(matchEnd),
+  });
+  if (prose && !looksLikeSecretValue(value)) return undefined;
+  const start = matchEnd - value.length;
+  // The quote that ends the value stays: the backslashes before it, or all of it when JSON spells it `\u0022`.
+  let end = start + regExpReplace(value, SPELLED_QUOTE_RE, "").length;
+  // An argument's value reads through quotes: the only one, at its end, ends the string that the command is written in.
+  if (rule.name === "credential-argument" && regExpExec(LAST_QUOTE_RE, value) !== null) end -= 1;
+  if (isQuote(whole[end])) while (end > start && whole[end - 1] === "\\") end -= 1;
+  if (end === start) return undefined;
+  const marker = rule.replace.slice(rule.replace.indexOf("$1") + 2);
+  const member = regExpExec(MEMBER_NAME_END_RE, separatorAndValue);
+  if (member === null || rule.name === "credential-argument")
+    return { start, end, masked: `${key}${marker}` };
+  // A member of a JSON document keeps its marks, so the document still parses: a value without quotes gets the name's.
+  const bare = !isQuote(whole[start - 1]);
+  const opened = bare
+    ? whole.slice(start, end).length - trimmedOf(whole.slice(start, end)).length
+    : 0;
+  const quote = bare ? member[0] : "";
+  return {
+    start,
+    end,
+    masked: `${whole.slice(keyStart, start + opened)}${quote}[redacted]${quote}`,
+  };
+}
+
+/** The quote that ends a name in quotes, with the backslash that escapes it. */
+const MEMBER_NAME_END_RE = /^\\{0,7}["']/u;
+const OPENING_BRACKETS_RE = /^\[+/u;
+/** A quote that JSON spells as an escape, where a string ends. */
+const SPELLED_QUOTE_RE = /\\{1,7}u0022\]*$/u;
+const LAST_QUOTE_RE = /^[^"']*["']$/u;
+const trimmedOf = (value: string): string => regExpReplace(value, OPENING_BRACKETS_RE, "");
+const isQuote = (char: string | undefined): boolean => char === '"' || char === "'";
 
 function applyRedactionRules(text: string, rules: readonly RedactionRule[]): string {
   let out = text;
@@ -85,26 +168,31 @@ function applyRedactionRules(text: string, rules: readonly RedactionRule[]): str
             out,
             rule.pattern,
             (match: string, key: string, offset: number, whole: string) => {
-              const separatorAndValue = match.slice(match.indexOf(key) + key.length);
-              // OCI/Docker image refs precede the repo segment with `/` and attach a tag/digest with `:`.
-              if (offset > 0 && whole[offset - 1] === "/" && separatorAndValue.startsWith(":"))
-                return match;
-              const value = regExpReplace(separatorAndValue, SEPARATED_ASSIGNMENT_PREFIX_RE, "");
-              if (!credentialValueMustBeHidden(value)) return match;
-              const prose = credentialAssignmentIsProse({
-                before: whole.slice(0, offset),
-                separatorAndValue,
-                after: whole.slice(offset + match.length),
-              });
-              if (prose && !looksLikeSecretValue(value)) return match;
-              const placeholder = rule.replace.indexOf("$1");
-              return placeholder >= 0
-                ? `${rule.replace.slice(0, placeholder)}${key}${rule.replace.slice(placeholder + 2)}`
-                : rule.replace;
+              const value = namedValue(rule, match, key, offset, whole);
+              return value === undefined
+                ? match
+                : match.slice(0, match.indexOf(key)) +
+                    value.masked +
+                    whole.slice(value.end, offset + match.length);
             },
           );
   }
   return out;
+}
+
+/**
+ * Where the credentials stand that {@link redactSensitiveText} masks in `text`, for a caller that masks them together with
+ * what other rules find: rules that run one after another can take the name that a later one needs.
+ */
+export function credentialSpans(text: string): Array<readonly [start: number, end: number]> {
+  return CREDENTIAL_REDACTION_RULES.flatMap((rule) =>
+    regExpMatchAll(text, rule.pattern).flatMap((match) => {
+      const { 0: whole, 1: name = "", index } = match;
+      if (rule.valueGated !== true) return [[index + name.length, index + whole.length] as const];
+      const value = namedValue(rule, whole, name, index, text);
+      return value === undefined ? [] : [[value.start, value.end] as const];
+    }),
+  );
 }
 
 /**

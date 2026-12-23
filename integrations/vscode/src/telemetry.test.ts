@@ -190,3 +190,27 @@ describe("VS Code exception scrubber: credential names in any spelling", () => {
     }
   });
 });
+
+describe("VS Code exception scrubber: a value next to another name", () => {
+  const VALUE = ["correct", "horse"].join("");
+
+  it("masks the value below a name that has none", async () => {
+    const { scrubVsCodeString } = await import("./telemetry.js");
+    for (const text of [
+      `db:\n  db_secret:\n  password: ${VALUE}\n`,
+      `[db]\nrefresh_token = \ntoken = ${VALUE}\n`,
+      `bad config client_secret:  token: ${VALUE}`,
+      JSON.stringify({ content: `Cookie: sid=abc\nX-Api-Key: ${VALUE}\nok` })
+    ]) {
+      expect(scrubVsCodeString(text), text).not.toContain(VALUE);
+    }
+  });
+
+  it("reads a long text in bounded time", async () => {
+    const { scrubVsCodeString } = await import("./telemetry.js");
+    const started = performance.now();
+    for (const seed of ["a", "a-"]) scrubVsCodeString(seed.repeat(60_000 / seed.length));
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(scrubVsCodeString("at git+ssh://ada:pw@host/x")).toBe("at git+ssh://<redacted>@host/x");
+  }, 60_000);
+});

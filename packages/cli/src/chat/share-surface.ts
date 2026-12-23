@@ -18,7 +18,7 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { knownSecretValuesNow, redactSecretsInJsonValue, redactSecretsInTextAndJson, type JsonValue, type Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { credentialSpans, redactSensitiveText } from "./local-diagnostics.js";
 import { ownField, regExpTest } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
@@ -83,7 +83,7 @@ function isEntry(value: unknown): value is ChatShareEntry {
  * the text masked by key, and home-folder user names removed.
  */
 export function redactForShare(text: string, values: readonly string[] = shareSecretValues()): string {
-  return redactSensitiveText(redactSecretsInTextAndJson(text, { values }));
+  return redactSensitiveText(redactSecretsInTextAndJson(text, { values, find: credentialSpans }));
 }
 
 /** The credential values this process knows; an incomplete set still masks what it has. */

@@ -8,7 +8,13 @@
 import os from "node:os";
 import path from "node:path";
 import { redactTelemetrySecrets } from "@omega/core/oss-telemetry";
-import { regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
+import {
+  regExpExec,
+  regExpMatchAll,
+  regExpReplace,
+  regExpTest,
+  splitLiteral,
+} from "../own-fields.js";
 import { withoutRefusalReasons } from "./agent-spec-refusal.js";
 
 export interface CrashScrubOptions {
@@ -65,8 +71,16 @@ const EMAIL_AT_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/uy;
 const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
 const SECRET_TOK_RE =
   /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
-const KV_SECRET_RE =
-  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|password|passwd|pwd|credential|authorization|cookie))\\?['"]?\s*[:=]\s*\\?['"]?[^\s'",;]{4,}(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?['"]?(?=[^\s'",;]*\d)[^\s'",;]+)*['"]?/giu;
+// A credential's name, what stands between it and its value, and a character of the value. A value ends where the next name
+// starts that is set apart from its own value ("a_secret: b_token: <value>"), so that name is found with its value too.
+// What a value goes on with after a mark ("<value>|token = <value>") is part of it when it has a digit.
+const NAME = String.raw`[A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|password|passwd|pwd|credential|authorization|cookie)`;
+const BETWEEN = String.raw`(?:\\{0,7}['"])?\s*[:=]\s*(?:\\{0,7}['"])?`;
+const VALUE_CHAR = String.raw`(?!(?<![A-Za-z0-9_.-])${NAME}(?![:=](?!\\{0,7}['"])[^\s'",;])${BETWEEN}[^\s'",;]{4})[^\s'",;]`;
+const KV_SECRET_RE = new RegExp(
+  String.raw`(?<![A-Za-z0-9_.-])(${NAME})(${BETWEEN})(?=[^\s'",;]{4})(?:${VALUE_CHAR})+(?:(?:(?<=[:=])\s{0,2}|\s{1,2}[:=]\s{0,2})\\?['"]?(?=[^\s'",;]*\d)(?:${VALUE_CHAR})+)*['"]?`,
+  "giu",
+);
 const LINE_COL_RE = /:\d+:\d+/gu;
 const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
 
@@ -92,6 +106,16 @@ function replaceLiteralAll(input: string, needle: string, replacement: string): 
   return splitLiteral(input, needle).join(replacement);
 }
 
+/** What this scrubber's own secret rules find in a text: the values, without the name before them. */
+function crashSecrets(text: string): Array<readonly [start: number, end: number]> {
+  return [AUTH_HDR_RE, SECRET_TOK_RE, KV_SECRET_RE].flatMap((pattern) =>
+    regExpMatchAll(text, pattern).map(
+      ({ 0: match, 1: name = "", 2: between = "", index }) =>
+        [index + name.length + between.length, index + match.length] as const,
+    ),
+  );
+}
+
 /**
  * Scrub secrets, credentials, emails, URLs, home directories, and local paths from arbitrary error text.
  */
@@ -100,7 +124,7 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
   // shapes, URL credentials of any scheme) and the process's own credential values, before the path and URL scrubbing.
   // From the light telemetry entry point, so loading the crash path does not load all of @omega/core. It reads a bounded
   // window of the text, so every pattern below reads at most that much.
-  let out = redactTelemetrySecrets(text);
+  let out = redactTelemetrySecrets(text, crashSecrets);
 
   const homeDir = options.homeDir ?? os.homedir();
   const workspaceRoot = options.workspaceRoot;

@@ -337,3 +337,16 @@ describe("file bytes through the reply", () => {
     expect(String(traced!.data.error)).not.toContain("sk-proj-abcdefghijklmnopqrstuvwxyz123456");
   });
 });
+
+describe("unknown credentials next to another name", () => {
+  it("masks both of two joined values, and keeps the text around them", () => {
+    const value = ["correct", "horse"].join("");
+    for (const text of [`session_key=evxavkr2x&private_key=${value}`, `key_data=evxavkr2x&token="${value}"`, `MYSQL_PWD=ab1cd2&token='${value}'`]) {
+      expect(redactUnknownCredentials(text), text).not.toContain(value);
+    }
+    const text = String.raw`{"a":"{\u0022m\u0022:\u0022password: Zq8fake0fake0\u0022}","b":"kept"}`;
+    const masked = JSON.parse(redactUnknownCredentials(text)) as { a: string; b: string };
+    expect(masked.b).toBe("kept");
+    expect(Object.keys(JSON.parse(masked.a) as object)).toEqual(["m"]);
+  });
+});

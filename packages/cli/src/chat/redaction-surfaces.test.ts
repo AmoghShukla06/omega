@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildScrubbedCrashReport, scrubCrashText } from "../telemetry/crash-scrub.js";
 import { scrubJsonValue, scrubText } from "./atif-trajectory.js";
+import { redactSensitiveText } from "./sensitive-text-redaction.js";
 import { extractChatShareWorkflow, redactForShare, renderChatShareHtml } from "./share-surface.js";
 import { createTrajectDbBridge } from "./trajectdb-bridge.js";
 
@@ -231,4 +232,152 @@ describe("text on the surfaces that read it twice", () => {
       expect(crash(text), text).not.toContain(VALUE);
     }
   });
+});
+
+describe("text next to another credential, on every surface of a run", () => {
+  const VALUE = fake("correct", "horse");
+  const FIRST = fake("evxav", "kr2x");
+  const home = { homeDir: "/nonexistent-home" };
+  const share = (text: string): string => redactForShare(text, []);
+  const stored = async (text: string): Promise<string> => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-stored-text-"));
+    dirs.push(dir);
+    const bridge = createTrajectDbBridge({
+      workspaceRoot: dir,
+      storePath: path.join(dir, "trajectories.jsonl"),
+      autoDetect: false,
+    });
+    const record = await bridge.recordTurn({
+      workspace: dir,
+      goal: text,
+      model: "fixture",
+      toolsUsed: [],
+      filesChanged: [],
+      verifyVerdict: "pass",
+      status: "completed",
+      lessons: [],
+      tokens: { input: 1, output: 1 },
+      costUsd: 0,
+      durationMs: 1,
+    });
+    return record.goal;
+  };
+
+  it("masks both parameters of a query", async () => {
+    for (const next of ["credential", "private_key", "authorization", "client_secret"]) {
+      for (const lead of ["", "https://a.test/cb?"]) {
+        const text = `${lead}session_key=${FIRST}&${next}=${VALUE}`;
+        for (const masked of [share(text), scrubCrashText(text, home), await stored(text)]) {
+          expect(masked, text).not.toContain(VALUE);
+        }
+      }
+    }
+  });
+
+  it("masks the value below a name that has none", async () => {
+    for (const text of [
+      `db:\n  db_secret:\n  password: ${VALUE}\n`,
+      `[db]\nrefresh_token = \ntoken = ${VALUE}\n`,
+      `bad config client_secret:  token: ${VALUE}`,
+    ]) {
+      for (const masked of [share(text), scrubCrashText(text, home), await stored(text)]) {
+        expect(masked, text).not.toContain(VALUE);
+      }
+      const report = buildScrubbedCrashReport(new Error(text), home);
+      expect(`${report.errorMessage}\n${report.stackTrace}`, text).not.toContain(VALUE);
+    }
+  });
+
+  it("keeps a document parseable whose secret names hold no text", async () => {
+    for (const value of [
+      { user: "ada", token: null },
+      { user: "ada", token: 12345678, password: [12345678, 1] },
+      { a: { password: 1234567, on: true }, secret: { v: null } },
+      { note: "ok", list: [{ api_key: null }, { client_secret: -1.5e-7 }] },
+    ]) {
+      for (const text of [JSON.stringify(value), JSON.stringify(value, null, 2)]) {
+        for (const masked of [share(text), await stored(text)]) {
+          expect(Object.keys(JSON.parse(masked)), masked).toEqual(Object.keys(value));
+          expect(masked).not.toContain("1234567");
+        }
+      }
+    }
+  });
+
+  it("masks the next line's value in documents held in documents", async () => {
+    for (const first of [
+      `api_key="q1"`,
+      `credentials: ${FIRST}`,
+      `DB_PASSWORD=${FIRST}`,
+      "Cookie: sid=abc",
+    ]) {
+      for (const next of ["password: ", 'webhook_secret: "', "X-Api-Key: "]) {
+        const content = `${first}\n${next}${VALUE}${next.endsWith('"') ? '"' : ""}\nok`;
+        const inner = JSON.stringify({ b: content });
+        for (const text of [
+          inner,
+          JSON.stringify({ a: inner }),
+          JSON.stringify({ a: JSON.stringify({ a: inner }) }),
+        ]) {
+          for (const masked of [share(text), await stored(text)]) {
+            expect(masked, text).not.toContain(VALUE);
+            let held: unknown = masked;
+            while (typeof held === "string" && held.startsWith("{"))
+              held = Object.values(JSON.parse(held) as object)[0];
+            expect(held, text).toEqual(expect.any(String));
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps a document held with its quotes written as escapes parseable", async () => {
+    const held = JSON.stringify({ m: `token: facgh3&wuzuyw\r\npassword: ${GENERATED}` });
+    const text = `{"a":"${held.replaceAll("\\", "\\\\").replaceAll('"', "\\u0022")}"}`;
+    for (const masked of [share(text), await stored(text)]) {
+      expect(masked).not.toContain(GENERATED);
+      expect(Object.keys(JSON.parse(JSON.parse(masked).a))).toEqual(["m"]);
+    }
+  });
+
+  it("masks the word after a password flag that already has a value", async () => {
+    const word = fake("7f3a", "9c21d");
+    for (const masked of [
+      share(`mysql -psecret ${word}`),
+      await stored(`mysql -psecret ${word}`),
+    ]) {
+      expect(masked).not.toContain(word);
+    }
+  });
+
+  it("ends the value of a flag where the string it is in ends", () => {
+    for (const command of [
+      `run --api-key ${GENERATED}`,
+      `run --password '${VALUE}'`,
+      `run --token "${GENERATED}"`,
+    ]) {
+      for (const text of [
+        JSON.stringify({ command, next: "kept" }),
+        JSON.stringify([command, "kept"], null, 2),
+      ]) {
+        for (const masked of [share(text), redactSensitiveText(text)]) {
+          expect(masked, text).not.toMatch(/correcthorse|Zq8fake0/);
+          expect(Object.values(JSON.parse(masked) as object)[1], text).toBe("kept");
+        }
+      }
+    }
+  });
+
+  it("reads long repeated text in bounded time", () => {
+    const started = performance.now();
+    for (const [seed, length] of [
+      ["token-", 4_000],
+      ["api_key: abc123xyz\\nfoo: bar ", 120_000],
+      ["token: ", 120_000],
+    ] as const) {
+      redactForShare(seed.repeat(length / seed.length), []);
+    }
+    redactForShare(`--password ${"\\".repeat(60_000)}`, []);
+    expect(performance.now() - started).toBeLessThan(3_000);
+  }, 120_000);
 });

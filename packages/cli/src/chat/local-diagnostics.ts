@@ -101,7 +101,7 @@ export interface LocalDiagnosticsSnapshot {
 }
 
 // ── Redaction ────────────────────────────────────────────────────────────────────
-export { REDACTION_RULE_NAMES, redactSensitiveText, redactApprovalVisibleText, redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
+export { REDACTION_RULE_NAMES, credentialSpans, redactSensitiveText, redactApprovalVisibleText, redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
 import { redactSensitiveText } from "./sensitive-text-redaction.js";
 
 // ── Paths + machine-local key ──────────────────────────────────────────────────────
