@@ -252,6 +252,65 @@ describe("tool batch trace fields", () => {
     ]);
   });
 
+  it("names a batch member that is refused without running, in its plan position", async () => {
+    const calls = ["a", "b", "c", "d"].map(lookup);
+    const ran: string[] = [];
+    const registry = new ToolRegistry().register(
+      defineTool({
+        name: "lookup",
+        description: "Look one key up.",
+        inputSchema: { type: "object", properties: { key: { type: "string" } } },
+        annotations: { readOnly: true, approval: { mode: "never" } },
+        execute: (input: { key?: string }) => {
+          ran.push(String(input.key));
+          return { key: input.key };
+        },
+      }),
+    );
+    const provider = scriptedModel({
+      id: "batch-trace-capped",
+      turns: [{ content: "", toolCalls: calls }, "Done."],
+    });
+    const trace = new InMemoryTraceSink();
+    const runtime = new OmegaRuntime({
+      autoTracing: false,
+      providers: new ProviderRegistry().register(provider),
+      tools: registry,
+      trace,
+    });
+    const output = await runtime.run(
+      {
+        id: "capped",
+        name: "Capped",
+        instructions: "Run the supplied tool plan.",
+        model: provider.id,
+        tools: ["lookup"],
+        sandbox: { mode: "none" },
+        toolConcurrency: 4,
+      },
+      { input: "go" },
+      { maxToolCalls: 2 },
+    );
+
+    expect(ran.sort()).toEqual(["a", "b"]);
+    expect(
+      output.toolResults.map((result: ToolResult) => [
+        result.id,
+        result.ok,
+        result.metadata?.runtimeToolCallBudgetDenied === true,
+        slotOf(result.metadata),
+      ]),
+    ).toEqual(
+      calls.map((call, lane) => [call.id, lane < 2, lane >= 2, { batchId: "turn-0.call-0", lane }]),
+    );
+    for (const [lane, call] of calls.entries()) {
+      const finished = trace.events.find(
+        (event) => event.kind === "tool.finished" && event.data.callId === call.id,
+      );
+      expect(slotOf(finished?.data)).toEqual({ batchId: "turn-0.call-0", lane });
+    }
+  });
+
   it("does not name a dispatch that runs outside a scope", async () => {
     const recorded: TraceEvent[] = [];
     await dispatchToolCalls(["x", "y"], {
