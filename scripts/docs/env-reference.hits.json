@@ -2998,7 +2998,7 @@
         "packages/cli/src/society/brain-dir.ts:52"
       ],
       "named": [
-        "packages/cli/src/chat/session-save-fixture.test-helper.ts:95"
+        "packages/cli/src/chat/session-save-fixture.test-helper.ts:96"
       ],
       "literals": []
     },
@@ -4663,7 +4663,7 @@
         "packages/cli/src/chat/config-surface.ts:186",
         "packages/cli/src/chat/managed-settings.ts:870",
         "packages/cli/src/chat/permission-profiles.ts:76",
-        "packages/cli/src/chat/session-save-fixture.test-helper.ts:94",
+        "packages/cli/src/chat/session-save-fixture.test-helper.ts:95",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:243",
         "packages/core/src/oss-telemetry/config.ts:80",
