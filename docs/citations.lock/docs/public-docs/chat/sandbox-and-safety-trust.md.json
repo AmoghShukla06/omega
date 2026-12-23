@@ -40,6 +40,7 @@
       "packages/cli/src/chat/tui/App.tsx:1851-1852": [{ "text": "// Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,", "sha": "64a566769400" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:191-218": [{ "text": "*", "sha": "69e7c6c2a9b7" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:186-222": [{ "text": "/**", "sha": "90a9771e7d44" }],
+      "packages/cli/src/chat/workspace-subagents.ts:125": [{ "text": "if (names.length > 0 && directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })) {", "sha": "cbbfc66acb56" }],
       "packages/cli/src/code-worker-chat-run-receipt.ts:370-379": [{ "text": "/** The refusals in `traceEvents`, in order. A stop ends the run before its approval resolves, so it is never one. */", "sha": "198158f60605" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1714-1718": [{ "text": "function cleanJsonObject(value: Record<string, unknown>): JsonObject {", "sha": "77cda4d1c7eb" }],
       "packages/cli/src/instruction-files.ts:262-263": [{ "text": "if (!user && (!root || !inside(root, file))) return skip(\"outside the workspace\");", "sha": "229e95474ba7" }]
