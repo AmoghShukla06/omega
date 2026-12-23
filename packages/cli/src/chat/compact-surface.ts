@@ -28,6 +28,41 @@ export function canFoldDefaultHistory(history: readonly Message[], keepRecentTur
 }
 
 /**
+ * Split a foldable transcript into complete conversation turns that each satisfy `fits` when
+ * possible. A tool result stays with its assistant call, so chunked summarization never sends an
+ * orphaned tool result or drops the end of a turn at a chunk boundary.
+ */
+export function splitCompactionTurns(
+  messages: readonly Message[],
+  fits: (messages: readonly Message[]) => boolean
+): Message[][] {
+  const turns: Message[][] = [];
+  let turn: Message[] = [];
+  for (const message of messages) {
+    if (turn.length > 0 && message.role === "user") {
+      turns.push(turn);
+      turn = [];
+    }
+    turn.push(message);
+  }
+  if (turn.length > 0) turns.push(turn);
+
+  const chunks: Message[][] = [];
+  let chunk: Message[] = [];
+  for (const nextTurn of turns) {
+    const candidate = [...chunk, ...nextTurn];
+    if (chunk.length > 0 && !fits(candidate)) {
+      chunks.push(chunk);
+      chunk = [...nextTurn];
+    } else {
+      chunk = candidate;
+    }
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
+}
+
+/**
  * Bare `/compact` (no `--keep-recent`) under a model whose compaction settings (for the session's vendor) name a turn
  * count keeps that many turns; an explicit `--keep-recent <n>` always wins.
  */

@@ -485,15 +485,41 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
         );
         const removed = await runReg(["remove", "acme", "--project"], { cwd });
         expect(removed.code).toBe(0);
-        expect(removed.stdout).toContain("kept shared stored key");
+        expect(removed.stdout).toContain(
+          credential === older.id
+            ? `kept (account ${older.id}): a project's entry only names a key; omega providers remove ${older.id} deletes it.`
+            : `kept (account ${globalDefaultId}): your own provider acme uses it.`,
+        );
         expect(await store.accountsFor("acme")).toHaveLength(2);
       }
     }
 
-    // Removing it from the person's own file deletes the key stored for it, and only that one.
+    // Removing it from the person's own file deletes the key stored for it, and only that one, though the folder's
+    // project file names the key too.
+    const acme = { baseUrl: "https://api.example.test/v1", auth: { credential: globalDefaultId } };
+    writeFileSync(projAConfig, JSON.stringify({ providers: { acme } }));
     const ownRemove = await runReg(["remove", "acme", "--global"]);
     expect(ownRemove.code).toBe(0);
     expect(ownRemove.stdout).toContain("its stored key was deleted");
     expect((await store.accountsFor("acme")).map(({ id }) => id)).toEqual([older.id]);
+
+    // A key stored for another models.json stays, and the line names that file, the account and how to delete it.
+    writeFileSync(
+      path.join(env.OMEGA_HOME!, "models.json"),
+      JSON.stringify({ providers: { acme: { ...acme, auth: { credential: older.id } } } }),
+    );
+    const replacedOther = await runReg([
+      "add",
+      "--openai-compatible",
+      "https://api.example.test/v1",
+      "--id",
+      "acme",
+      "--keyless",
+      "--replace",
+    ]);
+    expect(replacedOther.stdout).toContain(
+      `kept (account ${older.id}): it was stored for ${projAConfig}; omega providers remove ${older.id} deletes it.`,
+    );
+    expect(await store.accountsFor("acme")).toHaveLength(1);
   });
 });

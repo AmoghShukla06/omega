@@ -249,13 +249,31 @@ function checkApprovalAllowance(
   checkReviewAllowance(row, decision, edits, allowed, `approval step ${row.label ?? row.nodeId}`);
 }
 
+/** The pending approvals an alias names: by approval ID or by any node ID fallback Core would read. */
+function approvalsForAlias(
+  record: WorkflowRunRecord, approvals: readonly WorkflowApprovalRequest[], key: string
+): WorkflowApprovalRequest[] {
+  return approvals.filter(waiting => waiting.approvalId === key || matchesApprovalFallback(record, waiting, key));
+}
+
+/**
+ * True when the gate's approval ID also names other pending approvals, each by that same approval ID (parallel copies of
+ * one step, as in a child workflow). No alias can decide one of them, so a decision by bound ID is kept by that ID.
+ */
+export function approvalIdSharedByCopies(
+  record: WorkflowRunRecord, approvals: readonly WorkflowApprovalRequest[], gate: WorkflowApprovalRequest
+): boolean {
+  const named = approvalsForAlias(record, approvals, gate.approvalId);
+  return named.length > 1 && named.every(waiting => waiting.approvalId === gate.approvalId);
+}
+
 /** A decision key must identify one pending approval, including any node ID fallbacks Core would read. */
 export function uniqueApprovalForKey(
   record: WorkflowRunRecord, approvals: readonly WorkflowApprovalRequest[], key: string
 ): WorkflowApprovalRequest | undefined {
   const bound = approvals.find(waiting => waiting.id === key);
   if (bound !== undefined || key.startsWith("approval:v1:")) return bound;
-  const matches = approvals.filter(waiting => waiting.approvalId === key || matchesApprovalFallback(record, waiting, key));
+  const matches = approvalsForAlias(record, approvals, key);
   if (matches.length > 1) {
     throw new StudioProtocolError("invalid_decision", `Approval key ${key} matches more than one pending approval; use one of: ${matches.map(waiting => waiting.id).join(", ")}`,
       422, { field: "decision", allowed: [] });
@@ -280,11 +298,11 @@ export function checkApprovalKey(
   if (bound !== undefined || key.startsWith("approval:v1:")) {
     if (bound === undefined) return;
     checkOne(bound);
-    // Resume translates a bound approval id back to gate.approvalId for Core: refuse when that key is ambiguous.
-    uniqueApprovalForKey(record, approvals, bound.approvalId);
+    // Resume saves a bound decision under gate.approvalId unless copies share it (resume-input.ts): refuse any other ambiguity.
+    if (!approvalIdSharedByCopies(record, approvals, bound)) uniqueApprovalForKey(record, approvals, bound.approvalId);
     return;
   }
-  const matches = approvals.filter(waiting => waiting.approvalId === key || matchesApprovalFallback(record, waiting, key));
+  const matches = approvalsForAlias(record, approvals, key);
   for (const waiting of matches) checkOne(waiting);
   if (matches.length > 1) {
     throw new StudioProtocolError("invalid_decision", `Approval key ${key} matches more than one pending approval; use one of: ${matches.map(waiting => waiting.id).join(", ")}`,

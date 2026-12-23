@@ -1,3 +1,4 @@
+import type { ModelLimits } from "@omega/core";
 import { VENDOR_PROFILES } from "./backend.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "./ollama-host.js";
 import type { ConnectVendor } from "./store.js";
@@ -38,6 +39,8 @@ export interface LocalServerProbeResult {
   readonly models: readonly string[];
   /** The HTTP status, when the server answered. */
   readonly status?: number;
+  /** Context/output limits returned by Ollama `/api/show`, when details were requested. */
+  readonly limits?: Readonly<Record<string, ModelLimits>>;
 }
 
 /** True for the vendors {@link probeLocalServer} can ask. */
@@ -78,9 +81,65 @@ export interface ProbeLocalServerOptions {
   /** Injected for tests; defaults to the global fetch. */
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
+  /** Ask Ollama `/api/show` for per-model context metadata after `/api/tags`. */
+  readonly includeModelDetails?: boolean;
 }
 
 const remembered = new Map<LocalServerVendor, LocalServerProbeResult>();
+
+/** Best-effort Ollama `/api/show` lookup. A server may omit these fields; that leaves registry/family fallback intact. */
+function localListedModelLimits(body: unknown): Readonly<Record<string, ModelLimits>> {
+  if (body === null || typeof body !== "object") return {};
+  const rows = (body as Record<string, unknown>).data;
+  if (!Array.isArray(rows)) return {};
+  const out: Record<string, ModelLimits> = {};
+  for (const row of rows) {
+    if (row === null || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const id = record.id;
+    const context = record.context_length ?? record.contextLength ?? record.max_context_length;
+    if (typeof id === "string" && typeof context === "number" && Number.isSafeInteger(context) && context > 0) {
+      out[id] = { contextTokens: { value: context, source: "provider" } };
+    }
+  }
+  return out;
+}
+
+async function ollamaModelLimits(
+  origin: string,
+  models: readonly string[],
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<Readonly<Record<string, ModelLimits>>> {
+  const out: Record<string, ModelLimits> = {};
+  for (const model of models.slice(0, 100)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 2000));
+    try {
+      const response = await fetchImpl(`${origin}/api/show`, {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/json" },
+        body: JSON.stringify({ name: model }),
+        signal: controller.signal
+      });
+      if (!response.ok) continue;
+      const body = await response.json() as unknown;
+      if (body === null || typeof body !== "object") continue;
+      const record = body as Record<string, unknown>;
+      const modelInfo = record.model_info;
+      const info = modelInfo !== null && typeof modelInfo === "object" ? modelInfo as Record<string, unknown> : {};
+      const context = Object.entries(info).find(([key, value]) => /(?:context_length|max_position_embeddings|max_seq_len)$/iu.test(key) && typeof value === "number" && Number.isSafeInteger(value) && value > 0)?.[1];
+      if (typeof context === "number") {
+        out[model] = { contextTokens: { value: context, source: "provider" } };
+      }
+    } catch {
+      // Details are optional; keep the model list even when one show request fails.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return out;
+}
 
 /**
  * Ask a local server for its models. Never throws: a refused connection, a timeout or a malformed answer is a
@@ -95,14 +154,25 @@ export async function probeLocalServer(vendor: LocalServerVendor, options: Probe
   try {
     const response = await doFetch(url, { method: "GET", headers: { accept: "application/json" }, signal: controller.signal });
     let models: readonly string[] | undefined;
+    let body: unknown;
     if (response.ok) {
       try {
-        models = localServerModelIds(vendor, await response.json());
+        body = await response.json();
+        models = localServerModelIds(vendor, body);
       } catch {
         models = undefined;
       }
     }
-    result = { vendor, origin, url, running: true, listed: models !== undefined, models: models ?? [], status: response.status };
+    const listed = models !== undefined;
+    const limits = listed && vendor === "ollama" && options.includeModelDetails === true
+      ? await ollamaModelLimits(origin, models ?? [], doFetch, options.timeoutMs ?? LOCAL_SERVER_PROBE_TIMEOUT_MS)
+      : listed && vendor === "lmstudio"
+        ? localListedModelLimits(body)
+        : undefined;
+    result = {
+      vendor, origin, url, running: true, listed, models: models ?? [], status: response.status,
+      ...(limits !== undefined && Object.keys(limits).length > 0 ? { limits } : {})
+    };
   } catch {
     result = { vendor, origin, url, running: false, listed: false, models: [] };
   } finally {

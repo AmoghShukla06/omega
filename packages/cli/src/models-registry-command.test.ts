@@ -372,6 +372,19 @@ describe("omega models validate / compaction / show", () => {
 });
 
 describe("omega providers add --openai-compatible / discover / remove", () => {
+  it("edits a custom provider's URL, without its trailing slashes", async () => {
+    const add = ["--openai-compatible", "https://llm.example.com/v1//", "--id", "acme", "--keyless"];
+    expect((await providers(["add", ...add])).code).toBe(0);
+    const baseUrl = () => loadModelRegistry({ env }).providers[0]?.baseUrl;
+    expect(baseUrl()).toBe("https://llm.example.com/v1");
+    const edit = await providers(["edit", "acme", "--openai-compatible", "https://eu.example.com/v2///"]);
+    expect(edit.err).toBe("");
+    expect(baseUrl()).toBe("https://eu.example.com/v2");
+    const started = performance.now();
+    await providers(["edit", "acme", "--openai-compatible", `https://eu.example.com/${"/".repeat(100_000)}v3`]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it("adds a provider with an env var reference, never a key", async () => {
     const result = await providers([
       "add",

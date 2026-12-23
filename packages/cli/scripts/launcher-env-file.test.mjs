@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -347,6 +348,7 @@ describe("packed global npm install E2E with --env-file", () => {
   it("runs installed global bin with --env-file, --env-file=, and --env-file-if-exists", () => {
     const envFile1 = path.join(e2eDir, "one.env");
     const envFile2 = path.join(e2eDir, "two.env");
+    const missingRequired = path.join(e2eDir, "required-missing.env");
     const missingOptional = path.join(e2eDir, "optional-missing.env");
     const customConfigDir = path.join(e2eDir, "from-env-config");
     writeFileSync(envFile1, `XDG_CONFIG_HOME=${customConfigDir}\nOMEGA_E2E_KEY=from-one\n`, "utf8");
@@ -365,6 +367,19 @@ describe("packed global npm install E2E with --env-file", () => {
     });
     expect(v1.status, v1.stderr).toBe(0);
     expect(v1.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
+
+    if (process.platform !== "win32") {
+      // Homebrew and install.sh run `node -- <launcher>`, so the launcher sees a missing env file
+      // first. Through the bare `#!/usr/bin/env node` bin, Node reads --env-file before any script runs.
+      const missing = runCmd(
+        process.execPath,
+        ["--", realpathSync(installedBin), "--env-file", missingRequired, "--version"],
+        { cwd: e2eDir, env: baseEnv },
+      );
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toBe("");
+      expect(missing.stderr).toContain(`omega: --env-file ${missingRequired}: file not found`);
+    }
 
     const v2 = runCmd(
       installedBin,

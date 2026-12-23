@@ -115,6 +115,7 @@ import {
 } from "./decision-surface-envelope.js";
 import { contentToText, writeOut } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { buildDeepResearchPrompt, writeDeepResearchBrief } from "./deep-research.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { backgroundToolCallBudget, backgroundToolCallAllowanceAvailable, type CapturedBackgroundToolCallBudget } from "./background-tool-call-budget.js";
 import { createBackgroundExecutionRecorder } from "./background-execution-receipt.js";
@@ -122,6 +123,8 @@ import { dependencyBlocker, taskTreeEvidenceForRoot } from "./task-tree-society/
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { captureLaneTranscript, laneTranscriptToHistory, legacyLaneTranscript } from "./lane-transcript.js";
+import { ModelCallAccount } from "./model-call-account.js";
+import { modelCallChild } from "./turn-cost.js";
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
@@ -178,7 +181,10 @@ export interface ChatBackgroundRuntimeInput {
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
    * is cancelled), so the chat's `/cost`, `/tokens` and budget sentinel count background and task-tree lanes.
    */
-  readonly onLaneUsage?: (usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined) => void;
+  readonly onLaneUsage?: (
+    usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined,
+    child?: { readonly id: string; readonly model: string; readonly providerId?: string; readonly route?: ModelProvider["route"] }
+  ) => void;
   /** W2-00 test seam: injected fs effects for the orphaned-worktree sweep (default: real `$TMPDIR` root). */
   readonly worktreeSweepFs?: WorktreeSweepFsIo;
 }
@@ -224,6 +230,8 @@ export interface ChatBackgroundRuntime {
    */
   readonly detachForExit: () => void;
   readonly startBackgroundTask: (args: string, commandJson: boolean) => Promise<void>;
+  /** Starts the researcher lane with the deep-research contract and writes its brief to research/<slug>.md. */
+  readonly startDeepResearchTask?: (question: string, commandJson: boolean) => Promise<void>;
   /**
    * GATE-CT-003 — these two RETURN their receipt instead of writing it. A synchronous command
    * receipt belongs to the command that produced it, and only its caller knows where that
@@ -1043,10 +1051,19 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         // Automatic approval can lapse in the model gate queue, even with the same roster.
         if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError();
         const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; }; // charged once a model request is sent
-        return backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
-          onModelResponse: (response) => {
+        const { onLaneUsage } = input;
+        // The lane's calls are its own spend, not the turn's that started it. A runtime whose provider is not metered has
+        // no calls to count, and its responses are then the only reading.
+        const laneCalls = new ModelCallAccount((call) => onLaneUsage?.(call.usage, modelCallChild(record.id, call)));
+        return laneCalls.run(() => backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
+          onModelResponse: (response, context) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
-            input.onLaneUsage?.(response.usage);
+            if (laneCalls.calls.length === 0) onLaneUsage?.(response.usage, {
+              id: record.id,
+              model: context.model,
+              providerId: context.providerId,
+              ...(context.route !== undefined ? { route: context.route } : {})
+            });
           },
           ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
           ...(maxToolCalls !== undefined ? { maxToolCalls } : {}),
@@ -1085,7 +1102,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           onTurnCommitted: ({ messages }) => {
             lastCommitted = messages;
           },
-        });
+        }));
       }))),
       maxRetries: input.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
       signal: laneSignal,
@@ -1109,7 +1126,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // and `/merge-task` still answered no_artifact. A cancel or a shutdown that lands in that
       // window wins, and the lane never reports done.
       const cancelledMeanwhile = (): boolean => record.status === "cancelled";
-      const result = contentToText(run.content).trim();
+      let result = contentToText(run.content).trim();
+      // A deep-research lane is done only once its brief is on disk. The record owes the brief until then, so a failed
+      // or interrupted lane still writes it after /resume-task, in this session or a later one.
+      const briefQuestion = ownField(record, "briefQuestion");
+      if (briefQuestion !== undefined) {
+        const receipt = await writeDeepResearchBrief({ workspaceRoot: input.workspaceRoot, question: briefQuestion, result });
+        result = `${result}\n\nDeep research file receipt: ${JSON.stringify(receipt)}`;
+        delete record.briefQuestion;
+      }
       let completedWorktree: ChatBackgroundArtifact["worktree"];
       if (record.worktree !== undefined) {
         completedWorktree = await summarizeBackgroundWorktree(record.worktree);
@@ -1234,6 +1259,42 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     );
     if (backgroundDescriptor === undefined) {
       // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
+      if (record.status !== "cancelled") {
+        discardUnlaunchedTask(record);
+      }
+      return;
+    }
+    writeOut(input.io, formatBackgroundStarted(record, backgroundDescriptor, commandJson));
+  };
+
+  const startDeepResearchTask = async (question: string, commandJson: boolean): Promise<void> => {
+    if (!acceptingBackgroundLaunches) {
+      return;
+    }
+    const trimmedQuestion = question.trim();
+    const subagents = getSubagents();
+    const researcher = subagents.find((agent) => agent.id === "researcher");
+    if (trimmedQuestion.length === 0 || researcher === undefined) {
+      writeOut(input.io, commandJson
+        ? `${JSON.stringify({ deepResearch: { ok: false, reason: trimmedQuestion.length === 0 ? "missing_question" : "researcher_unavailable" } })}\n`
+        : "\n  /deep-research <question> — start a cited research brief in the background.\n");
+      return;
+    }
+    const id = `bg-${nextBackgroundTaskNumber++}`;
+    const prompt = buildDeepResearchPrompt(trimmedQuestion);
+    const record: ChatBackgroundTask = {
+      id,
+      target: researcher.id,
+      task: prompt,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      carriedTurns: 0,
+      briefQuestion: trimmedQuestion,
+      promise: Promise.resolve()
+    };
+    backgroundTasks.push(record);
+    const backgroundDescriptor = await launchBackgroundTask(record, researcher, false);
+    if (backgroundDescriptor === undefined) {
       if (record.status !== "cancelled") {
         discardUnlaunchedTask(record);
       }
@@ -1796,6 +1857,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     shutdown,
     detachForExit,
     startBackgroundTask,
+    startDeepResearchTask,
     startBackgroundTaskFromTool,
     recordTaskTreeNodeArtifact,
     resumeBackgroundTask,

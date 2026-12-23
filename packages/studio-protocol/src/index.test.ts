@@ -52,7 +52,7 @@ describe("Studio protocol", () => {
     const forged = { claimId: "forged", claimedAt: "2026-10-13T00:00:00Z" };
     const shape = (error: StudioProtocolError) => ({ code: error.code, status: error.status, details: error.details });
     const reserved = (field: string) => ({ code: "invalid_run", status: 400, details: { field, reserved: true } });
-    for (const key of ["workflowApprovals", "workflowResumes", "workflowRunClaim"]) {
+    for (const key of ["workflowApprovals", "workflowResumes", "studioBoundApprovals", "workflowRunClaim"]) {
       const metadata = { keep: true, [key]: key === "workflowRunClaim" ? forged : { x: true } };
       const error = refusal(() => parseStudioRunRequest({ input: "hello", metadata }));
       expect(error).toBeInstanceOf(StudioProtocolError);

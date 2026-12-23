@@ -37,7 +37,7 @@ import { pdfConnector } from "@omega/memory/ingest";
 import { isIpAddressInCidrs, isPublicIpAddress, normalizeUrlHostname } from "./ip-address-policy.js";
 import { envProxyFetch, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 import type { JsonObject, JsonValue, ToolDefinition, ToolExecutionContext } from "./types.js";
-import { linkedResults, resultRecords } from "./web-search-results.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
+import { linkedResults, resultRecords } from "./web-search-results.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js"; import { regExpTest } from "./own-fields.js";
 import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWithRetry, WebSearchAttemptsError } from "./web-search-retry.js";
 
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
@@ -1785,7 +1785,7 @@ function hasAppShellElement(html: string): boolean {
       const value = start + attribute.index + attribute[0].length;
       const length = html.slice(value, lastClose).search(/["']/u);
       if (length < 0) return false; // no closed value from here on
-      if (WEB_FETCH_APP_SHELL_NAME.test(html.slice(value, value + length))) return true;
+      if (regExpTest(WEB_FETCH_APP_SHELL_NAME, html.slice(value, value + length))) return true;
     }
   }
   return false;

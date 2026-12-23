@@ -58,6 +58,7 @@ export async function resolveCustomProviderBackend(
   // /compact size against them), and its default effort is sent when a request names none.
   const route = definition.source === "models.json" ? overlayModelRoute(definition.id, options.model ?? definition.defaultModel) : undefined;
   const model = options.model ?? definition.defaultModel;
+  const capabilities = { ...definition.capabilities, ...route?.capabilities };
   const apiMode = resolveOpenAIApiMode(env);
   const useAdaptiveResponses =
     definition.kind !== "anthropic" &&
@@ -69,6 +70,7 @@ export async function resolveCustomProviderBackend(
         authMode: "apiKey",
         token: () => key ?? "",
         ...(definition.baseUrl !== undefined ? { baseUrl: definition.baseUrl } : {}),
+        ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
         // The provider refuses a named tool_choice and disable_parallel_tool_use unless baseUrl is Anthropic's own API.
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
           ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
@@ -83,6 +85,11 @@ export async function resolveCustomProviderBackend(
           apiMode,
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
+          ...(capabilities.temperature !== undefined ? { supportsTemperature: capabilities.temperature } : {}),
+          ...(capabilities.tokenParameter !== undefined ? { outputTokenParameter: capabilities.tokenParameter } : {}),
+          ...(capabilities.toolChoice !== undefined ? { supportsToolChoice: capabilities.toolChoice } : {}),
+          ...(capabilities.strictTools !== undefined ? { strictTools: capabilities.strictTools } : {}),
+          ...(capabilities.reasoningField !== undefined ? { reasoningField: capabilities.reasoningField } : {}),
           env,
           keepsTurnHints: true,
           ...(/gemini/iu.test(model) ? { thoughtSignatureFallback: true } : {}),
@@ -99,6 +106,11 @@ export async function resolveCustomProviderBackend(
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
           ...(route?.limits !== undefined ? { limits: liveOverlayModelLimits(definition.id, model, route.limits) } : {}), // read at each request: a /model edit reaches the next one
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
+          ...(capabilities.temperature !== undefined ? { supportsTemperature: capabilities.temperature } : {}),
+          ...(capabilities.tokenParameter !== undefined ? { outputTokenParameter: capabilities.tokenParameter } : {}),
+          ...(capabilities.toolChoice !== undefined ? { supportsToolChoice: capabilities.toolChoice } : {}),
+          ...(capabilities.strictTools !== undefined ? { strictTools: capabilities.strictTools } : {}),
+          ...(capabilities.reasoningField !== undefined ? { reasoningField: capabilities.reasoningField } : {}),
           keepsTurnHints: true,
           // Gemini 3.x rejects replayed function calls whose first content block lacks a
           // thought_signature — Omega's synthesized workflow tool calls have none. The provider's

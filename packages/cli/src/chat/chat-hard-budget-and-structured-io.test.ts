@@ -182,6 +182,28 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(controller.isExceeded()).toBe(true);
   });
 
+  it("gives a new error for every refusal, so usage written on one is not carried into the next", () => {
+    const controller = createChatHardBudgetController({
+      budgetUsd: 0.001,
+      getContext: () => ({ providerId: "fixture", model: "gemini-3.5-flash" }),
+    });
+    controller.recordUsage({ inputTokens: 1_000_000, outputTokens: 0 });
+    const refuse = (): Error => {
+      try {
+        controller.assertCanSpend();
+      } catch (error) {
+        return error as Error;
+      }
+      throw new Error("the cap refused nothing");
+    };
+    const first = refuse();
+    Object.assign(first, { usage: { inputTokens: 1_000_000 } });
+    const second = refuse();
+    expect(second).not.toBe(first);
+    expect(second).not.toHaveProperty("usage");
+    expect(second.message).toBe(first.message);
+  });
+
   it("refuses a call after a switch to an unpriced model, and stops after a completed call that reports no usage", async () => {
     let context = { providerId: "gpt-4o", model: "gpt-4o" };
     const controller = createChatHardBudgetController({ budgetUsd: 1, getContext: () => context });

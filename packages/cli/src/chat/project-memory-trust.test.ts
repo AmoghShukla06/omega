@@ -15,10 +15,35 @@ import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiMessage } from "./tui/types.js";
 
+/** With `until` set, the upgrade of the chat's memory file starts only after it, and `waits` says whether a turn waits for that upgrade. */
+const slowUpgrade = vi.hoisted(() => ({
+  until: undefined as Promise<void> | undefined,
+  waits: (): boolean => false,
+}));
+vi.mock("../user-data-migration.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../user-data-migration.js")>();
+  /** `await` asks a subclass for its `then`, which a spy can see; it does not ask a plain promise. */
+  class Upgrade extends Promise<void> {}
+  return {
+    ...original,
+    upgradeChatMemoryFile: (
+      ...args: Parameters<typeof original.upgradeChatMemoryFile>
+    ): Promise<void> => {
+      if (slowUpgrade.until === undefined) return original.upgradeChatMemoryFile(...args);
+      const upgrade = Upgrade.resolve(
+        slowUpgrade.until.then(() => original.upgradeChatMemoryFile(...args)),
+      );
+      const then = vi.spyOn(upgrade, "then");
+      slowUpgrade.waits = () => then.mock.calls.length > 0;
+      return upgrade;
+    },
+  };
+});
 const FACT = "The deploy region is eu-west-3.";
 const QUESTION = "Which deploy region do we use?";
 const disposers: (() => unknown)[] = [];
 afterEach(async () => {
+  slowUpgrade.until = undefined;
   for (const dispose of disposers.splice(0).reverse()) await dispose();
 });
 
@@ -194,6 +219,26 @@ describe("the chat's clear-text memory file", () => {
     expect(isSealedMemoryFile(readFileSync(chat.file, "utf8"))).toBe(true);
   }, 120_000);
 
+  it("not tracked: the first turn after the answer waits until the file is upgraded", async () => {
+    const chat = await project(false);
+    const screen = await fullScreen(chat);
+    let upgradeNow = (): void => undefined;
+    slowUpgrade.until = new Promise((resolve) => {
+      upgradeNow = resolve;
+    });
+    chat.trust();
+    screen.applyTrust();
+    const answered = screen.ask();
+    await vi.waitFor(
+      () => expect(slowUpgrade.waits() || chat.recalled().length > 0).toBe(true),
+      30_000,
+    );
+    expect(chat.recalled()).toEqual([]);
+    expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
+    upgradeNow();
+    await answered;
+    expect(chat.recalled()[0]).toBe(true);
+  }, 120_000);
   it("tracked by git, trusted during the session: it is read from the next start", async () => {
     const chat = await project(true);
     const screen = await fullScreen(chat);

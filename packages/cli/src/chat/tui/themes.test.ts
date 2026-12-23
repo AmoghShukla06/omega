@@ -63,7 +63,7 @@ function sampleStatus(): TuiStatus {
       balanceUsd: 42.5,
       sessionSpendUsd: 0.018,
       monthlySpendUsd: 3.12,
-      topUpUrl: "https://app.futureagi.com/billing/credits"
+      topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
     },
     dreaming: { enabled: true, status: "ready" },
     toolCount: 2235

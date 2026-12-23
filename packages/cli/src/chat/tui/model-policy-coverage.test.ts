@@ -289,6 +289,24 @@ describe("chat startup names the provider the session sends to", () => {
     expect(chat.sent).toEqual([]);
   }, 60_000);
 
+  it("--backend bedrock follows a rule for the provider and for the model id", async () => {
+    const id = "amazon.nova-lite-v1:0";
+    const args = ["--backend", "bedrock", "--model", id];
+    const aws = { AWS_BEARER_TOKEN_BEDROCK: "bedrock-stub", AWS_REGION: "us-east-1" };
+    for (const rule of ["bedrock/*", "bedrock:amazon.*", id]) {
+      const denied = world(deny(rule), aws);
+      expect((await denied.line(args)).code, rule).toBe(2);
+      expect((await denied.tui(args)).said(), rule).toContain("Blocked by managed settings");
+      expect(denied.sent, rule).toEqual([]);
+      const allowed = world(allow(rule), aws);
+      await allowed.line([...args, "--max-retries", "0"]);
+      expect(allowed.sent[0], rule).toContain("bedrock-runtime.us-east-1.amazonaws.com|");
+    }
+    const elsewhere = world(allow("anthropic/*"), aws, { backend: "bedrock", model: id });
+    expect((await elsewhere.line([])).code).toBe(2);
+    expect(elsewhere.sent).toEqual([]);
+  }, 60_000);
+
   it("--model auto starts on no model of a denied provider", async () => {
     const chat = world(deny("together/*"));
     expect((await chat.line(["--model", "auto"])).code).toBe(2);

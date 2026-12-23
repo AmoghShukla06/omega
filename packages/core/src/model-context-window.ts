@@ -1,5 +1,5 @@
 import { BUILTIN_MODELS } from "./model-registry/builtin-models.js";
-import type { ModelLimits } from "./model-registry/capabilities.js";
+import type { ModelCapabilitySource, ModelLimits } from "./model-registry/capabilities.js";
 import type { ModelProvider } from "./types.js";
 
 /**
@@ -23,8 +23,9 @@ export interface ModelContextWindow {
   readonly tokens: number;
   /**
    * Where `tokens` came from: `option` (set by the caller, as `windowMax`), `route` (the provider's declared limits),
-   * `catalog` (Omega's built-in model catalog), `family` (the vendor's published window for the model or its family,
-   * from `MODEL_FAMILY_WINDOWS`) or `default` (the route is unknown).
+   * `provider` (the active provider account or server reported it), `catalog` (Omega's built-in model catalog),
+   * `family` (the vendor's published window for the model or its family, from `MODEL_FAMILY_WINDOWS`) or `default`
+   * (the route is unknown).
    */
   readonly source: ModelContextWindowSource;
   /** The model id the window was looked up by, when there was one. */
@@ -32,7 +33,7 @@ export interface ModelContextWindow {
 }
 
 /** Where a {@link ModelContextWindow} came from. */
-export type ModelContextWindowSource = "option" | "route" | "catalog" | "family" | "default";
+export type ModelContextWindowSource = "option" | "route" | "provider" | "catalog" | "family" | "default";
 
 /** The window of a route Omega knows nothing about, in tokens: the size the harness profiles fixed for every route. */
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 180_000;
@@ -204,21 +205,26 @@ export function modelContextWindow(model: ModelProvider | string | undefined): M
   const spec = typeof model === "string" ? model : (model.route?.modelId ?? model.id);
   if (typeof model !== "string") {
     const declared = windowOfLimits(model.limits);
-    if (declared !== undefined) return { tokens: declared, source: "route", model: spec };
+    if (declared !== undefined) {
+      return { tokens: declared.tokens, source: declared.source === "provider" ? "provider" : "route", model: spec };
+    }
   }
   const id = modelIdOf(spec);
   const described = BUILTIN_MODELS.find((descriptor) => descriptor.id.toLowerCase() === id);
   const catalogued = windowOfLimits(described?.limits);
-  if (catalogued !== undefined) return { tokens: catalogued, source: "catalog", model: spec };
+  if (catalogued !== undefined) return { tokens: catalogued.tokens, source: "catalog", model: spec };
   const family = MODEL_FAMILY_WINDOWS.find((entry) => entry.match.test(id) && entry.except?.test(id) !== true);
   if (family !== undefined) return { tokens: family.inputTokens ?? family.contextTokens, source: "family", model: spec };
   return { tokens: DEFAULT_CONTEXT_WINDOW_TOKENS, source: "default", model: spec };
 }
 
 /** What a request may carry under these limits: the input share when it is known, else the whole window. */
-function windowOfLimits(limits: ModelLimits | undefined): number | undefined {
-  const tokens = limits?.inputTokens?.value ?? limits?.contextTokens?.value;
-  return tokens !== undefined && Number.isSafeInteger(tokens) && tokens > 0 ? tokens : undefined;
+function windowOfLimits(limits: ModelLimits | undefined): { readonly tokens: number; readonly source: ModelCapabilitySource } | undefined {
+  const input = limits?.inputTokens;
+  const context = limits?.contextTokens;
+  const tokens = input?.value ?? context?.value;
+  if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens <= 0) return undefined;
+  return { tokens, source: input?.source ?? context!.source };
 }
 
 /**

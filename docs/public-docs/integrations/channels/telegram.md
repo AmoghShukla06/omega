@@ -505,7 +505,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:349-352`, the retry loop is `packages/gateway/src/adapters/telegram.ts:367-385`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:291`.
+The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:348-352`, the retry loop is `packages/gateway/src/adapters/telegram.ts:367-385`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:291`.
 
 </details>
 

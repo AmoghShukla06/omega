@@ -12,6 +12,23 @@ const dirs: string[] = [];
 async function fixture() { const dir = await mkdtemp(path.join(tmpdir(), "omega-agents-limits-")); dirs.push(dir); await writeFile(path.join(dir, "input.txt"), "original"); return dir; }
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
 
+/** A run deadline for tests that decide when it passes. No other timer in those tests has this length. */
+const RUN_DEADLINE_MS = 61_007;
+/**
+ * Returns a function that fires the run's own deadline timer, so a test can pass the deadline exactly when the run has
+ * reached the model or an approval. A short real deadline can pass before that on a slow machine, and the test then waits for a
+ * call that never comes. Every timer stays real. afterEach removes the spy.
+ */
+function controlRunDeadline(): () => void {
+  const realSetTimeout = globalThis.setTimeout;
+  const deadlines: Array<() => void> = [];
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    if (ms === RUN_DEADLINE_MS) deadlines.push(() => callback(...args));
+    return realSetTimeout(callback, ms, ...args);
+  }) as typeof setTimeout);
+  return () => { expect(deadlines).toHaveLength(1); deadlines[0]?.(); };
+}
+
 it.each([false, true])("enforces hard model cap including finalization (stream=%s)", async (stream) => {
   const provider = functionModel({ stream, respond: (_req, { call }) => ({ toolCalls: [{ id: String(call), name: "file_read", arguments: { path: "input.txt" } }] }) });
   const handle = await createOmegaAgent({ provider, workspaceRoot: await fixture(), maxModelCalls: 2, maxTurns: 1 });
@@ -49,9 +66,10 @@ it("propagates pre-abort without calling the provider", async () => {
 it.each(["abort", "deadline", "close"] as const)("cancels in-flight provider and forwards signal (%s)", async (mode) => {
   let entered!: () => void; const started = new Promise<void>((resolve) => { entered = resolve; }); let providerSignal: AbortSignal | undefined;
   const provider = functionModel({ respond: (request) => { providerSignal = request.signal; entered(); return new Promise(() => undefined); } });
-  const handle = await createOmegaAgent({ provider, workspaceRoot: await fixture(), maxDurationMs: mode === "deadline" ? 40 : 1000 });
+  const passDeadline = controlRunDeadline();
+  const handle = await createOmegaAgent({ provider, workspaceRoot: await fixture(), maxDurationMs: RUN_DEADLINE_MS });
   const stop = new AbortController(); const running = handle.run({ task: "wait", signal: stop.signal }); await started;
-  if (mode === "abort") stop.abort(new Error("canceled by test")); if (mode === "close") await handle.close();
+  if (mode === "abort") stop.abort(new Error("canceled by test")); if (mode === "close") await handle.close(); if (mode === "deadline") passDeadline();
   const result = await running; expect(result.status).toBe(mode === "deadline" ? "timed_out" : "canceled");
   expect(providerSignal?.aborted).toBe(true); expect(provider.calls).toBe(1); await handle.close();
 }, 20_000);
@@ -59,10 +77,11 @@ it("a late approval cannot mutate after deadline; concurrent runs are refused", 
   const root = await fixture(); let allow!: (value: boolean) => void; let entered!: () => void;
   const asked = new Promise<void>((resolve) => { entered = resolve; });
   const provider = scriptedModel({ turns: [{ toolCalls: [{ id: "w", name: "file_write", arguments: { path: "input.txt", content: "bad" } }] }, "never"] });
-  const handle = await createOmegaAgent({ provider, workspaceRoot: root, maxDurationMs: 50, approval: () => { entered(); return new Promise((resolve) => { allow = resolve; }); } });
+  const passDeadline = controlRunDeadline();
+  const handle = await createOmegaAgent({ provider, workspaceRoot: root, maxDurationMs: RUN_DEADLINE_MS, approval: () => { entered(); return new Promise((resolve) => { allow = resolve; }); } });
   const running = handle.run("write"); await asked;
   await expect(handle.run("other")).rejects.toThrow(/active/);
-  expect((await running).status).toBe("timed_out"); allow(true);
+  passDeadline(); expect((await running).status).toBe("timed_out"); allow(true);
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(await readFile(path.join(root, "input.txt"), "utf8")).toBe("original"); expect(provider.calls).toBe(1); await handle.close();
 });
