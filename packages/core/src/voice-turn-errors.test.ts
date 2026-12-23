@@ -163,3 +163,45 @@ describe("createOmegaOpenAISpeechProvider on bad responses", () => {
     await expect(p.synthesize({ text: "hi" })).rejects.toThrow();
   });
 });
+
+describe("createOmegaOpenAISpeechProvider when OpenAI refuses a speech model it is shutting down", () => {
+  const refuse = (options: { baseUrl?: string; speechModel?: string; status?: number } = {}) =>
+    createOmegaOpenAISpeechProvider({
+      baseUrl: options.baseUrl ?? "https://api.openai.com/v1",
+      ...(options.speechModel !== undefined ? { speechModel: options.speechModel } : {}),
+      fetch: (async () => new Response("the reply body", { status: options.status ?? 404 })) as unknown as typeof fetch
+    });
+  const failure = (provider: ReturnType<typeof refuse>, model?: string) =>
+    provider.synthesize({ text: "hi", ...(model !== undefined ? { model } : {}) }).then(() => "spoke", (error: unknown) => String(error));
+
+  it.each([undefined, "gpt-4o-mini-tts-2025-12-15", "tts-1", "tts-1-hd"])("names the date and what to use instead (%s)", async (speechModel) => {
+    const message = await failure(refuse(speechModel !== undefined ? { speechModel } : {}));
+    expect(message).toContain("Speech provider openai-speech synthesize failed: 404 the reply body");
+    expect(message).toContain(`stops serving ${speechModel ?? "gpt-4o-mini-tts"} on 2027-01-06`);
+    expect(message).toContain("createOmegaGoogleSpeechProvider");
+  });
+
+  it.each([400, 410])("says it for a %s too, because OpenAI does not say which status a retired model gets", async (status) => {
+    expect(await failure(refuse({ status }))).toContain(`synthesize failed: ${status} the reply body (OpenAI's own API stops serving`);
+  });
+
+  it("says it for a model named by the request, for a regional host, and in a streamed synthesis", async () => {
+    expect(await failure(refuse({ speechModel: "my-own-model" }), "tts-1")).toContain("2027-01-06");
+    expect(await failure(refuse({ baseUrl: "https://eu.api.openai.com/v1/" }))).toContain("2027-01-06");
+    const stream = refuse().synthesizeStream!({ text: "hi" })[Symbol.asyncIterator]();
+    await expect(stream.next()).rejects.toThrow(/synthesize failed: 404 the reply body.*2027-01-06/);
+  });
+
+  it.each([
+    ["another server", { baseUrl: "https://speech.example.com/v1" }],
+    ["a host that only looks like OpenAI's", { baseUrl: "https://api.openai.com.example.com/v1" }],
+    ["another model", { speechModel: "my-own-model" }],
+    ["a refused key", { status: 401 }],
+    ["a key without access", { status: 403 }],
+    ["a rate limit", { status: 429 }],
+    ["a server error", { status: 500 }]
+  ])("leaves the error as it was for %s", async (_name, options) => {
+    const status = "status" in options ? options.status : 404;
+    expect(await failure(refuse(options))).toBe(`Error: Speech provider openai-speech synthesize failed: ${status} the reply body`);
+  });
+});

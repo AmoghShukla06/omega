@@ -183,7 +183,7 @@ export interface OmegaOpenAISpeechProviderOptions {
   readonly apiKey?: string;
   /** The transcription model used when a request names none. */
   readonly transcribeModel?: string;
-  /** The speech model used when a request names none. */
+  /** The speech model used when a request names none. OpenAI's own API stops serving the default on 2027-01-06. */
   readonly speechModel?: string;
   /**
    * The voice used when a request names none.
@@ -271,7 +271,7 @@ export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProvid
         ...(input.signal !== undefined ? { signal: input.signal } : {})
       });
       if (!response.ok) {
-        throw new Error(`Speech provider ${id} synthesize failed: ${response.status} ${await safeText(response)}`);
+        throw new Error(`Speech provider ${id} synthesize failed: ${response.status} ${await safeText(response)}${openAiSpeechShutdownNote(baseUrl, input.model ?? speechModel, response.status)}`);
       }
       const buffer = await response.arrayBuffer();
       const contentType = response.headers.get("content-type") ?? FORMAT_CONTENT_TYPES[format] ?? "application/octet-stream";
@@ -296,7 +296,7 @@ export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProvid
         ...(input.signal !== undefined ? { signal: input.signal } : {})
       });
       if (!response.ok) {
-        throw new Error(`Speech provider ${id} synthesize failed: ${response.status} ${await safeText(response)}`);
+        throw new Error(`Speech provider ${id} synthesize failed: ${response.status} ${await safeText(response)}${openAiSpeechShutdownNote(baseUrl, input.model ?? speechModel, response.status)}`);
       }
       const contentType = response.headers.get("content-type") ?? FORMAT_CONTENT_TYPES[format] ?? "application/octet-stream";
       const chunks: Uint8Array[] = [];
@@ -1240,3 +1240,26 @@ async function safeText(response: Response): Promise<string> {
   }
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+
+/** The speech models OpenAI's own API stops serving on 2027-01-06 (https://developers.openai.com/api/docs/deprecations, read 2026-12-23). */
+const OPENAI_SPEECH_MODELS_ENDING = /^(?:tts-1|tts-1-hd|gpt-4o-mini-tts(?:-\d{4}-\d{2}-\d{2})?)$/;
+
+/**
+ * What to add to a refused speech request that OpenAI's own API may have refused because the model is gone. The sentence is
+ * true before and after that day, so it needs no clock and no match on the reply's text; the status and body stay in the error.
+ */
+function openAiSpeechShutdownNote(baseUrl: string, model: string, status: number): string {
+  if ((status !== 400 && status !== 404 && status !== 410) || !OPENAI_SPEECH_MODELS_ENDING.test(model) || !isOpenAiHost(baseUrl)) return "";
+  return ` (OpenAI's own API stops serving ${model} on 2027-01-06, and its replacement works only on the Realtime API, which this provider does not use. ` +
+    "To keep speaking, set baseUrl and speechModel to another OpenAI-compatible speech server, or use createOmegaGoogleSpeechProvider.)";
+}
+
+/** Whether `baseUrl` is OpenAI's own API, regional hosts such as `eu.api.openai.com` included. */
+function isOpenAiHost(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname;
+    return host === "api.openai.com" || host.endsWith(".api.openai.com");
+  } catch {
+    return false;
+  }
+}

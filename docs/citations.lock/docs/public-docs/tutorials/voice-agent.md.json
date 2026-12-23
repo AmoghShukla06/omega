@@ -24,7 +24,7 @@
       "packages/core/src/speech.ts:232-248": [{ "text": "async transcribe(input: OmegaSpeechTranscribeInput): Promise<OmegaSpeechTranscribeResult> {", "sha": "a798bd436fa7" }],
       "packages/core/src/speech.ts:243-248": [{ "text": "const response = await fetchImpl(`${baseUrl}/audio/transcriptions`, {", "sha": "950e2ed0f221" }],
       "packages/core/src/speech.ts:267-272": [{ "text": "const response = await fetchImpl(`${baseUrl}/audio/speech`, {", "sha": "9727964dff6b" }],
-      "packages/core/src/speech.ts:281-322": [{ "text": "async *synthesizeStream(input: OmegaSpeechSynthesizeInput): AsyncIterable<OmegaSpeechSynthesizeStreamEvent> {", "sha": "da13bcb0a7e6" }],
+      "packages/core/src/speech.ts:281-322": [{ "text": "async *synthesizeStream(input: OmegaSpeechSynthesizeInput): AsyncIterable<OmegaSpeechSynthesizeStreamEvent> {", "sha": "b157167b3592" }],
       "packages/core/src/speech.ts:785-828": [{ "text": "export async function runOmegaVoiceTurn(input: OmegaVoiceTurnInput): Promise<OmegaVoiceTurnResult> {", "sha": "083da272a7e4" }],
       "packages/core/src/speech.ts:787-809": [{ "text": "const signalOption = input.signal !== undefined ? { signal: input.signal } : {};", "sha": "a52cf4aa0005" }],
       "packages/core/src/speech.ts:788-815": [{ "text": "// Latency governor wiring — only active when latencySlo is provided (default-OFF).", "sha": "b65d024adf41" }],
