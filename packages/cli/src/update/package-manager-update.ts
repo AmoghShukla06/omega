@@ -38,6 +38,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
   writeSync,
@@ -330,11 +331,12 @@ function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): s
 }
 
 /**
- * Pids of other Omega processes whose command line names one of these install paths; undefined without a process
- * table, which callers treat as busy.
+ * Pids of other Omega processes whose command line names one of these install paths, or whose title names `installDir`;
+ * undefined without a process table, which callers treat as busy.
  */
 function otherProcessesForMarkers(
   markers: readonly string[],
+  installDir: string | undefined,
   table: ProcessTable | undefined,
   self: number,
 ): readonly number[] | undefined {
@@ -347,14 +349,19 @@ function otherProcessesForMarkers(
     });
   if (table === undefined) return undefined;
   return table
-    .filter(([pid, command]) => pid !== self && runsThisInstall(command))
+    .filter(
+      ([pid, command]) =>
+        pid !== self &&
+        (runsThisInstall(command) || (installDir !== undefined && titleNames(command, installDir))),
+    )
     .map(([pid]) => pid);
 }
 
 /**
  * Pids of other processes that run omega from this install: their command line names the install's `bin/omega` or
- * its package directory, or their launcher left its session marker in an npm package (on Linux process.title hides
- * the path). An update deletes the replaced package, and such a process still loads content-hashed chunks from it.
+ * its package directory, or their launcher left its session marker in an npm package (process.title hides the path)
+ * or, where it may write none, named the package in the title. An update deletes the replaced package, and such a
+ * process still loads content-hashed chunks from it.
  * Reads /proc on Linux and `ps` on macOS; undefined when that does not tell (see {@link unclearSessions}).
  */
 export function otherInstallProcesses(
@@ -373,6 +380,7 @@ export function otherInstallProcesses(
         ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
         : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
     ],
+    installDir,
     table,
     self,
   );
@@ -396,10 +404,23 @@ function npmInstallDir(method: PackageManagerInstall): string | undefined {
 const OMEGA_TITLE = /^omega(-launcher)?$/u;
 
 /**
- * Why nobody can tell whether another Omega runs from `installDir`, or undefined when it is clear. An Omega's title
- * can hide its path, so its session marker may be its only sign, and an account that may not write the marker folder
- * leaves none: another account's, or the user's own once root made the folder. An Omega that could have left a marker
- * and did not runs from another install.
+ * Does this title name `installDir`? An Omega that may leave no session marker shows its package folder in its title,
+ * cut to the length of its command line. One titled just "omega" left its marker in the install it runs from.
+ */
+function titleNames(command: string, installDir: string): boolean {
+  if (!command.startsWith("omega /")) return false;
+  try {
+    return realpathSync(installDir).startsWith(command.slice("omega ".length));
+  } catch {
+    return false; // nothing installed, so nothing runs from it
+  }
+}
+
+const CANNOT_TELL = "omega cannot tell whether another omega runs from this install";
+
+/**
+ * Why nobody can tell whether another Omega runs from `installDir`, or undefined when it is clear: the list of
+ * processes is missing or leaves out other accounts, or the session markers cannot be read while an Omega runs.
  */
 export function unclearSessions(
   installDir: string,
@@ -407,51 +428,59 @@ export function unclearSessions(
   self: number = process.pid,
   table: ProcessTable | undefined = processTable(platform),
 ): string | undefined {
-  if (table === undefined) return "omega cannot read the list of running processes";
+  if (table === undefined) return `the list of running processes cannot be read, so ${CANNOT_TELL}`;
   if (!existsSync(installDir)) return undefined; // nothing installed, so nothing runs from it
-  const markers = path.join(installDir, SESSION_MARKERS);
-  // Without the folder, its first Omega makes it in the package.
-  const folder = existsSync(markers) ? markers : installDir;
-  const recorded = bundleSessionMarkers(installDir, self);
-  for (const [pid, title] of table) {
-    if (!regExpTest(OMEGA_TITLE, title) || pid === self) continue;
-    if (pid === process.ppid && title === "omega-launcher") continue; // it waits for this process
-    if (recorded?.includes(pid) === true) continue;
-    if (recorded !== undefined && processMayWrite(pid, folder, platform)) continue;
-    if (isPidAlive(pid))
-      return `the permissions of ${folder} hide whether process ${pid}, another omega, runs from this install`;
-  }
-  return undefined;
+  // Every account sees process 1, unless the system shows each account only its own (/proc mounted with hidepid).
+  if (!table.some(([pid]) => pid === 1) && othersMayReach(installDir))
+    return `this system hides the processes of other accounts, so ${CANNOT_TELL}`;
+  if (bundleSessionMarkers(installDir, self) !== undefined) return undefined;
+  const other = table.find(
+    ([pid, title]) =>
+      regExpTest(OMEGA_TITLE, title) &&
+      pid !== self &&
+      !(pid === process.ppid && title === "omega-launcher") && // it waits for this process
+      isPidAlive(pid),
+  );
+  return other === undefined
+    ? undefined
+    : `the permissions of ${path.join(installDir, SESSION_MARKERS)} hide whether process ${other[0]}, another omega, runs from this install`;
 }
 
-/** May the account of process `pid` write the directory `dir`? False when that is unknown. */
-function processMayWrite(pid: number, dir: string, platform: NodeJS.Platform): boolean {
+/**
+ * May an account other than this one and root reach `dir`? It needs the search permission on every folder down to it.
+ * Root is left out because it can always leave a session marker.
+ */
+export function othersMayReach(dir: string, etc = "/etc"): boolean {
   try {
-    const { uid, gid, mode } = statSync(dir);
-    const [user, ...groups] = processAccount(pid, platform);
-    if (user === undefined) return false;
-    if (user === 0) return true;
-    if (user === uid) return (mode & 0o200) !== 0;
-    return (mode & (groups.includes(gid) ? 0o020 : 0o002)) !== 0;
+    let at = realpathSync(dir);
+    for (;;) {
+      const { uid, gid, mode } = statSync(at);
+      const owner = uid !== 0 && uid !== process.getuid?.() && (mode & 0o100) !== 0;
+      if (!owner && (mode & 0o001) === 0 && ((mode & 0o010) === 0 || !othersInGroup(gid, etc)))
+        return false;
+      if (at === path.dirname(at)) return true;
+      at = path.dirname(at);
+    }
   } catch {
-    return false;
+    return true;
   }
 }
 
-/** The user id of process `pid`, then its group ids as far as the system shows them. */
-function processAccount(pid: number, platform: NodeJS.Platform): number[] {
-  if (platform === "linux") {
-    const status = readFileSync(`/proc/${pid}/status`, "utf8");
-    const ids = (name: string): number[] =>
-      (new RegExp(`^${name}:(.*)$`, "mu").exec(status)?.[1] ?? "").trim().split(/\s+/u).map(Number);
-    // Four ids each: real, effective, saved, and the one files are checked against.
-    return [...ids("Uid").slice(3), ...ids("Gid").slice(3), ...ids("Groups")];
-  }
-  const ps = spawnSync("/bin/ps", ["-o", "uid=,gid=", "-p", String(pid)], {
-    encoding: "utf8",
-    timeout: 10_000,
-  });
-  return ps.status === 0 ? ps.stdout.trim().split(/\s+/u).map(Number) : [];
+/**
+ * Is an account other than this one and root in group `gid`? A directory service may keep accounts out of the system's
+ * files. Then a group with this account's own number is its private group, and any other counts as shared.
+ */
+export function othersInGroup(gid: number, etc: string): boolean {
+  const rows = (file: string): string[][] =>
+    readFileSync(path.join(etc, file), "utf8").split("\n").map((line) => line.split(":"));
+  const accounts = rows("passwd");
+  const me = accounts.find(([, , uid]) => Number(uid) === process.getuid?.())?.[0];
+  const group = rows("group").find(([, , id]) => id === String(gid));
+  if (me === undefined || group === undefined) return gid !== process.getuid?.();
+  const members = accounts.filter(([, , , id]) => id === String(gid)).map(([name]) => name);
+  return [...members, ...(group[3] ?? "").split(",")].some(
+    (name) => name !== undefined && name !== "" && name !== me && name !== "root",
+  );
 }
 
 /** The folder in a package or bundle where each launcher leaves its pid. */
@@ -499,6 +528,7 @@ export function otherBundleProcesses(
   const markers = bundleSessionMarkers(installDir, self);
   const listed = otherProcessesForMarkers(
     [path.join(installDir, "omega.mjs"), path.join(installDir, "omega-launch.cjs")],
+    installDir,
     table,
     self,
   );
@@ -763,9 +793,7 @@ async function runUpdate(
           seams.freeBytes,
         )
       : npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes);
-  const { unclear } = method.kind === "npm-registry" ? otherSessions(method, seams) : {};
-  if (unclear !== undefined)
-    writeOut(io, `  ! ${visibleText(unclear)}. If it does, restart it after this update.\n`);
+  writeOut(io, otherSessionsNote(method, seams));
   let missing: string | undefined;
   let leftover: string | undefined;
   // The background update takes the same lock, so the two never run the package manager on one install at once.
@@ -860,10 +888,22 @@ async function runUpdate(
   return 0;
 }
 
+/** What a person who replaces this install by hand must know about its other Omegas; empty when there are none. */
+export function otherSessionsNote(
+  method: PackageManagerInstall,
+  seams: Pick<PackageManagerSeams, "otherInstallProcesses">,
+): string {
+  const { open, unclear } = method.kind === "npm-registry" ? otherSessions(method, seams) : {};
+  if (open !== undefined) return `  ! ${open}. Restart it afterwards.\n`;
+  return unclear === undefined
+    ? ""
+    : `  ! ${visibleText(unclear)}. If it does, restart it afterwards.\n`;
+}
+
 /** The other Omegas of this install as a reason to wait: `open` when one runs, `unclear` when that cannot be told. */
 function otherSessions(
   method: PackageManagerInstall,
-  seams: PackageManagerSeams,
+  seams: Pick<PackageManagerSeams, "otherInstallProcesses">,
 ): { readonly open?: string; readonly unclear?: string } {
   const others = (seams.otherInstallProcesses ?? otherInstallProcesses)(method);
   if (others !== undefined)
@@ -871,8 +911,7 @@ function otherSessions(
   const installDir = seams.otherInstallProcesses === undefined ? npmInstallDir(method) : undefined;
   return {
     unclear:
-      (installDir === undefined ? undefined : unclearSessions(installDir)) ??
-      "omega cannot tell whether another omega runs from this install",
+      (installDir === undefined ? undefined : unclearSessions(installDir)) ?? CANNOT_TELL,
   };
 }
 
@@ -880,7 +919,7 @@ function otherSessions(
  * Keep what a later check must not forget: the version the user rolled back from and, while the latest version stays
  * the same, the package npm left out of it and whether the user was told why omega did not install it.
  */
-function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
+export function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
   const prior = readUpdateCheckState(env);
   return {
     ...state,
@@ -892,6 +931,43 @@ function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateChe
       ? {}
       : { sessionsUnclear: prior.sessionsUnclear }),
   };
+}
+
+/** Keep `state`, and let one launch say that the background update cannot tell whether another Omega is open. */
+function persistUnclear(state: UpdateCheckState, env: NodeJS.ProcessEnv): void {
+  const kept = withSkipped(state, env);
+  persistUpdateCheckState({ ...kept, sessionsUnclear: kept.sessionsUnclear ?? "new" }, env);
+}
+
+const logLine = (text: string): string => `${new Date().toISOString()} omega ${text}\n`;
+
+function writeLog(env: NodeJS.ProcessEnv, line: string): void {
+  try {
+    writeFileSync(path.join(connectHomeDir(env), AUTO_UPDATE_LOG), line, { mode: 0o600 });
+  } catch {
+    // the notice stays; there is nowhere to say more
+  }
+}
+
+/**
+ * A standalone bundle that cannot tell whether another Omega runs from it keeps its version `current`. The next launch
+ * and the log say why when a newer one is out, as they do for an npm install.
+ */
+export function keepUnclearBundle(
+  env: NodeJS.ProcessEnv,
+  installDir: string,
+  current: string,
+  latest: string | undefined,
+): void {
+  const state = { ...readUpdateCheckState(env), lastCheck: Date.now() };
+  if (latest === undefined) return void persistUpdateCheckState(state, env);
+  const checked = { lastCheck: state.lastCheck, latestVersion: latest };
+  const updateAvailable = isNewerVersion(current, latest);
+  if (!updateAvailable || latest === state.skippedVersion)
+    return void persistUpdateCheckState(withSkipped({ ...checked, updateAvailable }, env), env);
+  persistUnclear({ ...checked, updateAvailable: true }, env);
+  const why = unclearSessions(installDir) ?? CANNOT_TELL;
+  writeLog(env, logLine(`${current} was not updated to ${latest}: ${visibleText(why)}. omega ${current} is still installed.`));
 }
 
 const NOT_WRITABLE = "the npm prefix is not writable";
@@ -957,7 +1033,6 @@ async function runBackgroundRefresh(
   const steps = packageManagerSteps(method);
   if (steps === undefined || (refusal !== undefined && refusal !== NOT_WRITABLE)) return 0;
   const logFile = path.join(connectHomeDir(env), AUTO_UPDATE_LOG);
-  const logLine = (text: string): string => `${new Date().toISOString()} omega ${text}\n`;
   const notUpdated = (reason: string, kept = true): string =>
     logLine(
       `${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` ${changedNow(method, current) ?? `omega ${current} is still installed`}.` : ""}`,
@@ -966,17 +1041,10 @@ async function runBackgroundRefresh(
   const othersRunning = (): string | undefined => {
     const { open, unclear } = otherSessions(method, seams);
     if (unclear === undefined) return open;
-    const state = withSkipped(checked, env);
-    persistUpdateCheckState({ ...state, sessionsUnclear: state.sessionsUnclear ?? "new" }, env);
+    persistUnclear(checked, env);
     return unclear;
   };
-  const log = (reason: string): void => {
-    try {
-      writeFileSync(logFile, notUpdated(reason), { mode: 0o600 });
-    } catch {
-      // the notice stays; there is nowhere to say more
-    }
-  };
+  const log = (reason: string): void => writeLog(env, notUpdated(reason));
   const busy = (): boolean => {
     const why = othersRunning();
     if (why !== undefined) log(why);

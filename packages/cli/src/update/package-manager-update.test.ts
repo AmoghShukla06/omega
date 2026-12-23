@@ -13,6 +13,8 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +29,8 @@ import {
   otherBundleProcesses,
   waitForLauncherExit,
   otherInstallProcesses,
+  othersInGroup,
+  othersMayReach,
   runPackageManagerUpdate,
   unclearSessions,
   type PackageManagerInstall,
@@ -393,13 +397,6 @@ describe("omega update on a Homebrew install", () => {
   });
 });
 
-/** A marker folder every account may write, so an omega another account runs on this machine changes no answer. */
-function openToAll(installDir: string): void {
-  const markers = path.join(installDir, ".omega-sessions");
-  mkdirSync(markers);
-  chmodSync(markers, 0o777);
-}
-
 describe("the launch refresh on a global npm install", () => {
   function npmInstall(): {
     root: string;
@@ -584,6 +581,10 @@ describe("the launch refresh on a global npm install", () => {
         ),
       );
       expect(readUpdateCheckState(env)?.updateAvailable, String(others)).toBe(true); // the notice stays
+      const byHand = capture(env);
+      const seam = seams([], { otherInstallProcesses: () => others });
+      expect(await runPackageManagerUpdate({ args: [], io: byHand.io, env, method, seams: seam })).toBe(0);
+      expect(byHand.text()).toContain(`  ! ${why}. ${others === undefined ? "If it does, restart" : "Restart"} it afterwards.\n`);
     }
   });
 
@@ -737,7 +738,6 @@ describe("the launch refresh on a global npm install", () => {
     if (process.platform !== "linux" && process.platform !== "darwin") return;
     const { prefix, method } = npmInstall();
     const bin = path.join(prefix, "bin", "omega");
-    openToAll(path.join(prefix, "lib/node_modules/@future-agi/omega"));
     const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)", bin, "chat"], {
       stdio: "ignore",
     });
@@ -795,58 +795,113 @@ describe("the launch refresh on a global npm install", () => {
 
     const byHand = await update([]);
     expect(byHand).toContain(
-      "  ! omega cannot tell whether another omega runs from this install. If it does, restart it after this update.\n",
+      "  ! omega cannot tell whether another omega runs from this install. If it does, restart it afterwards.\n",
     );
     expect(byHand).toContain("✓ updated omega 1.0.1 → 1.4.0.");
     expect(readUpdateCheckState(env)?.sessionsUnclear).toBeUndefined();
   });
 
-  it("cannot tell while an omega runs whose account may leave no session marker, or whose marker it may not read", async () => {
-    if (process.platform !== "linux" && process.platform !== "darwin") return;
-    const { prefix, method } = npmInstall();
+  it("finds an omega that may leave no session marker by the folder its title names, and no omega of another install", () => {
+    const { root, prefix, method } = npmInstall();
     const live = path.join(prefix, "lib/node_modules/@future-agi/omega");
-    const markers = path.join(live, ".omega-sessions");
+    const found = (title: string, install = method): readonly number[] | undefined => {
+      const table = [[1, "init"], [process.ppid, title]] as const;
+      const bundle = otherBundleProcesses(
+        path.join(install.prefix!, "lib/node_modules/@future-agi/omega"),
+        "linux",
+        process.pid,
+        table,
+      );
+      expect(bundle).toEqual(otherInstallProcesses(install, "linux", process.pid, table));
+      return bundle;
+    };
+    expect(found(`omega ${live}`)).toEqual([process.ppid]);
+    expect(found(`omega ${live.slice(0, -9)}`)).toEqual([process.ppid]); // cut to the length of its command line
+    symlinkSync(prefix, path.join(root, "link"));
+    expect(found(`omega ${live}`, { ...method, prefix: path.join(root, "link") })).toEqual([
+      process.ppid,
+    ]);
+    chmodSync(live, 0o555); // whoever may write here or not: these run from another install
+    for (const title of ["omega", "omega-launcher", `omega ${root}/other/omega`, `omega ${live}2`, "omega chat"])
+      expect(found(title), title).toEqual([]);
+    chmodSync(live, 0o755);
+    expect(found(`omega ${live}`, { ...method, prefix: path.join(root, "gone") })).toEqual([]);
+  });
+
+  it("cannot tell while an omega runs and the session markers cannot be read", (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root reads them
+    const { prefix, method } = npmInstall();
+    const markers = path.join(prefix, "lib/node_modules/@future-agi/omega/.omega-sessions");
     const sleeper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { stdio: "ignore" });
-    const { pid } = sleeper;
-    // Other Omegas may run on this computer, so the table is given; whose process it is comes from the system.
-    const others = (title: string): readonly number[] | undefined =>
-      otherInstallProcesses(method, process.platform, process.pid, [[pid!, title]]);
-    const why = (): string | undefined =>
-      unclearSessions(live, process.platform, process.pid, [[pid!, "omega"]]);
+    const pid = sleeper.pid!;
+    const others = (title: string, of = pid): readonly number[] | undefined =>
+      otherInstallProcesses(method, "linux", process.pid, [[1, "init"], [of, title]]);
     try {
-      await new Promise((resolve) => sleeper.once("spawn", resolve));
-      const root = process.getuid?.() === 0; // root may read and write everything
-      // It could have left a marker and did not: it runs from another install.
-      expect(others("omega")).toEqual([]);
-      if (!root) {
-        chmodSync(live, 0o555); // a package folder of another account, no Omega has run from it yet
-        expect(others("omega")).toBeUndefined();
-        expect(why()).toBe(
-          `the permissions of ${live} hide whether process ${pid}, another omega, runs from this install`,
+      mkdirSync(markers);
+      // Nobody can read or write it, or the other Omega can write but this process cannot see it.
+      for (const mode of [0, 0o300]) {
+        chmodSync(markers, mode);
+        expect([others("omega"), others("omega-launcher"), others("node")]).toEqual([undefined, undefined, []]);
+        expect(unclearSessions(path.dirname(markers), "linux", process.pid, [[1, "init"], [pid, "omega"]])).toBe(
+          `the permissions of ${markers} hide whether process ${pid}, another omega, runs from this install`,
         );
-        chmodSync(live, 0o755);
-        mkdirSync(markers, { mode: 0o555 }); // made by root under `sudo omega`
-        expect([others("omega"), others("omega-launcher")]).toEqual([undefined, undefined]);
-        expect(why()).toContain(markers);
-        expect(otherBundleProcesses(live, process.platform, process.pid, [[pid!, "omega"]])).toBeUndefined();
-        expect(others("node")).toEqual([]);
         // The launcher that waits for this very process is no other session.
-        const parent = (title: string): readonly number[] | undefined =>
-          otherInstallProcesses(method, process.platform, process.pid, [[process.ppid, title]]);
-        expect([parent("omega-launcher"), parent("omega")]).toEqual([[], undefined]);
-        // Nobody can write it, or the other Omega can but this process cannot see what it wrote.
-        for (const mode of [0, 0o300]) {
-          chmodSync(markers, mode);
-          expect([others("omega"), others("node")]).toEqual([undefined, []]);
-        }
-        chmodSync(markers, 0o755);
-      } else mkdirSync(markers);
+        expect([others("omega-launcher", process.ppid), others("omega", process.ppid)]).toEqual([[], undefined]);
+      }
+      chmodSync(markers, 0o755);
+      expect(others("omega")).toEqual([]);
       writeFileSync(path.join(markers, String(pid)), "");
       expect(others("omega")).toEqual([pid]);
-      // An install that is not there has no sessions.
-      expect(unclearSessions(path.join(prefix, "elsewhere"), process.platform, process.pid, [[pid!, "omega"]])).toBeUndefined();
     } finally {
       sleeper.kill();
+    }
+  });
+
+  it("cannot tell when the system hides other accounts' processes, but only in a package they can reach", (test) => {
+    if (!othersMayReach(tmpdir())) test.skip(); // a private temporary folder
+    const { root, prefix, method } = npmInstall();
+    const live = path.join(prefix, "lib/node_modules/@future-agi/omega");
+    const mine = [[process.pid, "omega"]] as const; // process 1 is missing
+    const others = (): readonly number[] | undefined => otherInstallProcesses(method, "linux", process.pid, mine);
+    chmodSync(root, 0o700);
+    expect(others()).toEqual([]);
+    chmodSync(root, 0o755);
+    expect(others()).toBeUndefined();
+    expect(unclearSessions(live, "linux", process.pid, mine)).toBe(
+      "this system hides the processes of other accounts, so omega cannot tell whether another omega runs from this install",
+    );
+    expect(otherInstallProcesses(method, "linux", process.pid, [[1, ""], ...mine])).toEqual([]);
+
+    // A home folder with mode 750 is closed to others unless somebody else is in its group.
+    chmodSync(root, 0o750);
+    const etc = scratch();
+    const { gid } = statSync(root);
+    const uid = process.getuid!();
+    const inGroup = (passwd: string[], group: string[], of = gid): boolean => {
+      writeFileSync(path.join(etc, "passwd"), `${passwd.join("\n")}\n`);
+      writeFileSync(path.join(etc, "group"), `${group.join("\n")}\n`);
+      return othersInGroup(of, etc);
+    };
+    const me = `me:x:${uid}:${gid}::/:`;
+    const mineOnly = `me:x:${gid}:me,root`;
+    expect(inGroup([me], [`me:x:${gid}:me,ann`])).toBe(true);
+    expect(othersMayReach(live, etc)).toBe(true);
+    expect(inGroup([me, `ann:x:${uid + 1}:${gid}::/:`], [mineOnly])).toBe(true);
+    expect(inGroup([me, `ann:x:${uid + 1}:${gid + 1}::/:`], [mineOnly, `ann:x:${gid + 1}:`])).toBe(false);
+    expect(othersMayReach(live, etc)).toBe(false);
+    // A directory service keeps the account or the group: only a group with the account's own number is private.
+    for (const [passwd, group] of [[[me], ["another:x:1:"]], [[], [mineOnly]]] as const)
+      expect([uid, uid + 1].map((of) => inGroup([...passwd], [...group], of))).toEqual([false, true]);
+    expect(othersMayReach(path.join(root, "gone"))).toBe(true);
+
+    // A folder on the way that belongs to another account is open to that account.
+    chmodSync(root, 0o700);
+    const getuid = process.getuid!;
+    process.getuid = () => uid + 1;
+    try {
+      expect(othersMayReach(live, etc)).toBe(uid !== 0);
+    } finally {
+      process.getuid = getuid;
     }
   });
 
@@ -880,7 +935,7 @@ describe("the launch refresh on a global npm install", () => {
     });
     try {
       await new Promise((resolve) => setTimeout(resolve, 200));
-      openToAll(installDir);
+      mkdirSync(path.join(installDir, ".omega-sessions"), { recursive: true });
       writeFileSync(path.join(installDir, ".omega-sessions", String(other.pid)), "");
       expect(otherBundleProcesses(installDir)).toEqual([other.pid]);
       expect(otherBundleProcesses(installDir, "win32")).toEqual([other.pid]);

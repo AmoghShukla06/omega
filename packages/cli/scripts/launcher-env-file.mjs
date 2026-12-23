@@ -44,7 +44,7 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
 
 // Keep a per-install session marker because process.title hides the launcher path from ps and /proc on some
 // platforms. The updater removes dead markers by PID and the exit hook handles normal shutdown; failure to write
-// one is fail-soft because the updater also checks the process table.
+// one is fail-soft because the title then names the package.
 const sessionDir = path.join(__dirname, '.omega-sessions');
 const sessionMarker = path.join(sessionDir, String(process.pid));
 let sessionMarkerMade = false;
@@ -63,7 +63,11 @@ try {
   fs.rmSync(sessionMarker, { force: true });
   fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
   sessionMarkerMade = true;
-} catch {}
+} catch {
+  // This account may not write here, as when another one owns the package. The title names the folder instead, so that
+  // an update of this install still finds this session (src/update/package-manager-update.ts).
+  if (process.platform !== 'win32') process.title = 'omega ' + __dirname;
+}
 const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
 process.once('exit', cleanupSession);
 

@@ -741,19 +741,19 @@ async function runRollbackCommand(input: {
     writeOut(io, text);
     return code;
   }
-  if (method.kind === "npm-registry") {
-    const prefix = registryPrefix(method, seams);
-    if (prefix !== undefined) {
-      const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
-      if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
-        const [text, code] = renderRegistryRollback(outcome, method.packageName);
-        writeOut(io, text);
-        if (outcome.kind === "rolled-back" && method.version !== undefined) {
-          // skippedVersion: the background npm update must not reinstall the version the user just left.
-          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
-        }
-        return code;
+  const prefix = method.kind === "npm-registry" ? registryPrefix(method, seams) : undefined;
+  if (method.kind === "npm-registry" && prefix !== undefined) {
+    const sessions = otherSessionsNote({ ...method, prefix }, seams.packageManager ?? {}); // the swap takes the markers away
+    const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
+    if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
+      const [text, code] = renderRegistryRollback(outcome, method.packageName);
+      writeOut(io, text);
+      if (outcome.kind === "rolled-back") writeOut(io, sessions);
+      if (outcome.kind === "rolled-back" && method.version !== undefined) {
+        // skippedVersion: the background npm update must not reinstall the version the user just left.
+        persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
       }
+      return code;
     }
   }
   writeOut(io, formatRollbackInstruction(plan));
@@ -793,8 +793,8 @@ export function maybeShowUpdateNotice(
   const notice = cachedUpdateNotice(state);
   if (notice !== undefined) {
     writeOut(io, `${notice}\n`);
-    if (state?.installedBy !== undefined && (state.autoUpdatedTo !== undefined || state.sessionsUnclear === "new")) {
-      // What a package manager's background update did, or why it did nothing, is announced once, on the next launch.
+    if (state?.sessionsUnclear === "new" || (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined)) {
+      // What a package manager's background update did, or why any did nothing, is announced once, on the next launch.
       const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
       persistUpdateCheckState({ ...rest, ...(state.sessionsUnclear === undefined ? {} : { sessionsUnclear: "told" }) }, env);
     }
@@ -883,16 +883,21 @@ async function runAutoBundleUpdate(input: {
     return 0;
   }
   const bundleProcesses = otherBundleProcesses ?? defaultOtherBundleProcesses;
-  const anotherBundleSessionIsRunning = (): boolean =>
-    ((bundleProcesses(installDir)?.length ?? 1) > 0);
-  if (background && anotherBundleSessionIsRunning()) {
+  const anotherBundleSessionIsRunning = async (): Promise<boolean> => {
+    const others = bundleProcesses(installDir);
+    if (others !== undefined) return others.length > 0;
+    const found = await checkBundleUpdate({ currentVersion, env, ...(bundleSeams !== undefined ? { seams: bundleSeams } : {}) });
+    keepUnclearBundle(env, installDir, currentVersion, found.kind === "error" ? undefined : found.remoteVersion);
+    return true;
+  };
+  if (background && (await anotherBundleSessionIsRunning())) {
     return 0;
   }
   const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
   const locked = await withAutoUpdateLock(env, async () => {
     // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
     // underneath after the first process-table read.
-    if (background && anotherBundleSessionIsRunning()) return undefined;
+    if (background && (await anotherBundleSessionIsRunning())) return undefined;
     return performBundleUpdate({
       currentVersion,
       installDir,
@@ -975,7 +980,9 @@ import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, rea
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import {
   homebrewKegOf,
+  keepUnclearBundle,
   otherBundleProcesses as defaultOtherBundleProcesses,
+  otherSessionsNote,
   packageManagerAdvice,
   runPackageManagerUpdate,
   waitForLauncherExit as defaultWaitForLauncherExit,

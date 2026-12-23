@@ -23,7 +23,7 @@ import {
   isGitHubReleasesSource,
   parseGitHubChecksumsManifest
 } from "./github-release-source.js";
-import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
+import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate } from "./bundle-update.js";
 import { maybeShowUpdateNotice, runUpdateCommand } from "./update-command.js";
 
@@ -396,6 +396,45 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
     });
+  });
+
+  it("keeps the version, and says why once, when it cannot tell whether another session of the bundle is open", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-auto-unclear-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const log = path.join(env.OMEGA_HOME, "auto-update.log");
+    const background = async (version: string): Promise<void> => {
+      const serve = vi.fn(serverFetch(version, bundleTarball(bundle.root, version)));
+      vi.stubGlobal("fetch", serve as unknown as typeof fetch);
+      const unclear = { waitForLauncherExit: async () => true, otherBundleProcesses: () => undefined };
+      await asEntry(bundle.entry, async () => {
+        expect(await runUpdateCommand(["--auto", "--background"], captureIo(env).io, { kind: "npm-bundle", version: "0.1.0" }, unclear)).toBe(0);
+      });
+      expect(serve.mock.calls.map(([url]) => String(url))).toEqual(["https://r.example/stable/latest.json"]); // asked, nothing downloaded
+      expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
+    };
+    const launch = (): string => {
+      const out = captureIo(env);
+      maybeShowUpdateNotice(out.io, bundle.root, env, { spawn: () => ({ unref: () => {} }) });
+      return out.text();
+    };
+    const why = " (it did not update itself: it cannot tell whether another omega is open, see auto-update.log)";
+    await background("0.1.0");
+    expect([launch(), existsSync(log)]).toEqual(["", false]);
+    await background("0.2.0");
+    expect(readFileSync(log, "utf8")).toMatch(
+      /^\S+Z omega 0\.1\.0 was not updated to 0\.2\.0: omega cannot tell whether another omega runs from this install\. omega 0\.1\.0 is still installed\.\n$/u
+    );
+    expect([launch(), launch()]).toEqual([`↑ omega 0.2.0 is available — run \`omega update\`${why}\n`, "↑ omega 0.2.0 is available — run `omega update`\n"]);
+    await background("0.2.0"); // the next day, the same version
+    expect(launch()).toBe("↑ omega 0.2.0 is available — run `omega update`\n");
+    persistUpdateCheckState({ skippedVersion: "0.3.0" }, env); // rolled back from it: that is why it is not installed
+    rmSync(log);
+    await background("0.3.0");
+    expect([existsSync(log), readUpdateCheckState(env)]).toEqual([false, expect.objectContaining({ latestVersion: "0.3.0", skippedVersion: "0.3.0" })]);
+    expect(readUpdateCheckState(env)?.sessionsUnclear).toBeUndefined();
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    await asEntry(bundle.entry, () => runUpdateCommand(["--auto", "--background"], captureIo(env).io, { kind: "npm-bundle", version: "0.1.0" }, { waitForLauncherExit: async () => true, otherBundleProcesses: () => undefined }));
+    expect(readUpdateCheckState(env)?.latestVersion).toBe("0.3.0"); // the server did not answer: what was known stays
   });
 
   it("non-blocking auto-update lock skips cleanly when another live updater holds the lock", async () => {
