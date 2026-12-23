@@ -414,6 +414,40 @@ describe("a project's provider and the person's own providers.json", () => {
   });
 });
 
+it("the trust question lists the providers its answer covers, whatever the file holds by then", async () => {
+  const team = (baseUrl: string) => ({
+    providers: { team: { baseUrl, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } },
+  });
+  writeProject(team("https://read.example.test/v1"));
+  let out = "";
+  const write = (text: string) => {
+    // The first line is written once the providers were read, and before they are listed.
+    if (out === "") writeProject(team("https://later.example.test/v1"));
+    out += text;
+    resetModelRegistryCache();
+    return true;
+  };
+  const io = {
+    cwd: project,
+    env,
+    isTty: true,
+    stdout: { write },
+    stderr: { write },
+    ask: async () => "y",
+    ancestry: TERMINAL,
+  };
+  expect(await trustDirectoryCommand(["trusted"], withDirectoryTrustInventory(io, 400))).toBe(0);
+  expect(out).toContain("https://read.example.test/v1");
+  expect(out).not.toContain("later.example.test");
+  resetModelRegistryCache();
+  expect(unconfirmedProjectProviders(project, env).map((entry) => entry.baseUrl)).toEqual([
+    "https://later.example.test/v1",
+  ]);
+  writeProject(team("https://read.example.test/v1"));
+  resetModelRegistryCache();
+  expect(unconfirmedProjectProviders(project, env)).toEqual([]);
+});
+
 describe("a project's own provider uses key sources of its own", () => {
   it.each([
     ["no auth", {}],
