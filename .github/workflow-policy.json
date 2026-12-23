@@ -11,6 +11,7 @@
       "ensure": ["discussions"]
     },
     "security.yml": {
+      "codeql-part": ["security-events"],
       "codeql": ["security-events"]
     },
     "docker-publish.yml": {
