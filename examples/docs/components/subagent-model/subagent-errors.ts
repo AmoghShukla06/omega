@@ -47,7 +47,7 @@ export async function main() {
     subagentModelPolicy: {
       mode: "allowed-list",
       modelIds: ["openai:gpt-4o-mini", leadModel.id, "groq:openai/gpt-oss-120b",
-        "openrouter:qwen/qwen3-coder", "xai:grok-4", "deepseek:deepseek-chat"]
+        "openrouter:qwen/qwen3-coder", "xai:grok-4.3", "deepseek:deepseek-flash"]
     },
     subagentModelId: otherModel.id // Registered, but not listed.
   });

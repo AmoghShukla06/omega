@@ -309,9 +309,9 @@ export function resolveDefaultBuilderModel(
   if (configured && (configured === "echo" || configured.includes(":"))) return configured;
   if (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()) return "anthropic:claude-sonnet-5-5";
   if (env.OPENAI_API_KEY?.trim()) return "openai:gpt-5.4";
-  if (env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim()) return "google:gemini-3-flash";
+  if (env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim()) return "google:gemini-3.5-flash-lite";
   if (env.OPENROUTER_API_KEY?.trim()) return "openrouter:anthropic/claude-sonnet-4.6";
-  if (env.DEEPSEEK_API_KEY?.trim()) return "deepseek:deepseek-chat";
+  if (env.DEEPSEEK_API_KEY?.trim()) return "deepseek:deepseek-flash";
   if (env.AGENTCC_API_KEY?.trim()) return OMEGA_DEFAULT_BUILDER_MODEL;
   return "echo";
 }

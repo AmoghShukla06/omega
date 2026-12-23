@@ -21,8 +21,8 @@ const OMEGA_CLI = path.join(REPO, "packages", "cli", "dist", "index.js");
 export const VENDORS = {
   groq: { basePath: "/openai/v1", model: "openai/gpt-oss-120b", keyEnv: "GROQ_API_KEY" },
   mistral: { basePath: "/v1", model: "mistral-large-latest", keyEnv: "MISTRAL_API_KEY" },
-  xai: { basePath: "/v1", model: "grok-4", keyEnv: "XAI_API_KEY" },
-  deepseek: { basePath: "/v1", model: "deepseek-chat", keyEnv: "DEEPSEEK_API_KEY" },
+  xai: { basePath: "/v1", model: "grok-4.3", keyEnv: "XAI_API_KEY" },
+  deepseek: { basePath: "/v1", model: "deepseek-flash", keyEnv: "DEEPSEEK_API_KEY" },
   openrouter: { basePath: "/api/v1", model: "qwen/qwen3-coder", keyEnv: "OPENROUTER_API_KEY" }
 } as const;
 export type Vendor = keyof typeof VENDORS;

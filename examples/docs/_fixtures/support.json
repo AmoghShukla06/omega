@@ -63,7 +63,7 @@
       "id": "xai",
       "label": "`xai:`",
       "build": {
-        "prefix": "xai:grok-4"
+        "prefix": "xai:grok-4.3"
       },
       "page": "integrations/models/xai.md"
     },
@@ -71,7 +71,7 @@
       "id": "grok",
       "label": "`grok:`",
       "build": {
-        "prefix": "grok:grok-4"
+        "prefix": "grok:grok-4.3"
       },
       "aliasOf": "xai",
       "page": "integrations/models/xai.md"
@@ -80,7 +80,7 @@
       "id": "deepseek",
       "label": "`deepseek:`",
       "build": {
-        "prefix": "deepseek:deepseek-chat"
+        "prefix": "deepseek:deepseek-flash"
       },
       "page": "integrations/models/deepseek.md"
     },

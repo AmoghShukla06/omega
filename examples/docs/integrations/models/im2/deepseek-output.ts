@@ -5,6 +5,6 @@
 import { main as example } from "./deepseek.ts";
 import { describeRun } from "./vendor-wire.ts";
 
-export const main = () => describeRun("DEEPSEEK_API_KEY", "deepseek:deepseek-chat", example);
+export const main = () => describeRun("DEEPSEEK_API_KEY", "deepseek:deepseek-flash", example);
 
 if (process.argv[1] === import.meta.filename) console.log((await main()).join("\n"));

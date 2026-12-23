@@ -14,7 +14,7 @@ export async function main() {
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "xai:grok-4", // (1)
+      model: "xai:grok-4.3", // (1)
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?"

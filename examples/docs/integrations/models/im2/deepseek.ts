@@ -14,7 +14,7 @@ export async function main() {
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "deepseek:deepseek-chat", // (1)
+      model: "deepseek:deepseek-flash", // (1)
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?"

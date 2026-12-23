@@ -99,7 +99,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   deepseek: {
     label: "DeepSeek",
-    defaultModel: "deepseek-chat",
+    defaultModel: "deepseek-flash",
     apiKeyEnv: "DEEPSEEK_API_KEY",
     modelEnv: "OMEGA_DEEPSEEK_MODEL",
     kind: "openai-compatible",
@@ -124,7 +124,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   moonshot: {
     label: "Moonshot (Kimi)",
-    defaultModel: "kimi-k2-0711-preview",
+    defaultModel: "kimi-k3.1-pro",
     apiKeyEnv: "MOONSHOT_API_KEY",
     modelEnv: "OMEGA_MOONSHOT_MODEL",
     kind: "openai-compatible",
@@ -142,7 +142,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   nvidia: {
     label: "NVIDIA NIM",
-    defaultModel: "meta/llama-3.3-70b-instruct",
+    defaultModel: "nvidia/nemotron-3-ultra-550b-a55b",
     apiKeyEnv: "NVIDIA_API_KEY",
     modelEnv: "OMEGA_NVIDIA_MODEL",
     kind: "openai-compatible",
@@ -151,7 +151,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   together: {
     label: "Together AI",
-    defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    defaultModel: "zai-org/GLM-5.3-Flash",
     apiKeyEnv: "TOGETHER_API_KEY",
     modelEnv: "OMEGA_TOGETHER_MODEL",
     kind: "openai-compatible",
@@ -160,7 +160,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   fireworks: {
     label: "Fireworks AI",
-    defaultModel: "accounts/fireworks/models/gpt-oss-120b",
+    defaultModel: "accounts/fireworks/models/glm-5p3-flash",
     apiKeyEnv: "FIREWORKS_API_KEY",
     modelEnv: "OMEGA_FIREWORKS_MODEL",
     kind: "openai-compatible",
@@ -230,7 +230,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   upstage: {
     label: "Upstage (Solar)",
-    defaultModel: "solar-pro2",
+    defaultModel: "solar-pro-4",
     apiKeyEnv: "UPSTAGE_API_KEY",
     modelEnv: "OMEGA_UPSTAGE_MODEL",
     kind: "openai-compatible",
@@ -256,7 +256,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   sarvam: {
     label: "Sarvam AI",
-    defaultModel: "sarvam-30b",
+    defaultModel: "sarvam-105b",
     apiKeyEnv: "SARVAM_API_KEY",
     modelEnv: "OMEGA_SARVAM_MODEL",
     kind: "openai-compatible",
@@ -273,7 +273,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   sambanova: {
     label: "SambaNova",
-    defaultModel: "Meta-Llama-3.3-70B-Instruct",
+    defaultModel: "MiniMax-M3.1-Flash",
     apiKeyEnv: "SAMBANOVA_API_KEY",
     modelEnv: "OMEGA_SAMBANOVA_MODEL",
     kind: "openai-compatible",

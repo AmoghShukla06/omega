@@ -348,9 +348,9 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "gemini":
         return "gemini-3.5-flash-lite";
       case "openrouter":
-        return "anthropic/claude-sonnet-4";
+        return "anthropic/claude-sonnet-4.6";
       case "groq":
-        return "llama-3.3-70b-versatile";
+        return "openai/gpt-oss-120b";
       case "openai":
       default:
         return "gpt-4o-mini";
@@ -374,9 +374,9 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const geminiKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"], storedKey("gemini"), storedKey("google"));
     if (geminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiKey });
     const openRouterKey = pickNonEmpty(env["OPENROUTER_API_KEY"], storedKey("openrouter"));
-    if (openRouterKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4", apiKey: openRouterKey });
+    if (openRouterKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4.6", apiKey: openRouterKey });
     const groqKey = pickNonEmpty(env["GROQ_API_KEY"], storedKey("groq"));
-    if (groqKey) providerCandidates.push({ spec: "groq:llama-3.3-70b-versatile", apiKey: groqKey });
+    if (groqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqKey });
     const oneKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"], storedKey("omega"));
     if (oneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
   }

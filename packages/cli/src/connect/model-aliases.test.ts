@@ -104,6 +104,16 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
     expect(canonicalizeModelAlias("google", "gemini-2.5-flash")).toBe("gemini-2.5-flash");
   });
 
+  it("names no shorthand after a model its vendor has ended", () => {
+    // Moonshot ended the K2 models and Perplexity sonar-reasoning; both name these replacements.
+    expect(canonicalizeModelAlias("moonshot", "kimi")).toBe(DEFAULT_MODELS.moonshot);
+    expect(canonicalizeModelAlias("moonshot", "kimi-k2")).toBe("kimi-k3.1-pro");
+    expect(canonicalizeModelAlias("perplexity", "sonar-reasoning")).toBe("sonar-reasoning-pro");
+    // Alibaba ended qwen-turbo in two of its regions only: no shorthand offers it, and the id still passes through.
+    expect(modelAliasNames("qwen")).not.toContain("qwen-turbo");
+    expect(canonicalizeModelAlias("qwen", "qwen-turbo")).toBe("qwen-turbo");
+  });
+
   it("passes unknown ids through unchanged (never guesses)", () => {
     expect(canonicalizeModelAlias("anthropic", "claude-9-ultra")).toBe("claude-9-ultra");
     expect(canonicalizeModelAlias("google", "google/gemini-3.5-flash")).toBe("google/gemini-3.5-flash");

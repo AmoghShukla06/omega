@@ -21,9 +21,9 @@ export const MODELS = {
   gemini: "gemini:gemini-3.5-flash",
   groq: "groq:openai/gpt-oss-120b",
   openrouter: "openrouter:qwen/qwen3-coder",
-  xai: "xai:grok-4",
-  grok: "grok:grok-4",
-  deepseek: "deepseek:deepseek-chat",
+  xai: "xai:grok-4.3",
+  grok: "grok:grok-4.3",
+  deepseek: "deepseek:deepseek-flash",
   mistral: "mistral:mistral-large-latest",
   // An Azure OpenAI id names YOUR deployment, not a model: this one stands for a GPT-4o deployment.
   azure: "azure:my-gpt-4o",

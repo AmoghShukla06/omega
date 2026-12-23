@@ -3,7 +3,7 @@
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const grok = createProviderFromModel("xai:grok-4", {
+  const grok = createProviderFromModel("xai:grok-4.3", {
     apiKey: keyFromYourVault, // (1)
     fetch: fetchThroughProxy // (2)
   });
@@ -17,7 +17,7 @@ export async function main(keyFromYourVault: string, fetchThroughProxy: typeof f
 }
 
 export function grokForTenant(settings: Record<string, string | undefined>) {
-  return createProviderFromModel("xai:grok-4", { env: settings }); // (4)
+  return createProviderFromModel("xai:grok-4.3", { env: settings }); // (4)
 }
 
 if (process.argv[1] === import.meta.filename) await main(process.env.XAI_API_KEY ?? "", fetch);

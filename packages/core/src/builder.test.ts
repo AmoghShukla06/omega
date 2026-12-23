@@ -491,7 +491,7 @@ describe("default builder model resolution", () => {
     expect(resolveDefaultBuilderModel({ OMEGA_MODEL: "echo" })).toBe("echo");
     expect(resolveDefaultBuilderModel({ ANTHROPIC_API_KEY: "k" })).toBe("anthropic:claude-sonnet-5-5");
     expect(resolveDefaultBuilderModel({ OPENAI_API_KEY: "k" })).toBe("openai:gpt-5.4");
-    expect(resolveDefaultBuilderModel({ GEMINI_API_KEY: "k" })).toBe("google:gemini-3-flash");
+    expect(resolveDefaultBuilderModel({ GEMINI_API_KEY: "k" })).toBe("google:gemini-3.5-flash-lite");
     expect(resolveDefaultBuilderModel({ AGENTCC_API_KEY: "sk-agentcc-test-0001" })).toBe(OMEGA_DEFAULT_BUILDER_MODEL);
     expect(resolveDefaultBuilderModel({})).toBe("echo");
   });

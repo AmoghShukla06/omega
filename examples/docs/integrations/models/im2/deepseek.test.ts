@@ -12,7 +12,7 @@ import { captureWire } from "./vendor-wire.ts";
 
 const DEEPSEEK: VendorCase = {
   model: MODELS.deepseek,
-  sentModel: "deepseek-chat",
+  sentModel: "deepseek-flash",
   endpoint: "https://api.deepseek.com/v1/chat/completions",
   keyVariable: "DEEPSEEK_API_KEY",
   example: main

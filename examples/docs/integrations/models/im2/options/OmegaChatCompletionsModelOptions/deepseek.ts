@@ -6,7 +6,7 @@ export async function main(timeoutMs = 60_000) {
   const deepseek = chatCompletionsModel({
     id: "deepseek", // (1)
     baseUrl: "https://api.deepseek.com/v1", // (2)
-    model: "deepseek-chat",
+    model: "deepseek-flash",
     apiKey: process.env.DEEPSEEK_API_KEY ?? "", // (3)
     timeoutMs // (4)
   });

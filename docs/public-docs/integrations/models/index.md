@@ -244,25 +244,25 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
 | `xai/api` | xAI (Grok) | chat-completions | `https://api.x.ai/v1` | api-key, oauth | `XAI_API_KEY` | `grok-4.3` | yes |
-| `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-chat` | yes |
+| `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-flash` | yes |
 | `mistral/api` | Mistral | chat-completions | `https://api.mistral.ai/v1` | api-key | `MISTRAL_API_KEY` | `mistral-large-latest` | yes |
 | `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
-| `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k2-0711-preview` | yes |
+| `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k3.1-pro` | yes |
 | `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
-| `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` | yes |
-| `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` | yes |
-| `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/gpt-oss-120b` | yes |
+| `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `nvidia/nemotron-3-ultra-550b-a55b` | yes |
+| `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
+| `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/glm-5p3-flash` | yes |
 | `cerebras/api` | Cerebras | chat-completions | `https://api.cerebras.ai/v1` | api-key | `CEREBRAS_API_KEY` | `gpt-oss-120b` | yes |
 | `perplexity/api` | Perplexity | chat-completions | `https://api.perplexity.ai` | api-key | `PERPLEXITY_API_KEY` | `sonar` | yes |
 | `huggingface/api` | Hugging Face | chat-completions | `https://router.huggingface.co/v1` | api-key, oauth | `HF_TOKEN` | `meta-llama/Llama-3.3-70B-Instruct` | yes |
 | `baseten/api` | Baseten | chat-completions | `https://inference.baseten.co/v1` | api-key | `BASETEN_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `nebius/api` | Nebius Token Factory | chat-completions | `https://api.tokenfactory.nebius.com/v1` | api-key | `NEBIUS_API_KEY` | `google/gemma-3-27b-it` | yes |
-| `upstage/api` | Upstage (Solar) | chat-completions | `https://api.upstage.ai/v1/solar` | api-key | `UPSTAGE_API_KEY` | `solar-pro2` | yes |
+| `upstage/api` | Upstage (Solar) | chat-completions | `https://api.upstage.ai/v1/solar` | api-key | `UPSTAGE_API_KEY` | `solar-pro-4` | yes |
 | `ai21/api` | AI21 Labs (Jamba) | chat-completions | `https://api.ai21.com/studio/v1` | api-key | `AI21_API_KEY` | `jamba-mini` | yes |
 | `siliconflow/api` | SiliconFlow | chat-completions | `https://api.siliconflow.com/v1` | api-key | `SILICONFLOW_API_KEY` | `Qwen/Qwen2.5-7B-Instruct` | yes |
-| `sarvam/api` | Sarvam AI | chat-completions | `https://api.sarvam.ai/v1` | api-key | `SARVAM_API_KEY` | `sarvam-30b` | yes |
+| `sarvam/api` | Sarvam AI | chat-completions | `https://api.sarvam.ai/v1` | api-key | `SARVAM_API_KEY` | `sarvam-105b` | yes |
 | `deepinfra/api` | Deep Infra | chat-completions | `https://api.deepinfra.com/v1/openai` | api-key | `DEEPINFRA_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` | yes |
-| `sambanova/api` | SambaNova | chat-completions | `https://api.sambanova.ai/v1` | api-key | `SAMBANOVA_API_KEY` | `Meta-Llama-3.3-70B-Instruct` | yes |
+| `sambanova/api` | SambaNova | chat-completions | `https://api.sambanova.ai/v1` | api-key | `SAMBANOVA_API_KEY` | `MiniMax-M3.1-Flash` | yes |
 | `aimlapi/api` | AI/ML API | chat-completions | `https://api.aimlapi.com/v1` | api-key | `AIMLAPI_API_KEY` | `google/gemma-3-4b-it` | yes |
 | `clova/api` | Naver CLOVA Studio | chat-completions | `https://clovastudio.stream.ntruss.com/v1/openai` | api-key | `CLOVASTUDIO_API_KEY` | `HCX-005` | yes |
 | `featherless/api` | Featherless AI | chat-completions | `https://api.featherless.ai/v1` | api-key | `FEATHERLESS_API_KEY` | `meta-llama/Meta-Llama-3.1-8B-Instruct` | yes |

@@ -28,9 +28,9 @@ const VENDOR_SPECS: readonly { spec: string; env: string }[] = [
   { spec: "gemini:gemini-3.5-flash", env: "GEMINI_API_KEY" }, // alias
   { spec: "groq:openai/gpt-oss-20b", env: "GROQ_API_KEY" },
   { spec: "openrouter:meta-llama/llama-3.3-70b-instruct", env: "OPENROUTER_API_KEY" },
-  { spec: "xai:grok-4", env: "XAI_API_KEY" },
-  { spec: "grok:grok-4", env: "XAI_API_KEY" }, // alias
-  { spec: "deepseek:deepseek-chat", env: "DEEPSEEK_API_KEY" },
+  { spec: "xai:grok-4.3", env: "XAI_API_KEY" },
+  { spec: "grok:grok-4.3", env: "XAI_API_KEY" }, // alias
+  { spec: "deepseek:deepseek-flash", env: "DEEPSEEK_API_KEY" },
   { spec: "mistral:mistral-large-latest", env: "MISTRAL_API_KEY" }
 ];
 

@@ -225,8 +225,8 @@ node --import tsx examples/docs/get-started/hello.ts google:gemini-3.5-flash
 | --- | --- | --- |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 | Azure OpenAI | `azure:my-gpt-4o`, with your deployment's name | `AZURE_OPENAI_API_KEY`, and `AZURE_OPENAI_ENDPOINT` |
 
