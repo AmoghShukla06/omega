@@ -336,7 +336,7 @@
       "packages/core/src/sandbox-linux-mount-confinement.ts:1823"
     ],
     "OMEGA_SANDBOX_IGNORED_PATHS_UNLISTED": [
-      "packages/core/src/sandbox.ts:440"
+      "packages/core/src/sandbox.ts:444"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:200"

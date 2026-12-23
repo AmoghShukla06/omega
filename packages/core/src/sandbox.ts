@@ -309,9 +309,9 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly readOnlyPaths?: readonly string[];
   /**
-   * Add the paths Git ignores when the sandbox is built, and an ignored path that a file tool or a command
-   * names, to `readOnlyPaths`, in `LocalSandbox` and `DockerSandbox`; a remote sandbox refuses the option. This is
-   * opt-in because the ignored set can include ordinary build output and dependency caches.
+   * Treat the paths Git ignores when the sandbox is built, and an ignored path that a file tool or a command names,
+   * as read-only, in the way the sandbox options page describes for `LocalSandbox` and `DockerSandbox`; a remote sandbox
+   * refuses the option. This is opt-in because the ignored set can include ordinary build output and dependency caches.
    */
   readonly protectIgnoredPaths?: boolean;
   /**
@@ -418,13 +418,17 @@ function matchIgnoredPaths(root: string, candidates: readonly string[]): GitIgno
   if (inside.length === 0) return { paths: [] };
   const result = queryGit(root, ["check-ignore", "-z", "--stdin", "--no-index"], {
     timeout: 2_000,
-    input: Buffer.from(inside.map((resolved) => `${path.relative(root, resolved)}\0`).join(""))
+    // `./` makes each a plain path: Git reads a word such as `:!lock.json` as its own syntax for leaving a file out.
+    input: Buffer.from(inside.map((resolved) => `./${path.relative(root, resolved)}\0`).join(""))
   });
-  if (result.status === 0) return { paths: result.stdout.toString("utf8").split("\0").filter((entry) => entry.length > 0) };
+  if (result.status === 0) return { paths: result.stdout.toString("utf8").split("\0").filter((entry) => entry.length > 0).map((entry) => entry.slice(2)) };
   if (result.status === 1) return { paths: [] };
-  // A path below a link or inside a submodule is not Git's to judge here, and ends the whole query: ask about each alone.
+  // A path below a link or inside a submodule is not Git's to judge here, and ends the whole query: halve until it is alone.
   if (/beyond a symbolic link|is in submodule/u.test(result.stderr?.toString("utf8") ?? "")) {
-    return { paths: inside.length > 1 ? inside.flatMap((resolved) => matchIgnoredPaths(root, [resolved]).paths) : [] };
+    if (inside.length === 1) return { paths: [] };
+    const half = inside.length >> 1, answers = [inside.slice(0, half), inside.slice(half)].map((part) => matchIgnoredPaths(root, part));
+    const failure = answers.find((answer) => answer.failure !== undefined)?.failure;
+    return { paths: answers.flatMap((answer) => answer.paths), ...(failure !== undefined ? { failure } : {}) };
   }
   const failure = gitFailure(root, result, "check the paths a command names");
   return { paths: [], ...(failure !== undefined ? { failure } : {}) };
@@ -2079,7 +2083,7 @@ export class DockerSandbox implements Sandbox {
   private readonly containerWorkspaceRoot: string;
   /** Set once a container has shown it sees and can use `root`; until then each command checks before it starts. */
   private workspaceMountVerified = false;
-  /** The paths Git ignored when this sandbox was built, or as soon as Git could list them; read-only for every command. */
+  /** The paths Git ignored when this sandbox was built, or as soon as Git could list them. */
   private ignoredPaths: readonly string[] | undefined;
   /** Share one bounded daemon detection, including an unsuccessful response, across commands. */
   private workspaceUsernsInfo: Promise<SandboxCommandResult> | undefined;
@@ -2125,9 +2129,9 @@ export class DockerSandbox implements Sandbox {
   }
 
   /**
-   * The read-only mounts of a source command. With `protectIgnoredPaths` they hold the paths Git ignored when the sandbox was
-   * built and each ignored path `command` names; it throws when they cannot cover all of them, so a command never runs with
-   * a part.
+   * The read-only mounts of a source command. With `protectIgnoredPaths` they hold those of the paths Git ignored when the
+   * sandbox was built that exist now, and each ignored path `command` names; it throws when they cannot, so a command never
+   * runs with a part.
    */
   private async readOnlyProtection(command: SandboxRunCommand, report: boolean): Promise<DockerReadOnlyProtection> {
     const root = path.resolve(ownField(this.policy, "root")!), antiLeak = ownField(this.policy, "antiLeak");
@@ -8264,9 +8268,8 @@ async function assertIgnoredPathsHeld(root: string, ignored: readonly string[], 
 const MAX_IGNORED_FILE_COPY_BYTES = 1024 * 1024;
 
 /**
- * Notes where each ignored path is, for {@link assertProtectedPathSnapshotsUnchanged} after the run. Its mount keeps a command
- * from writing or replacing it, but not from moving it with the folder above it, and a link has no mount. A link and a single
- * small file are put back.
+ * Notes where each ignored path is, for {@link assertProtectedPathSnapshotsUnchanged} after the run: a command can still move
+ * one with the folder above it, or replace a link. A link and a single small file are put back.
  */
 async function snapshotIgnoredPaths(root: string, antiLeak: SandboxAntiLeakPolicy | undefined, ignored: readonly string[]): Promise<AntiLeakProtectedPathSnapshot[]> {
   // The explicit read-only paths have a snapshot with their contents already.
@@ -8286,7 +8289,7 @@ async function snapshotIgnoredPaths(root: string, antiLeak: SandboxAntiLeakPolic
 
 /**
  * Which folder holds `resolved`, where that folder really is, and where a link at `resolved` leads. The file or folder there
- * is not compared: a command cannot change it, so a change to it, such as a log that grows, is the host's own.
+ * is not compared, because the host may change it meanwhile, such as a log that grows.
  */
 async function ignoredPathState(resolved: string): Promise<string> {
   const above = path.dirname(resolved);

@@ -325,6 +325,44 @@ describe("DockerSandbox readOnlyPaths", () => {
       expect((await failureOf(sandbox.run(bash("echo x > settings/new.json")))).message).toMatch(/read-only path: settings\/new\.json$/u);
     });
 
+    it("lets a command use Git's words for leaving a file out, and holds a file that is really named so", async () => {
+      const root = await repository();
+      const local = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak: { protectIgnoredPaths: true } });
+      const sandbox = protecting(root);
+      const docker = fakeDocker(async () => undefined);
+      for (const word of [":!lock.json", ":^lock.json", ":!/lock.json", ":^modules", ":%s/a/b/", ":(exclude)lock.json", ":(top,exclude)a", ":/tests", ":!*.txt", ":!", ":", ":8080"]) {
+        const line = bash(`git add -A '${word}'`);
+        expect((await local.inspectCommand(line)).refusal, word).toBeUndefined();
+        expect((await sandbox.run(line)).exitCode, word).toBe(0);
+      }
+      await writeFile(path.join(root, ":!own.log"), "");
+      expect((await local.inspectCommand(bash("cat ':!own.log'"))).refusal).toMatch(/read-only path: :!own\.log$/u);
+      await sandbox.run(bash("cat ':!own.log'"));
+      expect(mounted(docker.createArgs())).toEqual([".env", ":!own.log", "modules"]);
+    });
+
+    it("finds an ignored name among names below a link, with few questions to Git", async () => {
+      const root = await repository(), bin = path.join(root, ".git", "bin"), asked = path.join(bin, "asked");
+      await symlink("tests", path.join(root, "linked"));
+      const names = Array.from({ length: 200 }, (_, index) => `n${index}.txt`).join(" ");
+      const sandbox = protecting(root);
+      const git = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      await mkdir(bin);
+      await writeFile(path.join(bin, "git"), `#!/bin/sh\necho x >> '${asked}'\nexec '${git}' "$@"\n`, { mode: 0o755 });
+      vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env["PATH"] ?? ""}`);
+      try {
+        for (const line of [`cat linked/a.txt ${names} new.log`, `cat new.log ${names} linked/a.txt`]) {
+          await writeFile(asked, "");
+          expect((await sandbox.inspectCommand(bash(line))).refusal).toMatch(/read-only path: new\.log$/u);
+          const count = (await readFile(asked, "utf8")).trim().split("\n").length;
+          expect(count).toBeGreaterThan(1);
+          expect(count).toBeLessThan(25); // not one for each name
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("mounts names and a workspace folder with a comma or a double quote", async () => {
       const root = path.join(await repository(), 'a,b "c"');
       await mkdir(root);
