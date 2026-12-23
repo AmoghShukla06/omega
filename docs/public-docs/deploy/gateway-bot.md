@@ -165,7 +165,7 @@ The scripted model reports how many of your messages it was shown. After the res
 - **One conversation per sender.** DMs and group members get separate conversations. Turns are serial; no reply after 10 minutes abandons one (`--turn-timeout <seconds>`). A sender may have 4 requests; the next gets a fixed line.
 Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brain limits to 0 to disable either.
 - **No approvals.** A DM cannot answer an approval prompt, so tool calls that need approval are denied. The rest run.
-- **No repeats.** The same Telegram message delivered twice is answered once. The bot remembers the last 4,096 message ids.
+- **No repeats.** A message sent twice gets one answer, rarely two after a stop. The bot remembers 4,096 message ids.
 - **Failure details are withheld.** When a turn fails, the chat gets only a fixed headline, such as `Message failed.`. The bot's terminal shows that headline, any fix hint and `Details withheld.`, not the provider's error or your endpoint's URL. It keeps polling.
 
 <details><summary>Source</summary>

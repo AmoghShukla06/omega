@@ -1,6 +1,6 @@
 import { fileNotSentNotice, sendWithRetry, SEND_RETRY_FINAL_MAX_ATTEMPTS, withNotSentNotice, type FileNotSent, type OutboundFile, type SendResult } from "@omega/gateway";
 import { maskKnownCredentialValues } from "@omega/core";
-import { channelFilename, ownField, withheldSummary } from "./channel-files.js";
+import { channelFilename, openFence, ownField, withheldSummary } from "./channel-files.js";
 import { replyCarryKey, replyPreviewKey, replyProgressKey, withoutRefusedAttachment, type ChannelInbox, type ChannelInboxItem } from "./channel-inbox.js";
 
 /**
@@ -26,26 +26,6 @@ const CANCELLED_OPENING = "This request was stopped before it finished";
  */
 export function channelRunClosing(fixed: string): string {
   return /^Stopped by \S/.test(fixed) ? fixed : fixed.replace(/^(?:No files were sent|None of the [0-9]+ files were sent)\. /, "").startsWith(CANCELLED_OPENING) ? `Cancelled: ${fixed}` : `Stopped: ${fixed}`;
-}
-
-/** A fence line as the gateway's Markdown formatters read one: up to three spaces, then three or more backticks or tildes. */
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
-
-/**
- * The line that closes a fenced code block `text` leaves open at its end, read by the gateway formatters' rule (a closing line
- * has the opening's character, at least as many, then only spaces); undefined when every block is closed.
- */
-export function openFence(text: string): string | undefined {
-  let open: string | undefined;
-  for (const raw of text.split("\n")) {
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    if (open === undefined) { open = FENCE_LINE.exec(line)?.[1]; continue; }
-    const body = line.trimStart();
-    let count = 0;
-    while (body[count] === open[0]) count += 1;
-    if (count >= open.length && body.slice(count).trim() === "") open = undefined;
-  }
-  return open;
 }
 
 /** The kept text ready for a closing line under it: on a Markdown channel a code block it leaves open is closed first. */
