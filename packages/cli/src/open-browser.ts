@@ -24,19 +24,23 @@ export function isSafeBrowserUrl(url: string): boolean {
  * Kept in its own zero-dependency leaf module so lightweight CLI commands (`omega login`,
  * `omega subscribe`, `omega auth`) do not pull `@omega/core` through `auth-command.ts`.
  */
-export function defaultOpenBrowser(url: string): void {
+export function defaultOpenBrowser(url: string, platform: NodeJS.Platform = process.platform): void {
   if (!isSafeBrowserUrl(url)) {
     return;
   }
-  const platform = process.platform;
-  const [command, args] =
+  const [command, args]: readonly [string, readonly string[]] =
     platform === "darwin"
       ? ["open", [url]]
       : platform === "win32"
-        ? ["cmd", ["/c", "start", "", url]]
+        ? ["rundll32.exe", ["url.dll,FileProtocolHandler", url]]
         : ["xdg-open", [url]];
   try {
-    const child = spawn(command as string, args as string[], { stdio: "ignore", detached: true });
+    const child = spawn(command, [...args], {
+      stdio: "ignore",
+      detached: true,
+      windowsHide: true,
+      shell: false
+    });
     child.on("error", () => undefined); // if the opener is missing, the printed paste URL is the fallback
     child.unref();
   } catch {

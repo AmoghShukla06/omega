@@ -38,4 +38,25 @@ describe("open-browser scheme validation", () => {
     defaultOpenBrowser("https://auth.example.com/authorize");
     expect(spawnMock).toHaveBeenCalledTimes(1);
   });
+
+  it("passes URLs with query parameters and special characters directly to each platform opener", () => {
+    const url = "https://auth.example.com/oauth/authorize?client_id=abc&scope=read%20write&state=a|b^c";
+    const expectedOpts = {
+      stdio: "ignore",
+      detached: true,
+      windowsHide: true,
+      shell: false,
+    };
+
+    defaultOpenBrowser(url, "win32");
+    expect(spawnMock).toHaveBeenLastCalledWith("rundll32.exe", ["url.dll,FileProtocolHandler", url], expectedOpts);
+
+    defaultOpenBrowser(url, "darwin");
+    expect(spawnMock).toHaveBeenLastCalledWith("open", [url], expectedOpts);
+
+    defaultOpenBrowser(url, "linux");
+    expect(spawnMock).toHaveBeenLastCalledWith("xdg-open", [url], expectedOpts);
+
+    expect(spawnMock).toHaveBeenCalledTimes(3);
+  });
 });
