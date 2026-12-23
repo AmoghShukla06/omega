@@ -4883,6 +4883,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const say = (text: string): void => { h.onMessage({ id: `sys-start-drop-${createIdentifierSuffix()}`, role: "system", text }); };
     if (named.length > 0) {
       say(`${named.length === 1 ? "The message or command" : `The ${named.length} messages/commands`} you sent while this was starting did NOT run and will not: ${nameHeldWork(named)}. Fix the problem above, restart, and send again — nothing was lost from your side.`);
+      // Only their first words are named, and there is no message box here to give them back to.
+      for (const item of named) { if (item.run === undefined) { say(`Your message in full:\n${item.input}`); } }
     }
     if (returned.length > 0) {
       say(returned.length === 1

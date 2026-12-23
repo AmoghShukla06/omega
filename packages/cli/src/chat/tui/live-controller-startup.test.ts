@@ -450,7 +450,7 @@ describe("a chat startup that fails keeps what the user typed", () => {
       });
       chat.live.submit("sent afterwards");
       expect(chat.text()).toContain(says);
-      expect(chat.returned).toEqual(["queued first", LONG_MESSAGE]);
+      expect(chat.returned).toEqual(["queued first", LONG_MESSAGE, "sent afterwards"]);
       expect(chat.text()).toContain("back in the message box");
       expect(chat.text()).toContain("“/status”");
       expect(tuiTurnQueueOf(chat.live)!.size()).toBe(0);
@@ -460,7 +460,7 @@ describe("a chat startup that fails keeps what the user typed", () => {
           ok: false,
           reason: expect.stringContaining("omega chat"),
         });
-        expect(chat.returned).toHaveLength(2);
+        expect(chat.returned).toHaveLength(3);
       }
       expect(chat.provider.turns).toEqual([]);
     },
