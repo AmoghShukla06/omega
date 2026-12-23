@@ -21,6 +21,7 @@ export const SCRIPTS = [
   "fanout-cpu.mjs",
   "chat-frames.mjs",
   "prompt-prefix.mjs",
+  "society-scale.mjs",
 ];
 export const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 export const STDERR_TAIL_CHARS = 4000;

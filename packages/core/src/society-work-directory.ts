@@ -441,7 +441,7 @@ function sameEntry(left: SocietyWorkDirectorySnapshotEntry | undefined, right: S
 
 /**
  * Walks `root` without following symbolic links, leaving out `ignoreNames` and listing `skipNames` as skipped. With
- * `limits`, stops with an error once the regular files pass either limit.
+ * `limits`, stops with an error once the regular files pass either limit, before any is read; then hashes them.
  */
 async function walk(
   root: string,
@@ -477,12 +477,12 @@ async function walk(
         if (limits !== undefined && bytes > limits.maxBytes) {
           throw new Error(`the work directory holds more than maxBytes (${limits.maxBytes}) bytes of files`);
         }
-        entries.set(relative, { kind: "file", sha256: await sha256OfFile(path), mode: info.mode & 0o777 });
+        entries.set(relative, { kind: "file", sha256: "", mode: info.mode & 0o777 }); // Hashed once all are listed.
       }
     }
   };
   await visit(root, "");
-  return { entries, skipped };
+  return { entries: await hashWalkedFiles(root, entries), skipped };
 }
 
 /**
@@ -586,19 +586,19 @@ export async function createSocietyWorkDirectoryCopy(
       const dotGit = await readEntry(join(path, ".git"));
       if (dotGit !== undefined) given.set(".git", dotGit);
     }
+    // Its directories first, one at a time in snapshot order (a directory comes before what it holds), so each one
+    // exists before anything is put in it.
     for (const [relative, entry] of snapshot.entries) {
-      const target = under(path, relative);
-      if (entry.kind === "directory") {
-        await mkdir(target);
-      } else if (entry.kind === "symlink") {
-        await symlink(entry.target, target);
-      } else {
-        await copyFile(under(snapshot.root, relative), target, fsConstants.COPYFILE_FICLONE);
-        await chmod(target, entry.mode);
-        // Its size as copied, cloned or not: what this member's copy cost in bytes.
-        copyBytes += (await lstat(target)).size;
-      }
+      if (entry.kind === "directory") await mkdir(under(path, relative));
     }
+    // Then its links and files, a few at a time (see `fillSocietyWorkDirectoryCopy` at the end of this file). The
+    // members' copies are still made one after another, so `copyMs` is still this copy's own time. On a failure no
+    // more are started, and every one already started has settled before the error comes out here: the catch below
+    // removes a copy nothing is still writing into.
+    copyBytes = await fillSocietyWorkDirectoryCopy(snapshot, path);
+    // Every entry of the snapshot is now in the copy: its directories, its links as links, and its regular files
+    // with their modes. `copyBytes` is the files' sizes as copied, cloned or not: what this member's copy cost in
+    // bytes.
     // The index from HEAD, so `git status` in the copy shows the work directory's own changes; the files stay as copied.
     if (repository !== undefined) await runGit(path, ["read-tree", "HEAD"]);
     if (options.linkSkipped) {
@@ -1032,4 +1032,83 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
     };
   });
   return { merges, conflicts, ...(conflictsDirectory !== undefined ? { conflictsDirectory } : {}) };
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/**
+ * How many files one copy works on at once. Each is a job on Node's file-system thread pool (4 threads unless the host
+ * sets `UV_THREADPOOL_SIZE`), so a few in flight keep the pool busy; more only queue, and hold the pool longer from
+ * other work in the same process. Copies made at the same time (sibling teams of a recursive society) each have
+ * their own.
+ */
+const FILE_WORK_CONCURRENCY = 8;
+
+/**
+ * Runs `work` on each item, at most `limit` at once, starting them in order. After the first failure no more are
+ * started; it waits for every one already started to settle, then throws that first error.
+ */
+async function forEachBounded<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  const pending = items[Symbol.iterator]();
+  let failure: { readonly error: unknown } | undefined;
+  const worker = async (): Promise<void> => {
+    for (let next = pending.next(); failure === undefined && next.done !== true; next = pending.next()) {
+      try {
+        await work(next.value);
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  if (failure !== undefined) throw failure.error;
+}
+
+/**
+ * Puts the snapshot's symbolic links and regular files into a copy at `path` whose directories are all made: each
+ * link as a link, each file cloned where the file system can, else copied, then given its mode. Up to
+ * `FILE_WORK_CONCURRENCY` at once; on a failure, throws only once none is still being written.
+ *
+ * @returns The bytes of the regular files as copied, cloned or not.
+ */
+async function fillSocietyWorkDirectoryCopy(snapshot: SocietyWorkDirectorySnapshot, path: string): Promise<number> {
+  const entries: (readonly [string, SocietyWorkDirectorySnapshotEntry])[] = [];
+  for (const [relative, entry] of snapshot.entries) {
+    if (entry.kind !== "directory") entries.push([relative, entry]);
+  }
+  let copyBytes = 0;
+  await forEachBounded(entries, FILE_WORK_CONCURRENCY, async ([relative, entry]) => {
+    const target = under(path, relative);
+    if (entry.kind === "symlink") {
+      await symlink(entry.target, target);
+    } else if (entry.kind === "file") {
+      await copyFile(under(snapshot.root, relative), target, fsConstants.COPYFILE_FICLONE);
+      await chmod(target, entry.mode);
+      // Read before adding: `copyBytes += await ...` would add to the total as it was before the wait.
+      const { size } = await lstat(target);
+      copyBytes += size;
+    }
+  });
+  return copyBytes;
+}
+
+/**
+ * Sets the sha256 of every regular file `walk` listed under `root`, up to `FILE_WORK_CONCURRENCY` at once. Each key
+ * is set again in place, so the entries keep the walk's order; none is left unhashed when this returns.
+ *
+ * @throws Error - When a file cannot be read; only once none is still being read.
+ */
+async function hashWalkedFiles(
+  root: string,
+  entries: Map<string, SocietyWorkDirectorySnapshotEntry>,
+): Promise<Map<string, SocietyWorkDirectorySnapshotEntry>> {
+  const files: (readonly [string, number])[] = [];
+  for (const [relative, entry] of entries) {
+    if (entry.kind === "file") files.push([relative, entry.mode]);
+  }
+  await forEachBounded(files, FILE_WORK_CONCURRENCY, async ([relative, mode]) => {
+    const sha256 = await sha256OfFile(under(root, relative));
+    entries.set(relative, { kind: "file", sha256, mode });
+  });
+  return entries;
 }

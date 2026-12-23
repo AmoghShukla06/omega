@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13929
+    "fields": 13930
   },
   "types": [
     {
@@ -40330,7 +40330,12 @@
       "reachedFrom": "createToolMediaAdmissionBudget(limits) (@omega/core API imported by a docs example)",
       "fields": [
         "maxParts",
-        "maxEncodedBytes"
+        "maxEncodedBytes",
+        {
+          "name": "evictToParts",
+          "from": "ToolMediaAdmissionLimits",
+          "in": "packages/core/src/tools.ts"
+        }
       ]
     },
     {

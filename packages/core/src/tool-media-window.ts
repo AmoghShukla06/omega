@@ -174,10 +174,12 @@ export function createRunToolMediaWindow(
 }
 
 /**
- * The runtime's `toolMediaBudget` option with its defaults filled in: 16 parts and 16 MiB. Each limit
- * must be a whole number of 0 or more; 0 parts lets no tool media reach the model.
+ * The runtime's `toolMediaBudget` option with its defaults filled in: 16 parts and 16 MiB, and
+ * one-at-a-time eviction unless `evictToParts` is set. Each limit must be a whole number of 0 or more;
+ * 0 parts lets no tool media reach the model. `evictToParts` must also be at most `maxParts`.
  *
- * @throws Error naming the bad field when a limit is not a non-negative safe integer.
+ * @throws Error naming the bad field when a limit is not a non-negative safe integer, or when
+ * `evictToParts` is over `maxParts`.
  */
 export function resolveToolMediaBudget(option: Partial<ToolMediaAdmissionLimits> | undefined): ToolMediaAdmissionLimits {
   const limit = (name: keyof ToolMediaAdmissionLimits, fallback: number): number => {
@@ -188,8 +190,13 @@ export function resolveToolMediaBudget(option: Partial<ToolMediaAdmissionLimits>
     }
     return value;
   };
-  return {
-    maxParts: limit("maxParts", OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN),
-    maxEncodedBytes: limit("maxEncodedBytes", OMEGA_TOOL_MEDIA_MAX_ENCODED_BYTES_PER_RUN)
-  };
+  const maxParts = limit("maxParts", OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
+  const maxEncodedBytes = limit("maxEncodedBytes", OMEGA_TOOL_MEDIA_MAX_ENCODED_BYTES_PER_RUN);
+  // Left out unless set, so the resolved default stays the two ceilings alone.
+  if (option?.evictToParts === undefined) return { maxParts, maxEncodedBytes };
+  const evictToParts = limit("evictToParts", maxParts);
+  if (evictToParts > maxParts) {
+    throw new Error(`toolMediaBudget.evictToParts must be at most maxParts (${maxParts}), got ${evictToParts}.`);
+  }
+  return { maxParts, maxEncodedBytes, evictToParts };
 }

@@ -126,7 +126,7 @@
       "packages/core/src/tools.ts:127-135": [{ "text": "export interface ToolMediaAdmissionBudget {", "sha": "42f0578ea3d1" }],
       "packages/core/src/tools.ts:27-32": [{ "text": "", "sha": "cb1c2094be0a" }],
       "packages/core/src/tools.ts:325-334": [{ "text": "", "sha": "2abdb5facf7f" }],
-      "packages/core/src/tools.ts:343-453": [{ "text": "/**", "sha": "7db67d43d1b9" }, { "text": "/**", "sha": "7db67d43d1b9" }],
+      "packages/core/src/tools.ts:343-453": [{ "text": "/**", "sha": "98c7b13cd78c" }, { "text": "/**", "sha": "98c7b13cd78c" }],
       "packages/core/src/tools.ts:37-47": [{ "text": "/**", "sha": "412283aa8178" }],
       "packages/core/src/tools.ts:456-457": [{ "text": "/** Retry thrown tool failures inside this authorized call; validation/timeout/abort failures never retry. */", "sha": "580a84414bba" }],
       "packages/core/src/tools.ts:458-459": [{ "text": "/** Runtime trace observer; attempt records contain no arguments or error text. */", "sha": "a55977715baa" }],

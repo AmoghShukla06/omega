@@ -40,6 +40,11 @@ model cannot see, and `run` refuses a budget with no room for one screenshot (`m
 `maxEncodedBytes: 0`). A long task also needs a `maxTurns` above the default 8. Live models have run
 short tasks only; the long run is tested with a scripted model (`src/agent.test.ts`).
 
+Once the view is full, each new screenshot moves one old one out, which changes an early message before
+every request, so a provider's prompt cache stops matching there. `toolMediaBudget: { evictToParts: 8 }`
+moves the 8 oldest out at once instead: the early messages change once every 8 screenshots, and the
+model sees 9 to 16 screenshots rather than 16. It is opt-in; its effect on task quality is not measured.
+
 ## Viewer control
 
 A desktop with a viewer (`openViewer()`) lets a person take over in the browser. While they hold it,
