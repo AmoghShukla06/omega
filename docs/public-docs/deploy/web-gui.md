@@ -39,6 +39,7 @@ omega web --workspace scratch
 
 ```text title="Example output (your port will differ)"
 Omega Chat web GUI running at http://127.0.0.1:51992/?token=3q2-7Rk…  (Ctrl-C to stop)
+  It opens once. Press Enter here for a new address.
 ```
 
 Open the printed address, token and all: it works once, in one browser ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.

@@ -2,8 +2,10 @@
 // session token sent via `x-omega-web-session` (never via `Set-Cookie` and never accepted as `Authorization: Bearer`).
 // Every /api/ request needs that session; the Origin, Host, and Sec-Fetch-Site checks still apply on top.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { createWebChatServer, webCommand, type WebChatServerHandle } from "./web-command.js";
 
 interface Answer { readonly status: number; readonly body: string; readonly headers: Record<string, string | string[] | undefined> }
@@ -185,6 +187,20 @@ describe("omega web — per-start token", () => {
     expect(reused.status).toBe(403);
     expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" });
     expect(reused.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("the public docs quote the answer to a used address word for word", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    await exchange(handle);
+    const { reason } = JSON.parse((await exchange(handle)).body) as { reason: string };
+    const docs = fileURLToPath(new URL("../../../docs/public-docs/", import.meta.url));
+    const quotes: string[] = [];
+    for (const page of readdirSync(docs, { recursive: true, encoding: "utf8" })) {
+      // A release page keeps the words of its own release.
+      if (!page.endsWith(".md") || page.startsWith("releases")) continue;
+      for (const [, quoted] of readFileSync(`${docs}${page}`, "utf8").matchAll(/`(this address was already used[^`]*)`/g)) quotes.push(`${page}: ${quoted!}`);
+    }
+    expect(quotes).toEqual([`get-started/see-your-run.md: ${reason}`]);
   });
 
   it("the running server gives a new address: the last one stops working, open pages stay logged in and chats go on", async () => {
