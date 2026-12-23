@@ -225,7 +225,7 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 
 <details><summary>Source</summary>
 
-Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:855-869`, `:904-917` and `:1194-1231`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2585-2615`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2929-2937`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1324-1343`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`.
+Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:855-869`, `:904-917` and `:1194-1231`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2588-2618`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2932-2940`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1327-1346`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`.
 
 </details>
 
@@ -378,7 +378,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:77-99`, `:746-764`, 
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:487-504`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1188-1205`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:561-564`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:124-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:487-504`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1191-1208`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:561-564`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:124-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

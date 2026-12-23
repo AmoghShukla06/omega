@@ -422,7 +422,7 @@ function writeQuickShellHelp(io: ChatCommandIo): void {
       "  e.g.  !ls -la  .  !git status  .  !npm test 2>&1 | tail\n" +
       "  Before anything runs, every program in the line (after && ; |, inside $(...), through env/xargs/find -exec)\n" +
       "  is checked against the sandbox denylist (sudo, dd, ...; rm: see below) and every path against the protected paths\n" +
-      "  (.env, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
+      "  (.env, .env.local and the like, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
       "  match one counts (`ls *` where secrets/ exists). A hit refuses the whole line - no prompt can approve it.\n" +
       "  $VARS the sandbox passes (PATH, HOME, TMPDIR) and literal `x=5` assignments are followed. These ask first:\n" +
       "  high-risk lines, $(...), `...`, <(...), eval, source/., bash -c, trap, read, a $VAR the sandbox does not pass\n" +

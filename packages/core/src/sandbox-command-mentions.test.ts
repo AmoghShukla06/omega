@@ -152,7 +152,6 @@ describe("a protected name that a command only prints, lists or searches for", (
     "[[ -f pkg/.env ]] && cat pkg/.env",
     '[[ "$(cat pkg/.env)" = x ]]',
     // the shell opens it, or runs it
-    "echo text > pkg/.env",
     "echo < pkg/.env",
     'echo "$(cat pkg/.env)"',
     "echo `cat pkg/.env`",
@@ -217,6 +216,69 @@ describe("a protected name that a command only prints, lists or searches for", (
       for (const read of reads)
         for (const text of [`${mention}; ${read}`, `${read}; ${mention}`, `${mention} && ${read}`])
           expect(await line(text), text).toBe("refused");
+  });
+});
+
+describe("a protected name in a message, a title or the name of a test", () => {
+  const both = async (text: string) => [await line(text), await containerLine(text)];
+  const message = (command: string) =>
+    `${command} <<'EOF'\nLoad pkg/.env in dev.\n\nSee "pkg/.env".\nEOF`;
+  it.each([
+    "git commit -m 'fix: load pkg/.env in dev'",
+    "git commit -am 'pkg/.env'",
+    "git -C sub commit --message='load pkg/.env'",
+    "git tag -a v1 -m 'load pkg/.env'",
+    "gh pr create --title 'Load pkg/.env' --body 'see \"pkg/.env\"'",
+    "gh issue comment 5 -b 'pkg/.env is missing'",
+    "npx vitest run -t 'loads pkg/.env'",
+    "pnpm --filter web exec jest -t pkg/.env",
+    "python3 -m pytest -k 'pkg/.env'",
+    "go test ./... -run 'pkg/.env'",
+    message("git commit -F -"),
+    message("gh pr create --title x --body-file -"),
+    message("cat > notes.md"),
+    message("tee -a .gitignore"),
+  ])("runs: %s", async (text) => expect(await both(text)).toEqual(["runs", "runs"]));
+
+  it.each([
+    `git commit -m "$(${message("cat")}\n)"`,
+    "npm test -- -t 'loads pkg/.env'",
+    "git commit -m 'load pkg/.env' | xargs cat",
+    "git commit -m 'load pkg/.env' > log; xargs cat < log",
+    `${message("cat > run.sh")}\nbash run.sh`,
+    message("psql"),
+  ])("is asked about where a program may do more with it: %s", async (text) =>
+    expect(await both(text)).toEqual(["asks", "asks"]),
+  );
+
+  it.each([
+    "git commit -m text pkg/.env",
+    "git commit -m text -- -m pkg/.env",
+    "git commit -F pkg/.env",
+    "gh pr create --body-file pkg/.env",
+    "gh pr comment 3 --body @pkg/.env",
+    'git commit -m "$(cat pkg/.env)"',
+    "cat -t pkg/.env",
+    "npx vitest run pkg/.env",
+    "git(){ cat pkg/.env; }; git commit -m pkg/.env",
+    "bash <<'EOF'\ncat pkg/.env\nEOF",
+  ])("is refused where a file is read: %s", async (text) =>
+    expect(await both(text)).toEqual(["refused", "refused"]),
+  );
+
+  it("is refused in code that a program reads from its input", async () => {
+    for (const program of ["python3 -", "node", "sqlite3 notes.db"])
+      expect(await line(`${program} <<'EOF'\nopen("pkg/.env")\nEOF`), program).toBe("refused");
+  });
+
+  it("counts for the listed file as before", async () => {
+    for (const text of [
+      "git commit -m 'load .env'",
+      message("cat > notes.md").replaceAll("pkg/", ""),
+    ])
+      expect(await both(text), text).toEqual(["refused", "runs"]);
+    const piped = `${message("cat").replaceAll("pkg/", "")}`.replace("'EOF'", "'EOF' | xargs cat");
+    expect(await containerLine(piped)).toBe("runs");
   });
 });
 

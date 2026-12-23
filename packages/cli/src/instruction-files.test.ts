@@ -21,7 +21,10 @@ describe("loadInstructionFiles", () => {
     mkdirSync(workspaceRoot);
     mkdirSync(homeDir, { recursive: true });
   });
-  afterEach(() => rmSync(sandbox, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(sandbox, { recursive: true, force: true });
+  });
 
   function put(file: string, text: string, root = workspaceRoot) {
     const target = path.join(root, file);
@@ -143,6 +146,23 @@ describe("loadInstructionFiles", () => {
     expect(JSON.stringify(sources)).not.toContain("SYNTHETIC_");
     const opened = vi.mocked(openSync).mock.calls.map(([file]) => String(file));
     expect(opened.filter(file => /\.env|\.git|\.omega/.test(file))).toEqual([]);
+  });
+
+  it("refuses an import from a folder named as a variant of .env, and not from a template's", () => {
+    put(".env.local/notes.md", "SYNTHETIC_VARIANT_MARKER");
+    put(".env.example/notes.md", "TEMPLATE_NOTES");
+    put("AGENTS.md", "start\n@.env.local/notes.md\n@.env.example/notes.md\nend");
+    const { sources } = load();
+    expect(sources.find(s => s.path === ".env.local/notes.md")).toMatchObject({ included: false, omittedReason: "secret or internal file" });
+    expect(JSON.stringify(sources)).not.toContain("SYNTHETIC_");
+    expect(JSON.stringify(sources)).toContain("TEMPLATE_NOTES");
+  });
+
+  it("loads the files when HOME is a relative path", () => {
+    vi.stubEnv("HOME", "relative/home");
+    put("notes.md", "RELATIVE_HOME_NOTES");
+    put("AGENTS.md", "@notes.md");
+    expect(JSON.stringify(load().sources)).toContain("RELATIVE_HOME_NOTES");
   });
 
   it("refuses an import that is not a .md, .mdc or .txt file and keeps its line", () => {

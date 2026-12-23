@@ -11,7 +11,7 @@
       "packages/cli/src/chat/project-instructions.ts:16-17": [{ "text": "const MAX_SOURCE_CHARS = 8_000;", "sha": "55074673952d" }],
       "packages/cli/src/chat/tui/keybindings.ts:75-81": [{ "text": "},", "sha": "a122cda64ab8" }],
       "packages/cli/src/instruction-files.ts:118-150": [{ "text": "function ruleBody(raw: Raw): { body: Raw; paths?: string[] } {", "sha": "88a95088e8ff" }],
-      "packages/cli/src/instruction-files.ts:243-257": [{ "text": "// Instruction text comes only from .md, .mdc and .txt files outside dotenv files and the paths chat file tools deny", "sha": "1f4b528e4491" }],
+      "packages/cli/src/instruction-files.ts:243-257": [{ "text": "// Instruction text comes only from .md, .mdc and .txt files outside dotenv files and the paths chat file tools deny", "sha": "1061090b9e56" }],
       "packages/cli/src/instruction-files.ts:263": [{ "text": "if (!user && !options.trusted) return skip(\"not trusted\");", "sha": "6621bfce99b8" }],
       "packages/cli/src/instruction-files.ts:32": [{ "text": "const COMPAT = [\"CLAUDE.md\", \"GEMINI.md\", \".cursorrules\", \".cursor/rules.md\", \".github/copilot-instructions.md\", \".omega/instructions.md\", \".omega/team-policy.md\"];", "sha": "8dd4a02a438f" }],
       "packages/cli/src/instruction-files.ts:345-362": [{ "text": "if (root) {", "sha": "9e667044dd40" }]

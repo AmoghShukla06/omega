@@ -546,7 +546,7 @@ The run rejects an invalid selection before its first model call with `OmegaSuba
 
 <details><summary>Source</summary>
 
-`runContext`: `packages/core/src/types.ts:2854-2858`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3050-3052`, `packages/core/src/runtime.ts:7807-7809`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2859-2862`, `packages/core/src/runtime.ts:7807-7809`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2863-2869`, `packages/core/src/runtime.ts:6674-6676`, `packages/core/src/runtime.ts:7873-7875`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7219`, `packages/core/src/runtime.ts:8603`.
+`runContext`: `packages/core/src/types.ts:2856-2860`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3050-3052`, `packages/core/src/runtime.ts:7807-7809`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2861-2864`, `packages/core/src/runtime.ts:7807-7809`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2865-2871`, `packages/core/src/runtime.ts:6674-6676`, `packages/core/src/runtime.ts:7873-7875`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7219`, `packages/core/src/runtime.ts:8603`.
 
 </details>
 

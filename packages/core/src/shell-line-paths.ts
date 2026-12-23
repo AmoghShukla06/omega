@@ -8,7 +8,8 @@
  *   each static `cd`/`pushd` target earlier in the line (both branches of `&&`/`||` count) — both
  *   lexically and the way the kernel resolves `..` through a symlink; each result goes through the
  *   sandbox's own protected-path matcher (which realpaths it). A path glued to an option counts too:
- *   `--file=.env`, `-f.env`; so does one after `@`, in a `file:` address, in git's `REV:FILE`, in quoted code, and the source of a volume mapping.
+ *   `--file=.env`, `-f.env`; so does one after `@`, in a `file:` address, in git's `REV:FILE`, in quoted code, the source of a volume mapping, and what a
+ *   quoted pattern reaches (`find -name '.env*'`).
  * - A glob is expanded against the disk with bash's rules and every match is checked like a literal;
  *   independently, a pattern that could name a protected path by its spelling is
  *   treated as naming it (`.en?` names `.env`; `s?crets` names `secrets`).
@@ -30,8 +31,8 @@ import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
-import type { ShellMention } from "./shell-line-mentions.js";
-import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -58,13 +59,14 @@ export interface ShellPathPolicy {
   readonly root?: string;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  readonly protectedNames?: readonly string[];
   readonly protectedPaths?: readonly string[];
   readonly signal?: AbortSignal;
   /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
-type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => void;
+type Report = (factor: SandboxCommandUnresolved["factor"], detail: string, path?: string) => void;
 
 /**
  * Programs that change their own working directory before they open their operands: `env -C DIR`, `git -C DIR`,
@@ -117,7 +119,7 @@ export class ShellPathTracker {
       ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
       ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
     });
-    this.budget = ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
+    this.budget = ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
   }
 
   /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
@@ -164,39 +166,54 @@ export class ShellPathTracker {
    * Check one expanded field, the way the file it names would be opened. `opened`: a redirect target,
    * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `git`: a word of a command
    * that {@link readsGitObjects}. `mention`: a word that names no file the command reads ({@link mentionedWords}); it counts only
-   * when it is itself one of the policy's `protectedPaths`.
+   * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}). `inText`: a
+   * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
+   * it from its folder anyway.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${field.literal}`;
+      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
+      const expands = options.opened !== true && options.excluded !== true && options.patterns !== "no" && /[*?[{]/.test(field.literal);
       const inGit = new Set(options.git === true ? candidates.flatMap(gitPlaces) : []);
       const quoted = new Set(options.excluded === true ? [] : this.quotedPlaces(field.literal));
-      const places = new Set([...inGit, ...candidates.flatMap(namedPlaces), ...quoted].filter((entry) => entry.length > 0));
+      const reach = expands ? candidates.map((candidate) => patternReach(candidate, this.policy.protectedNames ?? [])) : [];
+      const named = reach.flatMap((each) => each.places);
+      const secret = options.mention === "loads" ? (/(?:^|[=,])(?:source|src)=([^,]*)/.exec(field.literal)?.[1] ?? "") : ""; // `docker build --secret id=ID,src=FILE`
+      const places = new Set([...named, ...inGit, ...candidates.flatMap(namedPlaces), ...quoted, secret].filter((entry) => entry.length > 0));
       for (const candidate of places) {
-        for (const absolute of await this.resolve(candidate, inGit.has(candidate))) {
+        for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
+          if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
+          if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
-            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text");
+            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text", matched);
+            if (options.mention === "loads") this.report("unresolvable_path_shape", "a program is given this protected file: it can read the file and may show its values", matched);
+            if (options.mention === "writes") this.report("unresolvable_path_shape", `the command creates or changes this protected file${options.reopens === true ? ", and may read it back and show it" : ""}`, matched);
             continue;
           }
-          if (pattern && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
+          if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
+            continue;
+          }
+          if (options.patterns === "maybe" && named.includes(candidate) && !quoted.has(candidate) && expands) {
+            this.report("unresolvable_path_shape", "a quoted pattern that matches this protected file, which the program it is given may expand", matched);
             continue;
           }
           this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true };
           return;
         }
       }
+      if (options.mention !== "text" && reach.some((each) => each.asks)) this.report("unresolvable_path_shape", "a quoted pattern that may match a protected path, which the program it is given may expand");
       if (this.commandCwds.length === 0) this.checked.add(seen);
       return;
     }
@@ -388,23 +405,84 @@ export class ShellPathTracker {
 }
 
 const FIND_NAME_TESTS = new Set(["-path", "-ipath", "-name", "-iname", "-wholename", "-iwholename", "-regex", "-iregex"]);
-const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir)=/;
-const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir)$/;
+const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)=/;
+const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)$/;
+
+const isNot = (word: string | undefined): boolean => word === "!" || word === "-not";
+const isOr = (word: string | undefined): boolean => word === "-o" || word === "-or";
+/** What `find` does with a file: without one of these it prints every file for which the whole expression is true. */
+const FIND_ACTS = /^-(?:f?print0?|f?printf|f?ls|exec|execdir|ok|okdir|delete)$/;
+/** How many tests of one command are read for {@link findLeavesOut}; each reads the whole expression. Past it a test counts as reading. */
+const MAX_FIND_TESTS = 256;
+const FIND_RUNS = /^-(?:exec|ok)(?:dir)?$/;
+
+/** The words of a `find` expression, without those of the commands it runs (`-exec grep -o … ;`). */
+function findExpression(words: readonly (string | undefined)[]): (string | undefined)[] {
+  let runs = false;
+  return words.map((word) => {
+    const inside = runs;
+    runs = runs ? word !== ";" && word !== "+" : FIND_RUNS.test(word ?? "");
+    return inside ? undefined : word;
+  });
+}
+
+/**
+ * Whether `find` is sure to leave out what its name test at `at` matches: `! TEST` with no other branch around it (one before it
+ * is fine when this one says what to print or run), or a branch
+ * `TEST -prune` with `-o` and what is printed or run after it. Anything else counts as reading, such as a second `!`, a negated
+ * group, a `,`, a test before `TEST -prune`, or something run earlier in the expression.
+ */
+function findLeavesOut(words: readonly (string | undefined)[], at: number): boolean {
+  const before = words.slice(words.findIndex((word) => word !== undefined && path.basename(word) === "find") + 1, at);
+  if (words.includes(",") || before.some((word, index) => FIND_ACTS.test(word ?? "") || (isNot(word) && before[index + 1] === "("))) return false;
+  if (isNot(words[at - 1])) {
+    return !isNot(words[at - 2]) && !otherBranch(words.slice(at + 2), "(", ")", true) && !otherBranch(before.slice(0, -1).reverse(), ")", "(", !words.slice(at + 2).some((word) => FIND_ACTS.test(word ?? "")));
+  }
+  const branch = [...before].reverse().find((word) => word !== "(");
+  const startsBranch = isOr(branch) || before.every((word) => word !== undefined && (!word.startsWith("-") || /^-(?:[HLP]|maxdepth|xdev|mount)$/.test(word)));
+  if (!startsBranch || words.some((word) => word === "-depth" || word === "-d" || word === "-delete")) return false; // -prune does nothing with -depth
+  const past = (index: number): number => (words[index] === ")" ? past(index + 1) : index);
+  let next = at + 2;
+  while (isOr(words[next]) && FIND_NAME_TESTS.has(words[next + 1] ?? "")) next += 3; // ( TEST -o -name OTHER ) -prune
+  if (next > at + 2 && words[next] !== ")") return false;
+  next = past(next);
+  if (words[next] !== "-prune") return false;
+  next = past(next + 1);
+  const opened = words.slice(0, next).filter((word) => word === "(").length - words.slice(0, next).filter((word) => word === ")").length;
+  return opened === 0 && isOr(words[next]) && words.slice(next).some((word) => FIND_ACTS.test(word ?? ""));
+}
+
+/** Whether an `-o` stands beside the place `words` lead away from: in its group or one around it. Outside every group, `outermost` says whether it counts. */
+function otherBranch(words: readonly (string | undefined)[], opens: string, closes: string, outermost: boolean): boolean {
+  let depth = 0;
+  let found = false;
+  for (const word of words) {
+    if (word === opens) depth += 1;
+    else if (word === closes && depth > 0) depth -= 1;
+    else if (word === closes) { if (found) return true; }
+    else if (isOr(word) && depth === 0) found = true;
+  }
+  return found && outermost;
+}
 
 /**
  * The words of one command that only EXCLUDE paths from what a program walks: `find … -not -path P`
- * / `! -name P`, `find … -path P -prune`, `--exclude=P` / `--exclude P` (and `-dir`, `--ignore`), and
+ * / `! -name P`, `find … -path P -prune -o`, `--exclude=P` / `--exclude P` (and `-dir`, `--ignore`, `--ignore-pattern`), and
  * `zip … -x P…`. Used only for quoted patterns (see {@link ShellPathTracker.check}).
  */
 export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellFieldInfo> {
   const out = new Set<ShellFieldInfo>();
+  const words = findExpression(fields.map((field) => field.literal));
   const zip = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "zip");
+  const prunes = words.includes("-prune");
+  let tests = 0;
   for (let i = 0; i < fields.length; i += 1) {
     const word = fields[i]!.literal;
     const next = fields[i + 1];
     if (word === undefined) continue;
-    if ((word === "-not" || word === "!") && FIND_NAME_TESTS.has(next?.literal ?? "") && fields[i + 2] !== undefined) out.add(fields[i + 2]!);
-    else if (FIND_NAME_TESTS.has(word) && next !== undefined && fields[i + 2]?.literal === "-prune") out.add(next);
+    if (FIND_NAME_TESTS.has(word) && next !== undefined) {
+      if ((prunes || isNot(words[i - 1])) && (tests += 1) <= MAX_FIND_TESTS && findLeavesOut(words, i)) out.add(next);
+    }
     else if (EXCLUDE_ATTACHED.test(word)) out.add(fields[i]!);
     else if (EXCLUDE_OPTION.test(word) && next !== undefined) out.add(next);
     else if (zip && (word === "-x" || word === "--exclude")) {
@@ -472,6 +550,59 @@ function codePathPieces(text: string): string[] {
   if (!/["'`,]/.test(text)) return [];
   const git = readsGitObjects(text.split(/[\s"'`,()[\]{}]+/));
   return text.split(WORD_BREAK).filter((word) => /["'`,]/.test(word)).flatMap((word) => quotedPathPieces(word, git)).filter((piece) => !/^-|[*?$]/.test(piece));
+}
+
+/**
+ * What a quoted pattern that a tool expands (`find -name '.env*'`) may reach: the protected `names` its parts match, and the
+ * text before its first wildcard, as a word on its own would. `asks`: only a part with a wildcard among its first two characters
+ * matches one (`*env*`), and not another file with the same ending: `*`, `*.test.*` and `*.local` are for files in general.
+ * `.git` counts with a path behind it, since `.git*` is mostly `.gitignore`. A pattern that leaves files out (`!P`, git's `:!P`)
+ * reaches nothing.
+ */
+function patternReach(pattern: string, names: readonly string[]): { readonly places: readonly string[]; readonly asks: boolean } {
+  if (/^(?:!|:(?:[!^]|\([^)]*exclude))/.test(pattern)) return { places: [], asks: false };
+  if (pattern.length > 4_096) return { places: [], asks: !/[\s"'`]/.test(pattern) }; // code and data have one of these
+  const places = new Set<string>();
+  let asks = false;
+  // A `/` in brackets does not end a part. No name has one, so `?` matches at least as much.
+  for (const text of braceChoices(pattern.replace(/^:(?:\([^)]*\)|\/)/, "").replace(/\[[^\]/]*\/[^\]]*\]/g, "?"))) {
+    const parts = text.split("/");
+    const first = parts.findIndex((part) => /[*?[]/.test(part));
+    if (first === -1) { places.add(text); continue; }
+    const [start, wildcard] = parts[first]!.split(/([*?[])/, 2);
+    // `.env.*` starts with `.env`; `secrets.*key` and `secrets?` are mostly text to search for.
+    const begins = start!.startsWith(".") ? start!.replace(/\.$/, "") : wildcard === "*" ? start! : "";
+    // Without a folder before it, the beginning counts only when it is a protected name.
+    const counts = first > 0 || names.some((name) => path.basename(name).toLowerCase() === begins.toLowerCase());
+    const reached = new Set(counts ? [begins] : []);
+    for (const [index, part] of parts.entries()) {
+      if (index < first) continue;
+      const last = index === parts.length - 1;
+      const glob = fieldGlobSegments([{ kind: "lit", text: part, glob: true }])?.segments[0];
+      const matches = (name: string): boolean => (glob === undefined ? name === part : matchGlobSegment(glob, name, false, true));
+      const matched = names.filter((name) => !(last && name === ".git") && matches(name));
+      if (!/^.?[*?[]/su.test(part)) matched.forEach((name) => reached.add(name));
+      else asks ||= matched.some((name) => (name.startsWith(".") || !/^[^*?[]\*$/su.test(part)) && !matches(name.replace(/[a-z]+/i, (stem) => "z".repeat(stem.length))));
+    }
+    if (first === parts.length - 1) reached.delete(".git");
+    reached.delete("");
+    for (const name of reached) places.add([...parts.slice(0, first), name].join("/"));
+  }
+  return { places: [...places], asks };
+}
+
+/** `a{b,c}` as `ab` and `ac`. Past 64 of them, whatever follows the first `{` may match anything. */
+function braceChoices(pattern: string): string[] {
+  let texts = [pattern];
+  for (;;) {
+    const next = texts.flatMap((text) => {
+      const group = /^(.*)\{([^{}]*)\}(.*)$/su.exec(text);
+      return group === null ? [text] : group[2]!.split(",").map((choice) => `${group[1]}${choice}${group[3]}`);
+    });
+    if (next.length > 64) return [pattern.replace(/\{.*$/su, "*")];
+    if (next.every((text, index) => text === texts[index])) return next;
+    texts = next;
+  }
 }
 
 const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);

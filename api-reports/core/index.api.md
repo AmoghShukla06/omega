@@ -22702,6 +22702,9 @@ export function createFirecrawlSearchPort(options: {
 }): WebSearchPort;
 
 // @public
+export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean): (name: string) => boolean;
+
+// @public
 export function createForestRouter(options: ForestRouterOptions): ForestRouter;
 
 // @public
@@ -42550,6 +42553,9 @@ export function isExplicitDetachedServiceCommand(command: string): boolean;
 
 // @public
 export function isFailureDistillResult(value: unknown): value is FailureDistillResult;
+
+// @public
+export function isForbiddenNameFamily(entry: string): boolean;
 
 // @public
 export function isForgeDecision(value: BuildDecision): value is ForgeBuildDecision;
@@ -85764,6 +85770,7 @@ export interface SandboxCommandUnresolved {
     readonly detail: string;
     // (undocumented)
     readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly path?: string;
 }
 
 // @public
@@ -89081,6 +89088,7 @@ export interface ShellLineGuardPolicy {
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
+    readonly protectedNames?: readonly string[];
     readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
     readonly protectedPaths?: readonly string[];
     readonly protectedTargets?: readonly {
@@ -89106,6 +89114,7 @@ export interface ShellLineVerdict {
         readonly program: string;
         readonly via?: string;
     };
+    readonly instead?: string;
     // (undocumented)
     readonly protectedPath?: {
         readonly matched: string;

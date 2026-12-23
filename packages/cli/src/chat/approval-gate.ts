@@ -1140,7 +1140,7 @@ async function approveTerminalCommand(
   // Keep original input in detail: the card's existing sanitizer and whole-request
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
-  const detail = [
+  const inputDetail = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
     ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
@@ -1164,6 +1164,9 @@ async function approveTerminalCommand(
   }
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
+  // A protected file the line lists or loads is named on the card, so the person knows what they are asked about.
+  const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : []));
+  const detail = [...named, ...(inputDetail.length > 0 ? [inputDetail] : [])].join("\n");
   const spawn = sandboxSpawnForRequest(request, sandbox);
   const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
   const unresolved = inspection?.unresolved[0]
