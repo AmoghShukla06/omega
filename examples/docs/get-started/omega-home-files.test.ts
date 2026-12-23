@@ -111,6 +111,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
   // The unsent message of each chat session, named by a digest of the session id.
   [cli("chat/tui/composer-draft-store.ts")]: { writes: ["composer-drafts"], derived: ["<digest>.json"] },
+  // Cookies and local storage of the browser tools, one file per profile name (browser.profile).
+  [cli("chat/browser-profile.ts")]: { writes: ["browser-profiles"], derived: ["<profile>.json"] },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
   [cli("chat/directory-trust.ts")]: {
