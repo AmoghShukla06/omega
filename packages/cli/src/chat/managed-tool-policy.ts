@@ -27,6 +27,7 @@ import {
   type ManagedPathHit,
   type ManagedPathRule,
 } from "./managed-path-rules.js";
+import { policyReadReason } from "./policy-read-reason.js";
 import { pathArgumentTargets, pathGlobMatches } from "./tool-argument-validators.js";
 
 export type ManagedPolicyDecision =
@@ -43,8 +44,8 @@ export type ManagedPolicyDecision =
 export interface ManagedToolPolicyContext {
   /** Relative paths, and `path:` rules, resolve against this directory. Default the process cwd. */
   readonly workspaceRoot?: string;
-  /** Another directory a deny or ask `path:` rule also resolves against: a lane's session workspace. */
-  readonly sharedRoot?: string;
+  /** Other directories a deny or ask `path:` rule also resolves against: the session workspace of a lane or a member's copy. */
+  readonly sharedRoots?: readonly string[];
   /** The directory the command runs in, relative to the workspace root or absolute. */
   readonly cwd?: string;
   /** The call's literal path arguments (`path`, `from`, `to`, …), each one path, never shell syntax. */
@@ -272,8 +273,7 @@ export function managedToolPolicyMayStop(
   const rules = [...(policy?.deny ?? []), ...(policy?.ask ?? [])];
   if (rules.length === 0) return undefined;
   const line = commandLine?.trim() ?? "";
-  if (!regExpTest(/^[\w-]{0,64}$/u, line))
-    return `A policy rule must read the command of "${toolName}".`;
+  if (!regExpTest(/^[\w-]{0,64}$/u, line)) return policyReadReason(toolName);
   const { scoped, segments } = ruleCandidates(toolName, line);
   const rule =
     rules.find((each) => covers(each, [...scoped, ...segments], "deny")) ??
@@ -315,9 +315,8 @@ class CallPaths {
   }
 
   private compiled(patterns: readonly string[]): readonly ManagedPathRule[] {
-    const { sharedRoot } = this.context;
     const roots = new Set([this.options.workspaceRoot]);
-    if (sharedRoot !== undefined) roots.add(path.resolve(sharedRoot));
+    for (const root of this.context.sharedRoots ?? []) roots.add(path.resolve(root));
     return patterns.flatMap((pattern) =>
       [...roots].map((workspaceRoot) =>
         compileManagedPathRule(pattern, { ...this.options, workspaceRoot }),

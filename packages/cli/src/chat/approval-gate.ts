@@ -60,7 +60,7 @@ import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, Chat
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
-import { evaluateManagedToolPolicy, type ManagedPolicyDecision } from "./managed-tool-policy.js"; import { managedPolicyApprovalRequirement, managedPolicyCall, type ManagedPolicyRequirementOptions } from "./managed-policy-requirement.js";
+import { evaluateManagedToolPolicy, type ManagedPolicyDecision } from "./managed-tool-policy.js"; import { sentOnlyForPolicyRead } from "./policy-read-reason.js"; import { managedPolicyApprovalRequirement, managedPolicyCall, type ManagedPolicyRequirementOptions } from "./managed-policy-requirement.js";
 import { validateToolArguments, type ToolArgumentValidator } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
@@ -766,7 +766,7 @@ function makeChatApproveToolBase(
     const managedAllow = (toolLevel?: OmegaCommandRiskLevel): string | undefined => !forcedAskByPolicy
       ? managedAllowFor(managedToolDecision, toolCommandLine, toolLevel) ?? managedAllowFor(profileToolDecision, toolCommandLine, toolLevel)
       : undefined;
-    const managedAllowReason = managedAllow();
+    const managedAllowReason = managedAllow(); if (!forcedAskByPolicy && !(mode === "plan" && planModeRefuses(request)) && sentOnlyForPolicyRead(request)) return { approved: true, reason: "No policy rule covers this call; auto-approved, as its own tool policy asks nobody.", reviewerId: CHAT_CONFIRM_REVIEWER };
     if (mode === "plan" && planModeRefuses(request)) {
       return {
         approved: false,

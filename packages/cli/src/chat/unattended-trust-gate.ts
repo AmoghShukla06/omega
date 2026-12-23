@@ -34,7 +34,7 @@
  */
 import { FORGE_TOOL_NAME, IMPROVE_TOOL_NAME, RuntimeToolForge, type ToolAnnotations, type ToolApprovalDecision, type ToolApprovalRequest, type ToolCall, type ToolDefinition } from "@omega/core";
 import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./approval-tool-source.js";
-import { directoryTrustAllowsRelaxations, resolveDirectoryKey } from "./directory-trust.js";
+import { directoryTrustAllowsRelaxations, resolveDirectoryKey } from "./directory-trust.js"; import { policyReadReason } from "./policy-read-reason.js";
 
 /** The refusal text: what was withheld, why, and where the action can still run. */
 export function unattendedReducedTrustRefusal(toolName: string, hint: string): string {
@@ -170,16 +170,16 @@ export function reducedForgeApprovalRequirement(
       : undefined;
 }
 
-/** The first requirement that asks wins; `undefined` entries are skipped. */
+/** The first requirement that asks wins, but a mere {@link policyReadReason} gives way to a later one; `undefined` entries are skipped. */
 export function firstApprovalRequirement(
   ...requirements: readonly (((tool: ToolDefinition | undefined, call: ToolCall) => string | undefined) | undefined)[]
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
   return (tool, call) => {
-    for (const requirement of requirements) {
+    let read: string | undefined; for (const requirement of requirements) {
       const reason = requirement?.(tool, call);
-      if (reason !== undefined) return reason;
+      if (reason !== undefined && reason !== policyReadReason(call.name)) return reason; read ??= reason;
     }
-    return undefined;
+    return read;
   };
 }
 

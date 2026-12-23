@@ -385,7 +385,7 @@ export function createToolCapableElasticMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await options.runtime.run(memberAgent, runInput, {
+    const run = await inMemberCopy(undefined, () => options.runtime.run(memberAgent, runInput, {
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -413,7 +413,7 @@ export function createToolCapableElasticMemberRunner(
         const identity = identities.result(result, context);
         await options.onToolResult?.({ unitId: input.unit.id, subtask: input.unit.subtask, result, ...(identity !== undefined ? { identity } : {}) });
       },
-    });
+    }));
     return {
       text: contentToText(run.content),
       toolResults: run.toolResults.length > 0 ? run.toolResults : toolResults,
@@ -465,7 +465,7 @@ export function createToolCapableSocietyMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => options.runtime.run(agent, runInput, {
+    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => inMemberCopy(copy?.root, () => options.runtime.run(agent, runInput, {
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -512,7 +512,7 @@ export function createToolCapableSocietyMemberRunner(
         // A steer queued for this member reaches its next model call, after this turn's tool results.
         return input.context.takeSteers?.((context?.turn ?? 0) + 2).map((content): Message => ({ role: "user", content }));
       },
-    }));
+    })));
     const operatorOutput = options.roleTakeover?.consumeSocietyRoleOutput(role);
     return operatorOutput ?? contentToText(run.content);
   };
@@ -607,7 +607,7 @@ function memberCopyScope(
 
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import path from "node:path";
-import type { Sandbox } from "@omega/core";
+import type { Sandbox } from "@omega/core"; import { inMemberCopy } from "../chat/member-copy-root.js";
 import { SOCIETY_COPIES_DIRECTORY } from "./member-copies.js";
 
 /**

@@ -18,13 +18,17 @@ import {
   managedToolPolicyMayStop,
   type ManagedToolPolicyContext,
 } from "./managed-tool-policy.js";
+import { memberCopyRoot } from "./member-copy-root.js";
 import type { PermissionProfile } from "./permission-profiles.js";
 import { commandLineFromArgs, stringField } from "./utils.js";
 
 /** The arguments of Omega's own search tools that hold the text to look for, never a path. */
 const SEARCH_TEXT: Readonly<Record<string, string>> = { grep: "pattern", file_search: "query" };
 
-/** What the policy rules read of one call: its command line and the paths its arguments name. */
+/**
+ * What the policy rules read of one call: its command line and the paths its arguments name. A society
+ * member's call is read where its tools work, in its own copy, and the rules hold there and in the workspace.
+ */
 export function managedPolicyCall(
   call: Pick<ToolApprovalRequest, "toolName" | "arguments" | "annotations">,
   workspaceRoot: string,
@@ -35,11 +39,15 @@ export function managedPolicyCall(
   const text = own === undefined || !Object.hasOwn(SEARCH_TEXT, own) ? undefined : SEARCH_TEXT[own];
   const cwd = stringField(args, "cwd");
   const stdin = stringField(args, "stdin");
+  const copy = memberCopyRoot();
+  const sharedRoots = [copy === undefined ? undefined : workspaceRoot, sharedRoot].filter(
+    (root) => root !== undefined,
+  );
   return {
     commandLine: commandLineFromArgs(args),
     context: {
-      workspaceRoot,
-      ...(sharedRoot !== undefined ? { sharedRoot } : {}),
+      workspaceRoot: copy ?? workspaceRoot,
+      ...(sharedRoots.length > 0 ? { sharedRoots } : {}),
       ...(cwd !== undefined ? { cwd } : {}),
       paths: managedPathArguments(args),
       mentions: managedArgumentMentions(
