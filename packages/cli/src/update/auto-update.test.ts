@@ -4,9 +4,9 @@
  * concurrency lock safety, and 1-command rollback preservation after an automatic swap.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,7 +23,8 @@ import {
   isGitHubReleasesSource,
   parseGitHubChecksumsManifest
 } from "./github-release-source.js";
-import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
+import { processInfo } from "./process-info.js";
+import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate } from "./bundle-update.js";
 import { maybeShowUpdateNotice, runUpdateCommand } from "./update-command.js";
 
@@ -398,6 +399,76 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     });
   });
 
+  it("keeps the version, and says why once, when it cannot tell whether another session of the bundle is open", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-auto-unclear-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const log = path.join(env.OMEGA_HOME, "auto-update.log");
+    const background = async (version: string): Promise<void> => {
+      const serve = vi.fn(serverFetch(version, bundleTarball(bundle.root, version)));
+      vi.stubGlobal("fetch", serve as unknown as typeof fetch);
+      const unclear = { waitForLauncherExit: async () => true, otherBundleProcesses: () => undefined };
+      await asEntry(bundle.entry, async () => {
+        expect(await runUpdateCommand(["--auto", "--background"], captureIo(env).io, { kind: "npm-bundle", version: "0.1.0" }, unclear)).toBe(0);
+      });
+      expect(serve.mock.calls.map(([url]) => String(url))).toEqual(["https://r.example/stable/latest.json"]); // asked, nothing downloaded
+      expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
+    };
+    const launch = (): string => {
+      const out = captureIo(env);
+      maybeShowUpdateNotice(out.io, bundle.root, env, { spawn: () => ({ unref: () => {} }) });
+      return out.text();
+    };
+    const why = " (it did not update itself: it cannot tell whether another omega is open, see auto-update.log)";
+    await background("0.1.0");
+    expect([launch(), existsSync(log)]).toEqual(["", false]);
+    await background("0.2.0");
+    expect(readFileSync(log, "utf8")).toMatch(
+      /^\S+Z omega 0\.1\.0 was not updated to 0\.2\.0: omega cannot tell whether another omega runs from this install\. omega 0\.1\.0 is still installed\.\n$/u
+    );
+    expect([launch(), launch()]).toEqual([`↑ omega 0.2.0 is available — run \`omega update\`${why}\n`, "↑ omega 0.2.0 is available — run `omega update`\n"]);
+    await background("0.2.0"); // the next day, the same version
+    expect(launch()).toBe("↑ omega 0.2.0 is available — run `omega update`\n");
+    persistUpdateCheckState({ skippedVersion: "0.3.0" }, env); // rolled back from it: that is why it is not installed
+    rmSync(log);
+    await background("0.3.0");
+    expect([existsSync(log), readUpdateCheckState(env)]).toEqual([false, expect.objectContaining({ latestVersion: "0.3.0", skippedVersion: "0.3.0" })]);
+    expect(readUpdateCheckState(env)?.sessionsUnclear).toBeUndefined();
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    await asEntry(bundle.entry, () => runUpdateCommand(["--auto", "--background"], captureIo(env).io, { kind: "npm-bundle", version: "0.1.0" }, { waitForLauncherExit: async () => true, otherBundleProcesses: () => undefined }));
+    expect(readUpdateCheckState(env)?.latestVersion).toBe("0.3.0"); // the server did not answer: what was known stays
+  });
+
+  it("keeps the version when a chat opens during the download, and installs that download the next time", async () => {
+    const bundle = installShBundle("0.1.0", { base: "https://r.example", channel: "stable" });
+    const env = { OMEGA_HOME: scratch("omega-auto-home-") };
+    const server = serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0"));
+    const kept = path.join(path.dirname(bundle.pkgDir), ".cli.download.tgz");
+    let downloads = 0;
+    vi.stubGlobal("fetch", (async (input: string | URL | Request) => {
+      if (String(input).endsWith(".tgz")) downloads += 1;
+      return server(input);
+    }) as typeof fetch);
+    const background = (open: () => boolean): Promise<number> =>
+      asEntry(bundle.entry, () =>
+        runUpdateCommand(["--auto", "--background"], captureIo(env).io, { kind: "npm-bundle", version: "0.1.0" }, {
+          waitForLauncherExit: async () => true,
+          otherBundleProcesses: () => (open() ? [4242] : []),
+        }),
+      );
+    for (const damaged of [false, true]) {
+      downloads = 0;
+      expect(await background(() => downloads > 0)).toBe(0);
+      expect([versionOf(bundle.pkgDir), downloads, existsSync(kept), readUpdateCheckState(env)]).toEqual(["0.1.0", 1, true, undefined]);
+      if (damaged) writeFileSync(kept, "x");
+      expect(await background(() => false)).toBe(0);
+      expect([versionOf(bundle.pkgDir), downloads, existsSync(kept)]).toEqual(["0.2.0", damaged ? 2 : 1, false]);
+      expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedFrom: "0.1.0", autoUpdatedTo: "0.2.0" });
+      rmSync(path.join(env.OMEGA_HOME, "update-check.json"));
+      rmSync(bundle.pkgDir, { recursive: true });
+      writeBundle(bundle.pkgDir, "0.1.0", { helper: false });
+    }
+  });
+
   it("non-blocking auto-update lock skips cleanly when another live updater holds the lock", async () => {
     const env = { OMEGA_HOME: scratch("omega-auto-lock-home-") };
     const lockDir = autoUpdateLockPath(env);
@@ -413,5 +484,77 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     const reclaimed = await withAutoUpdateLock(env, ran);
     expect(reclaimed).toEqual({ acquired: true, value: "ran" });
     expect(existsSync(lockDir)).toBe(false);
+  });
+
+  it("takes a lock without a readable owner once it is some seconds old, and waits for a new one", async () => {
+    const env = { OMEGA_HOME: scratch("omega-auto-lock-home-") };
+    const lockDir = autoUpdateLockPath(env);
+    const free = { acquired: true, value: "ran" };
+    const take = (now?: number): Promise<unknown> => withAutoUpdateLock(env, async () => "ran", now);
+    for (const owner of [undefined, "", '{"pid":1', "null", '{"pid":"x"}']) {
+      mkdirSync(lockDir, { recursive: true });
+      if (owner !== undefined) writeFileSync(path.join(lockDir, "owner.json"), owner);
+      expect(await take(), String(owner)).toEqual({ acquired: false }); // its update may be about to write it
+      const before = new Date(Date.now() - 30_000);
+      utimesSync(lockDir, before, before);
+      expect(await take(), String(owner)).toEqual(free);
+      expect(readdirSync(env.OMEGA_HOME)).toEqual([]);
+    }
+    mkdirSync(lockDir); // made before the clock was set back
+    utimesSync(lockDir, new Date(Date.now() + 3_600_000), new Date(Date.now() + 3_600_000));
+    expect(await take()).toEqual(free);
+    // An update that was killed while it took a lock over does not block for long either.
+    mkdirSync(lockDir);
+    writeFileSync(`${lockDir}.takeover`, "");
+    const later = Date.now() + 30_000;
+    const before = new Date(Date.now() - 30_000);
+    utimesSync(lockDir, before, before);
+    expect(await take()).toEqual({ acquired: false });
+    expect(await take(later)).toEqual(free);
+    expect(readdirSync(env.OMEGA_HOME)).toEqual([]);
+  });
+
+  it("tells a running update from a process that got the number of a killed one", async (test) => {
+    if (processInfo(process.pid) === undefined) test.skip(); // Windows
+    const env = { OMEGA_HOME: scratch("omega-auto-lock-home-") };
+    const lockDir = autoUpdateLockPath(env);
+    const minute = 60_000;
+    const run = async (title: string): Promise<{ pid: number; taken: (createdAt: number, now?: number) => Promise<boolean>; end: () => void }> => {
+      const child = spawn(process.execPath, ["-e", `process.title = ${JSON.stringify(title)}; console.log("up"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "pipe", "ignore"] });
+      await new Promise((resolve) => child.stdout.once("data", resolve));
+      const pid = child.pid!;
+      const taken = async (createdAt: number, now?: number): Promise<boolean> => {
+        mkdirSync(lockDir, { recursive: true });
+        writeFileSync(path.join(lockDir, "owner.json"), JSON.stringify({ pid, createdAt }));
+        return (await withAutoUpdateLock(env, async () => undefined, now)).acquired;
+      };
+      return { pid, taken, end: () => child.kill("SIGKILL") };
+    };
+    const [omega, other] = [await run("omega"), await run("sleeper")];
+    try {
+      const now = Date.now();
+      expect(processInfo(omega.pid)?.command).toMatch(/^omega( |$)/u);
+      expect(Math.abs((processInfo(omega.pid)?.startedAt ?? 0) - now)).toBeLessThan(minute);
+      // The lock is older than the process: not its lock. Another omega waits, as the clock may have been set forward.
+      expect(await other.taken(now - 5 * minute)).toBe(true);
+      expect(await omega.taken(now - 5 * minute)).toBe(false);
+      expect(await omega.taken(now - 11 * minute)).toBe(true);
+      // The process is older than the lock: an update by hand keeps it as long as it runs.
+      expect(await omega.taken(now, now + 5 * minute)).toBe(false);
+      expect(await omega.taken(now, now + 120 * minute)).toBe(false);
+      expect(await other.taken(now, now + 5 * minute)).toBe(false);
+      expect(await other.taken(now, now + 11 * minute)).toBe(true);
+    } finally {
+      omega.end();
+      other.end();
+    }
+  });
+
+  it("leaves a lock that another update took over meanwhile", async () => {
+    const env = { OMEGA_HOME: scratch("omega-auto-lock-home-") };
+    const owner = path.join(autoUpdateLockPath(env), "owner.json");
+    const theirs = JSON.stringify({ pid: process.ppid, createdAt: Date.now() });
+    await withAutoUpdateLock(env, async () => writeFileSync(owner, theirs));
+    expect(readFileSync(owner, "utf8")).toBe(theirs);
   });
 });

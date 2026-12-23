@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderOmegaLauncher } from "./launcher-env-file.mjs";
 
@@ -481,6 +482,54 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("names its folder in the process title when it may leave no marker there", (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may write everywhere
+    const dir = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(path.join(dir, "omega.mjs"), "process.stdout.write(process.title);");
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const title = () => {
+        const result = runCmd(process.execPath, [launcher], { cwd: dir, env });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout;
+      };
+      expect(title()).toBe("omega");
+      chmodSync(path.join(dir, ".omega-sessions"), 0o555); // made by another account
+      expect(title()).toBe(`omega ${dir}`);
+      rmSync(path.join(dir, ".omega-sessions"), { recursive: true });
+      chmodSync(dir, 0o555); // the package of another account
+      expect(title()).toBe(`omega ${dir}`);
+    } finally {
+      chmodSync(dir, 0o755);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("keeps a title that names the launcher's folder when the CLI starts, and only that one", async () => {
+    // Side by side and without blocking the test worker: each start loads the whole CLI from its source.
+    const start = (title) =>
+      promisify(execFile)(
+        process.execPath,
+        [
+          `--title=${title}`,
+          "--import",
+          "tsx",
+          "--import",
+          "data:text/javascript,process.on('exit',()=>console.error('title='+process.title))",
+          path.join(import.meta.dirname, "../src/index.ts"),
+          "--version",
+        ],
+        { cwd: path.join(import.meta.dirname, ".."), env: process.env },
+      );
+    const [named, plain] = await Promise.all([start("omega /opt/omega"), start("node")]);
+    expect(named.stderr).toContain("title=omega /opt/omega\n");
+    expect(plain.stderr).toContain("title=omega\n");
+  }, 60_000);
   it("run by root, gives its marker folder to the owner of the package", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
     try {

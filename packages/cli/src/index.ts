@@ -24,7 +24,7 @@ import { paintStartupProgress } from "./startup-progress.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-if (isMainModule()) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name)
+if (isMainModule() && !process.title.startsWith("omega /")) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name; so does a launcher that named its folder)
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
  *
