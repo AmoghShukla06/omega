@@ -4,7 +4,7 @@
  */
 import * as childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,11 +31,19 @@ import type { OrchestrationLaunchSpec, OrchestrationOsLimits } from "./orchestra
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
-  return { ...actual, spawn: vi.fn(actual.spawn) };
+  /** A faked CLI is in no search directory, so it cannot be started: it answers `--version` here. */
+  const spawnSync = ((file: string, args: readonly string[], ...rest: unknown[]) =>
+    fakeCli.files !== undefined && args[0] === "--version"
+      ? { stdout: fakeCli.version }
+      : Reflect.apply(actual.spawnSync, undefined, [file, args, ...rest])) as typeof actual.spawnSync;
+  return { ...actual, spawnSync, spawn: vi.fn(actual.spawn) };
 });
 
 /** The file each container CLI name resolves to in every search directory; while set, a name left out is not installed. */
-const fakeCli = vi.hoisted(() => ({ files: undefined as { readonly docker?: string; readonly podman?: string } | undefined }));
+const fakeCli = vi.hoisted(() => ({
+  files: undefined as { readonly docker?: string; readonly podman?: string } | undefined,
+  version: "Docker version 29.1.3, build f52814d"
+}));
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
@@ -108,6 +116,48 @@ describe.runIf(process.platform !== "win32")("container CLI discovery", () => {
   it("names the ownership rule when no CLI is usable", async () => {
     fakeCli.files = { docker: cli("docker", 0o777), podman: cli("podman") };
     expect(await probeDockerOrchestrationLauncher()).toMatchObject({ ok: false, message: expect.stringContaining("writable only by its owner") });
+  });
+});
+
+describe.runIf(process.platform !== "win32")("a home folder in the chat's folder", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "omega-container-home-"));
+    mkdirSync(path.join(root, "home"));
+    vi.stubEnv("OMEGA_CONTAINER_RUNTIME", undefined);
+  });
+  afterEach(() => {
+    fakeCli.files = undefined;
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const probe = async (name: "docker" | "podman", home: string, version = "Docker version 29.1.3, build f52814d") => {
+    fakeCli.version = version;
+    const file = path.join(root, name);
+    writeFileSync(file, "");
+    chmodSync(file, 0o755);
+    fakeCli.files = { [name]: file };
+    vi.stubEnv("HOME", home);
+    vi.mocked(childProcess.spawn).mockClear();
+    return await probeDockerOrchestrationLauncher({ workspaceRoot: root });
+  };
+
+  it.each(["podman", "docker"] as const)("stops Podman, which reads its settings there, before it is started as %s", async (name) => {
+    expect(await probe(name, path.join(root, "home"), "podman version 4.9.3")).toMatchObject({ ok: false, message: expect.stringContaining("Podman is refused: it reads its settings") });
+    expect(childProcess.spawn).not.toHaveBeenCalled();
+  });
+
+  it("stops neither Podman with another home nor Docker", async () => {
+    const other = mkdtempSync(path.join(tmpdir(), "omega-container-home-other-"));
+    try {
+      for (const [name, home] of [["podman", other], ["docker", path.join(root, "home")]] as const) {
+        const result = await probe(name, home);
+        expect(result.ok ? "" : result.message, name).not.toContain("is refused");
+        expect(childProcess.spawn, name).toHaveBeenCalled();
+      }
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

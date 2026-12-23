@@ -194,10 +194,10 @@ export function chatSandboxLineFor(
  */
 export type ChatCodeScriptsLauncher = "docker" | "podman" | "bwrap" | "sandbox-exec" | "none";
 
-export async function chatCodeScriptsLauncher(scriptsOn: boolean): Promise<ChatCodeScriptsLauncher | undefined> {
+export async function chatCodeScriptsLauncher(scriptsOn: boolean, workspaceRoot?: string): Promise<ChatCodeScriptsLauncher | undefined> {
   if (!scriptsOn) return undefined;
   try {
-    const choice = await (await import("./orchestration-script-launcher.js")).resolveOrchestrationLauncher();
+    const choice = await (await import("./orchestration-script-launcher.js")).resolveOrchestrationLauncher(workspaceRoot !== undefined ? { workspaceRoot } : {});
     return choice.ok ? choice.launcher.kind : "none";
   } catch {
     return "none";
@@ -219,6 +219,6 @@ export async function chatSessionSandboxStartLine(
   };
   const mountNamespace = once?.onHost === true ? once.mountNamespace() : undefined;
   const shellUnconfined = mountNamespace !== undefined && !mountNamespace.enforced;
-  return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn) : undefined);
+  return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn, workspaceRoot) : undefined);
 }
 

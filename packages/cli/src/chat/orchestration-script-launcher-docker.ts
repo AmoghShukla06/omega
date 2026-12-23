@@ -40,7 +40,7 @@ import type {
   OrchestrationOsLimits
 } from "./orchestration-script-launcher.js";
 import { regExpTest } from "../own-fields.js";
-import { containerRuntimePreference, type ContainerRuntime } from "@omega/core";
+import { containerRuntimePreference, usableContainerRuntime, type ContainerRuntime } from "@omega/core";
 
 /** The node image the container runs: node 22.18.0 bookworm-slim, pinned by its multi-arch index digest. */
 export const ORCHESTRATION_DOCKER_IMAGE = "node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e";
@@ -350,8 +350,7 @@ export function dockerOrchestrationArgs(
  * stop it) and deletes the profile.
  * @throws Error from `command` when this architecture has no seccomp profile.
  */
-export function dockerOrchestrationLauncher(dockerPath: string): OrchestrationLauncher {
-  const runtime = runtimeOfCli(dockerPath);
+export function dockerOrchestrationLauncher(dockerPath: string, runtime: ContainerRuntime = runtimeOfCli(dockerPath)): OrchestrationLauncher {
   return {
     kind: runtime,
     enforcement: ORCHESTRATION_DOCKER_ENFORCEMENT,
@@ -584,15 +583,25 @@ const firstLine = (text: string): string => text.split("\n").map((line) => line.
  * present locally (it is not pulled), and a confined run of the probe program reports an empty env, uid 65534 and a
  * denied spawn, /tmp write and TCP connect. Any failure returns ok:false with what to install or run.
  *
+ * Podman is refused, before it is started, when a command sandboxed in `workspaceRoot` could change the settings it reads.
+ *
  * Once the docker CLI is found, the probe first sweeps expired orchestration containers with the Omega name
  * prefix and a comparable monotonic deadline, such as one left by a parent that was killed hard. The sweep is
  * bounded in time and its failure does not fail the probe.
  */
-export async function probeDockerOrchestrationLauncher(options: { readonly signal?: AbortSignal } = {}): Promise<DockerOrchestrationProbe> {
+export async function probeDockerOrchestrationLauncher(
+  options: { readonly signal?: AbortSignal; readonly workspaceRoot?: string } = {}
+): Promise<DockerOrchestrationProbe> {
   if (orchestrationSeccompProfile() === undefined) return { ok: false, message: `the docker launcher supports x64 and arm64, not ${process.arch}` };
   const docker = findDockerCli();
   if (docker === undefined) {
     return { ok: false, message: `no usable Docker or Podman CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")} (it must belong to root or to you, and be writable only by its owner); install Docker, Podman or bubblewrap to run orchestration scripts` };
+  }
+  let runtime: ContainerRuntime;
+  try {
+    runtime = usableContainerRuntime(docker, options.workspaceRoot !== undefined ? { root: options.workspaceRoot } : {});
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
   const env = dockerOrchestrationClientEnv();
   await sweepExpiredOrchestrationContainers(docker, env, options.signal);
@@ -601,7 +610,7 @@ export async function probeDockerOrchestrationLauncher(options: { readonly signa
     const detail = firstLine(inspect.stderr) || inspect.error || (inspect.timedOut ? "timed out" : "failed");
     return { ok: false, message: `the image ${ORCHESTRATION_DOCKER_IMAGE} is not available (${detail}); run: docker pull ${ORCHESTRATION_DOCKER_IMAGE}` };
   }
-  const launcher = dockerOrchestrationLauncher(docker);
+  const launcher = dockerOrchestrationLauncher(docker, runtime);
   let command: OrchestrationLaunchCommand;
   try {
     command = launcher.command({ nodeArgs: ORCHESTRATION_DOCKER_PROBE_NODE_ARGS, bootstrapSource: ORCHESTRATION_DOCKER_PROBE_SOURCE, limits: ORCHESTRATION_CHILD_OS_LIMITS });
