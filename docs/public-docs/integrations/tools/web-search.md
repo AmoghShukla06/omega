@@ -17,7 +17,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 - **The answer is in your documents:** [Answer questions over documents](../../tutorials/document-qa.md).
 - **The page needs a login, clicks or typing:** use the [Browser](browser.md).
 - **Many searches a minute with no key:** DuckDuckGo and the engines behind SearXNG may answer with a challenge; use a keyed provider ([At a glance](#at-a-glance)).
-- **Google Programmable Search:** [closed to new customers, and Google ends it for everyone on 2027-01-01](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
+- **Google Programmable Search:** [closed to new customers, and Google ends it on 2027-01-01](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
 
 ## At a glance
 
