@@ -25,11 +25,17 @@ export function createChatWorkflowRuntimeProvider(
   provider: ModelProvider,
   toolSurface?: ChatToolSurface,
 ): ModelProvider {
+  // The compaction fork resends what reached the vendor, so its recording layer sits beneath the
+  // chat's wrappers (compaction-fork.ts).
+  const leaf = recordChatRequests(provider);
   if (toolSurface?.mode === "lean") {
-    return createDeferredToolsProvider(provider, toolSurface);
+    return withChatRequestLeaf(createDeferredToolsProvider(leaf, toolSurface), leaf);
   }
-  return createWorkflowOrganismEntryProvider(
-    toolSurface === undefined ? provider : createDeferredToolsProvider(provider, toolSurface),
+  return withChatRequestLeaf(
+    createWorkflowOrganismEntryProvider(
+      toolSurface === undefined ? leaf : createDeferredToolsProvider(leaf, toolSurface),
+    ),
+    leaf,
   );
 }
 
@@ -39,3 +45,6 @@ export function registerChatWorkflowRuntimeProvider(
 ): void {
   registry.register(createChatWorkflowRuntimeProvider(provider, toolSurfaceByRegistry.get(registry)));
 }
+
+// Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
+import { recordChatRequests, withChatRequestLeaf } from "./compaction-fork.js";

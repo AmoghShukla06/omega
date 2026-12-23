@@ -50,15 +50,14 @@ Text output names the turns folded and kept, the size before and after, and `/hi
 
 ## If something goes wrong
 
-- A summary helper receives older turns as one transcript message, with no tools or handoffs. Chat refuses without a model call if the selected turns contain image, audio or file parts, if the active provider changed, or if the prompt and reserved output do not fit. It asks for a summary half their size. Output is capped at the lowest of 4,096 tokens, a quarter of the context window and the provider’s output limit.
-- Manual `/compact` runs the summary with the chat agent’s instructions. Automatic compaction uses built-in instructions and no memory recall. Before either request, chat masks the known credential values that provider dispatch masks in tool, system and developer text.
-- A cutoff, empty summary or conflicting history rewrite prevents adoption. A fold keeps the turns if the summary would not shrink the transcript (usage, no boundary), or under 197 tokens (no call).
+- Without a [cache fork](../reference/configuration.md), a summary helper gets older turns as one transcript, without tools or handoffs. Chat refuses without a model call if the selected turns contain image, audio or file parts, if the active provider changed, or if the prompt and reserved output do not fit. It asks for a summary half their size. Output is capped at the lowest of 4,096 tokens, a quarter of the context window and the provider’s output limit.
+- Manual `/compact` runs the summary with the chat agent’s instructions. Automatic compaction uses built-in instructions and no memory recall. Before either request, chat masks the known credential values that provider dispatch masks in tool, system and developer text.- A cutoff, empty summary or conflicting history rewrite prevents adoption. A fold keeps the turns if the summary would not shrink the transcript (usage, no boundary), or under 197 tokens (no call).
 
 <details><summary>Source</summary>
 
 Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:104-156`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:167-199`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1837-1847`. Line-mode dispatch: `packages/cli/src/chat-command.ts:3115-3153`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:4137-4164`.
 
-Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1839-2105`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:721-808`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
+Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1866-2127`. On a route that reported prompt-cache use, an automatic fold first resends the session's last request with its reply and one summary request that carries any older turns that request left out; the fork, its checks and when it is skipped: `packages/cli/src/chat/compaction-fork.ts:344-414`; sending it and reading its reply, whose tool calls never run: `packages/cli/src/chat/compaction-fork.ts:432-465`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:721-808`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
 
 
 </details>
