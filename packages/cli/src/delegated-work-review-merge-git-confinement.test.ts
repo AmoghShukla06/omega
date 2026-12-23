@@ -652,15 +652,18 @@ describe.runIf(SEATBELT)("delegated-work review and merge git: the macOS kernel 
     const { base, root, home, cleanup } = await fixture();
     const ttyName = path.join(base, "tty-name");
     // script(1) holds a pty pair and never reads it, so a typed line waits in the slave's input queue; what is written to
-    // the slave comes back on script's stdout.
-    const holder = spawn("/usr/bin/script", ["-q", "/dev/null", "/bin/sh", "-c", `tty > '${ttyName}'; sleep 60`], { stdio: ["pipe", "pipe", "ignore"] });
+    // the slave comes back on script's stdout. Node's pipe to a child is a socket, which script refuses as its stdin
+    // ("tcgetattr/ioctl: Operation not supported on socket"), so `cat` hands the input on through a real pipe.
+    const holder = spawn("/bin/sh", ["-c", `cat | /usr/bin/script -q /dev/null /bin/sh -c "$1"`, "sh", `tty > '${ttyName}'; sleep 60`], { stdio: ["pipe", "pipe", "pipe"], detached: true });
     let seen = "";
+    let holderError = "";
+    holder.stderr.on("data", (chunk: Buffer) => { holderError += chunk.toString("utf8"); });
     holder.stdout.on("data", (chunk: Buffer) => { seen += chunk.toString("utf8"); });
     try {
       await repo(root);
       for (let waited = 0; waited < 10_000 && (await readFile(ttyName, "utf8").catch(() => "")).trim() === ""; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
-      const tty = (await readFile(ttyName, "utf8")).trim();
-      expect(tty).toMatch(/^\/dev\/ttys[0-9]+$/u);
+      const tty = (await readFile(ttyName, "utf8").catch(() => "")).trim();
+      expect(tty, `script(1) holds a terminal: ${holderError}`).toMatch(/^\/dev\/ttys[0-9]+$/u);
       holder.stdin.write("TYPED-LINE\n");
       await new Promise((resolve) => setTimeout(resolve, 300));
       const program = path.join(await ownBin(root), "tty.sh");
@@ -680,7 +683,8 @@ describe.runIf(SEATBELT)("delegated-work review and merge git: the macOS kernel 
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(seen, "control: the write reached the terminal").toContain("FROM-THE-SANDBOX");
     } finally {
-      holder.kill();
+      // The whole group: the shell, cat and script. The terminal closes with script, which ends what runs on it.
+      try { process.kill(-holder.pid!, "SIGKILL"); } catch { /* it has already ended */ }
       await cleanup();
     }
   });

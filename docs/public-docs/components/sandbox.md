@@ -496,7 +496,7 @@ Asserted by the core seatbelt tests, which run on macOS and are skipped on other
 
 <details><summary>Source</summary>
 
-The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:204-291`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:35-42`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:269-285`, `packages/core/src/sandbox-seatbelt-profile.test.ts:326-360`, `packages/core/src/sandbox-seatbelt-profile.test.ts:371-399` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:227-236`.
+The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:204-291`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:35-42`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:275-291`, `packages/core/src/sandbox-seatbelt-profile.test.ts:332-366`, `packages/core/src/sandbox-seatbelt-profile.test.ts:377-405` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:227-236`.
 
 </details>
 
