@@ -10,6 +10,7 @@ import {
   type ToolCall,
   type ToolDefinition,
 } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { loadManagedSettings } from "./managed-settings.js";
 import {
   managedArgumentMentions,
@@ -71,11 +72,12 @@ export function managedPolicyApprovalRequirement(
       (policy) => (policy?.deny?.length ?? 0) + (policy?.ask?.length ?? 0) > 0,
     );
     if (policies.length === 0) return undefined;
+    const annotations = tool !== undefined ? ownField(tool, "annotations") : undefined;
     const { commandLine, context } = managedPolicyCall(
       {
         toolName: call.name,
         arguments: call.arguments,
-        ...(tool?.annotations !== undefined ? { annotations: tool.annotations } : {}),
+        ...(annotations !== undefined ? { annotations } : {}),
       },
       options.workspaceRoot ?? process.cwd(),
       options.sharedRoot,
