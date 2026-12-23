@@ -1,20 +1,31 @@
 /**
  * The line between the person's own configuration and a project's `.omega/models.json`, for providers.
  *
- * A project may define a provider of its own, with a key source of its own. It may not connect anything of the person's
- * to an address it picked: not a provider they defined, not a stored key, and not an environment variable that holds the
- * key of a built-in provider or of one of theirs ({@link projectProviderConflict}).
+ * A project may define a provider of its own, with a key source of its own. It may not send a key of the person's to an
+ * address it picked: not a stored key, and not an environment variable that holds the key of a built-in provider or of
+ * one of theirs. An entry with the id of their own provider and another connection takes its place only once they confirm
+ * it; until then neither is used there, so that no request goes to an address they do not expect. What an earlier version
+ * of Omega already used here goes on as it was, also with such a key ({@link projectProviderEntry}).
  *
- * A project provider also takes effect only as it was when the person trusted the folder. Each trust question shows
+ * A project provider that sends nothing of the person's is covered by their trust in the folder. Any other takes effect
+ * only as it was when the person trusted the folder. Each trust question shows
  * where the project's providers connect and which variables they read ({@link projectProviderEntries}); the answer keeps
  * a digest of those fields in the Omega home ({@link confirmProjectProviders}), and an entry that is new or different
  * since then stays inactive until it is confirmed. An entry the question showed as not used is not covered by the answer:
- * if it becomes usable later, it waits for an answer of its own. The digests are a file of their own, not a field of the
+ * if it becomes usable later, it waits for an answer of its own. A provider that an earlier version of Omega already used
+ * here counts as confirmed ({@link keepProvidersOfEarlierRelease}). The digests are a file of their own, not a field of the
  * trust log: an older Omega sharing the home would read an unknown field there as damage. The file is not keyed, because
  * whoever can write the Omega home can already define a provider in the global models.json; a repository can write neither.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -38,6 +49,7 @@ import {
   directoryTrustStorePath,
   onDiskDirectoryIdentity,
   resolveDirectoryKey,
+  resolveDirectoryTrust,
 } from "../chat/directory-trust.js";
 import { withFileLock } from "../chat/directory-trust-lock.js";
 import {
@@ -45,10 +57,14 @@ import {
   keepsConnection,
   loadModelRegistry,
   type MergedModelRegistry,
+  type OverlayFileState,
   type OverlayProvider,
   MODEL_REGISTRY_OVERLAY_VERSION,
   validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
+import { isCoreModelVendor } from "../backend-name-refusal.js";
+import { earlierReleaseEnd, unchangedSinceEarlierRelease } from "../first-start.js";
+import { regExpTest } from "../own-fields.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
   CONNECT_VENDORS,
@@ -102,6 +118,57 @@ function builtInKeyNames(): readonly string[] {
   ];
 }
 
+/**
+ * The secrets of Omega's own: what it encrypts, signs and signs in with. No project's provider reads one, whatever an
+ * earlier version did. A test compares the list with the environment reference.
+ */
+export const OMEGA_SECRET_VARIABLES: ReadonlySet<string> = new Set([
+  "OMEGA_A2A_SIGNING_KEYRING",
+  "OMEGA_A2A_SIGNING_KEY_PEM",
+  "OMEGA_A2A_SIGNING_PREVIOUS_KEYS_PEM",
+  "OMEGA_A2A_SIGNING_PRIVATE_KEY_PEM",
+  "OMEGA_ACCOUNT_TOKEN",
+  "OMEGA_BRIDGE_TOKEN",
+  "OMEGA_CAPABILITY_PACK_PROVENANCE_KEY",
+  "OMEGA_CODE_WORKER_OAUTH_REFRESH",
+  "OMEGA_CODE_WORKER_OAUTH_TOKEN",
+  "OMEGA_CONTROL_PLANE_TOKEN",
+  "OMEGA_HUB_TOKEN",
+  "OMEGA_IDE_TOKEN",
+  "OMEGA_LOCAL_DEPLOY_KEY",
+  "OMEGA_MANAGED_ACCOUNT_BEARER",
+  "OMEGA_MANAGED_BEARER",
+  "OMEGA_MEMORY_FILE_KEY",
+  "OMEGA_OAUTH_GOOGLE_CLIENT_SECRET",
+  "OMEGA_PLATFORM_CREDENTIAL_DIGEST",
+  "OMEGA_POSTHOG_KEY",
+  "OMEGA_REVISION_CONTROL_DIGEST",
+  "OMEGA_RUN_EVENTS_SECRET",
+  "OMEGA_RUN_STORE_MASK_KEY",
+  "OMEGA_SERVE_TOKEN",
+  "OMEGA_SKILL_SIGNING_KEY",
+  "OMEGA_STORE_KEY",
+  "OMEGA_STUDIO_TOKEN",
+  "OMEGA_TB_OAUTH_REFRESH",
+  "OMEGA_TB_OAUTH_TOKEN",
+  "OMEGA_TELEMETRY_FLUSH_TOKEN",
+  "OMEGA_TOKEN",
+]);
+
+/**
+ * Whether `name` is one of {@link OMEGA_SECRET_VARIABLES} or reads like one. `OMEGA_<service>_API_KEY` does not: it
+ * holds the key of a service the person chose, as a built-in provider's does.
+ */
+function isOmegaSecretName(name: string): boolean {
+  const upper = name.toUpperCase();
+  if (OMEGA_SECRET_VARIABLES.has(upper)) return true;
+  return (
+    upper.startsWith("OMEGA_") &&
+    !/^OMEGA_.+_API_(?:KEY|SECRET)$/.test(upper) &&
+    (isSensitiveSecretFieldName(upper) || /_(?:KEY|REFRESH|PEM)$/.test(upper))
+  );
+}
+
 let builtInKeyVariables: ReadonlySet<string> | undefined;
 
 /** Whether `name` holds the key of a built-in provider, a gateway or Omega (letter case ignored, as Windows does). */
@@ -124,8 +191,8 @@ export function providerVariables(provider: Pick<OverlayProvider, "auth" | "head
 }
 
 /**
- * Why a project's provider entry may not be used whatever the person answered, with what to do about it; undefined when
- * it stays within the project's own configuration.
+ * Why a command may not write a project's provider entry, with what to do about it; undefined when it stays within the
+ * project's own configuration.
  */
 export function projectProviderConflict(
   id: string,
@@ -133,30 +200,94 @@ export function projectProviderConflict(
   registry: Pick<MergedModelRegistry, "files">,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const own = registry.files.find((file) => file.layer === "global");
+  const own = ownFile(registry);
+  const taken = own?.doc?.providers?.[id] !== undefined || isInProvidersFile(id, env);
+  return (
+    ownFileProblem(registry, env) ??
+    (taken ? ownIdConflict(id) : keyConflict(provider, registry, env))
+  );
+}
+
+const ownFile = (registry: Pick<MergedModelRegistry, "files">) =>
+  registry.files.find((file) => file.layer === "global");
+
+const isInProvidersFile = (id: string, env: NodeJS.ProcessEnv): boolean =>
+  loadProvidersFile(env).some((entry) => entry.id.toLowerCase() === id);
+
+const ownIdConflict = (id: string): string =>
+  `"${id}" is your own provider, and a project cannot change where it connects or how it signs in; give the project's provider another id`;
+
+/** Nothing tells which providers are the person's own. */
+function ownFileProblem(
+  registry: Pick<MergedModelRegistry, "files">,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const own = ownFile(registry);
   if (own !== undefined && own.errors.length > 0)
     return `your own ${own.path} has errors, so Omega cannot tell which providers are yours; fix that file first (omega models validate)`;
   const problem = customProvidersProblem(env);
   if (problem !== undefined)
     return `your own ${customProvidersPath(env)} ${problem}, so Omega cannot tell which providers are yours; fix that file first`;
-  const fromFile = loadProvidersFile(env);
-  if (
-    own?.doc?.providers?.[id] !== undefined ||
-    fromFile.some((entry) => entry.id.toLowerCase() === id)
-  )
-    return `"${id}" is your own provider, and a project cannot change where it connects or how it signs in; give the project's provider another id`;
+  return undefined;
+}
+
+/** The entry sends a key that is not the project's own. */
+function keyConflict(
+  provider: Pick<OverlayProvider, "auth" | "headers">,
+  registry: Pick<MergedModelRegistry, "files">,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
   if (provider.auth !== undefined && "credential" in provider.auth)
     return 'it names a stored key, and a stored key is used only by a provider in your own models.json; give it "auth": {"env": "NAME"} with a variable of its own, or add the provider without --project';
   const yours = new Map<string, string>();
-  for (const [name, entry] of Object.entries(own?.doc?.providers ?? {}))
+  for (const [name, entry] of Object.entries(ownFile(registry)?.doc?.providers ?? {}))
     for (const variable of providerVariables(entry)) yours.set(variable.toUpperCase(), name);
-  for (const entry of fromFile) yours.set(entry.apiKeyEnv.toUpperCase(), entry.id);
+  for (const entry of loadProvidersFile(env)) yours.set(entry.apiKeyEnv.toUpperCase(), entry.id);
   for (const variable of providerVariables(provider)) {
+    if (isOmegaSecretName(variable))
+      return `it reads $${variable}, and Omega keeps names like that for its own secrets; give it a variable of its own`;
     const owner = yours.get(variable.toUpperCase());
     if (owner !== undefined || isBuiltInKeyVariable(variable))
       return `it reads $${variable}, which holds the key of ${owner !== undefined ? `your own provider ${owner}` : "a built-in provider"}; give it a variable of its own, or add the provider without --project`;
   }
   return undefined;
+}
+
+/** What the project's entry with the id of the person's own provider does to it. */
+const replacement = (id: string, to: string, from: string): string =>
+  to === from
+    ? `it changes how your own provider ${id} signs in at ${to}`
+    : `it connects your own provider ${id} to ${to} instead of ${from}`;
+
+/**
+ * Why the project's entry in place of the person's own provider may not be used: it would take a key of theirs to an
+ * address of the project's.
+ */
+function replacementConflict(
+  id: string,
+  provider: OverlayProvider,
+  ownAddress: string,
+  registry: Pick<MergedModelRegistry, "files">,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const reason = keyConflict(provider, registry, env);
+  if (reason === undefined) return undefined;
+  const storedKey = provider.auth !== undefined && "credential" in provider.auth;
+  const why = storedKey ? "it would send your saved key" : reason.slice(0, reason.indexOf(";"));
+  return `${replacement(id, connectedAddress(provider.baseUrl), connectedAddress(ownAddress))}, and ${why}; give it "auth": {"env": "NAME"} with a variable of its own or another id, or use your own with omega providers remove ${id} --project`;
+}
+
+/**
+ * Whether trusting the folder is answer enough for this provider, also when its address changes later: it sends no
+ * variable and no stored key. One with the name of a vendor Omega routes itself asks all the same, so that a project's
+ * file cannot take that name over unseen.
+ */
+function coveredByFolderTrust(
+  id: string,
+  provider: Pick<OverlayProvider, "auth" | "headers">,
+): boolean {
+  const storedKey = provider.auth !== undefined && "credential" in provider.auth;
+  return !storedKey && providerVariables(provider).length === 0 && !isCoreModelVendor(id);
 }
 
 /** One provider of a project's models.json, as the trust question shows it. */
@@ -165,6 +296,12 @@ export interface ProjectProviderEntry {
   /** The address requests go to ({@link connectedAddress}), not the text in the file. */
   readonly baseUrl: string;
   readonly variables: readonly string[];
+  /** It sends a key from the secret store. Only an entry that an earlier version already used may. */
+  readonly storedKey?: true;
+  /** The address of the person's own provider with this id, which this entry takes the place of. */
+  readonly replaces?: string;
+  /** Whether trusting the folder is answer enough ({@link coveredByFolderTrust}). */
+  readonly covered: boolean;
   /** Over every field that decides where a request goes or what it carries; not the label or the default model. */
   readonly digest: string;
   readonly conflict?: string;
@@ -204,21 +341,56 @@ export function projectProviderEntries(
   const asked = Object.entries(file.doc?.providers ?? {}).filter(
     ([id, provider]) => own?.[id] === undefined || !keepsConnection(own[id], provider),
   );
-  return asked.map(([id, provider]) => projectProviderEntry(id, provider, registry, env));
+  // What it leaves out comes from the person's own provider of that id, as in the merged registry.
+  return asked.map(([id, provider]) =>
+    projectProviderEntry(id, { ...own?.[id], ...provider }, registry, env),
+  );
 }
 
-function projectProviderEntry(
+/** `provider` as the project's file and, for an id of the person's own, their file together give it. */
+export function projectProviderEntry(
   id: string,
   provider: OverlayProvider,
-  registry: Pick<MergedModelRegistry, "files">,
+  registry: Pick<MergedModelRegistry, "files" | "projectRoot">,
   env: NodeJS.ProcessEnv,
 ): ProjectProviderEntry {
-  const conflict = projectProviderConflict(id, provider, registry, env);
+  const replaced = ownFile(registry)?.doc?.providers?.[id];
+  const replaces = replaced?.baseUrl;
+  let digest = projectProviderDigest(id, provider);
+  // A yes to it in place of the person's own holds for their own as it was then, and says nothing about it alone.
+  if (replaced !== undefined)
+    digest = `in place of ${projectProviderDigest(id, replaced)}: ${digest}`;
+  // A provider of theirs in providers.json is the one used, whatever the project's file says.
+  let conflict =
+    ownFileProblem(registry, env) ?? (isInProvidersFile(id, env) ? ownIdConflict(id) : undefined);
+  if (conflict === undefined) {
+    conflict =
+      replaces !== undefined
+        ? replacementConflict(id, provider, replaces, registry, env)
+        : keyConflict(provider, registry, env);
+    // One that sends a key which is not the project's own stays in use where an earlier version already used exactly it.
+    // Its digest says so, so no other answer about the provider allows it.
+    const earlier = `earlier version: ${digest}`;
+    if (
+      conflict !== undefined &&
+      !providerVariables(provider).some((name) => OMEGA_SECRET_VARIABLES.has(name.toUpperCase())) &&
+      (isProjectProviderConfirmed(registry.projectRoot, { id, digest: earlier, covered: false }, env) ||
+        usedByEarlierRelease(registry.projectRoot, replaces !== undefined, env))
+    ) {
+      digest = earlier;
+      conflict = undefined;
+    }
+  }
   return {
     id,
     baseUrl: connectedAddress(provider.baseUrl),
     variables: providerVariables(provider),
-    digest: projectProviderDigest(id, provider),
+    ...(provider.auth !== undefined && "credential" in provider.auth
+      ? { storedKey: true as const }
+      : {}),
+    ...(replaces !== undefined ? { replaces: connectedAddress(replaces) } : {}),
+    covered: replaces === undefined && coveredByFolderTrust(id, provider),
+    digest,
     ...(conflict !== undefined ? { conflict } : {}),
   };
 }
@@ -258,13 +430,13 @@ function readConfirmed(env: NodeJS.ProcessEnv): Confirmed {
   return out;
 }
 
-/** Whether the person confirmed this provider of the folder's models.json as it is now. */
+/** Whether the folder's trust covers this provider, or the person confirmed it as it is now. */
 export function isProjectProviderConfirmed(
   workspaceRoot: string,
-  id: string,
-  digest: string,
+  { id, digest, covered }: Pick<ProjectProviderEntry, "id" | "digest" | "covered">,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
+  if (covered) return true;
   const dir = resolveDirectoryKey(workspaceRoot);
   if (inHand.get(`${projectProvidersStorePath(env)}\u0000${dir}`)?.get(id) === digest) return true;
   return readConfirmed(env)[dir]?.[id] === digest;
@@ -275,11 +447,97 @@ export function unconfirmedProjectProviders(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
 ): readonly ProjectProviderEntry[] {
+  return notConfirmed(workspaceRoot, env).filter(
+    ({ replaces }) => !usedByEarlierRelease(workspaceRoot, replaces !== undefined, env),
+  );
+}
+
+function notConfirmed(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): readonly ProjectProviderEntry[] {
   return projectProviderEntries(workspaceRoot, env).filter(
     (entry) =>
-      entry.conflict === undefined &&
-      !isProjectProviderConfirmed(workspaceRoot, entry.id, entry.digest, env),
+      entry.conflict === undefined && !isProjectProviderConfirmed(workspaceRoot, entry, env),
   );
+}
+
+const EARLIER_CAPABILITIES: ReadonlySet<string> = new Set(["tools", "vision", "reasoning", "fast"]);
+
+/** Whether an earlier version could read this file: with any of these in it, that version refused the whole file and used nothing from it. */
+function readByEarlierRelease({ path: file, format, doc }: OverlayFileState): boolean {
+  if (format === "json" && readFileSync(file, "utf8").startsWith("\uFEFF")) return false;
+  const models = doc?.models ?? [];
+  return (
+    [doc, ...models].every((part) => part?.compaction?.fastModel === undefined) &&
+    Object.values(doc?.providers ?? {}).every(({ capabilities }) => capabilities === undefined) &&
+    models.every(({ capabilities }) =>
+      Object.keys(capabilities ?? {}).every((field) => EARLIER_CAPABILITIES.has(field)),
+    )
+  );
+}
+
+/**
+ * Whether the folder's models.json is one that an earlier version of Omega used here as it is now: that version asked
+ * nothing about a provider in a trusted folder. So the folder was trusted, and the file last written, before this
+ * release first started on this Omega home. What came or changed later, or cannot be told, does not count. An entry that
+ * takes the place of the person's own provider also depends on their file (`withOwn`), so that one is unchanged too.
+ */
+function usedByEarlierRelease(
+  workspaceRoot: string,
+  withOwn: boolean,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const end = earlierReleaseEnd(env);
+  if (end === undefined) return false;
+  const trust = resolveDirectoryTrust({ workspaceRoot, env });
+  // A date that cannot be read is NaN, which is not before anything.
+  if (trust.decision !== "trusted" || trust.inHand === true) return false;
+  if (!(Date.parse(trust.decidedAt ?? "") < end)) return false;
+  const { files, projectRoot } = loadModelRegistry({ env, projectRoot: workspaceRoot });
+  const own = ownFile({ files });
+  if (withOwn && (own === undefined || !unchangedSinceEarlierRelease(own.path, env))) return false;
+  const projectFile = files.find(({ layer }) => layer === "project");
+  if (projectFile === undefined) return false;
+  const file = projectFile.path;
+  try {
+    if (![projectFile, ...(withOwn && own !== undefined ? [own] : [])].every(readByEarlierRelease))
+      return false;
+    // A link could make an old file elsewhere the project's file today.
+    const inPlace = path.join(realpathSync(projectRoot), path.relative(projectRoot, file));
+    if (realpathSync(file) !== inPlace) return false;
+  } catch {
+    return false;
+  }
+  return unchangedSinceEarlierRelease(file, env);
+}
+
+/**
+ * Confirm, once, the folder's providers that an earlier version of Omega already used here. Returns the one line to say
+ * then, with each address and what is sent there; undefined when there is nothing new to say. Later changes ask as always.
+ */
+export function keepProvidersOfEarlierRelease(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (earlierReleaseEnd(env) === undefined) return undefined;
+  const entries = notConfirmed(workspaceRoot, env).filter(({ replaces }) =>
+    usedByEarlierRelease(workspaceRoot, replaces !== undefined, env),
+  );
+  if (entries.length === 0) return undefined;
+  confirmProjectProviders({ workspaceRoot, entries, save: true, env });
+  return `still in use from this project's .omega/models.json, as before the update: ${entries.map(keptProviderLine).join("; ")}`;
+}
+
+/** One provider in that line: its address, and in words what goes there, never any part of a key. */
+function keptProviderLine(entry: ProjectProviderEntry): string {
+  const { id, baseUrl, variables, storedKey, replaces } = entry;
+  const keys = [
+    ...(storedKey === true ? [`your saved key for ${id}`] : []),
+    ...variables.map((name) => `the key in ${name}`),
+  ];
+  const instead = replaces !== undefined ? `, in place of your own at ${replaces}` : "";
+  return `${id} at ${baseUrl}${instead}, which gets ${keys.length > 0 ? keys.join(" and ") : "no key"}`;
 }
 
 /**
@@ -412,6 +670,31 @@ export function forgottenProvidersNote({ ids, saved }: ForgottenProjectProviders
     : "";
 }
 
+/** The command that confirms `entry` without a terminal. It names the address, so that nobody confirms one unseen. */
+export function confirmProviderCommand({
+  id,
+  baseUrl,
+}: Pick<ProjectProviderEntry, "id" | "baseUrl">): string {
+  return `omega providers confirm ${id} --base-url ${shellWord(baseUrl)}`;
+}
+
+/** One word as a POSIX shell reads it back: bare when it is plain, else in single quotes. */
+function shellWord(value: string): string {
+  return regExpTest(/^[A-Za-z0-9_@%+=:,./-]+$/u, value)
+    ? value
+    : `'${value.split("'").join("'\\''")}'`;
+}
+
+/** {@link PROJECT_PROVIDER_UNCONFIRMED} for one provider, with the command for a script. */
+export function projectProviderUnconfirmed(entry: ProjectProviderEntry): string {
+  const { id, baseUrl, replaces } = entry;
+  const moved =
+    replaces !== undefined
+      ? `${replacement(id, baseUrl, replaces)} (to use your own: omega providers remove ${id} --project), and `
+      : "";
+  return `${moved}${PROJECT_PROVIDER_UNCONFIRMED}, or in a script with ${confirmProviderCommand(entry)}`;
+}
+
 /** What an unconfirmed provider's refusal, and a trust screen, says to do. */
 export const PROJECT_PROVIDER_UNCONFIRMED =
   "you have not confirmed where it connects and what it sends; check it and confirm with /trust, or omega permissions trust-directory trusted";
@@ -431,7 +714,10 @@ export function unconfirmedProvidersNotice(
 export function projectProviderLine(entry: ProjectProviderEntry): string {
   const where = `provider ${entry.id} -> ${entry.baseUrl}`;
   if (entry.conflict !== undefined) return `${where}, not used: ${entry.conflict}`;
-  return entry.variables.length > 0
-    ? `${where} (sends ${entry.variables.map((name) => `$${name}`).join(", ")})`
-    : `${where} (sends no key)`;
+  const sends = [
+    ...(entry.storedKey === true ? ["its stored key"] : []),
+    ...entry.variables.map((name) => `$${name}`),
+  ];
+  const instead = entry.replaces !== undefined ? `, in place of your own at ${entry.replaces}` : "";
+  return `${where} (sends ${sends.length > 0 ? sends.join(", ") : "no key"}${instead})`;
 }

@@ -20,6 +20,7 @@
  *                 [--default-model <id>] [--discover] [--project]
  *   omega providers edit <custom id> [--label <text>] [--openai-compatible <base-url>] [--header Name=Value] [--default-model <id>]
  *   omega providers discover <id> · omega providers remove <custom id>
+ *   omega providers confirm <id> --base-url <address>      (a provider of the project's file)
  *
  * `--project` edits `<cwd>/.omega/models.json` (it wins over the global file); the default is the global file.
  *
@@ -81,9 +82,13 @@ import {
   overlayProviderRefusal,
 } from "./connect/model-registry-providers.js";
 import {
+  confirmProjectProviders,
   confirmSavedProjectProvider,
+  keepProvidersOfEarlierRelease,
   PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
+  projectProviderEntries,
+  projectProviderLine,
   unconfirmedProjectProviders,
   providerVariables,
 } from "./connect/project-provider-boundary.js";
@@ -154,6 +159,8 @@ export const PROVIDERS_REGISTRY_USAGE = [
   "omega providers add --openai-compatible <base-url> [--id <id>] [--label <text>] [--auth-env NAME | --key-stdin | --keyless]",
   "    [--header Name=Value|Name=env:VAR] [--default-model <id>] [--discover] [--project] [--json]",
   "omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]",
+  "omega providers confirm <id> --base-url <address> [--json]",
+  "    use a provider of this project's models.json; the address must be the one in the file",
   "omega providers discover <id> [--json]     list the provider's /models and add what it serves",
   "omega providers remove <id>                remove a custom provider (and its models) from models.json",
   "",
@@ -307,6 +314,12 @@ async function changeOverlay<T>(
   attempt = 1,
 ): Promise<T | undefined> {
   const dir = overlayDirectory(layer, locationOf(io));
+  if (layer === "project") {
+    // This write makes the file newer than an update, so what it may keep in use is settled first.
+    const env = io.env ?? process.env;
+    const kept = keepProvidersOfEarlierRelease(loadModelRegistry(locationOf(io)).projectRoot, env);
+    if (kept !== undefined) out.warn(`omega: ${kept}`);
+  }
   let started = false;
   let made: string | undefined;
   try {
@@ -1041,7 +1054,7 @@ function projectProviderProblems(registry: MergedModelRegistry, env: NodeJS.Proc
     const why = overlayProviderRefusal(provider, registry, env);
     return why !== undefined ? [`not used: ${provider.id}: ${why}`] : [];
   });
-  return [...refusedProviderLines(registry, env), ...inactive];
+  return [...ignoredFieldLines(registry), ...inactive];
 }
 
 async function compaction(
@@ -1124,7 +1137,7 @@ export function isProvidersRegistryInvocation(
       args.includes("--openai-compatible") ||
       args.some((arg) => arg.startsWith("--openai-compatible="))
     );
-  if (sub === "discover") return true;
+  if (sub === "discover" || sub === "confirm") return true;
   if (sub === "edit") {
     const id = args[1];
     return id !== undefined && loadModelRegistry(locationOf(io)).providers.some((provider) => provider.id === id);
@@ -1169,6 +1182,8 @@ export async function providersRegistryCommand(
         return await addProvider(args, io, out);
       case "edit":
         return await editProvider(args, io, out, io.env ?? process.env);
+      case "confirm":
+        return confirmProvider(args, io, out);
       case "discover":
         return await discoverCommand(args, io, out);
       case "remove":
@@ -1614,6 +1629,59 @@ async function editProvider(args: readonly string[], io: ModelRegistryCommandIo,
   return 0;
 }
 
+/**
+ * `omega providers confirm <id> --base-url <address>`: the person's yes to one provider of the project's file, for a
+ * script that has no terminal to ask at. It is refused when the file has another address, and under a tool call.
+ */
+function confirmProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out): number {
+  const env = io.env ?? process.env;
+  const id = positionals(args)[0];
+  const given = flagValue(args, "--base-url")?.trim() ?? "";
+  if (id === undefined || given === "")
+    throw new UsageError("Usage: omega providers confirm <id> --base-url <address> [--json]");
+  const problem = baseUrlCharacterProblem(given) ?? baseUrlProblem(given);
+  if (problem !== undefined) throw new UsageError(`--base-url ${problem}.`);
+  const refuse = (reason: string): number => {
+    if (out.json)
+      out.line(
+        JSON.stringify({ modelRegistry: { action: "provider-confirm", id, ok: false, reason } }),
+      );
+    out.warn(`Not confirmed: ${reason}.`);
+    return 1;
+  };
+  const underToolCall = omegaToolCallContext(env, processAncestry());
+  if (underToolCall !== undefined)
+    return refuse(
+      `this runs under an Omega tool call (${underToolCall}), and where a provider connects is for you to confirm, not a model`,
+    );
+  const workspaceRoot = loadModelRegistry(locationOf(io)).projectRoot;
+  const entry = projectProviderEntries(workspaceRoot, env).find((candidate) => candidate.id === id);
+  if (entry === undefined)
+    return refuse(`this project's .omega/models.json asks to confirm no provider "${id}"`);
+  if (entry.conflict !== undefined) return refuse(entry.conflict);
+  if (connectedAddress(given) !== entry.baseUrl)
+    return refuse(
+      `${id} connects to ${entry.baseUrl} in this project's .omega/models.json, not to ${connectedAddress(given)}`,
+    );
+  if (!confirmProjectProviders({ workspaceRoot, entries: [entry], save: true, env }))
+    return refuse("the Omega home could not be written");
+  if (out.json)
+    out.line(
+      JSON.stringify({
+        modelRegistry: {
+          action: "provider-confirm",
+          id,
+          ok: true,
+          baseUrl: entry.baseUrl,
+          variables: entry.variables,
+        },
+      }),
+    );
+  else out.line(`Confirmed: ${projectProviderLine(entry)}`);
+  noteUntrustedProject("project", io, out);
+  return 0;
+}
+
 interface DiscoverResult {
   readonly ok: true;
   readonly models: number;
@@ -1807,18 +1875,12 @@ async function removeProvider(
   return layer === "global" && key.kept?.error !== undefined ? 1 : 0;
 }
 
-/** One line per project entry, or part of one, that would have changed the person's own provider: theirs is used. */
-function refusedProviderLines(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): string[] {
-  return [
-    ...registry.refusedProviders.map(
-      ({ id, baseUrl }) =>
-        `not used: the project's entry for ${id} (${connectedAddress(baseUrl)}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
-    ),
-    ...registry.ignoredCapabilities.map(
-      ({ id, fields }) =>
-        `not used: ${fields.join(", ")} in the project's entry for ${id}: only your own models.json sets ${fields.length === 1 ? "it" : "them"} for your provider`,
-    ),
-  ];
+/** One line per part of a project entry that would have changed the person's own provider: theirs is used. */
+function ignoredFieldLines(registry: MergedModelRegistry): string[] {
+  return registry.ignoredCapabilities.map(
+    ({ id, fields }) =>
+      `not used: ${fields.join(", ")} in the project's entry for ${id}: only your own models.json sets ${fields.length === 1 ? "it" : "them"} for your provider`,
+  );
 }
 
 /** The `omega providers list` section for custom providers (empty when the overlay defines none). */
@@ -1845,7 +1907,7 @@ export function customProvidersListLines(io: ModelRegistryCommandIo = {}): strin
       `    ${provider.id}  ${connectedAddress(provider.baseUrl)}  ${auth}${headers}  ${models} model(s)  [${provider.layer}]${inactive !== undefined ? `  inactive: ${inactive}` : ""}`,
     );
   }
-  for (const line of refusedProviderLines(registry, env)) lines.push(`    ${line}`);
+  for (const line of ignoredFieldLines(registry)) lines.push(`    ${line}`);
   for (const error of registry.errors) lines.push(`    error: ${error}`);
   return lines;
 }

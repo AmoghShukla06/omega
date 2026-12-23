@@ -140,7 +140,7 @@ export interface ApplyDirectoryTrustArgvResult {
    * question again.
    */
   readonly error?: string;
-  /** TUI-B08 — this launch CHANGED a recorded decision: the one stderr line naming the receipt it wrote. */
+  /** TUI-B08 — this launch CHANGED a recorded decision: the one stderr line naming the receipt it wrote. Or it kept the folder's providers in use after an update. */
   readonly notice?: string;
 }
 
@@ -164,12 +164,12 @@ const OMEGA_TOOL_CALL_ENV = "OMEGA_TOOL_CALL";
 export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): ApplyDirectoryTrustArgvResult {
   const assertion = readDirectoryTrustArgv(input.args);
   if (assertion.error !== undefined) return { error: assertion.error };
-  if (assertion.decision === undefined) return {};
-  const env = input.env ?? process.env;
+  const env = input.env ?? process.env; const kept = () => { const notice = keepProvidersOfEarlierRelease(input.workspaceRoot, env); return notice !== undefined ? { notice: printableText(notice) } : {}; };
+  if (assertion.decision === undefined) return kept();
   const previous = shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env })
     ? undefined
     : resolveDirectoryTrust({ workspaceRoot: input.workspaceRoot, env }).decision;
-  if (previous === assertion.decision) return {};
+  if (previous === assertion.decision) return kept();
   if (assertion.decision === "trusted") {
     const directory = resolveDirectoryKey(input.workspaceRoot);
     const marker = env[OMEGA_TOOL_CALL_ENV];
@@ -191,7 +191,7 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
       return { error: `${DIRECTORY_TRUST_ARGV_FLAG} trusted: not recorded. ${directory} is recorded ${previous}, and changing that to trusted needs you at a terminal (stdin and stdout); run omega chat there and type /trust` };
     }
   }
-  // The flag asks nothing, so it covers a provider that sends no variable, and one that sends any waits for a question
+  // The flag asks nothing, so it covers the providers that trusting the folder covers, and any other waits for a question
   // that names it. The notice says where each connects, what it sends and which ones wait.
   const providers = assertion.decision === "trusted" ? projectProviderEntries(input.workspaceRoot, env) : [];
   const adopted = adoptDirectoryTrustDecision({
@@ -201,10 +201,9 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
     ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}),
     env
   });
-  confirmProjectProviders({ workspaceRoot: input.workspaceRoot, entries: providers.filter((entry) => entry.variables.length === 0), save: adopted.recorded, env });
-  const waiting = providers.length > 0 ? unconfirmedProjectProviders(input.workspaceRoot, env).map((entry) => entry.id) : [];
+  const waiting = providers.length > 0 ? unconfirmedProjectProviders(input.workspaceRoot, env) : [];
   const connects = providers.length > 0 ? `this folder's .omega/models.json: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}`
-    + (waiting.length > 0 ? `. Not in use yet: ${waiting.join(", ")}; this flag does not approve sending a variable. Confirm at a terminal with omega permissions trust-directory trusted, or add the provider to your own models.json with omega providers add` : "") : undefined;
+    + (waiting.length > 0 ? `. Not in use yet: ${waiting.map((entry) => entry.id).join(", ")}; this flag does not approve sending a variable. Confirm at a terminal with omega permissions trust-directory trusted, or in a script with ${waiting.map(confirmProviderCommand).join("; ")}` : "") : undefined;
   if (adopted.recorded) {
     if (previous === undefined) return { recorded: adopted.decision, ...(connects !== undefined ? { notice: `${DIRECTORY_TRUST_ARGV_FLAG} trusted: ${connects}` } : {}) };
     const { entry } = adopted.receipt;
@@ -234,5 +233,5 @@ export function trustCeremonyNeededAfterArgv(
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { confirmProjectProviders, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
+import { confirmProviderCommand, keepProvidersOfEarlierRelease, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { printableText } from "./directory-trust-inventory.js";

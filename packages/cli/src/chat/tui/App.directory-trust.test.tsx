@@ -157,7 +157,7 @@ describe("ChatApp — a trust card and the folder's models.json", () => {
   });
 
   it.each([["off", false], ["on", true]] as const)("with remember %s, a yes does not cover a provider the card showed as not used", async (_state, remember) => {
-    const { ws, env, lastFrame, stdin } = open(160, { providers: { team: { baseUrl: "https://mine.example.com/v1", auth: { env: "MY_LLM_KEY" } } } });
+    const { ws, env, lastFrame, stdin } = open(160, { providers: { mine: { baseUrl: "https://mine.example.com/v1", auth: { env: "TEAM_LLM_KEY" } } } });
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("provider team -> https://llm.example.com/v1, not used:"), { timeout: 4_000 });
     await sleep(750);
     stdin.write("\u001b[A");

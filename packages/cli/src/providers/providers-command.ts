@@ -74,7 +74,7 @@ const PROVIDERS_USAGE = [
   "  capabilities  show a provider's resolved capabilities (alias: caps)",
   "  check         resolve a model reference to its key (add --live to check the key with the vendor)",
   "",
-  "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json.)",
+  "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json; confirm <id> --base-url <address> puts a provider of this project's file in use.)",
   ""
 ].join("\n");
 

@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSyn
 import { homedir } from "node:os";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { noteFirstStart } from "../first-start.js";
 import { holdTrustDecisionInHand, trustDecisionInHand, type InHandTrustDecision } from "./directory-trust-in-hand.js";
 import { FileLockTimeoutError, withFileLock } from "./directory-trust-lock.js";
 
@@ -547,7 +548,10 @@ export interface RecordDirectoryTrustResult {
 export function recordDirectoryTrustDecision(input: RecordDirectoryTrustInput): RecordDirectoryTrustResult {
   const env = input.env ?? process.env;
   const file = directoryTrustStorePath(env);
+  // A home that this makes says so before any answer is in it, so a later release does not take the answer for an older one's.
+  noteFirstStart(env);
   ensureTrustStoreDir(path.dirname(file));
+  noteFirstStart(env);
   return withFileLock(`${file}.lock`, () => appendTrustReceipt(input, env));
 }
 

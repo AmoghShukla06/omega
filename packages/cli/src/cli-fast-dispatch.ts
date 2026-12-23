@@ -143,7 +143,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   const command = args[0];
   if (command === undefined) return false;
   const rest = args.slice(1);
-  const interactive = process.stdin.isTTY === true;
+  const interactive = process.stdin.isTTY === true; if (!args.some((arg) => arg === "--help" || arg === "-h" || arg === "help")) (await import("./first-start.js")).noteFirstStart(process.env);
 
   const stderrProxy = {
     write(chunk: string): boolean {

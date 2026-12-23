@@ -10,6 +10,7 @@ const PROVIDER = {
   id: "local",
   baseUrl: "https://models.example.test",
   variables: [],
+  covered: true,
   digest: "d1",
 };
 const INVENTORY = {
