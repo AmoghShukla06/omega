@@ -15,7 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 import { loadManagedSettings } from "../chat/managed-settings.js";
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { TELEMETRY_UUID } from "./value-kinds.js";
 
 /** Build-time defines injected by packages/cli/scripts/bundle.mjs during release packaging (never committed to git). */
 declare const __OMEGA_BUILD_POSTHOG_KEY__: string | undefined;
@@ -57,7 +57,7 @@ export type TelemetryDisableReason =
 
 export interface TelemetryStateFile {
   readonly enabled?: boolean;
-  /** Random anonymous id; created on the first run where telemetry is enabled, never while it is off. */
+  /** Random anonymous id; created on the first run where telemetry is enabled, never while it is off. Any other text counts as none. */
   readonly installId?: string;
   readonly noticeShown?: boolean;
   /**
@@ -156,7 +156,7 @@ export function readTelemetryState(
   const noticeShown = ownField(rec, "noticeShown");
   const updatedAt = ownField(rec, "updatedAt");
   return {
-    ...(typeof installId === "string" && installId.trim().length > 0
+    ...(typeof installId === "string" && regExpTest(TELEMETRY_UUID, installId.trim())
       ? { installId: installId.trim() }
       : {}),
     ...(typeof enabled === "boolean" ? { enabled } : {}),

@@ -516,23 +516,23 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     const now = Date.now();
     const oldEvent: QueuedTelemetryEvent = {
       event: "cli_invoked",
-      distinct_id: "id-1",
+      distinct_id: "00000000-0000-4000-8000-000000000000",
       timestamp: new Date(now - 9 * 24 * 60 * 60 * 1_000).toISOString(),
-      properties: { subcommand: "old", $process_person_profile: false },
+      properties: { subcommand: "doctor", $process_person_profile: false },
     };
     const bulk: QueuedTelemetryEvent[] = [oldEvent];
     for (let i = 0; i < MAX_TELEMETRY_QUEUE_EVENTS + 40; i += 1) {
       bulk.push({
         event: "cli_invoked",
-        distinct_id: "id-1",
+        distinct_id: "00000000-0000-4000-8000-000000000000",
         timestamp: new Date(now - 1_000).toISOString(),
-        properties: { subcommand: `cmd-${i}`, $process_person_profile: false },
+        properties: { subcommand: "chat", exit_code: i, $process_person_profile: false },
       });
     }
     saveTelemetryQueue(bulk, env, now);
     const loaded = loadTelemetryQueue(env, now);
     expect(loaded.length).toBeLessThanOrEqual(MAX_TELEMETRY_QUEUE_EVENTS);
-    expect(loaded.some((e) => e.properties["subcommand"] === "old")).toBe(false);
+    expect(loaded.some((e) => e.properties["subcommand"] === "doctor")).toBe(false);
     clearTelemetryQueue(env);
 
     // Test <=500ms exit flush deadline against stalled server (persists to offline queue instead of hanging!)
@@ -892,7 +892,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(JSON.stringify(allEvents)).not.toContain("/home/alice");
 
       const turnEv = allEvents.find((e) => e.event === "tui_turn_completed")!;
-      expect(turnEv.properties["model"]).toBe("echo-telemetry");
+      expect(turnEv.properties["model"]).toBeUndefined(); // a name of the user's own, not a public model id
       expect(turnEv.properties["input_tokens"]).toBe(12);
       expect(turnEv.properties["output_tokens"]).toBe(8);
     } finally {
