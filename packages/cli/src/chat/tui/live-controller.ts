@@ -248,7 +248,7 @@ import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
+import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpWarningSink, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
 import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
@@ -5323,7 +5323,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ? { action: "accept", content: result.content ?? {} }
         : { action: result.action };
     }
-  };
+  }; const shownMcpWarnings = new Set<string>(); // each text once: a second server or a restart says the same
   let elicitationPollTimer: ReturnType<typeof setInterval> | undefined = setInterval(() => {
     if (elicitationController.pendingElicitations().length > 0) {
       void elicitationController.pollElicitations();
@@ -6749,6 +6749,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ?? valueAfter(options.args, "--workspace-id");
 
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
+        setMcpWarningSink((text) => { if (!shownMcpWarnings.has(text)) { shownMcpWarnings.add(text); h.onMessage({ id: `mcp-warning-${createIdentifierSuffix()}`, role: "system", text }); } });
         const toolRuntime = await startupStep("loading chat tools and MCP servers", createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
           getSessionSpend: () => sessionSpendFn(),
@@ -16064,7 +16065,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       void startGovernedChildShutdown();
       sleepInhibitor.release(); // W4-09 — teardown must never leave a caffeinate/systemd-inhibit child alive
       if (schedulerTimer !== undefined) { clearInterval(schedulerTimer); schedulerTimer = undefined; }
-      if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; }
+      if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; } setMcpWarningSink(undefined);
       handlers?.onExit();
     },
 

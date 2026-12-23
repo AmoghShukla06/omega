@@ -49115,6 +49115,8 @@ export interface McpStdioClientOptions {
     readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
     readonly onLog?: McpLogHandler;
     readonly onResourceUpdated?: (uri: string) => void;
+    // (undocumented)
+    readonly onWarning?: (message: string) => void;
     readonly protocolVersion?: string;
     readonly requestTimeoutMs?: number;
     readonly roots?: McpRootsOptions;

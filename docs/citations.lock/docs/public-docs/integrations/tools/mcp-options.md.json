@@ -63,7 +63,7 @@
       "packages/core/src/mcp.ts:3828-3870": [{ "text": "}", "sha": "8af27d8adaba" }],
       "packages/core/src/mcp.ts:3872-3894": [{ "text": "version: 1,", "sha": "86a214297154" }],
       "packages/core/src/mcp.ts:388-421": [{ "text": "export interface ImportMcpToolsOptions {", "sha": "db3858d7f522" }],
-      "packages/core/src/mcp.ts:39-112": [{ "text": "/**", "sha": "c7822ef7da1f" }],
+      "packages/core/src/mcp.ts:39-112": [{ "text": "/**", "sha": "dbc9f20be639" }],
       "packages/core/src/mcp.ts:3944-3969": [{ "text": "const view = await this.freshView();", "sha": "5367df5b36f2" }],
       "packages/core/src/mcp.ts:3987-3994": [{ "text": "", "sha": "73f490c684eb" }],
       "packages/core/src/mcp.ts:3996-4105": [{ "text": "const plan = cloneJson(input.plan) as McpToolBridgePlan;", "sha": "c1fb752500c1" }],

@@ -17049,6 +17049,7 @@
         "clientInfo",
         "requestTimeoutMs",
         "stderr",
+        "onWarning",
         "sampling",
         "elicitation",
         "roots",

@@ -72,7 +72,7 @@ export interface McpStdioClientOptions {
    */
   readonly requestTimeoutMs?: number;
   /** Receives the server's stderr output as it arrives. */
-  readonly stderr?: (chunk: string) => void;
+  readonly stderr?: (chunk: string) => void; /** Receives Omega's own warnings about this server, such as a proxy variable that was left out. Without it they go to `process.stderr`. */ readonly onWarning?: (message: string) => void;
   /** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */
   readonly sampling?: {
     readonly provider: ModelProvider;
@@ -1090,13 +1090,13 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   return { env, omittedProxyKeys };
 }
 
-function warnAboutOmittedMcpStdioProxyCredentials(keys: readonly string[]): void {
+function warnAboutOmittedMcpStdioProxyCredentials(keys: readonly string[], onWarning: McpStdioClientOptions["onWarning"]): void {
   if (keys.length === 0) return;
   const names = keys.join(", ");
-  process.stderr.write(
-    `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
-    `To pass them intentionally, add ${names} to that server's env option.\n`
-  );
+  const message = `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
+    `To pass them intentionally, add ${names} to that server's env option.`;
+  if (onWarning === undefined) process.stderr.write(`${message}\n`);
+  else onWarning(message);
 }
 
 /** Most pages one paginated list walk may follow before the server is judged to be looping. */
@@ -1698,7 +1698,7 @@ export class McpStdioClient implements McpClient {
 
     // MCP servers are third-party code. Never expose the daemon's ambient credentials.
     const { env, omittedProxyKeys } = buildMcpStdioEnvironment(this.options.env);
-    warnAboutOmittedMcpStdioProxyCredentials(omittedProxyKeys);
+    warnAboutOmittedMcpStdioProxyCredentials(omittedProxyKeys, this.options.onWarning);
     // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
     const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
     const spawnOptions: SpawnOptionsWithoutStdio = {

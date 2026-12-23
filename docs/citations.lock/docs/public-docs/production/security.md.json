@@ -24,7 +24,7 @@
       "packages/core/src/harden-intrinsics.ts:87-98": [{ "text": "// RegExp.prototype is left out on purpose (ruling 57; see the module comment for the cost and what that leaves open).", "sha": "b4d088255587" }],
       "packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52": [{ "text": "/**", "sha": "999418a498e8" }],
       "packages/core/src/mcp.ts:1072-1091": [{ "text": "function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {", "sha": "71abcf8191a7" }],
-      "packages/core/src/mcp.ts:1699-1709": [{ "text": "// MCP servers are third-party code. Never expose the daemon's ambient credentials.", "sha": "677f67677ab5" }],
+      "packages/core/src/mcp.ts:1699-1709": [{ "text": "// MCP servers are third-party code. Never expose the daemon's ambient credentials.", "sha": "8a054a1ab3a8" }],
       "packages/core/src/mcp.ts:3624-3630": [{ "text": "/**", "sha": "1ca67fa07a9b" }],
       "packages/core/src/mcp.ts:388-421": [{ "text": "export interface ImportMcpToolsOptions {", "sha": "db3858d7f522" }],
       "packages/core/src/mcp.ts:6843-6853": [{ "text": "/** The proxy URL variables of the stdio minimal environment; `NO_PROXY` is a host list and always passes. */", "sha": "5e4a09d8eaad" }],
