@@ -1516,3 +1516,5 @@ export {
   type ScopedSpendBudgetProviderOptions
 } from "./spend-budget.js";
 export { createSocietyRunLimiter, currentSocietyRunLimiter, withoutSocietyRunTurn, type SocietyRunLimiter } from "./society-run-limiter.js";
+// Declared last so the lines above keep their numbers (docs cite them).
+export { DeferredTraceSink, DEFERRED_TRACE_KINDS, type DeferredTraceSinkOptions } from "./deferred-trace-sink.js";
