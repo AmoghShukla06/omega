@@ -2,6 +2,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { isTransientModelError } from "./model-retry.js";
 import { chainCacheWriteTtl, modelProviderDeclaration } from "./model-provider-declaration.js";
 import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
+import { requiredModalitiesForRequest, unsupportedModalities } from "./models.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import { isOneKeyReplayForbidden, toolRetryOneKeyForbidden } from "./one-key-gateway-evidence.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
@@ -47,6 +48,7 @@ export function toolRetryMiddleware(options: {
 /**
  * Try providers in order, starting with the primary on every call; await each provider's own retries.
  * Uses the shared transient-error classifier unless `retryOn` overrides it. Requires a primary.
+ * `supports` is the primary's: a fallback that cannot take a request's content, such as an image, is passed over.
  * Non-streaming by design: never replay delivered stream events. Successful switches set response
  * metadata `fallbackFrom` (primary id) and `fallbackTo`; the runtime records them in `model.responded`.
  */
@@ -61,7 +63,7 @@ export function withModelFallback(providers: readonly ModelProvider[], options: 
     ...declaration,
     ...chainCacheWriteTtl(primary, chain),
     ...modelProviderTurnHintsDeclaration(chain),
-    get supports() { return primary.supports.filter(modality => chain.every(provider => provider.supports.includes(modality))); },
+    get supports() { return primary.supports; },
     get toolResultMedia() { return primary.toolResultMedia?.filter(modality => chain.every(provider => provider.toolResultMedia?.includes(modality))); },
     honorsMaxOutputTokens: chain.every(provider => provider.honorsMaxOutputTokens === true),
     billing: chain.every(provider => provider.billing === "free") ? "free" : "paid",
@@ -70,7 +72,9 @@ export function withModelFallback(providers: readonly ModelProvider[], options: 
       ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: primary[OMEGA_MODEL_PROVIDER_SPEND_BINDING] } : {}),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: map => withModelFallback(chain.map(map), options),
     async generate(request) {
-      for (const [index, provider] of chain.entries()) {
+      const modalities = requiredModalitiesForRequest(request);
+      const able = chain.filter(provider => provider === primary || unsupportedModalities(provider, modalities).length === 0);
+      for (const [index, provider] of able.entries()) {
         request.signal?.throwIfAborted();
         try {
           const response = await provider.generate(request);
@@ -80,7 +84,7 @@ export function withModelFallback(providers: readonly ModelProvider[], options: 
           request.signal?.throwIfAborted();
           const dispatched = modelRequestDispatchState(error);
           if (dispatched === true || dispatched === "unknown" || isOneKeyReplayForbidden(error)) throw error;
-          if (index === chain.length - 1 || !retryOn(error)) throw error;
+          if (index === able.length - 1 || !retryOn(error)) throw error;
         }
       }
       throw new Error("No model provider available");

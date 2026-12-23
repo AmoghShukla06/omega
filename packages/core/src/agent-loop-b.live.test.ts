@@ -71,7 +71,7 @@ for (const vendor of matrix) {
     });
 
     // A REAL text-only model: Ollama lists no vision capability for it, so Omega refuses the image before /api/chat.
-    // Hosted routes declare image for every model (owner-pending: derive it from models.dev), so this cell is Ollama only.
+    // A hosted route declares image unless the built-in registry lists its model as text-only, from models.dev (gpt-oss on Groq, OpenRouter, Cerebras and Baseten; model-registry/text-only-models.test.ts), so this cell is Ollama only.
     it.skipIf(vendor.vendor !== "ollama")("multimodal: an image for a real text-only model is refused before any chat call", { timeout: TIMEOUT }, async () => {
       const urls: string[] = [];
       const counting = (async (input: string | URL | Request, init?: RequestInit) => { urls.push(String(input)); return fetch(input, init); }) as typeof fetch;

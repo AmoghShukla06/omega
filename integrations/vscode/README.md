@@ -31,6 +31,6 @@ pnpm exec vitest run integrations/vscode/src/extension.test.ts
 | --- | --- | --- |
 | `omega.acp.command` | empty | Executable override used to spawn the Omega ACP stdio server; empty uses the bundled server. User or remote settings only: a value in a project's `.vscode/settings.json` is ignored |
 | `omega.acp.args` | `[]` | Arguments for `omega.acp.command`; empty uses the bundled server. User or remote settings only, as above |
-| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`) |
+| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`). A project can set it. `auto-edit` asks the server to apply workspace file edits without asking; the bundled server only reads, so it allows nothing more there |
 | `omega.telemetry.enabled` | `true` | Anonymous usage analytics and scrubbed crash reports |
 | `omega.ideBridge.enabled` | `true` | Loopback bridge that lets `omega ide` read the active file and open diff previews |

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createProviderFromModel } from "../models.js";
+import { withModelFallback } from "../prebuilt-retry.js";
 import { BUILTIN_MODELS } from "./builtin-models.js";
 import { routeRefusesImages } from "./route-image-input.js";
 
@@ -46,6 +47,14 @@ describe("a model the registry knows to be text-only", () => {
     "deepseek:deepseek-chat",
   ])("%s, unknown or able to read images, keeps text and images", (spec) => {
     expect(build(spec).supports.slice(0, 2)).toEqual(["text", "image"]);
+  });
+
+  it("does not take images away from a fallback chain whose first model reads them", () => {
+    const chain = withModelFallback([
+      build("openrouter:anthropic/claude-sonnet-4.6"),
+      build("groq:openai/gpt-oss-120b"),
+    ]);
+    expect(chain.supports.slice(0, 2)).toEqual(["text", "image"]);
   });
 
   it("only a registry no counts", () => {

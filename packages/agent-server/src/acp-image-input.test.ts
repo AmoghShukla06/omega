@@ -46,7 +46,7 @@ const refusal = (status: number, message: string): Response =>
 /** One ACP session on a real provider whose HTTP calls `respond` answers. */
 async function openSession(
   env: Record<string, string>,
-  respond: (messages: readonly WireMessage[]) => Response,
+  respond: (messages: readonly WireMessage[]) => Response | Promise<Response>,
 ) {
   const sent: Array<readonly WireMessage[]> = [];
   const bodies: string[] = [];
@@ -112,6 +112,10 @@ async function openSession(
       });
       return { reply, chunks: [...chunks] };
     },
+    cancel: () => {
+      const params = { sessionId: created.result.sessionId };
+      input.write(`${JSON.stringify({ jsonrpc: "2.0", method: "session/cancel", params })}\n`);
+    },
     close: () => server.close(),
   };
 }
@@ -174,13 +178,13 @@ describe("ACP image input", () => {
   });
 
   it.each([
-    ["a bad request", 400, "messages[1].content must be a string"],
-    ["a request that is too large", 413, "Request Entity Too Large"],
-    ["an unsupported media type", 415, "Unsupported Media Type"],
-    ["an unprocessable request", 422, "Input should be a valid string"],
+    ["a content that must be text", 400, "messages[1].content must be a string"],
+    ["a kind of content it does not know", 422, "unknown variant `image_url`, expected `text`"],
+    ["an image that is too large", 413, "The image is too large"],
+    ["an unsupported media type", 415, "Unsupported"],
     ["no endpoint that reads images", 404, "No endpoints found that support image input"],
   ])(
-    "removes the image from the session after %s, without sending the request again",
+    "removes the image from the session at once after %s, without sending the request again",
     async (_label, status, message) => {
       const session = await openSession(
         { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
@@ -203,6 +207,147 @@ describe("ACP image input", () => {
       session.close();
     },
   );
+
+  it.each([
+    ["a bad request", 400, "invalid request"],
+    ["a request that is too large", 413, "Request Entity Too Large"],
+    ["an unprocessable request", 422, "Unprocessable Entity"],
+  ])(
+    "keeps the image after %s, and removes it when the next request is refused too",
+    async (_label, status, message) => {
+      const session = await openSession(
+        { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
+        (messages) => (wire(messages).includes("image_url") ? refusal(status, message) : answer()),
+      );
+      const first = await session.prompt(text("what is this?"), image("AAAA"));
+      expect(first.reply.error?.message).toContain(message);
+      expect(first.reply.error?.message).not.toContain("removed from this session");
+
+      const second = await session.prompt(text("and now?"));
+      expect(second.reply.error?.message).toContain("1 image was removed from this session");
+      expect(session.sent).toHaveLength(2);
+      expect(wire(session.sent[1])).toContain("AAAA");
+
+      const third = await session.prompt(text("and now?"));
+      expect(third.reply.result?.stopReason).toBe("end_turn");
+      expect(wire(session.sent[2])).not.toContain("AAAA");
+      session.close();
+    },
+  );
+
+  it("counts a refusal after a working prompt as a first one again", async () => {
+    let failing = true;
+    const session = await openSession(
+      { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
+      () => (failing ? refusal(400, "invalid request") : answer()),
+    );
+    await session.prompt(text("first"), image("AAAA"));
+    failing = false;
+    await session.prompt(text("second"));
+    failing = true;
+    const later = await session.prompt(text("third"));
+    expect(later.reply.error?.message).not.toContain("removed from this session");
+    failing = false;
+    await session.prompt(text("fourth"));
+    expect(wire(session.sent.at(-1))).toContain("AAAA");
+    session.close();
+  });
+
+  it("counts the refusal of a new image as a first one when the earlier images are gone", async () => {
+    const session = await openSession(
+      { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
+      (messages) =>
+        wire(messages).includes("image_url") ? refusal(400, "invalid request") : answer(),
+    );
+    await session.prompt(text("first"), image("AAAA"));
+    const removed = await session.prompt(text("second"));
+    expect(removed.reply.error?.message).toContain("1 image was removed from this session");
+    await session.prompt(text("third"));
+    const later = await session.prompt(text("fourth"), image("BBBB"));
+    expect(later.reply.error?.message).not.toContain("removed from this session");
+    session.close();
+  });
+
+  it("neither removes an image nor counts a refusal for a cancelled prompt", async () => {
+    let refuse: ((response: Response) => void) | undefined;
+    const waiting: Array<() => void> = [];
+    const session = await openSession(
+      { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
+      () =>
+        new Promise<Response>((resolve) => {
+          refuse = resolve;
+          waiting.shift()?.();
+        }),
+    );
+    const sent = () => new Promise<void>((resolve) => waiting.push(resolve));
+
+    let request = sent();
+    const cancelled = session.prompt(text("what is this?"), image("AAAA"));
+    await request;
+    session.cancel();
+    refuse?.(refusal(400, "the image could not be read"));
+    await cancelled;
+
+    request = sent();
+    const refusedOnce = session.prompt(text("again"));
+    await request;
+    refuse?.(refusal(400, "invalid request"));
+    expect((await refusedOnce).reply.error?.message).not.toContain("removed from this session");
+
+    request = sent();
+    const working = session.prompt(text("once more"));
+    await request;
+    refuse?.(answer());
+    expect((await working).reply.result?.stopReason).toBe("end_turn");
+    expect(wire(session.sent.at(-1))).toContain("AAAA");
+    session.close();
+  });
+
+  it.each([
+    ["a stream that was cut", undefined, "stream ended before a finish_reason"],
+    ["a model that is not available", 404, "google/gemini-2.5-flash-image is not available"],
+    ["a bad request", 400, "google/gemini-2.5-flash-image refused the request"],
+  ])(
+    "does not take a model name with `image` in it for an image error: %s",
+    async (_label, status, message) => {
+      let failing = true;
+      const session = await openSession(
+        { OPENROUTER_API_KEY: "test-key", OMEGA_MODEL: "openrouter:google/gemini-2.5-flash-image" },
+        () => {
+          if (!failing) return answer();
+          if (status !== undefined) return refusal(status, message);
+          const chunk = {
+            id: "r",
+            choices: [{ index: 0, delta: { role: "assistant", content: "o" } }],
+          };
+          return new Response(`data: ${JSON.stringify(chunk)}\n\n`, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        },
+      );
+      const failed = await session.prompt(text("what is this?"), image("AAAA"));
+      expect(failed.reply.error?.message).toContain("gemini-2.5-flash-image");
+      expect(failed.reply.error?.message).not.toContain("removed from this session");
+      failing = false;
+      await session.prompt(text("again"));
+      expect(wire(session.sent.at(-1))).toContain("AAAA");
+      session.close();
+    },
+  );
+
+  it.each([
+    ["a context that is too long", "maximum context length is 131072 tokens (9 of image input)"],
+    ["a wrong key", "API key not valid. Please pass a valid API key."],
+  ])("keeps the image after a 400 for %s", async (_label, message) => {
+    const session = await openSession(
+      { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
+      () => refusal(400, message),
+    );
+    const failed = await session.prompt(text("what is this?"), image("AAAA"));
+    expect(failed.reply.error?.message).not.toContain("removed from this session");
+    session.close();
+  });
 
   it.each([
     ["OpenAI Responses", { OPENAI_API_KEY: "test-key", OMEGA_MODEL: "openai:some-new-model" }],
@@ -243,6 +388,30 @@ describe("ACP image input", () => {
       session.close();
     },
   );
+
+  it("removes the images the model had read when text prompts keep being refused", async () => {
+    let refusing = false;
+    const session = await openSession(
+      { GROQ_API_KEY: "test-key", OMEGA_MODEL: "groq:some/new-model" },
+      (messages) =>
+        refusing && wire(messages).includes("image_url")
+          ? refusal(400, "the request is too long")
+          : answer(),
+    );
+    await session.prompt(text("first"), image("AAAA"));
+    await session.prompt(text("second"), image("BBBB"));
+    refusing = true;
+    const once = await session.prompt(text("third"));
+    expect(once.reply.error?.message).not.toContain("removed from this session");
+    const twice = await session.prompt(text("fourth"));
+    expect(twice.reply.error?.message).toContain("the request is too long");
+    expect(twice.reply.error?.message).toContain("2 images were removed from this session");
+    expect(session.sent).toHaveLength(4);
+    const next = await session.prompt(text("fifth"));
+    expect(next.reply.result?.stopReason).toBe("end_turn");
+    expect(wire(session.sent[4])).not.toMatch(/AAAA|BBBB/);
+    session.close();
+  });
 
   it("keeps an image the model already read when a later one is refused", async () => {
     const session = await openSession(

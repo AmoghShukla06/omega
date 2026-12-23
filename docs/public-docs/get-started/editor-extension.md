@@ -49,9 +49,14 @@ Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`
 | --- | --- | --- |
 | `omega.acp.command` | empty | An executable to start instead of the bundled ACP server. Set it in your user or remote settings. A value in a project's `.vscode/settings.json` is ignored. |
 | `omega.acp.args` | `[]` | Arguments for `omega.acp.command`. Set it in the same place. |
-| `omega.acp.mode` | `default` | The permission mode for new sessions: `default`, `auto-edit`, `plan` or `read-only`. |
+| `omega.acp.mode` | `default` | The permission mode for new sessions: `default`, `auto-edit`, `plan` or `read-only`. A project can set it. |
 | `omega.telemetry.enabled` | `true` | Anonymous usage analytics and scrubbed crash reports. VS Code's telemetry setting, `OMEGA_TELEMETRY=0` and `DO_NOT_TRACK=1` also turn it off. |
 | `omega.ideBridge.enabled` | `true` | The loopback bridge that `omega ide` uses to read the active file and open diff previews. |
+
+A project's `.vscode/settings.json` can set `omega.acp.mode`, and its value wins over your user setting. The extension sends the mode to the server it starts:
+
+- **The bundled server** only reads and searches the workspace. `auto-edit` allows nothing more there than `default` does.
+- **A server you set in `omega.acp.command`** decides what each mode allows. `auto-edit` asks it to apply file edits in the workspace without asking you first. Check a project's value before you use such a server in it.
 
 The extension's source and tests are in [`integrations/vscode`](../../../integrations/vscode/README.md).
 
