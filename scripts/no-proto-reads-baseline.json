@@ -2077,7 +2077,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -2086,16 +2086,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\")",
-      "inventory": null,
-      "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/browser-tools-provider/src/credential-safe-url.ts",
-      "fn": "credentialSafeUrlOriginAndPath",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
