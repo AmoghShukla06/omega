@@ -63,8 +63,8 @@ import {
   validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
 import { isCoreModelVendor } from "../backend-name-refusal.js";
-import { shellArgument } from "../deploy-walk-output.js";
 import { earlierReleaseEnd, unchangedSinceEarlierRelease } from "../first-start.js";
+import { regExpTest } from "../own-fields.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
   CONNECT_VENDORS,
@@ -675,7 +675,14 @@ export function confirmProviderCommand({
   id,
   baseUrl,
 }: Pick<ProjectProviderEntry, "id" | "baseUrl">): string {
-  return `omega providers confirm ${id} --base-url ${shellArgument(baseUrl)}`;
+  return `omega providers confirm ${id} --base-url ${shellWord(baseUrl)}`;
+}
+
+/** One word as a POSIX shell reads it back: bare when it is plain, else in single quotes. */
+function shellWord(value: string): string {
+  return regExpTest(/^[A-Za-z0-9_@%+=:,./-]+$/u, value)
+    ? value
+    : `'${value.split("'").join("'\\''")}'`;
 }
 
 /** {@link PROJECT_PROVIDER_UNCONFIRMED} for one provider, with the command for a script. */
