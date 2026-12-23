@@ -336,6 +336,7 @@ describe("full-screen frames", () => {
       stdout,
       isRawModeSupported: true,
       setRawMode: () => {},
+      holdFrames: () => {},
       fullscreen: true,
       onResume,
     });
@@ -344,6 +345,49 @@ describe("full-screen frames", () => {
     expect(onResume).toHaveBeenCalledOnce();
     // The chat is whole again on its own screen, and the shell's screen is as the person left it.
     expect(await stdout.screen()).toEqual(await drawnWhole(tree(), columns, rows));
+    const { active, normal } = stdout.terminal.buffer;
+    expect(active.type).toBe("alternate");
+    const shell = Array.from({ length: rows }, (_, y) =>
+      normal.getLine(y)?.translateToString(true),
+    );
+    expect(shell.filter(Boolean)).toEqual(["$ echo shell work", "shell work", "$ fg"]);
+  });
+  it.each([
+    ["one frame", 0],
+    ["two frames", 1],
+  ])("after %s, holds the next one until the chat is back on its own screen", async (_, more) => {
+    holdClock();
+    const [columns, rows] = [40, 8];
+    const stdout = new ScreenStdout(columns, rows);
+    let holdFrames: (held: boolean) => void = () => {};
+    let print: (text: string) => void = () => {};
+    const Held = ({ lines }: { readonly lines: readonly string[] }) => {
+      ({ holdFrames, write: print } = useStdout());
+      return <Screen lines={lines} rows={rows} />;
+    };
+    const instance = mount(<Held lines={filled(columns, rows)} />, stdout, { maxFps: 0 });
+    for (let frame = 0; frame < more; frame += 1)
+      instance.rerender(<Held lines={filled(columns, rows).toReversed()} />);
+    vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
+    suspendTuiToShell({
+      stdout,
+      isRawModeSupported: true,
+      setRawMode: () => {},
+      holdFrames,
+      fullscreen: true,
+      onResume: () => {},
+    });
+    stdout.terminal.write("$ echo shell work\r\nshell work\r\n$ fg");
+    stdout.take();
+    // After fg, Node runs the timers that are due before the listeners of SIGCONT: this is such a frame.
+    const lines = ["the answer went on", ...filled(columns, rows).slice(1)];
+    instance.rerender(<Held lines={lines} />);
+    print("");
+    expect(stdout.take()).toBe("");
+    process.emit("SIGCONT");
+    expect(await stdout.screen()).toEqual(
+      await drawnWhole(<Screen lines={lines} rows={rows} />, columns, rows),
+    );
     const { active, normal } = stdout.terminal.buffer;
     expect(active.type).toBe("alternate");
     const shell = Array.from({ length: rows }, (_, y) =>
@@ -519,6 +563,7 @@ describe("full-screen chat", () => {
       stdout,
       isRawModeSupported: true,
       setRawMode: () => {},
+      holdFrames: () => {},
       fullscreen: true,
       onResume: () => {},
     });

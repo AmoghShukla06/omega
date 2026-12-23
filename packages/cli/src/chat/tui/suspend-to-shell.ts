@@ -35,6 +35,8 @@ export interface SuspendTuiToShellOptions {
    * leaves the terminal as it is while a key hook is mounted, so after `fg` the chat would get whole lines, not keys.
    */
   readonly setRawMode: (enabled: boolean) => void;
+  /** Ink's `useStdout().holdFrames`: nothing is drawn between the two calls, so no frame lands on the shell's screen. */
+  readonly holdFrames: (held: boolean) => void;
   readonly fullscreen?: boolean;
   readonly mouseEnabled?: boolean;
   readonly onResume: () => void;
@@ -66,10 +68,12 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
       writeTtyControlSequence(stdout, MOUSE_ENABLE);
     }
     options.setRawMode(true);
+    options.holdFrames(false);
     options.onResume();
   };
 
   try {
+    options.holdFrames(true);
     options.setRawMode(false);
     disableKeyboardEnhance(stdout);
     writeTtyControlSequence(stdout, BRACKETED_PASTE_DISABLE);

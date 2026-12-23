@@ -686,7 +686,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryNotifySettingsStore();
   }
   const { exit } = useApp();
-  const { stdout, write: writeAroundFrame } = useStdout();
+  const { stdout, write: writeAroundFrame, holdFrames } = useStdout();
   // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
@@ -1473,6 +1473,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     stdout,
     isRawModeSupported,
     setRawMode: (enabled) => { stdin.setRawMode(enabled); },
+    holdFrames,
     fullscreen,
     mouseEnabled: mouseOverlayActiveRef.current,
     onResume: () => {
