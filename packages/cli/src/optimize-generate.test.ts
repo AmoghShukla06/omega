@@ -65,6 +65,16 @@ describe("omega optimize --generate", { timeout: 60_000 }, () => {
     }
   });
 
+  it("reads the path after --suite as the plan when no other is given, and does not call it ignored", async () => {
+    const flags = ["--provider", "echo", "--rounds", "1", "--max-calls", "1", "--json"];
+    const asPlan = await runCli(["optimize", "--generate", "--suite", "omega.optimize.json", ...flags]);
+    expect(asPlan.stderr).toBe("");
+    expect(JSON.parse(asPlan.stdout)).toMatchObject({ mode: "generate", modelCalls: 1 });
+    const ignored = await runCli(["optimize", "omega.optimize.json", "--generate", "--suite", "omega.eval.json", ...flags]);
+    expect(ignored.stderr).toContain("--suite is ignored");
+    expect(JSON.parse(ignored.stdout)).toMatchObject({ mode: "generate", modelCalls: 1 });
+  });
+
   it("generates candidates, scores them on the fit set only, and reports rounds, bounds and held-out separately", async () => {
     const run = await runCli(["optimize", "--plan", "omega.optimize.json", "--generate", "--rounds", "2", "--candidates-per-round", "1", "--seed", "5", "--json"]);
     expect(run.stderr).toBe("");

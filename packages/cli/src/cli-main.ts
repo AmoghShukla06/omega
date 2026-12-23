@@ -6451,10 +6451,10 @@ async function optimizeSpec(args: string[]): Promise<number> {
     process.stderr.write(`${generate.message}\n`);
     return 2;
   }
-  if (generate?.ok && generate.warning !== undefined) process.stderr.write(`${generate.warning}\n`);
   const repeatsOptions = evalRepeatsFromArgs(args);
   const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
   const planPath = valueAfter(args, "--plan") ?? firstPositionalArg(args, ["--plan", "--repeats", "--trace-out", "--selected-out", "--provider", "--provider-id", "--base-url", "--model", "--api-key-env", "--max-output-tokens", "--max-turns", "--capabilities", "--spec", ...(generate?.ok ? generate.valueFlags : [])]);
+  if (generate?.ok && generate.warning !== undefined && planPath !== valueAfter(args, "--suite")) process.stderr.write(`${generate.warning}\n`); // a path after --suite is read as the plan when no other is given
   if (!planPath) {
     throw new Error("Usage: omega optimize --plan omega.optimize.json");
   }

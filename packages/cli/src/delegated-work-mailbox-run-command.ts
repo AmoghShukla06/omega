@@ -480,11 +480,11 @@ export async function delegatedWorkMailboxRunCommand(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
-      // A worker event the server did not confirm is uncertain, not a reason to take a
-      // long-running watcher offline. The claimed delivery is still acknowledged below, so
-      // the next poll cannot run the paid work a second time. Keep one-shot runs unchanged.
-      if (stops && !hasFlag(args, "--continue-on-failure") && !(loop.watch && mailboxRefused(workerEventParser))) {
+      failure = true; const stopsHere = subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; stops ||= stopsHere; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
+      // A watcher goes on when the worker succeeded and only its events were not confirmed: the
+      // delivery is acknowledged, so its paid work does not run again. A failed worker stops it.
+      const watchesOn = loop.watch && subagentSession.status === "succeeded" && mailboxRefused(workerEventParser);
+      if (stopsHere && !watchesOn && !hasFlag(args, "--continue-on-failure")) {
         stopReason = "failure";
         break;
       }
@@ -888,11 +888,11 @@ async function delegatedWorkMailboxRunRemote(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
-      // A worker event the server did not confirm is uncertain, not a reason to take a
-      // long-running watcher offline. The claimed delivery is still acknowledged below, so
-      // the next poll cannot run the paid work a second time. Keep one-shot runs unchanged.
-      if (stops && !hasFlag(args, "--continue-on-failure") && !(loop.watch && mailboxRefused(workerEventParser))) {
+      failure = true; const stopsHere = subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; stops ||= stopsHere; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
+      // A watcher goes on when the worker succeeded and only its events were not confirmed: the
+      // delivery is acknowledged, so its paid work does not run again. A failed worker stops it.
+      const watchesOn = loop.watch && subagentSession.status === "succeeded" && mailboxRefused(workerEventParser);
+      if (stopsHere && !watchesOn && !hasFlag(args, "--continue-on-failure")) {
         stopReason = "failure";
         break;
       }
