@@ -294,7 +294,8 @@ async function provePreparationCapability(f: AllocationFixture, cacheState: "fre
     return;
   }
   const calls = runtimeCalls(f).split("\n").filter(Boolean);
-  requireProof(!existsSync(root) && !existsSync(marker) && calls.length > 0 && calls.every((call) => call === "ps"));
+  requireProof(!existsSync(root) && !existsSync(marker) && calls.includes("ps") &&
+    calls.every((call) => call === "ps" || call === "--version" || call === "version")); // It lists, and asks which runtime this is.
   // The ordinary cache is still empty after a FULL successful fresh-provider cleanup, not merely an
   // unknown-key probe. A later ordinary operation must independently provision, as a positive control.
   if (cacheState === "fresh") {

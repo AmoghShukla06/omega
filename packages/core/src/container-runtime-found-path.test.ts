@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { askContainerRuntime } from "./container-runtime-answer.js";
 import {
   containerRuntimeFromExecutable,
   resolveDefaultContainerRuntimeExecutable,
@@ -164,6 +165,23 @@ describe.skipIf(process.platform === "win32")("the runtime file that is run", ()
   });
 });
 
+/** What the provider answers at the first call that needs its container CLI. The workspace made for it is removed. */
+const firstUse = async (
+  config: Parameters<typeof createContainerSandboxProvider>[0],
+): Promise<string> => {
+  const provider = createContainerSandboxProvider(config);
+  const workspace = await provider.createWorkspace();
+  try {
+    return await provider.exec(workspace, { command: "true" }).then(
+      () => "ran",
+      (error: unknown) => String(error),
+    );
+  } finally {
+    await provider.destroyWorkspace(workspace);
+    expect(existsSync(workspace.rootDir)).toBe(false);
+  }
+};
+
 describe.skipIf(process.platform === "win32")("the container provider's runtime", () => {
   it("stops when the only docker is one it does not trust", () => {
     const baseDir = folder("base");
@@ -183,7 +201,7 @@ describe.skipIf(process.platform === "win32")("the container provider's runtime"
   it.each([
     ["OMEGA_CONTAINER_SANDBOX_DOCKER_HOST", "unix:///run/omega-test.sock"],
     ["OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT", "omega-test"],
-  ])("does not swap the engine %s names for local Podman", (name, value) => {
+  ])("does not swap the engine %s names for local Podman", async (name, value) => {
     const podman = stub(folder("bin"), "podman");
     process.env["PATH"] = path.dirname(podman);
     process.env[name] = value;
@@ -200,11 +218,9 @@ describe.skipIf(process.platform === "win32")("the container provider's runtime"
       const refusal =
         says === "a program that does not say" ? "may be Podman, as its version" : "is Podman";
       process.env["PATH"] = path.dirname(other);
-      expect(() => createContainerSandboxProvider({ baseDir }), says).toThrow(refusal);
+      expect(await firstUse({ baseDir }), says).toContain(refusal);
       for (const binaryPath of [other, "docker"]) {
-        expect(() => createContainerSandboxProvider({ baseDir, binaryPath }), says).toThrow(
-          refusal,
-        );
+        expect(await firstUse({ baseDir, binaryPath }), says).toContain(refusal);
       }
     }
     expect(calls()).toEqual([]);
@@ -382,7 +398,13 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     expect(await run(sandbox(root))).toContain(refusal);
     expect(await run(sandbox(root, docker))).toContain(refusal);
     await expect(sandbox(root).beginExecutedVerificationAttempt()).rejects.toThrow(refusal);
-    expect(() => createContainerSandboxProvider({ baseDir: root })).toThrow(refusal);
+    expect(calls("asked").length).toBeGreaterThan(0);
+    const available = await createContainerSandboxProvider({ baseDir: root }).isAvailable();
+    expect(available).toMatchObject({ available: false, reason: "invalid_config" });
+    // A base folder given as a link is refused for that first.
+    const linked = root.endsWith("project-link");
+    expect(String(available.detail)).toContain(linked ? "canonical 0700 directory" : refusal);
+    if (!linked) expect(await firstUse({ baseDir: root })).toContain(refusal);
     expect(calls()).toEqual([]);
     // Asking it runs it, so that too must not happen with a HOME a sandboxed command can write.
     const homes = calls("asked").map((call) => call.home);
@@ -436,7 +458,8 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
           expect(path.relative(root, seen).startsWith(".."), layout).toBe(true);
         }
       }
-      expect(() => createContainerSandboxProvider({ baseDir: root }), layout).not.toThrow();
+      const available = await createContainerSandboxProvider({ baseDir: root }).isAvailable();
+      expect(String(available.detail), layout).not.toContain("is refused");
       for (const name of ["home", "home-link", "project", "project-link", "real-project"]) {
         rmSync(path.join(outer, name), { recursive: true, force: true });
       }
@@ -445,8 +468,43 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
 });
 
 describe.skipIf(process.platform === "win32")("asking a docker what it is", () => {
-  const provider = (binaryPath: string) =>
-    createContainerSandboxProvider({ baseDir: folder("base"), binaryPath }).isolationPolicy;
+  const ask = (docker: string) => askContainerRuntime(docker, folder("base"));
+
+  it("waits until a container is started, and every other refusal comes first", async () => {
+    process.env["HOME"] = folder("home");
+    const [docker, podman] = [
+      stub(folder("bin"), "docker", "a renamed Podman"),
+      stub(folder("bin"), "podman"),
+    ];
+    const provider = createContainerSandboxProvider({
+      baseDir: folder("base"),
+      binaryPath: docker,
+      user: "1000:1000",
+      userNamespace: "host",
+    });
+    const workspace = await provider.createWorkspace();
+    await expect(provider.exec(workspace, { command: " " })).rejects.toThrow("non-empty");
+    await expect(
+      provider.exec({ ...workspace, id: "another" }, { command: "true" }),
+    ).rejects.toThrow();
+    expect([...calls(), ...calls("asked")]).toEqual([]);
+
+    await provider.exec(workspace, { command: "true" }).catch(() => undefined);
+    await provider.exec(workspace, { command: "true" }).catch(() => undefined);
+    expect(calls("asked").map((call) => call.args)).toEqual(["--version", "version"]);
+    // The answer is used: this one is asked for its user mode as a podman is.
+    const infoOf = (name: string) =>
+      calls().find((call) => call.name === name && call.args.startsWith("info "))?.args;
+    const named = createContainerSandboxProvider({
+      baseDir: folder("base2"),
+      binaryPath: podman,
+      user: "1000:1000",
+      userNamespace: "host",
+    });
+    await named.exec(await named.createWorkspace(), { command: "true" }).catch(() => undefined);
+    expect(infoOf("docker")).toBeDefined();
+    expect(infoOf("docker")).toBe(infoOf("podman"));
+  });
 
   it("happens once for each version of the file", async () => {
     process.env["HOME"] = folder("home");
@@ -459,12 +517,12 @@ describe.skipIf(process.platform === "win32")("asking a docker what it is", () =
     });
     for (let run = 0; run < 2; run += 1)
       await target.run({ command: "true" }).catch(() => undefined);
-    expect(provider(docker).runtime).toBe("docker");
+    expect(ask(docker).runtime).toBe("docker");
     expect(calls("asked").map((call) => call.args)).toEqual(["--version"]);
 
     stub(path.dirname(docker), "docker", "a renamed Podman");
-    expect(provider(docker).runtime).toBe("podman");
-    expect(provider(docker).runtime).toBe("podman");
+    expect(ask(docker).runtime).toBe("podman");
+    expect(ask(docker).runtime).toBe("podman");
     expect(calls("asked").map((call) => call.args)).toEqual(["--version", "--version", "version"]);
   });
 
@@ -486,7 +544,7 @@ describe.skipIf(process.platform === "win32")("asking a docker what it is", () =
     const settings = path.join(folder("home", ".config"), "containers");
     symlinkSync(settings, settings);
     const docker = stub(folder("bin"), "docker");
-    expect(provider(docker).runtime).toBe("docker");
+    expect(ask(docker).runtime).toBe("docker");
     const target = new DockerSandbox({
       mode: "docker",
       image: "unused:test",
@@ -506,21 +564,21 @@ describe.skipIf(process.platform === "win32")("asking a docker what it is", () =
       `#!/bin/sh\nenv | cut -d= -f1 > '${outer}/env'\necho podman version 4.9.3\n`,
       { mode: 0o755 },
     );
-    expect(provider(docker).runtime).toBe("podman");
+    expect(ask(docker).runtime).toBe("podman");
     const names = readFileSync(path.join(outer, "env"), "utf8").trim().split("\n");
     expect(
       names.filter((name) => !["HOME", "PATH", "PWD", "SHLVL", "_", "OLDPWD"].includes(name)),
     ).toEqual([]);
   });
 
-  it("stops waiting for one that does not answer, and says so where it matters", () => {
+  it("stops waiting for one that does not answer, and says so where it matters", async () => {
     const docker = path.join(folder("bin"), "docker");
     writeFileSync(docker, "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
     process.env["HOME"] = folder("home");
-    expect(provider(docker).runtime).toBe("docker");
+    expect(ask(docker).runtime).toBe("docker");
     process.env["OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT"] = "omega-test";
     const started = Date.now();
-    expect(() => provider(docker)).toThrow(
+    expect(await firstUse({ baseDir: folder("base"), binaryPath: docker })).toContain(
       "may be Podman, as it did not answer `--version` within 5 seconds",
     );
     expect(Date.now() - started).toBeLessThan(4_000); // the first wait counts for this one too
