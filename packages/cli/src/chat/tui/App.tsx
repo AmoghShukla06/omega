@@ -381,6 +381,8 @@ export interface ChatAppProps {
   readonly composerDraftStore?: ComposerDraftStore;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
+  /** When the first screen took a Ctrl-C (`Date.now()`): a second one inside the exit window ends the chat. */
+  readonly firstCtrlCAt?: number;
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
   readonly motionOverride?: MotionLevel;
   /** Reports a render crash; the presentation boundary uses its first call for one in-session reset. */
@@ -603,7 +605,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -2486,6 +2488,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const inputGuard = useTerminalInputGuard({
     exitWindowMs: IDLE_CTRL_C_EXIT_WINDOW_MS,
+    ...(firstCtrlCAt !== undefined ? { firstCtrlCAt } : {}),
     onExit: exitSession,
     onArmed: () => {
       // Idle at the prompt the global handler prints its own hint; everywhere else, say it here.
@@ -2507,7 +2510,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Esc and the next key read as one Alt+key event stay Alt+key only when that chord acts;
     // otherwise the guard delivers Esc, then the key. The LIVE draft decides (a submit in the same read
     // has already emptied it before React repaints).
-    metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, draft: liveInput(), keymap: resolvedKeymap }),
+    metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, draft: liveInput(), keymap: resolvedKeymap }), takesText: () => !overlayActive,
     onListenerError: (error) => {
       const text = safeTuiError("TUI-INPUT-001", "Handling that key", error);
       if (reportedInputErrorsRef.current.has(text)) { return; }
