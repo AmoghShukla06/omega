@@ -12,7 +12,7 @@ import {
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX, ModelRequestTooLargeError } from "@omega/core";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
   decorateTurnError,
   formatTlsSetupCard,
@@ -298,6 +298,17 @@ const SKIPPED_RE = /^Tool call skipped:\s/u;
  */
 const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
 
+/** A sandbox rule that kept a READ outside the folder: the only refusal a granted read directory can change. */
+const SANDBOX_READ_OUTSIDE_RE = /^Sandbox path escapes root\b/u;
+const WRITING_OR_COMMAND_TOOL_RE = /write|edit|patch|delete|move|copy|shell|exec|bash/iu;
+
+/** `sandboxNetworkRefusedError` (core): the host cannot enforce the network rule, so no command was started. */
+const SANDBOX_NETWORK_REFUSED_RE = /^Sandbox network '(none|egress)' cannot be enforced\b/u;
+
+/** The approval gate's refusals by rule, which no person answered (approval-gate.ts). */
+const PROFILE_REFUSED_RE = /^Blocked by permission profile "([^"]*)"/u;
+const MANAGED_REFUSED_RE = /^(?:Blocked by managed settings: |Tool "[^"]*" denied: managed settings\b)/u;
+
 const TUI_TOOL_DECLINED_CODE = "TUI-TOOL-002";
 const TUI_TOOL_DECLINED_WRITE_CODE = "TUI-TOOL-005";
 const TUI_TOOL_SKIPPED_CODE = "TUI-TOOL-003";
@@ -306,6 +317,9 @@ const TUI_TOOL_NO_ANSWER_CODE = "TUI-TOOL-006";
 const TUI_TOOL_PLAN_MODE_CODE = "TUI-TOOL-007";
 const TUI_TOOL_TRUST_WITHHELD_CODE = "TUI-TOOL-008";
 const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
+const TUI_TOOL_HOOK_CODE = "TUI-TOOL-011";
+const TUI_TOOL_RULE_CODE = "TUI-TOOL-012";
+const TUI_TOOL_NETWORK_RULE_CODE = "TUI-TOOL-013";
 
 /**
  * The choice that allows a declined tool the next time its card shows. An orchestration-script card offers once or
@@ -313,6 +327,18 @@ const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
  */
 function declinedAllowChoice(toolName: string): string {
   return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose once or session";
+}
+
+/**
+ * The next step on a tool's FAILURE card, by cause. A bad selector, a missing file or an error the MCP server
+ * itself reported has none to add: the reason is the whole answer, and connection advice sent people to the wrong place.
+ */
+export function toolFailureNextStep(error: string): string | undefined {
+  if (/\b(?:EACCES|EPERM)\b/u.test(error)) return "The operating system refused access. Check the permissions of that file or folder.";
+  // A slow local command also says "timed out"; only a timed-out connection is about the network.
+  return isNetworkError(error.replace(/(?<!\bconnect(?:ion)? )\btimed out\b/giu, ""))
+    ? "Check the connection and configuration, then retry."
+    : undefined;
 }
 
 /**
@@ -337,8 +363,10 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // attempt goes back through the approval gate (declined-write-ledger.ts) — a prompt, unless the
   // chosen /mode auto-approves that kind of action. So the card says exactly that, and says how.
   if (error.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)) {
+    // A test run or a script is refused because its writes are unknown, not because it named the declined path.
+    const unproven = error.includes("can't prove this command avoids");
     return [
-      `Tool ${toolName} was refused — you declined a write to this path earlier in this turn. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+      `Tool ${toolName} was refused — you declined a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
       detail,
       "Nothing was written. Send a new message asking for it and the write goes back through the approval gate (it asks you, unless your /mode auto-approves it); /mode full-access lifts every gate."
     ].join("\n");
@@ -403,10 +431,46 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // and configuration". Nothing was wrong with the connection; a rule did exactly what it exists to
   // do, and the two commands that can change that rule are the ones worth naming.
   if (SANDBOX_DENIED_RE.test(error)) {
+    const readGrantHelps = SANDBOX_READ_OUTSIDE_RE.test(error) && !WRITING_OR_COMMAND_TOOL_RE.test(toolName);
     return [
       `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
-      "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
+      `Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run${readGrantHelps ? ", or /sandbox-add-read-dir <path> to grant a directory it may read" : ""}.`
+    ].join("\n");
+  }
+  // The rest of the rules that stop a tool before it starts. The fix comes last in the reason, after a long probe
+  // report, so it gets its own line and is not cut.
+  const network = SANDBOX_NETWORK_REFUSED_RE.exec(error);
+  if (network !== null) {
+    const [why = "", ...fix] = error.replace(SANDBOX_REFUSED_BEFORE_PROMPT, "").trimEnd().split(" Fix: ");
+    return [
+      `Tool ${toolName} was not run — ${network[1] === "none" ? "the sandbox network is off" : "the sandbox limits commands to an allowed list of hosts"}, and this computer can't enforce that for a command. [${TUI_TOOL_NETWORK_RULE_CODE}]`,
+      safeTuiDetailText(why),
+      ...(fix.length > 0 ? [`Fix: ${safeTuiDetailText(fix.join(" Fix: "), Number.POSITIVE_INFINITY)}`] : []),
+      "Nothing failed and nothing was changed. Start the chat with --sandbox-network full to run commands without this rule."
+    ].join("\n");
+  }
+  const managedHook = error.startsWith(MANAGED_HOOK_REFUSAL_PREFIX);
+  if (managedHook || error.startsWith(HOOK_REFUSAL_PREFIX)) {
+    return [
+      `Tool ${toolName} was not run — a hook refused it. [${TUI_TOOL_HOOK_CODE}]`,
+      safeTuiDetailText(error, Number.POSITIVE_INFINITY),
+      managedHook ? "Nothing failed. Ask whoever manages these settings if you need it." : "Nothing failed. The rule is in this folder's .omega/hooks.json."
+    ].join("\n");
+  }
+  const profile = PROFILE_REFUSED_RE.exec(error);
+  if (profile !== null) {
+    const name = safeTuiDetailText(profile[1] ?? "");
+    return [
+      `Tool ${toolName} was not run — the permission profile "${name}" does not allow it. [${TUI_TOOL_RULE_CODE}]`,
+      `Nothing failed and nothing was changed. /permission-profile show ${name} lists its rules, and /permission-profile use <name> switches to another one.`
+    ].join("\n");
+  }
+  if (MANAGED_REFUSED_RE.test(error)) {
+    return [
+      `Tool ${toolName} was not run — the managed settings on this computer do not allow it. [${TUI_TOOL_RULE_CODE}]`,
+      detail,
+      "Nothing failed and nothing was changed. Ask whoever manages these settings if you need it."
     ].join("\n");
   }
   // the approval gate refused an orchestration script before or instead of its card (script_too_large,

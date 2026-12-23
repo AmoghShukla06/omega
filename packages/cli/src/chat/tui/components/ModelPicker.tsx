@@ -517,7 +517,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     );
   }
 
-  const activeBadge = currentModel !== undefined && currentModel.length > 0 ? ` · active: ${currentModel}` : "";
+  const activeBadge = currentModel !== undefined && currentModel.length > 0 ? ` · active: ${modelWithProvider(currentModel, currentVendor)}` : "";
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
@@ -592,3 +592,6 @@ export function connectProviderRowLabel(options: readonly TuiModelOption[]): str
 export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string }, showingCosts: boolean): string {
   return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { modelWithProvider } from "../../session-model-label.js";

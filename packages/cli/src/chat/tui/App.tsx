@@ -2690,7 +2690,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: /^provider \S+ is not in use: /u.test(result.reason) ? `${result.reason}.` : safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          dispatch({ type: "system", text: `✓ model → ${modelWithProvider(result.model, result.vendor)}${result.savedForProject === true ? " (saved for this project)" : ""}` });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
@@ -6306,3 +6306,6 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { modelWithProvider } from "../session-model-label.js";

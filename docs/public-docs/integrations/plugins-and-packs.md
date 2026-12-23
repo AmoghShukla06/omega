@@ -123,7 +123,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:256-769`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-516`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:257-760`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:491-507`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 
@@ -512,7 +512,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:64-278`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -532,7 +532,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:348-451`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

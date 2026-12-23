@@ -37,3 +37,21 @@ export function requestedModelName(model: string, requested: ChatRequestedModel 
 export function formatChatModelLabel(model: string, requestedName?: string): string {
   return requestedName !== undefined && requestedName !== model ? `${model} (from ${requestedName})` : model;
 }
+
+/** Providers whose own models need no provider name: the id already says who made it and who serves it. */
+const HOME_PROVIDERS: readonly (readonly [idPattern: RegExp, provider: string])[] = [
+  [/^(?:gpt-|chatgpt-|codex-|o\d)/u, "openai"],
+  [/^claude-/u, "anthropic"],
+  [/^gemini-/u, "google"],
+];
+
+/**
+ * The model with the provider that serves it, as `/model` takes it: `fx/gpt-4o`. Two providers can serve one id, so a
+ * reader cannot tell from the id alone which one answers. The provider is left out where the id says it
+ * (`gpt-4o` on openai), where the id starts with it, and on the built-in echo and test routes.
+ */
+export function modelWithProvider(model: string, provider: string | undefined): string {
+  if (provider === undefined || provider.length === 0 || provider === model || provider === "echo" || provider === "injected") return model;
+  if (model.startsWith(`${provider}/`) || HOME_PROVIDERS.some(([id, home]) => home === provider && id.test(model))) return model;
+  return `${provider}/${model}`;
+}

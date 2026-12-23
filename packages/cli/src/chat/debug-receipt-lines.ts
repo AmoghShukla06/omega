@@ -112,6 +112,8 @@ export function withDebugReceiptFilter<Io extends ChatCommandIo>(
       return (stdout.write as (...args: unknown[]) => boolean)(kept, ...rest);
     }) as ChatOutputStream["write"],
   } as ChatOutputStream;
+  // An approval pauses the activity line through the unfiltered io, so both outputs count as one terminal.
+  shareChatActivityPaint(filtered, stdout);
   return { ...io, stdout: filtered };
 }
 
@@ -169,3 +171,6 @@ export function verifyTreeReceiptMessage(
     ? { text: failure }
     : { text: receipt.summaryLine, verboseOnly: true };
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { shareChatActivityPaint } from "./activity-indicator.js";

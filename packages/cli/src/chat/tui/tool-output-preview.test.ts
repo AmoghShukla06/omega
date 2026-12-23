@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ToolResult } from "@omega/core";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createBaselineBashTools, createDeclinedWriteLedger, LocalSandbox, withDeclinedWriteEnforcement, type ToolDefinition, type ToolResult } from "@omega/core";
 import { previewToolResult } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { toolCardBody } from "./tool-card-body.js";
+import { deriveToolResultState } from "./tool-result-status.js";
+import { summarizeToolResult } from "./tool-result-summary.js";
 import { safeTuiText } from "./error-safety.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 
@@ -626,6 +631,26 @@ describe("a tool that did not run", () => {
     expect(text).not.toContain("[TUI-TOOL-004]");
   });
 
+  it("does not call a command a write to the declined path when its effects are only unknown", async () => {
+    const gate = withDeclinedWriteEnforcement<undefined>({
+      ledger: createDeclinedWriteLedger(["/work/calc.ts"], "/work"),
+      root: "/work",
+      inner: () => ({ approved: true }),
+    });
+    const refused = async (command: string): Promise<string> => {
+      const decision = await gate({ id: "a1", toolName: "shell", callId: "c1", arguments: { command }, reason: "test" }, undefined);
+      expect(decision.approved, command).toBe(false);
+      return output("shell", decision.reason ?? "");
+    };
+
+    const tests = await refused("npm test");
+    expect(tests).toContain("Omega can't prove this command leaves that path alone. [TUI-TOOL-005]");
+    expect(tests).toContain("Omega can't prove this command avoids calc.ts, which the operator declined a write to.");
+    expect(tests).not.toContain("a write to this path");
+
+    expect(await refused("echo hi > calc.ts")).toContain("you declined a write to this path earlier in this turn. [TUI-TOOL-005]");
+  });
+
   // GATE-CT-018 — a decline the operator gave EARLIER IN THIS TURN, enforced now against a different
   // tool. It binds the rest of the turn only (persona sim multi-turn-refine: a conversation-long bind
   // refused the operator's own later request), so the card says how to re-open it: a new message.
@@ -658,12 +683,12 @@ describe("a tool that did not run", () => {
     expect(text).not.toContain("TUI-TOOL-001");
   });
 
-  it("leaves a REAL failure on the failure card, unchanged", () => {
+  it("leaves a REAL failure on the failure card, with the cause and no made-up next step", () => {
     const text = output("browser_click", "selector #submit did not match any element");
 
     expect(text).toContain("browser_click couldn't complete.");
     expect(text).toContain("[TUI-TOOL-001]");
-    expect(text).toContain("Check the connection and configuration, then retry.");
+    expect(text).not.toContain("Check the connection");
     // The cause is still carried, as it has been since the card started showing it.
     expect(text).toContain("selector #submit did not match any element");
   });
@@ -695,4 +720,48 @@ it("renders the released-worktree refusal in the expanded continuation card", ()
   const preview = previewToolResult(result, "failed");
   expect(preview.output).toBe("not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>");
   expect(JSON.parse(preview.raw ?? "")).toEqual(result.content);
+});
+
+describe("a tool that returns ok: false in its own content", () => {
+  it("shows why an edit did not apply instead of \"done\"", async () => {
+    const root = await mkdtemp(join(tmpdir(), "omega-edit-card-"));
+    try {
+      await writeFile(join(root, "notes.md"), "one\ntwo\n");
+      const edit = createBaselineBashTools().find((tool) => tool.name === "edit_file");
+      const content = await edit?.execute(
+        { path: "notes.md", oldString: "three", newString: "four" },
+        { sandbox: new LocalSandbox(root) } as unknown as Parameters<ToolDefinition["execute"]>[1],
+      );
+      const result: ToolResult = { id: "c1", name: "edit_file", ok: true, content: content ?? null };
+      const summary = summarizeToolResult(result.name, result.content, result.ok);
+
+      expect(deriveToolResultState(result)).toBe("failed");
+      expect(summary).toMatch(/^failed · .*not found/u);
+      expect(previewToolResult(result, summary).output).toMatch(/not found.*\(notes\.md\)/u);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the output a failed tool also returned, under the reason", () => {
+    const content = { ok: false, error: "the check failed", stdout: "2 files scanned\n" };
+    expect(previewToolResult({ id: "c1", name: "scan", ok: true, content }, "done").output)
+      .toBe("the check failed\n2 files scanned");
+  });
+
+  it("masks a secret in the reason and removes terminal sequences, on the row and in the card", () => {
+    const token = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
+    const content = { ok: false, error: `\u001b[31mpush refused for ${token}\u001b[0m` };
+    const summary = summarizeToolResult("sync", content);
+    const preview = previewToolResult({ id: "c1", name: "sync", ok: true, content }, summary);
+    for (const text of [summary, preview.output, preview.raw]) {
+      expect(text).toContain("push refused for");
+      expect(text).not.toContain(token.slice(0, 20));
+      expect(text).not.toContain("\u001b");
+    }
+  });
+  it("still prints a JSON document verbatim when it only looks like a failure", () => {
+    const text = "{\"ok\":false,\"error\":\"example\"}";
+    expect(previewToolResult({ id: "c1", name: "shell", ok: true, content: text }).output).toBe(text);
+  });
 });

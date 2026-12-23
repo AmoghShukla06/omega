@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { McpClient, ToolDefinition } from "@omega/core";
+import { OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient, type ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { pluginCommand } from "../plugin-command.js";
 import { createCapabilitySlashCommands, type ChatCapabilitySlashCommands } from "./capability-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -976,6 +977,51 @@ describe("capability chat surface", () => {
       "omega prompt get latest --prompt-id support-triage --json"
     ]));
     expect(out.text()).not.toContain("omega-chat-mcp-prompts/v0");
+  });
+
+  it("/plugins lists the installed plugins with their state, as omega plugins list does", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-chat-plugins-"));
+    tempRoots.push(root);
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, OMEGA_HOME: path.join(root, ".omega") };
+    const dir = path.join(root, "notes");
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, "server.mjs"), "// server\n");
+    writeFileSync(path.join(dir, "omega.plugin.json"), JSON.stringify({
+      manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+      id: "acme.notes",
+      name: "Acme Notes",
+      version: "1.0.0",
+      description: "Notes over MCP.",
+      engines: { omega: "*" },
+      contributes: { mcpServers: [{ name: "notes", command: "node", args: ["./server.mjs"] }], commands: [{ name: "note", summary: "Take a note", prompt: "Write this down." }], hooks: [{ name: "x" }] },
+    }));
+
+    const none = capabilityCommands({ env });
+    await dispatchCapabilityCommand(none.commands, "/plugins");
+    expect(none.out.text()).toContain("plugins · 0 installed");
+    expect(none.out.text()).toContain("no plugins installed · install one with: omega plugins add <dir>");
+
+    const quiet = { env, stdout: () => {} };
+    expect(await pluginCommand(["add", dir, "--yes"], quiet)).toBe(0);
+    for (const line of ["/plugins", "/plugins list"]) {
+      const { commands, out } = capabilityCommands({ env });
+      await dispatchCapabilityCommand(commands, line);
+      expect(out.text(), line).toContain("plugins · 1 installed");
+      expect(out.text(), line).toContain("acme.notes@1.0.0 · available");
+      expect(out.text(), line).toContain("Acme Notes · servers: acme.notes.notes");
+      expect(out.text(), line).toContain("commands: /plugin:acme.notes:note");
+      expect(out.text(), line).toContain("declared, NOT loaded: hooks");
+    }
+
+    // Files changed after the install: the same answer as the shell command, and as the next chat start.
+    writeFileSync(path.join(dir, "server.mjs"), "// changed\n");
+    let listed = "";
+    await pluginCommand(["list", "--json"], { env, stdout: (text) => { listed += text; } });
+    const { commands, out } = capabilityCommands({ env });
+    await dispatchCapabilityCommand(commands, "/plugins --json");
+    const [receipt] = parseJsonLines(out.text()) as Array<{ plugins: { installed: Array<{ availability: { status: string } }> } }>;
+    expect(receipt?.plugins.installed).toEqual((JSON.parse(listed) as { plugins: unknown }).plugins);
+    expect(receipt?.plugins.installed[0]?.availability.status).toBe("drifted");
   });
 
   it("exposes integration, skill, hook, and IDE posture receipts with trust and probe metadata", async () => {

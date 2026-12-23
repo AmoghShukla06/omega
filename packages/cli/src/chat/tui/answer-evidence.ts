@@ -1,7 +1,20 @@
-import { deriveToolResultState, type StructuredToolResultStatus } from "./tool-result-status.js";
+import type { ToolResult } from "@omega/core";
+import { ownField } from "../../own-fields.js";
+import { toolCallNeverRan } from "./tool-output-preview.js";
+import { deriveToolResultState } from "./tool-result-status.js";
+
+type EvidenceResult = Pick<ToolResult, "name" | "ok" | "content" | "error" | "metadata">;
+
+/** Why calls that never ran did not: the operator's own answer when there is one, else the rule on the card. */
+function notRunNote(results: readonly EvidenceResult[]): string {
+  const refusedBy = results.map(({ content }) => typeof content === "object" && content !== null ? ownField(content, "refusedBy") : undefined);
+  if (refusedBy.includes("operator")) return "Tool not run · you declined it";
+  if (refusedBy.includes("no_answer")) return "Tool not run · its approval got no answer";
+  return "Tool not run · it was refused before it started";
+}
 
 /** Receipts come from this turn's runtime results, never tool-shaped text in a reply. */
-export function answerEvidence(prompt: string, answer: string, results: readonly StructuredToolResultStatus[], changed: readonly string[]): string {
+export function answerEvidence(prompt: string, answer: string, results: readonly EvidenceResult[], changed: readonly string[]): string {
   const notes: string[] = [];
   // "one call per step" is not a request for a tool named "per".
   const request = /\b(?:use|run|call|invoke)\s+(?!(?:per|at|in|on|for|to|from|with|by|as|and|or|is|it|that)\b)(?:the\s+)?`?([\w.-]+)/iu.exec(prompt);
@@ -18,7 +31,10 @@ export function answerEvidence(prompt: string, answer: string, results: readonly
       return explicit || /fetch|browser/iu.test(tool);
     });
     const ran = relevant.some((result) => deriveToolResultState(result) === "ok");
-    notes.push(ran ? "Tool ran · result received" : relevant.length ? "Tool ran but failed · no tool result" : "Tool not run · no tool result");
+    notes.push(ran ? "Tool ran · result received"
+      : relevant.length === 0 ? "Tool not run · no tool result"
+      : relevant.every(toolCallNeverRan) ? notRunNote(relevant)
+      : "Tool ran but failed · no tool result");
   }
   if (/^\s*(?:```|~~~|diff --git )/mu.test(answer)) {
     notes.push("Displayed code is a suggestion." + (changed.length ? ` Applied changes recorded in ${changed.length} file(s).` : " No applied edits recorded."));

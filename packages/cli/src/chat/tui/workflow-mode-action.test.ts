@@ -20,10 +20,18 @@ describe("workflow mode TUI action helpers", () => {
     expect(renderWorkflowModeInspect("organism")).toContain("* organism full Omega task tree");
     expect(renderWorkflowModeInspect("organism")).toContain("continue parked work: /task-tree drive --route elastic");
     expect(renderWorkflowModeSetReceipt("organism")).toContain("selected: /workflow organism (full Omega task tree)");
-    expect(renderWorkflowModeSetReceipt("organism")).toContain("next task: run_task_tree first");
+    expect(renderWorkflowModeSetReceipt("organism")).toContain("next task: Omega splits the task into a tree of smaller tasks");
     expect(renderWorkflowModeSetReceipt("elastic")).toContain("selected: /workflow elastic (elastic society)");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("next task: run_task_tree with elastic society routing");
+    expect(renderWorkflowModeSetReceipt("elastic")).toContain("next task: Omega splits the task into a tree, sizes the team to it");
     expect(renderWorkflowModeSetReceipt("elastic")).toContain("parked work: /task-tree drive --route elastic");
+  });
+
+  it("says what each route does in plain words", () => {
+    for (const { mode } of workflowModeGuideItems()) {
+      for (const text of [renderWorkflowModeSetReceipt(mode), renderWorkflowModeInspect(mode)]) {
+        expect(text).not.toMatch(/full-organism turns|task-tree route|society lane|society routing|fan-out|decomposition|run_task_tree|chat-OS|proof:/u);
+      }
+    }
   });
 
   it("keeps every workflow guide mode actionable", () => {

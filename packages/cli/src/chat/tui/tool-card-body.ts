@@ -234,6 +234,22 @@ function extractableList(parsed: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
+/** The reason a tool gives in its own content when it returns `ok: false` instead of throwing. */
+export function contentFailureReason(content: unknown): string | undefined {
+  if (!isObj(content) || content["ok"] !== false) return undefined;
+  const error = content["error"];
+  return typeof error === "string" && error.trim().length > 0 ? error.trim() : undefined;
+}
+
+/** True when `text` is exactly the reason in the receipt `raw`, so the card body is one sentence and not tool output. */
+export function isReportedFailureBody(raw: string, text: string): boolean {
+  try {
+    return contentFailureReason(JSON.parse(raw)) === text;
+  } catch {
+    return false; // a capped or plain-text receipt names no reason
+  }
+}
+
 function bodyFromValue(parsed: unknown, raw: string, summary?: string): ToolCardBody {
   if (typeof parsed === "string") {
     return { text: parsed, condensed: true };
@@ -245,8 +261,13 @@ function bodyFromValue(parsed: unknown, raw: string, summary?: string): ToolCard
     return { text: raw, condensed: false };
   }
 
-  // 1. The dominant text field(s).
+  // 1. The dominant text field(s), under the reason when the tool reports its own failure. An edit that matched
+  //    nothing returns `{ ok: false, path, error }` and carries no text, so its card used to read just "done".
   const text = extractableText(parsed);
+  const failure = contentFailureReason(parsed);
+  if (failure !== undefined) {
+    return { text: text === undefined || text.includes(failure) ? text ?? failure : `${failure}\n${text}`, condensed: true };
+  }
   if (text !== undefined) {
     return { text, condensed: true };
   }

@@ -7,7 +7,7 @@ import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareTool
 import { toolDisplayName } from "../tool-format.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
-import { toolCardBody, isOmegaWireEnvelope } from "../tool-card-body.js";
+import { isReportedFailureBody, toolCardBody, isOmegaWireEnvelope } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
 import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
@@ -160,12 +160,15 @@ export interface MessageLineProps extends WithTheme {
  *    carry their stable `[TUI-<AREA>-<NNN>]` code on the first line;
  *  - the live controller's settle notes for a call that never returned ("Tool was not executed because the provider
  *    failed before execution; retrying the turn."), a failed card with neither a receipt (`raw`) nor a summary.
+ * A tool that reports its failure in its own content (`{ ok: false, error }`) and returned nothing else shows that
+ * reason as its whole body, which is the same kind of prose.
  * Tool OUTPUT keeps the single-row cut: aligned listings, logs and diffs read row by row.
  */
 const TUI_CARD_CODE_RE = /\[TUI-[A-Z]+-\d{3}\]/u;
 function isProseFailureCard(failed: boolean, tool: { readonly name?: string | undefined; readonly raw?: string | undefined; readonly summary?: string | undefined }, text: string): boolean {
   if (!failed) return false;
   const firstLine = text.split("\n", 1)[0] ?? "";
+  if (tool.raw !== undefined && isReportedFailureBody(tool.raw, text)) return true;
   return TUI_CARD_CODE_RE.test(firstLine) || isRefusalOrOrchestrationProseCard(tool, firstLine) || (tool.raw === undefined && tool.summary === undefined);
 }
 

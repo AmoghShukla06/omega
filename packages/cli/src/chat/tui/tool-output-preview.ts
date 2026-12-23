@@ -14,11 +14,11 @@
  * STRUCTURED VALUE here, before any cap, so a cap can never break a parser again.
  */
 
-import { formatTuiToolNotRun } from "./turn-error-copy.js";
+import { formatTuiToolNotRun, toolFailureNextStep } from "./turn-error-copy.js";
 import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
 import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
-import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
+import { safeTuiDetailText, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
@@ -425,14 +425,11 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * The tool result's presentation for the card (ST2c): error when failed, else a human summary of its
- * content, plus the raw receipt for `/verbose`.
- *
- * An edit tool's unified diff (evidence.diff) is preferred and passed through VERBATIM so the card
- * renders a clean diff (UI-G5/ST12) and `filesTouchedInDiffs` can still read `tool.output` as a diff.
- */
-export function previewToolResult(result: ToolResult, summary?: string): ToolOutputPreview {
+/** What decides whether a settled call ran at all. */
+type SettledCall = Pick<ToolResult, "name" | "ok" | "content" | "error" | "metadata">;
+
+/** The card of a call that never ran (declined, refused by a rule, skipped), or undefined when it ran. */
+function notRunPreview(result: SettledCall): ToolOutputPreview | undefined {
   if (result.ok === false && result.metadata?.toolWithdrawn === true && result.error === "tool withdrawn") {
     return { output: `Tool ${safeTuiText(result.name)}: tool withdrawn. Check /mcp or /tools before retrying.` };
   }
@@ -447,14 +444,8 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
         notInSession !== undefined && result.name === "load_skill" ? `Next: ${notInSession.next}` : `Type /tools to see the session's tool inventory, then ask for the task using a tool this run permits.${notInSession === undefined ? "" : ` Next: ${notInSession.next}`}`
       ].join("\n") };
     }
-    // The CAUSE is in hand and must be rendered. Dropping it left every failed tool reading
-    // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
-    // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.
-    // The model already receives `result.error` verbatim on the tool result, so withholding it from the
-    // transcript only blinded the operator and every offline analysis of a run. `safeTuiError` applies the
-    // same redaction + one-line cap to the cause that this module applies to all other external text.
     // GATE-CT-009 — a decline and a skip are not failures; they get their own card and their own
-    // next step. Everything else keeps the failure card byte-identical.
+    // next step.
     const notRun = formatTuiToolNotRun(result.name, result.error, result.content);
     if (notRun !== undefined) {
       return { output: notRun };
@@ -462,7 +453,38 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
     if (result.error.startsWith(NO_INTERACTIVE_CHANNEL_REFUSAL) && isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
       return { output: safeTuiText(result.error) };
     }
-    return { output: safeTuiError("TUI-TOOL-001", `Tool ${result.name}`, result.error) };
+    // The gate rejected the call for a reason no card above names. It still did not run.
+    if (isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
+      return { output: `Tool ${result.name} was not run. [TUI-TOOL-012] ${safeTuiDetailText(result.error)}\nNothing failed and nothing was changed.` };
+    }
+  }
+  return undefined;
+}
+
+/** True when a failed result is a call the tool never started: the operator or a rule stopped it. */
+export function toolCallNeverRan(result: SettledCall): boolean {
+  return notRunPreview(result) !== undefined;
+}
+
+/**
+ * The tool result's presentation for the card (ST2c): error when failed, else a human summary of its
+ * content, plus the raw receipt for `/verbose`.
+ *
+ * An edit tool's unified diff (evidence.diff) is preferred and passed through VERBATIM so the card
+ * renders a clean diff (UI-G5/ST12) and `filesTouchedInDiffs` can still read `tool.output` as a diff.
+ */
+export function previewToolResult(result: ToolResult, summary?: string): ToolOutputPreview {
+  const notRun = notRunPreview(result);
+  if (notRun !== undefined) return notRun;
+  if (result.ok === false && typeof result.error === "string" && result.error.length > 0) {
+    // The CAUSE is in hand and must be rendered. Dropping it left every failed tool reading
+    // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
+    // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.
+    // The model already receives `result.error` verbatim on the tool result, so withholding it from the
+    // transcript only blinded the operator and every offline analysis of a run. `safeTuiDetailText` applies the
+    // same redaction + one-line cap to the cause that this module applies to all other external text.
+    const next = toolFailureNextStep(result.error);
+    return { output: `Tool ${result.name} couldn't complete. [TUI-TOOL-001] ${safeTuiDetailText(result.error)}${next === undefined ? "" : `\n${next}`}` };
   }
   const content = result.content;
   if (content === undefined || content === null) { return { output: "" }; }

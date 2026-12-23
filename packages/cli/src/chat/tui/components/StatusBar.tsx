@@ -1,9 +1,10 @@
 import { Box, Text, useStdout } from "ink";
 import { memo, useEffect, useState } from "react";
+import stringWidth from "string-width";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
-import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
+import { formatChatModelLabel, modelWithProvider, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 
@@ -81,6 +82,45 @@ export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "
 }
 
 /**
+ * The model in the room the line has, longest form that fits first: the whole route, the route without its middle
+ * (`gateway/…/llama-3.1-70b`), the short id, the last part of the id, and then the end of that part. `room` leaves the
+ * rest of the line whole. When no form fits there, the model may take up to `limit`, which leaves the permission mode whole.
+ */
+function fitModelLabel(route: string, model: string, requestedName: string | undefined, room: number, limit: number): string {
+  const short = modelLabel(model);
+  const last = short.slice(short.lastIndexOf("/") + 1);
+  const whole = route === model ? short : route;
+  const parts = route.split("/");
+  const forms = [
+    formatChatModelLabel(whole, requestedName),
+    whole,
+    ...(route !== model && parts.length > 2 ? [`${parts[0]}/…/${parts.at(-1)}`] : []),
+    short,
+    last
+  ];
+  const fitting = forms.find((form) => stringWidth(form) <= room) ?? forms.find((form) => stringWidth(form) <= limit);
+  if (fitting !== undefined) return fitting;
+  let end = [...last];
+  while (end.length > 0 && stringWidth(end.join("")) >= limit) end = end.slice(1);
+  return `…${end.join("")}`;
+}
+
+/** The tag for the permission mode in force, or undefined for the default, which asks first. */
+function permissionModeTag(status: Pick<TuiStatus, "mode" | "temporaryPermissionMode">): { readonly text: string; readonly danger: boolean } | undefined {
+  // A task-scoped computer-use elevation is temporary, so it names the restore target too.
+  const task = status.temporaryPermissionMode;
+  if (task !== undefined) return { text: `⚠ ${permissionModeChipLabel(task.mode)} · this task → ${permissionModeChipLabel(task.restoreTo)}`, danger: true };
+  if (status.mode === "full-access") return { text: permissionModeChipLabel(status.mode), danger: true };
+  return status.mode === "plan" || status.mode === "auto-edit" ? { text: permissionModeChipLabel(status.mode), danger: false } : undefined;
+}
+
+/** Shown in the model's place while no model is connected. */
+const OFFLINE_LABEL = "offline echo — /login to connect a model";
+
+/** The narrowest a model name may get before the full-access tag goes to the front of the line instead. */
+const MIN_MODEL_WIDTH = 8;
+
+/**
  * Plain words for the permission-mode chip: "default"/"on-request" say nothing to a new user — what
  * they MEAN is that Omega asks before acting. Exported for tests. Unknown modes pass through as-is
  * (mode ids are stable API; only the display copy is translated).
@@ -88,7 +128,8 @@ export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "
 export function permissionModeChipLabel(mode: string): string {
   if (mode === "default" || mode === "on-request") return "asks first";
   if (mode === "full-access") return "⚠ full access"; // plain words; stays red + bold below — must not be missable
-  return mode; // auto-edit · read-only · plan — already plain words
+  if (mode === "plan") return "plan (read-only)"; // the word alone does not say that nothing will be changed
+  return mode; // auto-edit · read-only — already plain words
 }
 
 /** Context-fill color by pressure, using only the three theme context tones. */
@@ -121,10 +162,11 @@ function Sep({ color, backgroundColor }: { color: string; backgroundColor?: stri
 
 /**
  * The bottom status row for the chat TUI — ONE dim line, essential-only (CALM DEFAULT, 2026-07-05):
- * workspace identity · model · (⚠ full access when on) · context%. Everything else — effort, agents,
- * sandbox, token totals, cost, route internals, provider ids — lives behind `/status` and `/overview`,
- * which carry the full truth. The ONE posture kept always-on
- * is the full-access danger tag: it silently auto-approves irreversible actions, so it must scream.
+ * workspace identity · model · (⚠ full access when on) · context%. Everything else — agents, sandbox, token
+ * totals, cost, route internals, provider ids — lives behind `/status` and `/overview`, which carry the full
+ * truth. The permission mode shows when it is not the default that asks first: full access as a danger tag,
+ * because it silently auto-approves irreversible actions, and plan or auto-edit in the bar's own color, because
+ * Shift+Tab changes them with one key.
  *
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
  * untouched; only `frames`/`motion` drive rendering now (the rest are intentionally not consumed).
@@ -140,14 +182,12 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
 
+  const modeTag = permissionModeTag(status);
   if (status.statusline === false) {
-    if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
-    const label = status.temporaryPermissionMode === undefined
-      ? permissionModeChipLabel("full-access")
-      : `⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`;
+    if (modeTag?.danger !== true) return null;
     return (
       <Box width={statusWidth}>
-        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{label}</Text>
+        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{modeTag.text}</Text>
       </Box>
     );
   }
@@ -163,22 +203,54 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // The settled summary goes LAST: the line truncates from the right, so on a narrow terminal it gives
   // way before the model, the full-access tag or the context figure.
   const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
-  // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
-  const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
-  // The workspace identity gives way first: on a narrow terminal it would push the model, the context
-  // figure and the settled summary off the clipped line, so it shows only when they still fit after it.
-  const workspaceLabel = workspaceStatusLabel(status);
-  const workspace = workspaceLabel !== undefined
-    && workspaceLabel.length + model.length + WORKSPACE_TAIL_RESERVE <= effectiveColumns
-    ? workspaceLabel
-    : undefined;
-
   const hasContext =
     status.keylessFallback !== true &&
     status.contextMax !== undefined &&
     status.contextMax > 0 &&
     status.contextUsed !== undefined;
   const pct = hasContext ? Math.round((status.contextUsed! / status.contextMax!) * 100) : 0;
+
+  const idleLabel = !showSettle && !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? status.statusLabel : undefined;
+  const account = status.gateway === undefined ? undefined
+    : !status.gateway.authenticated ? "Guest · /login"
+    : status.gateway.orgName
+      ? `${status.gateway.userName || status.gateway.userEmail || "Account"} · ${status.gateway.orgName}`
+      : (status.gateway.userName || status.gateway.userEmail || "Gateway");
+  const credit = status.gateway?.authenticated === true ? formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) : undefined;
+  const dreaming = status.dreaming === undefined ? undefined
+    : status.dreaming.status === "running" ? "☾ dreaming" : status.dreaming.enabled ? "☾ dream" : "☾ dream off";
+  const toolCount = formatToolCountChip(status.toolCount);
+  const tools = toolCount !== undefined ? `⚡ ${toolCount}` : undefined;
+  const effort = status.keylessFallback !== true ? statusEffortTag(status) : undefined;
+  const fast = status.keylessFallback !== true ? statusFastTag(status) : undefined;
+
+  // The line is cut at its end, so the model gives way to what follows it: a long route must not push the
+  // full-access tag off the screen. Each segment beside the model costs its text and one ` · `; the `…` of the cut costs one more.
+  const widthOf = (...segments: readonly (string | undefined)[]): number =>
+    segments.reduce((sum, text) => (text === undefined ? sum : sum + stringWidth(text) + 3), 0);
+  const beforeModel = widthOf(idleLabel, account === undefined ? undefined : `● ${account}`);
+  const beforeTag = widthOf(credit, dreaming, tools);
+  const tagLimit = Math.max(1, Math.floor(effectiveColumns || 1)) - 1 - beforeModel - beforeTag - widthOf(modeTag?.text);
+  // A signed-in account with a long name can fill the line before the model, so then the danger tag goes first.
+  const modeTagFirst = modeTag?.danger === true && tagLimit < (status.keylessFallback === true ? stringWidth(OFFLINE_LABEL) : MIN_MODEL_WIDTH);
+  const limit = modeTagFirst ? tagLimit + beforeTag : tagLimit;
+  const room = limit - widthOf(effort, fast, hasContext ? `ctx ${pct}%` : undefined);
+  // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
+  // From 80 columns the provider goes before the id when the id does not say who serves it (`fx/gpt-4o`); narrower, the settled summary needs the room.
+  const route = effectiveColumns >= 80 ? modelWithProvider(status.model, status.vendor) : status.model;
+  const model = fitModelLabel(route, status.model, requestedModelName(status.model, status.requestedModel), room, limit);
+  // The workspace identity gives way first: on a narrow terminal it would push the model, the permission mode, the
+  // context figure and the settled summary off the clipped line, so it shows only when they still fit after it.
+  const workspaceLabel = workspaceStatusLabel(status);
+  const afterModel = beforeTag + widthOf(modeTag?.text, effort, fast, hasContext ? `ctx ${pct}% ${contextUsageTail(status.contextUsed!, status.contextMax!)}` : undefined, showSettle ? settle!.text : undefined);
+  const workspace = workspaceLabel !== undefined
+    && stringWidth(workspaceLabel) + stringWidth(model) + WORKSPACE_TAIL_RESERVE <= effectiveColumns
+    && beforeModel + widthOf(workspaceLabel) + stringWidth(status.keylessFallback === true ? OFFLINE_LABEL : model) + afterModel <= effectiveColumns
+    ? workspaceLabel
+    : undefined;
+  const modeTagText = modeTag === undefined ? null : (
+    <Text color={modeTag.danger ? theme.danger : footerTextColor} bold={modeTag.danger} {...bgProps}>{modeTag.text}</Text>
+  );
 
   // ONE clipped line: a fixed-width Box + a single `truncate-end` Text wrapping every (Text-only) segment. This
   // GUARANTEES the HUD never wraps mid-word onto a second row. The line is essential-only, so truncation is
@@ -188,16 +260,22 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       <Text wrap="truncate-end" {...bgProps}>
       {/* CALM DEFAULT (2026-07-05): the always-on line is essential-only — status · model · context%.
           Everything else (effort, agents, branch, background, sandbox, token totals) moved to `/status`
-          and `/overview`, which already carry the full truth. The ONE exception that stays always-on is
-          the full-access danger tag: it silently auto-approves irreversible actions, so it must scream. */}
+          and `/overview`, which already carry the full truth. The permission mode stays when it is not the
+          default. */}
 
       {/* NO spinner or "working"/"thinking" here (2026-07-05): the WorkingIndicator / StreamingAssistant /
           society line already own the ONE animated working signal — a status-bar spinner made "thinking"
           appear twice. The status line stays quiet info; only a terminal non-ready idle state
           (interrupted/error) surfaces, and that is not the animated working state. */}
-      {showSettle ? null : !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
+      {modeTagFirst ? (
         <>
-          <Text color={footerTextColor} {...bgProps}>{status.statusLabel}</Text>
+          {modeTagText}
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+        </>
+      ) : null}
+      {idleLabel !== undefined ? (
+        <>
+          <Text color={footerTextColor} {...bgProps}>{idleLabel}</Text>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
         </>
       ) : null}
@@ -209,11 +287,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
             {status.gateway.authenticated ? "● " : "○ "}
           </Text>
           <Text color={status.gateway.authenticated ? theme.text : theme.warn}>
-            {status.gateway.authenticated
-              ? (status.gateway.orgName
-                  ? `${status.gateway.userName || status.gateway.userEmail || "Account"} · ${status.gateway.orgName}`
-                  : (status.gateway.userName || status.gateway.userEmail || "Gateway"))
-              : "Guest · /login"}
+            {account}
           </Text>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
         </>
@@ -229,26 +303,26 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
 
       {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
-        <Text color={theme.warn}>{"offline echo — /login to connect a model"}</Text>
+        <Text color={theme.warn}>{OFFLINE_LABEL}</Text>
       ) : (
         <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
-      {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
+      {credit !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text
             color={
-              (status.gateway.balanceUsd ?? 0) <= 0
+              (status.gateway?.balanceUsd ?? 0) <= 0
                 ? theme.danger
-                : (status.gateway.balanceUsd ?? 0) < 1
+                : (status.gateway?.balanceUsd ?? 0) < 1
                   ? theme.warn
                   : theme.success
             }
             bold
           >
-            {formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd)}
+            {credit}
           </Text>
         </>
       ) : null}
@@ -258,49 +332,41 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={status.dreaming.status === "running" ? theme.accentBright : footerTextColor} {...bgProps}>
-            {status.dreaming.status === "running"
-              ? "☾ dreaming"
-              : status.dreaming.enabled
-                ? "☾ dream"
-                : "☾ dream off"}
+            {dreaming}
           </Text>
         </>
       ) : null}
 
       {/* Available tool count badge when populated. */}
-      {formatToolCountChip(status.toolCount) !== undefined ? (
+      {tools !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={footerTextColor} {...bgProps}>{`⚡ ${formatToolCountChip(status.toolCount)}`}</Text>
+          <Text color={footerTextColor} {...bgProps}>{tools}</Text>
         </>
       ) : null}
 
       {/* A task-scoped computer-use elevation is temporary, so keep both the danger and the restore target
-          visible while it runs. */}
-      {status.temporaryPermissionMode !== undefined ? (
+          visible while it runs. Full access is the danger tag: silent auto-approve of irreversible actions must be
+          impossible to miss. The other modes that are not the default get a quiet tag; the default shows nothing. */}
+      {modeTagText !== null && !modeTagFirst ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={theme.danger} bold {...bgProps}>{`⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`}</Text>
-        </>
-      ) : status.mode === "full-access" ? (
-        <>
-          <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
+          {modeTagText}
         </>
       ) : null}
 
       {/* Model-aware effort (only off the calm default) and the fast tier while it is on: what the next turn
           is billed and paced at. After the full-access tag, so a narrow terminal truncates these before it. */}
-      {status.keylessFallback !== true && statusEffortTag(status) !== undefined ? (
+      {effort !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={footerTextColor} {...bgProps}>{statusEffortTag(status)}</Text>
+          <Text color={footerTextColor} {...bgProps}>{effort}</Text>
         </>
       ) : null}
-      {status.keylessFallback !== true && statusFastTag(status) !== undefined ? (
+      {fast !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={theme.accentBright} bold {...bgProps}>{statusFastTag(status)}</Text>
+          <Text color={theme.accentBright} bold {...bgProps}>{fast}</Text>
         </>
       ) : null}
 

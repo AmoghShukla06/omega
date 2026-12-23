@@ -36,32 +36,32 @@ const WORKFLOW_MODE_GUIDE: Readonly<Record<ChatWorkflowRouteOverride, TuiWorkflo
     mode: "direct",
     command: "/workflow direct",
     label: "just answer",
-    useWhen: "narrow questions, tiny edits, or status replies where decomposition would slow the turn down",
-    runs: "single coordinator answer; no task-tree distribution and no society fan-out",
+    useWhen: "narrow questions, tiny edits, or status replies where splitting the work would slow the turn down",
+    runs: "one agent answers; no task tree and no team",
     inspect: "/route last --json",
   },
   organism: {
     mode: "organism",
     command: "/workflow organism",
     label: "full Omega task tree",
-    useWhen: "multi-file, roadmap, memory/tool/framework, or frontier chat-OS work that needs all lanes",
-    runs: "run_task_tree first, then background/coder, direct coordinator, society steps as an elastic team, and merge gates",
+    useWhen: "work that spans many files or several steps and gains from being split up",
+    runs: "Omega splits the task into a tree of smaller tasks, runs them, and checks and merges the results",
     inspect: "/task-tree --json · /tasks --json · /route last --json",
   },
   society: {
     mode: "society",
     command: "/workflow society",
     label: "fixed society",
-    useWhen: "team synthesis, review, debate, or proving fixed-society evidence",
-    runs: "full-organism turns enter task-tree route society; simple turns use the live fixed society lane",
+    useWhen: "reviews, debates, or answers that gain from several points of view",
+    runs: "a fixed team of agents works on it and gives one merged answer; a large task is split into a tree first",
     inspect: "/society --json · /agents --json · /route last --json",
   },
   elastic: {
     mode: "elastic",
     command: "/workflow elastic",
     label: "elastic society",
-    useWhen: "large or unknown-scope work where Omega should size the team to the decomposition",
-    runs: "run_task_tree with elastic society routing, parallel workers, and one merged answer",
+    useWhen: "large work, or work whose size is not known yet",
+    runs: "Omega splits the task into a tree, sizes the team to it, works in parallel, and gives one merged answer",
     inspect: "/task-tree --json · /society --json · /route last --json",
   },
 };
@@ -94,7 +94,7 @@ export function renderWorkflowModeInspect(current: ChatWorkflowRouteOverride | u
     `  ${workflowModeCurrentLine(current)}`,
     `  options: ${workflowModeOptionsLine()}`,
     "  default: answers directly; the task tree or team runs only when you ask for it",
-    "  full Omega: /workflow organism for governed task distribution, /workflow elastic for adaptive parallel society",
+    "  full Omega: /workflow organism splits a task into a tree, /workflow elastic also sizes the team to it",
     "  modes:",
     ...workflowModeGuideLines(current).map((line) => `  ${line}`),
     "  continue parked work: /task-tree drive --route elastic",
@@ -111,7 +111,7 @@ export function renderWorkflowModeSetReceipt(mode: ChatWorkflowRouteOverride): s
     `next task: ${item.runs}`,
     `inspect after: ${item.inspect}`,
     ...(mode === "organism" || mode === "society" || mode === "elastic"
-      ? ["parked work: /task-tree drive --route elastic · proof: /home --json"]
+      ? ["continue parked work: /task-tree drive --route elastic · see what ran: /home --json"]
       : []),
     `switch modes: ${workflowModeOptionsLine()}`,
   ].join("\n");
