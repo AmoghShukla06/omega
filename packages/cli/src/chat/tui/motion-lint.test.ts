@@ -48,6 +48,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "cache-expiry-clock.ts",
   "entry.tsx",
   "live-controller.ts",
+  // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
+  // It must run with motion off too, or typed text shows late.
+  "load-app.ts",
   "managed-stream.ts",
   "mock-controller.ts",
   "terminal-background.ts",
@@ -73,6 +76,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
+  // Non-animation: how long a trust card that just opened takes no answer, so a key pressed for the screen
+  // before it does not answer it. It must run with motion off too.
+  "components/TrustPrompt.tsx",
   // Calm 35s idle footer tip rotation (self-disabled when motion === "off", isolated leaf component).
   "components/TipsBar.tsx",
   // The approval card's auto-deny deadline. A SECURITY timer, not an animation: it must fire even when
