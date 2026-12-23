@@ -6,7 +6,7 @@
       "packages/agent-harness/src/agents/create.ts:169": [{ "text": "const agentsTraceEnabled = (env.OMEGA_AGENTS_TRACE ?? \"\").trim().toLowerCase() === \"fi\";", "sha": "c40f9224dfe8" }],
       "packages/cli/src/audit-command.ts:86-88": [{ "text": "const action = args[1] ?? \"list\";", "sha": "aa86389f3bcd" }],
       "packages/cli/src/audit-command.ts:9-19": [{ "text": "/**", "sha": "a54ab408d63e" }],
-      "packages/cli/src/auth-command.ts:496-503": [{ "text": "// A token in vendor position that names no vendor is refused HERE, before the method flag can", "sha": "92717dc0d970" }],
+      "packages/cli/src/auth-command.ts:497-504": [{ "text": "// A token in vendor position that names no vendor is refused HERE, before the method flag can", "sha": "92717dc0d970" }],
       "packages/cli/src/backend-provider.ts:47-61": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "00199e3346d5" }],
       "packages/cli/src/chat/backend-resolution.ts:555-564": [{ "text": "endpointIds: (providerId) => registry.endpointIds(providerId),", "sha": "de8870d24002" }],
       "packages/cli/src/cli-main.ts:1043-1060": [{ "text": "return;", "sha": "e42442c0989b" }],

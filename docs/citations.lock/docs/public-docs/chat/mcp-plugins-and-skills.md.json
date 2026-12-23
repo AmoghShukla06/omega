@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/mcp-plugins-and-skills.md": {
-      "packages/cli/src/auth-command.ts:1389-1394": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
+      "packages/cli/src/auth-command.ts:1444-1449": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
       "packages/cli/src/chat-command.ts:1446": [{ "text": "...toolingStatusTools,", "sha": "07125aea679d" }],
       "packages/cli/src/chat/approval-gate.ts:1266-1365": [{ "text": "async function approveNonShellTool(", "sha": "a35c3e657d92" }],
       "packages/cli/src/chat/approval-gate.ts:2327-2370": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
