@@ -292,10 +292,10 @@ describe("CASE 1: a managed local Docker redeploy is frontless (deployLocalDocke
   });
 
   it("managed parallel redeploy (distinct candidate port) moves the URL to the candidate; the old URL serves until the old revision stops", async () => {
-    const [p1, p2] = [await freePort(), await freePort()];
-    const first = await deploy(p1);
+    const first = await deploy(await freePort());
     const old = first.url;
     expect((await probe(old))).toMatchObject({ ok: true, status: 200, revision: 1 });
+    const p2 = await freePort(); // Revision 1 holds its port now, so the system cannot give the same one again.
 
     const seen = await observeRedeploy(old, () => deploy(p2));
     expect(seen.deployed.revision).toBe(2);
