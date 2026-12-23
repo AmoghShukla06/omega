@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/models-and-providers.md": {
-      "packages/cli/src/chat/backend-resolution.ts:496-560": [{ "text": "return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };", "sha": "2bb9e5ec0b52" }],
+      "packages/cli/src/chat/backend-resolution.ts:501-565": [{ "text": "return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };", "sha": "5c372fc33c60" }],
       "packages/cli/src/chat/vertex-backend.ts:92-104": [{ "text": "const raw = resolveVertexCredentialsPath(env);", "sha": "33d84760dae6" }],
       "packages/cli/src/connect/store.ts:198-204": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],
       "packages/cli/src/providers/provider-store.ts:34-37": [{ "text": "const STORE_FILE = \"providers.json\";", "sha": "2964d6a4149a" }],
-      "packages/cli/src/providers/providers-command.ts:80-661": [{ "text": "export async function providersCommand(", "sha": "c6b19babd4ff" }],
+      "packages/cli/src/providers/providers-command.ts:82-680": [{ "text": "export async function providersCommand(", "sha": "ca1dfa351180" }],
       "packages/cli/src/providers/resolve-selection.ts:1-16": [{ "text": "/**", "sha": "701850c8f5cf" }],
       "packages/cli/src/providers/secret-serde.ts:21-25": [{ "text": "export function materialToDisk(material: ProviderSecretMaterial): OnDiskSecret {", "sha": "fec1949b4895" }],
       "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }, { "text": "} catch {", "sha": "a35f77153c50" }],
