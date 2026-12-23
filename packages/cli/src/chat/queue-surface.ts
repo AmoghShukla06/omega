@@ -321,7 +321,7 @@ function parseQueueArgs(
   return { ok: false, json, args: args.join(" ") };
 }
 
-function sliceEditText(line: string, idText: string): string {
+export function sliceEditText(line: string, idText: string): string {
   const trimmed = line.trim();
   // Locate the id token after the `edit` keyword, then take everything after it verbatim.
   const editMatch = /^\S+\s+edit\s+/u.exec(trimmed);

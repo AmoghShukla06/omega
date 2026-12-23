@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, LocalSandbox } from "@omega/core";
@@ -6,6 +6,8 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { flushWorkspaceInventories, LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
 import { createContextSlashCommands } from "./context-surface.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { renderChatShareHtml } from "./share-surface.js";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
 import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
@@ -35,6 +37,9 @@ function contextSurface(root: string, options: {
   readonly copyText?: boolean;
   readonly snapshot?: ChatContextSnapshot;
   readonly workflow?: ChatWorkflowTurnReceipt;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly confirm?: () => Promise<boolean>;
+  readonly preview?: boolean;
   readonly home?: string;
   readonly memory?: InMemoryMemoryStore;
 } = {}) {
@@ -49,19 +54,23 @@ function contextSurface(root: string, options: {
         copied.push(text);
       };
   const io = copyText === undefined
-    ? { stdout: out.stdout, ...(options.home !== undefined ? { env: { HOME: options.home } } : {}) }
-    : { stdout: out.stdout, copyText, ...(options.home !== undefined ? { env: { HOME: options.home } } : {}) };
+    ? { stdout: out.stdout, ...(options.env !== undefined || options.home !== undefined ? { env: { ...options.env, ...(options.home !== undefined ? { HOME: options.home } : {}) } } : {}), ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) }
+    : { stdout: out.stdout, copyText, ...(options.env !== undefined || options.home !== undefined ? { env: { ...options.env, ...(options.home !== undefined ? { HOME: options.home } : {}) } } : {}), ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) };
   const commands = createContextSlashCommands<TestContext>({
     io,
     json: options.json ?? false,
     sandbox,
-    ...(options.home !== undefined ? { workspaceRoot: root, projectId: fixtureContextSnapshot(root).projectId } : {}),
+    workspaceRoot: root,
+    ...(options.home !== undefined ? { projectId: fixtureContextSnapshot(root).projectId } : {}),
     ...(options.memory !== undefined ? { memory: options.memory } : {}),
     pinnedContexts,
     persistPinnedContexts: async () => { persisted += 1; },
     getSnapshot: () => options.snapshot ?? fixtureContextSnapshot(root),
     getLatestAssistantMessage: () => "assistant reply",
-    ...(options.workflow !== undefined ? { getLastWorkflowReceipt: () => options.workflow } : {})
+    ...(options.workflow !== undefined ? { getLastWorkflowReceipt: () => options.workflow } : {}),
+    ...(options.preview === true ? {
+      previewInputCost: async () => ({ chars: 8, tokens: 2, costUsd: 0.000002 })
+    } : {})
   });
   const registry = new ChatSlashRegistry<TestContext>().registerAll(commands);
   const ctx: TestContext = { pendingTurnInput: undefined };
@@ -866,6 +875,33 @@ describe("context chat surface", () => {
     }
   });
 
+  it("installs a workflow from a portable share only after trust and confirmation", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-share-import-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const env = { OMEGA_HOME: path.join(root, "omega") };
+    recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "share-import-test", env });
+    const workflow = {
+      id: "handoff",
+      name: "handoff",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    };
+    const page = renderChatShareHtml({ sessionId: "s", workspace: root, createdAt: "2026-12-20T00:00:00.000Z", messages: [], workflow });
+    writeFileSync(path.join(root, "share.html"), page.html);
+    const surface = contextSurface(root, { env, confirm: async () => true });
+    await expect(surface.registry.dispatch("/import share.html --json", surface.ctx)).resolves.toBe(true);
+    expect(parseJsonLine(surface.out.text())).toEqual({
+      importWorkflow: expect.objectContaining({ ok: true, destination: ".omega/workflows/handoff.workflow.json", command: "/handoff" })
+    });
+    expect(readFileSync(path.join(root, ".omega/workflows/handoff.workflow.json"), "utf8")).toContain('"id": "handoff"');
+    expect(surface.ctx.pendingTurnInput).toBeUndefined();
+  });
+
   it("/context next answers from the bounded cold map without waiting for the full inventory scan", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-context-next-cold-"));
     let releaseScan: () => void = () => undefined;
@@ -920,6 +956,19 @@ describe("context chat surface", () => {
       await expect(imported.registry.dispatch("/import import.txt --json", imported.ctx)).resolves.toBe(true);
       expect(imported.ctx.pendingTurnInput).toBe("IMPORT_PROMPT\n");
       expect(imported.out.text()).toBe("");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prints the token and cost estimate when /load queues a prompt", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-load-preview-"));
+    try {
+      writeFileSync(path.join(root, "prompt.txt"), "LOAD_PROMPT\n");
+      const load = contextSurface(root, { preview: true });
+      await expect(load.registry.dispatch("/load prompt.txt", load.ctx)).resolves.toBe(true);
+      expect(load.ctx.pendingTurnInput).toBe("LOAD_PROMPT\n");
+      expect(load.out.text()).toContain("Estimate: ~2 tokens · ~$0.0000 input.");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

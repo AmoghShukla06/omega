@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/deploy/run-api.md": {
       "packages/agent-server/src/serve/auth/actions.ts:125-129": [{ "text": "createRunBatch: { resource: \"runs\", action: \"create\" }, recordScriptRun: { resource: \"runs\", action: \"create\" }, appendScriptRunEvent: { resource: \"runs\", action: \"create\" }, registerScriptApproval: { resource: \"runs\", action: \"create\" }, awaitScriptApproval: { resource: \"runs\", action: \"create\" }, decideScriptApproval: { resource: \"runs\", action: \"create\" }, withdrawScriptApproval: { resource: \"runs\", action: \"create\" },", "sha": "52c5c970ae80" }],
-      "packages/agent-server/src/serve/front-server.ts:493-498": [{ "text": "const decision = options.origins.decide(req);", "sha": "a8568878e48e" }],
-      "packages/agent-server/src/serve/front-server.ts:494-496": [{ "text": "if (decision.kind === \"refused\") {", "sha": "94dcdda5c062" }],
-      "packages/agent-server/src/serve/front-server.ts:513-517": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "1015efbf0e4e" }],
+      "packages/agent-server/src/serve/front-server.ts:499-504": [{ "text": "const decision = options.origins.decide(req);", "sha": "a8568878e48e" }],
+      "packages/agent-server/src/serve/front-server.ts:500-502": [{ "text": "if (decision.kind === \"refused\") {", "sha": "94dcdda5c062" }],
+      "packages/agent-server/src/serve/front-server.ts:519-523": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "1015efbf0e4e" }],
       "packages/studio-protocol/src/auth.ts:31": [{ "text": "export const STUDIO_PUBLIC_PATHS: readonly string[] = [\"/\", \"/index.html\", \"/docs\", \"/studio/v1/openapi.json\", \"/studio/v1/ui-frame\"];", "sha": "36d290fd6a22" }],
       "packages/studio-protocol/src/conformance/openapi-runs.ts:275-284": [{ "text": "{", "sha": "ab87de37f1bd" }],
       "packages/studio-protocol/src/conformance/openapi-script-runs.ts:26-81": [{ "text": "{", "sha": "862dc71fd026" }],

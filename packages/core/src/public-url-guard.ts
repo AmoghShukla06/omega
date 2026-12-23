@@ -11,7 +11,7 @@ const BLOCKED_HOSTNAMES: ReadonlySet<string> = new Set([
   "instance-data",
   "instance-data.ec2.internal"
 ]);
-
+/** The most redirects a public URL fetch follows, each hop checked again. */
 export const PUBLIC_URL_MAX_REDIRECTS = 5;
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);

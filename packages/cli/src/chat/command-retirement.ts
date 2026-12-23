@@ -6,9 +6,10 @@
  * - Maintainer commands are for the people who ship Omega. They run when typed, and the menus list them
  *   only when OMEGA_MAINTAINER=1.
  *
- * This module has no imports, so the catalog (command-palette.ts), the registry surface
- * (external-platform-surface.ts) and the execution coverage can all read it.
+ * Its English pointers remain the machine-stable fallback; the shared locale catalog can provide
+ * translated human guidance when the active chat preference is non-English.
  */
+import { localizedRetiredChatPointer, type ChatLocale } from "./locale.js";
 
 /**
  * Commands that change nothing in this chat. None of them is in the command catalog (CHAT_COMMAND_PALETTE in
@@ -27,7 +28,7 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/disable": "there are no feature flags to switch in chat; /config shows the settings",
   "/image": "attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V",
   "/heapdump": "heap dumps are not taken from chat; /doctor checks the chat's health",
-  "/setup-bedrock": "there is no Amazon Bedrock backend; /models lists the providers you can use",
+  "/setup-bedrock": "use omega chat --backend bedrock --model <id> with static AWS credentials or AWS_BEARER_TOKEN_BEDROCK and a region",
   "/setup-vertex": "point OMEGA_VERTEX_CREDS at a service-account key, then start omega chat --backend vertex",
   "/upgrade": "billing is not in chat; /usage shows this session's tokens and cost",
   "/usage-credits": "billing is not in chat; /usage shows this session's tokens and cost",
@@ -53,9 +54,13 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
 };
 
 /** The one line a retired command prints (see {@link CHAT_RETIRED_COMMANDS}), or undefined for any other command. */
-export function formatRetiredChatCommandLine(command: string, invokedAs: string = command): string | undefined {
+export function formatRetiredChatCommandLine(
+  command: string,
+  invokedAs: string = command,
+  locale?: ChatLocale | string
+): string | undefined {
   const pointer = CHAT_RETIRED_COMMANDS[command.toLowerCase()];
-  return pointer === undefined ? undefined : `  ${invokedAs} → ${pointer}\n`;
+  return pointer === undefined ? undefined : `  ${invokedAs} → ${localizedRetiredChatPointer(command, locale, pointer)}\n`;
 }
 
 /** The environment variable that lists the maintainer commands in `/`, Ctrl-P, completion and `/help all`. */

@@ -256,7 +256,7 @@ export function createVertexGeminiProvider(options: VertexGeminiProviderOptions)
   // The global endpoint has no region prefix; regional endpoints use `${region}-aiplatform.googleapis.com`.
   const host = options.location === "global" ? "aiplatform.googleapis.com" : `${options.location}-aiplatform.googleapis.com`;
   const apiVersion = options.apiVersion ?? "v1";
-  const baseUrl = `https://${host}/${apiVersion}/projects/${options.project}/locations/${options.location}/endpoints/openapi`;
+  const baseUrl = `https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/endpoints/openapi`;
   // FULL CAPABILITY: no output cap (chatBody sets no max_tokens) + full context + full thinking (reasoning_effort
   // defaults to "high" so Gemini 3.x uses its full reasoning budget). reasoningEffort:"" opts out FOR REAL —
   // thinking_budget 0 via extra_body — because omitting reasoning_effort leaves default thinking on, competing
@@ -328,3 +328,4 @@ function vertexTokenExchangeFix(status: number, body: string): string {
 // Imported last so the cited lines above keep their numbers.
 import { TOKEN_ERROR_BODY_UNREADABLE, screenedTokenErrorBody, tokenResponseJson } from "./token-endpoint-error-body.js";
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
+import { vertexPath } from "./path-segment.js";

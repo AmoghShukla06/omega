@@ -101,7 +101,7 @@ describe("omega memory dream CLI & TUI /dream slash command", () => {
     const statusCap = captureIo();
     expect(await memoryCommand(["dream", "status", "--store", storeFile, "--json"], statusCap.io)).toBe(0);
     const statusJson = JSON.parse(statusCap.output()) as { totalDreams: number; schedule: { enabled: boolean } };
-    expect(statusJson.totalDreams).toBeGreaterThanOrEqual(2);
+    expect(statusJson.totalDreams).toBe(1); // the live run; a dry run records no cycle
     expect(statusJson.schedule.enabled).toBe(true);
 
     // 5. History

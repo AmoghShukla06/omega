@@ -76,6 +76,12 @@ describe("Anthropic betas option", () => {
     expect(Object.keys(t.headers[0] ?? {}).filter((name) => name.toLowerCase() === "anthropic-beta")).toHaveLength(1);
   });
 
+  it("resolves a session header template from the request cache key", async () => {
+    const t = anthropic({ defaultHeaders: { "x-conversation-id": "{session_id}" } });
+    await t.build().generate({ ...request, promptCache: { key: "omega-anthropic-session" } });
+    expect(t.headers[0]?.["x-conversation-id"]).toBe("omega-anthropic-session");
+  });
+
   it("merges a differently cased defaultHeaders name into one header", async () => {
     const t = anthropic({ betas: ["a"], defaultHeaders: { "Anthropic-Beta": "c" } });
     await t.build().generate(request);

@@ -18,11 +18,21 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fakeKuzu,
+  faissRecord,
+  media,
+  mediaTenant,
+  openFaiss,
+  PINNED_STORES,
+  treeOf,
+} from "./pinned-stores.test-support.js";
 
 const seam = vi.hoisted(() => ({
   /** The two directories to exchange inside the next matching two-name call; undefined: no exchange. */
@@ -118,6 +128,7 @@ vi.mock("node:fs", async (importOriginal) => {
     renameSync: twoNames(real.renameSync as (from: string, to: string) => void),
     linkSync: twoNames(real.linkSync as (from: string, to: string) => void),
     openSync: guard("open", real.openSync),
+    readFileSync: guard("readFile", real.readFileSync as never),
     copyFileSync: guard("copyFile", real.copyFileSync),
     statSync: guard("stat", ((file: string, ...rest: never[]) =>
       real.statSync(
@@ -174,6 +185,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     rename: async (from: string, to: string) => fs.renameSync(from, to),
     link: async (from: string, to: string) => fs.linkSync(from, to),
     open: guard("open", real.open as never),
+    readFile: guard("readFile", real.readFile as never),
     stat: guard("stat", real.stat as never),
     lstat: guard("lstat", real.lstat as never),
     readdir: guard("scandir", real.readdir as never),
@@ -623,6 +635,149 @@ describe.skipIf(process.platform !== "linux")("files moved aside or removed besi
     }
   });
 
+  for (const back of [true, false]) {
+    const how = back ? "and put back right after it" : "and left exchanged";
+    /** Swap the directories around the next open of `name`, run `write`, and return the files of both directories after it. */
+    const openedDuring = async (name: string, write: () => unknown) => {
+      const at = whereabouts();
+      exchangeAround("open", name, back);
+      const refused = await (async () => void (await write()))().then(
+        () => undefined,
+        (error: { readonly code?: string }) => error.code,
+      );
+      expect(seam.hits).toBe(1);
+      return { refused, ana: files(at().ana), bo: files(at().bo) };
+    };
+    const refusal = back ? undefined : "MEM_STORE_FILE_REFUSED";
+
+    it(`an append, directories exchanged at its open ${how}: nothing is created in or added to Bo's directory`, async () => {
+      const { write } = loaded;
+      const log = path.join(ana, "log.jsonl");
+      write.appendStoreFileSync(path.join(ana, "other.jsonl"), "Ana's\n"); // her directory is known from here on
+      const created = await openedDuring("log.jsonl", () =>
+        write.appendStoreFileSync(log, "Ana's\n"),
+      );
+      expect(created.bo).toEqual({});
+      expect(created.refused).toBe(refusal);
+      if (!back) return;
+      expect(created.ana["log.jsonl"]).toBe("Ana's\n");
+      writeFileSync(path.join(bo, "log.jsonl"), "Bo's\n");
+      seam.hits = 0;
+      const added = await openedDuring("log.jsonl", () =>
+        write.appendStoreFileSync(log, "Ana's\n"),
+      );
+      expect(added.bo).toEqual({ "log.jsonl": "Bo's\n" });
+      expect(added.ana["log.jsonl"]).toBe("Ana's\nAna's\n");
+    });
+
+    it(`the managed memory log, directories exchanged at its open ${how}: no file is created in Bo's directory`, async () => {
+      const { createManagedMemoryStore } = await import("./service/store.js");
+      const { OMEGA_MEMORY_ADMIN_OP_PROTOCOL } = await import("./service/types.js");
+      const folder = path.join(ana, "memory-service");
+      mkdirSync(folder);
+      const other = path.join(bo, "memory-service");
+      mkdirSync(other);
+      const store = createManagedMemoryStore({ rootDir: ana });
+      seam.around = {
+        a: folder,
+        b: other,
+        back,
+        match: (call, name) => call === "open" && name === "grants.jsonl",
+      };
+      const append = () =>
+        store.appendGrantOp({
+          protocol: OMEGA_MEMORY_ADMIN_OP_PROTOCOL,
+          op: "grant",
+          node: "/org/team",
+          principalId: "ana",
+          rights: ["read"],
+          by: "ana",
+          at: "2026-12-22T00:00:00.000Z",
+        });
+      if (back) append();
+      else expect(append).toThrow(expect.objectContaining({ code: "MEM_STORE_FILE_REFUSED" }));
+      expect(seam.hits).toBe(1);
+      expect(files(back ? other : folder)).toEqual({});
+    });
+
+    for (const bos of [undefined, "Bo's reads\n"])
+      it(`a read log append, directories exchanged at its open ${how}: ${bos === undefined ? "no log is created in Bo's directory" : "Bo's log keeps its bytes"}`, async () => {
+        const { MemoryReadLogSidecar } = await import("./stores/memory-read-log.js");
+        if (bos !== undefined) writeFileSync(path.join(bo, "m.json.reads.jsonl"), bos);
+        const own = new MemoryReadLogSidecar(path.join(ana, "m.json.reads.jsonl"), 10);
+        await own.entries(); // no log yet
+        const at = whereabouts();
+        // The first open of an append is its read of the log; the one that writes comes after the directory was checked.
+        let opens = 0;
+        seam.around = {
+          a: ana,
+          b: bo,
+          back,
+          match: (call, name) =>
+            call === "open" && name === "m.json.reads.jsonl" && (opens += 1) === 2,
+        };
+        await own.append({
+          at: "2026-12-22T00:00:00.000Z",
+          caller: "ana",
+          kind: "get",
+          ids: ["ana-1"],
+        } as never);
+        expect(seam.hits).toBe(1);
+        expect(files(at().bo)).toEqual(bos === undefined ? {} : { "m.json.reads.jsonl": bos });
+        expect(files(at().ana)["m.json.reads.jsonl"]).toContain("ana-1");
+      });
+
+    it(`the evaluation cache, directories exchanged at its open ${how}: Bo's cache keeps its bytes`, async () => {
+      const { JsonlContentCache } = await import("./eval/content-cache.js");
+      const file = path.join(ana, "cache.jsonl");
+      const cache = await JsonlContentCache.open<number>(file);
+      writeFileSync(path.join(bo, "cache.jsonl"), "Bo's cache\n");
+      cache.set("ana", 1);
+      const {
+        refused,
+        ana: anas,
+        bo: bos,
+      } = await openedDuring("cache.jsonl", () => cache.flush());
+      expect(refused).toBeUndefined();
+      expect(bos).toEqual({ "cache.jsonl": "Bo's cache\n" });
+      expect(anas["cache.jsonl"]).toContain('"ana"');
+    });
+  }
+
+  it("a read log erase does not rewrite the log of another store that was opened over Ana's path", async () => {
+    const { MemoryReadLogSidecar } = await import("./stores/memory-read-log.js");
+    const { pinStoreFilePath } = await import("./memory-file-durability.js");
+    const name = "m.json.reads.jsonl";
+    const entry = (id: string) =>
+      ({ at: "2026-12-22T00:00:00.000Z", caller: "ana", kind: "get", ids: [id] }) as never;
+    pinStoreFilePath(path.join(ana, "m.json"));
+    const own = new MemoryReadLogSidecar(path.join(ana, name), 10);
+    await own.append(entry("ana-1"));
+    writeFileSync(path.join(bo, name), "Bo's reads\n");
+    // Her erase has read her log. Bo's store is then opened while his directory is at Ana's path, and the path names it once more as the erase opens the
+    // directory to write the new log.
+    let step = 0;
+    seam.around = {
+      a: ana,
+      b: bo,
+      back: true,
+      match: (call, on) => {
+        if (step === 0 && call === "open" && on === name) step = 1;
+        else if (step === 1 && call === "lstat" && on === "ana") {
+          step = 2;
+          exchangeNow();
+          pinStoreFilePath(path.join(ana, "m.json"));
+          exchangeNow();
+          step = 3;
+        } else if (step === 3 && call === "open" && on === "ana") return true;
+        return false;
+      },
+    };
+    await own.erase(new Set(["ana-1"])).catch(() => undefined);
+    expect(seam.hits).toBe(1);
+    expect(files(bo)).toEqual({ [name]: "Bo's reads\n" });
+  });
+
   it("event log repair: the backup of the log is written beside Ana's log", async () => {
     const { log, contracts, repair } = loaded;
     const scope = contracts.createMemoryScopeRef({
@@ -645,6 +800,111 @@ describe.skipIf(process.platform !== "linux")("files moved aside or removed besi
         ([name, text]) => name !== "events.jsonl" && text.includes("THREE"),
       ),
     ).toBe(true);
+  });
+});
+
+describe.skipIf(process.platform !== "linux")("the vector cache of an event log", () => {
+  const cacheName = "events.jsonl.vectors.jsonl";
+  const line = (key: string, value: number) => `${JSON.stringify({ k: key, v: [value] })}\n`;
+  const openLog = () =>
+    loaded.log.createMemoryEventLog({ filePath: path.join(ana, "events.jsonl"), fsync: false });
+
+  for (const when of ["before", "during"])
+    it(`the first vector goes nowhere when the directory was exchanged ${when} the write`, () => {
+      writeFileSync(path.join(bo, cacheName), "Bo's cache\n");
+      const cache = openLog().vectorCache!; // nothing was written through this log yet
+      const at = whereabouts();
+      if (when === "before") exchangeNow();
+      else exchangeAround("lstat", "ana", false); // the first look the write takes at the directory
+      cache.put("ana", [1]);
+      expect(seam.hits).toBe(when === "before" ? 0 : 1);
+      expect(files(at().bo)).toEqual({ [cacheName]: "Bo's cache\n" });
+      expect(files(at().ana)).toEqual({});
+      expect(cache.get("ana")).toEqual([1]); // recall goes on from memory
+      openLog().vectorCache!.put("bo", [2]); // opened now: the directory that is there now
+      expect(files(at().bo)).toEqual({ [cacheName]: `Bo's cache\n${line("bo", 2)}` });
+    });
+
+  it("a cache opened on its own keeps its first vector in the directory it was opened in", async () => {
+    const { createMemoryVectorJsonlStore } = loaded.log;
+    const errors: unknown[] = [];
+    const cache = createMemoryVectorJsonlStore({
+      filePath: path.join(ana, "v.jsonl"),
+      onError: (phase, error) => errors.push([phase, (error as { code?: string }).code]),
+    });
+    exchangeNow();
+    cache.put("ana", [1]);
+    expect([files(ana), files(bo)]).toEqual([{}, {}]);
+    expect(errors).toEqual([["append", "MEM_STORE_FILE_REFUSED"]]);
+  });
+
+  for (const back of [true, false])
+    it(`a rewrite of the cache, directories exchanged as it opens the directory ${back ? "and put back right after it" : "and left exchanged"}: Bo's cache keeps its bytes`, () => {
+      // One line more than the file may hold before the next vector rewrites it.
+      let full = "";
+      for (let index = 0; index <= 20_000; index += 1) full += line(`k${index}`, index);
+      const file = path.join(ana, cacheName);
+      writeFileSync(file, full);
+      writeFileSync(path.join(bo, cacheName), "Bo's cache\n");
+      const cache = openLog().vectorCache!;
+      const at = whereabouts();
+      seam.around = {
+        a: ana,
+        b: bo,
+        back,
+        match: (call, name) =>
+          call === "open" && name === "ana" && readFileSync(file, "utf8") === full + line("ana", 1), // its line is added, the rewrite is next
+      };
+      cache.put("ana", [1]);
+      expect(seam.hits).toBe(1);
+      expect(files(at().bo)).toEqual({ [cacheName]: "Bo's cache\n" });
+      expect(files(at().ana)).toEqual({ [cacheName]: full + line("ana", 1) }); // not rewritten, nothing lost, no temp left
+    });
+
+  it("a rewrite of the cache lands in the log's own directory", () => {
+    const { createMemoryVectorJsonlStore } = loaded.log;
+    const cache = createMemoryVectorJsonlStore({
+      filePath: path.join(ana, "v.jsonl"),
+      maxEntries: 1,
+    });
+    cache.put("a", [1]);
+    cache.put("b", [2]);
+    exchangeInside("v.jsonl", true);
+    cache.put("c", [3]);
+    expect(seam.hits).toBe(1);
+    expect(files(bo)).toEqual({});
+    expect(files(ana)).toEqual({ "v.jsonl": line("c", 3) });
+  });
+
+  it("a rewrite without /proc/self/fd writes no vector into the directory that took its place", () => {
+    seam.procOff = true;
+    const { createMemoryVectorJsonlStore } = loaded.log;
+    const errors: unknown[] = [];
+    const cache = createMemoryVectorJsonlStore({
+      filePath: path.join(ana, "v.jsonl"),
+      maxEntries: 1,
+      onError: (phase, error) => errors.push([phase, (error as { code?: string }).code]),
+    });
+    cache.put("a", [1]);
+    cache.put("b", [2]);
+    writeFileSync(path.join(bo, "v.jsonl"), "Bo's cache\n");
+    const at = whereabouts();
+    exchangeAround("open", /^v\.jsonl\.[0-9a-f]{16}$/, false);
+    cache.put("c", [3]);
+    expect(seam.hits).toBe(1);
+    expect(files(at().bo)).toEqual({ "v.jsonl": "Bo's cache\n" });
+    expect(files(at().ana)).toEqual({ "v.jsonl": line("a", 1) + line("b", 2) + line("c", 3) });
+    expect(errors).toEqual([["compact", "MEM_STORE_FILE_REFUSED"]]);
+  });
+
+  it("the cache is read from the log's own directory", () => {
+    writeFileSync(path.join(ana, cacheName), line("ana", 1));
+    writeFileSync(path.join(bo, cacheName), line("bo", 2));
+    const cache = openLog().vectorCache!;
+    exchangeAround("open", cacheName, true);
+    expect(cache.get("bo")).toBeUndefined();
+    expect(cache.get("ana")).toEqual([1]);
+    expect(seam.hits).toBe(1);
   });
 });
 
@@ -679,6 +939,39 @@ describe.skipIf(process.platform !== "linux")("without a usable /proc/self/fd", 
       expect(now["memory.json"]).toContain("Ana's entry");
       expect([now["a.json"], now["b.json"], now["c.json"]]).toEqual(["a\n", "b\n", "c\n"]);
     });
+
+  it("appends work, and none reaches a log of the directory that took the place of the store's", async () => {
+    const { MemoryReadLogSidecar } = await import("./stores/memory-read-log.js");
+    const { write } = loaded;
+    seam.procOff = true;
+    const [log, reads] = ["log.jsonl", "m.json.reads.jsonl"];
+    const entry = (id: string) =>
+      ({ at: "2026-12-22T00:00:00.000Z", caller: "ana", kind: "get", ids: [id] }) as never;
+    for (const back of [true, false]) {
+      const own = new MemoryReadLogSidecar(path.join(ana, reads), 10);
+      await own.entries(); // no log yet
+      for (const name of [log, reads]) writeFileSync(path.join(bo, name), "Bo's\n");
+      const at = whereabouts();
+      let opens = 0;
+      seam.around = {
+        a: ana,
+        b: bo,
+        back,
+        match: (call, name) => call === "open" && name === reads && (opens += 1) === 2,
+      };
+      seam.hits = 0;
+      await own.append(entry("ana-1"));
+      expect(seam.hits).toBe(1);
+      expect(files(at().bo)).toEqual({ [log]: "Bo's\n", [reads]: "Bo's\n" });
+      if (!back) exchangeNow();
+      await own.append(entry("ana-2"));
+      expect(readFileSync(path.join(ana, reads), "utf8")).toContain("ana-2");
+      write.appendStoreFileSync(path.join(ana, log), "Ana's\n");
+      await write.appendStoreFile(path.join(ana, log), "Ana's\n");
+      expect(readFileSync(path.join(ana, log), "utf8")).toBe("Ana's\nAna's\n");
+      for (const name of [log, reads]) rmSync(path.join(ana, name));
+    }
+  });
 
   for (const back of [true, false]) {
     it(`a replace that landed in the other directory is not reported as saved (${back ? "put back" : "left exchanged"})`, async () => {
@@ -754,5 +1047,163 @@ describe.skipIf(process.platform !== "linux")("without a usable /proc/self/fd", 
         reset();
       }
     });
+  }
+});
+
+describe.skipIf(process.platform !== "linux")(
+  "the stores that keep a file outside a record store's root",
+  () => {
+    for (const store of PINNED_STORES) {
+      for (const back of [true, false])
+        it(`${store.name}: a save does not replace Bo's file (${back ? "put back" : "left exchanged"})`, async () => {
+          await (await store.open(bo)).write("same"); // the same name in both directories, also where the content gives the name
+          const own = await store.open(ana);
+          await own.write("same");
+          await own.write("ana-1");
+          const bos = treeOf(bo);
+          const at = whereabouts();
+          seam.exchange = { a: ana, b: bo, back, match: (to) => store.isData(path.basename(to)) };
+          const outcome = await own.write("same").then(
+            () => "saved",
+            () => "refused",
+          );
+          seam.exchange = undefined;
+          expect(seam.hits).toBe(1);
+          expect(treeOf(at().bo)).toEqual(bos);
+          expect(outcome).toBe(back ? "saved" : "refused");
+          expect(Object.keys(treeOf(at().ana)).filter((name) => /\.tmp$/.test(name))).toEqual([]);
+          if (!back) exchangeNow();
+          expect(await own.read()).toContain("ana-1");
+        });
+
+      it(`${store.name}: a read does not return Bo's data`, async () => {
+        await (await store.open(bo)).write("bo-1");
+        const own = await store.open(ana);
+        await own.write("ana-1");
+        seam.around = {
+          a: ana,
+          b: bo,
+          back: true,
+          match: (call, name) => (call === "open" || call === "readFile") && store.isData(name),
+        };
+        const answer = await own.read().catch(() => "refused");
+        seam.around = undefined;
+        expect(seam.hits).toBe(1);
+        expect(answer).not.toContain("bo-1");
+      });
+    }
+
+    it("media vault: an erase does not overwrite or remove Bo's copy of the same image", async () => {
+      const { FileSystemMediaVault } = await import("./multimodal/vault.js");
+      const tenant = mediaTenant("acme");
+      for (const [call, kind] of [
+        ["open", ".blob"],
+        ["unlink", ".blob"],
+        ["open", ".meta.json"],
+        ["unlink", ".meta.json"],
+      ] as const) {
+        await new FileSystemMediaVault(bo).put({ tenant, bytes: media("same") });
+        const vault = new FileSystemMediaVault(ana);
+        const { artifactRef } = await vault.put({ tenant, bytes: media("same") });
+        const bos = treeOf(bo);
+        seam.hits = 0;
+        seam.around = {
+          a: ana,
+          b: bo,
+          back: true,
+          match: (made, name) => made === call && name.endsWith(kind),
+        };
+        expect(await vault.eraseArtifact(artifactRef, tenant)).toBe(true);
+        seam.around = undefined;
+        expect(seam.hits, `${call} ${kind}`).toBe(1);
+        expect(treeOf(bo), `${call} ${kind}`).toEqual(bos);
+        expect(treeOf(ana), `${call} ${kind}`).toEqual({});
+      }
+    });
+
+    it("FAISS sidecar: a damaged file is moved aside in its own directory", async () => {
+      await (await openFaiss(bo)).put(faissRecord("bo-1"));
+      const own = await openFaiss(ana);
+      writeFileSync(path.join(ana, "faiss.json"), "damaged {");
+      const bos = files(bo);
+      exchangeInside(/\.corrupt-/, true);
+      await expect(own.list()).rejects.toMatchObject({ name: "FaissSidecarCorruptError" });
+      seam.exchange = undefined;
+      expect(seam.hits).toBe(1);
+      expect(files(bo)).toEqual(bos);
+      expect(Object.values(files(ana))).toEqual(["damaged {"]);
+    });
+
+    it("embedded graph database: the rebuilt database replaces the store's own file only", async () => {
+      const { KuzuLocalMemoryStore } = await import("./backends/memory-kuzu-local.js");
+      const open = (directory: string) =>
+        KuzuLocalMemoryStore.open(path.join(directory, "graph.db"), {
+          loadModule: fakeKuzu().loadModule,
+          embedder: null,
+        });
+      await (await open(bo)).put(faissRecord("bo-1"));
+      const own = await open(ana);
+      const first = await own.put(faissRecord("ana-1"));
+      await own.put(faissRecord("ana-2"));
+      const bos = files(bo);
+      exchangeInside("graph.db", true);
+      await own.delete(first.id);
+      seam.exchange = undefined;
+      expect(seam.hits).toBe(1);
+      expect(files(bo)).toEqual(bos);
+      expect((await own.list()).map((each) => each.content)).toEqual(["ana-2"]);
+      expect(Object.keys(files(ana))).toEqual(["graph.db"]);
+    });
+
+    it("document store: a save takes and releases the turn in its own directory, and leaves Bo's turn alone", async () => {
+      const { memory } = loaded;
+      const store = new memory.FileMemoryStore(path.join(ana, "memory.json"), {
+        embedder: null,
+        selector: null,
+        encryption: false,
+        readLog: false,
+        lockTimeoutMs: 250,
+      } as never);
+      await store.put({ ...record, content: "Ana's first entry" });
+      const turn = "memory.json.selection-dispatch.lock";
+      symlinkSync("another process", path.join(bo, turn));
+      const at = whereabouts();
+      exchangeInside("memory.json", false);
+      await store.put({ ...record, content: "Ana's second entry" }).catch(() => undefined);
+      seam.exchange = undefined;
+      expect(seam.hits).toBe(1);
+      expect(readdirSync(at().bo)).toEqual([turn]);
+      expect(readdirSync(at().ana)).not.toContain(turn);
+    });
+  },
+);
+
+describe.skipIf(process.platform !== "linux")("those stores without a usable /proc/self/fd", () => {
+  for (const store of PINNED_STORES) {
+    it(`${store.name}: saves and reads work, and another directory at the path is refused`, async () => {
+      seam.procOff = true;
+      const own = await store.open(ana);
+      await own.write("ana-1");
+      await own.write("ana-2");
+      expect(await own.read()).toContain("ana-1");
+      await (await store.open(bo)).write("bo-1");
+      const bos = treeOf(bo);
+      exchangeNow();
+      const refused = { code: "MEM_STORE_FILE_REFUSED" };
+      await expect(own.write("ana-3")).rejects.toMatchObject(refused);
+      await expect(own.read()).rejects.toMatchObject(refused);
+      expect(treeOf(ana)).toEqual(bos);
+    });
+
+    for (const back of [true, false])
+      it(`${store.name}: a save that landed in the other directory is not reported as saved (${back ? "put back" : "left exchanged"})`, async () => {
+        seam.procOff = true;
+        const own = await store.open(ana);
+        await own.write("same");
+        seam.exchange = { a: ana, b: bo, back, match: (to) => store.isData(path.basename(to)) };
+        await expect(own.write("same")).rejects.toThrow();
+        seam.exchange = undefined;
+        expect(seam.hits).toBe(1);
+      });
   }
 });

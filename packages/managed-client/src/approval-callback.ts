@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
+import { seg } from "./path-segment.js";
 
 export const OMEGA_WORKSPACE_APPROVAL_CALLBACK_SCHEMA_VERSION = "omega-approval-callback/v1" as const;
 export const OMEGA_WORKSPACE_APPROVAL_CALLBACK_MAX_BODY_BYTES = 64 * 1024;
@@ -343,7 +344,9 @@ export async function sendWorkspaceApprovalDecisionCallback(
 }
 
 export function workspaceApprovalCallbackPath(approvalId: string): string {
-  return `/workspace/approvals/${encodeURIComponent(canonicalText(approvalId, "approvalId", MAX_ID_BYTES))}/callback`;
+  const id = canonicalText(approvalId, "approvalId", MAX_ID_BYTES);
+  if (id === "." || id === "..") invalidRequest('approvalId must not be "." or "..".');
+  return `/workspace/approvals/${seg(id)}/callback`;
 }
 
 export function workspaceApprovalCallbackSignaturePayload(

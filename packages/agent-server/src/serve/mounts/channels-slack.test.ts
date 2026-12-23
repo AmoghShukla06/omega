@@ -26,7 +26,7 @@ afterEach(async () => {
 const secret = () => randomBytes(32).toString("hex");
 const config = (): SlackChannelConfig => ({
   deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
-  allowedChannels: ["C-fixture"], allowedUsers: ["U-one", "U-two"], indicators: false,
+  allowedChannels: ["C-fixture"], allowedUsers: ["U-one", "U-two"], requireMention: false, indicators: false,
   signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }
 });
 function event(id = "Ev-one", extra: Record<string, unknown> = {}, envelope: Record<string, unknown> = {}) {
@@ -258,6 +258,15 @@ describe("deployed Slack channel", () => {
     expect(metas[1]!.channelDelivery).toEqual({ duplicatesDropped: 2 });
     expect(metas[2]!.channelDelivery).toEqual({ slackRetry: 2 });
   }, 40_000);
+
+  it("the mounted channel defaults to mention-only admission", async () => {
+    const f = await serve({}, undefined, { requireMention: undefined });
+    expect((await f.post(event("Ev-plain"))).status).toBe(200);
+    expect(f.runs).toEqual([]);
+    expect((await f.post(event("Ev-mention", { type: "app_mention", text: "<@U-bot> Ada", ts: "1700000000.002" }))).status).toBe(200);
+    await f.settle();
+    expect(f.runs).toHaveLength(1);
+  });
 
   it("app_mention starts and continues a run with the leading bot mention stripped", async () => {
     const f = await serve();

@@ -120,6 +120,11 @@ export interface GaiaModelTiersOptions {
 
 /** The tiers a GAIA run solves with: the one `--model` tier, or the credential-driven fallback chain. */
 export function gaiaModelTiers(options: GaiaModelTiersOptions): ModelTier[] {
+  const tiers = gaiaTiers(options);
+  for (const tier of tiers) requirePermittedModel(options.env, tier.spec); // the fallbacks too: any of them may answer
+  return tiers;
+}
+function gaiaTiers(options: GaiaModelTiersOptions): ModelTier[] {
   if (options.model !== undefined) {
     const factory = options.providerFactory ?? ((spec, env) => createProviderFromModel(spec, { env }));
     return [{ name: options.model, spec: options.model, provider: factory(options.model, options.env) }];
@@ -315,3 +320,4 @@ export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+import { requirePermittedModel } from "./model-policy.js";

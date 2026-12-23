@@ -12,7 +12,10 @@ import { withBuiltInToolIdentity } from "@omega/core";
 import {
   CHAT_AGENT_ID,
   CHAT_FIND_FILES_TIMEOUT_MS,
+  CHAT_TOOL_OUTPUT_MAX_CHARS,
+  CHAT_TOOL_OUTPUT_MIN_CHARS,
   chatAgent,
+  chatToolOutputChars,
   chatMemoryPolicy,
   chatSearchTool,
   chatTools,
@@ -27,6 +30,7 @@ import { buildToolCapableSocietyMemberAgent, memberSafeTools } from "../society/
 import { resolveChatForgedToolStorePath } from "./chat-forge-wiring.js";
 import { resolveSessionStorePath } from "./session-controls.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
+import { createChatVisualizationTool } from "./viz-tool.js";
 
 /** The `OMEGA_CHAT_TOOL_SURFACE=full` opt-out: every tool shown, every organ's guidance in the prompt. */
 function fullSurface(tools: readonly ToolDefinition[]) {
@@ -34,6 +38,63 @@ function fullSurface(tools: readonly ToolDefinition[]) {
 }
 
 describe("chat agent runtime helpers", () => {
+  it("scales tool output with the active model window and clamps both ends", () => {
+    const provider = (contextTokens: number): ModelProvider => ({
+      id: `window-${contextTokens}`,
+      supports: ["text"],
+      limits: { contextTokens: { value: contextTokens, source: "builtin" } },
+      generate: async () => ({ content: "" }),
+    });
+
+    expect(chatToolOutputChars(provider(16_000))).toBe(CHAT_TOOL_OUTPUT_MIN_CHARS);
+    expect(chatToolOutputChars(provider(180_000))).toBe(18_000);
+    expect(chatToolOutputChars(provider(1_048_576))).toBe(CHAT_TOOL_OUTPUT_MAX_CHARS);
+  });
+
+  it("rebuilds the cap when chat tools are rebuilt for a different model", () => {
+    const small = {
+      id: "small-window",
+      supports: ["text"] as const,
+      limits: { contextTokens: { value: 16_000, source: "builtin" as const } },
+      generate: async () => ({ content: "" }),
+    } satisfies ModelProvider;
+    const large = {
+      id: "large-window",
+      supports: ["text"] as const,
+      limits: { contextTokens: { value: 1_048_576, source: "builtin" as const } },
+      generate: async () => ({ content: "" }),
+    } satisfies ModelProvider;
+
+    expect(chatToolOutputChars(small)).toBe(CHAT_TOOL_OUTPUT_MIN_CHARS);
+    expect(chatToolOutputChars(large)).toBe(CHAT_TOOL_OUTPUT_MAX_CHARS);
+    expect(chatTools(small)).not.toBe(chatTools(large));
+  });
+
+  it("rebuilds shell output limits after a model switch", async () => {
+    const output = "x".repeat(20_000);
+    const provider = (contextTokens: number): ModelProvider => ({
+      id: `switch-window-${contextTokens}`,
+      supports: ["text"],
+      limits: { contextTokens: { value: contextTokens, source: "builtin" } },
+      generate: async () => ({ content: "" }),
+    });
+    const sandbox = {
+      mode: "local",
+      run: async () => ({ exitCode: 0, stdout: output, stderr: "", timedOut: false }),
+      writeFile: async () => undefined,
+      listFiles: async () => [],
+    } as unknown as Sandbox;
+    const runShell = async (contextTokens: number) => {
+      const shell = chatTools(provider(contextTokens)).find((tool) => tool.name === "shell")!;
+      return await shell.execute({ command: "printf output" }, { sandbox } as never) as { stdout: string };
+    };
+
+    const small = await runShell(16_000);
+    const large = await runShell(1_048_576);
+    expect(small.stdout).toContain("Output too long to show whole");
+    expect(large.stdout).toBe(output);
+  });
+
   it("bounds broad file search, skips repository noise, and reports traversal telemetry", async () => {
     const listings = new Map<string, readonly SandboxDirectoryEntry[]>([
       [".", [
@@ -309,6 +370,23 @@ describe("chat agent runtime helpers", () => {
     );
   });
 
+  it("creates a visualization tool on the normal chat surface", () => {
+    const provider: ModelProvider = {
+      id: "fake-provider",
+      supports: ["text"],
+      generate: async () => ({ content: "" }),
+    };
+    const tool = createChatVisualizationTool(provider);
+
+    expect(tool.name).toBe("create_visualization");
+    expect(tool.inputSchema.required).toEqual(["prompt"]);
+    expect(tool.mutating).toBe(true);
+    expect(tool.annotations).toMatchObject({
+      approval: { mode: "always" },
+    });
+    expect(chatTools(provider).filter((candidate) => candidate.name === tool.name)).toHaveLength(1);
+  });
+
   it("keeps chat-memory, chat-sessions, and forged-tools isolated per workspace when OMEGA_HOME is set", () => {
     const sharedHomeEnv: NodeJS.ProcessEnv = { OMEGA_HOME: "/home/u/.omega" };
     const projA = "/work/projA";
@@ -346,6 +424,19 @@ describe("chat agent runtime helpers", () => {
       path: path.resolve(projA, "custom/forge.json"),
       explicit: true
     });
+  });
+
+  it("keys public state roots by the absolute workspace path", () => {
+    const env: NodeJS.ProcessEnv = { OMEGA_STATE_DIR: "/tmp/omega-state" };
+    const memory = resolveMemoryStorePath([], "/work/projA", env);
+    const session = resolveSessionStorePath([], "/work/projA", env);
+    expect(memory).toMatch(/^\/tmp\/omega-state\/projects\/[0-9a-f]{16}\/chat-memory\.json$/u);
+    expect(session).toBe(path.join(path.dirname(memory), "chat-sessions.json"));
+    expect(resolveMemoryStorePath([], "/work/projB", env)).not.toBe(memory);
+
+    // XDG_STATE_HOME alone keeps the workspace default, so existing history stays where it was.
+    const xdg = { XDG_STATE_HOME: "/tmp/xdg-state" } as NodeJS.ProcessEnv;
+    expect(resolveMemoryStorePath([], "/work/projA", xdg)).toBe(path.join("/work/projA", ".omega", "chat-memory.json"));
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {

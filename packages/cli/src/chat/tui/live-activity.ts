@@ -278,7 +278,7 @@ export interface FailoverNotice {
   readonly reason: string;
 }
 
-const FAILOVER_RECEIPT = /^⇄ failover — (.+?) was (.+?); switched to (.+?), re-running this turn$/u;
+const FAILOVER_RECEIPT = /^⇄ failover — (.+?) was (.+?); switched to (.+?), re-running this turn(?: · .+)?$/u;
 
 /** Parse a failover receipt; undefined for any other message. */
 export function parseFailoverNotice(text: string): FailoverNotice | undefined {

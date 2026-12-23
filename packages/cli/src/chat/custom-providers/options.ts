@@ -1,7 +1,7 @@
 import { detectProviders } from "../onboarding-wizard.js";
 import type { TuiModelOption } from "../tui/types.js";
 import { loadCustomProviders } from "./with-overlay.js";
-import { overlayProviderConfigured } from "../../connect/model-registry-providers.js";
+import { overlayProviderConfigured, waitingOverlayProviders } from "../../connect/model-registry-providers.js";
 
 export function customProviderOptions(
   env: NodeJS.ProcessEnv = process.env,
@@ -47,4 +47,18 @@ export function detectAllProviderOptions(
   const builtinIds = new Set(builtin.map((o) => o.vendor.toLowerCase()));
   const custom = customProviderOptions(env, read).filter((o) => !builtinIds.has(o.vendor.toLowerCase()));
   return [...builtin, ...custom];
+}
+
+/**
+ * The project's models.json providers that wait for the person's answer, for the picker to list below the others. The id
+ * is the label: the entry's own label is text the project chose, and nobody has seen it yet.
+ */
+export function waitingProviderOptions(
+  listed: readonly TuiModelOption[],
+  env: NodeJS.ProcessEnv = process.env,
+): readonly TuiModelOption[] {
+  const known = new Set(listed.map((option) => option.vendor.toLowerCase()));
+  return waitingOverlayProviders(env)
+    .filter(({ id }) => !known.has(id))
+    .map(({ id, defaultModel }) => ({ vendor: id, label: id, defaultModel, configured: false, via: "none", waiting: true }));
 }

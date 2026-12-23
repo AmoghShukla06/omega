@@ -63,6 +63,7 @@ import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
+  fileWriteResult,
   quotedCommandLineFromArgs,
   stringField,
   writeOut
@@ -109,7 +110,6 @@ async function approveFileWrite(
   if (io.confirm === undefined && !hasInteractiveApprovalInput(io, isTty)) {
     return fileWriteDeclined(pathArg, "no_interactive_channel");
   }
-  const proposed = stringField(request.arguments, "content") ?? "";
   let current = "";
   let isNew = false;
   try {
@@ -117,6 +117,8 @@ async function approveFileWrite(
   } catch {
     isNew = true; // a new file (or unreadable) → treat as all-added
   }
+  // The card shows the file as it will be: an append keeps what is there and adds the chunk at the end.
+  const proposed = fileWriteResult(request.arguments, isNew ? null : current);
   const diff = computeLineDiff(current, proposed);
   const renderDiff = (origin?: string) => {
     if (!json) {
@@ -597,7 +599,7 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  recordForegroundEdit?: (path: string, before: string | null, after: string) => void,
+  recordForegroundEdit?: (path: string, before: string | null, after: string, callId?: string) => void,
   addForegroundPrefix?: (prefix: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
@@ -802,7 +804,7 @@ function makeChatApproveToolBase(
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
+        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before), request.callId);
       }
       return decision;
     }
@@ -3023,7 +3025,7 @@ export function createUntrustedTurnReadTracker(
     activeToolRootRun.getStore() ?? activeRunStack[0] ?? orphanTaintedRunId;
 
   const middleware: RuntimeMiddleware = {
-    name: "chat-untrusted-turn-read-tracker",
+    name: "chat-untrusted-turn-read-tracker", editsArguments: false,
     beforeAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
       const enclosingRoot = activeToolRootRun.getStore();

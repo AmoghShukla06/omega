@@ -22,6 +22,7 @@ import { RerunFromStep } from "../fork/RerunFromStep.js";
 import { nodeName } from "../graph/node-words.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
 import { changeWords, codeRegion, fileWithCode, rerunIndexOf, whereWords } from "./code-edit.js";
+import { sharedSourceRead } from "./shared-edit.js";
 import type { MountedCodeEditor } from "./code-view.js";
 import { DiffView } from "./DiffView.js";
 import "./editor.css";
@@ -69,6 +70,7 @@ export function CodeEditor({ entryId, nodeId, graph, run, where, load, close, op
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
+  const [remoteConflict, setRemoteConflict] = useState(false);
   const [written, setWrittenState] = useState<Written | undefined>(() => writes.get(`${entryId}\u0000${nodeId}`));
   const setWritten = (next: Written | undefined) => {
     if (next === undefined) writes.delete(draftKey); else writes.set(draftKey, next);
@@ -79,6 +81,7 @@ export function CodeEditor({ entryId, nodeId, graph, run, where, load, close, op
   useEffect(() => {
     let live = true;
     setLoaded({ state: "loading" });
+    setRemoteConflict(false);
     connection.call((api) => api.nodeSource(entryId, nodeId)).then(
       (source) => {
         if (!live) return;
@@ -93,6 +96,37 @@ export function CodeEditor({ entryId, nodeId, graph, run, where, load, close, op
     return () => { live = false; };
   }, [connection, entryId, nodeId, reads]); // eslint-disable-line react-hooks/exhaustive-deps
   const source = loaded.state === "ready" ? loaded.source : undefined;
+  // A second Studio window can save while this editor is open. Poll the source endpoint so a clean editor follows that
+  // save immediately, while a dirty editor keeps its draft and makes the conflict explicit instead of silently losing it.
+  useEffect(() => {
+    if (source === undefined) return;
+    let live = true;
+    let inFlight = false;
+    const check = () => {
+      if (inFlight) return;
+      inFlight = true;
+      void connection.api.nodeSource(entryId, nodeId).then((remote) => {
+        if (!live) return;
+        const draftHash = drafts.get(draftKey)?.hash;
+        const state = sharedSourceRead(source.hash, remote.hash, draftHash);
+        if (state === "advanced-with-draft") {
+          // Move the base to the other editor's version but keep this editor's text. The next save then splices only
+          // this node into the current file, preserving unrelated work made by the other editor.
+          setLoaded({ state: "ready", source: remote });
+          setText((current) => current ?? codeRegion(remote).text);
+          setReviewing(true);
+          setRemoteConflict(true);
+        } else if (state === "advanced") {
+          setLoaded({ state: "ready", source: remote });
+          setText(codeRegion(remote).text);
+          setReviewing(false);
+          setRemoteConflict(false);
+        }
+      }).catch(() => undefined).finally(() => { inFlight = false; });
+    };
+    const timer = setInterval(check, 2_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [connection, draftKey, entryId, nodeId, source]);
   const region = source === undefined ? undefined : codeRegion(source);
   const after = source === undefined || text === undefined ? undefined : fileWithCode(source, text);
   const diff = useMemo(() => (source === undefined || after === undefined ? undefined : diffStudioSourceLines(source.content, after)), [source, after]);
@@ -129,7 +163,7 @@ export function CodeEditor({ entryId, nodeId, graph, run, where, load, close, op
       // Read again: the server finds the node's code in the file as it is now (its lines may have moved).
       setReads((count) => count + 1);
     }, failed);
-  }, [source, after, busy, changed, dev, connection, entryId, nodeId, draftKey]);
+  }, [source, after, busy, changed, remoteConflict, dev, connection, entryId, nodeId, draftKey]);
   const undo = () => {
     const hash = written?.saved.undo?.hash ?? source?.undo?.hash;
     if (hash === undefined || busy) return;
@@ -156,6 +190,13 @@ export function CodeEditor({ entryId, nodeId, graph, run, where, load, close, op
       {source !== undefined && region !== undefined && (
         <>
           <p className="step-view-meta quiet" data-testid="code-editor-where">{whereWords(source)}</p>
+          {remoteConflict && (
+            <p className="problem" role="alert" data-testid="code-editor-remote-conflict">
+              Another editor saved this step while you were working. Your draft is kept; review it against the newer file before saving.
+              <button type="button" className="link-button" onClick={() => { drafts.delete(draftKey); setRemoteConflict(false); setReads((count) => count + 1); }}
+                data-testid="code-editor-remote-reread">Discard this draft and read the newer file</button>
+            </p>
+          )}
           {!reviewing && (
             <CodeBox key={editorKey} initial={text ?? region.text} firstLine={region.firstLine} label={`Code of ${name}`} onChange={setText}
               onSubmit={() => { if (changed) setReviewing(true); }} />

@@ -6,6 +6,7 @@ import { TELEGRAM_APPROVALS_ALLOWED_UPDATES } from "@omega/agent-server";
 import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
 import { ownField, regExpExec, regExpReplace, regExpTest } from "./own-fields.js";
 import { SERVE_CHANNEL_KINDS, type ServeChannelKind, type ServeChannelsConfig } from "./serve-channels-config.js";
+import { isPathSegment } from "./path-segment.js";
 
 /** Why an entry failed: the platform named another identity, refused the credential, did not answer, or (Telegram) sends updates elsewhere. */
 export type ChannelCheckReason = "identity_mismatch" | "unauthorized" | "unreachable" | "webhook_mismatch";
@@ -117,7 +118,7 @@ async function telegram(entry: unknown, env: Env, doFetch: Fetch): Promise<Chann
 
 async function whatsapp(entry: unknown, env: Env, doFetch: Fetch): Promise<ChannelCheckReason | null> {
   const phoneNumberId = field(entry, "phoneNumberId");
-  if (typeof phoneNumberId !== "string") return "identity_mismatch";
+  if (typeof phoneNumberId !== "string" || !isPathSegment(phoneNumberId)) return "identity_mismatch";
   const reply = await ask(doFetch, `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}?fields=id`, {
     method: "GET", headers: { authorization: `Bearer ${credential(entry, "accessTokenRef", env)}` }
   });
@@ -133,6 +134,7 @@ async function whatsapp(entry: unknown, env: Env, doFetch: Fetch): Promise<Chann
 async function teams(entry: unknown, env: Env, doFetch: Fetch): Promise<ChannelCheckReason | null> {
   const tenantId = field(entry, "tenantId");
   const tenant = typeof tenantId === "string" ? tenantId : "botframework.com";
+  if (!isPathSegment(tenant)) return "identity_mismatch";
   const appId = field(entry, "appId");
   const reply = await ask(doFetch, `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`, {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },

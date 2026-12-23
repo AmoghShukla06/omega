@@ -7,6 +7,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type OmegaWorkspaceAutonomy = "auto" | "review";
 export type OmegaWorkspaceRating = "up" | "down";
@@ -243,9 +244,6 @@ function conversationPath(conversationId: string, action: "rating" | "fork"): st
   return `/workspace/conversations/${seg(conversationId)}/${action}`;
 }
 
-function seg(value: string): string {
-  return encodeURIComponent(value);
-}
 
 function matchingApprovalIdempotencyKey(bodyKey: string | undefined, headerKey: string | undefined): string | undefined {
   const body = canonicalApprovalIdempotencyKey(bodyKey, "body idempotencyKey");

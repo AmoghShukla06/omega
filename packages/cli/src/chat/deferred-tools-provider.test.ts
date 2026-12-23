@@ -4,6 +4,8 @@ import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import {
   CHAT_TOOL_SURFACE_AGENT_ID,
   chatToolSurfaceLoad,
+  promptSectionHash,
+  withLoadedInstructions,
   compactConversationalSystemPrompt,
   createDeferredToolsProvider,
   shapeChatToolSurfaceRequest,
@@ -28,6 +30,7 @@ const DEFERRED = [
   "safety_status",
   "extract_pdf",
   "file_search",
+  "video_transcript",
 ];
 const MCP = ["github_create_issue"];
 const INVENTORY = [...CORE, ...DEFERRED, ...MCP];
@@ -67,6 +70,43 @@ const loadedGuidanceText = (req: ModelRequest): string =>
     .map((m) => String(m.content))
     .join("\n");
 
+describe("prompt section reuse", () => {
+  it("hashes exact section bytes deterministically", () => {
+    expect(promptSectionHash("# Tools\nUse `safety_status`."))
+      .toBe(promptSectionHash("# Tools\nUse `safety_status`."));
+    expect(promptSectionHash("# Tools\nUse `safety_status`."))
+      .not.toBe(promptSectionHash("# Tools\nUse `workflow_status`."));
+  });
+
+  it("deduplicates repeated lines and replaces superseded loaded-tool guidance", () => {
+    const first = withLoadedInstructions([
+      { role: "system", content: "SYSTEM" },
+      { role: "developer", content: "# Loaded tools\nold guidance" },
+      { role: "developer", content: "# Loaded tools\nold guidance" },
+      { role: "user", content: "status" },
+    ], ["new guidance", "new guidance"]);
+
+    expect(first).toHaveLength(3);
+    const loaded = first[1]!;
+    expect(loaded.role).toBe("developer");
+    expect(loaded.content).toBe("# Loaded tools\nnew guidance");
+    expect(loaded.metadata).toMatchObject({
+      omegaPromptSections: {
+        protocol: "omega-prompt-sections/v0",
+        hashes: [promptSectionHash("new guidance")],
+        sizes: ["new guidance".length],
+      },
+    });
+
+    const same = withLoadedInstructions(first, ["new guidance", "new guidance"]);
+    expect(same).toEqual(first);
+    expect(withLoadedInstructions(first, [])).toEqual([
+      { role: "system", content: "SYSTEM" },
+      { role: "user", content: "status" },
+    ]);
+  });
+});
+
 describe("chat tool surface: default request", () => {
   it("keeps a trivial first turn lean while retaining tool discovery", () => {
     const shaped = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hello" }]), surface);
@@ -97,6 +137,13 @@ describe("chat tool surface: default request", () => {
     }
     const trivial = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hi" }]), surface);
     expect(names(trivial)).toEqual(["tool_search", ...MCP, "omega_expand"]);
+  });
+
+  it("loads video_transcript when the user supplies a YouTube URL", () => {
+    const shaped = shapeChatToolSurfaceRequest(request([
+      { role: "user", content: "Summarize https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    ]), surface);
+    expect(names(shaped)).toContain("video_transcript");
   });
 
   it("agrees with the agent id the chat agent is built with", () => {
@@ -185,6 +232,15 @@ describe("chat tool surface: discovery", () => {
     const base = shapeChatToolSurfaceRequest(request([{ role: "user", content: "Fix the off-by-one in src/range.ts" }]), surface);
     const loaded = shapeChatToolSurfaceRequest(request([{ role: "user", content: "run safety_status first" }]), surface);
     expect(names(loaded)).toEqual([...names(base), "safety_status"]);
+  });
+
+  it("is idempotent when a provider wrapper shapes an already-shaped request", () => {
+    const once = shapeChatToolSurfaceRequest(request([{ role: "user", content: "run safety_status first" }]), surface);
+    const twice = shapeChatToolSurfaceRequest(once, surface);
+    expect(twice.messages).toEqual(once.messages);
+    expect(twice.messages.filter((message) =>
+      message.role === "developer" && typeof message.content === "string" && message.content.startsWith("# Loaded tools")
+    )).toHaveLength(1);
   });
 
   it("does not pull the task-tree family in because a read-only status tool was used", () => {

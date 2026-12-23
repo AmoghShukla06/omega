@@ -39,7 +39,7 @@
       "packages/core/src/worker-recovery-execution.ts:171-371": [{ "text": "export interface OmegaWorkerRecoveryExecutionDeps {", "sha": "df290ac99516" }],
       "packages/core/src/worker-recovery-plan.ts:23-258": [{ "text": "export const OMEGA_WORKER_RECOVERY_PLAN_PROTOCOL = \"omega-worker-recovery-plan/v0\" as const;", "sha": "b108dc595e77" }],
       "packages/core/src/worker-runtimes.ts:301-343": [{ "text": "const DEFAULT_WORKER_RUNTIME_EVENT_PREFIXES = [\"OMEGA_TURN\", \"OMEGA_EVENT\"] as const;", "sha": "743ac61b3718" }],
-      "packages/core/src/worker-runtimes.ts:345-420": [{ "text": "export async function runOmegaWorkerRuntimeSession(", "sha": "fdf3b7da7d5f" }],
+      "packages/core/src/worker-runtimes.ts:345-420": [{ "text": "export async function runOmegaWorkerRuntimeSession(", "sha": "5ce098dbae2d" }],
       "packages/core/src/worker-runtimes.ts:422-512": [{ "text": "export function createOmegaWorkerRuntimeEventStreamParser(options: {", "sha": "f2fa2cb1da2b" }],
       "packages/core/src/worker-runtimes.ts:514-570": [{ "text": "export function omegaWorkerRuntimeContractToDelegatedWorkerAdapterManifestInput(", "sha": "e2a0119734d1" }],
       "packages/core/src/worker-runtimes.ts:669-706": [{ "text": "export function evaluateOmegaWorkerRuntimeSession(", "sha": "9a434bd4bcd6" }],

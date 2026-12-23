@@ -7,6 +7,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./chat/terminal-text-sanitizer.js";
+import { pathSegment } from "./path-segment.js";
 
 type JsonRecord = Record<string, unknown>;
 type FleetCliMode = "auto" | "console" | "workspace" | "studio";
@@ -1647,7 +1648,7 @@ function compactQuery(record: Record<string, string | undefined>): Record<string
 }
 
 function seg(value: string): string {
-  return encodeURIComponent(value);
+  return pathSegment(value);
 }
 
 function isRecord(value: unknown): value is JsonRecord {

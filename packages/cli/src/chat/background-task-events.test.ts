@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { CHAT_BACKGROUND_TASK_ORIGIN_PROTOCOL } from "./background-task-origin.js";
-import { backgroundTaskSettlementEventNames } from "./background-task-events.js";
+import { backgroundMergeEventNames, backgroundMergePathsOverlap, backgroundTaskSettlementEventNames } from "./background-task-events.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 
 describe("background task settlement events", () => {
+  it("emits a merge event with stable generic and task-specific names", () => {
+    const task = { id: "bg-7" } as ChatBackgroundTask;
+    expect(backgroundMergeEventNames(task)).toEqual([
+      "background:merged",
+      "background:bg-7:merged",
+    ]);
+  });
+
+  it("matches changed paths at file and directory boundaries without prefix false positives", () => {
+    expect(backgroundMergePathsOverlap("src/chat/live.ts", "src/chat/live.ts")).toBe(true);
+    expect(backgroundMergePathsOverlap("src/chat/live.ts", "src/chat")).toBe(true);
+    expect(backgroundMergePathsOverlap("src/chat", "src/chat/live.ts")).toBe(true);
+    expect(backgroundMergePathsOverlap("src/chat/live.ts", "src/cha")).toBe(false);
+  });
+
   it("emits generic and task-tree-specific event names", () => {
     const task: ChatBackgroundTask = {
       id: "bg-7",

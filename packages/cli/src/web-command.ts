@@ -35,8 +35,10 @@ import { backendRefusalExitCode, resolveBackendProvider, unknownBackendError } f
 import { valueAfter } from "./chat/utils.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import { buildLocalSurfaceTools } from "./chat/local-surface-tools.js";
+import { loadChatConfig } from "./chat/config.js";
 import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
+import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
@@ -44,6 +46,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
+import { createSecondSignal, type SecondSignal } from "./second-signal.js"; import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -76,18 +79,21 @@ function webTools(fetchUrl: CreateWebChatServerOptions["fetchUrl"] = {}): ToolDe
 }
 
 /** A sandbox rooted at the web workspace, with the same denylist + anti-leak as the terminal chat. */
-function webSandbox(root: string, confineShell: SandboxShellConfinementMode): LocalSandbox {
-  return new LocalSandbox({
+function webSandbox(root: string, confineShell: SandboxShellConfinementMode, track: SecondSignal["command"] = (run) => run()): LocalSandbox {
+  const sandbox = new LocalSandbox({
     mode: "local",
     root, confineShell, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
     antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
   });
+  const run = sandbox.run.bind(sandbox);
+  sandbox.run = (command) => track(() => run(command));
+  return sandbox;
 }
 
-function webSandboxFactory(root: string, confineShell: SandboxShellConfinementMode): SandboxFactory {
-  return () => webSandbox(root, confineShell);
+function webSandboxFactory(root: string, confineShell: SandboxShellConfinementMode, track?: SecondSignal["command"]): SandboxFactory {
+  return () => webSandbox(root, confineShell, track);
 }
 
 /**
@@ -171,7 +177,7 @@ async function resolveWebProvider(
   if (backend !== undefined && (backend.trim() === "" || backend.startsWith("-"))) {
     throw new Error(`Unsupported omega web backend ${JSON.stringify(backend)}. Choose echo, gateway, vertex, or a supported Omega Connect vendor.`);
   }
-  if (backend === "vertex") return resolveWebVertexProvider(env, requestedModel);
+  if (backend === "vertex") return permittedWebModel(env, await resolveWebVertexProvider(env, requestedModel), "vertex");
   if (backend !== undefined && backend !== "echo" && backend !== "gateway") {
     // ONE resolver for run, web, mcp serve and worker: the same --backend/--model pair gets the same verdict.
     const resolved = await resolveBackendProvider(["--backend", backend, ...(requestedModel !== undefined ? ["--model", requestedModel] : [])], env, {
@@ -193,7 +199,7 @@ async function resolveWebProvider(
       throw new Error(WEB_GATEWAY_BASE_URL_MISSING);
     }
     const provider = gatewayModel({ env, ...(requestedModel !== undefined ? { model: requestedModel } : {}) });
-    return { provider, model: provider.id };
+    return permittedWebModel(env, { provider, model: provider.id }, "gateway");
   }
   const provider = new EchoModelProvider();
   return { provider, model: provider.id };
@@ -252,6 +258,8 @@ function pushRunLog(log: RunLogEntry[], entry: RunLogEntry): void {
 
 export interface WebChatServerHandle {
   readonly server: Server;
+  /** The provider id shown in the page header (`echo` for the offline test model). */
+  readonly model: string;
   readonly port: number;
   readonly url: string;
   /**
@@ -264,7 +272,10 @@ export interface WebChatServerHandle {
   readonly launchUrl: string;
   /** Programmatic in-process Cookie header value (never set on browser responses and never accepted as Bearer). */
   readonly cookie: string;
-  close(): Promise<void>;
+  /** How many requests are running agent work now. */
+  runningRequests(): number;
+  /** Stop: give the running requests `graceMs` (default 0) to finish, or until `now` fires, cancel the rest (they get a 503), close every connection, and resolve with how many were cancelled. */
+  close(graceMs?: number, now?: AbortSignal): Promise<number>;
 }
 
 export interface CreateWebChatServerOptions {
@@ -304,6 +315,12 @@ export interface CreateWebChatServerOptions {
   readonly fetchUrl?: Pick<BaselineBashToolOptions, "fetchUrlAllow" | "fetchUrlResolve">;
   /** Optional speech-to-text provider for the web microphone button; defaults to OMEGA_SPEECH_BASE_URL when configured. */
   readonly speechProvider?: OmegaSpeechProvider;
+  /** Independent `web_fetch` provider (`native` or `firecrawl`); defaults to OMEGA_FETCH_PROVIDER. */
+  readonly fetchProvider?: string;
+  /** Explicit scoped private/fake-IP ranges for `web_fetch`; otherwise read from chat config/env. */
+  readonly webFetchAllowCidrs?: readonly string[];
+  /** Runs every command the tools start, so the caller knows while one is running. */
+  readonly trackCommand?: SecondSignal["command"];
 }
 
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -396,6 +413,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // The web runtime carries the governed tool set + a sandbox rooted at the selected workspace.
   // The default chat agent declares no tools, so this remains inert for plain chat.
   const workspaceRoot = options.workspace ?? process.cwd();
+  const webFetchAllowCidrs = options.webFetchAllowCidrs ?? loadChatConfig(workspaceRoot, options.env ?? process.env).webFetch?.allowCidrs;
   process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92
   // A TOOLKIT IS NOT A TERMINAL FEATURE EITHER. Discovery used to attach `web_search` only when a Brave key was present,
   // so on a box without one (the default) the GUI had NO web search of any kind while the terminal always had a
@@ -403,7 +421,12 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // Measured on the clean HEAD build before this change: chat 41 tools, web 10, and no note anywhere
   // said the GUI could not search. `buildLocalSurfaceTools` is the seam that states the invariant
   // once — a local surface has exactly one `web_search` — so it cannot be true of one surface only.
-  const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), { env: options.env ?? process.env });
+  const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), {
+    env: options.env ?? process.env,
+    workspaceRoot,
+    ...(options.fetchProvider === undefined ? {} : { fetchProvider: options.fetchProvider }),
+    ...(webFetchAllowCidrs !== undefined ? { webFetchAllowCidrs } : {})
+  });
   // What this machine cannot offer and why (no Playwright browser, for one), for the Tools tab; notes that only say a family is on stay out.
   const unavailableToolNotes = toolkitNotes.filter((note) => /: unavailable\b/.test(note));
   // `--tools`: mount only the selected tools. Filtering here (not just in the agent spec) is what makes
@@ -431,7 +454,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     ...(speechProvider !== undefined ? { speechProvider } : {}),
     tools,
     memory,
-    sandboxFactory: webSandboxFactory(workspaceRoot, webShellConfinement(options)),
+    sandboxFactory: webSandboxFactory(workspaceRoot, webShellConfinement(options), options.trackCommand),
     // GATE-CMP-019 — the FOURTH assembly with an approval gate over the operator's own workspace (it once read no
     // trust posture, and in a REDUCED directory a `shell` line and a `file_delete` ran unattended). Keyed to this
     // server's workspace and the shared constructor the chat assemblies use. In a reduced directory every call that
@@ -482,6 +505,8 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const secure = options.tlsCert !== undefined && options.tlsKey !== undefined;
   const scheme = secure ? "https" : "http";
   let server!: Server | HttpsServer;
+  const turns = createWebTurns();
+
   const gate = webSessionGate(() => (server.address() as AddressInfo).port);
   const requestHandler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): void => {
     const url = new URL(req.url ?? "/", `${scheme}://${host}`);
@@ -524,7 +549,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChat(body, app, agent, sessions, runLog, res);
+        void handleChat(body, app, agent, sessions, runLog, turns, res, workspaceRoot);
       });
       return;
     }
@@ -597,7 +622,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChatStream(body, app, agent, sessions, runLog, res);
+        void handleChatStream(body, app, agent, sessions, runLog, turns, res, workspaceRoot);
       });
       return;
     }
@@ -610,7 +635,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleEval(body, app, agent, res);
+        void handleEval(body, app, agent, turns, res);
       });
       return;
     }
@@ -629,28 +654,15 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const port = address.port;
   return {
     server,
+    model,
     port,
     url: `${scheme}://${host}:${port}`,
     surfaceParity: attestedWebSurface.attestation,
     launchUrl: `${scheme}://${host}:${port}/?token=${gate.launchToken}`,
     cookie: gate.cookie(),
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-      })
+    runningRequests: () => turns.running(),
+    close: (graceMs, now) => turns.stop(server, graceMs, now)
   };
-}
-
-/**
- * An AbortSignal that fires when the caller hangs up before the reply is written, so a model call
- * nobody will read stops instead of running (and billing) to the end.
- */
-function abortWhenCallerLeaves(res: import("node:http").ServerResponse): AbortSignal {
-  const controller = new AbortController();
-  res.on("close", () => {
-    if (!res.writableFinished) controller.abort();
-  });
-  return controller.signal;
 }
 
 async function handleChat(
@@ -659,7 +671,9 @@ async function handleChat(
   agent: OmegaAgent,
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
-  res: import("node:http").ServerResponse
+  turns: WebTurns,
+  res: import("node:http").ServerResponse,
+  workspaceRoot: string
 ): Promise<void> {
   let parsed: { message?: unknown; sessionId?: unknown; image?: unknown };
   try {
@@ -678,14 +692,14 @@ async function handleChat(
   }
   const session = sessions.get(sessionId) ?? { history: [] };
   sessions.set(sessionId, session);
-  const signal = abortWhenCallerLeaves(res);
+  const signal = turns.signalFor(res);
   try {
     const output = await app.runtime.run(agent.spec, {
       input: buildTurnInput(message, parsed.image),
       sessionId,
       signal,
       ...(session.history.length > 0 ? { history: [...session.history] } : {})
-    });
+    }, { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } });
     const reply = typeof output.content === "string"
       ? output.content
       : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
@@ -705,17 +719,20 @@ async function handleChat(
     // `abstained` one when its last call failed (interactive-verification.ts); the caveat travels
     // beside the reply, never inside history.
     const verificationCaveat = formatVerificationCaveat(output);
+    const completionFileReceipt = chatCompletionFileCheck(output, workspaceRoot);
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
       JSON.stringify({
         reply,
         ...(verificationCaveat !== undefined ? { verificationCaveat } : {}),
+        ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
         runId: output.id,
         ...(output.usage !== undefined ? { usage: output.usage } : {}),
         ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
       })
     );
   } catch (error) {
+    if (turns.cancelled(signal)) return refuseWhileStopping(res);
     res.writeHead(500, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
   }
@@ -733,7 +750,9 @@ async function handleChatStream(
   agent: OmegaAgent,
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
-  res: import("node:http").ServerResponse
+  turns: WebTurns,
+  res: import("node:http").ServerResponse,
+  workspaceRoot: string
 ): Promise<void> {
   let parsed: { message?: unknown; sessionId?: unknown; image?: unknown };
   try {
@@ -761,12 +780,13 @@ async function handleChatStream(
   const session = sessions.get(sessionId) ?? { history: [] };
   sessions.set(sessionId, session);
   let streamed = "";
-  const signal = abortWhenCallerLeaves(res);
+  const signal = turns.signalFor(res);
   try {
     const output = await app.runtime.run(
       agent.spec,
       { input: buildTurnInput(message, parsed.image), sessionId, signal, ...(session.history.length > 0 ? { history: [...session.history] } : {}) },
       {
+        completionContract: { checkClaimedFiles: true, maxContinuations: 0 },
         onModelStreamEvent: (event) => {
           if (event.kind === "model.stream.delta" && event.content !== undefined) {
             const text = typeof event.content === "string"
@@ -802,17 +822,20 @@ async function handleChatStream(
     });
     // Same caveat as the terminal: shown under the streamed answer, kept out of session history.
     const verificationCaveat = formatVerificationCaveat(output);
+    const completionFileReceipt = chatCompletionFileCheck(output, workspaceRoot);
     if (verificationCaveat !== undefined) sse({ delta: `\n\n${verificationCaveat}` });
+    if (completionFileReceipt?.notice !== undefined) sse({ delta: `\n\n${completionFileReceipt.notice}` });
     sse({
       done: true,
       reply,
       ...(verificationCaveat !== undefined ? { verificationCaveat } : {}),
+      ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
       runId: output.id,
       ...(output.usage !== undefined ? { usage: output.usage } : {}),
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
     });
   } catch (error) {
-    sse({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) });
+    sse({ error: turns.cancelled(signal) ? WEB_STOPPING : cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) });
   } finally {
     res.end();
   }
@@ -1024,6 +1047,7 @@ async function handleEval(
   body: string,
   app: ReturnType<typeof createOmega>,
   agent: OmegaAgent,
+  turns: WebTurns,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   let parsed: { cases?: unknown };
@@ -1039,10 +1063,12 @@ async function handleEval(
     .filter((c): c is { input: string; expectContains?: unknown } => Boolean(c) && typeof (c as { input?: unknown }).input === "string")
     .slice(0, 20);
   const results: Array<{ input: string; expectContains: string; output: string; passed: boolean; error?: string }> = [];
+  const signal = turns.signalFor(res);
   for (const c of cases) {
+    if (signal.aborted) break;
     const expect = typeof c.expectContains === "string" ? c.expectContains : "";
     try {
-      const output = await app.runtime.run(agent.spec, { input: buildTurnInput(c.input, undefined) });
+      const output = await app.runtime.run(agent.spec, { input: buildTurnInput(c.input, undefined), signal });
       const reply = typeof output.content === "string"
         ? output.content
         : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
@@ -1052,6 +1078,7 @@ async function handleEval(
       results.push({ input: c.input, expectContains: expect, output: "", passed: false, error: maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)) });
     }
   }
+  if (turns.cancelled(signal)) return refuseWhileStopping(res);
   const passed = results.filter((r) => r.passed).length;
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ eval: { results, passed, total: results.length } }));
@@ -1230,6 +1257,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
   .copy { align-self: flex-start; background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 4px 8px; font-size: 11px; margin-top: 6px; }
   .copy:hover:not(:disabled) { color: var(--fg); border-color: var(--line-2); }
   @keyframes pulse { 50% { opacity: .45; } } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  .echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } .echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
 </style>
 </head>
 <body>
@@ -1247,7 +1275,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
       <button class="tab" id="tab-ship" type="button">Ship</button>
       <button class="tab" id="tab-trace" type="button">Traces</button>
     </span>
-  </header>
+  </header>${model === "echo" ? webEchoBannerHtml() : ""}
   <div id="home"></div>
   <div id="log"></div>
   <div id="tools"></div>
@@ -1873,8 +1901,10 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   }
   const mind = mindDir !== undefined && mindDir.length > 0 ? createLocalUnifiedMind(mindDir) : undefined;
   let handle: WebChatServerHandle;
+  const second = createSecondSignal();
   try {
     handle = await createWebChatServer({
+      trackCommand: second.command,
       ...(backend !== undefined ? { backend } : {}),
       ...(model !== undefined ? { model } : {}),
       ...(cap.tokens !== undefined ? { maxOutputTokens: cap.tokens } : {}),
@@ -1897,9 +1927,17 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   // signals on that line never meets the default action. Both are removed on the first signal.
   const stopped = new Promise<void>((resolve) => {
     const stop = (): void => {
+      second.stopping(); // before the handlers go: a signal between the two must not leave a command running
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
-      void handle.close().then(resolve);
+      const running = handle.runningRequests();
+      if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop without waiting.\n`);
+      void handle.close(WEB_STOP_TURN_MS, second.now).then((cutOff) => {
+        if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
+        if (running > 0) process.stderr.write("\nomega web — stopped.\n");
+        second.stopped();
+        resolve();
+      });
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
@@ -1916,10 +1954,10 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     }
   }
   if (process.stdout.isTTY === true) {
-    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n`);
+    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}`);
   } else {
     process.stdout.write(
-      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n` +
+      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}` +
         `  The launch token is left out because this output is not a terminal${tokenFile !== undefined ? `; it was written to ${tokenFile} (mode 0600)` : "; pass --token-file <path> or run in a terminal"}.\n`
     );
   }
@@ -2072,3 +2110,24 @@ function webSessionCookieOf(req: import("node:http").IncomingMessage, cookieName
   }
   return undefined;
 }
+
+// With no --backend, `omega web` serves the offline echo model. A new user should not mistake its
+// deterministic reply for a connected AI model, so the page and terminal start line say what happened
+// and give the two supported ways to connect one.
+export const WEB_ECHO_NOTICE = "Test mode: no AI model is connected, so Omega repeats your message back.";
+export const WEB_ECHO_CONNECT_HINT =
+  "To connect one, stop this server (Ctrl-C) and start it again with a backend: run `omega login anthropic --api-key`, then " +
+  "`omega web --backend anthropic`, or use your Claude subscription with `omega web --backend claude-code --model sonnet` (chat only, no tools).";
+export const WEB_ECHO_TERMINAL_NOTE = `  ${WEB_ECHO_NOTICE}\n  ${WEB_ECHO_CONNECT_HINT}\n`;
+
+/** The echo-mode banner, with commands rendered as code instead of executable markup. */
+function webEchoBannerHtml(): string {
+  const hint = escapeHtml(WEB_ECHO_CONNECT_HINT).replace(/`([^`]+)`/gu, "<code>$1</code>");
+  return `\n  <div class="echo-banner" id="echo-banner" role="status"><strong>${escapeHtml(WEB_ECHO_NOTICE)}</strong> ${hint}</div>`;
+}
+/** The resolved model, once the managed policy permits what it sends (its `model` here can be a display name). */
+function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelProvider; model: string }, backend: string): { provider: ModelProvider; model: string } {
+  requirePermittedModel(env, resolved.provider.requestModel ?? resolved.model, backend);
+  return resolved;
+}
+import { requirePermittedModel } from "./model-policy.js";

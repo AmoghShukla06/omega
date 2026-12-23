@@ -564,6 +564,26 @@ describe("omega mcp login/logout (W3-01 — receipted, restart-surviving OAuth)"
     expect(out.join("")).toContain("revoke receipt mcp-oauth-");
   });
 
+  it("login --oauth-scope adds the scope to this sign-in without changing the saved config", async () => {
+    await addOauthServer();
+    out.length = 0;
+    const authorizeUrls: string[] = [];
+    const base = io();
+    const drive = base.driveOAuthCallback!;
+    expect(await mcpCommand(["login", "oauthsvc", "--scope", "project", "--oauth-scope", "notes:write", "--json"], {
+      ...base,
+      driveOAuthCallback: (authorizeUrl: string) => {
+        authorizeUrls.push(authorizeUrl);
+        return drive(authorizeUrl);
+      }
+    })).toBe(0);
+    expect(new URL(authorizeUrls[0]!).searchParams.get("scope")?.split(" ")).toEqual(["s1", "s2", "notes:write"]);
+    const parsed = JSON.parse(out.join("").trim().split("\n").pop()!);
+    expect(parsed.server).toBe("oauthsvc");
+    const written = JSON.parse(await readFile(path.join(dir, ".omega", "chat.config.json"), "utf8"));
+    expect(written.mcpServers[0].oauth.scopes).toEqual(["s1", "s2"]);
+  });
+
   it("login --json emits a receipt object", async () => {
     await addOauthServer();
     out.length = 0;

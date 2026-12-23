@@ -30,12 +30,27 @@ export interface DelegatedWorkMailboxWorkerEventParseError {
 export interface DelegatedWorkMailboxWorkerEventStreamParser {
   readonly events: readonly DelegatedWorkMailboxWorkerEvent[];
   readonly errors: readonly DelegatedWorkMailboxWorkerEventParseError[];
+  /** The entries of `errors` for events that nothing confirmed as delivered: the delivery failed, or `close` stopped waiting. */
+  readonly undelivered: readonly DelegatedWorkMailboxWorkerEventParseError[];
+  /** The same for the answers that this command sends to a worker's questions. */
+  readonly undeliveredAnswers: readonly DelegatedWorkMailboxWorkerEventParseError[];
+  /** Whether `close` stopped waiting because nothing made progress within the limit. */
+  readonly gaveUp: boolean;
+  /**
+   * Reads the chunk at once and queues the events in it. The promise settles when they are delivered. Do not return it to a
+   * sandbox: a sandbox keeps only part of the output that arrives while its observer is busy, and drops it soon after the exit.
+   */
   onChunk(source: DelegatedWorkMailboxWorkerEventSource, chunk: string): Promise<void>;
+  /** Reads what is left and waits for the deliveries. It stops once none has made progress for `settleMs`, and lists the rest in `errors`. */
   close(): Promise<void>;
 }
 
 export const OMEGA_WORKER_EVENT_LINE_PROTOCOL = "omega-worker-event-line/v0" as const;
 const DEFAULT_DELEGATED_WORK_MAILBOX_WORKER_EVENT_PREFIXES = ["OMEGA_TURN", "OMEGA_EVENT"] as const;
+/** How long the command waits for the next confirmation of a finished worker's events. Each one starts the wait again. */
+export const DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS = 60_000;
+/** Says that an event is `stored`, or that the answer to it is being sent. The next step may take `extraMs` longer than usual. */
+export type DelegatedWorkMailboxWorkerEventProgress = (step: "stored" | "answering", extraMs?: number) => void;
 
 export function delegatedWorkMailboxWorkerEventsFromSubagentSession(
   args: string[],
@@ -96,7 +111,9 @@ export function delegatedWorkMailboxWorkerEventsFromSubagentSession(
 
 export function createDelegatedWorkMailboxWorkerEventStreamParser(
   args: string[],
-  onEvent: (event: DelegatedWorkMailboxWorkerEvent) => Promise<void>
+  /** Delivers one event. If it has more to do once the event is stored, such as getting an answer, it reports each step to `reached`. */
+  onEvent: (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, reached: DelegatedWorkMailboxWorkerEventProgress) => Promise<void>,
+  settleMs: number = DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS
 ): DelegatedWorkMailboxWorkerEventStreamParser {
   const prefixes = delegatedWorkMailboxWorkerEventPrefixes(args);
   const maxEvents = Math.max(1, optionalInt(args, "--worker-event-max") ?? 100);
@@ -104,13 +121,45 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const errors: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const buffers: Record<DelegatedWorkMailboxWorkerEventSource, string> = { stdout: "", stderr: "" };
   const lineNumbers: Record<DelegatedWorkMailboxWorkerEventSource, number> = { stdout: 0, stderr: 0 };
-  let chain: Promise<void> = Promise.resolve();
-
-  const enqueue = (work: () => Promise<void>): Promise<void> => {
-    chain = chain.then(work, work);
-    return chain;
+  const waiting = new Map<Omit<DelegatedWorkMailboxWorkerEventParseError, "reason">, "queued" | "sent" | "stored" | "answering">();
+  const undelivered: DelegatedWorkMailboxWorkerEventParseError[] = [];
+  const undeliveredAnswers: DelegatedWorkMailboxWorkerEventParseError[] = [];
+  const giveUp = new AbortController();
+  let limitMs = settleMs;
+  let restart = (): void => {};
+  const progressed = (extraMs = 0): void => {
+    limitMs = settleMs + extraMs;
+    restart();
   };
-  const processLine = async (source: DelegatedWorkMailboxWorkerEventSource, line: string): Promise<void> => {
+  let deliveries: Promise<void> = Promise.resolve();
+
+  const deliver = (event: DelegatedWorkMailboxWorkerEvent, line: string): void => {
+    const place = { source: event.source, lineNumber: event.lineNumber, linePreview: cliPreview(line) };
+    waiting.set(place, "queued");
+    deliveries = deliveries.then(async () => {
+      if (giveUp.signal.aborted) return;
+      waiting.set(place, "sent");
+      try {
+        await onEvent(event, giveUp.signal, (step, extraMs) => {
+          waiting.set(place, step);
+          progressed(extraMs);
+        });
+      } catch (error) {
+        if (giveUp.signal.aborted) return; // already listed by close
+        const step = waiting.get(place);
+        const failed = {
+          ...place,
+          reason: maskCaughtErrorText(error, `worker ${step === "answering" ? "answer" : "event"} delivery failed: ${error instanceof Error ? error.message : String(error)}`)
+        };
+        errors.push(failed);
+        if (step === "sent") undelivered.push(failed);
+        if (step === "answering") undeliveredAnswers.push(failed);
+      }
+      waiting.delete(place);
+      progressed();
+    });
+  };
+  const processLine = (source: DelegatedWorkMailboxWorkerEventSource, line: string): void => {
     lineNumbers[source] += 1;
     const lineNumber = lineNumbers[source];
     const matched = delegatedWorkMailboxWorkerEventLinePayload(line, prefixes);
@@ -138,16 +187,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         prefix: matched.prefix
       });
       events.push(event);
-      try {
-        await onEvent(event);
-      } catch (error) {
-        errors.push({
-          source,
-          lineNumber,
-          linePreview: cliPreview(line),
-          reason: maskCaughtErrorText(error, `worker event delivery failed: ${error instanceof Error ? error.message : String(error)}`)
-        });
-      }
+      deliver(event, line);
     } catch (error) {
       errors.push({
         source,
@@ -165,29 +205,57 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
     get errors() {
       return errors;
     },
-    onChunk(source, chunk) {
-      return enqueue(async () => {
-        buffers[source] += chunk;
-        let newlineIndex = buffers[source].indexOf("\n");
-        while (newlineIndex >= 0) {
-          const line = buffers[source].slice(0, newlineIndex).replace(/\r$/, "");
-          buffers[source] = buffers[source].slice(newlineIndex + 1);
-          await processLine(source, line);
-          newlineIndex = buffers[source].indexOf("\n");
-        }
-      });
+    get undelivered() {
+      return undelivered;
     },
-    close() {
-      return enqueue(async () => {
-        for (const source of ["stdout", "stderr"] as const) {
-          if (buffers[source].length === 0) {
-            continue;
-          }
-          const line = buffers[source].replace(/\r$/, "");
-          buffers[source] = "";
-          await processLine(source, line);
-        }
+    get undeliveredAnswers() {
+      return undeliveredAnswers;
+    },
+    get gaveUp() {
+      return giveUp.signal.aborted;
+    },
+    onChunk(source, chunk) {
+      const lines = `${buffers[source]}${chunk}`.split("\n");
+      buffers[source] = lines.pop()!;
+      for (const line of lines) processLine(source, line.replace(/\r$/, ""));
+      return deliveries;
+    },
+    async close() {
+      for (const source of ["stdout", "stderr"] as const) {
+        const line = buffers[source].replace(/\r$/, "");
+        buffers[source] = "";
+        if (line.length > 0) processLine(source, line);
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const silence = new Promise<true>((resolve) => {
+        restart = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => { resolve(true); }, Math.min(limitMs, 2_147_483_647));
+        };
+        restart();
       });
+      const silent = await Promise.race([deliveries.then(() => false), silence]);
+      restart = () => {};
+      clearTimeout(timer);
+      if (!silent) return;
+      const seconds = limitMs / 1000;
+      let before = "";
+      for (const [place, state] of waiting) {
+        const reason = state === "queued"
+          ? `worker event not sent: ${before}`
+          : state === "sent"
+            ? `worker event not confirmed: no answer for ${seconds} s, so it may or may not have arrived`
+            : state === "answering"
+              ? `worker event delivered, but the answer to it is not confirmed: no answer for ${seconds} s`
+              : `worker event delivered, but getting an answer to it had not finished after ${seconds} s`;
+        // Only the first is under way; the others wait for it.
+        if (before === "") before = state === "stored" ? `getting an answer to the one before it had not finished after ${seconds} s` : `the one before it had no answer for ${seconds} s`;
+        const left = { ...place, reason };
+        errors.push(left);
+        if (state === "queued" || state === "sent") undelivered.push(left);
+        if (state === "answering") undeliveredAnswers.push(left);
+      }
+      giveUp.abort(new Error(`The worker events made no progress for ${seconds} s after the worker ended; gave up.`));
     }
   };
 }

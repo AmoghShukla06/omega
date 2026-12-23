@@ -10,7 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
-import { lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
+import { LIFECYCLE_HOOK_EVENTS, lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -131,22 +131,39 @@ function describeAgo(ms: number): string {
 /** The vendors whose keys `omega provider check --live` checks with the vendor. */
 const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai", "openrouter"];
 
+/** A credential file read by the doctor, with a stable user-facing path label. */
+export interface DoctorCredentialStoreFile {
+  readonly path: string;
+  readonly file: DoctorJsonFile;
+}
+
 /**
  * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,
  * so a found key is not checked with its vendor: the row says so, and names the `omega provider check --live` command
- * that checks one (for the first vendor it can check).
+ * that checks one (for the first vendor it can check). Every credential store is checked here so parse/read failures
+ * cannot silently turn into an apparent "no credentials" result.
  */
 export function checkCredentials(
   configuredVendors: readonly string[],
   envFallbackVendors: readonly string[] = [],
-  connectStoreFile?: DoctorJsonFile
+  connectStoreFile?: DoctorJsonFile,
+  additionalCredentialStores: readonly DoctorCredentialStoreFile[] = []
 ): DoctorCheckResult {
   const base = { id: "credentials", group: "model" as const, label: "AI connection", expected: "at least one vendor connected" };
-  if (connectStoreFile !== undefined && connectStoreFile.exists && (connectStoreFile.parseError !== undefined || connectStoreFile.parsed === undefined)) {
+  const brokenStores: DoctorCredentialStoreFile[] = [
+    ...(connectStoreFile !== undefined ? [{ path: "~/.omega/connect.json", file: connectStoreFile }] : []),
+    ...additionalCredentialStores
+  ].filter(({ file }) => file.exists && (file.parseError !== undefined || file.parsed === undefined));
+  if (brokenStores.length > 0) {
+    const first = brokenStores[0]!;
+    const detail = first.path === "~/.omega/connect.json"
+      ? "unreadable ~/.omega/connect.json (invalid JSON)"
+      : `unreadable ${first.path} (${(first.file.parseError ?? "invalid JSON").slice(0, 80)})`;
+    const more = brokenStores.length > 1 ? ` · +${brokenStores.length - 1} more credential store error(s)` : "";
     return {
       ...base,
       status: "fail",
-      measured: "unreadable ~/.omega/connect.json (invalid JSON) — saved credentials could not be loaded",
+      measured: `${detail}${more} — saved credentials could not be loaded`,
       fixCommand: "omega login"
     };
   }
@@ -346,6 +363,8 @@ export interface DoctorContext {
   readonly updateCacheFile: DoctorJsonFile;
   /** Optional parsed status of `~/.omega/connect.json` so corrupt credential stores fail closed. */
   readonly connectStoreFile?: DoctorJsonFile;
+  /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
+  readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
   readonly commandOnPath: (command: string) => boolean;
   readonly now: number;
@@ -358,7 +377,12 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
   return [
     checkNodeVersion(ctx.nodeVersion),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
-    checkCredentials(ctx.configuredVendors, ctx.envFallbackVendors ?? [], ctx.connectStoreFile),
+    checkCredentials(
+      ctx.configuredVendors,
+      ctx.envFallbackVendors ?? [],
+      ctx.connectStoreFile,
+      ctx.additionalCredentialStores ?? []
+    ),
     checkChatBackend(ctx.chatConfig, ctx.configuredVendors[0] ?? ctx.envFallbackVendors?.[0]),
     checkBackendVendor(ctx.chatConfig),
     checkMcpConfig(ctx.mcp),
@@ -494,13 +518,13 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     id: DOCTOR_HOOKS_CONFIG_ID,
     group: "project" as const,
     label: "lifecycle hooks",
-    expected: "valid JSON object at .omega/hooks.json — fix or remove the malformed file"
+    expected: `valid JSON object at .omega/hooks.json · events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
   };
   if (file.parseError !== undefined || file.parsed === undefined) {
     return {
       ...base,
       status: "fail",
-      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored`
+      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
     };
   }
   const validated = parseLifecycleHooksConfig(file.parsed);
@@ -514,14 +538,14 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     return {
       ...base,
       status: "fail",
-      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect}`
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect} · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
     };
   }
   const count = validated.totalHooks;
   return {
     ...base,
     status: "ok",
-    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid`
+    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
   };
 }
 

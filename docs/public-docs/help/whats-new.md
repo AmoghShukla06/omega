@@ -112,8 +112,8 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9802-9842`
-- `packages/cli/src/agent-platform-tools.ts:167-167`
+- `packages/browser-tools-provider/src/index.ts:9948-9988`
+- `packages/cli/src/agent-platform-tools.ts:222-222`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -127,8 +127,8 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 Source:
 
 - `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7586-7610`
-- `packages/browser-tools-provider/src/index.ts:7913-7929`
+- `packages/browser-tools-provider/src/index.ts:7732-7756`
+- `packages/browser-tools-provider/src/index.ts:8059-8075`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5290-5299`
-- `packages/core/src/models.ts:10342-10347`
+- `packages/core/src/models.ts:5335-5344`
+- `packages/core/src/models.ts:10387-10392`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4604-4604`
+- `packages/core/src/models.ts:4648-4648`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1355`
+- `packages/cli/src/cli-main.ts:1357`
 
 </details>
 
@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
-- `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
-- `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
-- `packages/cli/src/chat/browser-upload-attachments.ts:122-148`
+- `packages/cli/src/agent-platform-tools.ts:273-312`
+- `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
+- `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
+- `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:468-485`
-- `packages/core/src/sandbox.ts:630-640`
+- `packages/core/src/sandbox.ts:530-547`
+- `packages/core/src/sandbox.ts:701-711`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6743-6814`
+- `packages/core/src/sandbox.ts:6861-6935`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1405-1417`
-- `packages/core/src/mcp.ts:2423`
-- `packages/core/src/mcp.ts:2472-2478`
+- `packages/core/src/mcp.ts:2460`
+- `packages/core/src/mcp.ts:2509-2515`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3526-3530`
-- `packages/core/src/mcp.ts:4290-4306`
+- `packages/core/src/mcp.ts:3576-3580`
+- `packages/core/src/mcp.ts:4340-4356`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

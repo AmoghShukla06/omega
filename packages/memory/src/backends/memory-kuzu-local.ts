@@ -1,4 +1,4 @@
-import { existsSync, renameSync, rmSync } from "node:fs";
+import { existsSync, renameSync, rmSync } from "node:fs"; import { PinnedStoreFile } from "../pinned-store-file.js"; import type { HeldStoreDirectory } from "../store-file-write.js";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
@@ -175,9 +175,9 @@ export interface KuzuLocalStoreOptions extends MemoryStoreEmbeddingOptions {
 const CHUNK = 200;
 const KUZU_SIDE_SUFFIXES = [".wal", ".shadow"] as const;
 
-function removeKuzuFiles(path: string): void {
-  for (const file of [path, ...KUZU_SIDE_SUFFIXES.map((suffix) => path + suffix)]) {
-    rmSync(file, { recursive: true, force: true });
+function removeKuzuFiles(held: HeldStoreDirectory, name: string): void {
+  for (const file of [name, ...KUZU_SIDE_SUFFIXES.map((suffix) => name + suffix)]) {
+    rmSync(held.entry(file), { recursive: true, force: true });
   }
 }
 
@@ -269,18 +269,18 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
   private readonly selector?: MemorySelector; private readonly selectionOff: boolean; readonly perSearchSelector = true as const;
   private readonly gistCache = new MemoryGistCache();
   private nextSeq = 1;
-  private readonly databasePath: string;
+  private readonly file: PinnedStoreFile | undefined; // the database this store opened by path: rebuilt only in the directory it was opened in
   private readonly openOptions: KuzuLocalStoreOptions;
   private residue = false;
 
   private constructor(
-    databasePath: string,
+    file: PinnedStoreFile | undefined,
     connection: KuzuLocalConnection,
     private readonly options: KuzuLocalStoreOptions,
     ownedDatabase: KuzuLocalDatabaseHandle | undefined,
     readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {
     declareMemoryStoreWriteGate(this, options.writeGate);
-    this.databasePath = databasePath;
+    this.file = file;
     this.openOptions = options;
     this.connection = connection;
     this.prefix = kuzuLocalTablePrefix(ownField(options, "tablePrefix") ?? "Omega");
@@ -310,21 +310,21 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
   static async open(databasePath: string, options: KuzuLocalStoreOptions = {}): Promise<KuzuLocalMemoryStore> {
     const tenancy = resolveMemoryTenancy(options.tenancy), injected = ownField(options, "connection") ?? ownField(options, "database")?.connect(); // tenancy first
     let ownedDatabase: KuzuLocalDatabaseHandle | undefined;
-    let connection = injected;
+    let connection = injected; const file = injected !== undefined || databasePath === "" || databasePath === ":memory:" ? undefined : new PinnedStoreFile(kuzuFilePath(databasePath)); // those two names are an in-memory database
     if (connection === undefined) {
       // A crash between the rebuild and its rename leaves the finished copy beside a missing database.
-      if (!existsSync(databasePath) && existsSync(`${databasePath}.rebuild`)) {
-        renameSync(`${databasePath}.rebuild`, databasePath);
+      if (file !== undefined && !existsSync(file.path) && existsSync(`${file.path}.rebuild`)) {
+        const held = file.directory.hold("write"); try { renameSync(held.entry(`${file.name}.rebuild`), held.entry(file.name)); } finally { held.closeSync(); }
       }
-      ownedDatabase = await openKuzuLocalDatabase(databasePath, {
+      ownedDatabase = await openKuzuLocalDatabase(file?.path ?? databasePath, {
         ...(options.loadModule !== undefined ? { loadModule: options.loadModule } : {}),
         ...(options.bufferPoolSize !== undefined ? { bufferPoolSize: options.bufferPoolSize } : {}),
         ...(options.maxDatabaseSize !== undefined ? { maxDatabaseSize: options.maxDatabaseSize } : {})
       });
       connection = ownedDatabase.connect();
     }
-    try {
-      const store = new KuzuLocalMemoryStore(databasePath, connection, options, ownedDatabase, tenancy);
+    try { file?.directory.refuseMovedSync(); // the engine opens by path
+      const store = new KuzuLocalMemoryStore(file, connection, options, ownedDatabase, tenancy);
       await store.ensureSchema();
       await store.learnSeq();
       return store;
@@ -440,7 +440,7 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
    * (measured), so erasure rebuilds: copy the surviving rows into a fresh database next to the old one,
    * close both, remove the old files and move the new ones into place, then reopen. */
   private async scrub(): Promise<void> {
-    if (this.openOptions.scrubOnDelete === false || this.ownedDatabase === undefined) {
+    const file = this.file; if (this.openOptions.scrubOnDelete === false || this.ownedDatabase === undefined || file === undefined) { // an in-memory database has no file to rebuild
       this.residue = true;
       return;
     }
@@ -452,8 +452,8 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
       this.residue = true;
       return;
     }
-    const fresh = `${this.databasePath}.rebuild`;
-    removeKuzuFiles(fresh);
+    const fresh = `${file.path}.rebuild`, freshName = `${file.name}.rebuild`;
+    this.inDirectory(file, (held) => removeKuzuFiles(held, freshName));
     const opts = {
       ...(this.openOptions.loadModule !== undefined ? { loadModule: this.openOptions.loadModule } : {}),
       ...(this.openOptions.bufferPoolSize !== undefined ? { bufferPoolSize: this.openOptions.bufferPoolSize } : {}),
@@ -461,7 +461,7 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
     };
     const rebuilt = await openKuzuLocalDatabase(fresh, opts);
     const target = rebuilt.connect();
-    try {
+    try { file.directory.refuseMovedSync(); // the engine opens by path: no row is copied into another directory
       const exec = async (statement: string, params: Record<string, unknown> = {}) => {
         const prepared = await target.prepare(statement);
         return readAndClose(target.execute(prepared, params));
@@ -479,27 +479,27 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
     } catch (error) {
       await target.close?.();
       await rebuilt.close?.();
-      removeKuzuFiles(fresh);
       this.residue = true;
+      try { this.inDirectory(file, (held) => removeKuzuFiles(held, freshName)); } catch { /* the error below says why */ }
       throw error;
     }
     await target.close?.();
     await rebuilt.close?.();
-    await this.connection.close?.();
+    const replaced = this.hold(file); try { await this.connection.close?.(); // the directory is checked and held before the old database is given up
     await this.ownedDatabase.close?.();
     // rename(2) replaces the old file in one step, so a crash leaves the old or the new database at the
     // path, never none. Side files go after: the closed fresh database has none, the old ones are stale.
-    renameSync(fresh, this.databasePath);
+    renameSync(replaced.entry(freshName), replaced.entry(file.name));
     for (const suffix of KUZU_SIDE_SUFFIXES) {
-      if (existsSync(fresh + suffix)) {
-        renameSync(fresh + suffix, this.databasePath + suffix);
+      if (existsSync(replaced.entry(freshName + suffix))) {
+        renameSync(replaced.entry(freshName + suffix), replaced.entry(file.name + suffix));
       } else {
-        rmSync(this.databasePath + suffix, { force: true });
+        rmSync(replaced.entry(file.name + suffix), { force: true });
       }
-    }
-    try {
-      this.ownedDatabase = await openKuzuLocalDatabase(this.databasePath, opts);
-      this.connection = this.ownedDatabase.connect();
+    } } catch (error) { this.residue = true; throw replaced.namedByPath(error); } finally { replaced.closeSync(); }
+    try { file.directory.refuseMovedSync();
+      this.ownedDatabase = await openKuzuLocalDatabase(file.path, opts);
+      this.connection = this.ownedDatabase.connect(); file.directory.refuseMovedSync();
     } catch (error) {
       this.residue = true;
       throw error;
@@ -650,7 +650,21 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
       await this.ownedDatabase.close?.();
     }
   }
+
+  /** Hold the database's directory; when it was replaced the rebuild stops before the old database is given up, and the deleted bytes stay (`physicalErasureResidual`). */
+  private hold(file: PinnedStoreFile): HeldStoreDirectory {
+    try { return file.directory.hold("write"); } catch (error) { this.residue = true; throw error; }
+  }
+  private inDirectory(file: PinnedStoreFile, run: (held: HeldStoreDirectory) => void): void {
+    const held = this.hold(file);
+    try { run(held); } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); }
+  }
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+/** The file the engine opens for `databasePath`: it puts the home directory in place of a leading `~` (also in `~name`), and so must whoever resolves the path first. */
+function kuzuFilePath(databasePath: string): string {
+  if (!databasePath.startsWith("~")) return databasePath;
+  return `${process.env[process.platform === "win32" ? "USERPROFILE" : "HOME"] ?? ""}${databasePath.slice(1)}`;
+}

@@ -16,6 +16,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 const SCHEDULES_SCHEMA_VERSION = "omega-schedules/v1" as const;
 const SCHEDULE_RUN_HISTORY_LIMIT = 200;
@@ -640,11 +641,6 @@ function validateScheduleRunResponse(value: unknown, expectedId: string): void {
   ) {
     invalidScheduleResponse("schedule run response.run must match the schedule last-run fields");
   }
-}
-
-/** Encode one path segment safely. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 /** Fold `OmegaRequestOptions` into the per-request overrides an `OmegaRequestInit` accepts. */

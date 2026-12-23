@@ -1,6 +1,6 @@
-import { mkdir, readFile, rename } from "node:fs/promises";
+import { mkdir, rename } from "node:fs/promises";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
-import { dirname } from "node:path";
+import { PinnedStoreFile } from "../pinned-store-file.js";
 import { writeFileExclusively } from "../memory-file-lock.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
@@ -166,7 +166,7 @@ class FaissSidecarUnchanged extends Error {}
 export class FaissMemoryStore implements MemoryStore, MemoryVectorSource {
   readonly id = "faiss";
 
-  private readonly sidecarPath: string;
+  private readonly sidecarPath: string; private readonly sidecar: PinnedStoreFile; // read and written only in the directory it was opened in
   private readonly indexConstructor: FaissIndexConstructor;
   private readonly embedder?: MemoryEmbedder;
   private readonly embeddingWeight?: number;
@@ -178,7 +178,7 @@ export class FaissMemoryStore implements MemoryStore, MemoryVectorSource {
 
   private constructor(sidecarPath: string, indexConstructor: FaissIndexConstructor, private readonly options: FaissStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {
     declareMemoryStoreWriteGate(this, options.writeGate);
-    this.sidecarPath = sidecarPath;
+    this.sidecarPath = sidecarPath; this.sidecar = new PinnedStoreFile(sidecarPath);
     this.indexConstructor = indexConstructor;
     const embedder = resolveStoreEmbedder(options.embedder);
     if (embedder !== undefined) {
@@ -241,7 +241,7 @@ export class FaissMemoryStore implements MemoryStore, MemoryVectorSource {
   private async read(): Promise<FaissSidecar> {
     let raw: string;
     try {
-      raw = await readFile(this.sidecarPath, "utf8");
+      raw = await this.sidecar.readText();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return { ...EMPTY, records: [], vectors: [] };
@@ -259,7 +259,7 @@ export class FaissMemoryStore implements MemoryStore, MemoryVectorSource {
     }
     if (parsed === undefined) {
       const quarantine = `${this.sidecarPath}.corrupt-${Date.now()}`;
-      await rename(this.sidecarPath, quarantine).catch(() => undefined);
+      const held = this.sidecar.directory.hold("write"); try { await rename(held.entry(this.sidecar.name), held.entry(basename(quarantine))).catch(() => undefined); } finally { held.closeSync(); }
       throw new FaissSidecarCorruptError(this.sidecarPath, quarantine);
     }
     return { version: 1, records: parsed.records ?? [], vectors: parsed.vectors ?? [] };
@@ -271,17 +271,17 @@ export class FaissMemoryStore implements MemoryStore, MemoryVectorSource {
    * before the lock was taken, so two writers (in one process or two) cannot restore or drop each other's records.
    */
   private async update(change: (sidecar: FaissSidecar) => FaissSidecar | undefined): Promise<boolean> {
-    await mkdir(dirname(this.sidecarPath), { recursive: true, mode: 0o700 });
+    await mkdir(this.sidecar.directory.directory, { recursive: true, mode: 0o700 });
     let changed = false;
     try {
-      await writeFileExclusively(this.sidecarPath, async () => {
+      await writeFileExclusively(this.sidecar.path, async () => {
         const next = change(await this.read());
         if (next === undefined) {
           throw new FaissSidecarUnchanged();
         }
         changed = true;
         return JSON.stringify(next);
-      });
+      }, this.sidecar.directory.writeOptions());
     } catch (error) {
       if (!(error instanceof FaissSidecarUnchanged)) {
         throw error;
@@ -488,3 +488,4 @@ export class FaissMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { basename } from "node:path";

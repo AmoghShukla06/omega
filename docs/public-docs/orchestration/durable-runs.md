@@ -167,7 +167,7 @@ Lease stores must implement `withLease`: it checks the expected fence and holds 
 
 <details><summary>Source</summary>
 
-The controller's options and defaults: `packages/core/src/runs.ts:312-349`, `packages/core/src/runs.ts:766-789`. Leases written on claim and honoured by recovery: `packages/core/src/runs.ts:1201-1216`, `packages/core/src/runs.ts:1327-1340`, `packages/core/src/runs.ts:1379-1389`. The heartbeat that renews a lease and notices a cancel: `packages/core/src/runs-supervision.ts:108-132`. The default sink: `packages/core/src/default-trace-sink.ts:12-18`.
+The controller's options and defaults: `packages/core/src/runs.ts:312-349`, `packages/core/src/runs.ts:768-791`. Leases written on claim and honoured by recovery: `packages/core/src/runs.ts:1203-1218`, `packages/core/src/runs.ts:1329-1342`, `packages/core/src/runs.ts:1381-1391`. The heartbeat that renews a lease and notices a cancel: `packages/core/src/runs-supervision.ts:108-132`. The default sink: `packages/core/src/default-trace-sink.ts:12-18`.
 
 </details>
 
@@ -247,7 +247,7 @@ Only the released run called the model: `resume` ran it, with the new input, in 
 
 <details><summary>Source</summary>
 
-Statuses and the controller: `packages/core/src/runs.ts:47-54`, `packages/core/src/runs.ts:746-1538`. What a claim accepts: `packages/core/src/runs.ts:1889-1897`. The worker loop: `packages/core/src/runs.ts:1540-1615`.
+Statuses and the controller: `packages/core/src/runs.ts:47-54`, `packages/core/src/runs.ts:748-1540`. What a claim accepts: `packages/core/src/runs.ts:1901-1909`. The worker loop: `packages/core/src/runs.ts:1542-1627`.
 
 </details>
 
@@ -271,7 +271,7 @@ A store implements `DurableRunStore` (`create`, `get`, `list`, `update`, `checkp
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1561-1745`.
+`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:505-746` (owner-only file modes at `packages/core/src/runs.ts:727-745`), `packages/core/src/runs.ts:1822-1879`, `packages/core/src/runs.ts:1931-1944`, `packages/core/src/sqlite.ts:1561-1745`.
 
 </details>
 
@@ -374,7 +374,7 @@ The CLI worker builds one model provider, and a queued run whose `model` it cann
 
 <details><summary>Source</summary>
 
-`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1477`, `packages/cli/src/cli-main.ts:1569-1595`. `omega worker`: `packages/cli/src/cli-main.ts:5909-5996`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7702-7780`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
+`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1486`, `packages/cli/src/cli-main.ts:1578-1604`. `omega worker`: `packages/cli/src/cli-main.ts:5918-6005`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7713-7791`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 
@@ -458,7 +458,7 @@ Each command takes `--run-store` (as `omega run --durable` does) and `--json`. `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/runs-command.ts:277-368`, dispatched at `packages/cli/src/cli-main.ts:1425-1428`. The test beside the example checks each output and exit code.
+`packages/cli/src/runs-command.ts:277-368`, dispatched at `packages/cli/src/cli-main.ts:1434-1437`. The test beside the example checks each output and exit code.
 
 The reason in the list row: `packages/cli/src/runs-command.ts:100-109`. The `get` lines: `packages/cli/src/runs-command.ts:369-377`, `packages/cli/src/runs-reason.ts:26-60`. The codes and the retry fields: `packages/core/src/runs-reason.ts:70-104`.
 
@@ -545,7 +545,7 @@ Run it after the wait. 15,000 ms is three missed 5,000 ms heartbeats, so live ru
 
 <details><summary>Source</summary>
 
-The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5903`, `packages/cli/src/cli-main.ts:8809` and `packages/cli/src/cli-main.ts:8825`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
+The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5912`, `packages/cli/src/cli-main.ts:8822` and `packages/cli/src/cli-main.ts:8838`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
 
 </details>
 
@@ -557,7 +557,7 @@ A threshold shorter than the gap between record updates can take over live runs,
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:2118-2125`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
+`packages/core/src/runs.ts:1325-1379`, `packages/core/src/runs.ts:2130-2137`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:932-1149`.
 
 </details>
 
@@ -698,7 +698,7 @@ A `memory_write` step comes with its own compensator, `createOmegaDurableTaskMem
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:852-1068`. Replay: `packages/core/src/durable-task.ts:1077-1131`. The key: `packages/core/src/durable-task.ts:2293-2304`. Planning: `packages/core/src/durable-task.ts:1360-1552`. Applying: `packages/core/src/durable-task.ts:1561-1604`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2334-2342`. Compensation: `packages/core/src/durable-task.ts:2215-2291`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:670-782`.
+The epoch runner: `packages/core/src/durable-task.ts:852-1068`. Replay: `packages/core/src/durable-task.ts:1077-1131`. The key: `packages/core/src/durable-task.ts:2293-2304`. Planning: `packages/core/src/durable-task.ts:1360-1552`. Applying: `packages/core/src/durable-task.ts:1561-1604`, `packages/core/src/runs.ts:1635-1697`, `packages/core/src/runs.ts:2215-2217`, `packages/core/src/durable-task.ts:2334-2342`. Compensation: `packages/core/src/durable-task.ts:2215-2291`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:670-782`.
 
 </details>
 
@@ -725,7 +725,7 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1033-1054`, `packages/core/src/durable-task-journal-store.ts:670-725`.
+`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:932-1149`, `packages/core/src/runs.ts:1263-1323`, `packages/core/src/runs.ts:2255-2265`. The epoch's rejections: `packages/core/src/durable-task.ts:1033-1054`, `packages/core/src/durable-task-journal-store.ts:670-725`.
 
 </details>
 
