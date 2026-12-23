@@ -2152,4 +2152,25 @@ describe("a command that runs in the background", () => {
     expect(plain(lastFrame() ?? "")).toContain(background);
     unmount();
   }, 30_000);
+  it.each([[80, 12], [50, 14], [44, 16]])("leaves room for the command on the whole-request view at %i by %i", async (columns, rows) => {
+    const { lastFrame, stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={{ ...request, origin: "foreground", executionTarget: "local host" }} columns={columns} rows={rows} onDecide={() => {}} />);
+    await sleep(SETTLE);
+    const read = new Set<string>();
+    let pressedAt = 0;
+    let pressedOn: string | undefined;
+    await vi.waitFor(() => {
+      const frame = plain(lastFrame() ?? "");
+      const open = frame.includes("the whole request");
+      if (open) for (const [line] of frame.matchAll(/echo \d+/gu)) read.add(line);
+      if (read.size === 40) return;
+      // One page per drawn page: a second press before the first one is drawn would skip a page here.
+      if (frame !== pressedOn || Date.now() - pressedAt > 5_000) {
+        pressedAt = Date.now();
+        pressedOn = frame;
+        stdin.write(open ? "\u001b[6~" : "\u000f");
+      }
+      throw new Error(`read ${read.size} of 40 lines`);
+    }, { timeout: 20_000, interval: 50 });
+    unmount();
+  }, 30_000);
 });

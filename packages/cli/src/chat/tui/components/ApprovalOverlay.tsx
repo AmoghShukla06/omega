@@ -930,6 +930,7 @@ export function ApprovalOverlay({
           : theme.muted;
   // X06 — `v` shows everything the request carries, scrolled inside the card's own rows.
   const fullViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [
+    ...(request.background !== undefined ? wrapWords(request.background, plan.bodyWidth).map((text) => ({ text, tone: "hunk" as const })) : []),
     { text: approvalBodyLabel(cardKind), tone: "hunk" },
     ...displayRequest.command.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
     ...(displayRequest.detail !== undefined
@@ -946,7 +947,7 @@ export function ApprovalOverlay({
     const position = `${viewLabel} · lines ${start + 1}–${Math.min(fullViewRows.length, start + count)} of ${fullViewRows.length}`;
     const chrome = [viewHeadline, ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
       ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
-      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), ...(request.background !== undefined ? [request.background] : []), position, viewHint];
+      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), position, viewHint];
     const body = fullViewRows.slice(start, start + count);
     const fits = panelWidth >= 7 && 2 + chrome.reduce((sum, text) => sum + wrappedRows(text, inner), 0)
       + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
@@ -1004,7 +1005,7 @@ export function ApprovalOverlay({
         {hidden ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(APPROVAL_HIDDEN_TEXT_WARNING, inner).join("\n")}</Text></Box> : null}
         {maskedSpanCount > 0 ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(formatApprovalMaskedNotice(maskedSpanCount), inner).join("\n")}</Text></Box> : null}
         {originLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(originLine, inner).join("\n")}</Text></Box> : null}
-        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}{request.background !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(request.background, inner).join("\n")}</Text></Box> : null}
+        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}
         <Box width={inner} flexShrink={0}>
           <Text color={theme.dim}>{wrapApprovalText(viewPage.position, inner).join("\n")}</Text>
         </Box>
