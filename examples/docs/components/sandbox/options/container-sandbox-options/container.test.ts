@@ -9,10 +9,8 @@ test("the defaults are hardened, and options change the policy", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const { defaults, custom, podman } = await main();
   assert.equal(podman.binaryPath, "podman");
-  assert.equal(podman.runtime, "podman");
   assert.deepEqual(defaults, {
     binaryPath: "docker",
-    runtime: "docker",
     image: "alpine:latest",
     network: "none",
     memory: "512m",

@@ -2206,8 +2206,8 @@ export async function main() {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/options/container-sandbox-options/container.ts -->
 ```text
-defaults: {"binaryPath":"docker","runtime":"docker","image":"alpine:latest","network":"none","memory":"512m","cpus":"1","pidsLimit":256,"readOnlyRootfs":true,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true}
-custom:   {"binaryPath":"docker","runtime":"docker","image":"node:22-slim","network":"bridge","memory":"1g","cpus":"2","pidsLimit":128,"readOnlyRootfs":false,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true,"user":"1000:1000"}
+defaults: {"binaryPath":"docker","image":"alpine:latest","network":"none","memory":"512m","cpus":"1","pidsLimit":256,"readOnlyRootfs":true,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true}
+custom:   {"binaryPath":"docker","image":"node:22-slim","network":"bridge","memory":"1g","cpus":"2","pidsLimit":128,"readOnlyRootfs":false,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true,"user":"1000:1000"}
 runtime:  podman
 ```
 
