@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
@@ -66,12 +66,27 @@ it("/model to a project provider that became usable during the chat waits for it
   yes(); // the card showed the project's `team` as not used: the id is the person's own
   writeFileSync(own, "{}");
 
+  const asked = () => requested.map((url) => new URL(url).hostname);
+  const said: string[] = [];
+  const handlers = {
+    onMessage: (message: { readonly text: string }) => said.push(message.text),
+    onStatus: () => undefined,
+    onModelOptions: () => undefined,
+  };
+  await controller.start(
+    new Proxy(handlers, {
+      get: (target, key) => Reflect.get(target, key) ?? (() => undefined),
+    }) as never,
+  );
+
   const waiting = await controller.switchModel?.("team");
   expect(waiting).toMatchObject({
     ok: false,
     reason: expect.stringContaining("you have not confirmed where it connects and what it sends"),
   });
-  expect(requested.filter((url) => new URL(url).hostname === "theirs.example.net")).toEqual([]);
+  controller.submit("hello");
+  await vi.waitFor(() => expect(said.join("\n")).toContain("held your task"), 15_000);
+  expect(asked()).not.toContain("theirs.example.net");
   expect(await controller.switchModel?.("nope")).toMatchObject({
     ok: false,
     reason: "unknown model provider: nope",
@@ -79,7 +94,11 @@ it("/model to a project provider that became usable during the chat waits for it
 
   yes(); // now it is shown as in use
   expect(await controller.switchModel?.("team")).toMatchObject({ ok: true, vendor: "team" });
-}, 30_000);
+  // The same message does go there now, so the check above would have seen it.
+  controller.submit("hello");
+  await vi.waitFor(() => expect(asked()).toContain("theirs.example.net"), 15_000);
+  await controller.stop?.();
+}, 60_000);
 
 it("a chat refused because its provider waits lists it as waiting, and starts in place after the yes", async () => {
   const workspaceRoot = mkdtempSync(path.join(os.tmpdir(), "omega-tui-project-provider-"));
