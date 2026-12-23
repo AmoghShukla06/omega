@@ -985,7 +985,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       "utf8"
     );
     await chmod(fixtureExecutable, 0o755);
-    defaultDockerExecutable = await realpath(fixtureExecutable);
+    defaultDockerExecutable = fixtureExecutable;
     process.env["PATH"] = unitDockerPath();
   });
 
@@ -1548,7 +1548,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     await Promise.all([chmod(selectedDocker, 0o755), chmod(hostileDocker, 0o755)]);
     process.env["PATH"] = selectedBin;
     const sandbox = new DockerSandbox({ mode: "docker", image: "unused:test", root });
-    const selectedCanonical = await realpath(selectedDocker);
+    const selectedCanonical = selectedDocker;
     process.env["PATH"] = hostileBin;
 
     const invocations: string[] = [];

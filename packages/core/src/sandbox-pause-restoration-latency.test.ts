@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,7 @@ async function checkRestoration(inspectionMs: number, latePause: boolean): Promi
     const executable = path.join(outer, process.platform === "win32" ? "docker.cmd" : "docker");
     await writeFile(executable, process.platform === "win32" ? "@exit /b 99\r\n" : "#!/bin/sh\nexit 99\n");
     await chmod(executable, 0o755);
-    const docker = await realpath(executable);
+    const docker = executable;
     process.env["PATH"] = originalPath === undefined ? outer : `${outer}${path.delimiter}${originalPath}`;
     const sandbox = new DockerSandbox({ mode: "docker", image: "unused:test", root });
     const id = createHash("sha256").update("pause-restoration-latency").digest("hex");

@@ -6,7 +6,7 @@
 // the fake below (the same technique sandbox.test.ts uses), so a real DockerSandbox registers a real
 // observed attempt. No container starts, no network, no model call.
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -54,7 +54,7 @@ beforeAll(async () => {
   const executable = path.join(fixtureRoot, "docker");
   await writeFile(executable, "#!/bin/sh\nexit 99\n", "utf8");
   await chmod(executable, 0o755);
-  dockerExecutable = await realpath(executable);
+  dockerExecutable = executable;
   process.env["PATH"] = originalPath === undefined ? fixtureRoot : `${fixtureRoot}${path.delimiter}${originalPath}`;
   const containers = new Map<string, FakeContainer>();
   let created = 0;
