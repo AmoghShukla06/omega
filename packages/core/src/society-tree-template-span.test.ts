@@ -99,15 +99,47 @@ describe("society-tree candidate templates and direct-report span", () => {
     expect(f.workerSocieties).toEqual([]);
   });
 
-  it("refuses six flat role slots before any formation or worker call", async () => {
+  it.each([6, 20])("seats %s declared roles past the span, and their members take turns", async (count) => {
+    const f = fixture();
+    let working = 0;
+    let peak = 0;
+    const done: string[] = [];
+    const result = await runSocietyTree({ ...charter("Review"), budget: { steps: 2 * count, depthRemaining: 2 } }, candidates, { societyId: "root" }, {
+      ...f.options,
+      runtimeOptions: {
+        ...f.options.runtimeOptions,
+        roles: Array.from({ length: count }, (_, index) => ({ name: `role-${index}`, description: `Review evidence area ${index}`, required: true })),
+        maxConcurrentSubtasks: 2,
+        termination: { maxSubtaskRuns: 2 * count, maxRounds: 2 * count },
+        decompositionProvider: createMockDecompositionProvider(Array.from({ length: count }, (_, index) => ({
+          id: `area-${index}`, objective: `Review evidence area ${index}`, role: "explore", dependsOn: [], successCriterion: `Area ${index} is reviewed`,
+        }))),
+        workerExecutor: async ({ subtaskId }) => {
+          working += 1;
+          peak = Math.max(peak, working);
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          working -= 1;
+          done.push(subtaskId);
+          return `${subtaskId}: verified evidence`;
+        },
+      },
+    });
+    expect(result.rootResult.succeeded).toBe(true);
+    expect(result.rootNode.base.members).toHaveLength(count);
+    expect(new Set(done).size).toBe(count);
+    expect(peak).toBe(2);
+  });
+
+  it("refuses more roles than a limit the host set itself, before any formation or worker call", async () => {
     const f = fixture();
     await expect(runSocietyTree(charter("Review"), candidates, { societyId: "root" }, {
       ...f.options,
+      maxFlatRoleSlots: 5,
       runtimeOptions: {
         ...f.options.runtimeOptions,
         roles: Array.from({ length: 6 }, (_, index) => ({ name: `role-${index}`, description: "Review evidence", required: true })),
       },
-    })).rejects.toThrow(/spanOfControl/);
+    })).rejects.toThrow("Society tree flat role phase exceeds maxFlatRoleSlots.");
     expect(f.bids()).toBe(0);
     expect(f.workerSocieties).toEqual([]);
   });

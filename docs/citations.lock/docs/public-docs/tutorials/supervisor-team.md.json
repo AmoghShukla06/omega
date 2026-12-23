@@ -51,7 +51,7 @@
       "packages/core/src/society-tree.ts:2148-2150": [{ "text": "const helpCharter: Charter = {", "sha": "3f73ac156ae3" }],
       "packages/core/src/society-tree.ts:2242-2262": [{ "text": "// Roll-up: merge sub-society artifacts into this node's merged artifact", "sha": "b26b75fbea0c" }],
       "packages/core/src/society-tree.ts:2314-2320": [{ "text": "/**", "sha": "47781cc2c392" }],
-      "packages/core/src/society-tree.ts:2434-2529": [{ "text": "export async function runSocietyTree(", "sha": "810366dde32d" }],
+      "packages/core/src/society-tree.ts:2434-2529": [{ "text": "export async function runSocietyTree(", "sha": "8392174472b9" }],
       "packages/core/src/society-tree.ts:2472-2478": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "f61a1fc1111f" }],
       "packages/core/src/society-tree.ts:2629-2646": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "7666e1af7bcb" }]
     }

@@ -67,7 +67,7 @@ export function parseTaskTreeDriveInput(
   const input = isJsonObjectValue(rawInput) ? rawInput : {};
   const nodeId = stringField(input.nodeId, 120);
   const depth = depthField(input.depth);
-  const roles = stringArrayField(input.roles, 12);
+  const roles = stringArrayField(input.roles, Number.POSITIVE_INFINITY); // every named role: they take turns within the society's width
   const parallelTeams = stringArrayField(input.parallelTeams, Number.POSITIVE_INFINITY); // every named team: past 4 they take turns within one width
   return {
     ok: true,

@@ -316,7 +316,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   // enforce --max-agents on the initial formation or the tree's candidate-based expansion.
   const cap = resolveSocietyBudget(opts);
   const seedRoles = opts.roles !== undefined && opts.roles.length > 0 ? opts.roles : [...DEFAULT_ROLES];
-  const roles = opts.budget?.maxAgents !== undefined ? seedRoles.slice(0, cap.maxAgents) : seedRoles;
+  const roles = opts.budget?.maxAgents !== undefined ? seedRoles.slice(0, cap.maxAgents) : seedRoles, seats = Math.max(cap.maxAgents, roles.length); // every named role keeps its seat
   // Named role roster (Phase L1) so the engine staffs DISTINCT members per role. Chat passed none → the core's 3
   // generic roles → keyword mismatch → every subtask collapsed onto the lead. First two roles are required.
   const roleDefs = roles.map((name, i) => ({ name, description: `${name} — contributes its specialty toward the goal`, required: i < 2 }));
@@ -324,11 +324,11 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const charter: Charter = {
     goal: buildGoal(task),
     successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],
-    budget: { steps: societyNodeSteps(cap.maxAgents), depthRemaining: charterCount(cap.maxDepth) },
+    budget: { steps: societyNodeSteps(seats), depthRemaining: charterCount(cap.maxDepth) },
     authorityScope,
   };
   const teamCharters = initialTeamCharters({
-    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(cap.maxAgents), maxTeams: opts.maxParallelTeams ?? Number.POSITIVE_INFINITY, authorityScope,
+    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(seats), maxTeams: opts.maxParallelTeams ?? Number.POSITIVE_INFINITY, authorityScope,
     parentTask: task.text, parentSuccessCriteria: charter.successCriteria,
   });
   // Runtime charters retain the context; the tree keeps the concise assigned team title.
@@ -348,10 +348,10 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // culls/reproduces across waves so it ADJUSTS/GROWS within a run (fleet-proven; governed, reversible).
     societyLearning: {
       enabled: true,
-      survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
+      survivalPressure: { enabled: true, ...(Number.isFinite(seats) ? { carryingCapacity: seats } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
-    termination: { perSubtaskMs: opts.perSubtaskMs ?? 60_000, ...societyNodeTermination(cap.maxAgents), ...societyNodeClock(opts) },
+    termination: { perSubtaskMs: opts.perSubtaskMs ?? 60_000, ...societyNodeTermination(seats), ...societyNodeClock(opts) },
     // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
     // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
     durableDispatch: { inMemory: true },
