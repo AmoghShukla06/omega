@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 665 variables: 529 with a description here and 136 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 665 variables: 530 with a description here and 135 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -231,6 +231,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | `OMEGA_SHELL_CONFINEMENT` | OS-level confinement of shell commands that `omega chat`, `omega code-worker chat` and `repl`, and `omega web` run: `auto` (the default), `required` or `off`. On the code worker and `omega web`, `--confine-shell` wins over it. | `packages/cli/src/chat/sandbox-policy.ts:127`; named at `packages/cli/src/chat/sandbox-policy.ts:96` | `@omega/cli` |
 | `OMEGA_SKILL_SIGNING_KEY` | Shared HMAC key for signed skills. Core verifies skill signatures with it when it is set (`hmacSkillVerifierFromEnv`). `defineSkill` reads it by default for a skill that declares a signature, and blocks the skill when it is missing. The chat CLI prefers it over its machine-local key. | `packages/cli/src/chat/skills-signing.ts:77`, `packages/core/src/skill-signing.ts:183`; named at `packages/core/src/harness-os/sdk/define-skill.ts:34` | `@omega/cli`, `@omega/core` |
 | `OMEGA_CAPABILITY_PACK_PROVENANCE_KEY` | Signing key that `omega capability-packs` uses to verify a pack's `--provenance-attestation` when neither `--provenance-key` nor `--provenance-key-env` is passed. | `packages/cli/src/capability-packs-command.ts:911` | `@omega/cli` |
+| `OMEGA_SHELL` | The shell that runs an agent's command lines and `!` lines: `bash`, `zsh`, or a path to one, such as `/bin/zsh`. With zsh, a line that zsh and bash read differently is asked about first. In a container only the name is used. Default: `bash`, whatever your login shell (`SHELL`) is. | `packages/core/src/baseline-bash-tools.ts:213`, `packages/core/src/personal-tools.ts:465`, `packages/core/src/shell-resolution.ts:145` | `@omega/core` |
 | `OMEGA_SHELL_KERNEL_READABLE` | Secret protected paths (comma or space separated, such as `.ssh`) whose kernel read-deny `omega chat` lifts while keeping them unwritable. Entries that are not secret protected paths have no effect, and `/sandbox` lists them. | `packages/cli/src/chat/sandbox-policy.ts:135`; named at `packages/cli/src/chat/sandbox-policy.ts:107` | `@omega/cli` |
 | `OMEGA_DOCKER_BIN` | The docker executable `omega deploy --local-docker` runs (default `docker` on PATH); it uses the caller's `DOCKER_CONTEXT` or `DOCKER_HOST`. | `packages/agent-server/src/deploy/docker-runner.ts:41`, `packages/cli/src/deploy-command.ts:1946`, `packages/cli/src/deploy-walk-output.ts:71` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_RUNTIME_IMAGE` | The runtime image the Dockerfile `omega deploy dockerfile` (and `--compose`) writes for a Node 22 Debian project is built `FROM` when `--runtime-image` is not given; `local` names `omega-serve-runtime:local`, the default. A `build.node` 24 or Wolfi project keeps its local runtime tag, and `omega deploy build` and `omega deploy --local-docker` do not read it. | `packages/agent-server/src/deploy/local-runtime.ts:81`; named at `packages/agent-server/src/deploy/local-runtime.ts:46` | `@omega/agent-server` |
@@ -660,7 +661,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-136 variables the scan found without a description.
+135 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -779,7 +780,6 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SERVE_MAX_CONCURRENT_RUNS` | named only: `packages/agent-server/src/serve/overload-gate.ts:15` | `@omega/agent-server` |
 | `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | named only: `packages/agent-server/src/serve/overload-gate.ts:18` | `@omega/agent-server` |
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `@omega/studio` |
-| `OMEGA_SHELL` | `packages/core/src/baseline-bash-tools.ts:213`, `packages/core/src/personal-tools.ts:465`, `packages/core/src/shell-resolution.ts:145` | `@omega/core` |
 | `OMEGA_SNOWFLAKE_CORTEX_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:346`, `packages/core/src/model-registry/builtin-providers.ts:365` | `@omega/cli`, `@omega/core` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:274` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:444` | `@omega/cli` |

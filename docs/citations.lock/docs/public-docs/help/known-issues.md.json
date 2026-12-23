@@ -19,7 +19,7 @@
       "packages/cli/src/chat/config.ts:849-880": [{ "text": "const merged = mergeBrowserConfig(user.browser, project.browser, diagnostics);", "sha": "785b89c6ff58" }],
       "packages/cli/src/chat/memory-transparency-surface.ts:815": [{ "text": "removed = await ctx.memory.delete(id, { actor, identity: record }); // as the record's own owner: it removes that record and no other", "sha": "65e4713ed380" }],
       "packages/cli/src/chat/project-init-surface.ts:677": [{ "text": "const records = await memory.list(\"workspace\", { identity: { workspaceId: projectId } });", "sha": "266d54f5a968" }],
-      "packages/cli/src/chat/session-store-v2.ts:391": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/chat/session-store-v2.ts:446": [{ "text": "await writeFile(tmpPath, text, { encoding: \"utf8\", mode: 0o600 });", "sha": "2e85ed29ddff" }],
       "packages/cli/src/chat/turn-checkpoint.ts:364": [{ "text": "marker !== CHECKPOINT_SOURCE_METADATA_VALUE || own(record, \"scope\") !== \"workspace\" ||", "sha": "c3f05d6de1f0" }],
       "packages/cli/src/chat/turn-checkpoint.ts:390": [{ "text": "const eligible: { id: string; createdAt: number }[] = [];", "sha": "9e8b2e8b4d15" }],
       "packages/cli/src/cli-main.ts:1563": [{ "text": "}", "sha": "d10b36aa74a5" }],

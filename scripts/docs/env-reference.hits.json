@@ -4,8 +4,8 @@
   "counts": {
     "filesScanned": 5159,
     "variables": 665,
-    "documented": 529,
-    "undocumented": 136,
+    "documented": 530,
+    "undocumented": 135,
     "namedOnly": 294,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
@@ -7138,8 +7138,8 @@
       ]
     },
     "OMEGA_SHELL": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Sandbox and skills",
+      "documented": true,
       "packages": [
         "@omega/core"
       ],

@@ -435,10 +435,10 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const shareWith = (noticeRows: number) => shareRows(room.left, [
     [noticeRows, noticeRows],
     [2, listLines(maxInventoryRows).length],
-    [1, Math.min(rowsOf(ceremony.directory), short ? 2 : TRUST_PATH_ROWS)],
-    [short ? 0 : 1, 1],
-    [short ? 0 : 1, rowsOf(risk)],
-    [short ? 0 : 1, short ? 1 : rowsOf(reason)],
+    [1, Math.min(rowsOf(ceremony.directory), TRUST_PATH_ROWS)],
+    [1, 1],
+    [1, rowsOf(risk)],
+    [1, rowsOf(reason)],
     [1, rowsOf(nowText)],
     [1, rowsOf(warning)],
     [2, previewLines.length]
@@ -450,7 +450,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const tooSmall = approvable(roomy).length < wanted;
   const share = tooSmall ? shareWith(1) : roomy;
   const drawnProviders = approvable(share);
-  const [, listRows = 2, pathRows = 1, titleRows = 1, riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
+  const [, listRows = 2, pathRows = 1, , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
   const { stdout } = useStdout();
   /** What the last layout drew, and in which width: the only providers an answer may cover. */
   const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined }>({ providers: [], columns: undefined });
@@ -467,7 +467,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const fits = group !== undefined && inFlowBottom(group) + rowsAbove(room.card.current) <= liveRegionRowLimit(windowRows);
     return fits && stdout?.columns === drawnRef.current.columns ? drawnRef.current.providers : [];
   }
-  const directory = pathInRows(ceremony.directory, inner, pathRows);
+  const shortRows = shortCardRows(room.left, { notice: tooSmall, path: rowsOf(ceremony.directory), risk: rowsOf(risk), warning: rowsOf(warning), remember });
   const smallNotice = <Box ref={room.part(0)}>{tooSmall ? <Text color={theme.warn} bold>{cardLine(compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL, inner)}</Text> : null}</Box>;
 
   if (short) {
@@ -476,18 +476,18 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const choicesWithPreview = `${choices} · p: what it loads`;
     return (
       <Box ref={room.card} flexDirection="column" {...(width !== undefined ? { width } : {})}>
-        <Box ref={room.part(1)}>{titleRows > 0 ? <Text bold color={theme.warn}>{cardLine("Directory trust check", inner)}</Text> : null}</Box>
-        <Box ref={room.part(2)}><Text color={theme.text}>{directory}</Text></Box>
-        <Box ref={room.part(3)}>{reasonRows > 0 ? <Text color={theme.warn}>{cardLine(reason, inner)}</Text> : null}</Box>
-        <Box ref={room.part(4)}>{hidden ? <Text color={theme.warn}>{startInRows(warning, inner, warningRows)}</Text> : null}</Box>
-        <Box ref={room.part(5)}>{riskRows > 0 ? <Text color={theme.warn}>{startInRows(risk, inner, riskRows)}</Text> : null}</Box>
+        <Box ref={room.part(1)}>{shortRows.title > 0 ? <Text bold color={theme.warn}>{cardLine("Directory trust check", inner)}</Text> : null}</Box>
+        <Box ref={room.part(2)}><Text color={theme.text}>{pathInRows(ceremony.directory, inner, shortRows.path)}</Text></Box>
+        <Box ref={room.part(3)}>{shortRows.reason > 0 ? <Text color={theme.warn}>{cardLine(reason, inner)}</Text> : null}</Box>
+        <Box ref={room.part(4)}>{hidden ? <Text color={theme.warn}>{startInRows(warning, inner, shortRows.warning)}</Text> : null}</Box>
+        <Box ref={room.part(5)}>{shortRows.risk > 0 ? <Text color={theme.warn}>{startInRows(risk, inner, shortRows.risk)}</Text> : null}</Box>
         <Text color={theme.muted}>{typedHint || (inner !== undefined && choicesWithPreview.length > inner) ? choices : choicesWithPreview}</Text>
         <Text color={theme.text} bold wrap="truncate-end">{`Selected: ${TRUST_LABELS[selected]}`}</Text>
-        <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
+        <Box ref={room.part(6)}>{shortRows.remember > 0 ? <Text color={theme.muted} wrap="truncate-end">{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text> : null}</Box>
         {notice ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}
         {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "No files to load", inner)}</Text>}
         {smallNotice}
-        <Text color={theme.muted} wrap="truncate-end">{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text>
+        <Box ref={room.part(7)}>{shortRows.keys > 0 ? <Text color={theme.muted} wrap="truncate-end">{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text> : null}</Box>
       </Box>
     );
   }
@@ -506,7 +506,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
       </Box>
       <Box ref={room.part(1)} flexDirection="column">
-        <Text color={theme.text}>{directory}</Text>
+        <Text color={theme.text}>{pathInRows(ceremony.directory, inner, pathRows)}</Text>
         {hidden ? <Text color={theme.warn}>{startInRows(warning, inner, warningRows)}</Text> : null}
         {nowText !== "" ? <Text color={theme.muted}>{startInRows(nowText, inner, nowRows)}</Text> : null}
         <Text color={theme.muted}>{startInRows(risk, inner, riskRows)}</Text>
@@ -623,6 +623,29 @@ function rowsAbove(card: DOMElement | null): number {
   const group = card?.parentNode;
   return (group?.parentNode?.childNodes ?? []).reduce((sum, node) =>
     node === group || node.nodeName === "#text" || node.style.position === "absolute" || node.style.flexShrink !== 0 ? sum : sum + measureElement(node).height, 0);
+}
+
+/**
+ * The rows of the short card's parts. The folder, the title and the risk get theirs before the others. The card's own
+ * keys are the first to be left out: the footer under the card names them too. Remember keeps its row while it is on.
+ */
+function shortCardRows(
+  left: number | undefined,
+  all: { readonly notice: boolean; readonly path: number; readonly risk: number; readonly warning: number; readonly remember: boolean }
+) {
+  const [, path = 1, title = 1, risk = 1, morePath = 0, remember = 1, moreRisk = 0, reason = 1, warning = 1, keys = 1] = shareRows(left, [
+    [1, all.notice ? 1 : 0],
+    [1, 1],
+    [0, 1],
+    [0, 1],
+    [0, Math.min(all.path, 2) - 1],
+    [all.remember ? 1 : 0, 1],
+    [0, all.risk - 1],
+    [0, 1],
+    [1, all.warning],
+    [0, 1]
+  ]).rows;
+  return { path: path + morePath, title, risk: risk + moreRisk, remember, reason, warning, keys };
 }
 
 /** The most rows the folder's path takes, however long it is. */
