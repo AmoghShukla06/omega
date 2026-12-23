@@ -288,6 +288,15 @@ describe("background shell jobs in the full-screen chat", () => {
     expect(await turn("read it again", read(job.id))).toContain("still here");
   }, 60_000);
 
+  it("a fork from an earlier turn reads from the start: the turns that read the output are not in it", async () => {
+    const { turn, slash, startJob } = await chat();
+    const job = await startJob("cut", "echo only once; exec sleep 300");
+    expect(await turn("read it", read(job.id))).toContain("only once");
+    expect(await turn("read it", read(job.id))).not.toContain("only once");
+    await slash("/fork 1", /fork/iu);
+    expect(await turn("read it", read(job.id))).toContain("only once");
+  }, 60_000);
+
   it("after /rewind the job runs on and its output can be read from the start", async () => {
     const { turn, slash, startJob } = await chat();
     const job = await startJob("rewound", "echo only once; exec sleep 300");
@@ -405,7 +414,11 @@ describe("the tables behind it", () => {
     await start(table, "true");
     await vi.waitFor(
       () => {
-        expect(jobs.rows("s1").at(-1)).toMatchObject({ state: "done", command: "true" });
+        expect(jobs.rows("s1").at(-1)).toMatchObject({
+          state: "done",
+          command: "true",
+          reportsEnd: true,
+        });
       },
       { timeout: 8_000 },
     );

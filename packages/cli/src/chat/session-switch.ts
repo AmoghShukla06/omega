@@ -290,8 +290,11 @@ export function formatContinueResolutionFailure(
 // Who else follows a switch. At the end so that no line above it moves (the docs cite this file by line number).
 // ---------------------------------------------------------------------------
 
-/** `branch`: the target continues the previous conversation (`/fork`, an edited earlier message). `leave`: it is another one. */
-export type ChatSessionSwitchKind = "branch" | "leave";
+/**
+ * `branch`: the target continues the previous conversation (`/fork`). `cut-branch`: it continues an earlier point of it
+ * (`/fork <turn>`, an edited earlier message), without the turns after that. `leave`: it is another conversation.
+ */
+export type ChatSessionSwitchKind = "branch" | "cut-branch" | "leave";
 type ChatSessionSwitchListener = (previousSessionId: string, sessionId: string, how: ChatSessionSwitchKind) => void;
 
 const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();

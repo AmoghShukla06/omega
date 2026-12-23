@@ -7654,7 +7654,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? []
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
-        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { if (how === "branch") chatShellJobs.share(previous, next); });
+        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { if (how !== "leave") chatShellJobs.share(previous, next); if (how === "cut-branch") chatShellJobs.rewound(next); });
         queuePersistenceStore = session.sessionStore;
         queuePersistenceRecordId = session.sessionRecord.id;
         const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue);
@@ -13268,7 +13268,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         turn = countTurns(history);
         return { ok: false, reason: persisted.warning ?? "the edited branch could not be saved; the original branch is still intact." };
       }
-      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId }, "branch"); chatShellJobs.rewound(fork.sessionId);
+      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId }, "cut-branch");
       handlers?.onTranscriptLoad?.(history.flatMap((message, index) => {
         if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string") return [];
         return [{ id: `edited-${index}`, role: message.role, text: message.content }];
