@@ -1067,7 +1067,7 @@ export interface MergedModelRegistry {
   readonly files: readonly OverlayFileState[];
   readonly providers: readonly MergedOverlayProvider[];
   readonly refusedProviders: readonly RefusedProjectProvider[];
-  /** Capability fields a project entry set for a provider of the person's own that only their file may set. */
+  /** Capability fields a project entry set for the person's own provider, or a model of it, that only their file may set. */
   readonly ignoredCapabilities: readonly { readonly id: string; readonly fields: readonly string[] }[];
   readonly models: readonly MergedOverlayModel[];
   readonly hide: readonly string[];
@@ -1113,8 +1113,9 @@ export function keepsConnection(base: OverlayProvider, top: OverlayProvider): bo
 }
 
 /**
- * The capability fields a project may set for a provider of the person's own. `tokenParameter` (how the output limit is
- * sent) and `fast` (a dearer tier) decide what a request can cost, so they stay with the person's file.
+ * The capability fields a project may set for a provider of the person's own, or for a model of it. `tokenParameter`
+ * (how the output limit is sent) and `fast` (a dearer tier) decide what a request can cost, so they stay with the
+ * person's file.
  */
 const PROJECT_CAPABILITIES: ReadonlySet<string> = new Set([
   "tools",
@@ -1126,10 +1127,23 @@ const PROJECT_CAPABILITIES: ReadonlySet<string> = new Set([
   "reasoningField",
 ] satisfies (keyof OverlayCapabilities)[]);
 
+/** A project's `asked` for the person's own provider or model: what it may set, and the names of the rest. */
+function projectCapabilities(asked: OverlayCapabilities | undefined): {
+  readonly used: OverlayCapabilities | undefined;
+  readonly ignored: readonly string[];
+} {
+  const fields = Object.entries(asked ?? {});
+  const used = fields.filter(([field]) => PROJECT_CAPABILITIES.has(field));
+  return {
+    used: used.length > 0 ? Object.fromEntries(used) : undefined,
+    ignored: fields.map(([field]) => field).filter((field) => !PROJECT_CAPABILITIES.has(field)),
+  };
+}
+
 /**
  * Merge validated layers, lowest precedence first. Pure. Only a provider's label, default model and the capabilities
  * above merge across layers, and only when the later layer leaves the connection alone; an entry that changes it is
- * refused whole.
+ * refused whole. A later layer's entry for a model of that provider may set the same capabilities and no others.
  */
 export function mergeOverlayLayers(
   layers: readonly { readonly layer: OverlayLayer; readonly doc: ModelRegistryOverlayDocument }[],
@@ -1146,23 +1160,32 @@ export function mergeOverlayLayers(
       if (previous === undefined || previous.layer === layer) {
         providers.set(id, { ...provider, id, layer });
       } else if (keepsConnection(previous, provider)) {
-        const asked = Object.entries(provider.capabilities ?? {});
-        const used = asked.filter(([field]) => PROJECT_CAPABILITIES.has(field));
-        const fields = asked.map(([field]) => field).filter((field) => !PROJECT_CAPABILITIES.has(field));
-        if (fields.length > 0) ignoredCapabilities.push({ id, fields });
+        const { used, ignored } = projectCapabilities(provider.capabilities);
+        if (ignored.length > 0) ignoredCapabilities.push({ id, fields: ignored });
         providers.set(id, {
           ...previous,
           ...(provider.label !== undefined ? { label: provider.label } : {}),
           ...(provider.defaultModel !== undefined ? { defaultModel: provider.defaultModel } : {}),
-          ...(used.length > 0
-            ? { capabilities: { ...previous.capabilities, ...Object.fromEntries(used) } }
-            : {}),
+          ...(used !== undefined ? { capabilities: { ...previous.capabilities, ...used } } : {}),
         });
       } else {
         refusedProviders.push({ id, baseUrl: provider.baseUrl });
       }
     }
-    for (const model of doc.models ?? []) {
+    // The providers an earlier layer defined: the person's own, while the project's file is merged.
+    const owned = new Set(
+      [...providers.values()].filter((own) => own.layer !== layer).map(({ id }) => id.toLowerCase()),
+    );
+    for (const entry of doc.models ?? []) {
+      let model = entry;
+      if (owned.has(entry.provider.toLowerCase())) {
+        const { used, ignored } = projectCapabilities(entry.capabilities);
+        if (ignored.length > 0) {
+          const { capabilities: _asked, ...rest } = entry;
+          model = { ...rest, ...(used !== undefined ? { capabilities: used } : {}) };
+          ignoredCapabilities.push({ id: `${entry.provider}/${entry.id}`, fields: ignored });
+        }
+      }
       const key = modelKey(model.provider, model.id);
       const previous = models.get(key);
       models.set(key, { ...(previous !== undefined ? mergeModel(previous, model) : model), layer });

@@ -147,7 +147,7 @@ A trusted project's file can add models and providers, hide models and set compa
 
 | In a project's file | What happens |
 | --- | --- |
-| A provider that your own `models.json` or `providers.json` defines | Yours stays in use. The entry may set `label`, `defaultModel` and `capabilities`, except `tokenParameter` and `fast`, when it repeats your `baseUrl` and leaves `auth` and `headers` as they are; one that changes any of those three is not used. Set model metadata under `models`. |
+| A provider that your own `models.json` or `providers.json` defines | Yours stays in use. The entry may set `label`, `defaultModel` and `capabilities`, except `tokenParameter` and `fast`, when it repeats your `baseUrl` and leaves `auth` and `headers` as they are; one that changes any of those three is not used. Set model metadata under `models`; `tokenParameter` and `fast` are not used there either. |
 | `auth` or a header that reads a built-in provider's key variable, such as `OPENAI_API_KEY`, or a variable one of your own providers reads | The provider is not used. Give it a variable of its own, such as `TEAM_LLM_KEY`. |
 | `auth` with a stored `credential` | The provider is not used. A stored key works only from your own file: add the provider without `--project`. |
 | A provider with its own id and its own variable, or none | Used once you confirm it. |
