@@ -14691,7 +14691,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (entry === undefined || r === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
       const left = describeLeftFiles(r.left);
       if (r.undone.length > 0) {
-        const undone = { turn: entry.turn, files: r.undone }; redoStack.push(undone); undoneAt.set(undone, ++undoCount); const retry = turnToRetry(entry, r.left); if (retry !== undefined) undoStack.push(retry); // the files left alone can be tried again
+        const undone = { turn: entry.turn, files: r.undone }; redoStack.push(undone); undoneAt.set(undone, ++undoCount); const retry = turnToRetry(entry, r.left, options.workspaceRoot); if (retry !== undefined) undoStack.push(retry); // the files left alone can be tried again
         handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`}${r.already.length === 0 ? "" : ` (already as before it: ${r.already.join(", ")})`} · /redo to restore${r.left.some((file) => file.why === CHANGED_SINCE) ? ` · ${forceHint("undo")}` : ""}${shellNote}${r.copies.length === 0 ? "" : ` · ${keptCopyNote(r.copies)}`}` });
       } else if (r.left.some((file) => file.retry)) {
         undoStack.push(entry); // nothing was changed → keep the entry so the user can retry

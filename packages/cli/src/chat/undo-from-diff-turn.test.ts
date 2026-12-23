@@ -343,6 +343,25 @@ describe("/undo and /redo of more than one change", () => {
     expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["a1\n", "b1\n"]);
   }, 120_000);
 
+  it("tries the whole file again when its edits named it in two ways", async () => {
+    const lines = Array.from({ length: 24 }, (_line, index) => `line ${index}\n`).join("");
+    const { undo, read, put } = await chat(
+      { "a.txt": lines, "b.txt": "b0\n" },
+      [
+        [
+          write("b.txt", "b1\n"),
+          ["edit_file", { path: "a.txt", oldString: "line 2\n", newString: "two\n" }],
+          ["edit_file", { path: "./a.txt", oldString: "line 12\n", newString: "twelve\n" }],
+        ],
+      ],
+      FULL_ACCESS,
+    );
+    put("a.txt", `${read("a.txt").toString()}mine\n`);
+    expect(undo()).toContain("undid 1 file change");
+    expect(undo(true)).toContain("undid 1 file change");
+    expect(read("a.txt").toString()).toBe(`${lines}mine\n`);
+  }, 120_000);
+
   it("knows which edit it took back when every call has the same id", async () => {
     const { undo, read } = await chat(
       { "a.txt": "one\n", "b.txt": "b0\n" },
