@@ -38,6 +38,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -57,6 +58,7 @@ import {
 import { fetchHomebrewFormulaLatestVersion } from "./homebrew-formula.js";
 import { commandLine, recordRegistryInstall, visibleText } from "./registry-rollback.js";
 import { isNewerVersion } from "./release-source.js";
+import { regExpTest } from "../own-fields.js";
 import {
   chatStartProblem,
   defaultProbeVersion,
@@ -327,13 +329,13 @@ function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): s
 }
 
 /**
- * Pids of other Omega processes whose command line names one of these install paths. Reads /proc on Linux and `ps`
- * on macOS; undefined when the process table cannot be read. An unknown process table is treated as busy by callers.
+ * Pids of other Omega processes whose command line names one of these install paths; undefined without a process
+ * table, which callers treat as busy.
  */
 function otherProcessesForMarkers(
   markers: readonly string[],
-  platform: NodeJS.Platform = process.platform,
-  self: number = process.pid,
+  table: ProcessTable | undefined,
+  self: number,
 ): readonly number[] | undefined {
   const runsThisInstall = (command: string): boolean =>
     markers.some((marker) => {
@@ -342,7 +344,6 @@ function otherProcessesForMarkers(
       const next = command[at + marker.length];
       return marker.endsWith(path.sep) || next === undefined || next === " ";
     });
-  const table = processTable(platform);
   if (table === undefined) return undefined;
   return table
     .filter(([pid, command]) => pid !== self && runsThisInstall(command))
@@ -353,18 +354,17 @@ function otherProcessesForMarkers(
  * Pids of other processes that run omega from this install: their command line names the install's `bin/omega` or
  * its package directory, or their launcher left its session marker in an npm package (on Linux process.title hides
  * the path). An update deletes the replaced package, and such a process still loads content-hashed chunks from it.
- * Reads /proc on Linux and `ps` on macOS; undefined when the process table or the markers cannot be read.
+ * Reads /proc on Linux and `ps` on macOS; undefined when that does not tell (see {@link unclearSessions}).
  */
 export function otherInstallProcesses(
   method: PackageManagerInstall,
   platform: NodeJS.Platform = process.platform,
   self: number = process.pid,
+  table: ProcessTable | undefined = processTable(platform),
 ): readonly number[] | undefined {
   if (method.prefix === undefined) return undefined;
-  const sessions =
-    method.kind === "npm-registry"
-      ? bundleSessionMarkers(npmPackageDir(method.prefix, method.packageName), self)
-      : [];
+  const installDir = npmInstallDir(method);
+  const sessions = installDir === undefined ? [] : bundleSessionMarkers(installDir, self);
   const listed = otherProcessesForMarkers(
     [
       path.join(method.prefix, "bin", "omega"),
@@ -372,13 +372,89 @@ export function otherInstallProcesses(
         ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
         : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
     ],
-    platform,
+    table,
     self,
   );
-  return sessions === undefined || listed === undefined
+  if (listed === undefined) return undefined;
+  const found = [...new Set([...(sessions ?? []), ...listed])];
+  return found.length === 0 &&
+    installDir !== undefined &&
+    unclearSessions(installDir, platform, self, table) !== undefined
     ? undefined
-    : [...new Set([...sessions, ...listed])];
+    : found;
 }
+
+/** The package directory of a global npm install; undefined for Homebrew's and a project's own copy. */
+function npmInstallDir(method: PackageManagerInstall): string | undefined {
+  return method.kind === "npm-registry" && method.prefix !== undefined
+    ? npmPackageDir(method.prefix, method.packageName)
+    : undefined;
+}
+
+/** The titles of a running Omega and of a launcher that waits for one (scripts/launcher-env-file.mjs). */
+const OMEGA_TITLE = /^omega(-launcher)?$/u;
+
+/**
+ * Why nobody can tell whether another Omega runs from `installDir`, or undefined when it is clear. An Omega's title
+ * can hide its path, so its session marker may be its only sign, and an account that may not write the marker folder
+ * leaves none: another account's, or the user's own once root made the folder. An Omega that could have left a marker
+ * and did not runs from another install.
+ */
+export function unclearSessions(
+  installDir: string,
+  platform: NodeJS.Platform = process.platform,
+  self: number = process.pid,
+  table: ProcessTable | undefined = processTable(platform),
+): string | undefined {
+  if (table === undefined) return "omega cannot read the list of running processes";
+  if (!existsSync(installDir)) return undefined; // nothing installed, so nothing runs from it
+  const markers = path.join(installDir, SESSION_MARKERS);
+  // Without the folder, its first Omega makes it in the package.
+  const folder = existsSync(markers) ? markers : installDir;
+  const recorded = bundleSessionMarkers(installDir, self);
+  for (const [pid, title] of table) {
+    if (!regExpTest(OMEGA_TITLE, title) || pid === self) continue;
+    if (pid === process.ppid && title === "omega-launcher") continue; // it waits for this process
+    if (recorded?.includes(pid) === true) continue;
+    if (recorded !== undefined && processMayWrite(pid, folder, platform)) continue;
+    if (isPidAlive(pid))
+      return `the permissions of ${folder} hide whether process ${pid}, another omega, runs from this install`;
+  }
+  return undefined;
+}
+
+/** May the account of process `pid` write the directory `dir`? False when that is unknown. */
+function processMayWrite(pid: number, dir: string, platform: NodeJS.Platform): boolean {
+  try {
+    const { uid, gid, mode } = statSync(dir);
+    const [user, ...groups] = processAccount(pid, platform);
+    if (user === undefined) return false;
+    if (user === 0) return true;
+    if (user === uid) return (mode & 0o200) !== 0;
+    return (mode & (groups.includes(gid) ? 0o020 : 0o002)) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The user id of process `pid`, then its group ids as far as the system shows them. */
+function processAccount(pid: number, platform: NodeJS.Platform): number[] {
+  if (platform === "linux") {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const ids = (name: string): number[] =>
+      (new RegExp(`^${name}:(.*)$`, "mu").exec(status)?.[1] ?? "").trim().split(/\s+/u).map(Number);
+    // Four ids each: real, effective, saved, and the one files are checked against.
+    return [...ids("Uid").slice(3), ...ids("Gid").slice(3), ...ids("Groups")];
+  }
+  const ps = spawnSync("/bin/ps", ["-o", "uid=,gid=", "-p", String(pid)], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  return ps.status === 0 ? ps.stdout.trim().split(/\s+/u).map(Number) : [];
+}
+
+/** The folder in a package or bundle where each launcher leaves its pid. */
+const SESSION_MARKERS = ".omega-sessions";
 
 /**
  * The pid that started launcher `pid`, when that launcher only waits for the Omega it restarted for a proxy: it wrote
@@ -386,7 +462,7 @@ export function otherInstallProcesses(
  */
 function waitingLauncherParent(installDir: string, pid: number): number | undefined {
   try {
-    const text = readFileSync(path.join(installDir, ".omega-sessions", String(pid)), "utf8");
+    const text = readFileSync(path.join(installDir, SESSION_MARKERS, String(pid)), "utf8");
     return /^[1-9]\d*$/u.test(text) ? Number(text) : undefined;
   } catch {
     return undefined;
@@ -395,17 +471,16 @@ function waitingLauncherParent(installDir: string, pid: number): number | undefi
 
 /**
  * Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. This
- * process's own launcher, when it only waits for this process, is not another session.
+ * process's own launcher, when it only waits for this process, is not another session. Undefined when the folder
+ * cannot be read, as when another account's older launcher made it for itself alone.
  */
 function bundleSessionMarkers(installDir: string, self: number): readonly number[] | undefined {
-  const markerDir = path.join(installDir, ".omega-sessions");
+  const markerDir = path.join(installDir, SESSION_MARKERS);
   let entries: string[];
   try {
     entries = readdirSync(markerDir);
   } catch (error) {
-    // Another account's older launcher made this directory for itself alone. Then only the process table can tell.
-    const { code } = error as NodeJS.ErrnoException;
-    return code === "ENOENT" || code === "EACCES" ? [] : undefined;
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
   }
   return entries
     .map((entry) => /^\d+$/u.test(entry) ? Number(entry) : undefined)
@@ -418,19 +493,25 @@ export function otherBundleProcesses(
   installDir: string,
   platform: NodeJS.Platform = process.platform,
   self: number = process.pid,
+  table: ProcessTable | undefined = processTable(platform),
 ): readonly number[] | undefined {
   const markers = bundleSessionMarkers(installDir, self);
-  if (markers === undefined) return undefined;
   const listed = otherProcessesForMarkers(
     [path.join(installDir, "omega.mjs"), path.join(installDir, "omega-launch.cjs")],
-    platform,
+    table,
     self,
   );
-  if (listed === undefined) return markers.length > 0 ? markers : undefined;
-  return [...new Set([...markers, ...listed])];
+  const found = [...new Set([...(markers ?? []), ...(listed ?? [])])];
+  if (found.length > 0) return found;
+  return listed === undefined || unclearSessions(installDir, platform, self, table) !== undefined
+    ? undefined
+    : found;
 }
 
-function processTable(platform: NodeJS.Platform): Array<[number, string]> | undefined {
+/** The pid and the command line, or title, of every process. */
+type ProcessTable = readonly (readonly [number, string])[];
+
+function processTable(platform: NodeJS.Platform): ProcessTable | undefined {
   try {
     if (platform === "linux") {
       const rows: Array<[number, string]> = [];
@@ -671,6 +752,9 @@ async function runUpdate(
           seams.freeBytes,
         )
       : npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes);
+  const { unclear } = method.kind === "npm-registry" ? otherSessions(method, seams) : {};
+  if (unclear !== undefined)
+    writeOut(io, `  ! ${visibleText(unclear)}. If it does, restart it after this update.\n`);
   let missing: string | undefined;
   let leftover: string | undefined;
   // The background update takes the same lock, so the two never run the package manager on one install at once.
@@ -765,9 +849,25 @@ async function runUpdate(
   return 0;
 }
 
+/** The other Omegas of this install as a reason to wait: `open` when one runs, `unclear` when that cannot be told. */
+function otherSessions(
+  method: PackageManagerInstall,
+  seams: PackageManagerSeams,
+): { readonly open?: string; readonly unclear?: string } {
+  const others = (seams.otherInstallProcesses ?? otherInstallProcesses)(method);
+  if (others !== undefined)
+    return others.length === 0 ? {} : { open: "another omega process runs from this install" };
+  const installDir = seams.otherInstallProcesses === undefined ? npmInstallDir(method) : undefined;
+  return {
+    unclear:
+      (installDir === undefined ? undefined : unclearSessions(installDir)) ??
+      "omega cannot tell whether another omega runs from this install",
+  };
+}
+
 /**
- * Keep what a later check must not forget: the version the user rolled back from, and the package npm left out of
- * the version that is still the latest.
+ * Keep what a later check must not forget: the version the user rolled back from and, while the latest version stays
+ * the same, the package npm left out of it and whether the user was told why omega did not install it.
  */
 function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
   const prior = readUpdateCheckState(env);
@@ -777,6 +877,9 @@ function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateChe
     ...(prior?.missingPackage === undefined || prior.latestVersion !== state.latestVersion
       ? {}
       : { missingPackage: prior.missingPackage }),
+    ...(prior?.sessionsUnclear === undefined || prior.latestVersion !== state.latestVersion
+      ? {}
+      : { sessionsUnclear: prior.sessionsUnclear }),
   };
 }
 
@@ -848,10 +951,14 @@ async function runBackgroundRefresh(
     logLine(
       `${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${installedNpmVersion(method) ?? current} is still installed.` : ""}`,
     );
-  // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
-  const othersRunning = (): boolean =>
-    ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;
-  const OTHERS = "another omega process runs from this install";
+  // Not knowing counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
+  const othersRunning = (): string | undefined => {
+    const { open, unclear } = otherSessions(method, seams);
+    if (unclear === undefined) return open;
+    const state = withSkipped(checked, env);
+    persistUpdateCheckState({ ...state, sessionsUnclear: state.sessionsUnclear ?? "new" }, env);
+    return unclear;
+  };
   const log = (reason: string): void => {
     try {
       writeFileSync(logFile, notUpdated(reason), { mode: 0o600 });
@@ -860,9 +967,9 @@ async function runBackgroundRefresh(
     }
   };
   const busy = (): boolean => {
-    if (!othersRunning()) return false;
-    log(OTHERS);
-    return true;
+    const why = othersRunning();
+    if (why !== undefined) log(why);
+    return why !== undefined;
   };
   // The other refusals are the user's own choice. This one is not, so it is worth a line.
   if (refusal !== undefined) {
@@ -912,7 +1019,7 @@ async function runBackgroundRefresh(
       const result = await installWithNpm(method, method.prefix, env, seams, { fd }, {
         timeoutMs: BACKGROUND_STEP_TIMEOUT_MS,
         // npm takes seconds to minutes: a chat opened meanwhile keeps the files it runs from.
-        beforeSwap: () => (othersRunning() ? OTHERS : undefined),
+        beforeSwap: othersRunning,
       });
       if (result.ok) {
         moved = { from: before, to: result.version };

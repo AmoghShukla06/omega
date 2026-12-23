@@ -22,6 +22,8 @@ export interface UpdateCheckState {
   readonly skippedVersion?: string;
   /** An optional package npm left out of `latestVersion`, so the background npm update did not install it. */
   readonly missingPackage?: string;
+  /** The background npm update keeps the installed version: it cannot tell whether another Omega is open. "told" once a launch said so. */
+  readonly sessionsUnclear?: "new" | "told";
   /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
   readonly installedBy?: "homebrew" | "npm";
 }
@@ -61,6 +63,7 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["autoUpdatedTo"] === "string" && record["autoUpdatedTo"].length > 0 ? { autoUpdatedTo: record["autoUpdatedTo"] } : {}),
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
       ...(typeof record["missingPackage"] === "string" && record["missingPackage"].length > 0 ? { missingPackage: record["missingPackage"] } : {}),
+      ...(record["sessionsUnclear"] === "new" || record["sessionsUnclear"] === "told" ? { sessionsUnclear: record["sessionsUnclear"] } : {}),
       ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
     };
   } catch {
@@ -146,6 +149,8 @@ export function lossWithout(name: string): string {
 export function packageManagerNoticeFor(state: UpdateCheckState): string | undefined {
   const { latestVersion, updateAvailable, autoUpdatedFrom, autoUpdatedTo } = state;
   if (updateAvailable === true && latestVersion !== undefined && latestVersion.length > 0) {
+    if (state.installedBy === "npm" && state.sessionsUnclear === "new")
+      return `↑ omega ${latestVersion} is available — run \`omega update\` (it did not update itself: it cannot tell whether another omega is open, see auto-update.log)`;
     if (state.installedBy === "npm" && state.missingPackage !== undefined)
       return `↑ omega ${latestVersion} is available, but npm left out ${state.missingPackage} — run \`omega update\` to update without it (${lossWithout(state.missingPackage)} then)`;
     return state.installedBy === "homebrew"
