@@ -48,6 +48,8 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
         ".env": "OLD env\n",
         "secrets/a.txt": "OLD a\n",
         "pkg/secrets/b.ts": "one\n",
+        "pkg/.env": "OLD nested\n",
+        "pkg/.env.example": "one\n",
       },
       parent,
     );
@@ -55,18 +57,20 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     git(root, "add", "-A", "-f");
     git(root, "commit", "-qm", "init");
     write(root, { "app.ts": "two\n", ".env": "MARK env\n", "pkg/secrets/b.ts": "two\n" });
+    write(root, { "pkg/.env": "MARK nested\n", "pkg/.env.example": "two\n" });
     rmSync(path.join(root, "secrets"), { recursive: true });
     return root;
   }
 
   it("the reviewer's workspace diff leaves them out, untracked files and links included", async () => {
     const root = changed();
-    write(root, { ".ssh/id": "MARK ssh\n", "new.txt": "fresh\n" });
+    write(root, { ".ssh/id": "MARK ssh\n", "pkg/.ssh/id": "MARK ssh\n", "new.txt": "fresh\n" });
     symlinkSync(".env", path.join(root, "link"));
     const diff = (await readWorkspaceDiff(root))!;
     expect(diff).toContain("+two");
     expect(diff).toContain("+fresh");
     expect(diff).toContain("pkg/secrets/b.ts");
+    expect(diff).toContain("pkg/.env.example");
     expect(diff).toContain("protected paths");
     expect(diff).not.toMatch(/MARK|OLD/u);
   });
@@ -74,7 +78,7 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
   it("/review leaves them out for every scope", async () => {
     const root = changed();
     const scopes = ["--uncommitted", "--staged", "--commit HEAD", "--base HEAD~1"];
-    const prompt = async (scope: string): Promise<string> => {
+    const prompt = async (scope: string, workspace = root): Promise<string> => {
       const ctx: PromptWorkflowSlashContext = { pendingTurnInput: undefined };
       const out: string[] = [];
       const command = createPromptWorkflowSlashCommands<PromptWorkflowSlashContext>({
@@ -85,7 +89,7 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
               return true;
             },
           },
-          workspace: root,
+          workspace,
         },
         json: false,
       }).find((candidate) => candidate.name === "/review")!;
@@ -98,6 +102,10 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     git(root, "commit", "-qm", "next");
     for (const scope of scopes) expect(await prompt(scope), scope).not.toMatch(/MARK|OLD/u);
     expect(await prompt("--commit HEAD")).toContain("+two");
+    // Chat opened in a folder of the repository: git still shows the rest of it.
+    const inside = path.join(root, "pkg");
+    expect(await prompt("--commit HEAD", inside)).toContain("+two");
+    for (const scope of scopes) expect(await prompt(scope, inside), scope).not.toMatch(/MARK|OLD/u);
   });
 
   it("a background lane's diff excerpt leaves them out, and its status still names the change", async () => {

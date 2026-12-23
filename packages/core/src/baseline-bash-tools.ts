@@ -25,8 +25,8 @@ import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentit
 import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
-import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
-import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, protectedGrepOptions, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
+import { detectShellNetworkIsolation } from "./network-isolation.js"; import { withSearchText } from "./sandbox-request.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
@@ -380,7 +380,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         };
         // The walk also leaves out the Windows mounts below the search path.
         const left = searchWithoutWslMounts(protection, wsl, searchPathFromRoot(baseCwd, searchPath), context.sandbox.root);
-        const plan = buildGrepArgs(request, left === undefined ? undefined : { ripgrepGlobs: protectedRipgrepGlobs(left, baseCwd) });
+        const plan = buildGrepArgs(request, left === undefined ? undefined : { ripgrepGlobs: protectedRipgrepGlobs(left, baseCwd), grepOptions: protectedGrepOptions(left) });
         const cap = String(Math.max(1, optNumber(input, "maxMatches") ?? 500));
         // $1 is the line cap; everything after it is the searcher's own argv, passed positionally so
         // no pattern, glob or path is ever interpolated into a shell string. Preserve real searcher
@@ -391,7 +391,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const named = searchPathArgument(protection, searchPath);
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, named.read + capped("rg"), "grep", cap, ...named.without(plan.ripgrep)],
+          args: withSearchText([bashCommandFlag, named.read + capped("rg"), "grep", cap, ...named.without(plan.ripgrep)]),
           cwd: baseCwd, ...named.input,
           timeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -404,9 +404,9 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           const walk = left === undefined ? [] : unprotectedFindTests(left, start);
           result = await context.sandbox.run({
             command: "bash",
-            args: left === undefined
+            args: withSearchText(left === undefined
               ? [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix]
-              : [bashCommandFlag, root.read + PROTECTED_POSIX_GREP, "grep", cap, String(walk.length), String(plan.posix.length), ...walk, ...plan.posix, ...root.without([start])],
+              : [bashCommandFlag, root.read + PROTECTED_POSIX_GREP, "grep", cap, String(walk.length), String(plan.posix.length), ...walk, ...plan.posix, ...root.without([start])]),
             cwd: baseCwd, ...root.input,
             timeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -499,7 +499,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const named = searchPathArgument(protection, path);
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, named.read + capped("rg"), "find", String(cap), ...named.without(safeRgArgs)],
+          args: withSearchText([bashCommandFlag, named.read + capped("rg"), "find", String(cap), ...named.without(safeRgArgs)]),
           cwd: baseCwd, ...named.input,
           timeoutMs: findFilesTimeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),

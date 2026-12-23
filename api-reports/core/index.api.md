@@ -38705,6 +38705,7 @@ export type GrepOutputMode = "content" | "files" | "count";
 
 // @public
 export interface GrepProtection {
+    readonly grepOptions: readonly string[];
     readonly ripgrepGlobs: readonly string[];
 }
 
@@ -80727,6 +80728,7 @@ export interface RememberReceipt {
 // @public
 export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly forbiddenPaths: "enforced";
+    readonly forbiddenNames: "refuse";
     readonly readOnlyPaths: "refuse";
     readonly forbiddenCommandTokens: "enforced";
     readonly commandMutationExemptPaths: "refuse";
@@ -85689,6 +85691,7 @@ export interface SandboxAntiLeakPolicy {
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
     readonly forbiddenCommandTokens?: readonly string[];
+    readonly forbiddenNames?: readonly string[];
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
     readonly protectIgnoredPaths?: boolean;
@@ -86384,6 +86387,7 @@ export interface SandboxRunCommand {
 // @public
 export interface SandboxSearchProtection {
     readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly excludedNames?: readonly string[];
     readonly protectedPathOf: (path: string) => Promise<string | undefined>;
     readonly readAllowed?: boolean;
 }
@@ -89078,6 +89082,7 @@ export interface ShellLineGuardPolicy {
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
     readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
+    readonly protectedPaths?: readonly string[];
     readonly protectedTargets?: readonly {
         readonly path: string;
         readonly matched: string;
@@ -89104,8 +89109,10 @@ export interface ShellLineVerdict {
     // (undocumented)
     readonly protectedPath?: {
         readonly matched: string;
+        readonly inWord?: boolean;
     };
     readonly shellLine: boolean;
+    readonly unmentioned: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];
 }

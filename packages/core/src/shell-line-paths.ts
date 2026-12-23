@@ -8,7 +8,7 @@
  *   each static `cd`/`pushd` target earlier in the line (both branches of `&&`/`||` count) — both
  *   lexically and the way the kernel resolves `..` through a symlink; each result goes through the
  *   sandbox's own protected-path matcher (which realpaths it). A path glued to an option counts too:
- *   `--file=.env`, `-f.env`.
+ *   `--file=.env`, `-f.env`; so does one after `@`, in a `file:` address, in git's `REV:FILE`, in quoted code, and the source of a volume mapping.
  * - A glob is expanded against the disk with bash's rules and every match is checked like a literal;
  *   independently, a pattern that could name a protected path by its spelling is
  *   treated as naming it (`.en?` names `.env`; `s?crets` names `secrets`).
@@ -30,6 +30,7 @@ import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
+import type { ShellMention } from "./shell-line-mentions.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
@@ -53,8 +54,11 @@ export function literalShellField(text: string): ShellFieldInfo {
 }
 
 export interface ShellPathPolicy {
+  /** The workspace: git reads `REV:FILE` from the top of a repository, a folder between the command's and this one. */
+  readonly root?: string;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  readonly protectedPaths?: readonly string[];
   readonly signal?: AbortSignal;
   /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
@@ -81,6 +85,8 @@ const UNCHECKED = "unknown, because the line names more paths or directories tha
 
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
+  /** How many of {@link cwds} are the directory the line starts in, as given and as it really is. */
+  private startsIn = 0;
   /** Where the current command's program moves to (`-C DIR`): its operands resolve from there too. */
   private commandCwds: string[] = [];
   private cwdUnknown = false;
@@ -91,8 +97,8 @@ export class ShellPathTracker {
   globRelaxed = false;
   /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
   private readonly checked = new Set<string>();
-  /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. */
-  hit: { readonly matched: string } | undefined;
+  /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
+  hit: { readonly matched: string; readonly inWord?: boolean } | undefined;
   /**
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
    * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
@@ -145,6 +151,7 @@ export class ShellPathTracker {
     if (!this.spend(1)) return;
     this.cwds.add(directory);
     for (const real of await this.realDirectories(directory)) this.cwds.add(real);
+    this.startsIn ||= this.cwds.size;
   }
 
   /** Where a directory really is: through the host's links, and through the links a container follows. */
@@ -155,29 +162,38 @@ export class ShellPathTracker {
 
   /**
    * Check one expanded field, the way the file it names would be opened. `opened`: a redirect target,
-   * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}).
+   * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `git`: a word of a command
+   * that {@link readsGitObjects}. `mention`: a word that names no file the command reads ({@link mentionedWords}); it counts only
+   * when it is itself one of the policy's `protectedPaths`.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.opened === true}:${options.excluded === true}:${field.literal}`;
+      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
-      for (const candidate of candidates.filter((entry) => entry.length > 0)) {
-        for (const absolute of await this.resolve(candidate)) {
+      const inGit = new Set(options.git === true ? candidates.flatMap(gitPlaces) : []);
+      const quoted = new Set(options.excluded === true ? [] : this.quotedPlaces(field.literal));
+      const places = new Set([...inGit, ...candidates.flatMap(namedPlaces), ...quoted].filter((entry) => entry.length > 0));
+      for (const candidate of places) {
+        for (const absolute of await this.resolve(candidate, inGit.has(candidate))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
-          if (pattern && !(await lstat(absolute).then(() => true, () => false))) {
+          if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
+            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text");
+            continue;
+          }
+          if (pattern && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
           }
-          this.hit = { matched };
+          this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true };
           return;
         }
       }
@@ -325,11 +341,30 @@ export class ShellPathTracker {
     }
   }
 
-  /** Every absolute path a word can name: from each possible cwd, lexically, through symlinked `..` and through `/proc` links. */
-  private async resolve(candidate: string): Promise<string[]> {
+  /**
+   * The paths quoted code in a word names. The sandbox's own scan reads the same ones from the line's first directory, so here
+   * they count once the line may be in another one, when they are absolute, and in a container, whose words have no other scan.
+   */
+  private quotedPlaces(text: string): string[] {
+    const elsewhere = this.policy.directoryOnHost !== undefined || this.cwds.size > this.startsIn || this.commandCwds.length > 0;
+    return codePathPieces(text).filter((piece) => elsewhere || path.isAbsolute(piece));
+  }
+
+  /** The folders above the directories the line may be in, up to the workspace. */
+  private foldersAbove(): string[] {
+    const root = this.policy.root;
+    const out = new Set<string>();
+    if (root !== undefined) for (let directory of this.cwds) {
+      while (directory !== root && directory.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`)) out.add(directory = path.dirname(directory));
+    }
+    return [...out];
+  }
+
+  /** Every absolute path a word can name (`above`: also from the {@link foldersAbove}): from each possible cwd, lexically, through symlinked `..` and through `/proc` links. */
+  private async resolve(candidate: string, above = false): Promise<string[]> {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
-    const cwds = [...this.cwds, ...this.commandCwds];
+    const cwds = [...this.cwds, ...this.commandCwds, ...(above ? this.foldersAbove() : [])];
     for (const base of path.isAbsolute(candidate) ? ["/"] : cwds) {
       const spelling = fromDirectory(base, candidate);
       for (const each of [spelling, ...this.linked(procLinkPaths(spelling, cwds))]) for (const absolute of await this.physical(each)) out.add(absolute);
@@ -377,6 +412,66 @@ export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellF
     }
   }
   return out;
+}
+
+/** The git commands that take a repository's address (`host:repo`) or a branch mapping (`a:b`), not `REV:FILE`. */
+const GIT_REMOTE_COMMANDS = new Set(["clone", "remote", "fetch", "pull", "push", "ls-remote", "submodule", "send-pack", "fetch-pack"]);
+
+/** Whether the words are a git command in which `REV:FILE` and `:/FILE` name files. */
+export function readsGitObjects(words: readonly (string | undefined)[]): boolean {
+  let at = words.findIndex((word) => word !== undefined && path.basename(word) === "git");
+  if (at < 0) return false;
+  do at += /^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[at] ?? "") ? 2 : 1;
+  while (words[at]?.startsWith("-") === true);
+  return !GIT_REMOTE_COMMANDS.has(words[at] ?? "");
+}
+
+/** The files a word of such a command names: after a `:`, up to the next one, without pathspec magic (`:/`, `:(top)`). git skips what follows `:!` or `:(exclude)`. */
+function gitPlaces(word: string): string[] {
+  if (/^:(?:[!^]|\([^)]*exclude)/.test(word)) return [];
+  const places = word.replace(/^:\([^)]*\)/, ":").split(":").slice(1);
+  return places.map((place) => (word.startsWith(":") ? place.replace(/^\/+/, "") : place)).filter(couldBePath);
+}
+
+/** No file has a longer path or name. */
+const couldBePath = (text: string): boolean => text.length > 0 && text.length <= 4_096 && !/[^/]{256}/.test(text);
+
+/**
+ * A word, and the paths a tool reads out of it: after an `@` (curl's `@FILE`), in a `file:` address, and before the `:/` of a
+ * volume mapping (`FILE:/in/container`). What follows another `:` is on another machine (`host:FILE`), a field or a list.
+ */
+function namedPlaces(word: string): string[] {
+  const out = [word];
+  const add = (place: string | undefined): void => { if (place !== undefined && couldBePath(place)) out.push(place); };
+  const at = word.indexOf("@");
+  if (at >= 0) { add(word.slice(at + 1)); add(word.slice(word.lastIndexOf("@") + 1)); }
+  add(/(?:^|[=@])fileb?:(?:\/\/)?(.+)/su.exec(word)?.[1]);
+  const mapped = word.indexOf(":/");
+  if (mapped > 0) add(word.slice(0, mapped));
+  return out;
+}
+
+/** Where a command's text breaks into words, for the sandbox's own scan of it. */
+export const WORD_BREAK = /[\s;&|<>(){}\[\]]+/g;
+
+/**
+ * The paths in a word that holds code, such as `'.env','utf8'`: between quotes or backticks, as the value of a comma-separated
+ * `key=value` list (`type=bind,source=.ssh`), and where {@link namedPlaces} says. A bare `.git` is not one of them, because
+ * lists of folders to skip name it (`['.git','node_modules']`); a path inside it is. `git`: see {@link readsGitObjects}.
+ */
+export function quotedPathPieces(word: string, git: boolean): string[] {
+  return word.split(/(?:\\*["'`])+/)
+    .flatMap((part) => (part.includes(",") ? [...part.matchAll(/(?:^|,)\w[\w-]*=([^,]*)/g)].map((match) => match[1]!) : [part]))
+    .flatMap((part) => [...namedPlaces(part), ...(git ? gitPlaces(part) : [])])
+    .map((place) => (place.indexOf("=") > 0 ? place.slice(place.indexOf("=") + 1) : place))
+    .filter((place) => place !== "" && place !== "." && place !== ".." && place !== ".git");
+}
+
+/** {@link quotedPathPieces} of a whole text, for the words that hold a quote, a backtick or a comma. */
+function codePathPieces(text: string): string[] {
+  if (!/["'`,]/.test(text)) return [];
+  const git = readsGitObjects(text.split(/[\s"'`,()[\]{}]+/));
+  return text.split(WORD_BREAK).filter((word) => /["'`,]/.test(word)).flatMap((word) => quotedPathPieces(word, git)).filter((piece) => !/^-|[*?$]/.test(piece));
 }
 
 const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);

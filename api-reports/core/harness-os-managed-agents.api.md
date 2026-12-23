@@ -7977,6 +7977,7 @@ interface SandboxRunCommand {
 // @public
 interface SandboxSearchProtection {
     readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly excludedNames?: readonly string[];
     readonly protectedPathOf: (path: string) => Promise<string | undefined>;
     readonly readAllowed?: boolean;
 }

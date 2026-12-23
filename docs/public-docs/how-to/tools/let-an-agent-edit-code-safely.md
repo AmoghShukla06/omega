@@ -137,7 +137,7 @@ export async function main(project = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox` refuses a path outside the root, lexically and through symlinks (`packages/core/src/sandbox.ts:1755-1796`). The runtime builds the run's sandbox with `sandboxFactory` (`packages/core/src/runtime.ts:1746-1750`). `createCoreAgentToolkit` joins the file tools and the shell tools (`packages/core/src/baseline-bash-tools.ts:756-764`), and `file_write` and `edit_file` default to an `on-risk` policy (`packages/core/src/personal-tools.ts:1069`, `packages/core/src/baseline-bash-tools.ts:620`).
+`LocalSandbox` refuses a path outside the root, lexically and through symlinks (`packages/core/src/sandbox.ts:1756-1797`). The runtime builds the run's sandbox with `sandboxFactory` (`packages/core/src/runtime.ts:1746-1750`). `createCoreAgentToolkit` joins the file tools and the shell tools (`packages/core/src/baseline-bash-tools.ts:756-764`), and `file_write` and `edit_file` default to an `on-risk` policy (`packages/core/src/personal-tools.ts:1069`, `packages/core/src/baseline-bash-tools.ts:620`).
 
 </details>
 
