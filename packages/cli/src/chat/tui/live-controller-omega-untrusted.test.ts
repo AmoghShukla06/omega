@@ -84,7 +84,9 @@ async function runPlantedTui(
     await afterStart?.(workspaceRoot, controller);
     controller.submit("hello");
     await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0), { timeout: 10_000 });
-    await sleep(4_500); // at least two scheduler ticks (every ~2 s), with time for a monitor command to finish
+    // A stored task is left to the window that created it for 5 s, so it fires here on the first tick (every ~2 s) after
+    // that. An untrusted folder waits as long, or "nothing fired" would prove nothing.
+    await sleep(9_500);
     const effects = plantedEffects(workspaceRoot);
     const tools = [...new Set(requests.flatMap((request) => (request.tools ?? []).map((tool) => tool.name)))];
     return {
