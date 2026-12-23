@@ -7,12 +7,10 @@
  * A command line is covered only when EVERY command in it is: the line is split by core's shell reader
  * (`splitOmegaShellCommandSegments`), so a rule for one command says nothing about the command after `&&` or inside
  * `$( )`. It is not covered when an `ask` or `deny` rule names a command anywhere in it, also as an argument of another
- * program, or when a word of it leads out of the workspace. Managed settings are the only source: a permission profile can
- * come from the project itself, so its own `allow` list is never read here, while its `ask` and `deny` lists still
- * withhold the allowance.
+ * program, or when it may use a path that is outside the workspace, protected, or not shown in its words
+ * (managed-tool-allowance-paths.ts). Managed settings are the only source: a permission profile can come from the project
+ * itself, so its own `allow` list is never read here, while its `ask` and `deny` lists still withhold the allowance.
  */
-import { existsSync, lstatSync, realpathSync } from "node:fs";
-import path from "node:path";
 import {
   createOmegaWorkerCommandApproval,
   formatOmegaShellArgv,
@@ -22,6 +20,7 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { matchesPolicyPattern, type ManagedToolPolicy } from "./managed-settings.js";
+import { usesPathNoRuleCovers } from "./managed-tool-allowance-paths.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 
 /** The managed rules, and the active permission profile's, which can only withhold. */
@@ -104,12 +103,16 @@ export function managedAllowRulesForCommand(
     ...(policy?.ask ?? []),
   ]);
   if (
-    all.some((command) => withheld.some((rule) => ruleNamesCommand(rule, call.toolName, command)))
+    withheld.length > 0 &&
+    all.some((command) => {
+      const starts = commandStarts(command);
+      return withheld.some((rule) => ruleNamesCommand(rule, call.toolName, command, starts));
+    })
   )
     return undefined;
   // The shell Omega itself starts is no word of the call, so a shell line is read on its own.
   const written = call.shellLine ? splitOmegaShellCommandSegments(call.argv.at(-1) ?? "").all : all;
-  if (leadsOutside(written, call)) return undefined;
+  if (usesPathNoRuleCovers(written, call.workspace, call.cwd)) return undefined;
   const covering = leaves.map((command) =>
     allow.find((rule) => allowRuleCoversCommand(rule, call.toolName, command)),
   );
@@ -133,7 +136,12 @@ function allowRuleCoversCommand(rule: string, toolName: string, command: string)
  * It is read widely, because the worst outcome is a card: the rule's words may have options between them, and a rule
  * without `*` also names the command with arguments after it.
  */
-function ruleNamesCommand(rule: string, toolName: string, command: string): boolean {
+function ruleNamesCommand(
+  rule: string,
+  toolName: string,
+  command: string,
+  starts: readonly string[],
+): boolean {
   // A rule whose own text is nowhere in the call matches at no start, and most rules stop here.
   const shown = `${toolName}:${command}`.toLowerCase();
   if (
@@ -144,7 +152,7 @@ function ruleNamesCommand(rule: string, toolName: string, command: string): bool
   )
     return false;
   const wide = rule.trim().replace(/\s+/gu, "* ");
-  return commandStarts(command).some((text) =>
+  return starts.some((text) =>
     [rule, wide, `${wide} *`].some(
       (pattern) =>
         matchesPolicyPattern(pattern, `${toolName}:${text}`) || matchesPolicyPattern(pattern, text),
@@ -194,80 +202,4 @@ function readsAsWritten(call: ManagedAllowCommand): boolean {
     !REWRITTEN_UNQUOTED.test(shellLine.replace(QUOTED, "_")) &&
     !(shellLine.match(QUOTED) ?? []).some((quoted) => /\s/u.test(quoted))
   );
-}
-
-/** An address on another machine. Its own slashes and marks name nothing on this one. */
-const REMOTE_ADDRESS = /\b(?:https?|ssh|git|ftps?):\/\/[^/,\s][^,\s]*/giu;
-/** How many folders a call may name (each could be where it starts, as in `git -C sub`), and how many paths, before it is asked about. */
-const MAX_START_FOLDERS = 8;
-const MAX_PATHS_IN_CALL = 200;
-const OUTPUT_DEVICES: ReadonlySet<string> = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
-
-/**
- * Whether a word of the call leads out of the workspace, or might: the program, an argument, or a path written inside a word
- * (`name@file:x`, `--dir=x`, `-Cx`). `..`, a home folder and an encoded character always count, and an address that is
- * not remote is read as the path it holds. Every other path is followed through its links, from the start folder and from each folder the call names.
- */
-function leadsOutside(commands: readonly string[], call: ManagedAllowCommand): boolean {
-  if (call.workspace === undefined) return true;
-  let root: string;
-  try {
-    root = realpathSync(call.workspace);
-  } catch {
-    return true;
-  }
-  const paths = new Set<string>();
-  for (const word of new Set(commands.flatMap((command) => command.split(/\s+/u)))) {
-    if (/(?:^|[^.])\.\.(?:[^.]|$)/u.test(word) || /(?:^|[=:])~/u.test(word)) return true;
-    const local = word.replace(REMOTE_ADDRESS, "");
-    if (local.includes("%")) return true;
-    for (const candidate of pathsInWord(local)) paths.add(candidate);
-  }
-  for (const device of OUTPUT_DEVICES) paths.delete(device);
-  if (paths.size > MAX_PATHS_IN_CALL) return true;
-  const start = path.resolve(root, call.cwd ?? ".");
-  const folders = [...paths].map((name) => path.resolve(start, name)).filter(isFolder);
-  if (folders.length > MAX_START_FOLDERS) return true;
-  return [start, ...folders].some((from) =>
-    [...paths].some((name) => endsOutside(root, path.resolve(from, name))),
-  );
-}
-
-/** The word, and each part of it that could be a path of its own: after a mark, between two marks, and after a short option. */
-function pathsInWord(word: string): string[] {
-  const parts = [word, ...word.split(/[^\p{L}\p{N}_./-]+/u)];
-  for (const mark of word.matchAll(/[^\p{L}\p{N}_./-]/gu)) parts.push(word.slice(mark.index + 1));
-  const shortOption = /^-[A-Za-z0-9]+/u.exec(word)?.[0].length ?? 0;
-  for (let at = 2; at <= shortOption; at += 1) parts.push(word.slice(at));
-  return parts.filter((part) => part !== "");
-}
-
-function isFolder(target: string): boolean {
-  try {
-    return lstatSync(realpathSync(target)).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-/** Whether the target, or for one that does not exist yet its nearest folder that does, is outside `root` once links are followed. */
-function endsOutside(root: string, target: string): boolean {
-  let nearest = path.parse(target).root;
-  for (const name of target.slice(nearest.length).split(path.sep)) {
-    const next = path.join(nearest, name);
-    if (isBrokenLink(next)) return true;
-    if (!existsSync(next)) break;
-    nearest = next;
-  }
-  const inside = path.relative(root, realpathSync(nearest));
-  return inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
-}
-
-/** A link whose target is missing: a program that writes to it creates the target, wherever that is. */
-function isBrokenLink(target: string): boolean {
-  try {
-    return lstatSync(target).isSymbolicLink() && !existsSync(target);
-  } catch {
-    return false;
-  }
 }

@@ -1183,7 +1183,7 @@ async function approveTerminalCommand(
   // covered. Each check the low tier makes above is made here too: `escalation` is worked out for low-rated lines alone.
   if (
     options.managedAllow !== undefined && spawn !== undefined && assessment.level === "moderate" && trustAllowsAutoApprovals?.() === true
-    && !hiddenInput && (stdin ?? "").length === 0 && !untrustedArtifactEscalated && outsidePath === undefined && unresolved === undefined
+    && !hiddenInput && (stdin ?? "").length === 0 && outsidePath === undefined && unresolved === undefined
     && terminalCommandEscalation(command, { ...options, ...(cwd !== undefined ? { cwd } : {}) }) === undefined
   ) {
     const shellLine = builtInToolCallName(request) !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
