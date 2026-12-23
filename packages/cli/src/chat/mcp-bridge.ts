@@ -852,7 +852,7 @@ export function createChatMcpClient(
     ...(server.args ? { args: server.args } : {}),
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
-    ...callbacks
+    ...callbacks, ...(mcpWarningSink !== undefined ? { onWarning: mcpWarningSink } : {})
   });
 }
 
@@ -1106,6 +1106,13 @@ async function refreshBoundMcpBearer(
 function heldMcpBearer(bearer: string): string {
   registerMcpHeldValues([bearer]);
   return bearer;
+}
+
+let mcpWarningSink: ((message: string) => void) | undefined;
+
+/** Take core's warnings about stdio servers while the full-screen chat draws; undefined sends them to stderr again. */
+export function setMcpWarningSink(sink: ((message: string) => void) | undefined): void {
+  mcpWarningSink = sink;
 }
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.

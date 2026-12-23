@@ -310,6 +310,18 @@ describe("McpStdioClient proxy variables that carry credentials", () => {
         "To pass them intentionally, add HTTPS_PROXY, all_proxy to that server's env option.\n"
       );
       expect(stderr).not.toContain(granted);
+
+      const warning = stderr.trimEnd();
+      const warnings: string[] = [];
+      stderr = "";
+      const listening = new McpStdioClient({ ...(await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: "ok" }] } });`)), requestTimeoutMs: 2_000, onWarning: (message) => warnings.push(message) });
+      try {
+        await listening.callTool("env", {});
+      } finally {
+        await listening.close();
+      }
+      expect(warnings).toEqual([warning]);
+      expect(stderr).toBe("");
     } finally {
       write.mockRestore();
       if (previous.HTTPS_PROXY === undefined) delete process.env.HTTPS_PROXY;

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13912
+    "fields": 13913
   },
   "types": [
     {
@@ -17044,6 +17044,7 @@
         "clientInfo",
         "requestTimeoutMs",
         "stderr",
+        "onWarning",
         "sampling",
         "elicitation",
         "roots",
