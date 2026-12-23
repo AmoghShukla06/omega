@@ -347,7 +347,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
     const runs = !TEXT_PROGRAMS.has(program);
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
     // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
-    const exported = (index: number): boolean => literals[0] === "export" && index > 0 && APPENDS_TO_PATH.test(texts[index]!) && !REDEFINES.test(command) && !SETS_PATH_OTHERWISE.test(command);
+    const exported = (index: number): boolean => literals[0] === "export" && index > 0 && regExpTest(APPENDS_TO_PATH, texts[index]!) && !REDEFINES.test(command) && !regExpTest(SETS_PATH_OTHERWISE, command);
     for (let i = 0; i < literals.length; i += 1) {
       const runtime = firstRuntime >= 0 && firstRuntime < i;
       // Only a word that may name the launcher has a subcommand.
@@ -907,7 +907,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 // approval, an inherited maxCommandBytes would cut the command the approver is shown, and an inherited approvalId, at,
 // workerId, deliveryId or metadata would be recorded on the approval). Imports are hoisted; this one sits here so the
 // change leaves every earlier line where it was.
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 // PPOLL-AUTHZ-DEFAULT fold: the policy's defaultDecision is read as the policy holds it, never from
 // Object.prototype, and one only a Proxy's get trap answers is undetermined, so an unmatched line is denied. Kept at the
 // end of the file so the lines above, which the docs cite, do not move.
