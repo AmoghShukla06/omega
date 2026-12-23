@@ -317,7 +317,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 
 <details><summary>Source</summary>
 
-`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:56-65`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:191-204`, `packages/gateway/src/fs-stores.ts:220-222`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
+`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:56-65`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:197-210`, `packages/gateway/src/fs-stores.ts:226-228`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -335,7 +335,7 @@ Each file is written to a temporary name and renamed, with mode 0600, in a 0700 
 
 <details><summary>Source</summary>
 
-The files are `packages/gateway/src/fs-stores.ts:69`, `packages/gateway/src/fs-stores.ts:111`, `packages/gateway/src/fs-stores.ts:192` and `packages/gateway/src/fs-stores.ts:250`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:47-53` and, for the salt, `packages/gateway/src/fs-stores.ts:198-202`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
+The files are `packages/gateway/src/fs-stores.ts:69`, `packages/gateway/src/fs-stores.ts:111`, `packages/gateway/src/fs-stores.ts:198` and `packages/gateway/src/fs-stores.ts:256`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:47-53` and, for the salt, `packages/gateway/src/fs-stores.ts:204-208`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
 
 </details>
 
@@ -857,7 +857,7 @@ export function main(home: string) {
 
 <details><summary>Source</summary>
 
-`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:220-222`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:211-213`).
+`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:226-228`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:217-219`).
 
 </details>
 
@@ -972,7 +972,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/fs-stores.ts:232-295`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
+`packages/gateway/src/fs-stores.ts:238-301`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
 
 </details>
 
@@ -1155,7 +1155,7 @@ export async function main() {
 | The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
-| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one (`omega gateway`), a message whose turn had started is `duplicate` after a kill: send it again. One still waiting, or left without a reply by a normal stop, runs |
+| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one (`omega gateway`), a message whose turn had started is `duplicate` after a kill: send it again. With one copy running, one still waiting, or left without a confirmed reply by a normal stop, runs. If that reply had arrived after all, the sender gets a second answer |
 | The `dedupeStore` throws (the disk is full, a lock was left behind) | An `error` event, and the message runs |
 
 ## Limits

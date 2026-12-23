@@ -59,8 +59,8 @@ export interface GatewaySessionBrain {
   open(sessionId: string, source: MessageSource): Promise<ChatTurnRunner>;
   /** The session ids that have a resident runner. */
   sessions(): readonly string[];
-  /** Refuses later and waiting turns, gives the running one `graceMs` (default 0) to finish, then stops every runner. True when it cut that turn off. */
-  stop(graceMs?: number): Promise<boolean>;
+  /** Refuses later and waiting turns, gives the running one `graceMs` (default 0) to finish, less when `now` fires, then stops every runner. True when it cut that turn off. */
+  stop(graceMs?: number, now?: AbortSignal): Promise<boolean>;
 }
 
 type IdleTimer = ReturnType<typeof setTimeout>;
@@ -250,7 +250,7 @@ export function createGatewaySessionBrain(opts: {
     brain,
     open,
     sessions: () => [...runners.keys()],
-    stop: async (graceMs = 0) => {
+    stop: async (graceMs = 0, now) => {
       stopped = true;
       let cut = false;
       const end = (): void => {
@@ -261,9 +261,9 @@ export function createGatewaySessionBrain(opts: {
           stopRunner(runner.runner);
         }
       };
-      if (graceMs > 0) {
+      if (graceMs > 0 && now?.aborted !== true) {
         let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([tail, new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
+        await Promise.race([tail, new Promise((resolve) => { timer = setTimeout(resolve, graceMs); now?.addEventListener("abort", resolve, { once: true }); })]);
         clearTimeout(timer);
       }
       end();

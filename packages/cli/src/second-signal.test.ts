@@ -66,13 +66,14 @@ describe("createSecondSignal", () => {
   it.skipIf(process.platform === "win32").each([
     ["2 seconds after a second signal when a command does not end", "new Promise(() => {})", 1_900],
     ["as soon as the command has ended", "new Promise((done) => setTimeout(done, 300))", 0],
+    ["at once on a third signal", "new Promise(() => process.kill(process.pid, 'SIGINT'))", 0],
   ])(
     "ends the process by the signal %s",
     async (_name, afterCancel, atLeast) => {
       const source = pathToFileURL(resolve(import.meta.dirname, "../dist/second-signal.js")).href;
       const script = `
         const { createSecondSignal } = await import(${JSON.stringify(source)});
-        const second = createSecondSignal();
+        const second = createSecondSignal(undefined, () => console.log("left"));
         setInterval(() => {}, 60_000);
         void second.command(() => new Promise((ended) => {
           second.now.addEventListener("abort", () => { void (${afterCancel}).then(ended); });
@@ -83,12 +84,15 @@ describe("createSecondSignal", () => {
         stdio: ["ignore", "pipe", "inherit"],
       });
       onTestFinished(() => void child.kill("SIGKILL"));
-      const exited = once(child, "exit");
+      const exited = once(child, "close");
+      let output = "";
+      child.stdout.setEncoding("utf8").on("data", (part: string) => (output += part));
       await once(child.stdout, "data");
       const at = performance.now();
       child.kill("SIGTERM");
       expect(await exited).toEqual([null, "SIGTERM"]);
       const took = performance.now() - at;
+      expect(output).toBe("ready\nleft\n");
       expect(took).toBeGreaterThanOrEqual(atLeast);
       expect(took).toBeLessThan(atLeast === 0 ? 1_900 : 10_000);
     },

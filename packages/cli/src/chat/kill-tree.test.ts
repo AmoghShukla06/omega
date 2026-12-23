@@ -5,6 +5,7 @@ import {
   collectProcessGroupMembers,
   governedShellCommandHint,
   killGovernedShellTree,
+  killOwnGroupChildrenNow,
   killProcessGroups,
   listGovernedShellChildren,
   parsePsProcessTable,
@@ -215,6 +216,25 @@ describe("withKilledProcesses (salvage line stays true)", () => {
     expect(withKilledProcesses("⊘ interrupted — your next message steers from here.", 1)).toContain("killed 1 process ·");
     const untouched = "⊘ interrupted — your next message steers from here.";
     expect(withKilledProcesses(untouched, 0)).toBe(untouched);
+  });
+});
+
+describe("killOwnGroupChildrenNow", () => {
+  it("kills the servers in this process's group with what they started, and nothing else", () => {
+    const row = (pid: number, ppid: number, pgid: number): PsProcessRow => ({ pid, ppid, pgid, command: `p${pid}` });
+    const table = [
+      row(100, 50, 50), // this process, started by a script that leads the group
+      row(110, 100, 50), // an MCP server
+      row(111, 110, 50), // what it started
+      row(112, 111, 112), // and that one's child, in a group of its own
+      row(120, 100, 120), // a tool's command, or a background update
+      row(130, 50, 50), // the script's other child, for example a second bot
+      row(131, 130, 50) // that bot's server
+    ];
+    const killed: Array<[number, string | number]> = [];
+    killOwnGroupChildrenNow(100, { listProcessTable: () => table, kill: (pid, signal) => { killed.push([pid, signal]); } });
+    expect(killed.sort(([a], [b]) => a - b)).toEqual([[110, "SIGKILL"], [111, "SIGKILL"], [112, "SIGKILL"]]);
+    killOwnGroupChildrenNow(999, { listProcessTable: () => table, kill: () => { throw new Error("nothing to kill"); } });
   });
 });
 
