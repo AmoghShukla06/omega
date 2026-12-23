@@ -45,8 +45,8 @@ import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 import { confinedServerRefusal, folderWithoutLimits, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
+import { withProjectProfile } from "./project-profile.js";
 import { createMcpSurfaceClient, describeMcpSurfaceChange, McpSurfaceStore, mcpTrustHint, type McpSurfaceChange } from "./mcp-surface.js";
-
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
  * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
@@ -795,7 +795,7 @@ async function bridgeChatMcpServer(
  */
 export async function loadChatMcpTools(
   servers: readonly ChatMcpServerConfig[],
-  io: Pick<ChatCommandIo, "env" | "mcpClientFactory">,
+  io: Pick<ChatCommandIo, "env" | "mcpClientFactory" | "profile">,
   options: ChatMcpBridgeOptions = {}
 ): Promise<ChatMcpBridgeResult> {
   if (servers.length === 0) {
@@ -884,7 +884,13 @@ export async function loadChatMcpTools(
   if (smartRouting.active) {
     notes.push(`  · ${smartRouting.receipt}`);
   }
-  return { tools, notes, diagnostics, smartRouting };
+  const forTerminal = (text: string): string => withProjectProfile(text, io.profile);
+  return {
+    tools,
+    notes: notes.map(forTerminal),
+    diagnostics: diagnostics.map((entry) => ({ ...entry, note: forTerminal(entry.note) })),
+    smartRouting
+  };
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {

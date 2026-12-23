@@ -75,7 +75,7 @@ import {
   type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
 } from "@omega/core";
-import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
+import { chatRequestedModel, resolveChatStartupRuntime, withProjectProfile, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
   filterBenchmarkIsolationTools,
@@ -6596,7 +6596,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           handlers?.onMessage({ id: `mcp-reauth-${serverName}-${createIdentifierSuffix()}`, role: "system", text: `${formatMcpReauthNote(serverName)} — press Alt+R to sign in now` });
         });
         setMcpSurfaceChangeListener((change) => {
-          handlers?.onMessage({ id: `mcp-surface-${change.server}-${change.name}-${createIdentifierSuffix()}`, role: "system", text: formatMcpSurfaceChange(change) });
+          handlers?.onMessage({ id: `mcp-surface-${change.server}-${change.name}-${createIdentifierSuffix()}`, role: "system", text: withProjectProfile(formatMcpSurfaceChange(change), options.io.profile) });
         });
         // Phase N (memory-governance organ): wrap the chat memory store so EVERY write is provenance-stamped
         // (source/writerAgent/timestamp in metadata.provenance) — an audit trail of "who wrote this + when".

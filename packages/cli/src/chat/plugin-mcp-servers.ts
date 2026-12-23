@@ -22,6 +22,8 @@ import { pluginFolder, pluginUnconfinedAnswer } from "./plugin-confinement.js";
 import { ownField } from "../own-fields.js";
 import { maskForDisplay } from "../environment-variable-name.js";
 import { printableName } from "./directory-trust-preview.js";
+import { withProjectProfile } from "./project-profile.js";
+import type { ChatProfileSelection } from "./types.js";
 
 export interface PluginMcpServersResult {
   readonly servers: readonly ChatMcpServerConfig[];
@@ -250,6 +252,6 @@ export function mergePluginMcpServers(
 }
 
 /** One human line per plugin that did not contribute, for the startup notes. */
-export function pluginMcpSkipNotes(result: PluginMcpServersResult): string[] {
-  return result.skipped.map((skip) => `plugin ${skip.note}`);
+export function pluginMcpSkipNotes(result: PluginMcpServersResult, profile?: ChatProfileSelection): string[] {
+  return result.skipped.map((skip) => withProjectProfile(`plugin ${skip.note}`, profile));
 }

@@ -777,12 +777,5 @@ import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; 
 /** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
 export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
-
-/**
- * A profile the project chose is set for this chat only, not in another terminal, and an answer is saved per profile: a
- * trust command meant for another terminal has to name it.
- */
-export function withProjectProfile(text: string, profile: ChatProfileSelection | undefined): string {
-  if (profile?.source !== "project") return text;
-  return text.replaceAll("omega permissions trust-directory", `OMEGA_PROFILE=${profile.name} omega permissions trust-directory`);
-}
+import { withProjectProfile } from "./project-profile.js"; // appended so no line above moves
+export { withProjectProfile };

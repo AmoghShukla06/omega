@@ -12,7 +12,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient } from "@omega/core";
+import {
+  EchoModelProvider,
+  LocalSandbox,
+  OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+  type McpClient,
+} from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginCommand } from "../plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "../plugin-store.js";
@@ -23,6 +28,7 @@ import {
   readPluginMcpSandboxReceipt,
 } from "./mcp-bridge.js";
 import { probeMcpServer } from "./mcp-probe.js";
+import { mcpTrustHint } from "./mcp-surface.js";
 import {
   pluginUnconfinedAnswer,
   readUnconfinedAnswer,
@@ -30,6 +36,9 @@ import {
   type AskPluginUnconfined,
 } from "./plugin-confinement.js";
 import { pluginMcpServers } from "./plugin-mcp-servers.js";
+import { createProfile } from "./profiles.js";
+import { withProjectProfile } from "./project-profile.js";
+import { createChatToolRuntime } from "./tool-runtime.js";
 
 const NO_SANDBOX =
   "Sandbox shell confinement is required but unavailable, so the command was refused: no mechanism available.";
@@ -328,6 +337,81 @@ describe("a plugin server that would run without limits", () => {
     expect(allowed!.pluginSandbox!.unconfined).toEqual({ reason: "manifest", allowed: true });
     expect(session()[0]!.pluginSandbox!.answer).toBe("allowed");
     expect(readPluginRegistry(env).plugins).toEqual([]);
+  });
+
+  it("names the project's profile in the command that allows a server, and that command counts there", async () => {
+    hostSandbox(true);
+    await install({ confine: false });
+    createProfile({ name: "work", env });
+    const work = { ...env, OMEGA_PROFILE: "work" };
+    const plugins = (args: string[], at: NodeJS.ProcessEnv) =>
+      pluginCommand(args, { env: at, stdout: () => undefined });
+    expect(await plugins(["add", dir, "--yes"], work)).toBe(0);
+    const command = "omega plugins enable acme.notes --unconfined";
+    const load = async (source: "project" | "environment") => {
+      const result = await loadChatMcpTools(pluginMcpServers({ env: work }).servers, {
+        env: work,
+        profile: { name: "work", source },
+      });
+      expect(result.diagnostics.map((entry) => result.notes.includes(entry.note))).toEqual([true]);
+      return result.notes.join("\n");
+    };
+    expect(await load("project")).toContain(`OMEGA_PROFILE=work ${command}`);
+    // The person who chose the profile in the environment has it in the other terminal too.
+    expect(await load("environment")).toContain(command);
+    expect(await load("environment")).not.toContain("OMEGA_PROFILE=");
+    const answer = () => pluginMcpServers({ env: work }).servers[0]!.pluginSandbox!.answer;
+    expect(await plugins(["enable", "acme.notes", "--unconfined"], env)).toBe(0);
+    expect(answer()).toBeUndefined();
+    expect(await plugins(["enable", "acme.notes", "--unconfined"], work)).toBe(0);
+    expect(answer()).toBe("allowed");
+  });
+
+  it.each([
+    [
+      "changed",
+      () => writeFileSync(path.join(dir, "server.mjs"), "// changed"),
+      "OMEGA_PROFILE=work omega plugins add",
+    ],
+    ["switched off", undefined, "OMEGA_PROFILE=work omega plugins enable"],
+  ])(
+    "names the project's profile when a plugin is %s, in the note of the chat",
+    async (_what, change, command) => {
+      await install();
+      createProfile({ name: "work", env });
+      const work = { ...env, OMEGA_PROFILE: "work" };
+      const off = change === undefined ? ["--disabled"] : [];
+      expect(
+        await pluginCommand(["add", dir, "--yes", ...off], { env: work, stdout: () => {} }),
+      ).toBe(0);
+      change?.();
+      const notes = async (source: "project" | "environment") => {
+        const runtime = await createChatToolRuntime({
+          provider: new EchoModelProvider(),
+          config: {},
+          workspaceRoot: box,
+          io: { env: work, profile: { name: "work", source } },
+          json: true,
+          isTty: false,
+          buildBaseTools: () => [],
+          loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] }),
+          discoverPlatformTools: async () => ({ tools: [], notes: [] }),
+        });
+        await runtime.dispose();
+        return runtime.mcpNotes.join("\n");
+      };
+      expect(await notes("project")).toContain(command);
+      expect(await notes("environment")).toContain(command.replace("OMEGA_PROFILE=work ", ""));
+      expect(await notes("environment")).not.toContain("OMEGA_PROFILE=");
+    },
+  );
+
+  it("names the project's profile in the command that accepts a changed MCP tool", () => {
+    const hint = mcpTrustHint("notes");
+    expect(withProjectProfile(hint, { name: "work", source: "project" })).toBe(
+      "To accept: /mcp trust notes in chat, or OMEGA_PROFILE=work omega mcp trust notes in a shell.",
+    );
+    expect(withProjectProfile(hint, { name: "work", source: "saved" })).toBe(hint);
   });
 
   it("uses an answer only for the copy it was given for, and starts one copy of a plugin", async () => {

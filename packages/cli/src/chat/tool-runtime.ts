@@ -126,7 +126,7 @@ export interface CreateChatToolRuntimeOptions {
   readonly workspaceRoot: string;
   /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
   readonly pluginDirectories?: readonly string[];
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm" | "profile">;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
@@ -1424,7 +1424,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
-  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins));
+  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
   // Browser, web search, platform tools, MCP, and late-bound status tools execute outside the
   // command sandbox. Exact release mode omits them instead of inheriting Docker containment claims.
   const platform = terminalBenchReleasePolicy.releaseGate
