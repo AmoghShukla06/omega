@@ -13,7 +13,7 @@ export function withDefaultTemperature(inner: ModelProvider, temperature: number
     supports: inner.supports,
     ...modelProviderDeclaration(inner),
     ...(inner.toolResultMedia ? { toolResultMedia: inner.toolResultMedia } : {}),
-    ...(inner.honorsMaxOutputTokens ? { honorsMaxOutputTokens: true } : {}),
+    ...(inner.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: inner.honorsMaxOutputTokens } : {}),
     ...(inner.hardBudget ? { hardBudget: inner.hardBudget } : {}),
     ...(inner.billing ? { billing: inner.billing } : {}),
     generate: (request) =>

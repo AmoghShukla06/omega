@@ -1,7 +1,7 @@
 import { types as utilTypes } from "node:util";
 import { dropAttachedClaim, fileNotSentNotice, linkSafeName, withNotSentNotice, type FileNotSent, type OutboundFile } from "@omega/gateway";
 import type { StudioDevStore } from "@omega/studio";
-import { channelFilename, splitReplyOutput } from "./channel-files.js";
+import { agentAnswer, channelFilename, splitReplyOutput } from "./channel-files.js";
 
 /** The channels an inbox records admissions for. */
 export type InboxChannel = "slack" | "gmail" | "teams" | "telegram" | "whatsapp";
@@ -380,7 +380,7 @@ export class ChannelInbox {
   /**
    * Commit the final reply text before it is sent, and return it; a second call returns the first text. A content-part output
    * (see splitReplyOutput) commits its text here and its files beside it, files first, so a restart re-sends them without
-   * Studio's run retention.
+   * Studio's run retention. An agent step's record, or a join of them, commits the answer (see agentAnswer), and any other object its JSON text.
    */
   recordOutput(item: ChannelInboxItem, output: unknown, options?: {
     /** A platform's static rule: the not-sent entry for a file it never takes. Those files are not committed. */
@@ -402,7 +402,7 @@ export class ChannelInbox {
     const current = this.items.get(itemKey(item));
     if (!current || current.state !== "admitted" || current.runId === undefined) throw new Error("Channel inbox run missing");
     if (current.output !== undefined) return current.output;
-    const parts = splitReplyOutput(output, options?.links === undefined ? undefined : { links: options.links });
+    const parts = splitReplyOutput(agentAnswer(output) ?? output, options?.links === undefined ? undefined : { links: options.links });
     let text = parts !== undefined ? parts.text : typeof output === "string" ? output : JSON.stringify(output ?? null);
     let files: OutboundFile[] = [...(parts?.files ?? [])];
     const notSent = [...(parts?.notSent ?? [])];

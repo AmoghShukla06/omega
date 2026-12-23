@@ -70,10 +70,10 @@ export function createFsPairingPersistence(env: NodeJS.ProcessEnv = process.env)
 }
 
 /** Serialize a filesystem store mutation, not just its final atomic rename. */
-function withFileLock<T>(file: string, label: string, action: () => T): T {
+function withFileLock<T>(file: string, label: string, action: () => T, waitMs = 5000): T {
   ensureDir(path.dirname(file));
   const lockFile = `${file}.lock`;
-  const deadline = performance.now() + 5000;
+  const deadline = performance.now() + waitMs;
   const sleeper = new Int32Array(new SharedArrayBuffer(4));
   let fd: number;
   for (;;) {
@@ -114,6 +114,8 @@ export function createFsIdentityPersistence(env: NodeJS.ProcessEnv = process.env
 
 /** How many claims `gateway-dedupe.json` keeps by default. */
 const DEFAULT_GATEWAY_DEDUPE_CAP = 4096;
+/** How long `release` waits for the file lock. */
+const RELEASE_LOCK_WAIT_MS = 1000;
 
 /** Options for `createFsGatewayDedupeStore`. */
 export interface GatewayDedupeStoreOptions {
@@ -144,7 +146,7 @@ function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
  * The durable dedupe store of the local `omega gateway`, in `gateway-dedupe.json` under the gateway home. Each
  * claim holds a file lock across load, check and atomic rename, so of two overlapping processes only one runs a
  * message. A damaged file reads as empty and the next claim rewrites it; an abandoned lock makes `claim` throw
- * after five seconds.
+ * after five seconds and `release` after one, since a stop waits for it.
  */
 export function createFsGatewayDedupeStore(
   env: NodeJS.ProcessEnv = process.env,
@@ -163,6 +165,7 @@ export function createFsGatewayDedupeStore(
     return rows.length > cap ? rows.slice(-cap) : rows;
   };
   const save = (rows: readonly GatewayDedupeRecord[]): void => writeJson(file, { version: 1, rows });
+  let releaseWaitMs = RELEASE_LOCK_WAIT_MS;
 
   return {
     claim(id): boolean {
@@ -178,7 +181,10 @@ export function createFsGatewayDedupeStore(
     },
     release(id): void {
       const key = prefix + id;
-      withFileLock(file, "gateway dedupe store", () => save(load().filter((row) => row.key !== key)));
+      const waitMs = releaseWaitMs;
+      releaseWaitMs = 0; // one stop may release several messages: once the lock timed out, the next ones try it once
+      withFileLock(file, "gateway dedupe store", () => save(load().filter((row) => row.key !== key)), waitMs);
+      releaseWaitMs = RELEASE_LOCK_WAIT_MS;
     }
   };
 }

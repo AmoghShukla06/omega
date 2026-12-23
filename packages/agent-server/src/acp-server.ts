@@ -987,9 +987,9 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "gemini":
         return "gemini-3.5-flash-lite";
       case "openrouter":
-        return "anthropic/claude-sonnet-4";
+        return "anthropic/claude-sonnet-4.6";
       case "groq":
-        return "llama-3.3-70b-versatile";
+        return "openai/gpt-oss-120b";
       case "openai":
       default:
         return "gpt-4o-mini";
@@ -1035,9 +1035,9 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
     if (geminiEnvKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiEnvKey });
     const openRouterEnvKey = pickNonEmpty(env["OPENROUTER_API_KEY"]);
-    if (openRouterEnvKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4", apiKey: openRouterEnvKey });
+    if (openRouterEnvKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4.6", apiKey: openRouterEnvKey });
     const groqEnvKey = pickNonEmpty(env["GROQ_API_KEY"]);
-    if (groqEnvKey) providerCandidates.push({ spec: "groq:llama-3.3-70b-versatile", apiKey: groqEnvKey });
+    if (groqEnvKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
     if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
     if (providerCandidates.length === 0) {
@@ -1060,9 +1060,9 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       const storedGeminiKey = pickNonEmpty(storedKey("gemini"), storedKey("google"));
       if (storedGeminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: storedGeminiKey });
       const storedOpenRouterKey = storedKey("openrouter");
-      if (storedOpenRouterKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4", apiKey: storedOpenRouterKey });
+      if (storedOpenRouterKey) providerCandidates.push({ spec: "openrouter:anthropic/claude-sonnet-4.6", apiKey: storedOpenRouterKey });
       const storedGroqKey = storedKey("groq");
-      if (storedGroqKey) providerCandidates.push({ spec: "groq:llama-3.3-70b-versatile", apiKey: storedGroqKey });
+      if (storedGroqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: storedGroqKey });
       const storedOneKey = storedKey("omega");
       if (storedOneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
     }
