@@ -10,7 +10,7 @@
       "packages/core/src/runtime.ts:12341-12353": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/core/src/runtime.ts:2323": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
       "packages/core/src/runtime.ts:8201-8258": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
-      "packages/core/src/types.ts:1746-1815": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
+      "packages/core/src/types.ts:1748-1817": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
       "packages/memory/src/stores/memory.ts:11193-11206": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
       "packages/memory/src/stores/memory.ts:11221-11222": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
       "packages/memory/src/stores/memory.ts:2873-2878": [{ "text": "*/", "sha": "3dd7ce5c3326" }],

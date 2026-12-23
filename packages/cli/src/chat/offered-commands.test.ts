@@ -21,7 +21,6 @@ const AUDIT_DEAD_ENDS = [
   "/disable",
   "/stickers",
   "/passes",
-  "/focus",
   "/scroll-speed",
   "/claude-api",
   "/desktop",

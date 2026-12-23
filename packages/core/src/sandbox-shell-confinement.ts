@@ -380,7 +380,7 @@ export interface SandboxConfinementReport {
     /** The home credential stores the kernel does not deny while writes are enforced, with why. Present exactly when non-empty. */
     readonly unconfinedHomeStores?: readonly SandboxUnconfinedHomeStore[];
     /** Linux, when shell confinement was asked for: the mount namespace's state (see {@link SandboxMountNamespaceReport}). */
-    readonly mountNamespace?: SandboxMountNamespaceReport;
+    readonly mountNamespace?: SandboxMountNamespaceReport; /** Present beside a `mountNamespace` that is not enforced: whether a command can open a Unix socket, the host's included. */ readonly unixSockets?: "open" | "blocked";
     readonly reason?: string;
     readonly warnings: readonly string[];
   };
@@ -844,7 +844,7 @@ export interface SandboxConfinementReportInput {
   /** The network line; its summary is appended to the report's. */
   readonly network?: SandboxNetworkReport;
   /** Linux only, when shell confinement was asked for: what the mount namespace enforces, or why it cannot. */
-  readonly mountNamespace?: SandboxMountNamespaceReport;
+  readonly mountNamespace?: SandboxMountNamespaceReport; /** Read where `mountNamespace` is not enforced: whether a command can open a Unix socket. */ readonly unixSockets?: "open" | "blocked";
 }
 
 /**
@@ -889,14 +889,14 @@ export function describeSandboxConfinement(
   const writeEnforced = input.shell.active;
   const kernelRules = writeEnforced ? input.shell.kernelRules : undefined;
   const unconfinedHomeStores = writeEnforced ? input.shell.unconfinedHomeStores ?? [] : [];
-  const mountNamespace = ownField(input, "mountNamespace");
+  const mountNamespace = ownField(input, "mountNamespace"), unixSockets = mountNamespace?.enforced === false ? ownField(input, "unixSockets") : undefined;
   const warnings = [
     ...(writeEnforced ? [] : [SANDBOX_SHELL_WRITES_UNCONFINED_WARNING, SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING]),
     ...(kernelRules !== undefined ? [] : [SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING]),
     ...unconfinedHomeStores.map((entry) => `~/${entry.store} is NOT kernel-denied: ${HOME_STORE_REASON_TEXT[entry.reason]}.`),
     SANDBOX_SHELL_READS_UNCONFINED_WARNING,
     ...(mountNamespace !== undefined && !mountNamespace.enforced
-      ? [`${SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING}${mountNamespace.reason === undefined ? "" : ` (${mountNamespace.reason})`}`]
+      ? [`${SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING}${mountNamespace.reason === undefined ? "" : ` (${mountNamespace.reason})`}`, ...(unixSockets === undefined ? [] : [unixSockets === "open" ? SANDBOX_UNIX_SOCKETS_OPEN_WARNING : "A command cannot open a Unix socket here: nobody approves this sandbox's commands one by one."])]
       : []),
     ...(mountNamespace !== undefined && mountNamespace.enforced ? [SANDBOX_MOUNT_NAMESPACE_SOCKET_SCOPE_NOTE] : [])
   ];
@@ -936,7 +936,7 @@ export function describeSandboxConfinement(
       policyEnforcement: writeEnforced ? "kernel-and-text-guard" : "text-guard-only",
       ...(kernelRules === undefined ? {} : { kernelRules }),
       ...(unconfinedHomeStores.length === 0 ? {} : { unconfinedHomeStores: unconfinedHomeStores.map((entry) => ({ ...entry })) }),
-      ...(mountNamespace === undefined ? {} : { mountNamespace }),
+      ...(mountNamespace === undefined ? {} : { mountNamespace }), ...(unixSockets === undefined ? {} : { unixSockets }),
       ...(input.shell.inactiveReason === undefined ? {} : { reason: input.shell.inactiveReason }),
       warnings
     },
@@ -959,3 +959,6 @@ void shellConfinementInputFieldsComplete;
 // PPOLL-SANDBOX: imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownOptionCopy, type EveryField } from "./sandbox-request.js";
 import { ownField } from "./own-fields.js";
+/** Stated where no mount namespace hides the host's Unix sockets and a command may open them. */
+export const SANDBOX_UNIX_SOCKETS_OPEN_WARNING =
+  "The host's Unix sockets (docker's, the ssh agent's, the user service manager's) are open to a command, and work it hands them runs outside the sandbox.";

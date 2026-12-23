@@ -235,7 +235,7 @@ function firstText(...values: readonly unknown[]): string | undefined {
 
 /** One terminal-safe line: escape sequences and control characters removed, line breaks folded to spaces. */
 function line(text: string): string {
-  return sanitizedTerminalText(text).replace(/\s*[\r\n]+\s*/g, " ").trim();
+  return sanitizedTerminalText(text).replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space)).trim();
 }
 
 function write(io: TeamCommandIo | StudioReadIo, text: string): void {

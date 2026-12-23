@@ -120,7 +120,7 @@ export function extractJsonObject(text: string): JsonObject | undefined {
 }
 
 function stripCodeFence(text: string): string {
-  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+  const fence = /```(?:json)?\s*(?!\s)([\s\S]*?)```/i.exec(text);
   return fence !== null ? fence[1]!.trim() : text.trim();
 }
 

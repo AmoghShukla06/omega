@@ -25,8 +25,8 @@ export interface JsonReplyExtractionOptions {
   readonly accept?: (value: JsonValue) => boolean;
 }
 
-const WHOLE_FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/i;
-const ANY_FENCE = /```(?:json)?[^\S\n]*\n?([\s\S]*?)```/gi;
+const WHOLE_FENCE = /^```(?:json)?\s*(?!\s)(|[\s\S]*?\S)\s*```$/i;
+const ANY_FENCE = /```(?:json)?[^\S\n]*(?![^\S\n])\n?([\s\S]*?)```/gi;
 // Bounds the span scan so a long reply full of braces cannot make extraction quadratic for long.
 const MAX_SPAN_STARTS = 64;
 

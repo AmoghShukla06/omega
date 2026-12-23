@@ -503,7 +503,7 @@ function parseDecompositionResponse(
   onDiagnostic?: DecompositionDiagnosticSink
 ): TbTaskDecomposition {
   // Extract JSON from the response (model might wrap it in backticks)
-  const jsonMatch = /\{[\s\S]*\}/.exec(text);
+  const jsonMatch = /\{(?<!\{[\s\S]*?\{)[\s\S]*\}/.exec(text);
   if (jsonMatch === null) {
     return { mode: "single" };
   }

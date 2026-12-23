@@ -227,20 +227,21 @@ export async function skillCommand(
   // artifact passed. Without one the signature is merely present, and the verdict must not say otherwise.
   const signatureVerified = result.ok && signed && verifySignature !== undefined;
 
+  const say = (text: string) => out.write(wrapOutside(text, terminalColumns()));
   if (json) {
     out.write(JSON.stringify({ ...result, signatureVerified }) + "\n");
   } else if (result.ok && signed && verifySignature === undefined) {
-    out.write(
-      `skill artifact '${typedArtifact.skill?.name ?? artifactPath}' passed checks; ` +
+    say(
+      `skill artifact '${consentText(String(typedArtifact.skill?.name ?? artifactPath))}' passed checks; ` +
         "signature present, NOT cryptographically verified (set OMEGA_SKILL_SIGNING_KEY or pass --public-key)\n"
     );
   } else if (result.ok) {
-    out.write(
-      `skill artifact '${typedArtifact.skill?.name ?? artifactPath}' verified OK\n`
+    say(
+      `skill artifact '${consentText(String(typedArtifact.skill?.name ?? artifactPath))}' verified OK\n`
     );
   } else {
-    out.write(
-      `skill artifact '${typedArtifact.skill?.name ?? artifactPath}' BLOCKED: ${result.blockedReason}\n`
+    say(
+      `skill artifact '${consentText(String(typedArtifact.skill?.name ?? artifactPath))}' BLOCKED: ${consentText(String(result.blockedReason), 1000)}\n`
     );
   }
 
@@ -253,3 +254,4 @@ export async function skillCommand(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+import { consentText, terminalColumns, wrapOutside } from "./consent-text.js";

@@ -229,7 +229,7 @@ A scripted model skips the vendor's provider code. To test the request body a ve
 
 <details><summary>Source</summary>
 
-An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:315-332`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7750-7755`.
+An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:315-332`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7751-7756`.
 
 </details>
 

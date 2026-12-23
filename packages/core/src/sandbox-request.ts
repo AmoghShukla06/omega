@@ -30,7 +30,7 @@ export type EveryField<T, List extends readonly PropertyKey[]> = [Exclude<keyof 
 
 /** Every optional field of {@link SandboxRunCommand}, as declared in types.ts. */
 export const SANDBOX_RUN_COMMAND_FIELDS = [
-  "args", "cwd", "env", "maxOutputBytes", "onStderrChunk", "onStdoutChunk", "signal", "stdin", "timeoutMs"
+  "args", "cwd", "env", "maxOutputBytes", "onStderrChunk", "onStdoutChunk", "outputEncoding", "signal", "stdin", "timeoutMs"
 ] as const satisfies readonly (keyof SandboxRunCommand)[];
 const runCommandFieldsComplete: EveryField<Omit<SandboxRunCommand, "command">, typeof SANDBOX_RUN_COMMAND_FIELDS> = true;
 void runCommandFieldsComplete;
@@ -67,6 +67,32 @@ export function hostVariable(name: string): string | undefined {
   return Object.hasOwn(process.env, name) ? process.env[name] : undefined;
 }
 
+/** Which of a command's arguments are text to look for and open no file, by that very array of arguments. */
+const searchText = new WeakMap<readonly string[], ReadonlySet<number>>();
+
+/**
+ * `args` of a search, with its pattern and its glob marked as text, so that the sandbox's command check does not read them
+ * as files the search opens. The caller must keep what the search shows inside the sandbox's rules. The mark belongs to
+ * this array: a command a model writes never has one, and a command built anew from the words loses it.
+ */
+export function withSearchText(args: string[]): string[] {
+  const text = new Set<number>();
+  // A value is never read as a flag, and after `--` come paths.
+  for (let index = 0; index < args.length && args[index] !== "--"; index += 1) {
+    if (["--regexp", "-e", "--glob"].includes(args[index]!)) text.add((index += 1));
+    else if (args[index]!.startsWith("--include=")) text.add(index);
+  }
+  searchText.set(args, text);
+  return args;
+}
+
+/** `argv` with a blank for every argument of `command` marked by {@link withSearchText}. */
+export function withoutSearchText(command: SandboxRunCommand, argv: readonly string[] | undefined): readonly string[] | undefined {
+  const args = ownField(command, "args"), text = args === undefined ? undefined : searchText.get(args);
+  if (args === undefined || text === undefined) return argv;
+  return (argv ?? [command.command, ...args]).map((word, index) => (text.has(index - 1) ? "" : word));
+}
+
 /**
  * The command request as the caller set it: `command` and each optional field the request holds itself or through its
  * own class or base object, in an object with no prototype, and `env` as its own entries only.
@@ -75,7 +101,11 @@ export function ownRunCommand(command: SandboxRunCommand): SandboxRunCommand {
   const copy = ownOptionCopy(command, ["command", ...SANDBOX_RUN_COMMAND_FIELDS]) as { -readonly [K in keyof SandboxRunCommand]: SandboxRunCommand[K] };
   if (copy.env !== undefined) copy.env = ownEnvironmentMap(copy.env);
   // One argv for every reader: the guard reads it, then the executor spawns it, with awaits between.
-  if (copy.args !== undefined) copy.args = Object.freeze([...copy.args]) as string[];
+  if (copy.args !== undefined) {
+    const text = searchText.get(copy.args);
+    copy.args = Object.freeze([...copy.args]) as string[];
+    if (text !== undefined) searchText.set(copy.args, text);
+  }
   return copy as SandboxRunCommand;
 }
 

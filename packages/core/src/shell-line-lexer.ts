@@ -58,6 +58,11 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
+  /**
+   * Where each word of the line itself (not of a substitution) stands in it, and the target of each redirect: for a
+   * here-document, where its text stands.
+   */
+  readonly spans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
 
 const MAX_NESTING = 16;
@@ -69,19 +74,20 @@ const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"])
 export function lexShellLine(line: string): ShellLexResult {
   const lexer = new Lexer(line, 0, []);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies };
+  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans };
 }
 
 interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
   readonly quoted: boolean;
-  readonly redirect: { heredoc?: readonly ShellPart[] };
+  readonly redirect: { readonly target: ShellWord; heredoc?: readonly ShellPart[] };
 }
 
 class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
+  readonly spans = new Map<ShellWord, readonly [number, number]>();
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
@@ -141,7 +147,9 @@ class Lexer {
         tokens.push(this.redirect(redirect[1]!));
         continue;
       }
+      const start = this.i;
       const word = this.word();
+      this.spans.set(word, [start, this.i]);
       // `case … in pat)` inside `$(…)`: that `)` ends a pattern, not the substitution. Counted only at
       // a command position (first token, or after an operator), where `case`/`esac` are keywords.
       const previous = tokens[tokens.length - 1];
@@ -163,7 +171,9 @@ class Lexer {
       this.anomalies.push(`redirect ${op} has no target`);
       return { kind: "redirect", op };
     }
+    const start = this.i;
     const target = this.word();
+    this.spans.set(target, [start, this.i]);
     const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
       this.pending.push({
@@ -182,16 +192,20 @@ class Lexer {
     this.pending = [];
     for (const doc of pending) {
       const lines: string[] = [];
+      const start = this.i;
+      let end = start;
       let closed = false;
       while (this.i < this.src.length) {
-        const end = this.src.indexOf("\n", this.i);
-        const raw = this.src.slice(this.i, end < 0 ? this.src.length : end);
-        this.i = end < 0 ? this.src.length : end + 1;
+        const newline = this.src.indexOf("\n", this.i);
+        const raw = this.src.slice(this.i, newline < 0 ? this.src.length : newline);
+        end = this.i;
+        this.i = newline < 0 ? this.src.length : newline + 1;
         const lineText = doc.stripTabs ? raw.replace(/^\t+/, "") : raw;
         if (lineText === doc.delimiter) { closed = true; break; }
         lines.push(lineText);
       }
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
+      this.spans.set(doc.redirect.target, [start, end]);
       const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
       doc.redirect.heredoc = doc.quoted ? [{ kind: "text", text: body, quoted: true }] : this.sub(body).expandingText(undefined);
     }

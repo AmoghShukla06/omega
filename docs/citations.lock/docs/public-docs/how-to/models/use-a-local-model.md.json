@@ -15,7 +15,7 @@
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6997-7007": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7221-7234": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
-      "packages/core/src/models.ts:7235-7249": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
+      "packages/core/src/models.ts:7235-7249": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "6ab35f0b98bb" }],
       "packages/core/src/models.ts:8124-8138": [{ "text": "const serialized: JsonValue[] = [];", "sha": "049404616a65" }],
       "packages/core/src/models.ts:947-958": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:959-964": [{ "text": "/**", "sha": "6bc3d8c74469" }],

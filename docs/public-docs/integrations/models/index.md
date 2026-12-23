@@ -155,7 +155,7 @@ The callback behavior below assumes `auto` mode without an output-stage check or
 | [`openai:`](openai.md) | yes | yes | yes | yes | yes | yes | yes | yes | yes | paid |
 | [`anthropic:`, `claude:`](anthropic.md) | yes | yes | yes | yes | yes | yes | yes | yes | yes | paid |
 | [`google:`, `gemini:`](google-gemini.md) | yes | yes | yes | yes | yes | yes | yes | yes | yes | paid |
-| [`groq:`](groq.md) | yes | yes | no — refused before the call | yes | no | yes | yes | yes | yes | paid |
+| [`groq:`](groq.md) | yes | no — `gpt-oss` reads text only: refused before the call. A Groq model that reads images takes them | no — refused before the call | yes | no | yes | yes | yes | yes | paid |
 | [`openrouter:`](openrouter.md) | yes | yes | yes — a PDF goes out as a file part, { type: "file", file: { filename, file_data } } | yes | no | yes | yes | yes | yes | paid |
 | [`xai:`, `grok:`](xai.md) | yes | yes | no — refused before the call | yes | yes | yes | yes | yes | yes | paid |
 | [`deepseek:`](deepseek.md) | yes | yes | no — refused before the call | yes | no | yes | yes | yes | yes | paid |
@@ -214,6 +214,12 @@ The built-in model registry holds capability facts about a few models, read from
 | `gpt-5.5-pro` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
 | `gpt-5.4-mini` | openai | — | — | — | yes | — | — | — | no | — | — | — |
 | `gpt-5.4-nano` | openai | — | — | — | yes | — | — | — | no | — | — | — |
+| `openai/gpt-oss-120b` | groq | — | — | — | no | — | — | — | — | — | — | — |
+| `openai/gpt-oss-20b` | groq | — | — | — | no | — | — | — | — | — | — | — |
+| `openai/gpt-oss-120b` | openrouter | — | — | — | no | — | — | — | — | — | — | — |
+| `openai/gpt-oss-20b` | openrouter | — | — | — | no | — | — | — | — | — | — | — |
+| `gpt-oss-120b` | cerebras | — | — | — | no | — | — | — | — | — | — | — |
+| `openai/gpt-oss-120b` | baseten | — | — | — | no | — | — | — | — | — | — | — |
 | `gpt-5` | openai | no | yes | yes | yes | yes | no | no | no | 400,000 | 128,000 | — |
 | `gemini-3.5-flash` | google | yes | yes | yes | yes | yes | yes | yes | — | 1,048,576 | 65,536 | $1.50 / $9.00 |
 
@@ -223,7 +229,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_MODELS`: `packages/core/src/model-registry/builtin-models.ts:140-189`. The `openai:` route's lookup: `packages/core/src/model-registry/transport-flags.ts:82-89`. The native Vertex AI provider's limits: `packages/core/src/vertex-gemini-stream.ts:880-888`. An unknown capability behaves like an absent one: `packages/core/src/model-registry/transport-flags.ts:9-10`.
+`BUILTIN_MODELS`: `packages/core/src/model-registry/builtin-models.ts:166-216`. The `openai:` route's lookup: `packages/core/src/model-registry/transport-flags.ts:82-89`. The native Vertex AI provider's limits: `packages/core/src/vertex-gemini-stream.ts:880-888`. An unknown capability behaves like an absent one: `packages/core/src/model-registry/transport-flags.ts:9-10`.
 
 </details>
 
@@ -548,7 +554,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:195-208`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:123-139`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 

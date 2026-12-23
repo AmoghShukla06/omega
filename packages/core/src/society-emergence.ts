@@ -460,7 +460,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
 
 /** One line of text: a line break in a goal, name or capability list must not start a fake `ROLE:` line. */
 export function oneLine(text: string): string {
-  return String(text ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+  return String(text ?? "").replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space)).trim();
 }
 
 function buildBidPrompt(goal: string, role: SocietyRole, candidate: SocietyCandidate): string {

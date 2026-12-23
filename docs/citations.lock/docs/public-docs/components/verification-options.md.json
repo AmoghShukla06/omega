@@ -4,14 +4,14 @@
   "docs": {
     "docs/public-docs/components/verification-options.md": {
       "packages/core/src/acceptance-verifier.ts:43-85": [{ "text": "function valueAtPath(obj: unknown, path: string): unknown {", "sha": "c5246a62bbc6" }],
-      "packages/core/src/anti-thrash-guard.ts:89-191": [{ "text": "export interface AntiThrashGuardOptions {", "sha": "3c7fb1d3fda0" }],
+      "packages/core/src/anti-thrash-guard.ts:89-191": [{ "text": "export interface AntiThrashGuardOptions {", "sha": "d28946679782" }],
       "packages/core/src/calibration-ledger.ts:14-51": [{ "text": "export interface CalibrationInput {", "sha": "da16a99a8e96" }],
       "packages/core/src/evidence-ledger.ts:1140-1237": [{ "text": "export interface SourceDiversityGateResult {", "sha": "76fdaf2ddfa6" }],
       "packages/core/src/evidence-ledger.ts:128-191": [{ "text": "export interface EvidenceLedgerSnapshot {", "sha": "2ffd12299446" }],
       "packages/core/src/evidence-ledger.ts:1384-1448": [{ "text": "export function structuredRowEvidenceRevisionInstruction(gate: StructuredRowEvidenceGateResult): string {", "sha": "10c7edbe0614" }],
       "packages/core/src/evidence-ledger.ts:743-1138": [{ "text": "export function createEvidenceLedger(): EvidenceLedger {", "sha": "2e6c593fa61f" }],
       "packages/core/src/exploration-control.ts:26-162": [{ "text": "/** The outcome of one attempt, as the controller observes it. The verdict + distance come from the proof gate. */", "sha": "fb899d2ecb64" }],
-      "packages/core/src/held-out-answer-verifier.ts:51-151": [{ "text": "export interface HeldOutGateOptions<T> {", "sha": "ba3cca0d0efe" }],
+      "packages/core/src/held-out-answer-verifier.ts:51-151": [{ "text": "export interface HeldOutGateOptions<T> {", "sha": "4bbd83dc9a01" }],
       "packages/core/src/held-out-eval.ts:59-133": [{ "text": "export interface RunHeldOutEvalOptions<TTask extends HeldOutTask> {", "sha": "204c5c9856e4" }],
       "packages/core/src/interpretation-diversity.ts:179-188": [{ "text": "export function interpretationsFromEnumeration(", "sha": "57f652d242d5" }],
       "packages/core/src/interpretation-diversity.ts:88-117": [{ "text": "export interface SelectInterpretationOptions {", "sha": "d890b974e238" }],
@@ -27,7 +27,7 @@
       "packages/core/src/tool-repetition.ts:19-29": [{ "text": "export const OMEGA_TOOL_REPETITION_PROTOCOL = \"omega-tool-repetition/v1\" as const;", "sha": "287f2a923fb0" }],
       "packages/core/src/tree-certifier.ts:125-174": [{ "text": "export function createTreeCertifier(options: TreeCertifierOptions): TreeCertifier {", "sha": "c74b1915504a" }],
       "packages/core/src/understand-first.ts:103-189": [{ "text": "export interface BuildPromptOptions {", "sha": "bd243f9f5bb1" }],
-      "packages/core/src/understand-first.ts:294-326": [{ "text": "export function parseUnderstanding(text: string): TaskUnderstanding {", "sha": "dc2dda4a0413" }],
+      "packages/core/src/understand-first.ts:294-326": [{ "text": "export function parseUnderstanding(text: string): TaskUnderstanding {", "sha": "a1ee07668f53" }],
       "packages/core/src/understand-first.ts:348-371": [{ "text": "export async function runUnderstanding(opts: RunUnderstandingOptions): Promise<TaskUnderstanding> {", "sha": "7f35ba6fc45d" }],
       "packages/core/src/verification-gate.ts:52-92": [{ "text": "export function decideAcceptance(v: AcceptanceInput): AcceptanceDecision {", "sha": "d1be0c4d8be9" }],
       "packages/core/src/verified-task-tree.ts:366": [{ "text": "const concurrency = Math.max(1, options.concurrency ?? 4);", "sha": "837582ad0559" }],
@@ -37,7 +37,7 @@
       "packages/core/src/verified-task-tree.ts:801": [{ "text": "options.memory?.saveDecomposition(goalKeyOf(node.goal), liveChildren.map((c) => goalKeyOf(c.goal)));", "sha": "b96443b04961" }],
       "packages/core/src/verified-tree-gate-adapter.ts:19-80": [{ "text": "export interface ExecutedRealityCertifierOptions {", "sha": "aab663d14b1b" }],
       "packages/core/src/verified-tree-memory.ts:44-182": [{ "text": "export interface VerifiedTreeMemory {", "sha": "fe2c353fce60" }],
-      "packages/core/src/verified-tree-society-adapter.ts:182-237": [{ "text": "export interface LlmNodeDecomposerOptions {", "sha": "4e966d475c27" }],
+      "packages/core/src/verified-tree-society-adapter.ts:182-237": [{ "text": "export interface LlmNodeDecomposerOptions {", "sha": "251ed60f2a37" }],
       "packages/core/src/verified-tree-society-adapter.ts:243-295": [{ "text": "export interface VerifiedSocietySolverOptions {", "sha": "864bcc3af1d9" }],
       "packages/core/src/verified-tree-society-adapter.ts:43-176": [{ "text": "export interface AgentNodeSolverOptions {", "sha": "abae02abaae7" }]
     }

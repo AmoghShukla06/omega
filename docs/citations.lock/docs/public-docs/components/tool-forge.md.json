@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/components/tool-forge.md": {
       "packages/cli/src/chat/chat-forge-wiring.ts:321-443": [{ "text": "const storePath = location.explicit || input.workspaceRoot !== undefined ? location.path : undefined;", "sha": "d5a3b2682559" }],
-      "packages/cli/src/chat/forge-sandbox.ts:8-74": [{ "text": "/**", "sha": "1fedfbf20a79" }],
+      "packages/cli/src/chat/forge-sandbox.ts:8-74": [{ "text": "/**", "sha": "b57b1277c554" }],
       "packages/cli/src/chat/forge-sandbox.ts:87-101": [{ "text": "/**", "sha": "3c19ecb93f84" }],
       "packages/cli/src/chat/help-text.ts:65-69": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "b5a66e65cbb8" }],
       "packages/cli/src/chat/omega-runtime.ts:1060-1106": [{ "text": "// leaves `not-run` verifier results fail-closed until that handoff is added end-to-end.", "sha": "aefa4fcd7fd0" }],
-      "packages/cli/src/chat/tui/slash.ts:151": [{ "text": "{ name: \"/processes\", summary: \"show and manage running work (also /ps)\", aliases: [\"/ps\"] },", "sha": "82e5666673b0" }],
+      "packages/cli/src/chat/tui/slash.ts:153": [{ "text": "{ name: \"/processes\", summary: \"show and manage running work (also /ps)\", aliases: [\"/ps\"] },", "sha": "82e5666673b0" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1734-1738": [{ "text": "function codeWorkerForgeOn(organOn: boolean, input: Pick<RunCodeWorkerChatRuntimeInput, \"sandboxRoot\" | \"env\">): boolean {", "sha": "37d26c9a29e9" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1750-1761": [{ "text": "/**", "sha": "b8c654b53719" }],
       "packages/cli/src/code-worker-chat-runtime.ts:295-316": [{ "text": "const organOn = (name: string): boolean => !minimal && !input.args.includes(`--no-${name}`);", "sha": "8f0a948417af" }],

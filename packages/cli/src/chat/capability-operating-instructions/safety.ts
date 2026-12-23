@@ -24,7 +24,7 @@ const MASKED_VALUE_INSTRUCTION =
   "say Omega masked it before you saw it.";
 
 const PROTECTED_LOCAL_PATHS_INSTRUCTION =
-  "Protected local paths are denied by the chat sandbox: `.git`, `.env`, `.ssh`, `secrets`, and `.omega`. " +
+  "Protected local paths are denied by the chat sandbox: `.git`, `.env` and its variants such as `.env.local` (not templates such as `.env.example`), `.ssh`, `secrets`, and `.omega`. " +
   "Do not probe or mention those local paths in shell commands; for coding tasks, clone into an explicit " +
   "working directory and inspect normal source files with list/find/read/grep instead of checks like `test -d .git`. " +
   "Remote repository URLs ending in `.git` are allowed when they are the clone URL.";

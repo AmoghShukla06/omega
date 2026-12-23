@@ -127,7 +127,7 @@
       "packages/core/src/tools.ts:55-56": [{ "text": "/** Execution-exception policy; defaults to \"return\". A per-execution policy takes precedence. */", "sha": "b6d830fe4497" }],
       "packages/core/src/tools.ts:602-619": [{ "text": "", "sha": "f2d9620860d6" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
-      "packages/core/src/types.ts:1497-1503": [{ "text": "/** Validated W3C caller context; absent starts a new trace. Does not override the sink's sampling policy. */", "sha": "b8301f380642" }]
+      "packages/core/src/types.ts:1499-1505": [{ "text": "/** Validated W3C caller context; absent starts a new trace. Does not override the sink's sampling policy. */", "sha": "b8301f380642" }]
     }
   }
 }

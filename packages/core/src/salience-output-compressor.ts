@@ -50,7 +50,7 @@ const HIGH_SALIENCE_PATTERNS: readonly RegExp[] = [
 const MEDIUM_SALIENCE_PATTERNS: readonly RegExp[] = [
   /^\s+File "[^"]+", line \d+/u,
   /^\s+at\s+\S+\s*\([^)]+:\d+(?::\d+)?\)/u,
-  /[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+(?::\d+)?:/u,
+  /[A-Za-z0-9_./-]\.[A-Za-z0-9]+:\d+(?::\d+)?:/u,
   /\b(?:warning:|warn:|test result:|tests?:|passed|failures?:|errors?:)\b/iu,
   /^(?:---|\+\+\+)\s+\S+/u,
 ];

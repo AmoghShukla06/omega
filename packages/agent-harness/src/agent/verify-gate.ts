@@ -923,7 +923,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
 
   // ── Evidence that a test ran (`testsRan`) ──────────────────────────────────────────────────────────────────────
   const CSI = /\u001b\[[0-?]*[ -/]*[@-~]/gu;
-  const lineList = (text: string): string[] => text.replace(CSI, "").split("\n").map((line) => line.replace(/[ \t\r]+$/u, ""));
+  const lineList = (text: string): string[] => text.replace(CSI, "").split("\n").map((line) => line.replace(/(?<![ \t\r])[ \t\r]+$/u, ""));
   const nonEmpty = (lines: readonly string[]): string[] => lines.filter((line) => line !== "");
   // A term's word may have more than one word (`1 subtests passed`); such a term is never one of a passing run's.
   const PYTEST_SUMMARY = /^(?:=+ )?(\d+ [a-z]+(?: [a-z]+)*(?:, \d+ [a-z]+(?: [a-z]+)*)*) in \d+(?:\.\d+)?s(?: \(\d+:\d{2}:\d{2}\))?(?: =+)?$/u;

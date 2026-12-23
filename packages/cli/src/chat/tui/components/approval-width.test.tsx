@@ -123,7 +123,7 @@ const read = (rows: readonly string[]): string =>
   rows
     .map((row) =>
       row
-        .replace(/^[║│]/u, "")
+        .replace(/^[║│]?\s*(?:\u21b3 )?/u, "")
         .replace(/[║│]?\s*$/u, "")
         .replaceAll(" ", ""),
     )

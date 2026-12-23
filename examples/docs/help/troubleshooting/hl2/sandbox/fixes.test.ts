@@ -153,7 +153,7 @@ test("fix-confinement: auto confines where the host can, runs everywhere, and re
     await assert.rejects(required.run({ command: "node", args: ["--version"] }), (error: Error) => {
       assert.match(
         error.message,
-        /^Sandbox shell confinement is required but unavailable, so the command was refused: Landlock is active, but the Linux mount namespace it needs is unavailable \(.+\)\. Recovery: enable unprivileged user namespaces /
+        /^Sandbox shell confinement is required but unavailable, so the command was refused: Landlock is active, but the Linux mount namespace it needs is unavailable \(.+\)\. A program that set confineShell: "required" itself can set confineShell: "auto" instead; .+ Recovery: enable unprivileged user namespaces /
       );
       return true;
     });

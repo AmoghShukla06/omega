@@ -165,9 +165,9 @@ function displayValue(field: ElicitationField, value: string | boolean): string 
   const str = typeof value === "string" ? value : String(value);
   if (field.kind === "enum") {
     const label = field.options?.find((option) => option.value === str)?.label ?? str;
-    return str.length > 0 ? `‹ ${label} ›` : "‹ choose ›";
+    return str.length > 0 ? `‹ ${printableName(label)} ›` : "‹ choose ›";
   }
-  return str.length > 0 ? str : "(empty)";
+  return str.length > 0 ? laidOutLine(str) : "(empty)";
 }
 
 /** The MCP elicitation form. Thin shell: all keystroke/validation logic is the pure exports above. */
@@ -182,7 +182,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
   const [refused, setRefused] = useState(false);
 
   const inner = Math.max(20, columns - 8);
-  const messageLines = useMemo(() => message.split("\n").flatMap((l) => wrap(l, inner)), [message, inner]);
+  const messageLines = useMemo(() => message.split("\n").flatMap((l) => wrap(printableName(l), inner)), [message, inner]);
   const errorFor = (name: string): string | undefined => errors.find((error) => error.field === name)?.message;
 
   useInput((ch, key) => {
@@ -238,7 +238,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
   return (
     <Box borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text>
-        <Text bold color={theme.warn}>{`⚠ MCP server "${serverName}" needs your input`}</Text>
+        <Text bold color={theme.warn}>{`⚠ MCP server "${consentText(serverName, CONSENT_NAME_MAX)}" needs your input`}</Text>
         <Text color={theme.dim}>{" · queued · answerable via omega permissions"}</Text>
       </Text>
       {waitingCount > 0 ? <Text color={theme.dim}>{`${waitingCount} more waiting after this one`}</Text> : null}
@@ -269,7 +269,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
               <Box key={field.name} flexDirection="column">
                 <Text>
                   <Text color={focused ? theme.warn : theme.muted}>{focused ? "› " : "  "}</Text>
-                  <Text color={focused ? theme.text : theme.muted} bold={focused}>{field.title}</Text>
+                  <Text color={focused ? theme.text : theme.muted} bold={focused}>{consentText(field.title)}</Text>
                   <Text color={theme.dim}>{field.required ? " *" : ""}</Text>
                   <Text color={theme.dim}>{"  "}</Text>
                   <Text color={focused ? theme.accent : theme.muted}>{displayValue(field, values[field.name] ?? "")}</Text>
@@ -278,9 +278,9 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
                   ) : null}
                 </Text>
                 {focused && field.description !== undefined ? (
-                  <Text color={theme.dim}>{`    ${field.description}`}</Text>
+                  <Text color={theme.dim}>{`    ${printableName(field.description)}`}</Text>
                 ) : null}
-                {err !== undefined ? <Text color={theme.danger}>{`    ${err}`}</Text> : null}
+                {err !== undefined ? <Text color={theme.danger}>{`    ${printableName(err)}`}</Text> : null}
               </Box>
             );
           })}
@@ -294,3 +294,6 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
     </Box>
   );
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONSENT_NAME_MAX, consentText, laidOutLine, printableName } from "../../../consent-text.js";

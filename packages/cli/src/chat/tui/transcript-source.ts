@@ -15,6 +15,8 @@
  *  - `/copy [n]` + `/raw` parsing, copy-target resolution, the OSC-52 escape, the OS clipboard
  *    bridge command table, and TRUE receipt copy for each delivery outcome.
  */
+import stringWidth from "string-width";
+import wrapAnsi from "wrap-ansi";
 import {
   codeBlockChooseHeader,
   codeBlockFirstLine,
@@ -23,10 +25,12 @@ import {
   codeBlockNoneMessage,
   codeBlockOutOfRangeMessage,
   selectCodeBlock,
-  type CodeBlock
+  type CodeBlock,
 } from "../code-blocks.js";
 import type { TuiMessage, TuiRole } from "./types.js";
 import { summarizeToolProgressGroup } from "./tool-progress.js";
+import { formatToolOutput } from "./tool-card-body.js";
+import { readToolOutputFile } from "./tool-output-artifacts.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -40,6 +44,9 @@ export interface TranscriptEntry {
   readonly title: string;
   /** The exact copy source: durable record content where matched, else the live text/output. */
   readonly rawText: string;
+  /** Retained provider reasoning attached to an assistant entry, shown in the pager and search. */
+  readonly reasoning?: string;
+  readonly reasoningDurationMs?: number;
   /** 1-based conversation turn for user entries; absent for replies, tools and system rows. */
   readonly turn?: number;
   /** "record" when the durable session record supplied the raw source; "live" otherwise. */
@@ -60,9 +67,10 @@ function isTurnEcho(message: TuiMessage): boolean {
   );
 }
 
-/** Both standalone cards and group members copy their retained human-readable body. */
+/** Both standalone cards and group members copy the saved body, falling back to the retained preview. */
 function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
-  return tool?.output ?? fallback;
+  const saved = tool?.outputPath === undefined ? undefined : readToolOutputFile(tool.outputPath);
+  return saved ?? tool?.output ?? fallback;
 }
 
 /** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */
@@ -84,6 +92,24 @@ function toolTitle(message: TuiMessage): string {
   return `tool ${glyph} ${tool.name}${detail}${elapsed}`;
 }
 
+function reasoningFields(
+  message: TuiMessage,
+): Pick<TranscriptEntry, "reasoning" | "reasoningDurationMs"> {
+  if (
+    message.role !== "assistant" ||
+    message.reasoning === undefined ||
+    message.reasoning.length === 0
+  ) {
+    return {};
+  }
+  return {
+    reasoning: message.reasoning,
+    ...(message.reasoningDurationMs !== undefined
+      ? { reasoningDurationMs: message.reasoningDurationMs }
+      : {}),
+  };
+}
+
 /**
  * Merge the live transcript with the durable record. Alignment runs BACKWARD from the newest
  * turn: the live view shows the conversation's tail (a `/clear` empties the screen, never the
@@ -93,11 +119,13 @@ function toolTitle(message: TuiMessage): string {
  */
 export function buildTranscriptEntries(
   live: readonly TuiMessage[],
-  durable: readonly TuiMessage[] | undefined
+  durable: readonly TuiMessage[] | undefined,
 ): TranscriptSource {
   // a restored `/compact` summary row is part of the record but not a turn: it takes no
   // part in the turn alignment and is listed under its own label with the stored summary text.
-  const durableRows = (durable ?? []).filter((m) => m.compactionSummary !== undefined || m.role === "user" || m.role === "assistant");
+  const durableRows = (durable ?? []).filter(
+    (m) => m.compactionSummary !== undefined || m.role === "user" || m.role === "assistant",
+  );
   const recordTurns = durableRows.filter((m) => m.compactionSummary === undefined);
   const liveTurnIdx: number[] = [];
   live.forEach((message, index) => {
@@ -115,7 +143,10 @@ export function buildTranscriptEntries(
     rawByLiveIdx.set(liveTurnIdx[i]!, recordTurns[cursor]!.text);
     cursor -= 1;
   }
-  const firstAligned = cursor + 1 < recordTurns.length ? durableRows.indexOf(recordTurns[cursor + 1]!) : durableRows.length;
+  const firstAligned =
+    cursor + 1 < recordTurns.length
+      ? durableRows.indexOf(recordTurns[cursor + 1]!)
+      : durableRows.length;
   const older = durableRows.slice(0, firstAligned);
   const olderHasSummary = older.some((message) => message.compactionSummary !== undefined);
   const entries: TranscriptEntry[] = [];
@@ -132,16 +163,32 @@ export function buildTranscriptEntries(
     const rawText = summary !== undefined ? summary.text : message.text;
     const role = summary !== undefined ? "system" : message.role;
     const selectedTurn = turnFor(role, rawText);
-    entries.push(summary !== undefined
-      ? { n: entries.length + 1, role: "system", title: summary.label, rawText, source: "record" }
-      : { n: entries.length + 1, role: message.role, title: message.role, rawText, ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}), source: "record" });
+    entries.push(
+      summary !== undefined
+        ? { n: entries.length + 1, role: "system", title: summary.label, rawText, source: "record" }
+        : {
+            n: entries.length + 1,
+            role: message.role,
+            title: message.role,
+            rawText,
+            ...reasoningFields(message),
+            ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}),
+            source: "record",
+          },
+    );
   }
   for (let i = 0; i < live.length; i += 1) {
     const message = live[i]!;
     // The record lists the summary row above; its repaint on screen is the same row.
     if (message.compactionSummary !== undefined && olderHasSummary) continue;
     if (message.compactionSummary !== undefined) {
-      entries.push({ n: entries.length + 1, role: "system", title: message.compactionSummary.label, rawText: message.compactionSummary.text, source: "live" });
+      entries.push({
+        n: entries.length + 1,
+        role: "system",
+        title: message.compactionSummary.label,
+        rawText: message.compactionSummary.text,
+        source: "live",
+      });
       continue;
     }
     if (message.role === "tool") {
@@ -149,16 +196,17 @@ export function buildTranscriptEntries(
         n: entries.length + 1,
         role: "tool",
         title: toolTitle(message),
-        rawText: message.toolGroup !== undefined && message.toolGroup.length > 0
-          ? message.toolGroup
-              .map((tool) => {
-                const header = `${tool.name}${tool.detail !== undefined ? ` ${tool.detail}` : ""}${tool.summary !== undefined ? ` · ${tool.summary}` : ""}`;
-                const body = toolBodySource(tool, "");
-                return body.length > 0 ? `${header}\n${body}` : header;
-              })
-              .join("\n")
-          : toolBodySource(message.tool, message.text),
-        source: "live"
+        rawText:
+          message.toolGroup !== undefined && message.toolGroup.length > 0
+            ? message.toolGroup
+                .map((tool) => {
+                  const header = `${tool.name}${tool.detail !== undefined ? ` ${tool.detail}` : ""}${tool.summary !== undefined ? ` · ${tool.summary}` : ""}`;
+                  const body = toolBodySource(tool, "");
+                  return body.length > 0 ? `${header}\n${body}` : header;
+                })
+                .join("\n")
+            : toolBodySource(message.tool, message.text),
+        source: "live",
       });
       continue;
     }
@@ -171,12 +219,13 @@ export function buildTranscriptEntries(
       title: message.role,
       rawText,
       ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}),
-      source: raw !== undefined ? "record" : "live"
+      source: raw !== undefined ? "record" : "live",
+      ...reasoningFields(message),
     });
   }
   return {
     entries,
-    durableBacked: durable !== undefined && (rawByLiveIdx.size > 0 || older.length > 0)
+    durableBacked: durable !== undefined && (rawByLiveIdx.size > 0 || older.length > 0),
   };
 }
 
@@ -191,6 +240,8 @@ export interface PagerLine {
   readonly kind: PagerLineKind;
   /** The entry this line belongs to (headers + bodies) — separators have none. */
   readonly entryN?: number;
+  /** On a wrapped display row: the index of the logical line it was cut from. */
+  readonly sourceIndex?: number;
 }
 
 /** One row in the pager's optional two-column unified-diff view. */
@@ -205,7 +256,13 @@ export interface SideBySideRow {
   readonly kind: PagerLineKind;
   readonly entryN?: number;
   readonly hunk?: boolean;
+  /** On a display row: the index of the split row it was cut from. */
+  readonly sourceIndex?: number;
 }
+
+/** One terminal row of the pager, from either view. */
+export type PagerRow = PagerLine &
+  Pick<SideBySideRow, "left" | "right" | "leftChange" | "rightChange">;
 
 export function isDiffHunk(text: string): boolean {
   return /^@@\s-\d/.test(text);
@@ -235,12 +292,23 @@ export function sideBySideRows(lines: readonly PagerLine[]): readonly SideBySide
   while (i < lines.length) {
     const line = lines[i]!;
     if (!isDiffHunk(line.text)) {
-      rows.push({ full: line.text, text: line.text, kind: line.kind, ...(line.entryN === undefined ? {} : { entryN: line.entryN }) });
+      rows.push({
+        full: line.text,
+        text: line.text,
+        kind: line.kind,
+        ...(line.entryN === undefined ? {} : { entryN: line.entryN }),
+      });
       i += 1;
       continue;
     }
     foundHunk = true;
-    rows.push({ full: line.text, text: line.text, kind: "heading", hunk: true, ...(line.entryN === undefined ? {} : { entryN: line.entryN }) });
+    rows.push({
+      full: line.text,
+      text: line.text,
+      kind: "heading",
+      hunk: true,
+      ...(line.entryN === undefined ? {} : { entryN: line.entryN }),
+    });
     i += 1;
     while (i < lines.length && !isDiffBoundary(lines[i]!.text)) {
       const current = lines[i]!;
@@ -263,14 +331,22 @@ export function sideBySideRows(lines: readonly PagerLine[]): readonly SideBySide
             text: `${leftText} │ ${rightText}`,
             kind: left !== undefined ? "code" : "bullet",
             ...(left?.entryN !== undefined || right?.entryN !== undefined
-              ? { entryN: left?.entryN ?? right?.entryN } as { readonly entryN: number }
-              : {})
+              ? ({ entryN: left?.entryN ?? right?.entryN } as { readonly entryN: number })
+              : {}),
           });
         }
         continue;
       }
       const text = current.text.startsWith(" ") ? current.text.slice(1) : current.text;
-      rows.push({ left: text, right: text, leftChange: "context", rightChange: "context", text: `${text} │ ${text}`, kind: current.kind, ...(current.entryN === undefined ? {} : { entryN: current.entryN }) });
+      rows.push({
+        left: text,
+        right: text,
+        leftChange: "context",
+        rightChange: "context",
+        text: `${text} │ ${text}`,
+        kind: current.kind,
+        ...(current.entryN === undefined ? {} : { entryN: current.entryN }),
+      });
       i += 1;
     }
   }
@@ -297,12 +373,21 @@ function classifyLine(text: string, inCode: boolean): PagerLineKind {
   return "body";
 }
 
+function thoughtDurationLabel(durationMs: number | undefined): string {
+  if (durationMs === undefined) return "0s";
+  const seconds = Math.max(0, durationMs) / 1000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
 /**
  * Flatten entries into display lines: a numbered header per entry, then its FULL body (tool cards
  * included — the retro-expand promise), a blank separator between entries. `raw` renders every
  * body line verbatim + unclassified (exact source, no tone styling).
  */
-export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): readonly PagerLine[] {
+export function pagerLines(
+  entries: readonly TranscriptEntry[],
+  raw: boolean,
+): readonly PagerLine[] {
   const lines: PagerLine[] = [];
   for (const entry of entries) {
     if (lines.length > 0) {
@@ -311,10 +396,33 @@ export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): r
     lines.push({
       text: `── ${entry.n} · ${entry.title}${entry.source === "record" ? " · saved" : ""} ──`,
       kind: "header",
-      entryN: entry.n
+      entryN: entry.n,
     });
+    if (entry.reasoning !== undefined && entry.reasoning.length > 0) {
+      lines.push({
+        text: `Thought for ${thoughtDurationLabel(entry.reasoningDurationMs)}`,
+        kind: "heading",
+        entryN: entry.n,
+      });
+      let thoughtInCode = false;
+      for (const thoughtLine of entry.reasoning.split("\n")) {
+        if (raw) {
+          lines.push({ text: thoughtLine, kind: "body", entryN: entry.n });
+          continue;
+        }
+        const fence = /^\s*(```|~~~)/.test(thoughtLine);
+        const kind = fence ? "code" : classifyLine(thoughtLine, thoughtInCode);
+        if (fence) {
+          thoughtInCode = !thoughtInCode;
+        }
+        lines.push({ text: thoughtLine, kind, entryN: entry.n });
+      }
+    }
     let inCode = false;
-    for (const bodyLine of entry.rawText.split("\n")) {
+    // Keep the pager's default view consistent with tool cards, while `/raw` remains an exact source view.
+    const displayText =
+      !raw && entry.role === "tool" ? formatToolOutput(entry.rawText) : entry.rawText;
+    for (const bodyLine of displayText.split("\n")) {
       if (raw) {
         lines.push({ text: bodyLine, kind: "body", entryN: entry.n });
         continue;
@@ -328,6 +436,60 @@ export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): r
     }
   }
   return lines;
+}
+
+/** Expand logical pager lines into the physical rows shown by the wrapping pager mode. */
+export function wrapPagerLines(lines: readonly PagerLine[], columns: number): readonly PagerLine[] {
+  const width = Math.max(1, Math.floor(columns));
+  const wrapped: PagerLine[] = [];
+  lines.forEach((line, sourceIndex) => {
+    if (line.text.length === 0) {
+      wrapped.push({ ...line, sourceIndex });
+      return;
+    }
+    const chunks = wrapAnsi(line.text, width, { hard: true, trim: false, wordWrap: false }).split(
+      "\n",
+    );
+    for (const chunk of chunks) {
+      wrapped.push({ ...line, text: chunk, sourceIndex });
+    }
+  });
+  return wrapped;
+}
+
+/** The side-by-side rows as terminal rows: a row of two cells stays one, a full-width row wraps. Empty without a diff. */
+export function splitPagerRows(lines: readonly PagerLine[], columns: number): readonly PagerRow[] {
+  return sideBySideRows(lines).flatMap((row, sourceIndex): readonly PagerRow[] =>
+    row.full === undefined
+      ? [{ ...row, sourceIndex }]
+      : wrapPagerLines([row], columns).map((line) => ({ ...line, sourceIndex })),
+  );
+}
+
+/** Return the terminal-cell width of a pager line. */
+export function pagerLineCellWidth(text: string): number {
+  return stringWidth(text);
+}
+
+/** Slice a plain pager line by terminal cells for no-wrap horizontal scrolling. */
+export function pagerLineSlice(text: string, start: number, width: number): string {
+  const from = Math.max(0, Math.floor(start));
+  const to = from + Math.max(0, Math.floor(width));
+  let cells = 0;
+  let result = "";
+  for (const character of text) {
+    const characterWidth = stringWidth(character);
+    if (cells + characterWidth <= from) {
+      cells += characterWidth;
+      continue;
+    }
+    if (cells >= to) {
+      break;
+    }
+    result += character;
+    cells += characterWidth;
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +515,7 @@ export function searchMatches(lines: readonly PagerLine[], query: string): reado
 export function stepMatch(
   matches: readonly number[],
   current: number | undefined,
-  direction: 1 | -1
+  direction: 1 | -1,
 ): number | undefined {
   if (matches.length === 0) {
     return undefined;
@@ -396,7 +558,11 @@ export type TuiPagerCommand =
   | { readonly kind: "copy"; readonly ordinal?: number; readonly json?: true }
   | { readonly kind: "copy-invalid"; readonly args: string }
   | { readonly kind: "copy-code"; readonly ordinal?: number; readonly json?: true }
-  | { readonly kind: "raw"; readonly mode: "on" | "off" | "toggle" | "status"; readonly json?: true }
+  | {
+      readonly kind: "raw";
+      readonly mode: "on" | "off" | "toggle" | "status";
+      readonly json?: true;
+    }
   | { readonly kind: "raw-invalid"; readonly args: string };
 
 /**
@@ -455,7 +621,10 @@ export function parsePagerCommand(line: string): TuiPagerCommand | undefined {
  * usage line while `/config theme=` and `vim=` worked). Any other `/config` line is not a pager command:
  * undefined, and the slash router answers it (a mixed or malformed display assignment gets its usage hint).
  */
-function parseConfigRawAssignment(token: string | undefined, args: readonly string[]): TuiPagerCommand | undefined {
+function parseConfigRawAssignment(
+  token: string | undefined,
+  args: readonly string[],
+): TuiPagerCommand | undefined {
   if (token !== "/config" && token !== "/settings") {
     return undefined;
   }
@@ -466,12 +635,31 @@ function parseConfigRawAssignment(token: string | undefined, args: readonly stri
     return undefined;
   }
   const word = match[1]!.toLowerCase();
-  const mode = CONFIG_RAW_ON_WORDS.has(word) ? "on" : CONFIG_RAW_OFF_WORDS.has(word) ? "off" : undefined;
-  return mode === undefined ? undefined : { kind: "raw", mode, ...(json ? { json: true as const } : {}) };
+  const mode = CONFIG_RAW_ON_WORDS.has(word)
+    ? "on"
+    : CONFIG_RAW_OFF_WORDS.has(word)
+      ? "off"
+      : undefined;
+  return mode === undefined
+    ? undefined
+    : { kind: "raw", mode, ...(json ? { json: true as const } : {}) };
 }
 /** The on/off words `/config` takes for a display switch (the slash router's SWITCH_ON_WORDS / SWITCH_OFF_WORDS). */
-const CONFIG_RAW_ON_WORDS: ReadonlySet<string> = new Set(["on", "enable", "enabled", "true", "yes"]);
-const CONFIG_RAW_OFF_WORDS: ReadonlySet<string> = new Set(["off", "disable", "disabled", "false", "no", "none"]);
+const CONFIG_RAW_ON_WORDS: ReadonlySet<string> = new Set([
+  "on",
+  "enable",
+  "enabled",
+  "true",
+  "yes",
+]);
+const CONFIG_RAW_OFF_WORDS: ReadonlySet<string> = new Set([
+  "off",
+  "disable",
+  "disabled",
+  "false",
+  "no",
+  "none",
+]);
 
 export type CopyTargetResult =
   | { readonly ok: true; readonly entry: TranscriptEntry }
@@ -480,13 +668,17 @@ export type CopyTargetResult =
 /** `n` → that pager entry; bare `/copy` → the newest non-empty assistant reply. */
 export function resolveCopyTarget(
   entries: readonly TranscriptEntry[],
-  ordinal?: number
+  ordinal?: number,
 ): CopyTargetResult {
   if (ordinal !== undefined) {
     const entry = entries[ordinal - 1];
     if (entry === undefined) {
-      const range = entries.length === 0 ? "the transcript is empty" : `entries run 1–${entries.length}`;
-      return { ok: false, reason: `nothing at entry ${ordinal} — ${range} (Ctrl-T shows the numbers)` };
+      const range =
+        entries.length === 0 ? "the transcript is empty" : `entries run 1–${entries.length}`;
+      return {
+        ok: false,
+        reason: `nothing at entry ${ordinal} — ${range} (Ctrl-T shows the numbers)`,
+      };
     }
     if (entry.rawText.length === 0) {
       return { ok: false, reason: `entry ${ordinal} (${entry.title}) is empty — nothing to copy` };
@@ -504,12 +696,28 @@ export function resolveCopyTarget(
 
 /** What `/copy code [n]` resolved to on this screen: a block to copy, a list to show, or a reason. */
 export type CodeBlockCopyTarget =
-  | { readonly kind: "copy"; readonly entry: TranscriptEntry; readonly block: CodeBlock; readonly total: number }
-  | { readonly kind: "choose"; readonly entry: TranscriptEntry; readonly blocks: readonly CodeBlock[] }
-  | { readonly kind: "empty"; readonly reason: string; readonly code: "no_assistant_reply" | "no_code_blocks" | "no_such_code_block" };
+  | {
+      readonly kind: "copy";
+      readonly entry: TranscriptEntry;
+      readonly block: CodeBlock;
+      readonly total: number;
+    }
+  | {
+      readonly kind: "choose";
+      readonly entry: TranscriptEntry;
+      readonly blocks: readonly CodeBlock[];
+    }
+  | {
+      readonly kind: "empty";
+      readonly reason: string;
+      readonly code: "no_assistant_reply" | "no_code_blocks" | "no_such_code_block";
+    };
 
 /** `/copy code [n]` reads the newest non-empty assistant reply, the same entry a bare `/copy` takes. */
-export function resolveCodeBlockCopyTarget(entries: readonly TranscriptEntry[], ordinal?: number): CodeBlockCopyTarget {
+export function resolveCodeBlockCopyTarget(
+  entries: readonly TranscriptEntry[],
+  ordinal?: number,
+): CodeBlockCopyTarget {
   const reply = resolveCopyTarget(entries);
   if (!reply.ok) {
     return { kind: "empty", reason: reply.reason, code: "no_assistant_reply" };
@@ -519,7 +727,11 @@ export function resolveCodeBlockCopyTarget(entries: readonly TranscriptEntry[], 
     case "none":
       return { kind: "empty", reason: codeBlockNoneMessage(), code: "no_code_blocks" };
     case "out-of-range":
-      return { kind: "empty", reason: codeBlockOutOfRangeMessage(selection.ordinal, selection.total), code: "no_such_code_block" };
+      return {
+        kind: "empty",
+        reason: codeBlockOutOfRangeMessage(selection.ordinal, selection.total),
+        code: "no_such_code_block",
+      };
     case "choose":
       return { kind: "choose", entry: reply.entry, blocks: selection.blocks };
     case "copy":
@@ -528,12 +740,22 @@ export function resolveCodeBlockCopyTarget(entries: readonly TranscriptEntry[], 
 }
 
 /** The numbered list shown when the reply has several blocks and no `n` was given (nothing is copied). */
-export function codeBlockChoiceText(blocks: readonly CodeBlock[], clean: (text: string) => string): string {
-  return [codeBlockChooseHeader(blocks.length), ...blocks.map((block) => `  ${codeBlockListRow(block, clean)}`)].join("\n");
+export function codeBlockChoiceText(
+  blocks: readonly CodeBlock[],
+  clean: (text: string) => string,
+): string {
+  return [
+    codeBlockChooseHeader(blocks.length),
+    ...blocks.map((block) => `  ${codeBlockListRow(block, clean)}`),
+  ].join("\n");
 }
 
 /** How a code block copy landed — the receipt states exactly this, never more. */
-export function codeBlockReceiptLine(block: CodeBlock, total: number, delivery: CopyDelivery): string {
+export function codeBlockReceiptLine(
+  block: CodeBlock,
+  total: number,
+  delivery: CopyDelivery,
+): string {
   const what = codeBlockLabel(block, total);
   if (delivery === "clipboard") {
     return `\u2713 copied ${what} to the clipboard`;
@@ -545,24 +767,65 @@ export function codeBlockReceiptLine(block: CodeBlock, total: number, delivery: 
 }
 
 /** `/copy code [n] --json` — the `omega-chat-copy/v0` receipt with target `code_block`. */
-export function codeBlockReceiptJson(target: CodeBlockCopyTarget, delivery: CopyDelivery | undefined, ordinal: number | undefined): string {
+export function codeBlockReceiptJson(
+  target: CodeBlockCopyTarget,
+  delivery: CopyDelivery | undefined,
+  ordinal: number | undefined,
+): string {
   const command = ordinal === undefined ? "/copy code --json" : `/copy code ${ordinal} --json`;
   const common = { protocol: "omega-chat-copy/v0", command, target: "code_block" };
   if (target.kind === "empty") {
-    return JSON.stringify({ copy: { ...common, ok: false, status: "empty", reason: target.code, detail: target.reason,
-      copiedToClipboard: false, fallbackReady: false, modelTurn: false } });
+    return JSON.stringify({
+      copy: {
+        ...common,
+        ok: false,
+        status: "empty",
+        reason: target.code,
+        detail: target.reason,
+        copiedToClipboard: false,
+        fallbackReady: false,
+        modelTurn: false,
+      },
+    });
   }
   if (target.kind === "choose") {
-    return JSON.stringify({ copy: { ...common, ok: false, status: "choose", reason: "several_code_blocks", entry: target.entry.n,
-      blocks: target.blocks.map((block) => ({ n: block.n, ...(block.lang !== undefined ? { lang: block.lang } : {}), lines: block.lines, firstLine: codeBlockFirstLine(block) })),
-      next: target.blocks.map((block) => `/copy code ${block.n}`),
-      copiedToClipboard: false, fallbackReady: false, modelTurn: false } });
+    return JSON.stringify({
+      copy: {
+        ...common,
+        ok: false,
+        status: "choose",
+        reason: "several_code_blocks",
+        entry: target.entry.n,
+        blocks: target.blocks.map((block) => ({
+          n: block.n,
+          ...(block.lang !== undefined ? { lang: block.lang } : {}),
+          lines: block.lines,
+          firstLine: codeBlockFirstLine(block),
+        })),
+        next: target.blocks.map((block) => `/copy code ${block.n}`),
+        copiedToClipboard: false,
+        fallbackReady: false,
+        modelTurn: false,
+      },
+    });
   }
   const landed = delivery === "clipboard" || delivery === "osc52";
-  return JSON.stringify({ copy: { ...common, ok: landed, status: landed ? "copied" : "failed", entry: target.entry.n,
-    codeBlock: target.block.n, codeBlocks: target.total, chars: target.block.code.length,
-    ...(delivery !== undefined ? { delivery } : {}), ...(landed ? {} : { reason: "clipboard_unavailable" }),
-    copiedToClipboard: delivery === "clipboard", fallbackReady: false, modelTurn: false } });
+  return JSON.stringify({
+    copy: {
+      ...common,
+      ok: landed,
+      status: landed ? "copied" : "failed",
+      entry: target.entry.n,
+      codeBlock: target.block.n,
+      codeBlocks: target.total,
+      chars: target.block.code.length,
+      ...(delivery !== undefined ? { delivery } : {}),
+      ...(landed ? {} : { reason: "clipboard_unavailable" }),
+      copiedToClipboard: delivery === "clipboard",
+      fallbackReady: false,
+      modelTurn: false,
+    },
+  });
 }
 
 /**
@@ -591,7 +854,10 @@ export function osc52Sequence(text: string, options: Osc52Options = {}): string 
     return undefined;
   }
   const sequence = `\u001b]52;c;${Buffer.from(text, "utf8").toString("base64")}\u0007`;
-  if (options.tmux === true || (options.tmux === undefined && options.env?.TMUX !== undefined && options.env.TMUX !== "")) {
+  if (
+    options.tmux === true ||
+    (options.tmux === undefined && options.env?.TMUX !== undefined && options.env.TMUX !== "")
+  ) {
     // tmux consumes DCS passthrough only when the inner escape's ESC is doubled.
     return `\u001bPtmux;\u001b${sequence}\u001b\\`;
   }
@@ -604,7 +870,9 @@ export interface ClipboardWriteCommand {
 }
 
 /** The OS clipboard bridges to try (in order) on each platform — stdin carries the text. */
-export function clipboardWriteCommands(platform: NodeJS.Platform): readonly ClipboardWriteCommand[] {
+export function clipboardWriteCommands(
+  platform: NodeJS.Platform,
+): readonly ClipboardWriteCommand[] {
   if (platform === "darwin") {
     return [{ cmd: "pbcopy", args: [] }];
   }
@@ -614,7 +882,7 @@ export function clipboardWriteCommands(platform: NodeJS.Platform): readonly Clip
   return [
     { cmd: "wl-copy", args: [] },
     { cmd: "xclip", args: ["-selection", "clipboard"] },
-    { cmd: "xsel", args: ["--clipboard", "--input"] }
+    { cmd: "xsel", args: ["--clipboard", "--input"] },
   ];
 }
 
@@ -650,7 +918,9 @@ export function rawModeStatusLine(on: boolean): string {
 
 /** `/raw … --json` — the pager's raw state (this screen's own setting), and whether this line changed it. */
 export function rawModeJson(on: boolean, changed: boolean): string {
-  return JSON.stringify({ raw: { on, changed, surface: "transcript-pager", command: "/raw --json" } });
+  return JSON.stringify({
+    raw: { on, changed, surface: "transcript-pager", command: "/raw --json" },
+  });
 }
 
 /**
@@ -661,7 +931,7 @@ export function rawModeJson(on: boolean, changed: boolean): string {
 export function copyReceiptJson(
   target: CopyTargetResult,
   delivery: CopyDelivery | undefined,
-  ordinal: number | undefined
+  ordinal: number | undefined,
 ): string {
   const command = ordinal === undefined ? "/copy --json" : `/copy ${ordinal} --json`;
   const targetKind = ordinal === undefined ? "assistant_reply" : "transcript_entry";
@@ -677,8 +947,8 @@ export function copyReceiptJson(
         reason: target.reason,
         copiedToClipboard: false,
         fallbackReady: false,
-        modelTurn: false
-      }
+        modelTurn: false,
+      },
     });
   }
   const landed = delivery === "clipboard" || delivery === "osc52";
@@ -696,8 +966,8 @@ export function copyReceiptJson(
       ...(landed ? {} : { reason: "clipboard_unavailable" }),
       copiedToClipboard: delivery === "clipboard",
       fallbackReady: false,
-      modelTurn: false
-    }
+      modelTurn: false,
+    },
   });
 }
 
@@ -720,6 +990,10 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
   return `lines ${top + 1}–${Math.min(totalLines, top + viewport)} of ${totalLines}`;
 }
 
-export function pagerFooterHint(): string {
-  return "j/k · g/G · / search · n/N · e edit · r raw · /copy <n> · q close";
+/** Footer keys. Short, so the row under a wrapped or unwrapped view stays readable next to the position text. */
+export function pagerFooterHint(wrapMode = true, diffView?: "split" | "inline"): string {
+  const wrap = diffView === "split" ? "" : wrapMode ? "w no-wrap · " : "w wrap ←/→ · ";
+  const diff =
+    diffView === undefined ? "" : `s ${diffView === "split" ? "inline" : "split"} [/] hunk · `;
+  return `j/k g/G · / search n/N · e edit · r raw · ${wrap}${diff}/copy <n> · q close`;
 }

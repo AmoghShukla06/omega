@@ -1828,7 +1828,7 @@ function expressionContainsEncodedCandidate(expression: string, candidate: strin
       : undefined;
   };
 
-  for (const match of expression.matchAll(/\[((?:\s*(?:0x[a-f0-9]+|\d+)\s*,?)+)\]/giu)) {
+  for (const match of expression.matchAll(/\[(\s*(?:0x(?:[a-f1-9]|0(?!x))+(?![a-f1-9]|0(?!x))|\d(?!x))+(?:(?:\s+|\s*,\s*)(?:0x(?:[a-f1-9]|0(?!x))+(?![a-f1-9]|0(?!x))|\d(?!x))+)*\s*,?)\]/giu)) {
     const values = numericSequence(match[1] ?? "");
     if (values !== undefined && sequenceMatches(values)) return true;
   }

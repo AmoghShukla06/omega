@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clipboardDeliveryLanded,
+  CLIPBOARD_WRITE_TIMEOUT_MS,
   deliverClipboardText,
   describeClipboardDelivery,
   isSshSession
@@ -34,6 +35,26 @@ describe("shared clipboard probe (OMEGA-QA-043)", () => {
     expect(delivery).toBe("osc52");
     expect(escapes).toHaveLength(1);
     expect(describeClipboardDelivery("osc52")).toContain("OSC-52");
+  });
+
+  it("bounds bridge processes and does not inherit xclip/xsel output pipes", () => {
+    const calls: Array<{ readonly cmd: string; readonly options: { readonly input?: string; readonly stdio?: readonly string[]; readonly timeout?: number } }> = [];
+    const spawn = ((cmd: string, _args: readonly string[], options: { readonly input?: string; readonly stdio?: readonly string[]; readonly timeout?: number }) => {
+      calls.push({ cmd, options });
+      return cmd === "xclip"
+        ? { status: 0, error: undefined }
+        : { status: 1, error: new Error("no bridge") };
+    }) as never;
+
+    expect(deliverClipboardText("hi", { spawn, platform: "linux", env: {} })).toBe("clipboard");
+    expect(calls.map(({ cmd }) => cmd)).toEqual(["wl-copy", "xclip"]);
+    for (const { options } of calls) {
+      expect(options).toMatchObject({
+        input: "hi",
+        stdio: ["pipe", "ignore", "ignore"],
+        timeout: CLIPBOARD_WRITE_TIMEOUT_MS,
+      });
+    }
   });
 
   it("reports none — and never success — when neither route is available", () => {

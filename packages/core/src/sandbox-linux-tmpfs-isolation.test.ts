@@ -14,6 +14,7 @@ import {
   linuxSocketCensusRefusal,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
+  setLinuxSocketCensusTmpPrefixForTests,
 } from "./sandbox-linux-mount-confinement.js";
 
 const LINUX = process.platform === "linux";
@@ -38,6 +39,8 @@ async function listenSocket(socketPath: string): Promise<void> {
   });
 }
 
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+setLinuxSocketCensusTmpPrefixForTests("omega-tmpfs-");
 afterEach(async () => {
   while (servers.length > 0) {
     const srv = servers.pop()!;

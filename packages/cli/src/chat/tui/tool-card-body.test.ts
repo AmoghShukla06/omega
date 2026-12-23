@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
+import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "./tool-card-body.js";
 
 describe("toolCardBody", () => {
   it("leaves non-JSON output exactly as it is (stdout / prose / diffs)", () => {
@@ -133,5 +133,33 @@ describe("toolCardBody", () => {
     expect(body.text).toContain("src/a.ts:4 · const NEEDLE = 1");
     expect(body.text).not.toContain('"path"');
     expect(body.text).not.toMatch(/^\s*\{/);
+  });
+
+  it("pretty-prints JSON-lines records as separate blocks without changing non-JSON text", () => {
+    const records = Array.from({ length: 50 }, (_, index) => JSON.stringify({ index, ok: true }));
+    const raw = records.join("\n");
+    const formatted = formatToolOutput(raw);
+
+    expect(formatted).toContain('{\n  "index": 0,\n  "ok": true\n}');
+    expect(formatted).toContain('{\n  "index": 49,\n  "ok": true\n}');
+    expect(formatted.split("\n\n")).toHaveLength(50);
+    expect(formatToolOutput("plain output\nwith two lines")).toBe("plain output\nwith two lines");
+  });
+
+  it("leaves scalar line output, such as seq or jq ids, exactly as printed", () => {
+    const seq = Array.from({ length: 50 }, (_, index) => String(index + 1)).join("\n");
+    expect(formatToolOutput(seq)).toBe(seq);
+    expect(formatToolOutput('"a"\n"b"')).toBe('"a"\n"b"');
+    expect(formatToolOutput("42")).toBe("42");
+  });
+
+  it("never re-serializes a number that would read back differently", () => {
+    const snowflake = '{"id":12345678901234567890,"name":"x"}';
+    expect(formatToolOutput(snowflake)).toBe(snowflake);
+    expect(formatToolOutput('[{"v":1e400}]')).toBe('[{"v":1e400}]');
+    expect(formatToolOutput('{"price":1.50}')).toBe('{"price":1.50}');
+    expect(formatToolOutput('{"id":12345678901234567890}\n{"id":2}')).toBe('{"id":12345678901234567890}\n{"id":2}');
+    // Digits inside strings are text, not numbers.
+    expect(formatToolOutput('{"id":"12345678901234567890","n":2}')).toBe('{\n  "id": "12345678901234567890",\n  "n": 2\n}');
   });
 });

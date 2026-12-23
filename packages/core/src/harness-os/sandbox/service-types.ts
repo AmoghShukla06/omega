@@ -37,6 +37,27 @@ export const OMEGA_SANDBOX_SERVICE_PROTOCOL = "omega-sandbox-service/v0" as cons
  */
 export type ServiceProtocol = "tcp" | "http";
 
+/** The observable stages of a service start, from launch through readiness. */
+export type ServiceStartupStage =
+  | "pulling_image"
+  | "starting"
+  | "waiting_for_port"
+  | "waiting_for_health"
+  | "ready"
+  | "timed_out";
+
+/** A best-effort update for a human-facing service startup status line. */
+export interface ServiceStartupProgress {
+  readonly stage: ServiceStartupStage;
+  readonly serviceId: string;
+  readonly elapsedMs: number;
+  readonly timeoutMs: number;
+  /** Milliseconds left in the current readiness grace period, clamped at zero. */
+  readonly remainingMs: number;
+  readonly port?: number;
+  readonly detail?: string;
+}
+
 /** A port the in-sandbox service listens on. `containerPort` is the port INSIDE the sandbox. */
 export interface ServicePortSpec {
   /** The port the service binds inside the sandbox (1-65535). */
@@ -73,6 +94,11 @@ export interface StartServiceInput {
   readonly healthPath?: string;
   /** Max wall-clock (ms) to wait for a port to become reachable before failing. */
   readonly readinessTimeoutMs?: number;
+  /**
+   * Best-effort live updates while the service starts. This callback is intentionally not part of
+   * the durable service intent; it is for a current TUI or CLI status line only.
+   */
+  readonly onProgress?: (progress: ServiceStartupProgress) => void;
   /** Byte cap on retained stdout/stderr per stream (keep-last ring buffer). */
   readonly maxLogBytes?: number;
 }

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
-      ".github/workflows/ci.yml:1258-1266": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
+      ".github/workflows/ci.yml:1264-1272": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
       ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "18fca42373ed" }],
       "package.json:67": [{ "text": "\"verify\": \"pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:benchmark-claims && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && if [ \\\"${OMEGA_VERIFY_SKIP_WORKSPACE_TESTS:-}\\\" = 1 ]; then echo 'pnpm verify: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1, so pnpm test is skipped (CI runs it in the workspace-tests shards)'; else pnpm test; fi\",", "sha": "5287be35241c" }],
       "packages/core/src/framework.ts:1714-1715": [{ "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }],

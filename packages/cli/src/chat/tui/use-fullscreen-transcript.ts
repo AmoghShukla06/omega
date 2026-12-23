@@ -1,6 +1,12 @@
 import { measureElement, type DOMElement } from "ink";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { EMPTY_FULLSCREEN_WINDOW, fullscreenWindow, type FullscreenWindow } from "./fullscreen-scroll.js";
+import {
+  anchoredFullscreenScroll,
+  EMPTY_FULLSCREEN_WINDOW,
+  estimateMessageLines,
+  fullscreenWindow,
+  type FullscreenWindow,
+} from "./fullscreen-scroll.js";
 import type { TuiMessage } from "./types.js";
 
 /** Rows one mouse-wheel notch scrolls (the common terminal convention). */
@@ -15,6 +21,14 @@ const PAGE_OVERLAP_ROWS = 2;
 const MAX_MEASURE_RENDERS_PER_CHAIN = 8;
 
 type BoxRef = RefObject<DOMElement | null>;
+
+type TranscriptLayoutSnapshot = {
+  readonly ids: readonly string[];
+  readonly rowsById: ReadonlyMap<string, number>;
+  readonly viewportRows: number;
+  readonly anchorIndex: number;
+  readonly scrollRows: number;
+};
 
 export interface FullscreenTranscriptInput {
   readonly enabled: boolean;
@@ -55,9 +69,17 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const [viewportRows, setViewportRows] = useState<number | undefined>(undefined);
   const [, setMeasureGeneration] = useState(0);
   const chainRef = useRef({ renders: 0 });
+  const layoutSnapshotRef = useRef<TranscriptLayoutSnapshot | undefined>(undefined);
 
   const heightKey = `${columns}:${layoutKey}`;
   const view = viewportRows ?? Math.max(3, fallbackViewportRows);
+  const rowsById = enabled
+    ? new Map(messages.map((message) => {
+        const measured = heights.current.get(message);
+        return [message.id, measured?.key === heightKey ? measured.rows : estimateMessageLines(message, columns)] as const;
+      }))
+    : new Map<string, number>();
+  const messageIds = messages.map((message) => message.id);
   const window = enabled
     ? fullscreenWindow(messages, view, scrollRows, columns, (message) => {
         const measured = heights.current.get(message);
@@ -69,7 +91,10 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   limitsRef.current = { maxOffset: window.maxOffset, view };
 
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      layoutSnapshotRef.current = undefined;
+      return;
+    }
     const content = contentRef.current;
     let changed = false;
     if (content !== null) {
@@ -86,6 +111,43 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     }
     const viewport = viewportRef.current;
     const measuredViewport = viewport !== null ? measureElement(viewport).height : viewportRows;
+    const nextViewportRows = measuredViewport ?? view;
+    const previous = layoutSnapshotRef.current;
+    const sameHistory = previous !== undefined
+      && messageIds.length >= previous.ids.length
+      && previous.ids.every((id, index) => messageIds[index] === id);
+    if (previous !== undefined && sameHistory && scrollRows > 0) {
+      // Only rows at or below the first visible message can move that anchor. A newly measured old
+      // message entering the slack above it must not add to the offset, while a settling/live message
+      // below it must. The viewport term handles the separate live block shrinking the page.
+      let contentDeltaBelowAnchor = 0;
+      for (let index = previous.anchorIndex; index < messageIds.length; index += 1) {
+        const id = messageIds[index]!;
+        contentDeltaBelowAnchor += (rowsById.get(id) ?? 0) - (previous.rowsById.get(id) ?? 0);
+      }
+      // Leaving the newest row shows the "newer" hint, which takes a viewport row. That is the scroll
+      // itself, not the page shrinking under a reader, so it must not push the anchor further up.
+      const previousViewportRows = previous.scrollRows > 0 ? previous.viewportRows : nextViewportRows;
+      const anchored = anchoredFullscreenScroll(
+        scrollRows,
+        0,
+        contentDeltaBelowAnchor,
+        previousViewportRows,
+        nextViewportRows,
+      );
+      if (anchored !== scrollRows) {
+        setScrollRows((current) => current > 0
+          ? anchoredFullscreenScroll(current, 0, contentDeltaBelowAnchor, previousViewportRows, nextViewportRows)
+          : current);
+      }
+    }
+    layoutSnapshotRef.current = {
+      ids: messageIds,
+      rowsById,
+      viewportRows: nextViewportRows,
+      anchorIndex: window.messagesAbove,
+      scrollRows,
+    };
     if (!changed && measuredViewport === viewportRows) return;
     // The nested commits a layout effect's update triggers all run in this task; a microtask marks its end.
     const chain = chainRef.current;

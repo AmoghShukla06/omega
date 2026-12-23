@@ -283,7 +283,7 @@ describe("workspace TUI controller", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     controller.stop();
 
-    expect(seen.messages).toEqual([{ id: "b1", role: "assistant", text: "from B" }]);
+    expect(seen.messages).toEqual([{ id: "b1", updatesRow: true, role: "assistant", text: "from B" }]);
     expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "ready", settledTurn: true });
     expect(calls.map((call) => call.url)).toEqual([
       "https://api.omega.test/workspace/conversations/conv-A/events",
@@ -331,7 +331,7 @@ describe("workspace TUI controller", () => {
 
     expect(eventStreamCalls).toBe(2);
     expect(seen.messages).toEqual([
-      { id: "current-1", role: "assistant", text: "rebuilt current transcript" }
+      { id: "current-1", updatesRow: true, role: "assistant", text: "rebuilt current transcript" }
     ]);
   });
 
@@ -379,7 +379,7 @@ describe("workspace TUI controller", () => {
       accept: "text/event-stream"
     });
     expect(seen.deltas).toEqual(["hel", "lo"]);
-    expect(seen.messages).toContainEqual({ id: "msg-1", role: "assistant", text: "hello" });
+    expect(seen.messages).toContainEqual({ id: "msg-1", updatesRow: true, role: "assistant", text: "hello" });
     expect(seen.streamEnds).toBe(1);
     expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "ready", settledTurn: true });
   });
@@ -466,6 +466,7 @@ describe("workspace TUI controller", () => {
     expect(seen.tools[0]?.detail).toBe("inspect forged detail");
     expect(seen.messages).toContainEqual({
       id: "msg-unsafe",
+      updatesRow: true,
       role: "assistant",
       text: "settled text\nsecond line"
     });
@@ -1925,6 +1926,40 @@ describe("remote workspace ready probe (A11)", () => {
 
     expect(seen.status.some((status) => status.statusLabel === "remote workspace ready")).toBe(false);
     expect(seen.messages.at(-1)?.text).toContain("session list failed");
+  });
+
+  it("classifies auth, missing, incompatible, unreachable and TLS failures with next steps", async () => {
+    const tlsError = Object.assign(new TypeError("fetch failed"), { cause: { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" } });
+    const unreachableError = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+    const cases: readonly {
+      readonly response?: Response;
+      readonly error?: unknown;
+      readonly expected: string;
+    }[] = [
+      { response: jsonResponse(401, {}), expected: "rejected its API key" },
+      { response: jsonResponse(404, {}), expected: "missing or outdated" },
+      { response: jsonResponse(200, { schemaVersion: "omega-workspace/v0", conversations: [] }), expected: "incompatible workspace API" },
+      { error: unreachableError, expected: "cannot reach" },
+      { error: tlsError, expected: "TLS verification failed" }
+    ];
+
+    for (const testCase of cases) {
+      const fetchMock = vi.fn(async () => {
+        if (testCase.error !== undefined) throw testCase.error;
+        return testCase.response!;
+      });
+      const seen = collectHandlers();
+      const controller = createWorkspaceTuiController({
+        baseUrl: "https://api.omega.test",
+        fetch: fetchMock as unknown as typeof fetch,
+        probeOnStart: true
+      });
+
+      controller.start(seen.handlers);
+      await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "error" }));
+      expect(seen.messages.at(-1)?.text).toContain(testCase.expected);
+      controller.stop();
+    }
   });
 
   it("is enabled for CLI-resolved remote workspace sessions", () => {

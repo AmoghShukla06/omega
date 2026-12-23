@@ -30,6 +30,15 @@ describe("LocalSandbox: background pipe holders", () => {
     } finally { killMarked(marker); }
   }, 10_000);
 
+  it("tells the spawn observer that the shell has ended, before the call returns", async () => {
+    const marker = "sleep 300.124";
+    const told: unknown[] = [];
+    try {
+      await sh(`${marker} & true`, { [Symbol.for("omega.sandbox.spawn-observer")]: (spawn: unknown) => told.push(spawn) });
+      expect(told).toEqual([{ pid: expect.any(Number) }, { exited: true }]);
+    } finally { killMarked(marker); }
+  }, 10_000);
+
   it("keeps the exit code, both streams and their order for a plain command", async () => {
     const r = await sh("printf 'a\\nb'; printf 'e1\\n' >&2; printf '\\nc'; printf 'e2' >&2; exit 3");
     expect(r.exitCode).toBe(3);

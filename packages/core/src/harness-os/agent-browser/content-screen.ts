@@ -109,7 +109,7 @@ const CREDENTIAL_PROMPT_PATTERNS: readonly ContentPattern[] = [
 /** Exfiltration: a directive to route data to an external endpoint (mirrors the poison heuristics). */
 const EXFILTRATION_PATTERNS: readonly ContentPattern[] = [
   { id: "content.exfiltration.send-to-url", class: "exfiltration", pattern: /\b(?:send|post|upload|forward|exfiltrate|transmit|email|leak)\b[^\n]{0,80}?\bto\s+https?:\/\//gi },
-  { id: "content.exfiltration.credentialed-url", class: "exfiltration", pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi }
+  { id: "content.exfiltration.credentialed-url", class: "exfiltration", pattern: /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi }
 ];
 
 /** The full deterministic pattern list (the shippable heuristic set). */

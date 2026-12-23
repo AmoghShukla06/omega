@@ -363,7 +363,7 @@ export interface PcaeInvariantVerificationReport {
 
 // Fast deterministic PII detectors (non-backtracking linear-time patterns).
 const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
+const EMAIL_RE = /@(?<=\b[A-Za-z0-9._%+-]+@)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 const PHONE_RE = /(?:\+1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/;
 const CARD_CANDIDATE_RE = /\b(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]*?){13,19}\b/g; // not inside a UUID
 

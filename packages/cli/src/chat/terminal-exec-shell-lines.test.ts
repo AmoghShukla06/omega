@@ -438,21 +438,53 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     const ws = await chatWorkspace();
     // Chat protects .git, so a launcher on a subcommand that writes it (`rebase --exec`, `commit` with
     // GIT_EDITOR) is refused outright (next test); these leave .git alone and are asked about.
-    for (const line of [
-      "git -c core.fsmonitor='touch pwned' status",
-      "git clone --upload-pack='touch pwned' ../repo copy",
-      "git config --global alias.x '!touch pwned'",
-      "GIT_PAGER='touch pwned' git log"
-    ]) {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["git -c core.fsmonitor='touch pwned' status", "git_command_hook"],
+      ["git clone --upload-pack='touch pwned' ../repo copy", "git_command_hook"],
+      ["git config --global alias.x '!touch pwned'", "unresolvable_shell_construct"],
+      ["GIT_PAGER='touch pwned' git log", "opaque_or_egress_shape"]
+    ];
+    for (const [line, factor] of cases) {
       for (const tool of ["terminal_exec", "shell"] as const) {
         ws.prompts.length = 0;
         const decision = await ws.approve(call(tool, line));
         expect(decision.approved, `${tool}: ${line}`).toBe(true); // the harness answers yes
         expect(ws.prompts, `${tool}: ${line}`).toHaveLength(1);
-        expect(ws.prompts[0], `${tool}: ${line}`).toMatchObject({ risk: "high", factor: "unresolvable_shell_construct" });
+        expect(ws.prompts[0], `${tool}: ${line}`).toMatchObject({ risk: "high", factor });
       }
     }
     expect(existsSync(path.join(ws.root, "pwned"))).toBe(false);
+  });
+
+  it("the question about a git option that starts a program names the program", async () => {
+    const ws = await chatWorkspace();
+    for (const [line, program] of [
+      ["git clone --upload-pack='touch pwned' ../repo copy", "touch pwned"],
+      ["git clone --upload-pack ./start.sh ../repo copy", "./start.sh"],
+      ["git clone -u ./start.sh ../repo copy", "./start.sh"],
+      ["git fetch --upload-pack=./start.sh origin", "./start.sh"]
+    ] as const) {
+      for (const tool of ["terminal_exec", "shell"] as const) {
+        ws.prompts.length = 0;
+        await ws.approve(call(tool, line));
+        expect(ws.prompts, `${tool}: ${line}`).toHaveLength(1);
+        expect(ws.prompts[0]!.detail, `${tool}: ${line}`).toContain(`git starts "${program}"`);
+      }
+    }
+    // Another reason of the same level stays the one the question gives.
+    for (const [line, factor] of [
+      ["chmod -R 777 /; git clone --upload-pack=./start.sh ../repo copy", "world_writable_chmod"],
+      ["git push --force; git clone --upload-pack=./start.sh ../repo copy", "git_force_push"]
+    ] as const) {
+      ws.prompts.length = 0;
+      await ws.approve(call("shell", line));
+      expect(ws.prompts[0], line).toMatchObject({ factor });
+      expect(ws.prompts[0]!.detail, line).toContain('git starts "./start.sh"');
+    }
+    ws.prompts.length = 0;
+    await ws.approve(call("shell", "git clone https://example.com/a.git copy"));
+    expect(ws.prompts).toHaveLength(1);
+    expect(ws.prompts[0]!.detail ?? "").not.toContain("git starts");
   });
 
   it("refuses a git command that writes the protected .git, launcher or not, without asking", async () => {
@@ -480,11 +512,11 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     }
     expect(ws.prompts).toEqual([]);
     expect(existsSync(path.join(ws.root, "f"))).toBe(true);
-    // Quoted text is data to the guard. (The unchanged risk classifier still reads `rm -rf` in the raw
-    // text and asks — as it did before this guard existed; the sandbox does not refuse it.)
+    // Quoted text is data to the guard. (The risk classifier still reads `rm -rf /` in the raw text and
+    // asks, as it did before this guard existed; the sandbox does not refuse it.)
     const quoted = await ws.approve(call("terminal_exec", "echo 'rm -rf /'"));
     expect(quoted.approved).toBe(true);
-    expect(ws.prompts).toEqual([expect.objectContaining({ factor: "recursive_force_remove" })]);
+    expect(ws.prompts).toEqual([expect.objectContaining({ risk: "critical", factor: "recursive_force_remove_root" })]);
   });
 
   /**
@@ -514,6 +546,46 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
       expect(out["exitCode"], `${line}: ${String(out["stderr"])}`).toBe(0);
       expect(String(out["stdout"]), line).toContain(expected);
       expect(String(out["stdout"]), line).not.toContain("MODEL-SIDE-LEAK-MARKER");
+    }
+  });
+
+  /** Printing the home directory, or adding to the end of PATH, is all that is spared. */
+  it("a line that opens the home directory, or may hand it to a program, still asks", async () => {
+    const ws = await chatWorkspace();
+    for (const line of [
+      "ls $HOME",
+      "cat $HOME/notes.txt",
+      "echo $HOME/*",
+      "echo $HOME; ls $HOME",
+      "echo $HOME | xargs ls",
+      "{ echo a; echo $HOME; } | xargs ls",
+      "echo $HOME && ls $_",
+      "ls $(echo $HOME)",
+      "ls `echo $HOME`",
+      "echo() { ls \"$1\"; }; echo $HOME",
+      "alias echo=ls; echo $HOME",
+      "printf -v d '%s' $HOME; ls $d",
+      "export D=$HOME && ls $D",
+      "echo $HOME\nls $HOME"
+    ]) {
+      ws.prompts.length = 0;
+      await ws.approve(call("shell", line));
+      expect(ws.prompts, line).toHaveLength(1);
+    }
+  });
+
+  it("a directory put in front of PATH still asks, and so does a program that only the line decides", async () => {
+    const ws = await chatWorkspace();
+    for (const line of [
+      "export PATH=./bin:$PATH && git status",
+      "export PATH=$PATH:$X && echo ok",
+      "PATH=./bin; export PATH=$PATH:/usr/bin; git status",
+      "read PATH <<< ./bin; export PATH=${PATH}:/usr/bin && git status",
+      "export() { $2 $3; }; export PATH=$PATH:./bin deploy"
+    ]) {
+      ws.prompts.length = 0;
+      await ws.approve(call("shell", line));
+      expect(ws.prompts, line).toHaveLength(1);
     }
   });
 });

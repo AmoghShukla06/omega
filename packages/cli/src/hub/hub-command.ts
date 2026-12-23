@@ -312,7 +312,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
       const question =
         isTrustedOfficialRef && manifest?.author?.kind === "maintainer"
           ? undefined
-          : `This runs code from ${entry.id} (${from.label}, by @${manifest?.author?.github}) on your machine. Continue?`;
+          : `This runs code from ${consentText(entry.id, CONSENT_NAME_MAX)} (${consentText(from.label)}, by @${consentText(String(manifest?.author?.github), CONSENT_NAME_MAX)}) on your machine. Continue?`;
       return await runEntry({ dir: entryDir, label: `${entry.id} (${from.label})` }, effectiveCheckout, runOpts, runIo, question);
     }
     if (sub === "new") {
@@ -375,3 +375,4 @@ import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "../environ
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, HEX_SHAPE } from "../display-cut.js";
+import { CONSENT_NAME_MAX, consentText } from "../consent-text.js";

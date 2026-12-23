@@ -140,7 +140,9 @@ function expectNothingOfAValue(label: string, text: string, json: unknown = pars
 /** The conversation as typed: where a value may appear as the message itself, and only there. */
 const CONVERSATION_AS_TYPED: readonly { readonly file: RegExp; readonly isMessage: (at: readonly (string | number)[]) => boolean }[] = [
   { file: /^\.omega\/chat-sessions\.v2\/records\/[^/]+\.json$/, isMessage: (at) => at.length === 4 && at[0] === "metadata" && at[1] === "transcript" && typeof at[2] === "number" && at[3] === "content" },
-  { file: /^\.omega\/chat-input-history\.jsonl$/, isMessage: (at) => at.length === 2 && typeof at[0] === "number" && at[1] === "text" }
+  { file: /^\.omega\/chat-input-history\.jsonl$/, isMessage: (at) => at.length === 2 && typeof at[0] === "number" && at[1] === "text" },
+  // The session picker's label: the first message as typed, one bounded line (erasure drops the row with the record).
+  { file: /^\.omega\/chat-sessions\.v2\/index\.json$/, isMessage: (at) => at.length === 3 && at[0] === "entries" && typeof at[1] === "number" && at[2] === "firstMessage" }
 ];
 
 function filesUnder(root: string, out: string[] = []): string[] {

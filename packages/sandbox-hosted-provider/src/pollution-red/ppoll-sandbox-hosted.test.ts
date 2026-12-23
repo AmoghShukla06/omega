@@ -77,6 +77,8 @@ function commandCases(): Record<string, FieldCase> {
     maxOutputBytes: { poison: () => 8 },
     onStderrChunk: { poison: () => recorder("inherited onStderrChunk") },
     onStdoutChunk: { poison: () => recorder("inherited onStdoutChunk") },
+    // A valid code page: reading it would decode the output differently instead of being refused.
+    outputEncoding: { poison: () => "cp437" },
     signal: { poison: quietSignal },
     stdin: { poison: () => "INHERITED-STDIN" },
     timeoutMs: { poison: () => 1 }
@@ -118,6 +120,7 @@ function remotePolicyCases(service: "e2b" | "daytona"): Record<string, FieldCase
     inheritEnv: { poison: () => true },
     maxOutputBytes: { poison: () => 8 },
     network: { poison: () => "none" },
+    outputEncoding: { poison: () => "cp437" },
     provider: { poison: () => (service === "e2b" ? "daytona" : "e2b") },
     root: { poison: () => "/ppoll-inherited-root" },
     secretEnv: { poison: () => [HOST_ONLY] },

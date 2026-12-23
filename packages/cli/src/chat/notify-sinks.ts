@@ -1,4 +1,4 @@
-import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
+import { hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 /**
  * W2-15 — notification routing sinks. One concern: take a notify-worthy event, run it through the
  * pure policy (tui/notify-policy.ts) gated by durable per-event toggles, and fan the decision out
@@ -290,7 +290,8 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   const runHook = deps.runHook ?? spawnNotifyCommandHook;
   const env = deps.env ?? process.env;
   const now = deps.now ?? (() => new Date());
-  return (event) => {
+  return (rawEvent) => {
+    const event = sanitizeNotifyEvent(rawEvent);
     let settings: NotifySettings;
     try {
       settings = deps.loadSettings();
@@ -310,7 +311,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
         try { deps.onNotify(payload); } catch { /* best-effort */ }
       }
       if (notifyCommand !== undefined) {
-        try { runHook(notifyCommand, event.kind === "approval" ? stringifyTerminalSafeJson(payload) : JSON.stringify(payload)); } catch { /* best-effort */ }
+        try { runHook(notifyCommand, stringifyTerminalSafeJson(payload)); } catch { /* best-effort */ }
       }
       if (telegramChatId !== undefined) {
         const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
@@ -324,3 +325,66 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     return decision;
   };
 }
+
+const ZERO_WIDTH_SECRET_SPLIT_TEST = /\p{DI}/u;
+const ZERO_WIDTH_SECRET_SPLIT_STRIP = /\p{DI}/gu;
+const MASKED_KEY_TAIL = /(\[redacted(?:-[a-z]+)?\])\p{DI}+[\p{DI}\w.~+/=-]*/gu;
+
+function maskNotifyText(value: string): string {
+  let known = maskKnownSecretValues(value);
+  if (known.endsWith("[redacted]")) {
+    // A trailing token that is only the first one or two characters of a known key (e.g. `bg-1`) stays readable.
+    const whole = maskKnownSecretValues(`${value}\n`).slice(0, -1);
+    const head = known.slice(0, -"[redacted]".length);
+    if (whole.startsWith(head) && whole.length - head.length < 3) {
+      known = whole;
+    }
+  }
+  return redactApprovalTextWithCount(known).text;
+}
+
+function sanitizeNotifyText(value: string): string {
+  const cleaned = sanitizeExternalTerminalText(value);
+  const plain = maskNotifyText(cleaned);
+  if (!regExpTest(ZERO_WIDTH_SECRET_SPLIT_TEST, cleaned)) {
+    return plain;
+  }
+  const joined = maskNotifyText(regExpReplace(cleaned, ZERO_WIDTH_SECRET_SPLIT_STRIP, ""));
+  if (joined === regExpReplace(plain, ZERO_WIDTH_SECRET_SPLIT_STRIP, "")) {
+    return plain;
+  }
+  const masked = regExpReplace(plain, MASKED_KEY_TAIL, "$1");
+  if (!regExpTest(ZERO_WIDTH_SECRET_SPLIT_TEST, masked)) {
+    return masked;
+  }
+  const stripped = regExpReplace(masked, ZERO_WIDTH_SECRET_SPLIT_STRIP, "");
+  const maskedStripped = maskNotifyText(stripped);
+  return maskedStripped !== stripped ? maskedStripped : masked;
+}
+
+function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
+  switch (event.kind) {
+    case "approval": {
+      const hasHidden = event.hasHiddenControlCharacters === true || hasHiddenApprovalText(event.command);
+      return {
+        ...event,
+        command: sanitizeNotifyText(event.command),
+        ...(hasHidden ? { hasHiddenControlCharacters: true } : {})
+      };
+    }
+    case "lane-settled":
+      return { ...event, laneId: sanitizeNotifyText(event.laneId), task: sanitizeNotifyText(event.task) };
+    case "schedule-fired":
+      return { ...event, taskId: sanitizeNotifyText(event.taskId), prompt: sanitizeNotifyText(event.prompt) };
+    case "turn-complete":
+      return { ...event, replyPreview: sanitizeNotifyText(event.replyPreview) };
+    case "turn-failed":
+      return { ...event, headline: sanitizeNotifyText(event.headline) };
+    case "merge-pending":
+      return { ...event, taskId: sanitizeNotifyText(event.taskId) };
+  }
+}
+
+// Imported last (imports are hoisted) so the line numbers cited in docs above stay unchanged.
+import { maskKnownSecretValues } from "../environment-variable-name.js";
+import { regExpReplace, regExpTest } from "../own-fields.js";

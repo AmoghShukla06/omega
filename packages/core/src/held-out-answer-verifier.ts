@@ -136,7 +136,7 @@ export function defaultNormalize(s: string): string {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ")
-    .replace(/^[\s"'`.,;:!?()[\]{}]+|[\s"'`.,;:!?()[\]{}]+$/g, "");
+    .replace(/^[\s"'`.,;:!?()[\]{}]+|(?<![\s"'`.,;:!?()[\]{}])[\s"'`.,;:!?()[\]{}]+$/g, "");
 }
 
 /**

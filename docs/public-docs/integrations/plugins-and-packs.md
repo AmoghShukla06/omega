@@ -123,7 +123,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:256-769`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-516`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:255-759`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:494-506`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 
@@ -314,7 +314,7 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
 | `contributes.mcpServers` | `{ name, command?, args?, env?, url?, headers?, tools? }[]` | `[]` | The MCP servers the plugin runs. |
 | `contributes.commands` | `{ name, prompt, summary?, usage?, argumentHint? }[]` | `[]` | Prompt commands; each starts a model turn with its `prompt` and runs no plugin code. |
 
-- **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install.
+- **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install. A `name`, `publisher`, tool name or contribution name with a control character, a line break or a text-direction control is refused.
 - **`engines.omega`** is checked against the running CLI's version: `add` installs nothing outside its range, and an installed plugin the running CLI no longer meets reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
 - **`config`** lists variables by name, in upper snake case. Each is **`required`** and **`secret`** unless it says `false`: a missing required variable holds the plugin in `needs-config`, and the CLI prints a variable's name and at no point its value.
 - **`contributes.mcpServers`** entries each have a **`name`** (lowercase) and exactly one of **`command`** (stdio) or **`url`** (HTTP):
@@ -392,7 +392,7 @@ engines.omega ^1.0.0 on 0.0.1: false
 
 <details><summary>Source</summary>
 
-Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
+Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`, `packages/core/src/plugin-manifest.ts:567-592`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
 
 </details>
 
@@ -512,7 +512,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:62-276`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -532,7 +532,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:356-454`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

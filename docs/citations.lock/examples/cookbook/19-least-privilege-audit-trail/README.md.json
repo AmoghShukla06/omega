@@ -13,8 +13,8 @@
       "packages/core/src/audit-log-store.ts:230": [{ "text": "export class FileOmegaAuditLogStore implements OmegaAuditLogStore {", "sha": "7d00f0bd5c4c" }],
       "packages/core/src/audit-log-store.ts:279-306": [{ "text": "async verifyChain(): Promise<OmegaAuditLogChainVerification> {", "sha": "9ee85c5c2c2a" }],
       "packages/core/src/audit-log-store.ts:334-357": [{ "text": "/**", "sha": "b2207670ac91" }],
-      "packages/core/src/baseline-bash-tools.ts:244-246": [{ "text": "destructive: true,", "sha": "4d193b77ff4a" }],
-      "packages/core/src/baseline-bash-tools.ts:566": [{ "text": "annotations: withBuiltInToolIdentity(\"edit_file\", {", "sha": "a072c9abdbc7" }],
+      "packages/core/src/baseline-bash-tools.ts:252-254": [{ "text": "destructive: true,", "sha": "4d193b77ff4a" }],
+      "packages/core/src/baseline-bash-tools.ts:617": [{ "text": "annotations: withBuiltInToolIdentity(\"edit_file\", {", "sha": "a072c9abdbc7" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:18-50": [{ "text": "/** The operator / full-trust capability set — holds every capability (maps to `*` on `*`). */", "sha": "e26cfdfe32f6" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
       "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
@@ -24,7 +24,7 @@
       "packages/core/src/runtime.ts:7731-7735": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
       "packages/core/src/runtime.ts:7817": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/runtime.ts:7880-7931": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
-      "packages/core/src/types.ts:1883-1914": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
+      "packages/core/src/types.ts:1885-1916": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }
 }

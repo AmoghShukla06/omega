@@ -1,7 +1,7 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, opendirSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { matchGlob } from "@omega/core";
-import { chatForbiddenPaths } from "./chat/sandbox-policy.js";
+import { createForbiddenNameTest, matchGlob } from "@omega/core";
+import { CHAT_FORBIDDEN_NAMES, CHAT_FORBIDDEN_PATHS, chatForbiddenPaths } from "./chat/sandbox-policy.js";
 
 export interface InstructionFileOptions {
   workspaceRoot: string;
@@ -243,8 +243,8 @@ export function loadInstructionFiles(options: InstructionFileOptions) {
   // Instruction text comes only from .md, .mdc and .txt files outside dotenv files and the paths chat file tools deny
   // (.git, .omega, .ssh, secrets at any depth, and the home credential stores). Each named path is checked.
   function policy(...files: string[]): Skip | undefined {
-    const parts = files.map(candidate => path.relative(root!, candidate).split(path.sep)), { names, stores } = forbiddenPaths();
-    if (parts.some(list => list.some(part => names.has(part.toLowerCase())) || /^\.env(?:\..*)?$|\.env$/i.test(list.at(-1)!)) || files.some(candidate => stores.some(store => inside(store, candidate.toLowerCase())))) {
+    const parts = files.map(candidate => path.relative(root!, candidate).split(path.sep)), { forbiddenName, stores } = forbiddenPaths();
+    if (parts.some(list => list.some(part => forbiddenName(part)) || /^\.env(?:\..*)?$|\.env$/i.test(list.at(-1)!)) || files.some(candidate => stores.some(store => inside(store, candidate.toLowerCase())))) {
       return "secret or internal file";
     }
     return parts.every(list => /\.(?:md|mdc|txt)$/i.test(list.at(-1)!)) ? undefined : "not an instruction file";
@@ -390,10 +390,10 @@ export function loadInstructionFiles(options: InstructionFileOptions) {
 
 // The list chat file tools deny: protected names at any depth, and the home credential stores by absolute path,
 // as named and as resolved. Read per check: the home directory comes from the environment.
-function forbiddenPaths(): { readonly names: ReadonlySet<string>; readonly stores: readonly string[] } {
+function forbiddenPaths(): { readonly forbiddenName: (name: string) => boolean; readonly stores: readonly string[] } {
   const forbidden = chatForbiddenPaths();
   return {
-    names: new Set(forbidden.filter(entry => !path.isAbsolute(entry)).map(entry => entry.toLowerCase())),
+    forbiddenName: createForbiddenNameTest([...CHAT_FORBIDDEN_PATHS, ...CHAT_FORBIDDEN_NAMES], true),
     stores: forbidden.filter(entry => path.isAbsolute(entry)).flatMap(entry => [entry, real(entry) ?? entry]).map(entry => entry.toLowerCase())
   };
 }

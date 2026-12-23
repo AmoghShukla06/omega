@@ -37,6 +37,7 @@ import { loadCustomProviders } from "./chat/custom-providers/load.js";
 import { regExpReplace, regExpTest } from "./own-fields.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { isEnvironmentVariableName } from "./environment-variable-name.js";
+import { readStdinBounded } from "./stdin-input.js";
 import {
   COMPACTION_STRATEGIES,
   REASONING_EFFORTS,
@@ -1183,9 +1184,7 @@ export async function providersRegistryCommand(
 }
 
 async function readAllStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 function parseHeaders(

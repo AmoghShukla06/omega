@@ -112,6 +112,27 @@ function chatCompletions(model: string, baseUrl: string) {
 }
 
 describe("model-aware effort and speed on the wire", () => {
+  it("off disables reasoning instead of silently becoming low", async () => {
+    const anthropicRoute = anthropic("claude-opus-5-5");
+    await wrap(
+      anthropicRoute.provider,
+      "claude-opus-5-5",
+      { vendor: "anthropic" },
+      { effort: "off", chosen: true, speed: undefined },
+    ).generate(request);
+    expect(anthropicRoute.bodies[0]).not.toHaveProperty("thinking");
+    expect(anthropicRoute.bodies[0]).not.toHaveProperty("output_config");
+
+    const openAiRoute = responses("gpt-6-luna", "https://chatgpt.com/backend-api/codex");
+    await wrap(
+      openAiRoute.provider,
+      "gpt-6-luna",
+      { vendor: "openai", authMode: "oauth" },
+      { effort: "off", chosen: true, speed: undefined },
+    ).generate(request);
+    expect(openAiRoute.bodies[0]).not.toHaveProperty("reasoning");
+  });
+
   it("Anthropic Opus 5.5 on its own API: max reaches output_config, fast mode is top-level speed", async () => {
     const { provider, bodies } = anthropic("claude-opus-5-5");
     const knobs: Knobs = { effort: "max", chosen: true, speed: "fast" };

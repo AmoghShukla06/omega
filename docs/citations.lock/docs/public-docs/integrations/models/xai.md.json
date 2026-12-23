@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/xai.md": {
-      "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }],
+      "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "86cdf3dc1ace" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "86cdf3dc1ace" }],
       "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "686fd4ca1268" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "10a6f6571718" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],

@@ -58,7 +58,8 @@ function createMockVsCode(workspaceRoot = "/workspace/demo") {
         }
       },
       getConfiguration: () => ({
-        get: <T,>(_key: string, defaultValue?: T) => defaultValue
+        get: <T,>(_key: string, defaultValue?: T) => defaultValue,
+        inspect: () => undefined
       }),
       registerTextDocumentContentProvider: () => ({ dispose: () => undefined })
     },
@@ -202,6 +203,184 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(mock.writtenFiles.get("/workspace/demo/src/app.ts")).toBe("export const greeting = 'hello omega';\n");
   });
 
+  it("lists ACP sessions, filters by workspace, and replays a selected transcript", async () => {
+    const { client } = wireInMemoryAcp();
+    await client.connect();
+    const firstSession = await client.newSession("/workspace/demo", "default");
+    await client.prompt([{ type: "text", text: "First question" }]);
+    await client.newSession("/workspace/other", "default");
+
+    const mock = createMockVsCode("/workspace/demo");
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const posted: Array<Record<string, unknown>> = [];
+    const view: VsCodeWebviewView = {
+      webview: {
+        options: {},
+        html: "",
+        postMessage: async (message) => {
+          posted.push(message as Record<string, unknown>);
+          return true;
+        },
+        onDidReceiveMessage: () => ({ dispose: () => undefined })
+      }
+    };
+    ext.chatProvider.resolveWebviewView(view);
+
+    const sessions = await ext.chatProvider.refreshSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ sessionId: firstSession, title: "First question", cwd: "/workspace/demo" });
+    expect(posted.some((message) => message["type"] === "sessionHistory")).toBe(true);
+
+    posted.length = 0;
+    await ext.chatProvider.loadSession(firstSession);
+    expect(posted.some((message) => message["type"] === "userChunk" && message["text"] === "First question")).toBe(true);
+    expect(
+      posted.some(
+        (message) =>
+          message["type"] === "assistantChunk" &&
+          message["text"] === "Omega ACP session (default) received: First question"
+      )
+    ).toBe(true);
+  });
+
+  it("attaches only the selected range with source line metadata", () => {
+    const mock = createMockVsCode("/workspace/demo");
+    const { client } = wireInMemoryAcp();
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const editor = mock.vscode.window.activeTextEditor;
+    if (editor === undefined) throw new Error("mock editor missing");
+    Object.defineProperty(editor, "selection", {
+      value: { isEmpty: false, start: { line: 2 }, end: { line: 4 } },
+      configurable: true
+    });
+
+    const attached = mock.registeredCommands.get("omega.attachSelection")?.();
+    expect(attached).toMatchObject({
+      label: "src/app.ts:3-5",
+      text: "export const greeting = 'hello';\n",
+      startLine: 3,
+      endLine: 5
+    });
+    expect(ext.chatProvider.attachSelection()).toBeDefined();
+    expect(renderChatWebviewHtml("nonce")).toContain('type: "attachSelection"');
+  });
+
+  it("loads the workspace session after reconnect and starts fresh when it is gone", async () => {
+    const { client } = wireInMemoryAcp();
+    const mock = createMockVsCode("/workspace/demo");
+    const state = new Map<string, unknown>([["omega.acp.session:/workspace/demo", "acp_previous"]]);
+    const context: VsCodeExtensionContext = {
+      extensionPath: "/ext",
+      subscriptions: [],
+      workspaceState: {
+        get: <T,>(key: string) => state.get(key) as T | undefined,
+        update: async (key: string, value: unknown) => {
+          if (value === undefined) state.delete(key);
+          else state.set(key, value);
+        }
+      }
+    };
+    const ext = activateWithApi(mock.vscode, context, { acpClient: client, ideBridge: false });
+
+    await ext.chatProvider.sendPrompt("reconnect me");
+
+    const sessionId = state.get("omega.acp.session:/workspace/demo");
+    expect(sessionId).toMatch(/^acp_/);
+    expect(sessionId).not.toBe("acp_previous");
+    expect(mock.vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      "Omega: The previous ACP session was unavailable; started a new session."
+    );
+  });
+
+  it("forwards ACP plan updates and clears the VS Code plan card", async () => {
+    const backend: AcpAgentBackend = {
+      async runPrompt(ctx) {
+        ctx.emitUpdate({
+          sessionUpdate: "plan",
+          entries: [{ content: "Inspect the workspace", priority: "high", status: "in_progress" }]
+        });
+        ctx.emitUpdate({
+          sessionUpdate: "plan",
+          entries: [
+            { content: "Inspect the workspace", priority: "high", status: "completed" },
+            { content: "Apply the fix", priority: "medium", status: "pending" }
+          ]
+        });
+        ctx.emitUpdate({ sessionUpdate: "plan", entries: [] });
+        return { stopReason: "end_turn" };
+      }
+    };
+
+    const { client } = wireInMemoryAcp(backend);
+    const mock = createMockVsCode("/workspace/demo");
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const posted: Array<Record<string, unknown>> = [];
+    const view: VsCodeWebviewView = {
+      webview: {
+        options: {},
+        html: "",
+        postMessage: async (message) => {
+          posted.push(message as Record<string, unknown>);
+          return true;
+        },
+        onDidReceiveMessage: () => ({ dispose: () => undefined })
+      }
+    };
+    ext.chatProvider.resolveWebviewView(view);
+
+    await ext.chatProvider.sendPrompt("Plan and apply the fix");
+
+    const plans = posted.filter((message) => message["type"] === "plan");
+    expect(plans).toHaveLength(3);
+    expect(plans[0]?.["entries"]).toEqual([
+      { content: "Inspect the workspace", priority: "high", status: "in_progress" }
+    ]);
+    expect(plans[1]?.["entries"]).toEqual([
+      { content: "Inspect the workspace", priority: "high", status: "completed" },
+      { content: "Apply the fix", priority: "medium", status: "pending" }
+    ]);
+    expect(plans[2]?.["entries"]).toEqual([]);
+    expect(view.webview.html).toContain('msg.type === "plan"');
+    expect(view.webview.html).toContain("activePlan?.remove()");
+  });
+
+  it("shows the ACP mode picker and switches the active session mode", async () => {
+    const { client } = wireInMemoryAcp();
+    const mock = createMockVsCode("/workspace/demo");
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const posted: Array<Record<string, unknown>> = [];
+    let onMessage: ((msg: unknown) => void) | undefined;
+    const view: VsCodeWebviewView = {
+      webview: {
+        options: {},
+        html: "",
+        postMessage: async (message) => {
+          posted.push(message as Record<string, unknown>);
+          return true;
+        },
+        onDidReceiveMessage: (listener) => {
+          onMessage = listener;
+          return { dispose: () => undefined };
+        }
+      }
+    };
+
+    ext.chatProvider.resolveWebviewView(view);
+    expect(view.webview.html).toContain('<select id="mode"');
+    expect(view.webview.html).toContain('value="read-only">Ask</option>');
+    expect(view.webview.html).toContain('value="full-access">Full access</option>');
+    expect(posted).toContainEqual({ type: "modeChanged", modeId: "default" });
+
+    onMessage?.({ type: "setMode", modeId: "auto-edit" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.currentModeId).toBe("auto-edit");
+    expect(posted).toContainEqual({ type: "modeChanged", modeId: "auto-edit" });
+
+    onMessage?.({ type: "setMode", modeId: "full-access" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.currentModeId).toBe("full-access");
+  });
+
   it("refuses diff writes escaping the workspace root and supports rejectDiff", async () => {
     const mock = createMockVsCode("/workspace/demo");
     const provider = new OmegaDiffProvider(mock.vscode, "/workspace/demo");
@@ -281,6 +460,8 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(html).toContain("script-src 'nonce-abc123nonce'");
     expect(html).toContain('nonce="abc123nonce"');
     expect(html).toContain("Ask Omega about this workspace...");
+    expect(html).toContain("Filter sessions...");
+    expect(html).toContain('type: "loadSession"');
   });
 
   it("registers all expected VS Code commands on activation", () => {
@@ -290,6 +471,7 @@ describe("Omega VS Code / Cursor Extension", () => {
     for (const cmd of [
       "omega.openChat",
       "omega.attachActiveFile",
+      "omega.attachSelection",
       "omega.newSession",
       "omega.cancelTurn",
       "omega.previewDiff",

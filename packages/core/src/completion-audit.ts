@@ -126,5 +126,5 @@ function userDeclinesOrAsks(content: Message["content"]): boolean {
   const text = raw.replace(/^<recalled-memory>\n[\s\S]*?\n<\/recalled-memory>(?:\n\n| |$)/u, "").toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}]+/u, "").trimEnd();
   if (DECLINE_OPENING.test(text) || DECLINE_CANCEL.test(text)) return true;
   // A question ends with "?", possibly followed by more punctuation or symbols ("Why?!", "Why? :)").
-  return /\?[^\p{L}\p{N}]*$/u.test(text) && !CONFIRM_OPENING.test(text);
+  return /\?[^\p{L}\p{N}?]*$/u.test(text) && !CONFIRM_OPENING.test(text);
 }

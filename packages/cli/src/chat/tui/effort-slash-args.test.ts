@@ -10,6 +10,7 @@ import { statusEffortTag, statusFastTag } from "./components/StatusBar.js";
 const opus55 = {
   effort: "high",
   effortLevels: ["low", "medium", "high", "xhigh", "max"],
+  effortOff: true,
   fast: {
     label: "fast mode",
     on: false,
@@ -20,9 +21,9 @@ const opus55 = {
 describe("the model-aware /effort and /fast menus", () => {
   it("/effort lists only the model's levels, marks the one in use, then offers the fast row", () => {
     const rows = effortSlashArgChoices(opus55)!;
-    expect(rows.map((row) => row.value)).toEqual(["low", "medium", "high", "xhigh", "max", "fast"]);
-    expect(rows[2]!.summary).toMatch(/^in use · deeper thinking/);
-    expect(rows[5]!.summary).toBe(
+    expect(rows.map((row) => row.value)).toEqual(["off", "low", "medium", "high", "xhigh", "max", "fast"]);
+    expect(rows[3]!.summary).toMatch(/^in use · deeper thinking/);
+    expect(rows[6]!.summary).toBe(
       "turn on fast mode · up to 2.5x faster output at 2x the token price, on its own rate limit",
     );
   });
@@ -41,6 +42,7 @@ describe("the model-aware /effort and /fast menus", () => {
     expect(modelAwareSlashArgChoices({ effort: "medium" })).toEqual({});
     const typed = activeSlashArg("/effort ")!;
     expect(filterSlashArgChoices(typed).map((row) => row.value)).toEqual([
+      "off",
       "low",
       "medium",
       "high",
@@ -68,7 +70,7 @@ describe("the model-aware /effort and /fast menus", () => {
     const modelIds = (command: string) =>
       command === "/model" ? [{ value: "claude-opus-5-5", summary: "anthropic" }] : undefined;
     const sources = slashArgSourcesWithOverrides(modelAwareSlashArgChoices(opus55), modelIds)!;
-    expect(sources("/effort")!.map((row) => row.value)).toEqual(["low", "medium", "high", "xhigh", "max", "fast"]);
+    expect(sources("/effort")!.map((row) => row.value)).toEqual(["off", "low", "medium", "high", "xhigh", "max", "fast"]);
     expect(sources("/fast")!.map((row) => row.value)).toEqual(["on", "off", "status"]);
     expect(sources("/model")!.map((row) => row.value)).toEqual(["claude-opus-5-5"]);
     expect(sources("/theme")).toBeUndefined();

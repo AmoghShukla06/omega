@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/version-prompts.md": {
-      "packages/cli/src/prompt-command.ts:102-115": [{ "text": "const name = valueAfter(args, \"--name\");", "sha": "d824adc33159" }],
-      "packages/cli/src/prompt-command.ts:154": [{ "text": "}, versions.map((version) => `${version.id} v${version.version} ${version.promptId} ${version.name}`));", "sha": "ec80fd295827" }],
-      "packages/cli/src/prompt-command.ts:35": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "28b0b77dfa12" }],
+      "packages/cli/src/prompt-command.ts:103-116": [{ "text": "const name = valueAfter(args, \"--name\");", "sha": "d824adc33159" }],
+      "packages/cli/src/prompt-command.ts:155": [{ "text": "}, versions.map((version) => `${version.id} v${version.version} ${version.promptId} ${version.name}`));", "sha": "ec80fd295827" }],
+      "packages/cli/src/prompt-command.ts:36": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "28b0b77dfa12" }],
       "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
       "packages/core/src/agent-contract.ts:483": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
       "packages/core/src/prompts.ts:136-146": [{ "text": "/** Which versions `listVersions` returns. A string is shorthand for `{ promptId }`. */", "sha": "619aea35190a" }],

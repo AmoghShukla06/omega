@@ -19,7 +19,7 @@
  * order ids) can be added with their own precision review.
  */
 
-const EMAIL_RE = /[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}/gu;
+const EMAIL_RE = /[A-Za-z0-9][A-Za-z0-9._%+-]*(?:@[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,})?/gu; // a run without an address is read once
 const MAX_LEDGER_VALUES = 20_000;
 
 export interface BrowserGroundingLedger {
@@ -48,7 +48,7 @@ export function extractIdentifierTokens(text: string): string[] {
   if (value.length === 0) return [];
   const tokens = new Set<string>();
   for (const match of value.matchAll(EMAIL_RE)) {
-    tokens.add(normalizeIdentifier(match[0]));
+    if (match[0].includes("@")) tokens.add(normalizeIdentifier(match[0]));
   }
   return [...tokens];
 }

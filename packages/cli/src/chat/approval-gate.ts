@@ -1,4 +1,5 @@
 import {
+  applyFileEdits,
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
   resolveShellForTarget,
@@ -38,7 +39,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, editRequestsFromArguments, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -74,6 +75,20 @@ import {
  * and ask apply/reject — a decline returns a blocked result (no write), fail-closed. Non-interactive:
  * require an explicit confirmation handler and fail closed when no handler is available.
  */
+function editApprovalPayload(
+  pathArg: string,
+  current: string | undefined,
+  args: import("@omega/core").JsonObject,
+): ChatConfirmRequest["edit"] | undefined {
+  if (current === undefined) return undefined;
+  const edits = editRequestsFromArguments(args);
+  if (edits === undefined) return undefined;
+  const outcome = applyFileEdits(current, edits);
+  return outcome.ok
+    ? { filePath: pathArg, originalContent: current, proposedContent: outcome.updated }
+    : undefined;
+}
+
 async function approveFileWrite(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
@@ -91,6 +106,12 @@ async function approveFileWrite(
         reason: `File write to ${pathArg || "(unknown path)"} requires review; ${isTty ? "JSON" : "non-interactive"} sessions need an explicit confirmation handler.`,
         reviewerId: CHAT_CONFIRM_REVIEWER
       };
+    }
+    let current: string | undefined;
+    try {
+      current = await sandbox.readFile(pathArg);
+    } catch {
+      current = "";
     }
     // Once or deny only (`grants: []`), for the same reason as an edit: `write <path>` is a label, and
     // a saved "always" rule keyed on it could only ever match a terminal command line.
@@ -150,6 +171,7 @@ async function approveFileWrite(
         tool: String(request.toolName),
         detail: preview.text,
         grants: ["session"],
+        edit: { filePath: pathArg, originalContent: isNew ? "" : current, proposedContent: proposed },
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
       }));
@@ -225,6 +247,7 @@ async function approveFileEdit(
   } catch {
     current = undefined;
   }
+  const edit = editApprovalPayload(pathArg, current, request.arguments);
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
     command: `edit ${pathArg || "(unknown path)"}`,
     ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
@@ -234,6 +257,7 @@ async function approveFileEdit(
     tool: String(request.toolName),
     detail: editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
     grants: isTty && io.confirm !== undefined ? ["session"] : [],
+    ...(edit !== undefined ? { edit } : {}),
     ...editWorkspaceScope(sandbox, pathArg)
   });
   return approved
@@ -1116,11 +1140,11 @@ async function approveTerminalCommand(
   // Keep original input in detail: the card's existing sanitizer and whole-request
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
-  const detail = [
+  const detailLines = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
     ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
-  ].join("\n");
+  ];
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request, sandbox) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
   const grantCommand = canonicalArgv === undefined ? rawCommand : commandApprovalPrefix(canonicalArgv);
@@ -1140,10 +1164,15 @@ async function approveTerminalCommand(
   }
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
+  // A protected file the line lists or loads is named on the card, so the person knows what they are asked about.
+  const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : []));
   const spawn = sandboxSpawnForRequest(request, sandbox);
   const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
   const unresolved = inspection?.unresolved[0]
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
+  // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
+  const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
+  const detail = [...named, ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const baseAssessment = classifyOmegaCommandRisk(command);
@@ -1183,7 +1212,7 @@ async function approveTerminalCommand(
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
+  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : gitStarts.length > 0 && assessment.level === "high" && PLAIN_GIT_FACTORS.has(assessment.factors[0] ?? "") ? "git_command_hook" : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -1559,16 +1588,16 @@ const SENSITIVE_ARGUMENT_PATTERN = /(?:api[_-]?key|authorization|credential|pass
  * one of these to the confirmation gate ("unknown destructive → gate"). Each pattern targets a verb +
  * flag combination that is hard to reverse (mass delete, in-place wipe, raw-device/disk write); benign
  * commands (cat/ls/echo/grep/node/npm/git status) match none of them. This
- * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict.
+ * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict. In every pattern below a gap stops where its own first word recurs: the later word reads the rest, so a long command is read once.
  */
 const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
-  /\bfind\b[\s\S]*\s-delete\b/i, // find … -delete (mass delete)
-  /\bfind\b[\s\S]*-exec(?:dir)?\s+rm\b/i, // find … -exec rm (mass delete)
-  /\bdd\b[\s\S]*\bof=/i, // dd of=… (raw overwrite)
+  /\bfind\b(?:(?!\bfind\b)[\s\S])*\s-delete\b/i, // find … -delete (mass delete)
+  /\bfind\b(?:(?!\bfind\b)[\s\S])*-exec(?:dir)?\s+rm\b/i, // find … -exec rm (mass delete)
+  /\bdd\b(?:(?!\bdd\b)[\s\S])*\bof=/i, // dd of=… (raw overwrite)
   /\bshred\b/i, // shred (irrecoverable wipe)
-  /\btruncate\b[\s\S]*-s\s*\+?0(?:\b|$)/i, // truncate -s 0 (wipe file to empty)
+  /\btruncate\b(?:(?!\btruncate\b)[\s\S])*-s\s*\+?0(?:\b|$)/i, // truncate -s 0 (wipe file to empty)
   /\b(?:wipefs|blkdiscard)\b/i, // device wipes
-  /\bgit\s+clean\b[\s\S]*-[a-z]*f/i, // git clean -f… (deletes untracked/ignored files)
+  /\bgit\s+clean\b(?:(?!\bgit\s+clean\b)[\s\S])*-[a-z]*f/i, // git clean -f… (deletes untracked/ignored files)
   />\s*\/dev\/(?:sd|nvme|disk|hd)/i // redirect into a raw block device
 ];
 
@@ -1587,24 +1616,24 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   // Inline interpreter eval, however the flag is spelled: a single-dash cluster holding a lowercase
   // c/e/p (`-c`, `-Ic`, `-pe`, `-c"…"`, attached code), `--eval`/`--print` (also `=`-joined), perl's
   // `-E`, php's `-r`, `deno eval`. Lowercase only, so python's `-E`/`-V` and node's `-v` still run unasked.
-  /\b(?:python\d*(?:\.\d+)?|node|nodejs|deno|bun|perl|ruby)\b[\s\S]*?\s(?:-[a-zA-Z]*[cep]|--(?:eval|print)\b)/,
-  /\bperl\b[\s\S]*?\s-[a-zA-Z]*E/,
-  /\bphp\b[\s\S]*?\s-[a-zA-Z]*r\b/,
+  /\b(?:python\d*|node|nodejs|deno|bun|perl|ruby)\b(?:(?!\b(?:python\d*|node|nodejs|deno|bun|perl|ruby)\b)[\s\S])*?\s(?:-[a-zA-Z]*[cep]|--(?:eval|print)\b)/,
+  /\bperl\b(?:(?!\bperl\b)[\s\S])*?\s-[a-zA-Z]*E/,
+  /\bphp\b(?:(?!\bphp\b)[\s\S])*?\s-[a-zA-Z]*r\b/,
   /\bdeno\s+eval\b/i,
-  /\bpython\d*(?:\.\d+)?\b[\s\S]*?\s-m\s+(?:http\.server|SimpleHTTPServer|smtpd|ftplib|webbrowser)\b/i,
+  /\bpython\d*\b(?:(?!\bpython\d*\b)[\s\S])*?\s-m\s+(?:http\.server|SimpleHTTPServer|smtpd|ftplib|webbrowser)\b/i,
   /\b(?:sh|bash|zsh|dash|ksh)\s+(?:-[a-z]*\s+)*-c\s/i, // subshell -c wrapper (opaque payload)
   /\b(?:nc|ncat|netcat|socat|telnet|dig|nslookup)\b/i, // raw sockets & DNS/network egress
   /\b(?:scp|sftp|ftp)\b/i, // file transfer to a remote
-  /\brsync\b[\s\S]*(?:@|::|[a-z0-9.-]+:)/i, // rsync with a remote target
-  /\bssh\b[\s\S]*@/i, // remote shell execution
+  /\brsync\b(?:(?!\brsync\b(?!:))[\s\S])*(?:@|::|[a-z0-9.-]:)/i, // rsync with a remote target
+  /\bssh\b(?:(?!\bssh\b)[\s\S])*@/i, // remote shell execution
   /\b(?:npx|bunx|uvx|pnpx)\b/i, // remote package execution
   /\b(?:pnpm|yarn)\s+dlx\b/i, // remote package execution (global options before the subcommand: see looksOpaqueOrEgressCapable)
-  /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
-  /\bgit\b[\s\S]*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
-  /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
-  /\b[gmn]?awk\b[\s\S]*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
-  /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
-  /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
+  /\bgit\s+(?:-[cC]\s+(?!\S*\bgit\s)\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
+  /\bgit\b(?:(?!\bgit\b)[\s\S])*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
+  /\bsqlite3\b(?:(?!\bsqlite3\b)[\s\S])*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
+  /\b[gmn]?awk\b(?:(?!\b[gmn]?awk\b)[\s\S])*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
+  /\bsed\b(?:(?!\bsed\b)[\s\S])*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
+  /\b(?:(?:python|node|perl|ruby|php|lua)\d*|nodejs|deno|bun|luajit|rscript|tclsh|[gmn]?awk|sqlite3|osascript)\b(?:(?!\b(?:(?:python|node|perl|ruby|php|lua)\d*|nodejs|deno|bun|luajit|rscript|tclsh|[gmn]?awk|sqlite3|osascript)\b)[^\n|;&])*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
   /\bosascript\b/i // AppleScript (system automation escape)
 ];
 
@@ -1620,9 +1649,9 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
 // prefixes of both), `bun x`/`create`/`c`, `pnpm`/`yarn` `dlx`/`create`. These only pick candidates: core's classifier confirms
 // the subcommand and a package operand (`npm run exec-tests`, `npm install create-vite`, `npm init -y` are not), via remote_code_execution.
 const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
-  /\bnpm\b[^\n|;&]*\b(?:exec?|x|init?|inn(?:it?)?|cr(?:e(?:a(?:te?)?)?)?)\b/i,
-  /\bbun\b[^\n|;&]*\b(?:x|c|create)\b/i,
-  /\b(?:pnpm|yarn)\b[^\n|;&]*\b(?:dlx|create)\b/i
+  /\bnpm\b(?:(?!\bnpm\b)[^\n|;&])*\b(?:exec?|x|init?|inn(?:it?)?|cr(?:e(?:a(?:te?)?)?)?)\b/i,
+  /\bbun\b(?:(?!\bbun\b)[^\n|;&])*\b(?:x|c|create)\b/i,
+  /\b(?:pnpm|yarn)\b(?:(?!\b(?:pnpm|yarn)\b)[^\n|;&])*\b(?:dlx|create)\b/i
 ];
 
 const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
@@ -1648,7 +1677,7 @@ export function looksOpaqueOrEgressCapable(command: string): boolean {
 }
 
 const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;
-const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|sh|bash|zsh|dash|fish|ksh|ash|csh|tcsh|ruby|perl|php|pwsh|powershell|lua|Rscript|awk|gawk|mawk|nawk|source|exec|eval|env|chmod|xargs)\b|(?:^|[;&|]\s*)\.\s+[^\s]*\.omega-artifacts|(?:^|[;&|]\s*)\.?\/?[^\s"'`]*\.omega-artifacts\//i;
+const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|sh|bash|zsh|dash|fish|ksh|ash|csh|tcsh|ruby|perl|php|pwsh|powershell|lua|Rscript|awk|gawk|mawk|nawk|source|exec|eval|env|chmod|xargs)\b|(?:^|[;&|]\s*)\.\s+[^\s]*\.omega-artifacts|(?:^|[;&|]\s*)[^\s"'`;&|]*\.omega-artifacts\//i;
 
 /**
  * executing or interpreting a downloaded runtime artifact under `.omega-artifacts/`
@@ -1811,9 +1840,11 @@ function extractShellPathCandidates(commandLine: string): string[] {
   let afterRedirect = false;
   let currentCommand = "";
   let currentArgs: string[] = [];
+  const printsHomeAsText = !HOME_TEXT_MAY_BE_USED.test(commandLine);
   const flushCommandArgs = () => {
     if (currentCommand.length > 0 && currentArgs.length > 0) {
-      candidates.push(...filterCommandArgPathCandidates(currentCommand, currentArgs));
+      const prints = printsHomeAsText && (currentCommand === "echo" || (currentCommand === "printf" && !currentArgs[0]!.startsWith("-")));
+      candidates.push(...filterCommandArgPathCandidates(currentCommand, prints ? currentArgs.filter((arg) => !HOME_AS_TEXT.test(arg)) : currentArgs));
     }
     currentCommand = "";
     currentArgs = [];
@@ -1851,6 +1882,19 @@ function extractShellPathCandidates(commandLine: string): string[] {
   flushCommandArgs();
   return candidates;
 }
+
+/** The reasons that only say git uses the network: a program that the line starts says more. Any other reason stays. */
+const PLAIN_GIT_FACTORS: ReadonlySet<string> = new Set(["git_network", "git_push", "git_remote_network", "git_push_egress"]);
+
+/** The home directory itself, alone or as `NAME=$HOME`: `echo` prints it and opens nothing. A path under it still asks. */
+const HOME_AS_TEXT = /^(?:[A-Za-z_][A-Za-z0-9_]*=)?(?:\$HOME|\$\{HOME\})$/;
+
+/**
+ * Ways a line may hand what `echo` prints to another program, or give `echo` another meaning: a pipe, a substitution or
+ * function (`(`, a backtick), a second line, `$_` (the last word of the command before), an alias, a disabled builtin,
+ * and a line read again. Quoted ones count too: such a line asks, as it did.
+ */
+const HOME_TEXT_MAY_BE_USED = /[(`\n\r]|(?<!\|)\|(?!\|)|\$\{?_(?![A-Za-z0-9])|\b(?:alias|enable|function|eval|source|trap)\b|(?:^|[\s;&|])\.\s/;
 
 const PROGRAM_FIRST_ARG_COMMANDS: ReadonlySet<string> = new Set([
   "sed", "gsed", "awk", "gawk", "mawk", "nawk", "grep", "egrep", "fgrep", "rg", "ag"
@@ -2340,7 +2384,7 @@ export async function requestChatConfirmationOutcome(io: ChatCommandIo, isTty: b
       return { approved: false };
     }
     if (io.confirm !== undefined) {
-      return await confirmOutcome(io, request);
+      io.onApprovalPrompt?.(request); return await confirmOutcome(io, request);
     }
     if (hasInteractiveApprovalInput(io, isTty)) {
       // Interactive default: show the safety card with the once/session/deny quick-pick, then read one
@@ -2348,7 +2392,7 @@ export async function requestChatConfirmationOutcome(io: ChatCommandIo, isTty: b
       // registers the command for auto-approval for the rest of the session via request.onApprovalScope.
       // A request that grants no "session" scope (`grants: []`, e.g. an edit) offers once/deny only.
       const approved = await confirmOnLine(io, request, (lineRequest, origin) => {
-        writeOut(io, renderConfirmGate({ ...lineRequest, origin }, confirmGateOptions(io)));
+        io.onApprovalPrompt?.(lineRequest); writeOut(io, renderConfirmGate({ ...lineRequest, origin }, confirmGateOptions(io)));
         // S5 Glass Mind — GATE-AGREEMENT (item 4): on the interactive TTY path, show the held-action
         // explanation that cross-references the cognition header. Derive it from the actual command.
         const gateSignal = deriveCognitionSignal(lineRequest.command);

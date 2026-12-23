@@ -105,7 +105,7 @@ export function resolveEnvProxyUrl(target: string | URL, env: NodeJS.ProcessEnv 
 
 function sanitizeProxyErrorMessage(raw: string, secrets: readonly string[]): string {
   let text = regExpReplace(
-    regExpReplace(raw, /([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@"),
+    regExpReplace(raw, /([a-z](?<![a-z][a-z0-9+.-]*?[a-z])[a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@"),
     /\b(bearer|basic)\s+[^\s,;]+/gi,
     "$1 [REDACTED]"
   );

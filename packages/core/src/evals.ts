@@ -646,7 +646,7 @@ function parseModelJudgeVerdict(rawText: string): { readonly score: number; read
   const cleaned = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
+    .replace(/(?<!\s)\s*```$/i, "")
     .trim();
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");

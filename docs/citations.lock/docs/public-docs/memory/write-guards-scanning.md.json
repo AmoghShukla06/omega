@@ -16,7 +16,7 @@
       "packages/memory/src/guards/poison-heuristics.ts:143-180": [{ "text": "/**", "sha": "8f1b88de4b03" }],
       "packages/memory/src/guards/poison-heuristics.ts:24-25": [{ "text": "/** Longest snippet of a poison match echoed in a preview (poison is not secret material). */", "sha": "f992fcc81806" }],
       "packages/memory/src/guards/secret-scan.ts:23-34": [{ "text": "/** How many leading characters of a match a preview may reveal. */", "sha": "a11246956290" }],
-      "packages/memory/src/guards/secret-scan.ts:247-523": [{ "text": "/**", "sha": "c59c08c5852b" }],
+      "packages/memory/src/guards/secret-scan.ts:247-523": [{ "text": "/**", "sha": "7fb20424a2d7" }],
       "packages/memory/src/guards/secret-scan.ts:265-270": [{ "text": "findings.push({", "sha": "3011b219d768" }],
       "packages/memory/src/guards/secret-scan.ts:524-567": [{ "text": "/** Run every built-in secret/PII detector over one string. Pure; no network, no model. */", "sha": "e4fe78e97a47" }],
       "packages/memory/src/guards/types.ts:47-68": [{ "text": "/**", "sha": "c4347c997350" }],

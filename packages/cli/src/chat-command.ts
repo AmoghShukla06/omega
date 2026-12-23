@@ -46,7 +46,7 @@ import {
   type CognitionClassification
 } from "./chat-cognition-header.js";
 import {
-  chatSessionSummaries,
+  listChatSessionSummaries,
   openChatSessionStore,
   persistPinnedContexts as persistSessionPinnedContexts,
   persistTaskTreeReceipts,
@@ -145,6 +145,7 @@ import {
   handleQuickShell,
   resolveFileMentions
 } from "./chat/input-workflow.js";
+import { resolveEditorSelectionMention } from "./ide-command.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
   renderUnknownSlashCommand
@@ -162,7 +163,7 @@ import {
 } from "./chat/session-runtime.js";
 import {
   chatOutputColumns,
-  createChatInputCoordinator,
+  createChatInputCoordinator, reportUnreadableInput,
   installInterruptTrigger,
   isChatOutputTty,
   isInteractiveChatIo
@@ -864,10 +865,10 @@ async function runChatCommand(
   let turnApprovalsDenied = 0;
   let sessionTelemetryInputTokens = 0;
   let sessionTelemetryOutputTokens = 0;
-  let sessionTelemetryCostUsd = 0;
+  let sessionTelemetryCostUsd = 0; let onLineApprovalPrompt: ((request: ChatConfirmRequest) => void) | undefined;
   const promptIo = {
     ...inputCoordinator.promptIo,
-    stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true),
+    stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true), onApprovalPrompt: (request: ChatConfirmRequest) => { onLineApprovalPrompt?.(request); },
     getPermissionProfile: (): PermissionProfile | undefined => {
       if (operatorState.permissionProfile === undefined) return activeProfileCache;
       if (activeProfileCache?.name.toLowerCase() === operatorState.permissionProfile.toLowerCase()) return activeProfileCache;
@@ -1916,7 +1917,7 @@ async function runChatCommand(
   let lineNotifyTitlePending = false;
   const notifyLine = (event: TuiNotifyEvent): void => {
     lineNotifyTitlePending = lineNotifyRouter(event)?.title !== undefined;
-  };
+  }; onLineApprovalPrompt = (request) => { notifyLine({ kind: "approval", command: request.origin === undefined ? request.command : `${request.origin} — ${request.command}`, ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}) }); };
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -1977,7 +1978,7 @@ async function runChatCommand(
     maxRetries,
     sleep,
     getSubagents,
-    onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child),
+    onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child), onTaskSettled: (event) => { notifyLine({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task }); if (event.status === "done" && event.task.worktree !== undefined) notifyLine({ kind: "merge-pending", taskId: event.task.id }); },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;
@@ -2298,7 +2299,7 @@ async function runChatCommand(
           if (!json) {
             writeOut(io, `\n  ⏰ scheduled task firing: ${sanitizeExternalTerminalText(task.prompt)}\n`);
           }
-          scheduledPrompts.push(task.prompt);
+          scheduledPrompts.push(task.prompt); notifyLine({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt });
         }
       });
     } catch {
@@ -2563,9 +2564,12 @@ async function runChatCommand(
     pendingBackgroundMerge = undefined;
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
-    // augmented input; the USER sees the original line + an "included" notice per file.
+    // augmented input; the USER sees the original line + an "included" notice per file. `@selection`
+    // is supplied by the editor bridge rather than the local file sandbox so remote IDE context works.
+    const editorSelection = await resolveEditorSelectionMention(prompt, workspaceRoot, io.env ?? process.env);
+    const mentionOptions = editorSelection !== undefined ? { editorSelection } : {};
     const mentionResult = prompt.includes("@")
-      ? await resolveFileMentions(prompt, mentionSandbox)
+      ? await resolveFileMentions(prompt, mentionSandbox, mentionOptions)
       : { input: prompt, notices: [] as readonly string[] };
     const launchAttachmentResult = pendingLaunchAttachments.length > 0
       ? await buildChatAttachmentInput(pendingLaunchAttachments, { workspaceRoot })
@@ -3661,6 +3665,11 @@ async function runChatCommand(
   }
 
   if (operatorInputEnded && !stopping) {
+    const failure = inputCoordinator.inputError();
+    if (failure !== undefined) {
+      structuredIoExitCode ??= 2;
+      reportUnreadableInput(io, json, failure);
+    }
     await settleLanesAfterInputEnded();
   }
 
@@ -3757,10 +3766,10 @@ async function resolveContinueSessionArgs(
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
   const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
-  let summaries: ReturnType<typeof chatSessionSummaries> = [];
+  let summaries: Awaited<ReturnType<typeof listChatSessionSummaries>> = [];
   try {
     const userId = resolveChatUserId(args);
-    summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
+    summaries = await listChatSessionSummaries(sessionStore, projectId, "", userId);
   } catch {
     summaries = [];
   }

@@ -110,6 +110,23 @@ describe("DockerSandbox host variables reach the container", () => {
       for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   });
+  it("keeps the names that steer the Podman CLI out of its environment too", async () => {
+    const values: Record<string, string> = {
+      CONTAINERS_CONF: "/omega-denv/containers.conf",
+      CONTAINER_HOST: "ssh://omega-denv.invalid/podman.sock",
+      REGISTRY_AUTH_FILE: "/omega-denv/auth.json",
+      XDG_RUNTIME_DIR: "/omega-denv/runtime",
+    };
+    const saved = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, values);
+    try {
+      const call = await createCallFor({ inheritEnv: false, secretEnv: Object.keys(values) });
+      expect(call.env).toEqual({});
+      expect(call.envFile?.text).toBe(Object.entries(values).map(([key, value]) => `${key}=${value}\n`).join(""));
+    } finally {
+      for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
   it("refuses a steering value with a line break, which an env file cannot carry, before any container is created", async () => {
     process.env["DOCKER_OMEGA_DENV"] = "first line\nsecond line";
     try {

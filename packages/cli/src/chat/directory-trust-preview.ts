@@ -33,13 +33,8 @@ export function directoryTrustPreview(workspaceRoot: string, env: NodeJS.Process
   return lines.length > 0 ? lines : ["nothing: no instruction files, workspace agents, stored skills or project setup here"];
 }
 
-/**
- * A repo-supplied file name as one printable line: control characters (C0, DEL, C1) and the Unicode bidirectional
- * controls are written as `\uXXXX`, so a name cannot move the cursor, clear a line or reorder the card's text.
- */
-export function printableName(name: string): string {
-  return name.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, (char) => `\\u${char.codePointAt(0)!.toString(16).padStart(4, "0")}`);
-}
+/** A repo-supplied file name as one printable line, so a name cannot move the cursor, clear a line or reorder the card's text. */
+export { printableName };
 
 function workspaceAgentFiles(workspaceRoot: string): readonly string[] {
   const names = safely(() => readdirSync(path.join(workspaceRoot, WORKSPACE_AGENTS_DIR)), [] as string[]);
@@ -58,3 +53,5 @@ function safely<T>(read: () => T, fallback: T): T {
     return fallback;
   }
 }
+
+import { printableName } from "../consent-text.js";

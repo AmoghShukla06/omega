@@ -12,13 +12,14 @@ import type { OrchestrationSandboxReceipt } from "./orchestration-script-journal
 
 const receipts = new WeakMap<OrchestrationInterpreterHost, { receipt?: OrchestrationSandboxReceipt }>();
 
-/** `host` for one call, keeping the receipt its open reports. Every other behaviour is the host's own. */
-export function tapOrchestrationSandboxReceipt(host: OrchestrationInterpreterHost): OrchestrationInterpreterHost {
+/** `host` for one call in `workspaceRoot`, keeping the receipt its open reports. Every other behaviour is the host's own. */
+export function tapOrchestrationSandboxReceipt(host: OrchestrationInterpreterHost, workspaceRoot?: string): OrchestrationInterpreterHost {
   const slot: { receipt?: OrchestrationSandboxReceipt } = {};
   const tapped: OrchestrationInterpreterHost = {
     kind: host.kind,
     open: (input, options) => host.open(input, {
       ...options,
+      ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
       onSandboxReceipt: (receipt) => {
         slot.receipt = { ...receipt };
         options?.onSandboxReceipt?.(receipt);

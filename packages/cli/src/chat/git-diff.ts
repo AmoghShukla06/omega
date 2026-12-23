@@ -1,5 +1,6 @@
 import { classifyGitRunFailure, type ReviewDiffFailureCause } from "./git-diff-failure.js";
 import { execGit } from "./git-exec.js";
+import { CHANGED_NAMES_OPTIONS, type chatDiffPathspecs } from "./diff-exclusions.js";
 
 /**
  * Git-diff presets for `/review` (and `/code-review`). A premium code-review surface lets the operator
@@ -107,16 +108,19 @@ function untrackedDiffArgs(path: string): readonly string[] {
   return ["diff", "--no-index", "--no-ext-diff", "--", "/dev/null", path];
 }
 
-/** Add the files Git has not tracked yet to a working-tree diff; `pathspec` leaves out the same paths as in that diff. */
+const UNTRACKED_FILES: readonly string[] = ["ls-files", "--others", "--exclude-standard", "-z"];
+
+/** Add the files Git has not tracked yet to a working-tree diff; `pathspecs` leaves out the same paths as in that diff. */
 async function includeUntrackedDiffs(
   workspaceRoot: string,
   trackedDiff: string,
   run: GitRunner,
-  pathspec: readonly string[]
+  pathspecs: typeof chatDiffPathspecs | undefined
 ): Promise<string> {
   let rawPaths: string;
   try {
-    rawPaths = await run(["ls-files", "--others", "--exclude-standard", "-z", ...pathspec], workspaceRoot);
+    const leftOut = await pathspecs?.(workspaceRoot, async (matching) => run([...UNTRACKED_FILES, "--full-name", "--", ...matching], workspaceRoot));
+    rawPaths = await run([...UNTRACKED_FILES, ...(leftOut === undefined ? [] : ["--", ...leftOut])], workspaceRoot);
   } catch {
     return trackedDiff;
   }
@@ -152,14 +156,14 @@ function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
 
 /**
  * Compute the diff for a preset scope. `base` mode with no ref resolves the repo's default branch
- * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `exclusions` are git pathspecs to
- * leave out; a diff for a model prompt passes chat's protected paths.
+ * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `pathspecs`
+ * gives the git pathspecs of a diff; one for a model prompt leaves out chat's protected paths.
  */
 export async function computeReviewDiff(
   workspaceRoot: string,
   scope: ReviewScope,
   run: GitRunner = defaultGitRunner,
-  exclusions: readonly string[] = []
+  pathspecs?: typeof chatDiffPathspecs
 ): Promise<ReviewDiffResult> {
   if (scope.mode === "freeform") {
     return { ok: false, cause: "no-scope", reason: "no diff scope" };
@@ -172,14 +176,15 @@ export async function computeReviewDiff(
     }
     effectiveScope = { ...scope, ref: base };
   }
-  const scopeArgs = gitArgsForScope(effectiveScope), pathspec = exclusions.length > 0 ? ["--", ...exclusions] : [], args = scopeArgs && [...scopeArgs, ...pathspec];
+  const withPathspecs = async (diffArgs: readonly string[]): Promise<readonly string[]> => pathspecs === undefined ? diffArgs : [...diffArgs, "--", ...await pathspecs(workspaceRoot, async (matching) => run([...diffArgs, ...CHANGED_NAMES_OPTIONS, ...matching], workspaceRoot))];
+  const scopeArgs = gitArgsForScope(effectiveScope), args = scopeArgs && await withPathspecs(scopeArgs);
   if (args === undefined) {
     return { ok: false, cause: "missing-ref", reason: `scope '${scope.mode}' needs a ref` };
   }
   try {
     let diff = await run(args, workspaceRoot);
     if (effectiveScope.mode === "uncommitted") {
-      diff = await includeUntrackedDiffs(workspaceRoot, diff, run, pathspec);
+      diff = await includeUntrackedDiffs(workspaceRoot, diff, run, pathspecs);
     }
     const stat = computeStat(diff);
     return { ok: true, command: `git ${args.join(" ")}`, diff, stat };
@@ -196,8 +201,8 @@ export async function computeReviewDiff(
       if (!hasHead) {
         try {
           await run(["rev-parse", "--is-inside-work-tree"], workspaceRoot);
-          let diff = await run(["diff", EMPTY_TREE, ...pathspec], workspaceRoot);
-          diff = await includeUntrackedDiffs(workspaceRoot, diff, run, pathspec);
+          let diff = await run(await withPathspecs(["diff", EMPTY_TREE]), workspaceRoot);
+          diff = await includeUntrackedDiffs(workspaceRoot, diff, run, pathspecs);
           const stat = computeStat(diff);
           return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat };
         } catch {

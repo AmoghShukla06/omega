@@ -92,7 +92,7 @@
       "packages/core/src/tools.ts:55-56": [{ "text": "/** Execution-exception policy; defaults to \"return\". A per-execution policy takes precedence. */", "sha": "b6d830fe4497" }],
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
-      "packages/core/src/types.ts:1496-1503": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
+      "packages/core/src/types.ts:1498-1505": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
       "packages/memory/src/stores/memory.ts:13214-13229": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
     }
   }

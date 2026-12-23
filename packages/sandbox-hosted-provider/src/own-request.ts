@@ -30,7 +30,7 @@ export type EveryField<T, List extends readonly PropertyKey[]> = [Exclude<keyof 
 
 /** Every field of `SandboxRunCommand`, as `@omega/core` declares it. */
 export const HOSTED_RUN_COMMAND_FIELDS = [
-  "command", "args", "cwd", "env", "maxOutputBytes", "onStderrChunk", "onStdoutChunk", "signal", "stdin", "timeoutMs"
+  "command", "args", "cwd", "env", "maxOutputBytes", "onStderrChunk", "onStdoutChunk", "outputEncoding", "signal", "stdin", "timeoutMs"
 ] as const satisfies readonly (keyof SandboxRunCommand)[];
 const runCommandFieldsComplete: EveryField<SandboxRunCommand, typeof HOSTED_RUN_COMMAND_FIELDS> = true;
 void runCommandFieldsComplete;

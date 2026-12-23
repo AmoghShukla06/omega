@@ -89,7 +89,7 @@ const LINK_BREAKS = new RegExp([
  * failed or cancelled run both use it.
  */
 export function linkSafeName(name: string): string {
-  return (typeof name === "string" ? name : "").normalize("NFKC").replace(LINK_BREAKS, "\u200b").replace(/\u200b+$/u, "");
+  return (typeof name === "string" ? name : "").normalize("NFKC").replace(LINK_BREAKS, "\u200b").replace(/(?<!\u200b)\u200b+$/u, "");
 }
 
 function describeFile(item: FileNotSent): string {

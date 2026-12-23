@@ -282,7 +282,7 @@ A spec with `sandbox.mode: "remote"` runs its tools here.
 
 <details><summary>Source</summary>
 
-The provider package’s `src/register.ts` maps the policy; `packages/core/src/sandbox-remote.ts` holds the registry and the lazy sandbox, which refuses the three fields (`packages/core/src/sandbox-remote.ts:205-224`); `packages/core/src/schema.ts:2383-2395` is the spec check. Live on both services (the provider package’s `src/remote-spec.live.test.ts`), an allow-listed host answered and another host did not, and `network: "none"` answered nothing.
+The provider package’s `src/register.ts` maps the policy; `packages/core/src/sandbox-remote.ts` holds the registry and the lazy sandbox, which refuses the three fields (`packages/core/src/sandbox-remote.ts:205-224`); `packages/core/src/schema.ts:2384-2396` is the spec check. Live on both services (the provider package’s `src/remote-spec.live.test.ts`), an allow-listed host answered and another host did not, and `network: "none"` answered nothing.
 
 </details>
 

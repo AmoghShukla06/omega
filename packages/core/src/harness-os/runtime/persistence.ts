@@ -25,11 +25,16 @@ import {
   unlinkSync,
   writeSync
 } from "node:fs";
+import { rename as renameAsync } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { withJsonlAppendBoundarySync } from "./jsonl-append-boundary.js";
 
 const PRIVATE_FILE_MODE = 0o600;
 const MAX_OPEN_RETRIES = 16;
+const RENAME_RETRY_TOTAL_MS = 1_500;
+const RENAME_RETRY_DELAY_MS = 50;
+const RETRYABLE_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 /** Low-level synchronous I/O seam used only by deterministic persistence tests. */
 export interface PersistenceSyncIoForTesting {
@@ -45,6 +50,15 @@ export interface PersistenceSyncIoForTesting {
 export interface PersistenceWriteOptions {
   /** Acknowledgement waits for file data and newly created/renamed directory entries to reach stable storage. */
   readonly durable?: boolean;
+}
+
+/** Test overrides for {@link renameSyncWithRetry} and {@link renameWithRetry}. */
+export interface RenameRetryOptions {
+  /** Override the platform in deterministic tests. Production defaults to the running platform. */
+  readonly platform?: NodeJS.Platform;
+  /** Override the retry window and delay in deterministic tests. */
+  readonly totalMs?: number;
+  readonly delayMs?: number;
 }
 
 const NODE_SYNC_IO: PersistenceSyncIoForTesting = {
@@ -79,6 +93,59 @@ export function ensureParentDir(filePath: string): void {
   mkdirSync(path.dirname(filePath), { recursive: true });
 }
 
+/** Rename an atomic-write temp file, retrying transient Windows sharing violations. */
+export function renameSyncWithRetry(
+  oldPath: string,
+  newPath: string,
+  options: RenameRetryOptions = {},
+  io: PersistenceSyncIoForTesting = persistenceSyncIo
+): void {
+  const platform = options.platform ?? process.platform;
+  const totalMs = options.totalMs ?? RENAME_RETRY_TOTAL_MS;
+  const delayMs = options.delayMs ?? RENAME_RETRY_DELAY_MS;
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
+  for (;;) {
+    try {
+      io.renameSync(oldPath, newPath);
+      return;
+    } catch (error) {
+      if (platform !== "win32" || !isRetryableRenameError(error)) throw error;
+      deadline ??= Date.now() + totalMs;
+      if (Date.now() >= deadline) throw error;
+      if (delayMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+    }
+  }
+}
+
+/** Async counterpart used by CLI and other stores whose writes already use fs/promises. */
+export async function renameWithRetry(
+  oldPath: string,
+  newPath: string,
+  options: RenameRetryOptions = {}
+): Promise<void> {
+  const platform = options.platform ?? process.platform;
+  const totalMs = options.totalMs ?? RENAME_RETRY_TOTAL_MS;
+  const delayMs = options.delayMs ?? RENAME_RETRY_DELAY_MS;
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
+  for (;;) {
+    try {
+      await renameAsync(oldPath, newPath);
+      return;
+    } catch (error) {
+      if (platform !== "win32" || !isRetryableRenameError(error)) throw error;
+      deadline ??= Date.now() + totalMs;
+      if (Date.now() >= deadline) throw error;
+      await sleep(delayMs);
+    }
+  }
+}
+
+function isRetryableRenameError(error: unknown): boolean {
+  return error instanceof Error && RETRYABLE_RENAME_CODES.has((error as NodeJS.ErrnoException).code ?? "");
+}
+
 /**
  * Atomically write a JSON value to `filePath`: serialize, write to a temp sibling,
  * then rename over the target. A concurrent or crashed writer can never leave a
@@ -108,7 +175,7 @@ export function writeBytesAtomicSync(filePath: string, data: Buffer, options: Pe
       writeFully(io, fd, data);
       if (options.durable === true) io.fsyncSync(fd);
     });
-    io.renameSync(temp.filePath, filePath);
+    renameSyncWithRetry(temp.filePath, filePath, {}, io);
     cleanupPath = undefined;
     if (options.durable === true) syncParentDirectory(filePath, io);
   } catch (error) {

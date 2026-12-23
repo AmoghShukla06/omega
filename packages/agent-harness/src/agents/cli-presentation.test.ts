@@ -113,6 +113,18 @@ it.each(["", "n", "y"])("leaves the existing approval question last, with unchan
   expect(mocks.terminalClose).toHaveBeenCalledOnce();
 });
 
+it("writes out, in the approval question, every character a terminal would act on or not show", async () => {
+  let asked = "";
+  mocks.question.mockImplementation(async (text: string) => { asked = text; return "n"; });
+  mocks.run.mockImplementation(async () => {
+    const request = { toolName: "file_write\n\u009b2J", arguments: { path: "a\u009b2J\u202eb\u200bc\u2028d\u{e0041}" } } as unknown as Parameters<OmegaAgentApprovalHandler>[0];
+    await options.approval!(request, { signal: new AbortController().signal } as Parameters<OmegaAgentApprovalHandler>[1]);
+    return result;
+  });
+  expect(await runOmegaAgentsCli(args)).toBe(0);
+  expect(asked).toBe('Approve file_write\\n\\u009b2J {"path":"a\\u009b2J\\u202eb\\u200bc\\u2028d\\udb40\\udc41"}? [y/N] ');
+});
+
 it.each([["failed", 1], ["canceled", 130]] as const)("keeps the %s exit status", async (status, code) => {
   mocks.run.mockResolvedValue({ ...result, status });
   expect(await runOmegaAgentsCli(args)).toBe(code);

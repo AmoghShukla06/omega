@@ -72,7 +72,7 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
 // `index.js`, and under `node`, `tsx` or `bun` also `dist/index`, `dist` or `src`), and it strips leading `--env-file`
 // flags before it reads the subcommand (bin/env-file.mjs). A runner hands on the words after its `--`:
 // `npm run omega --silent -- deploy`.
-const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bindex\.[cm]?[jt]s)(?:\s+(?:--env-file(?:-if-exists)?\s+(?!-|deploy\b)\S+|-\S*))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
+// `spellsDeploymentChange` (`shell-pattern-readers.ts`) reads that text: a launcher, then flags, then `deploy` with none of these after it.
 const READ_ONLY_DEPLOY_SUBCOMMANDS = new Set([
   "status", "list", "logs", "revisions", "metrics", "events", "run-history", "sbom", "vulnerabilities", "open", "build",
   "bundle", "dockerfile", "frameworks"
@@ -93,7 +93,7 @@ function readOnlyDeploy(rest: readonly (string | undefined)[]): boolean {
 
 /** A word's last path part, lowercase: `packages/cli/dist/` is `dist`. */
 function baseName(word: string): string {
-  const lower = word.toLowerCase().replace(/\/+$/, "");
+  const lower = withoutTrailing(word.toLowerCase(), "/");
   return lower.slice(lower.lastIndexOf("/") + 1);
 }
 
@@ -184,26 +184,38 @@ const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
 
 /** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`) or `${x:=…}`. */
 const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
-const HIDDEN_ASSIGNMENT = /\$\{[^}]*=/;
+const HIDDEN_ASSIGNMENT = /\$\{(?:(?!\$\{)[^}=])*=/;
 
 /** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
 const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/**
+ * `PATH=$PATH:<plain text>`, as a word's text shows it. Only directories added at the end: they do not change which program
+ * a known name runs, as a directory in front does.
+ */
+const APPENDS_TO_PATH = /^PATH=\$\{PATH\}(?::[^$`*?[{:]+)+$/;
+
+/** `PATH` named anywhere else than in a read or in an addition at the end: the line may have put a directory in front. */
+const SETS_PATH_OTHERWISE = /(?<![\w$]|\$\{)PATH(?!\w|=["']?\$(?:PATH|\{PATH\}):)/;
+
+/** A line that may define a function or an alias, so that a builtin's name can run something else. */
+const REDEFINES = /\(\s*\)|\b(?:function|alias|enable)\b/;
+
 /** A plain read of a variable, as a word's text shows it: `$a'b'` is `${a}b`. */
 const PLAIN_READ = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 /** bash with `extglob` on reads `d@(e|x)ploy` as one glob word, where the lexer sees a subshell. */
-const EXTGLOB = /[?*+@!]\((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^()'"\\])*\)/g;
+const EXTGLOB_OPENER = /[?*+@!]\(/;
 
 /** The line with each extglob group as `*`, innermost first, or the line itself when it has none. */
 function withoutExtglobs(command: string): string {
-  if (!/[?*+@!]\(/.test(command)) return command;
+  if (!EXTGLOB_OPENER.test(command)) return command;
   let line = command;
   for (let previous = ""; previous !== line;) {
     spendShellReading(line.length); // one pass per nesting level
-    [previous, line] = [line, line.replace(EXTGLOB, "*")];
+    [previous, line] = [line, replaceInnermostExtglobs(line)];
   }
   return line;
 }
@@ -334,10 +346,12 @@ function readsAsDeployment(command: string, depth: number): boolean {
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
     const runs = !TEXT_PROGRAMS.has(program);
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
+    // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
+    const exported = (index: number): boolean => literals[0] === "export" && index > 0 && regExpTest(APPENDS_TO_PATH, texts[index]!) && !REDEFINES.test(command) && !regExpTest(SETS_PATH_OTHERWISE, command);
     for (let i = 0; i < literals.length; i += 1) {
       const runtime = firstRuntime >= 0 && firstRuntime < i;
       // Only a word that may name the launcher has a subcommand.
-      if (literals[i] === undefined ? !runs || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
+      if (literals[i] === undefined ? !runs || exported(i) || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
       spendShellReading(literals.length - i); // each launcher word reads the rest of its command
       for (const sub of subcommandIndexes(literals, i)) {
         const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
@@ -366,9 +380,9 @@ function readsAsDeployment(command: string, depth: number): boolean {
       }
     }
     if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
-    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || script(text))) return true;
+    if (texts.some((text) => spellsDeploymentChange(text) || script(text))) return true;
   }
-  if (!DEPLOYMENT_CHANGE_TEXT.test(command)) return false;
+  if (!spellsDeploymentChange(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.
   return !(exemptSeen && !anomalies && !/[`$]|[<>]\(|<</.test(command));
 }
@@ -893,7 +907,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 // approval, an inherited maxCommandBytes would cut the command the approver is shown, and an inherited approvalId, at,
 // workerId, deliveryId or metadata would be recorded on the approval). Imports are hoisted; this one sits here so the
 // change leaves every earlier line where it was.
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 // PPOLL-AUTHZ-DEFAULT fold: the policy's defaultDecision is read as the policy holds it, never from
 // Object.prototype, and one only a Proxy's get trap answers is undetermined, so an unmatched line is denied. Kept at the
 // end of the file so the lines above, which the docs cite, do not move.
@@ -1091,3 +1105,5 @@ function globMatches(glob: string, text: string): boolean {
   }
   return true;
 }
+// The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
+import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";

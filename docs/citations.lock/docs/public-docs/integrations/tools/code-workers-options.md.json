@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/tools/code-workers-options.md": {
       "packages/cli/src/code-worker-chat-run-receipt.ts:153-159": [{ "text": "...(input.profile !== undefined", "sha": "b562ec4a569f" }],
-      "packages/cli/src/code-worker-chat-runtime.ts:1595-1604": [{ "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "f77d71e610df" }],
-      "packages/cli/src/code-worker-chat-setup.ts:27-33": [{ "text": "export async function terminalWorkerProfileFromArgs(args: readonly string[]): Promise<OmegaTerminalWorkerProfile | undefined> {", "sha": "e7b2d7abe2bb" }],
+      "packages/cli/src/code-worker-chat-runtime.ts:1595-1604": [{ "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "d8ed3f0aa6d9" }],
+      "packages/cli/src/code-worker-chat-setup.ts:28-34": [{ "text": "export async function terminalWorkerProfileFromArgs(args: readonly string[]): Promise<OmegaTerminalWorkerProfile | undefined> {", "sha": "e7b2d7abe2bb" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:260-264": [{ "text": "workerId,", "sha": "05b5be2978bf" }],
       "packages/cli/src/delegated-work-mailbox-worker-helpers.ts:135-138": [{ "text": "const resolvedEnv = deps.mergeCliEnv(", "sha": "eb8026bd00d3" }],
       "packages/cli/src/delegated-work-mailbox-worker-helpers.ts:154": [{ "text": "...(stdinArg !== undefined || taskDelivery !== \"stdin\" ? { stdin: stdinArg ?? \"\" } : {}),", "sha": "17e253659e36" }],

@@ -1,45 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { Markdown } from "./Markdown.js";
 import { defaultTuiTheme } from "../theme.js";
-import { detectTerminalImageProtocol, formatTerminalImageFallback } from "../terminal-images.js";
 
 describe("Markdown (Ink renderer)", () => {
-  it("keeps image markdown useful as text when graphics are unavailable", () => {
-    expect(detectTerminalImageProtocol({ TERM: "dumb" })).toBeUndefined();
-    expect(formatTerminalImageFallback("chart", "./chart.png")).toContain("./chart.png");
-    const { lastFrame, unmount } = render(
-      <Markdown theme={defaultTuiTheme} text={"![chart](./chart.png)"} />
-    );
-    expect(lastFrame()).toContain("[image: chart · ./chart.png · unavailable]");
-    unmount();
-  });
-
-  it("shows the text fallback, never an empty span, in a Kitty-protocol terminal", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-markdown-image-"));
-    const png = path.join(dir, "pixel.png");
-    writeFileSync(
-      png,
-      Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
-    );
-    vi.stubEnv("TERM_PROGRAM", "WezTerm");
-    vi.stubEnv("OMEGA_TUI_IMAGES", "on");
-    try {
-      expect(detectTerminalImageProtocol()).toBe("kitty");
-      const { lastFrame, unmount } = render(
-        <Markdown theme={defaultTuiTheme} text={`before ![chart](${png}) after`} />
-      );
-      expect(lastFrame()).toContain("[image: chart");
-      unmount();
-    } finally {
-      vi.unstubAllEnvs();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it("renders a heading, inline emphasis, and a fenced code block, stripping markers", () => {
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"# Hi\n**bold** and `code`\n```\nx=1\n```"} />

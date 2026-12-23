@@ -29,6 +29,7 @@ import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import {
   CHAT_NATIVE_REASONING_EFFORTS,
   canonicalChatEffortMode,
+  canonicalChatEffortSetting,
   type ChatEffortMode,
   type ChatNativeReasoningEffort,
 } from "./operator-effort.js";
@@ -503,8 +504,8 @@ export interface ChatEffortSettings {
   readonly effort: ChatEffortMode;
   /** The legacy low-effort steering `/fast on` turns on where no fast tier exists. */
   readonly fastMode: boolean;
-  /** The level last set per model, keyed by {@link effortMemoryKey}. */
-  readonly effortByModel?: Readonly<Record<string, ChatNativeReasoningEffort>>;
+  /** The level last set per model, keyed by {@link effortMemoryKey}; `off` explicitly disables reasoning. */
+  readonly effortByModel?: Readonly<Record<string, ChatNativeReasoningEffort | "off">>;
   /** True once the operator (or a launch flag) has chosen an effort this session. */
   readonly effortChosen?: boolean;
   /** The fast-tier choice: `true`/`false` once the operator has said; absent keeps the route's default. */
@@ -524,8 +525,8 @@ export function effortMemoryKey(model: string): string {
 
 export interface ResolvedChatEffort {
   readonly profile: ChatModelEffortProfile;
-  /** The level the session's settings ask for on this model. */
-  readonly requested: ChatNativeReasoningEffort;
+  /** The level the session's settings ask for on this model, or `off` to disable reasoning. */
+  readonly requested: ChatNativeReasoningEffort | "off";
   /** The level sent, or undefined when nothing is sent (no levels, or the model's own default). */
   readonly level: ChatNativeReasoningEffort | undefined;
   /** True when `level` stands in for a `requested` level the model lacks. */
@@ -546,11 +547,11 @@ export function resolveChatEffort(
   // where this model remembers nothing of its own.
   const steering =
     settings.fastSteering === true || (settings.fastMode && remembered === undefined);
-  const requested: ChatNativeReasoningEffort = steering
+  const requested: ChatNativeReasoningEffort | "off" = steering
     ? "low"
-    : (remembered ?? canonicalChatEffortMode(settings.effort));
+    : (remembered ?? canonicalChatEffortSetting(settings.effort));
   const base = { profile, requested, remembered: remembered !== undefined && !steering };
-  if (profile.levels.length === 0)
+  if (requested === "off" || profile.levels.length === 0)
     return { ...base, level: undefined, fellBack: false, modelDecides: false };
   if (
     !profile.sendsWhenUnset &&
@@ -644,7 +645,10 @@ export function chatEffortMenuChoices(
   profile: ChatModelEffortProfile,
 ): readonly ChatEffortMenuChoice[] {
   const resolved = resolveChatEffort(settings, profile);
-  const rows: ChatEffortMenuChoice[] = profile.levels.map((level) => {
+  const rows: ChatEffortMenuChoice[] = [{
+    value: "off",
+    summary: `${resolved.requested === "off" ? "in use · " : ""}no reasoning; send no effort setting`,
+  }, ...profile.levels.map((level) => {
     const marks = [
       ...(level === resolved.level ? ["in use"] : []),
       ...(level === profile.modelDefault ? ["model default"] : []),
@@ -653,7 +657,7 @@ export function chatEffortMenuChoices(
       value: level,
       summary: `${marks.length > 0 ? `${marks.join(", ")} · ` : ""}${LEVEL_GLOSS[level]}`,
     };
-  });
+  })];
   if (profile.fast !== undefined) {
     const on = chatFastTierOn(settings, profile);
     rows.push({
@@ -683,7 +687,9 @@ export function formatChatEffortCard(
     lines.push(
       `    ${profile.noLevelsReason ?? `${profile.model} takes no reasoning-effort setting`}.`,
     );
+    lines.push(`    ${describeResolvedEffort(resolved)}`);
     lines.push("    Pick a reasoning model with /model to use /effort.");
+    lines.push("    /effort off disables reasoning on this route.");
   } else {
     lines.push(`    ${formatEffortLadder(profile, resolved.level)}`);
     lines.push(`    ${describeResolvedEffort(resolved)}`);
@@ -703,6 +709,9 @@ export function formatChatEffortCard(
 
 /** One line on what is sent: the level, why (remembered, fallback), or that the model decides. */
 export function describeResolvedEffort(resolved: ResolvedChatEffort): string {
+  if (resolved.requested === "off") {
+    return `reasoning off: no effort is sent to ${resolved.profile.model}`;
+  }
   if (resolved.level === undefined) {
     if (resolved.modelDecides) {
       return `no level sent: ${resolved.profile.model} uses its own default until you pick one`;

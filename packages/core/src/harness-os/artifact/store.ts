@@ -8,8 +8,9 @@
  * contract and `./hashing-paths.js` for the hash + traversal defense.
  */
 import { constants, mkdirSync } from "node:fs";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { renameWithRetry } from "../runtime/persistence.js";
 import { createArtifactRef, type ArtifactRef } from "../../harness-os-contracts.js";
 import type { JsonObject } from "../../types.js";
 import { ArtifactFsError } from "./errors.js";
@@ -67,9 +68,10 @@ class OmegaArtifactFs implements ArtifactFS {
       );
       await writeFile(temp, bytes, { flag: "wx" });
       try {
-        await rename(temp, target);
+        await renameWithRetry(temp, target);
       } catch (error) {
         if (!(await pathExists(target))) {
+          await removeQuietly(temp);
           throw error;
         }
         // A concurrent writer published the identical content first; drop our temp.

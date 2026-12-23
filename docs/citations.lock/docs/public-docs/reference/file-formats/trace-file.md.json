@@ -11,8 +11,8 @@
       "packages/core/src/runtime.ts:8602-8612": [{ "text": "};", "sha": "13cc0f424f2b" }],
       "packages/core/src/tools.ts:900-911": [{ "text": "return {", "sha": "dede6add60a9" }],
       "packages/core/src/trace-detail.ts:82-98": [{ "text": "/**", "sha": "fe9da4402ad5" }],
-      "packages/core/src/types.ts:2479": [{ "text": "* The filesystem operations beyond read/write/list that ordinary work needs. All OPTIONAL and all", "sha": "0f91e509a2b2" }],
-      "packages/core/src/types.ts:2707-2714": [{ "text": "| \"context.escalated\"", "sha": "89132df87e3b" }]
+      "packages/core/src/types.ts:2490": [{ "text": "* The filesystem operations beyond read/write/list that ordinary work needs. All OPTIONAL and all", "sha": "0f91e509a2b2" }],
+      "packages/core/src/types.ts:2718-2725": [{ "text": "| \"context.escalated\"", "sha": "89132df87e3b" }]
     }
   }
 }

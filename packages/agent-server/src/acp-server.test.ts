@@ -1,19 +1,37 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import os, { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
-import type { ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent, ToolCall } from "@omega/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  registerKnownSecretValuesSource,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type ToolCall,
+} from "@omega/core";
 import {
   ACP_ERROR_CODES,
   ACP_PROTOCOL_VERSION,
   ACP_READ_ONLY_WORKSPACE_TOOL_NAMES,
   AcpServer,
+  installAcpStdioGuard,
   createOmegaAcpBackend,
   resolveOmegaAcpProvider,
   type AcpAgentBackend,
   type AcpSessionRecord,
-  type AcpSessionUpdate
+  type AcpSessionUpdate,
 } from "./acp-server.js";
 
 interface RpcMessage {
@@ -25,7 +43,11 @@ interface RpcMessage {
   error?: { code: number; message: string; data?: unknown };
 }
 
-function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-length" = "ndjson") {
+function createHarness(
+  backend?: AcpAgentBackend,
+  framing: "ndjson" | "content-length" = "ndjson",
+  sessionDir?: string,
+) {
   const input = new PassThrough();
   const output = new PassThrough();
   const received: RpcMessage[] = [];
@@ -60,7 +82,13 @@ function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-l
     }
   });
 
-  const server = new AcpServer({ input, output, ...(backend ? { backend } : {}), framing });
+  const server = new AcpServer({
+    input,
+    output,
+    ...(backend ? { backend } : {}),
+    framing,
+    ...(sessionDir !== undefined ? { sessionDir } : {}),
+  });
   server.start();
 
   const send = (msg: Record<string, unknown>) => {
@@ -72,13 +100,18 @@ function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-l
     }
   };
 
-  const waitFor = async (predicate: (msgs: readonly RpcMessage[]) => RpcMessage | undefined, timeoutMs = 2000) => {
+  const waitFor = async (
+    predicate: (msgs: readonly RpcMessage[]) => RpcMessage | undefined,
+    timeoutMs = 2000,
+  ) => {
     const start = Date.now();
     while (true) {
       const found = predicate(received);
       if (found) return found;
       if (Date.now() - start > timeoutMs) {
-        throw new Error(`Timed out waiting for ACP message. Received so far: ${JSON.stringify(received)}`);
+        throw new Error(
+          `Timed out waiting for ACP message. Received so far: ${JSON.stringify(received)}`,
+        );
       }
       await new Promise<void>((resolve) => {
         waiters.push(resolve);
@@ -97,7 +130,7 @@ async function runAcpToolCalls(
   root: string,
   calls: readonly ToolCall[],
   transport: "generate" | "stream" = "generate",
-  env: Readonly<Record<string, string>> = {}
+  env: Readonly<Record<string, string>> = {},
 ) {
   const requests: ModelRequest[] = [];
   const next = (request: ModelRequest): ModelResponse => {
@@ -106,46 +139,73 @@ async function runAcpToolCalls(
       ? { content: "Done inspecting." }
       : { content: "", toolCalls: [...calls] };
   };
-  const provider: ModelProvider = transport === "generate"
-    ? { id: "acp-fixture-model", supports: ["text"], async generate(request) { return next(request); } }
-    : {
-        id: "acp-fixture-model",
-        supports: ["text"],
-        async generate() {
-          throw new Error("the streaming fixture must not fall back to generate");
-        },
-        async *stream(request): AsyncIterable<ModelStreamEvent> {
-          const response = next(request);
-          // The tool call arrives as its own stream event; the completed response carries none.
-          for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
-          if (typeof response.content === "string" && response.content.length > 0) {
-            yield { kind: "model.stream.delta", content: response.content };
-          }
-          yield { kind: "model.stream.completed", response: { content: response.content } };
+  const provider: ModelProvider =
+    transport === "generate"
+      ? {
+          id: "acp-fixture-model",
+          supports: ["text"],
+          async generate(request) {
+            return next(request);
+          },
         }
-      };
+      : {
+          id: "acp-fixture-model",
+          supports: ["text"],
+          async generate() {
+            throw new Error("the streaming fixture must not fall back to generate");
+          },
+          async *stream(request): AsyncIterable<ModelStreamEvent> {
+            const response = next(request);
+            // The tool call arrives as its own stream event; the completed response carries none.
+            for (const toolCall of response.toolCalls ?? [])
+              yield { kind: "model.stream.tool_call", toolCall };
+            if (typeof response.content === "string" && response.content.length > 0) {
+              yield { kind: "model.stream.delta", content: response.content };
+            }
+            yield { kind: "model.stream.completed", response: { content: response.content } };
+          },
+        };
   const updates: AcpSessionUpdate[] = [];
   const result = await createOmegaAcpBackend({ provider, env }).runPrompt({
-    session: { sessionId: "acp-link-guard", cwd: root, mode: "read-only", mcpServers: [], history: [], createdAt: new Date().toISOString() },
+    session: {
+      sessionId: "acp-link-guard",
+      cwd: root,
+      mode: "read-only",
+      mcpServers: [],
+      history: [],
+      createdAt: new Date().toISOString(),
+    },
     prompt: [{ type: "text", text: "Inspect the workspace." }],
     signal: new AbortController().signal,
     emitUpdate: (update) => updates.push(update),
-    requestPermission: async () => ({ outcome: "cancelled" })
+    requestPermission: async () => ({ outcome: "cancelled" }),
   });
   const toolUpdates = new Map(
     updates
       .filter((update): update is AcpToolCallUpdate => update.sessionUpdate === "tool_call_update")
-      .map((update) => [update.toolCallId, update])
+      .map((update) => [update.toolCallId, update]),
   );
-  const modelSaw = requests.flatMap((request) => request.messages.filter((message) => message.role === "tool").map((message) => String(message.content)));
-  return { result, updates, toolUpdates, everything: `${JSON.stringify(updates)}\n${modelSaw.join("\n")}` };
+  const modelSaw = requests.flatMap((request) =>
+    request.messages
+      .filter((message) => message.role === "tool")
+      .map((message) => String(message.content)),
+  );
+  return {
+    result,
+    updates,
+    toolUpdates,
+    everything: `${JSON.stringify(updates)}\n${modelSaw.join("\n")}`,
+  };
 }
 
 /**
  * A workspace whose protected files are reachable only through symlinks with ordinary names, as a cloned
  * repository could ship them, plus one legitimate link and one link that leaves the workspace.
  */
-function createLinkedSecretWorkspace(prefix: string): { readonly root: string; readonly cleanup: () => void } {
+function createLinkedSecretWorkspace(prefix: string): {
+  readonly root: string;
+  readonly cleanup: () => void;
+} {
   const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), prefix)));
   const root = path.join(base, "workspace");
   mkdirSync(path.join(root, "config"), { recursive: true });
@@ -182,6 +242,46 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     for (const s of servers.splice(0)) s.close();
   });
 
+  it("keeps protocol stdout clean when dependencies log or write to stdout", async () => {
+    const input = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const stderrChunks: Buffer[] = [];
+    const stdoutChunks: Buffer[] = [];
+    stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    const logger = {
+      log: (..._args: unknown[]) => undefined,
+      info: (..._args: unknown[]) => undefined,
+      debug: (..._args: unknown[]) => undefined,
+    };
+    const guard = installAcpStdioGuard(stdout, stderr, logger);
+    const server = new AcpServer({ input, output: guard.output, stderr });
+    servers.push(server);
+    server.start();
+
+    logger.log("dependency log");
+    stdout.write("stray stdout\n");
+    input.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: 1 },
+      }) + "\n",
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    guard.restore();
+
+    const stdoutText = Buffer.concat(stdoutChunks).toString("utf8");
+    const stderrText = Buffer.concat(stderrChunks).toString("utf8");
+    expect(stderrText).toContain("dependency log");
+    expect(stderrText).toContain("stray stdout");
+    expect(stdoutText).not.toContain("dependency log");
+    expect(stdoutText).not.toContain("stray stdout");
+    expect(JSON.parse(stdoutText.trim()) as { id: number }).toMatchObject({ id: 1 });
+  });
+
   it("enforces initialize handshake before session methods and negotiates capabilities", async () => {
     const h = createHarness();
     servers.push(h.server);
@@ -194,18 +294,26 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       jsonrpc: "2.0",
       id: 2,
       method: "initialize",
-      params: { protocolVersion: ACP_PROTOCOL_VERSION, clientInfo: { name: "zed", version: "0.180.0" } }
+      params: {
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        clientInfo: { name: "zed", version: "0.180.0" },
+      },
     });
     const init = await h.waitFor((msgs) => msgs.find((m) => m.id === 2));
     expect(init.error).toBeUndefined();
     const res = init.result as {
       protocolVersion: number;
       agentInfo: { name: string };
-      agentCapabilities: { loadSession: boolean; promptCapabilities: { embeddedContext: boolean } };
+      agentCapabilities: {
+        loadSession: boolean;
+        listSessions: boolean;
+        promptCapabilities: { embeddedContext: boolean };
+      };
     };
     expect(res.protocolVersion).toBe(ACP_PROTOCOL_VERSION);
     expect(res.agentInfo.name).toBe("omega-acp");
     expect(res.agentCapabilities.loadSession).toBe(true);
+    expect(res.agentCapabilities.listSessions).toBe(true);
     expect(res.agentCapabilities.promptCapabilities.embeddedContext).toBe(true);
   });
 
@@ -221,7 +329,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     const { sessionId } = created.result as { sessionId: string; modes: { currentModeId: string } };
     expect(sessionId).toMatch(/^acp_/);
 
-    h.send({ jsonrpc: "2.0", id: 3, method: "session/set_mode", params: { sessionId, modeId: "auto-edit" } });
+    h.send({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "session/set_mode",
+      params: { sessionId, modeId: "auto-edit" },
+    });
     const modeRes = await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
     expect((modeRes.result as { modeId: string }).modeId).toBe("auto-edit");
 
@@ -233,17 +346,32 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         sessionId,
         prompt: [
           { type: "text", text: "Fix the bug in app.ts" },
-          { type: "resource", resource: { uri: "file:///workspace/demo/app.ts", text: "export const x = 1;" } }
-        ]
-      }
+          {
+            type: "resource",
+            resource: { uri: "file:///workspace/demo/app.ts", text: "export const x = 1;" },
+          },
+        ],
+      },
     });
 
     const promptRes = await h.waitFor((msgs) => msgs.find((m) => m.id === 4));
     expect((promptRes.result as { stopReason: string }).stopReason).toBe("end_turn");
 
     const updates = h.received.filter((m) => m.method === "session/update");
-    expect(updates.some((u) => (u.params?.["update"] as { sessionUpdate?: string })?.sessionUpdate === "agent_thought_chunk")).toBe(true);
-    expect(updates.some((u) => (u.params?.["update"] as { sessionUpdate?: string })?.sessionUpdate === "agent_message_chunk")).toBe(true);
+    expect(
+      updates.some(
+        (u) =>
+          (u.params?.["update"] as { sessionUpdate?: string })?.sessionUpdate ===
+          "agent_thought_chunk",
+      ),
+    ).toBe(true);
+    expect(
+      updates.some(
+        (u) =>
+          (u.params?.["update"] as { sessionUpdate?: string })?.sessionUpdate ===
+          "agent_message_chunk",
+      ),
+    ).toBe(true);
   });
 
   it("streams tool_call, diff tool_call_update, and handles bidirectional session/request_permission", async () => {
@@ -255,14 +383,14 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           title: "Edit src/index.ts",
           kind: "edit",
           status: "pending",
-          locations: [{ path: "src/index.ts", line: 10 }]
+          locations: [{ path: "src/index.ts", line: 10 }],
         });
 
         const decision = await ctx.requestPermission({
           toolCallId: "tc-1",
           title: "Apply edit to src/index.ts",
           kind: "edit",
-          rawInput: { path: "src/index.ts" }
+          rawInput: { path: "src/index.ts" },
         });
 
         if (decision.outcome !== "selected" || !decision.optionId.startsWith("allow")) {
@@ -270,7 +398,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
             sessionUpdate: "tool_call_update",
             toolCallId: "tc-1",
             status: "failed",
-            content: [{ type: "content", content: { type: "text", text: "Permission rejected" } }]
+            content: [{ type: "content", content: { type: "text", text: "Permission rejected" } }],
           });
           return { stopReason: "refusal" };
         }
@@ -284,17 +412,17 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
               type: "diff",
               path: "src/index.ts",
               oldText: "const a = 1;",
-              newText: "const a = 2;"
-            }
-          ]
+              newText: "const a = 2;",
+            },
+          ],
         });
 
         ctx.emitUpdate({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "Updated src/index.ts." }
+          content: { type: "text", text: "Updated src/index.ts." },
         });
         return { stopReason: "end_turn" };
-      }
+      },
     };
 
     const h = createHarness(backend);
@@ -303,17 +431,21 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
     await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
     h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/workspace" } });
-    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as {
+      sessionId: string;
+    };
 
     h.send({
       jsonrpc: "2.0",
       id: 3,
       method: "session/prompt",
-      params: { sessionId, prompt: [{ type: "text", text: "Update a to 2" }] }
+      params: { sessionId, prompt: [{ type: "text", text: "Update a to 2" }] },
     });
 
     // Wait for server->client permission request
-    const permReq = await h.waitFor((msgs) => msgs.find((m) => m.method === "session/request_permission"));
+    const permReq = await h.waitFor((msgs) =>
+      msgs.find((m) => m.method === "session/request_permission"),
+    );
     expect(permReq.id).toBeDefined();
     expect((permReq.params?.["toolCall"] as { toolCallId: string }).toolCallId).toBe("tc-1");
 
@@ -321,7 +453,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     h.send({
       jsonrpc: "2.0",
       id: permReq.id!,
-      result: { outcome: { outcome: "selected", optionId: "allow_once" } }
+      result: { outcome: { outcome: "selected", optionId: "allow_once" } },
     });
 
     const promptRes = await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
@@ -330,10 +462,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     const diffUpdate = h.received.find(
       (m) =>
         m.method === "session/update" &&
-        (m.params?.["update"] as { sessionUpdate?: string })?.sessionUpdate === "tool_call_update"
+        (m.params?.["update"] as { sessionUpdate?: string })?.sessionUpdate === "tool_call_update",
     );
     expect(diffUpdate).toBeDefined();
-    const updatePayload = diffUpdate?.params?.["update"] as { content: Array<{ type: string; path: string; newText: string }> };
+    const updatePayload = diffUpdate?.params?.["update"] as {
+      content: Array<{ type: string; path: string; newText: string }>;
+    };
     expect(updatePayload.content[0]?.type).toBe("diff");
     expect(updatePayload.content[0]?.path).toBe("src/index.ts");
     expect(updatePayload.content[0]?.newText).toBe("const a = 2;");
@@ -345,7 +479,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       async runPrompt(ctx) {
         ctx.emitUpdate({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "Working..." }
+          content: { type: "text", text: "Working..." },
         });
         await new Promise<void>((resolve) => {
           if (ctx.signal.aborted) {
@@ -359,7 +493,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           });
         });
         return { stopReason: "cancelled" };
-      }
+      },
     };
 
     const h = createHarness(backend);
@@ -368,13 +502,15 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
     await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
     h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/workspace" } });
-    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as {
+      sessionId: string;
+    };
 
     h.send({
       jsonrpc: "2.0",
       id: 3,
       method: "session/prompt",
-      params: { sessionId, prompt: [{ type: "text", text: "Long task" }] }
+      params: { sessionId, prompt: [{ type: "text", text: "Long task" }] },
     });
 
     await h.waitFor((msgs) => msgs.find((m) => m.method === "session/update"));
@@ -385,13 +521,276 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     expect((cancelledRes.result as { stopReason: string }).stopReason).toBe("cancelled");
   });
 
+  it("restores a session in a new server process from the stored session directory", async () => {
+    const sessionDir = path.join(
+      mkdtempSync(path.join(tmpdir(), "omega-acp-sessions-")),
+      "acp-sessions",
+    );
+    try {
+      const first = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(first.server);
+      first.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      first.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/new",
+        params: {
+          cwd: "/repo",
+          mcpServers: [{ name: "secret-env", env: [{ name: "TOKEN", value: "s3cret" }] }],
+        },
+      });
+      const { sessionId } = (await first.waitFor((msgs) => msgs.find((m) => m.id === 2)))
+        .result as { sessionId: string };
+      first.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/set_mode",
+        params: { sessionId, modeId: "plan" },
+      });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      first.send({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "session/prompt",
+        params: { sessionId, prompt: [{ type: "text", text: "Remember the plan" }] },
+      });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 4));
+      first.server.close();
+
+      const stored = path.join(sessionDir, `${sessionId}.json`);
+      if (process.platform !== "win32") expect(statSync(stored).mode & 0o077).toBe(0);
+      expect(readdirSync(sessionDir)).toEqual([`${sessionId}.json`]);
+
+      const second = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(second.server);
+      second.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await second.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      second.send({ jsonrpc: "2.0", id: 2, method: "session/list", params: { cwd: "/repo" } });
+      const listed = (await second.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as {
+        sessions: Array<{ sessionId: string; title: string }>;
+      };
+      expect(listed.sessions).toEqual([
+        expect.objectContaining({ sessionId, title: "Remember the plan" }),
+      ]);
+      second.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/load",
+        params: { sessionId, mcpServers: [] },
+      });
+      const loaded = await second.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      expect(loaded.error).toBeUndefined();
+      expect(loaded.result).toMatchObject({
+        sessionId,
+        cwd: "/repo",
+        modes: { currentModeId: "plan" },
+      });
+      const replayed = second.received
+        .filter((m) => m.method === "session/update")
+        .map((m) => m.params?.["update"] as { sessionUpdate: string; content?: { text: string } });
+      expect(replayed[0]).toMatchObject({
+        sessionUpdate: "user_message_chunk",
+        content: { text: "Remember the plan" },
+      });
+      expect(replayed.some((update) => update.sessionUpdate === "agent_message_chunk")).toBe(true);
+      // MCP server configs (which can carry credentials) are never written to disk.
+      expect(readFileSync(stored, "utf8")).not.toContain("s3cret");
+    } finally {
+      rmSync(path.dirname(sessionDir), { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a restored session's tools inside the folder it was stored with, read-only in every mode", async () => {
+    const base = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-acp-restored-")));
+    const root = path.join(base, "workspace");
+    const sessionDir = path.join(base, "acp-sessions");
+    mkdirSync(root);
+    writeFileSync(path.join(root, "note.txt"), "inside fixture text");
+    writeFileSync(path.join(base, "outside.txt"), "outside fixture text");
+    const offered: string[][] = [];
+    const results: string[] = [];
+    const provider: ModelProvider = {
+      id: "acp-fixture-model",
+      supports: ["text"],
+      async generate(request) {
+        offered.push((request.tools ?? []).map((tool) => tool.name).sort());
+        const done = request.messages.filter((message) => message.role === "tool");
+        if (done.length === 0) {
+          return {
+            content: "",
+            toolCalls: ["note.txt", "../outside.txt", path.join(base, "outside.txt")].map(
+              (file, index) => ({
+                id: `read-${index}`,
+                name: "file_read",
+                arguments: { path: file },
+              }),
+            ),
+          };
+        }
+        results.push(...done.map((message) => String(message.content)));
+        return { content: "Done." };
+      },
+    };
+    try {
+      const first = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(first.server);
+      first.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      first.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/new",
+        params: { cwd: root, mcpServers: [] },
+      });
+      const { sessionId } = (await first.waitFor((msgs) => msgs.find((m) => m.id === 2)))
+        .result as { sessionId: string };
+      first.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/set_mode",
+        params: { sessionId, modeId: "full-access" },
+      });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      first.server.close();
+
+      const second = createHarness(createOmegaAcpBackend({ provider }), "ndjson", sessionDir);
+      servers.push(second.server);
+      second.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await second.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      second.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/load",
+        params: { sessionId, mcpServers: [] },
+      });
+      expect((await second.waitFor((msgs) => msgs.find((m) => m.id === 2))).result).toMatchObject({
+        modes: { currentModeId: "full-access" },
+      });
+      second.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/prompt",
+        params: { sessionId, prompt: [{ type: "text", text: "Read the notes." }] },
+      });
+      await second.waitFor((msgs) => msgs.find((m) => m.id === 3), 10_000);
+
+      expect(results).toHaveLength(3);
+      expect(results[0]).toContain("inside fixture text");
+      expect(results.join("\n")).not.toContain("outside fixture text");
+      expect(offered[0]).toEqual(["file_list", "file_read", "find_files", "grep"]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("masks a secret typed into a prompt before the session is stored", async () => {
+    const sessionDir = path.join(
+      mkdtempSync(path.join(tmpdir(), "omega-acp-sessions-")),
+      "acp-sessions",
+    );
+    try {
+      const h = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(h.server);
+      h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      h.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/new",
+        params: { cwd: "/repo", mcpServers: [] },
+      });
+      const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as {
+        sessionId: string;
+      };
+      const typed = "correct-horse-battery-staple";
+      const named = `ghp_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`;
+      h.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/prompt",
+        params: {
+          sessionId,
+          prompt: [
+            { type: "text", text: `unlock it with passphrase=${typed}` },
+            { type: "image", mimeType: "image/png", data: "aW1hZ2UtYnl0ZXM=" },
+            { type: "resource_link", name: `${named}.txt`, uri: `file:///repo/${named}.txt` },
+          ],
+        },
+      });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      h.server.close();
+
+      // Loaded again and continued, the session is stored once more.
+      const again = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(again.server);
+      again.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      again.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/load",
+        params: { sessionId, cwd: "/repo", mcpServers: [] },
+      });
+      await again.waitFor((msgs) => msgs.find((m) => m.id === 2));
+      again.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/prompt",
+        params: { sessionId, prompt: [{ type: "text", text: `now with password=${typed}` }] },
+      });
+      await again.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      again.server.close();
+
+      const stored = readFileSync(path.join(sessionDir, `${sessionId}.json`), "utf8");
+      expect(stored).toContain("unlock it with passphrase=");
+      expect(stored).toContain("now with password=");
+      expect(stored).toContain("[link: ");
+      expect(stored).not.toContain(typed);
+      expect(stored).not.toContain(named);
+      expect(stored).toContain("[image: image/png]");
+      expect(stored).not.toContain("aW1hZ2UtYnl0ZXM="); // the attachment itself stays in the live session
+    } finally {
+      rmSync(path.dirname(sessionDir), { recursive: true, force: true });
+    }
+  });
+
+  it("masks the keys this process knows before the session is stored, whatever their shape", async () => {
+    const sessionDir = path.join(mkdtempSync(path.join(tmpdir(), "omega-acp-sessions-")), "acp-sessions");
+    const [fromEnvironment, fromSource] = ["a17f3a9c2e5d8b1064a7f3c9e2d5b80", "b27f3a9c2e5d8b1064a7f3c9e2d5b80"] as const;
+    vi.stubEnv("MISTRAL_API_KEY", fromEnvironment);
+    const unregister = registerKnownSecretValuesSource(() => [fromSource]);
+    try {
+      const h = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(h.server);
+      h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/repo", mcpServers: [] } });
+      const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+      const text = `the logs show ${fromEnvironment} and ${fromSource} today`;
+      h.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text }] } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      h.server.close();
+
+      const stored = readFileSync(path.join(sessionDir, `${sessionId}.json`), "utf8");
+      expect(stored).toContain("the logs show [redacted] and [redacted] today");
+      expect(stored).not.toContain(fromEnvironment);
+      expect(stored).not.toContain(fromSource);
+    } finally {
+      unregister();
+      vi.unstubAllEnvs();
+      rmSync(path.dirname(sessionDir), { recursive: true, force: true });
+    }
+  });
+
   it("supports session/load replay, LSP Content-Length framing, and JSON-RPC error codes", async () => {
     const h = createHarness(undefined, "content-length");
     servers.push(h.server);
 
     // Invalid JSON parse error
     h.input.write("Content-Length: 3\r\n\r\n{{{");
-    const parseErr = await h.waitFor((msgs) => msgs.find((m) => m.error?.code === ACP_ERROR_CODES.PARSE_ERROR));
+    const parseErr = await h.waitFor((msgs) =>
+      msgs.find((m) => m.error?.code === ACP_ERROR_CODES.PARSE_ERROR),
+    );
     expect(parseErr.error?.code).toBe(ACP_ERROR_CODES.PARSE_ERROR);
 
     h.send({ jsonrpc: "2.0", id: "init", method: "initialize", params: { protocolVersion: 1 } });
@@ -404,19 +803,42 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
 
     // Create + prompt + load
     h.send({ jsonrpc: "2.0", id: "new", method: "session/new", params: { cwd: "/tmp" } });
-    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === "new"))).result as { sessionId: string };
+    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === "new"))).result as {
+      sessionId: string;
+    };
 
-    h.send({ jsonrpc: "2.0", id: "p1", method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "Hello ACP" }] } });
+    h.send({
+      jsonrpc: "2.0",
+      id: "p1",
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text: "Hello ACP" }] },
+    });
     await h.waitFor((msgs) => msgs.find((m) => m.id === "p1"));
+
+    h.send({ jsonrpc: "2.0", id: "list", method: "session/list", params: { cwd: "/tmp" } });
+    const listed = await h.waitFor((msgs) => msgs.find((m) => m.id === "list"));
+    const listedSessions = (
+      listed.result as { sessions: Array<{ sessionId: string; title: string; cwd: string }> }
+    ).sessions;
+    expect(listedSessions).toHaveLength(1);
+    expect(listedSessions[0]).toMatchObject({ sessionId, title: "Hello ACP", cwd: "/tmp" });
 
     const beforeCount = h.received.filter((m) => m.method === "session/update").length;
     h.send({ jsonrpc: "2.0", id: "load", method: "session/load", params: { sessionId } });
     await h.waitFor((msgs) => msgs.find((m) => m.id === "load"));
-    const afterCount = h.received.filter((m) => m.method === "session/update").length;
-    expect(afterCount).toBeGreaterThan(beforeCount);
+    const replayed = h.received
+      .filter((m) => m.method === "session/update")
+      .slice(beforeCount)
+      .map((m) => (m.params?.["update"] as { sessionUpdate?: string }).sessionUpdate);
+    expect(replayed).toEqual(["user_message_chunk", "agent_message_chunk"]);
 
     // Invalid prompt params
-    h.send({ jsonrpc: "2.0", id: "bad-p", method: "session/prompt", params: { sessionId, prompt: "not-an-array" } });
+    h.send({
+      jsonrpc: "2.0",
+      id: "bad-p",
+      method: "session/prompt",
+      params: { sessionId, prompt: "not-an-array" },
+    });
     const badParams = await h.waitFor((msgs) => msgs.find((m) => m.id === "bad-p"));
     expect(badParams.error?.code).toBe(ACP_ERROR_CODES.INVALID_PARAMS);
 
@@ -436,7 +858,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         async generate(request) {
           requests.push(request);
           return { content: "Workspace inspected." };
-        }
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -446,7 +868,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -454,7 +876,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Inspect this workspace." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const offered = requests[0]?.tools.map((tool) => tool.name);
@@ -486,9 +908,9 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           }
           return {
             content: "",
-            toolCalls: [{ id: "read-1", name: "file_read", arguments: { path: "note.txt" } }]
+            toolCalls: [{ id: "read-1", name: "file_read", arguments: { path: "note.txt" } }],
           };
-        }
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -498,7 +920,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -506,21 +928,26 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Read note.txt." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const call = updates.find(
-        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call" }> => update.sessionUpdate === "tool_call"
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call" }> =>
+          update.sessionUpdate === "tool_call",
       );
       const completed = updates.find(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "completed"
+          update.sessionUpdate === "tool_call_update" && update.status === "completed",
       );
       expect(call?.toolCallId).toBe("read-1");
       expect(call?.kind).toBe("read");
       expect(completed?.content?.[0]).toMatchObject({ type: "content" });
       expect(JSON.stringify(completed?.content)).toContain("ACP fixture content");
-      expect(requests[1]?.messages.some((message) => message.role === "tool" && message.toolCallId === "read-1")).toBe(true);
+      expect(
+        requests[1]?.messages.some(
+          (message) => message.role === "tool" && message.toolCallId === "read-1",
+        ),
+      ).toBe(true);
       expect(result.stopReason).toBe("end_turn");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -534,7 +961,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       const requests: ModelRequest[] = [];
       const calls = [
         { id: "grep-1", name: "grep", arguments: { pattern: "needle", path: "." } },
-        { id: "find-1", name: "find_files", arguments: { name: "*.ts", path: "." } }
+        { id: "find-1", name: "find_files", arguments: { name: "*.ts", path: "." } },
       ] as const;
       const provider: ModelProvider = {
         id: "acp-fixture-model",
@@ -543,8 +970,10 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           requests.push(request);
           const toolMessages = request.messages.filter((message) => message.role === "tool");
           const next = calls[toolMessages.length];
-          return next === undefined ? { content: "Searches completed." } : { content: "", toolCalls: [next] };
-        }
+          return next === undefined
+            ? { content: "Searches completed." }
+            : { content: "", toolCalls: [next] };
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -554,7 +983,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -562,12 +991,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Find the TypeScript needle." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const completed = updates.filter(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "completed"
+          update.sessionUpdate === "tool_call_update" && update.status === "completed",
       );
       expect(completed.map((update) => update.toolCallId)).toEqual(["grep-1", "find-1"]);
       expect(JSON.stringify(completed)).toContain("needle.ts");
@@ -593,7 +1022,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         { id: "env-1", name: "file_read", arguments: { path: ".env" } },
         { id: "omega-1", name: "file_list", arguments: { path: ".omega" } },
         { id: "ssh-1", name: "file_read", arguments: { path: ".ssh/id_rsa" } },
-        { id: "git-1", name: "file_read", arguments: { path: ".git/config" } }
+        { id: "git-1", name: "file_read", arguments: { path: ".git/config" } },
       ] as const;
       const provider: ModelProvider = {
         id: "acp-fixture-model",
@@ -602,8 +1031,10 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           requests.push(request);
           const toolMessages = request.messages.filter((message) => message.role === "tool");
           const next = calls[toolMessages.length];
-          return next === undefined ? { content: "Protected paths were refused." } : { content: "", toolCalls: [next] };
-        }
+          return next === undefined
+            ? { content: "Protected paths were refused." }
+            : { content: "", toolCalls: [next] };
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -613,7 +1044,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -621,18 +1052,31 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Inspect the workspace credentials." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const failed = updates.filter(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+          update.sessionUpdate === "tool_call_update" && update.status === "failed",
       );
-      expect(failed.map((update) => update.toolCallId)).toEqual(["env-1", "omega-1", "ssh-1", "git-1"]);
+      expect(failed.map((update) => update.toolCallId)).toEqual([
+        "env-1",
+        "omega-1",
+        "ssh-1",
+        "git-1",
+      ]);
       expect(JSON.stringify(updates)).not.toContain("sk-FAKE");
       expect(JSON.stringify(updates)).not.toContain("PRIVATE-KEY-FAKE");
       expect(JSON.stringify(updates)).not.toContain("token-FAKE");
-      expect(requests.slice(1).every((request) => request.messages.filter((message) => message.role === "tool").every((message) => !message.content.includes("sk-FAKE")))).toBe(true);
+      expect(
+        requests
+          .slice(1)
+          .every((request) =>
+            request.messages
+              .filter((message) => message.role === "tool")
+              .every((message) => !message.content.includes("sk-FAKE")),
+          ),
+      ).toBe(true);
       expect(result.stopReason).toBe("end_turn");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -650,8 +1094,16 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       writeFileSync(path.join(root, "secrets", "token.txt"), "token-FAKE-SECRETS");
       const requests: ModelRequest[] = [];
       const calls = [
-        { id: "grep-guard", name: "grep", arguments: { pattern: "FAKE", path: ".", includeHidden: true, includeIgnored: true } },
-        { id: "find-guard", name: "find_files", arguments: { name: "**/*", path: ".", includeHidden: true, includeIgnored: true } }
+        {
+          id: "grep-guard",
+          name: "grep",
+          arguments: { pattern: "FAKE", path: ".", includeHidden: true, includeIgnored: true },
+        },
+        {
+          id: "find-guard",
+          name: "find_files",
+          arguments: { name: "**/*", path: ".", includeHidden: true, includeIgnored: true },
+        },
       ] as const;
       const provider: ModelProvider = {
         id: "acp-fixture-model",
@@ -660,8 +1112,10 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           requests.push(request);
           const toolMessages = request.messages.filter((message) => message.role === "tool");
           const next = calls[toolMessages.length];
-          return next === undefined ? { content: "Protected search paths were excluded." } : { content: "", toolCalls: [next] };
-        }
+          return next === undefined
+            ? { content: "Protected search paths were excluded." }
+            : { content: "", toolCalls: [next] };
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -671,7 +1125,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -679,18 +1133,31 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Search everything, including hidden files." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const completed = updates.filter(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "completed"
+          update.sessionUpdate === "tool_call_update" && update.status === "completed",
       );
       expect(completed.map((update) => update.toolCallId)).toEqual(["grep-guard", "find-guard"]);
       expect(JSON.stringify(updates)).not.toContain("sk-FAKE-SEARCH");
       expect(JSON.stringify(updates)).not.toContain("token-FAKE-GIT");
       expect(JSON.stringify(updates)).not.toContain("token-FAKE-SECRETS");
-      expect(requests.slice(1).every((request) => request.messages.filter((message) => message.role === "tool").every((message) => !message.content.includes("sk-FAKE-SEARCH") && !message.content.includes("token-FAKE-GIT") && !message.content.includes("token-FAKE-SECRETS")))).toBe(true);
+      expect(
+        requests
+          .slice(1)
+          .every((request) =>
+            request.messages
+              .filter((message) => message.role === "tool")
+              .every(
+                (message) =>
+                  !message.content.includes("sk-FAKE-SEARCH") &&
+                  !message.content.includes("token-FAKE-GIT") &&
+                  !message.content.includes("token-FAKE-SECRETS"),
+              ),
+          ),
+      ).toBe(true);
       expect(result.stopReason).toBe("end_turn");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -709,8 +1176,13 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           requests.push(request);
           return request.messages.some((message) => message.role === "tool")
             ? { content: "The custom vault was refused." }
-            : { content: "", toolCalls: [{ id: "custom-vault-1", name: "file_read", arguments: { path: "connect.json" } }] };
-        }
+            : {
+                content: "",
+                toolCalls: [
+                  { id: "custom-vault-1", name: "file_read", arguments: { path: "connect.json" } },
+                ],
+              };
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider, env: { OMEGA_HOME: root } });
@@ -720,7 +1192,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -728,16 +1200,18 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Read the configured Omega credentials." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const failed = updates.find(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+          update.sessionUpdate === "tool_call_update" && update.status === "failed",
       );
       expect(failed?.toolCallId).toBe("custom-vault-1");
       expect(JSON.stringify(updates)).not.toContain("sk-FAKE-CUSTOM-HOME");
-      expect(requests[1]?.messages.find((message) => message.role === "tool")?.content).not.toContain("sk-FAKE-CUSTOM-HOME");
+      expect(
+        requests[1]?.messages.find((message) => message.role === "tool")?.content,
+      ).not.toContain("sk-FAKE-CUSTOM-HOME");
       expect(result.stopReason).toBe("end_turn");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -760,8 +1234,11 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           requests.push(request);
           return request.messages.some((message) => message.role === "tool")
             ? { content: "Only safe entries were shown." }
-            : { content: "", toolCalls: [{ id: "list-1", name: "file_list", arguments: { path: "." } }] };
-        }
+            : {
+                content: "",
+                toolCalls: [{ id: "list-1", name: "file_list", arguments: { path: "." } }],
+              };
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -771,7 +1248,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -779,7 +1256,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "List the workspace." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       expect(JSON.stringify(updates)).toContain("safe.txt");
@@ -810,9 +1287,15 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
             ? { content: "The malformed call was rejected." }
             : {
                 content: "",
-                toolCalls: [{ id: "malformed-1", name: "file_read", arguments: null as unknown as Record<string, never> }]
+                toolCalls: [
+                  {
+                    id: "malformed-1",
+                    name: "file_read",
+                    arguments: null as unknown as Record<string, never>,
+                  },
+                ],
               };
-        }
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -822,7 +1305,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       const result = await backend.runPrompt({
@@ -830,12 +1313,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Read a file." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const failed = updates.find(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+          update.sessionUpdate === "tool_call_update" && update.status === "failed",
       );
       expect(failed?.toolCallId).toBe("malformed-1");
       expect(failed?.content?.[0]).toMatchObject({ type: "content" });
@@ -854,9 +1337,15 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         supports: ["text"],
         async generate(request) {
           requests.push(request);
-          if (request.messages.some((message) => message.role === "tool")) return { content: "No mutation was performed." };
-          return { content: "", toolCalls: [{ id: "shell-1", name: "shell", arguments: { command: "touch forbidden" } }] };
-        }
+          if (request.messages.some((message) => message.role === "tool"))
+            return { content: "No mutation was performed." };
+          return {
+            content: "",
+            toolCalls: [
+              { id: "shell-1", name: "shell", arguments: { command: "touch forbidden" } },
+            ],
+          };
+        },
       };
       const updates: AcpSessionUpdate[] = [];
       const backend = createOmegaAcpBackend({ provider });
@@ -866,7 +1355,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         mode: "read-only",
         mcpServers: [],
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       await backend.runPrompt({
@@ -874,17 +1363,19 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         prompt: [{ type: "text", text: "Run a command." }],
         signal: new AbortController().signal,
         emitUpdate: (update) => updates.push(update),
-        requestPermission: async () => ({ outcome: "cancelled" })
+        requestPermission: async () => ({ outcome: "cancelled" }),
       });
 
       const failed = updates.find(
         (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
-          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+          update.sessionUpdate === "tool_call_update" && update.status === "failed",
       );
       expect(failed?.toolCallId).toBe("shell-1");
       expect(JSON.stringify(failed?.content)).toContain("does not expose 'shell'");
       expect(requests[0]?.tools.map((tool) => tool.name)).not.toContain("shell");
-      expect(requests[1]?.messages.find((message) => message.role === "tool")?.content).toContain("Mutating and execute tools are unavailable");
+      expect(requests[1]?.messages.find((message) => message.role === "tool")?.content).toContain(
+        "Mutating and execute tools are unavailable",
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -911,11 +1402,15 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         { id: "escape", name: "file_read", arguments: { path: "escape.md" } },
         { id: "upper-env", name: "file_read", arguments: { path: ".ENV.UPPER" } },
         { id: "upper-credentials", name: "file_read", arguments: { path: "CREDENTIALS.JSON" } },
-        { id: "trailing-dot", name: "file_read", arguments: { path: "config/credentials.json." } }
+        { id: "trailing-dot", name: "file_read", arguments: { path: "config/credentials.json." } },
       ];
       const run = await runAcpToolCalls(root, calls);
 
-      expect([...run.toolUpdates.entries()].filter(([, update]) => update.status !== "failed").map(([id]) => id)).toEqual([]);
+      expect(
+        [...run.toolUpdates.entries()]
+          .filter(([, update]) => update.status !== "failed")
+          .map(([id]) => id),
+      ).toEqual([]);
       expect([...run.toolUpdates.keys()]).toEqual(calls.map((call) => call.id));
       expect(run.everything).not.toContain("sk-FAKE-LINK");
       for (const id of ["dir-link-list", "dir-link-find", "dir-link-grep"]) {
@@ -934,9 +1429,22 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         { id: "list-root", name: "file_list", arguments: { path: "." } },
         { id: "list-docs", name: "file_list", arguments: { path: "docs" } },
         { id: "list-vendor", name: "file_list", arguments: { path: "vendor" } },
-        { id: "grep-root", name: "grep", arguments: { pattern: "FAKE|guide", path: ".", includeHidden: true, includeIgnored: true } },
-        { id: "find-root", name: "find_files", arguments: { name: "**/*", path: ".", includeHidden: true, includeIgnored: true } },
-        { id: "suggest", name: "file_read", arguments: { path: "pkg/env.production" } }
+        {
+          id: "grep-root",
+          name: "grep",
+          arguments: {
+            pattern: "FAKE|guide",
+            path: ".",
+            includeHidden: true,
+            includeIgnored: true,
+          },
+        },
+        {
+          id: "find-root",
+          name: "find_files",
+          arguments: { name: "**/*", path: ".", includeHidden: true, includeIgnored: true },
+        },
+        { id: "suggest", name: "file_read", arguments: { path: "pkg/env.production" } },
       ]);
 
       for (const id of ["list-root", "list-docs", "list-vendor", "grep-root", "find-root"]) {
@@ -945,7 +1453,18 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(run.toolUpdates.get("suggest")?.status).toBe("failed");
       const visible = (id: string): string => JSON.stringify(run.toolUpdates.get(id)?.rawOutput);
       expect(visible("list-root")).toContain("alias.md");
-      for (const hidden of ["notes.md", '"data"', "chain-a", "chain-b", "absolute.md", "loop-a", "dangling.md", "escape.md", ".ENV.UPPER", "CREDENTIALS.JSON"]) {
+      for (const hidden of [
+        "notes.md",
+        '"data"',
+        "chain-a",
+        "chain-b",
+        "absolute.md",
+        "loop-a",
+        "dangling.md",
+        "escape.md",
+        ".ENV.UPPER",
+        "CREDENTIALS.JSON",
+      ]) {
         expect(visible("list-root")).not.toContain(hidden);
       }
       expect(visible("list-docs")).toContain("guide.md");
@@ -966,14 +1485,20 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
   it("still follows a symlink to an ordinary workspace file, and guards the streaming tool path the same way", async () => {
     const { root, cleanup } = createLinkedSecretWorkspace("omega-acp-link-stream-");
     try {
-      const run = await runAcpToolCalls(root, [
-        { id: "alias", name: "file_read", arguments: { path: "alias.md" } },
-        { id: "stream-file-link", name: "file_read", arguments: { path: "notes.md" } },
-        { id: "stream-dir-link", name: "file_read", arguments: { path: "data/token.txt" } }
-      ], "stream");
+      const run = await runAcpToolCalls(
+        root,
+        [
+          { id: "alias", name: "file_read", arguments: { path: "alias.md" } },
+          { id: "stream-file-link", name: "file_read", arguments: { path: "notes.md" } },
+          { id: "stream-dir-link", name: "file_read", arguments: { path: "data/token.txt" } },
+        ],
+        "stream",
+      );
 
       expect(run.toolUpdates.get("alias")?.status).toBe("completed");
-      expect(JSON.stringify(run.toolUpdates.get("alias")?.rawOutput)).toContain("ordinary guide text");
+      expect(JSON.stringify(run.toolUpdates.get("alias")?.rawOutput)).toContain(
+        "ordinary guide text",
+      );
       expect(run.toolUpdates.get("stream-file-link")?.status).toBe("failed");
       expect(run.toolUpdates.get("stream-dir-link")?.status).toBe("failed");
       expect(run.everything).not.toContain("sk-FAKE-LINK");
@@ -990,22 +1515,51 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       writeFileSync(path.join(root, "vault", "connect.json"), "sk-FAKE-LINK-VAULT");
       symlinkSync("vault", path.join(root, "v"));
       symlinkSync(".", path.join(root, "self"));
-      const run = await runAcpToolCalls(root, [
-        { id: "vault-link-read", name: "file_read", arguments: { path: "v/connect.json" } },
-        { id: "vault-link-list", name: "file_list", arguments: { path: "v" } },
-        { id: "self-read", name: "file_read", arguments: { path: "self/notes.md" } },
-        { id: "dotdot-read", name: "file_read", arguments: { path: "data/../secrets/token.txt" } },
-        { id: "absolute-read", name: "file_read", arguments: { path: path.join(root, "notes.md") } },
-        { id: "self-grep", name: "grep", arguments: { pattern: "FAKE", path: "self", includeHidden: true, includeIgnored: true } },
-        { id: "vendor-find", name: "find_files", arguments: { name: "**/*", path: "vendor", includeHidden: true, includeIgnored: true } }
-      ], "generate", { OMEGA_HOME: path.join(root, "vault") });
+      const run = await runAcpToolCalls(
+        root,
+        [
+          { id: "vault-link-read", name: "file_read", arguments: { path: "v/connect.json" } },
+          { id: "vault-link-list", name: "file_list", arguments: { path: "v" } },
+          { id: "self-read", name: "file_read", arguments: { path: "self/notes.md" } },
+          {
+            id: "dotdot-read",
+            name: "file_read",
+            arguments: { path: "data/../secrets/token.txt" },
+          },
+          {
+            id: "absolute-read",
+            name: "file_read",
+            arguments: { path: path.join(root, "notes.md") },
+          },
+          {
+            id: "self-grep",
+            name: "grep",
+            arguments: { pattern: "FAKE", path: "self", includeHidden: true, includeIgnored: true },
+          },
+          {
+            id: "vendor-find",
+            name: "find_files",
+            arguments: { name: "**/*", path: "vendor", includeHidden: true, includeIgnored: true },
+          },
+        ],
+        "generate",
+        { OMEGA_HOME: path.join(root, "vault") },
+      );
 
-      for (const id of ["vault-link-read", "vault-link-list", "self-read", "dotdot-read", "absolute-read"]) {
+      for (const id of [
+        "vault-link-read",
+        "vault-link-list",
+        "self-read",
+        "dotdot-read",
+        "absolute-read",
+      ]) {
         expect(run.toolUpdates.get(id)?.status).toBe("failed");
       }
       expect(run.toolUpdates.get("self-grep")?.status).toBe("completed");
       expect(run.toolUpdates.get("vendor-find")?.status).toBe("completed");
-      expect(JSON.stringify(run.toolUpdates.get("vendor-find")?.rawOutput)).not.toContain(".env.production");
+      expect(JSON.stringify(run.toolUpdates.get("vendor-find")?.rawOutput)).not.toContain(
+        ".env.production",
+      );
       expect(run.everything).not.toContain("sk-FAKE-LINK");
       expect(run.result.stopReason).toBe("end_turn");
     } finally {

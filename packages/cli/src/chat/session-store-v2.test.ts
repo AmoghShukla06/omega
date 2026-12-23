@@ -11,15 +11,22 @@ import {
   chatSessionStoreV2Root
 } from "./session-store-v2.js";
 import {
+  chatSessionSummaries,
+  listChatSessionSummaries,
   loadSessionTranscript,
   openChatSessionStore,
   persistBackgroundArtifacts,
   persistTranscript,
+  persistTuiTurnQueue,
   resolveSessionRecord,
   restoreBackgroundArtifacts,
-  restoreTranscript
+  restoreTranscript,
+  restoreTuiTurnQueue
 } from "./session-controls.js";
-import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
+import { bindLiveChatSession, resolveContinueTarget, switchLiveChatSession } from "./session-switch.js";
+import { searchChatSessions } from "./session-search.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
+import { fencedJsonString } from "@omega/memory";
 
 const agent: AgentSpec = { id: "omega-chat", name: "Omega", instructions: "chat", model: "fixture" };
 
@@ -63,6 +70,12 @@ function legacyRecord(id: string, sessionId: string, createdAt: string, extra: R
     checkpoints: [],
     metadata: { chatSessionId: sessionId, transcript: [], projectId: "proj-1", ...extra }
   } as unknown as DurableRunRecord;
+}
+
+/** The record files `store` opens from now on, by name. */
+function recordFilesOpened(store: ChatSessionStoreV2): () => string[] {
+  const read = vi.spyOn(store as unknown as { readRecordFile(file: string): Promise<unknown> }, "readRecordFile");
+  return () => read.mock.calls.map(([file]) => file);
 }
 
 async function readJson(filePath: string): Promise<Record<string, unknown>> {
@@ -141,6 +154,26 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(onDisk).toContain("remember");
   });
 
+  it("masks secrets in queued prompts and in the names of their attachments, also when the session is saved again", async () => {
+    const token = `ghp_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`;
+    const record = await new ChatSessionStoreV2(legacyPath, { notify }).create({
+      agent,
+      input: { input: "start", sessionId: "sess-queue" },
+      metadata: { chatSessionId: "sess-queue" }
+    });
+    const onDisk = () => readFile(path.join(v2Paths(legacyPath).records, chatSessionRecordFileName(record.id)), "utf8");
+    const queue = [{ text: `deploy with ${token}`, attachments: [{ name: `${token}.txt` }] }];
+    await persistTuiTurnQueue(new ChatSessionStoreV2(legacyPath, { notify }), record.id, queue);
+    expect(await onDisk()).toContain("deploy with");
+    expect(await onDisk()).not.toContain(token);
+
+    const resumed = new ChatSessionStoreV2(legacyPath, { notify });
+    const restored = restoreTuiTurnQueue((await resumed.get(record.id))!) as typeof queue;
+    await persistTuiTurnQueue(resumed, record.id, [...restored, { text: `then ${token}`, attachments: [] }]);
+    expect(await onDisk()).toContain("then ");
+    expect(await onDisk()).not.toContain(token);
+  });
+
   it("redacts string values, never the serialized JSON: a quote after a name=value stays escaped and the record stays readable", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const inputs = [
@@ -196,6 +229,239 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     const all = await store.list();
     expect(all.map((record) => record.id)).toEqual(["durable_run_old", "durable_run_new"]);
     expect((await store.list("succeeded")).map((record) => record.id)).toEqual(["durable_run_new"]);
+  });
+
+  it("serves picker fields from the derived index without opening record files", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-indexed", workspaceId: "proj-1" },
+      metadata: {
+        chatSessionId: "sess-indexed",
+        projectId: "proj-1",
+        sessionTitle: "Indexed session",
+        transcript: [
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "answer" }
+        ]
+      }
+    });
+    const paths = v2Paths(legacyPath);
+    const entries = await store.listSessionIndexEntries();
+    expect(entries).toEqual([expect.objectContaining({
+      id: record.id,
+      chatSessionId: "sess-indexed",
+      title: "Indexed session",
+      turns: 1,
+      revision: expect.any(String),
+      size: expect.any(Number)
+    })]);
+
+    const opened = recordFilesOpened(store);
+    const index = await readFile(paths.index, "utf8");
+    await expect(store.listSessionIndexEntries()).resolves.toEqual(entries);
+    expect(opened()).toEqual([]);
+    expect(await readFile(paths.index, "utf8")).toBe(index);
+  });
+
+  /** A turn is one record write, then one index write. Stopping between the two leaves an old row, or none for a new session. */
+  it("lists what the record files hold when the last index write did not happen", async () => {
+    const session = (store: ChatSessionStoreV2, id: string) => store.create({
+      agent,
+      input: { input: "", sessionId: id, workspaceId: "proj-1" },
+      metadata: { chatSessionId: id, projectId: "proj-1", transcript: [] }
+    });
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const lastWork = await session(store, "last-work");
+    const older = await session(store, "older");
+    await persistTranscript(store, older.id, [{ role: "user", content: "older question" }, { role: "assistant", content: "ok" }]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const { index } = v2Paths(legacyPath);
+    const beforeTurn = await readFile(index, "utf8");
+    await persistTranscript(store, lastWork.id, [
+      { role: "user", content: "finish the report" },
+      { role: "assistant", content: "done" }
+    ]);
+    await writeFile(index, beforeTurn);
+    const reopened = new ChatSessionStoreV2(legacyPath, { notify });
+    const opened = recordFilesOpened(reopened);
+    const summaries = await listChatSessionSummaries(reopened, "proj-1", "");
+    expect(summaries.find((row) => row.id === "last-work")).toMatchObject({ turns: 1, firstMessage: "finish the report" });
+    expect(opened()).toEqual([chatSessionRecordFileName(lastWork.id)]); // only the record whose row was old is read
+    expect(resolveContinueTarget(summaries)).toMatchObject({ kind: "resolved", sessionId: "last-work" }); // --continue
+
+    const beforeNew = await readFile(index, "utf8");
+    await session(store, "brand-new");
+    await writeFile(index, beforeNew);
+    const ids = (await listChatSessionSummaries(new ChatSessionStoreV2(legacyPath, { notify }), "proj-1", "")).map((row) => row.id);
+    expect(ids.sort()).toEqual(["brand-new", "last-work", "older"]);
+  });
+
+  it("uses the incremental text index to read only matching records", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const matching = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-match", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-match", projectId: "proj-1", transcript: [{ role: "user", content: "needle in this session" }] }
+    });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-other", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-other", projectId: "proj-1", transcript: [{ role: "user", content: "different text" }] }
+    });
+    await store.searchCandidates("needle", "proj-1"); // builds the text index
+    const opened = recordFilesOpened(store);
+
+    const result = await store.searchCandidates("needle", "proj-1");
+    expect(opened()).toEqual([chatSessionRecordFileName(matching.id)]);
+    expect(result.indexed).toBe(true);
+    expect(result.sessionsSearched).toBe(2);
+    expect(result.records.map((record) => record.id)).toEqual([matching.id]);
+  });
+
+  it("indexes turns and search text from a persisted transcript", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-chunk-search", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-chunk-search", projectId: "proj-1", transcript: [] }
+    });
+    await persistTranscript(store, record.id, [
+      { role: "user", content: "where is the haystack needle" },
+      { role: "assistant", content: "in the chunk" }
+    ]);
+
+    expect(await store.listSessionIndexEntries()).toEqual([expect.objectContaining({ id: record.id, turns: 1 })]);
+    const result = await store.searchCandidates("haystack", "proj-1");
+    expect(result.indexed).toBe(true);
+    expect(result.records.map((found) => found.id)).toEqual([record.id]);
+  });
+
+  it("gives the picker the same summaries from the index as from the full records", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-untitled", workspaceId: "proj-1" },
+      metadata: {
+        chatSessionId: "sess-untitled",
+        projectId: "proj-1",
+        transcript: [
+          { role: "user", content: "why does   the \u001b[31mdeploy\u001b[0m\nfail on Fridays?" },
+          { role: "assistant", content: "because" },
+          { role: "user", content: "and Mondays?" }
+        ]
+      }
+    });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-titled", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-titled", projectId: "proj-1", sessionTitle: "Named", transcript: [{ role: "user", content: "x".repeat(400) }] }
+    });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-empty", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-empty", projectId: "proj-1", transcript: [] }
+    });
+
+    const fromIndex = await listChatSessionSummaries(store, "proj-1", "sess-titled");
+    const fromRecords = chatSessionSummaries(await store.list(), "proj-1", "sess-titled");
+    expect(fromIndex).toEqual(fromRecords);
+    expect(fromIndex.find((row) => row.id === "sess-untitled")?.firstMessage).toBe("why does the deploy fail on Fridays?");
+  });
+
+  it("keeps the search index near the size of the text it indexes and follows edits", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    // About 100 KB of random 5-letter words: nearly every possible 3-gram appears, the index's worst case.
+    let seed = 7;
+    const letter = (): string => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+      return String.fromCharCode(97 + ((seed >>> 16) % 26));
+    };
+    const words = Array.from({ length: 16_000 }, () => Array.from({ length: 5 }, letter).join("")).join(" ");
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-large", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-large", projectId: "proj-1", transcript: [{ role: "user", content: `${words} oldneedle` }] }
+    });
+    expect((await store.searchCandidates("oldneedle", "proj-1")).records.map((found) => found.id)).toEqual([record.id]);
+    const paths = v2Paths(legacyPath);
+    const recordBytes = (await readFile(path.join(paths.records, chatSessionRecordFileName(record.id)))).length;
+    const indexBytes = (await readFile(path.join(paths.root, "search-index.json"))).length;
+    expect(indexBytes).toBeLessThanOrEqual(recordBytes * 3);
+
+    await persistTranscript(store, record.id, [{ role: "user", content: `${words} newneedle` }]);
+    const fresh = await store.searchCandidates("newneedle", "proj-1");
+    expect(fresh.indexed).toBe(true);
+    expect(fresh.records.map((found) => found.id)).toEqual([record.id]);
+    expect((await store.searchCandidates("oldneedle", "proj-1")).records).toEqual([]);
+  });
+
+  it.each(["\"parser\"", "parser\" bug", "c:\\work\\app", "\u201ccurly\u201d", "redalert", "boldword", "plain words"])(
+    "finds a /compact summary through the index exactly as the full scan does: %s",
+    async (query) => {
+      const store = new ChatSessionStoreV2(legacyPath, { notify });
+      const record = await store.create({
+        agent,
+        input: { input: "", sessionId: "sess-summary", workspaceId: "proj-1" },
+        metadata: { chatSessionId: "sess-summary", projectId: "proj-1", transcript: [] }
+      });
+      const summary = "fixed \"parser\" bug in C:\\work\\app; \u201ccurly\u201d text; \u001b[31mred\u001b[0malert; plain words";
+      await persistTranscript(store, record.id, [
+        { role: "user", content: `${COMPACT_SUMMARY_HEADER}\n${COMPACT_SUMMARY_FENCE_HEADER}\n${fencedJsonString(summary)}` },
+        { role: "assistant", content: "ok" }
+      ]);
+      // A summary saved before summaries were fenced: the search reads it sanitized.
+      await store.create({
+        agent,
+        input: { input: "", sessionId: "sess-old-summary", workspaceId: "proj-1" },
+        metadata: {
+          chatSessionId: "sess-old-summary",
+          projectId: "proj-1",
+          transcript: [{ role: "user", content: `${COMPACT_SUMMARY_HEADER}\nolder \u001b[1mbold\u001b[0mword` }]
+        }
+      });
+
+      const fullScan = searchChatSessions(await store.list(), query).hits.map((hit) => hit.recordId);
+      const candidates = await store.searchCandidates(query);
+      expect(candidates.indexed).toBe(true);
+      expect(fullScan).toHaveLength(1);
+      expect(searchChatSessions(candidates.records, query).hits.map((hit) => hit.recordId)).toEqual(fullScan);
+    }
+  );
+
+  it("reads no file outside the records folder that the search index names", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-inside", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-inside", projectId: "proj-1", transcript: [{ role: "user", content: "needle inside" }] }
+    });
+    expect((await store.searchCandidates("needle")).records.map((found) => found.id)).toEqual([record.id]);
+    const paths = v2Paths(legacyPath);
+    const outside = path.join(paths.root, "outside.json");
+    await writeFile(outside, JSON.stringify({ ...record, id: "outside-record" }), "utf8");
+    const indexPath = path.join(paths.root, "search-index.json");
+    const index = JSON.parse(await readFile(indexPath, "utf8")) as { entries: Record<string, { file: string }> };
+    index.entries[record.id]!.file = "../outside.json";
+    await writeFile(indexPath, JSON.stringify(index), "utf8");
+
+    const found = await new ChatSessionStoreV2(legacyPath, { notify }).searchCandidates("needle");
+    expect(found.records.map((entry) => entry.id)).toEqual([record.id]);
+    expect(await readFile(outside, "utf8")).toContain("outside-record");
+  });
+
+  it("falls back to the full scan when the search index cannot be written", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-fallback", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-fallback", projectId: "proj-1", transcript: [{ role: "user", content: "needle here" }] }
+    });
+    // A directory where the index file belongs: every write of it fails.
+    await mkdir(path.join(v2Paths(legacyPath).root, "search-index.json", "blocked"), { recursive: true });
+    const result = await store.searchCandidates("needle", "proj-1");
+    expect(result.indexed).toBe(false);
+    expect(result.records.map((found) => found.id)).toContain(record.id);
   });
 
   it("serializes concurrent updates through the advisory lock without losing writes and releases the lock", async () => {
