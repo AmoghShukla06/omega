@@ -644,8 +644,47 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
     expect(r.text()).toBe(`No Claude subscription token is stored in ${store.file}; nothing removed.\n`);
     expect(readFileSync(configFile, "utf8")).toBe(config);
   });
+
+  it("skips vendors denied by managed policy when repairing the default on logout, and clears the default cleanly when none is permitted", async () => {
+    const policyFile = path.join(home, "managed-settings.json");
+    writeFileSync(
+      policyFile,
+      JSON.stringify({ auth: { allowedProviders: ["openai", "mistral"] } }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    setManagedSettingsSystemPathForTests(policyFile);
+    try {
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(["sk", "openai", "logout", "policy", "1111"].join("-"), "openai-apiKey"),
+        source: "manual"
+      });
+      await store.setCredential({
+        vendor: "mistral",
+        authMode: "apiKey",
+        secret: new RedactedSecret(["mistral", "logout", "policy", "2222"].join("-"), "mistral-apiKey"),
+        source: "manual"
+      });
+      writeFileSync(configFile, JSON.stringify({ backend: "openai", model: "gpt-5" }), { encoding: "utf8", mode: 0o600 });
+
+      // Anthropic is stored too, but blocked by managed policy; logout of openai must skip anthropic and pick mistral.
+      const r1 = io();
+      expect(await authCommand(["logout", "openai"], r1.io)).toBe(0);
+      expect(savedDefault()).toEqual({ backend: "mistral", model: defaultModelForVendor("mistral", "apiKey") });
+
+      // Now only anthropic (denied by policy) remains; logout of mistral must clear the default and say why.
+      const r2 = io();
+      expect(await authCommand(["logout", "mistral"], r2.io)).toBe(0);
+      expect(savedDefault()).toEqual({});
+      expect(r2.text()).toMatch(/Cleared default backend.*anthropic.*blocked by managed policy/i);
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
+  });
 });
 
 import { defaultModelForVendor } from "./connect/backend.js";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { saveProviderCredential } from "./auth/keyring.js";

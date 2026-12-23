@@ -10,6 +10,7 @@ import {
   connectHomeDir,
   isTosAcknowledgedForVendor,
   scrubConnectStoreBackup,
+  type ConnectAuthMode,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
@@ -35,7 +36,7 @@ import {
   resolveOAuthProviderConfigAsync
 } from "./connect/providers.js";
 import { localServerLine, looksLikePastedCredential, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
-import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
+import { checkLoadedModelPolicy, checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
 import { getTelemetryClient } from "./telemetry/index.js";
 import {
   OAuthError,
@@ -858,17 +859,23 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     if (code === 0 && repairStaleDefault) {
       const remaining = await store.load().catch(() => undefined);
       if (remaining !== undefined && remaining.credentials.anthropic === undefined && !(await anthropicStillResolves(store, env))) {
-        const fallbackVendor = await findFallbackLogoutVendor(
+        const fallback = await findFallbackLogoutVendor(
           "anthropic", remaining, logoutProviderStore(store, env), env
         );
-        repairDefaultUserChatBackendOnLogout(
+        const repaired = repairDefaultUserChatBackendOnLogout(
           store.dir,
           "anthropic",
-          fallbackVendor !== undefined
-            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+          fallback.vendor !== undefined
+            ? { backend: fallback.vendor, model: defaultModelForVendor(fallback.vendor, remaining.credentials[fallback.vendor]?.authMode ?? "apiKey") }
             : undefined
         );
         repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "anthropic");
+        if (repaired && fallback.vendor === undefined && fallback.skippedByPolicy.length > 0) {
+          writeOut(
+            io,
+            `Cleared default backend (remaining stored ${fallback.skippedByPolicy.length === 1 ? "provider" : "providers"} ${fallback.skippedByPolicy.join(", ")} blocked by managed policy).\n`
+          );
+        }
       }
     }
     return code;
@@ -1277,12 +1284,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring) {
     // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
     const remaining = await store.load().catch(() => undefined);
-    const fallbackVendor = await findFallbackLogoutVendor(vendor, remaining, providerStore, env);
-    repairDefaultUserChatBackendOnLogout(
+    const fallback = await findFallbackLogoutVendor(vendor, remaining, providerStore, env);
+    const repaired = repairDefaultUserChatBackendOnLogout(
       store.dir,
       vendor,
-      fallbackVendor !== undefined
-        ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining?.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+      fallback.vendor !== undefined
+        ? { backend: fallback.vendor, model: defaultModelForVendor(fallback.vendor, remaining?.credentials[fallback.vendor]?.authMode ?? "apiKey") }
         : undefined
     );
     repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), vendor);
@@ -1291,6 +1298,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);
     if (removedFromKeyring) removedLocations.push("auth.json");
     writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
+    if (repaired && fallback.vendor === undefined && fallback.skippedByPolicy.length > 0) {
+      writeOut(
+        io,
+        `Cleared default backend (remaining stored ${fallback.skippedByPolicy.length === 1 ? "provider" : "providers"} ${fallback.skippedByPolicy.join(", ")} blocked by managed policy).\n`
+      );
+    }
   }
   if (storeErrors.length > 0) {
     for (const errLine of storeErrors) {
@@ -1307,21 +1320,63 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   return 0;
 }
 
-/** Pick a remaining configured vendor across connect, providers, and auth stores for logout default repair. */
+/** Whether managed policy permits switching the saved default to `candidate` after logout. */
+function isLogoutFallbackPermitted(
+  loadedManaged: ReturnType<typeof loadManagedSettings>,
+  candidate: ConnectVendor,
+  authMode: ConnectAuthMode
+): boolean {
+  if (loadedManaged.failClosed === true) return false;
+  const allowedProviders = loadedManaged.settings.auth?.allowedProviders;
+  if (
+    allowedProviders !== undefined &&
+    !checkManagedLoginPolicy({ auth: { allowedProviders } }, { provider: candidate }).allowed
+  ) {
+    return false;
+  }
+  const model = defaultModelForVendor(candidate, authMode);
+  return checkLoadedModelPolicy(loadedManaged, model, candidate).allowed;
+}
+
+/** Pick a remaining permitted vendor across connect, providers, and auth stores for logout default repair. */
 async function findFallbackLogoutVendor(
   removedVendor: ConnectVendor,
   remaining: Awaited<ReturnType<OmegaConnectStore["load"]>> | undefined,
-  providerStore: OmegaProviderStore, env: NodeJS.ProcessEnv
-): Promise<ConnectVendor | undefined> {
-  const fromConnect = remaining !== undefined ? VENDORS.find((v) => v !== removedVendor && remaining.credentials[v] !== undefined) : undefined;
-  if (fromConnect !== undefined) return fromConnect;
+  providerStore: OmegaProviderStore,
+  env: NodeJS.ProcessEnv
+): Promise<{ readonly vendor: ConnectVendor | undefined; readonly skippedByPolicy: readonly ConnectVendor[] }> {
+  const loadedManaged = loadManagedSettings(env);
+  const skippedByPolicy: ConnectVendor[] = [];
+  const consider = (candidate: ConnectVendor, authMode: ConnectAuthMode): boolean => {
+    if (isLogoutFallbackPermitted(loadedManaged, candidate, authMode)) {
+      return true;
+    }
+    if (!skippedByPolicy.includes(candidate)) {
+      skippedByPolicy.push(candidate);
+    }
+    return false;
+  };
+  if (remaining !== undefined) {
+    for (const candidate of VENDORS) {
+      if (candidate === removedVendor) continue;
+      const cred = remaining.credentials[candidate];
+      if (cred !== undefined && consider(candidate, cred.authMode)) {
+        return { vendor: candidate, skippedByPolicy };
+      }
+    }
+  }
   for (const candidate of VENDORS) {
     if (candidate === removedVendor) continue;
-    if ((await providerStore.accountsFor(candidate).catch(() => [])).some((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1")) return candidate;
+    const hasProviderAccount = (await providerStore.accountsFor(candidate).catch(() => [])).some(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+    );
     const candidateAuthId = normalizeProviderId(candidate);
-    if (candidateAuthId !== undefined && getProviderCredential(candidateAuthId, env) !== undefined) return candidate;
+    const hasAuthKey = candidateAuthId !== undefined && getProviderCredential(candidateAuthId, env) !== undefined;
+    if ((hasProviderAccount || hasAuthKey) && consider(candidate, "apiKey")) {
+      return { vendor: candidate, skippedByPolicy };
+    }
   }
-  return undefined;
+  return { vendor: undefined, skippedByPolicy };
 }
 
 async function authLogin(

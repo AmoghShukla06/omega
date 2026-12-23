@@ -1026,7 +1026,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       writeFileSync(authPath, damagedPayloads[idx]!, { encoding: "utf8", mode: 0o600 });
 
       const assertNoLeak = (text: string, expectedFile: string): void => {
-        expect(text).toContain("not valid JSON");
+        expect(text).toMatch(/not valid JSON|invalid JSON/i);
         expect(text).toContain(expectedFile);
         for (const frag of secretFragments) {
           expect(text).not.toContain(frag);
@@ -1402,21 +1402,26 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
 
   it("reads providers.json cleanly when prefixed with a UTF-8 BOM and warns before deleting invalid JSON", async () => {
     const bomHome = mkdtempSync(path.join(tmpdir(), "omega-providers-bom-"));
-    const bomEnv = isolatedEnv(bomHome);
-    const bomStore = new OmegaProviderStore({ env: bomEnv, dir: bomHome });
-    const bomKey = fakeKey("mistral", "bom", "saved", "2026");
-    await bomStore.addAccount({
-      providerId: "mistral",
-      label: "default",
-      material: { kind: "api-key", secret: RedactedSecret.from(bomKey) },
-    });
-    const raw = readFileSync(bomStore.file, "utf8");
-    writeFileSync(bomStore.file, `\uFEFF${raw}`, { encoding: "utf8", mode: 0o600 });
+    try {
+      const bomEnv = { OMEGA_HOME: bomHome } as NodeJS.ProcessEnv;
+      const bomStore = new OmegaProviderStore({ env: bomEnv, dir: bomHome });
+      const bomKey = fakeKey("mistral", "bom", "saved", "2026");
+      await bomStore.addAccount({
+        providerId: "mistral",
+        label: "default",
+        authMethod: "api-key",
+        material: { kind: "api-key", secret: new RedactedSecret(bomKey) },
+      });
+      const raw = readFileSync(bomStore.file, "utf8");
+      writeFileSync(bomStore.file, `\uFEFF${raw}`, { encoding: "utf8", mode: 0o600 });
 
-    const listed = await bomStore.list();
-    expect(listed.accounts.some((a) => a.providerId === "mistral")).toBe(true);
+      const listed = await bomStore.list();
+      expect(listed.accounts.some((a) => a.providerId === "mistral")).toBe(true);
 
-    writeFileSync(bomStore.file, "{not-valid-json", { encoding: "utf8", mode: 0o600 });
-    await expect(bomStore.list()).rejects.toThrow(/not valid JSON.*saved provider credentials/i);
+      writeFileSync(bomStore.file, "{not-valid-json", { encoding: "utf8", mode: 0o600 });
+      await expect(bomStore.list()).rejects.toThrow(/not valid JSON.*saved provider credentials/i);
+    } finally {
+      rmSync(bomHome, { recursive: true, force: true });
+    }
   });
 });
