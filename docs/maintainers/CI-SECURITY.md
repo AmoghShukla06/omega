@@ -39,6 +39,12 @@ the same files with the pinned bundle; only the queries are divided.
 - Each part records the queries that left a result in its database and the bundle's default suite. `codeql.mjs
   merge` refuses a missing or repeated part, another commit, a query of the suite that did not run, one that ran
   twice, and a merge that lost a result.
+- On a pull request with fewer than 300 changed files CodeQL reports only on the changed lines, and every part asks
+  GitHub for those lines itself. If a part gets no answer, it scans everything; `merge` refuses such a mix. Rerun all
+  jobs then.
+- On a pull request the action leaves out queries that CodeQL tags `exclude-from-incremental`. The pinned bundle has
+  none. If a newer bundle has one, every pull request fails with "did not run": check this when you change the
+  bundle, and let `record` leave those queries out of the suite on pull requests.
 - `codeql` keeps the name `CodeQL (public repository only)`, which the ruleset requires. It has `always()`, because
   a skipped check does not block a merge, and accepts nothing but success from every part.
 

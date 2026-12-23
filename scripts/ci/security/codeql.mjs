@@ -10,7 +10,9 @@
 // queries for every JavaScript part but the last, `javascript-rest`, which runs the default suite without the listed
 // ones. So a query a later bundle adds runs there without an edit. Nothing is trusted from that list: `record` writes
 // which queries left a result in the part's database and which ones the bundle's default suite holds, and `merge`
-// refuses unless every part is there, for this commit, and the parts ran the whole suite with no query twice.
+// refuses unless every part is there, for this commit, the parts ran the whole suite with no query twice, and all of
+// them read the same lines: on a pull request the action asks GitHub in every part which lines changed, and a part
+// that gets no answer scans everything.
 //
 // `extract` exists because CodeQL reads TypeScript on one thread, whatever `threads` says. It runs CodeQL's own
 // extractor once per directory group at the same time and joins what they wrote. The last process takes every path the
@@ -155,6 +157,12 @@ function extract({ codeql, database }) {
 export const queryName = (path) =>
   path.replace(/^.*\/qlpacks\/(codeql\/[^/]+)\/[^/]+\//, "$1/").replace(/\.(ql|bqrs)$/, "");
 
+/** Whether an analysis covers only the lines a pull request changed, as the action marks it for GitHub. */
+export const onlyChangedLines = ({ runs }) =>
+  runs.some(({ properties }) =>
+    `${properties?.incrementalMode ?? ""}`.split(",").includes("diff-informed"),
+  );
+
 function record({ part, codeql, databases, sarif, out }) {
   if (!partNames().includes(part)) throw new Error(`no CodeQL part is named ${part}`);
   const language = part === PYTHON ? "python" : "javascript";
@@ -167,6 +175,7 @@ function record({ part, codeql, databases, sarif, out }) {
     part,
     language,
     commit: process.env.GITHUB_SHA,
+    changedLinesOnly: onlyChangedLines(JSON.parse(readFileSync(sarif, "utf8"))),
     suite: suite.map(queryName).sort(),
     ran: filesUnder(join(databases, language, "results"))
       .filter((file) => file.endsWith(".bqrs"))
@@ -192,6 +201,10 @@ export function problemsOf(receipts, commit, names = partNames()) {
     if (!names.includes(part)) problems.push(`${part} is not a part`);
     if (!commit || seen !== commit) problems.push(`part ${part} analysed ${seen}, not ${commit}`);
   }
+  if (new Set(receipts.map((receipt) => receipt.changedLinesOnly)).size > 1)
+    problems.push(
+      "some parts scanned the whole commit and others only the changed lines: rerun all jobs",
+    );
   for (const language of ["python", "javascript"]) {
     const own = receipts.filter((receipt) => receipt.language === language);
     const suites = new Set(own.map((receipt) => JSON.stringify(receipt.suite)));

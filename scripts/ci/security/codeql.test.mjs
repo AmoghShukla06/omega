@@ -12,6 +12,7 @@ import {
   configOf,
   extractionGroups,
   moveInto,
+  onlyChangedLines,
   partNames,
   PLAN,
   problemsOf,
@@ -113,6 +114,7 @@ const receipts = () => {
       part,
       language: python ? "python" : "javascript",
       commit: COMMIT,
+      changedLinesOnly: false,
       suite: python ? ran : suite,
       ran,
     };
@@ -157,8 +159,24 @@ test("the parts are accepted only as one full analysis of this commit", () => {
     broken((all) => void (all[3].commit = "b".repeat(40))),
     /part javascript-3 analysed b+, not a+/,
   );
+  assert.match(
+    broken((all) => void (all[3].changedLinesOnly = true)),
+    /others only the changed lines/,
+  );
+  const changedLines = receipts().map((receipt) => ({ ...receipt, changedLinesOnly: true }));
+  assert.deepEqual(problemsOf(changedLines, COMMIT), []);
   assert.match(problemsOf(receipts(), undefined).join("\n"), /not undefined/);
   assert.match(problemsOf([], COMMIT).join("\n"), /javascript parts do not agree/);
+});
+
+test("a scan of the changed lines alone is told from a full one by the action's mark", () => {
+  const runs = (...modes) => ({
+    runs: modes.map((incrementalMode) => ({ properties: { incrementalMode } })),
+  });
+  assert.equal(onlyChangedLines({ runs: [{}] }), false);
+  assert.equal(onlyChangedLines(runs("overlay")), false);
+  assert.equal(onlyChangedLines(runs("diff-informed")), true);
+  assert.equal(onlyChangedLines(runs("diff-informed,overlay")), true);
 });
 
 test("a query and its result in a database have one name", () => {
