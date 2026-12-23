@@ -61,7 +61,8 @@ export function createContextSearchPort(options: {
   }
   const fetchImpl = sameHostFetch(
     (own(options, "fetchImpl") as ContextFetch | undefined) ??
-    (globalThis.fetch as unknown as ContextFetch));
+      (globalThis.fetch as unknown as ContextFetch),
+  );
   const endpoint = ownString(options, "endpoint") ?? CONTEXT_SEARCH_ENDPOINT;
   const timeoutMs = (own(options, "timeoutMs") as number | undefined) ?? WEB_REQUEST_TIMEOUT_MS;
 

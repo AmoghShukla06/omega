@@ -42,13 +42,18 @@ const thisHost: AppleToolLookupHost = {
   start(program, args) {
     // The environment a confined command gets by default, so the answer is kept for the same question. The working
     // directory is no project's: nothing there can change what runs.
-    const child = spawn(program, [...args], { cwd: "/", env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: homedir() }, stdio: "ignore", detached: true });
+    const child = spawn(program, [...args], {
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: homedir() },
+      stdio: "ignore",
+      detached: true,
+    });
     child.once("error", () => {}); // only a slower first command
     child.unref();
     const limit = setTimeout(() => child.kill("SIGKILL"), LAUNCHER_LIMIT_MS);
     limit.unref();
     child.once("exit", () => clearTimeout(limit));
-  }
+  },
 };
 
 let started = false;
@@ -67,7 +72,8 @@ export function keepAppleToolLookups(host: AppleToolLookupHost = thisHost): void
       const directory = host.developerDirectory();
       if (directory === undefined || !/\.app\/Contents\/Developer\/?$/.test(directory)) return;
       for (const name of LAUNCHERS) {
-        if (host.exists(path.join(directory, "usr/bin", name))) host.start(`/usr/bin/${name}`, ["--version"]);
+        if (host.exists(path.join(directory, "usr/bin", name)))
+          host.start(`/usr/bin/${name}`, ["--version"]);
       }
     } catch {
       // Only a slower first command.

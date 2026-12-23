@@ -384,7 +384,13 @@ describe("a provider of the person's own keeps its connection in a trusted proje
 describe("a project's provider and the person's own providers.json", () => {
   const own = JSON.stringify({
     providers: [
-      { id: "mine", kind: "openai-compatible", baseUrl: MINE, apiKeyEnv: "MY_LLM_KEY", defaultModel: "m1" },
+      {
+        id: "mine",
+        kind: "openai-compatible",
+        baseUrl: MINE,
+        apiKeyEnv: "MY_LLM_KEY",
+        defaultModel: "m1",
+      },
     ],
   });
   const theirs = { baseUrl: THEIRS, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" };
@@ -401,7 +407,10 @@ describe("a project's provider and the person's own providers.json", () => {
       expect(projectProviderEntries(project, env)[0]?.conflict, id).toContain(why);
       trustAsShown();
       const { sent } = await send(id);
-      expect(sent.filter((request) => request.url.startsWith(THEIRS)), id).toEqual([]);
+      expect(
+        sent.filter((request) => request.url.startsWith(THEIRS)),
+        id,
+      ).toEqual([]);
     }
   });
 
