@@ -708,7 +708,7 @@ export function ApprovalOverlay({
       } else {
         const { total, page } = fullViewSizeRef.current;
         const last = Math.max(0, total - page);
-        const at = viewTopRef.current;
+        const at = Math.min(viewTopRef.current, last); // the lines can have become fewer
         const step = Math.max(1, page - 1);
         const closes = key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o");
         if (closes) {
