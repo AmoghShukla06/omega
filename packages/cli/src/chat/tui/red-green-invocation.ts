@@ -88,7 +88,7 @@ const RUNNER_HEADS: ReadonlyArray<{ readonly head: RegExp; readonly targets: Tar
   { head: /^deno test(?=\s|$)/u, targets: "explicit" },
   // pytest: 1 = tests failed; 2-5 = interrupted, internal error, usage error, nothing collected.
   { head: /^pytest(?=\s|$)/u, targets: "explicit", failureExits: [1] },
-  { head: /^python(?: -{1,2}[\w-]+)* -m unittest(?=\s|$)/u, targets: "explicit", failureExits: [1] },
+  { head: /^python(?: -[\w-]+)* -m unittest(?=\s|$)/u, targets: "explicit", failureExits: [1] },
   { head: /^vitest(?: run)?(?=\s|$)/u, targets: "filter" },
   { head: /^jest(?=\s|$)/u, targets: "filter" },
   { head: /^playwright test(?=\s|$)/u, targets: "filter" },
@@ -111,7 +111,7 @@ const OUTPUT_ONLY_FLAG = /^(?:-q|--quiet|-v+|--verbose|-s|--capture=\S+|--tb=\S+
 /** Runners whose `-v` is `--version` (prints a version, exits 0), not pytest's `--verbose`. */
 const VERSION_SHORT_FLAG_RUNNER = /^(?:jest|vitest(?: run)?|node --test)$/u;
 /** `node -v calc.test.js` / `bun -v …` print a version and never run the file. */
-const DIRECT_VERSION_RUN = /^(?:node|bun)(?:\s+-{1,2}[\w-]+)*\s+-v(?:\s|$)/u;
+const DIRECT_VERSION_RUN = /^(?:node|bun)(?:\s+-[\w-]+)*\s+-v(?:\s|$)/u;
 /** `vitest list`, `vitest bench`, `vitest typecheck`, … are not the test run `vitest` is. */
 const VITEST_NON_RUN_SUBCOMMAND = /^(?:list|bench|typecheck|init|watch|dev|related)$/u;
 
@@ -119,7 +119,7 @@ const VITEST_NON_RUN_SUBCOMMAND = /^(?:list|bench|typecheck|init|watch|dev|relat
  * Direct execution of a test FILE (`python3 test_pager.py`, `node calc.test.js`), which the
  * historical recogniser misses. Only an identical run covers one.
  */
-const DIRECT_TEST_FILE = /^(?:python|node|bun|deno(?:\s+(?:run|test))?|tsx|ts-node|ruby)(?:\s+-{1,2}[\w-]+)*\s+(?:\.\/)?(?:[\w.-]+\/)*(?:test_[\w.-]*|[\w.-]*_test|[\w.-]+\.(?:test|spec)|tests?)\.(?:py|[cm]?js|[cm]?ts|rb)(?:\s|$)/u;
+const DIRECT_TEST_FILE = /^(?:python|node|bun|deno(?:\s+(?:run|test))?|tsx|ts-node|ruby)(?:\s+-[\w-]+)*\s+(?:\.\/)?(?:[\w.-]+\/)*(?:test_[\w.-]*|[\w.-]*_test|[\w.-]+\.(?:test|spec)|tests?)\.(?:py|[cm]?js|[cm]?ts|rb)(?:\s|$)/u;
 
 export interface TestSegment {
   /** Working-directory key ("" = the workspace root). */

@@ -172,7 +172,7 @@ export function unrecognisedShellCommand(result: RedGreenToolResult, workspaceRo
   const paths = pieces
     .filter((piece) => !isTestCommandPiece(piece))
     // The script an interpreter RUNS (`python3 repro.py`, `./scripts/x.sh`) is read, not written.
-    .map((piece) => piece.replace(/^(?:(?:python\d*(?:\.\d+)?|node|bash|sh|zsh|ruby|perl|tsx|ts-node|bun|deno\s+run)(?:\s+-{1,2}[\w-]+)*\s+)?\.{0,2}\/?[\w./-]+/u, (script) => (/[/.]/u.test(script) ? "" : script)))
+    .map((piece) => piece.replace(/^(?:(?:python\d*(?:\.\d+)?|node|bash|sh|zsh|ruby|perl|tsx|ts-node|bun|deno\s+run)(?:\s+-[\w-]+)*\s+)?\.{0,2}\/?[\w./-]+/u, (script) => (/[/.]/u.test(script) ? "" : script)))
     .flatMap(pathLikeTokens)
     .map((token) => resolveWorkspacePath(context, token, workspaceRoot));
   // Inline code that spawns processes runs commands this reading never sees.

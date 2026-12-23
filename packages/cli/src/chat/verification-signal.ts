@@ -64,7 +64,7 @@ const RUN = String.raw`(?:run|run-script)${MANAGER_OPTIONS}\s+`;
 const BUILD_TOOL = String.raw`(?:g?make|mvnw?|gradlew?)(?:\s+(?:-[CfIoWxp]\s+\S+|(?!-[CfIoWxp]\s)\S+))*\s+(?:\S*:)?(?:test|check|lint|type-?check)`;
 /** A check tool named as a whole word (`npx vitest`, `uv run mypy`), not part of a file name (`jest.config.js`). */
 const CHECK_COMMAND = new RegExp(
-  String.raw`(?:^|[\s/])(?:vitest|jest|mocha|pytest|unittest|tox|nox|playwright\s+test|(?:node|bun|deno)(?:\s+--?[\w-]+(?:=\S+)?)*\s+(?:--)?test|cargo\s+(?:test|nextest|check|clippy)|go\s+(?:test|vet)|npm${MANAGER_OPTIONS}\s+(?:t|test|${RUN}${CHECK_SCRIPT})|(?:pnpm|yarn|bun)${MANAGER_OPTIONS}(?:\s+workspace\s+\S+)?\s+(?:${RUN})?${CHECK_SCRIPT}|(?:turbo|nx)(?:\s+run)?\s+${CHECK_SCRIPT}|tsc|eslint|ruff|mypy|pyright|flake8|${BUILD_TOOL}|(?:dotnet|swift|mix)\s+(?:test|check)|ctest|rspec|phpunit)(?=\s|$)`,
+  String.raw`(?:^|[\s/])(?:vitest|jest|mocha|pytest|unittest|tox|nox|playwright\s+test|(?:node|bun|deno)(?:\s+-[\w-]+(?:=\S+)?)*\s+(?:--)?test|cargo\s+(?:test|nextest|check|clippy)|go\s+(?:test|vet)|npm${MANAGER_OPTIONS}\s+(?:t|test|${RUN}${CHECK_SCRIPT})|(?:pnpm|yarn|bun)${MANAGER_OPTIONS}(?:\s+workspace\s+\S+)?\s+(?:${RUN})?${CHECK_SCRIPT}|(?:turbo|nx)(?:\s+run)?\s+${CHECK_SCRIPT}|tsc|eslint|ruff|mypy|pyright|flake8|${BUILD_TOOL}|(?:dotnet|swift|mix)\s+(?:test|check)|ctest|rspec|phpunit)(?=\s|$)`,
   "iu",
 );
 /** The last word of a {@link CHECK_COMMAND} match that runs tests, not a lint, type check or build. */
@@ -81,7 +81,7 @@ const NOT_A_CHECK_HEAD =
   /^(?:cat|less|more|head|tail|wc|ls|tree|echo|printf|grep|egrep|fgrep|rg|ag|ack|find|fd|which|type|command|man|git|gh|cp|mv|rm|mkdir|touch|ln|chmod|sed|awk|cut|sort|uniq|diff|jq|tee|export|cd|pushd|test|\[|curl|wget|apt|apt-get|brew|pip\d*|pipx|python\d*\s+-m\s+pip|(?:npm|pnpm|yarn|bun)(?:\s+-\S+(?:\s+(?!-)\S+)?)*\s+(?:i|ci|install|add|remove|rm|uninstall|update|up|ls|list|view|info|why)|(?:uv|poetry)\s+(?:tool\s+)?(?:add|remove|sync|lock|pip|install))(?=\s|$)/iu;
 /** An interpreter or a path running a script in a test folder: `node test/run.js`, `./tests/run.sh`. */
 const TEST_FOLDER_SCRIPT =
-  /^(?:(?:python\d*(?:\.\d+)?|node|bun|deno\s+run|tsx|ts-node|ruby|php|bash|sh|zsh)(?:\s+-{1,2}[\w-]+)*\s+)?(?:\.\/)?(?:[\w.-]+\/)*(?:tests?|__tests__|specs?|e2e)\/(?:[\w.-]+\/)*[\w-]+\.(?:py|[cm]?[jt]s|rb|php|sh)(?=\s|$)/iu;
+  /^(?:(?:python\d*(?:\.\d+)?|node|bun|deno\s+run|tsx|ts-node|ruby|php|bash|sh|zsh)(?:\s+-[\w-]+)*\s+)?(?:\.\/)?(?:[\w.-]+\/)*(?:tests?|__tests__|specs?|e2e)\/(?:[\w.-]+\/)*[\w-]+\.(?:py|[cm]?[jt]s|rb|php|sh)(?=\s|$)/iu;
 /** Shell words that run nothing of their own, so they cannot have been a check. */
 const SHELL_WORD =
   /^(?:true|false|:|exit|set|unset|wait|sleep|pwd|date|env|source|\.|if|then|else|elif|fi|for|while|do|done|case|esac|\{|\}|\w+=\S*)(?=\s|$)/u;
