@@ -7708,7 +7708,7 @@
     },
     {
       "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.start.<anonymous>.<anonymous>.onToolResult",
+      "fn": "createLiveTuiController.start.<anonymous>.onToolResult",
       "category": "proto-read",
       "field": "readOnly",
       "site": "resultToolDefinition.annotations?.readOnly",
@@ -7717,7 +7717,7 @@
     },
     {
       "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.start.<anonymous>.<anonymous>.onToolResult",
+      "fn": "createLiveTuiController.start.<anonymous>.onToolResult",
       "category": "proto-read",
       "field": "annotations",
       "site": "resultToolDefinition.annotations",
