@@ -335,7 +335,7 @@ class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapsho
       }
       this.db.exec("COMMIT;");
     } catch (error) {
-      this.db.exec("ROLLBACK;");
+      try { this.db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
       throw error;
     }
   }

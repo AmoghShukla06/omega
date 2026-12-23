@@ -455,7 +455,7 @@ function ensureSqliteColumn(
     if (missing()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration};`);
     db.exec("COMMIT;");
   } catch (error) {
-    db.exec("ROLLBACK;");
+    try { db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
     throw error;
   }
 }

@@ -95,10 +95,17 @@ export class StudioPriceBook implements StudioPriceLookup {
 
   /** Removes your price for a model (404 when you set none) and writes the file. Call it through changeStudioPrices. */
   remove(model: string): StudioPriceTable {
-    const rows = this.writable();
-    if (!rows.delete(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
+    const rows = this.rowsWithYours(model);
+    rows.delete(model);
     this.save(rows);
     return this.table();
+  }
+
+  /** Every row of yours, to change; throws (404) when you set no price for `model`. */
+  rowsWithYours(model: string): Map<string, YourRow> {
+    const rows = this.writable();
+    if (!rows.has(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
+    return rows;
   }
 
   private writable(): Map<string, YourRow> {

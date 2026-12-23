@@ -1,6 +1,7 @@
 // `/studio/v1/prices`: the price table Studio prices model calls with (`GET`), and your price for a model (`PUT` to set
 // it, `DELETE` to remove it; price-book.ts keeps it in .omega/studio/prices.json).
 
+import { parseStudioPriceModel, parseStudioPriceRates } from "@omega/studio-protocol";
 import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
 import { changeStudioPrices } from "./price-book.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
@@ -15,6 +16,9 @@ export const priceRoutes: readonly StudioRoute[] = [
       const model = modelOf(context);
       const body = parseJsonBody(await readBody(context.req, context.state.maxBodyBytes));
       const { prices } = context.state.calls;
+      // A wrong model or price is refused at once: only a change to the file waits for another process.
+      parseStudioPriceModel(model);
+      parseStudioPriceRates(body);
       context.reply.json(200, await changeStudioPrices(prices, () => prices.set(model, body)));
     }
   },
@@ -23,6 +27,7 @@ export const priceRoutes: readonly StudioRoute[] = [
     handle: async (context) => {
       const model = modelOf(context);
       const { prices } = context.state.calls;
+      prices.rowsWithYours(model); // a price you never set is a 404 at once, and nothing is created on disk
       context.reply.json(200, await changeStudioPrices(prices, () => prices.remove(model)));
     }
   }

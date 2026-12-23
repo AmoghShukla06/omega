@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 import {
   createTerminalBenchScheduledRunPlan,
@@ -10,6 +11,7 @@ import {
   type TerminalBenchRepairRunResult,
   type TerminalBenchRepairRunStatus
 } from "./index.js";
+import { runTuiCorpus } from "./tui-corpus-runner.js";
 
 describe("SQLite Terminal-Bench run stores", () => {
   it("omega_terminal_bench_repair_runs: same-millisecond lists, limits and latest keep creation order after updates", async () => {
@@ -171,6 +173,37 @@ describe("SQLite Terminal-Bench run stores", () => {
         reloaded.close();
       }
     } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a full disk, also when SQLite already ended the transaction itself", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "omega-tb-sqlite-full-"));
+    const repairs = await SqliteTerminalBenchRepairRunStore.open(path.join(tmp, "repairs.sqlite"));
+    const scheduled = await SqliteTerminalBenchScheduledRunRecordStore.open(path.join(tmp, "scheduled.sqlite"));
+    const { exec } = DatabaseSync.prototype;
+    const failure = Object.assign(new Error("database or disk is full"), { errcode: 13 });
+    const spy = vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (this: DatabaseSync, sql: string) {
+      if (!sql.startsWith("COMMIT")) return exec.call(this, sql);
+      exec.call(this, "ROLLBACK;");
+      throw failure;
+    });
+    try {
+      await expect(repairs.save({ result: repairResult({ id: "full", status: "passed" }) })).rejects.toBe(failure);
+      const plan = createTerminalBenchScheduledRunPlan({
+        scheduleId: "nightly", presetId: "public-subset", agent: "omega-terminal-agent", model: "futureagi/omega-terminal",
+        now: "2026-05-26T00:00:00.000Z", lastRunAt: "2026-05-24T00:00:00.000Z", runId: "full", outputDir: ".omega/bench-runs"
+      });
+      await expect(scheduled.save({ plan, status: "planned" })).rejects.toBe(failure);
+      const corpusPath = path.join(tmp, "corpus.json");
+      await writeFile(corpusPath, JSON.stringify([{ id: "one", prompt: "wait" }]));
+      await expect(runTuiCorpus({
+        corpusPath, statePath: path.join(tmp, "corpus.sqlite"), runner: async () => ({ status: "deferred" })
+      })).rejects.toBe(failure);
+    } finally {
+      spy.mockRestore();
+      repairs.close();
+      scheduled.close();
       await rm(tmp, { recursive: true, force: true });
     }
   });

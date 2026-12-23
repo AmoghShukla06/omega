@@ -1,10 +1,21 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, expect, it } from "vitest";
 import { changeStudioPrices, StudioPriceBook } from "./price-book.js";
+import { priceRoutes } from "./routes.js";
 
 // Two `omega dev` processes on one project share prices.json. Each child here is one of them: it answers the price
 // routes and waits between reading the file and replacing it, so changes that are not kept apart always overlap.
@@ -116,4 +127,55 @@ it("answers 503 and changes nothing while another process keeps the lock", async
   rmSync(lock);
   await changeStudioPrices(prices, () => prices.set("test:refused", rates));
   expect(prices.priceOf("test:refused")).toEqual(rates);
+});
+
+async function request(prices: StudioPriceBook, method: string, model: string, body?: unknown) {
+  const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
+  const context = {
+    req: Object.assign(Readable.from(chunks), { headers: {} }),
+    params: { model: encodeURIComponent(model) },
+    state: { maxBodyBytes: 1000, calls: { prices } },
+    reply: { json: () => undefined },
+  };
+  const route = priceRoutes.find((candidate) => candidate.method === method);
+  await route?.handle(context as never);
+}
+
+it("refuses a wrong price, and a price never set, without waiting for another process or creating a folder", async () => {
+  const holder = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+  children.push(holder);
+  const lock = path.join(root, "prices.json.lock");
+  writeFileSync(lock, JSON.stringify({ pid: holder.pid, token: "held" }));
+  const held = StudioPriceBook.forStore(path.join(root, "studio.sqlite"));
+  const missing = path.join(root, "not-there");
+  const none = StudioPriceBook.forStore(path.join(missing, "studio.sqlite"));
+  for (const prices of [held, none]) {
+    // Waiting for the lock would end in a 503.
+    await expect(
+      request(prices, "PUT", "test:wrong", { inputPerMillionUsd: -1, outputPerMillionUsd: 1 }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(request(prices, "DELETE", "test:never-set")).rejects.toMatchObject({
+      status: 404,
+    });
+  }
+  expect(existsSync(missing)).toBe(false);
+  rmSync(lock);
+}, 60_000);
+
+it("keeps a price another process saved with the same file size and time", async () => {
+  const file = path.join(root, "prices.json");
+  const rates = { inputPerMillionUsd: 1, outputPerMillionUsd: 2 };
+  const at = new Date("2026-01-01T00:00:00.000Z");
+  const save = (model: string) => {
+    writeFileSync(file, JSON.stringify({ prices: { [model]: rates } }));
+    utimesSync(file, at, at);
+    return statSync(file).size;
+  };
+  const size = save("test:one");
+  const prices = StudioPriceBook.forStore(path.join(root, "studio.sqlite"));
+  expect(prices.priceOf("test:one")).toEqual(rates);
+  expect(save("test:two")).toBe(size);
+  await changeStudioPrices(prices, () => prices.set("test:new", rates));
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  expect(Object.keys(saved.prices).sort()).toEqual(["test:new", "test:two"]);
 });

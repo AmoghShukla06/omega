@@ -292,7 +292,7 @@ class TuiCorpusLedger {
     `);
   }
   close(): void { this.db.close(); }
-  private transaction<T>(body: () => T): T { this.db.exec("BEGIN IMMEDIATE"); try { const value = body(); this.db.exec("COMMIT"); return value; } catch (error) { this.db.exec("ROLLBACK"); throw error; } }
+  private transaction<T>(body: () => T): T { this.db.exec("BEGIN IMMEDIATE"); try { const value = body(); this.db.exec("COMMIT"); return value; } catch (error) { try { this.db.exec("ROLLBACK"); } catch { /* SQLite already ended it; the first error is the one to report */ } throw error; } }
   private statement(sql: string): StatementSync {
     const existing = this.statements.get(sql);
     if (existing !== undefined) return existing;

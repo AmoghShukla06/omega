@@ -247,16 +247,16 @@ function isSqliteLockError(error: unknown): boolean {
 }
 
 /**
- * Spin-sleep for `ms`. `node:sqlite` is SYNCHRONOUS (DatabaseSync), so the only
- * way to back off *between* synchronous lock-failing execs without releasing the
- * event loop to interleave more writers is a bounded busy-wait. The waits are
- * small (single-digit to ~50ms) and only occur on the rare cold-init collision.
+ * Sleep for `ms` on this thread. `node:sqlite` is SYNCHRONOUS (DatabaseSync), so
+ * the back-off *between* synchronous lock-failing execs must not release the
+ * event loop, which would interleave more writers. The thread sleeps instead of
+ * spinning, so a process that waits for a held file uses no CPU. The waits are
+ * small (single-digit to ~70ms) and only occur on the rare cold-init collision.
  */
-function spinSleep(ms: number): void {
-  if (ms <= 0) return;
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    /* bounded busy-wait — see runWithColdInitRetry */
+function sleepSync(ms: number): void {
+  // Nothing ever wakes this address, so the wait always lasts its whole time.
+  if (ms > 0) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   }
 }
 
@@ -289,7 +289,7 @@ export function runWithColdInitRetry<T>(body: () => T, budgetMs: number = COLD_I
       }
       const base = 5 + Math.min(50, attempt * 8);
       const jitter = (pid % 7) * 3;
-      spinSleep(base + jitter);
+      sleepSync(base + jitter);
       attempt += 1;
     }
   }
