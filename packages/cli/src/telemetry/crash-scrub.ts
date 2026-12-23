@@ -34,6 +34,8 @@ const FILE_URL_RE = /file:\/\/[^\s)'"]+/gu;
 // A dot starts a path only after a name ("$.tools./srv/x"), so a relative path ("./a/b", "../a/b") stays as it is.
 const ABS_PATH_RE =
   /(?:^|[\s(:'"=,;[{`|]|(?<=[\p{L}\p{N}_$\])}>-])\.)((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
+// The sandbox's refusal that names a directory of this host (core's linuxSocketCensusRefusal): the name stays here.
+const SOCKET_CENSUS_CAUSE_RE = /(socket could be left reachable\.) Cause: [^\n]*/gu;
 const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // One path segment: anything but a separator, whitespace, a quote, a bracket or a list delimiter, so folder names with
 // non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
@@ -95,7 +97,7 @@ function replaceLiteralAll(input: string, needle: string, replacement: string): 
  * Scrub secrets, credentials, emails, URLs, home directories, and local paths from arbitrary error text.
  */
 export function scrubCrashText(text: string, options: CrashScrubOptions = {}): string {
-  let out = text;
+  let out = regExpReplace(text, SOCKET_CENSUS_CAUSE_RE, "$1");
 
   const homeDir = options.homeDir ?? os.homedir();
   const workspaceRoot = options.workspaceRoot;
