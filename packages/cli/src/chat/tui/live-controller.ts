@@ -435,7 +435,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { readFile as readFileAsync } from "node:fs/promises";
+import { setImmediate as nextEventLoopTurn } from "node:timers/promises";
 import path from "node:path";
 import { resetTerminalTitle } from "./notify.js";
 import { turnFailureHeadline } from "./notify-policy.js";
@@ -1778,35 +1778,8 @@ async function darwinProcessMetadataAsync(): Promise<ReadonlyMap<number, Process
   return metadata;
 }
 
-async function processLifetimeTokenAsync(pid: number): Promise<string | undefined> {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform !== "linux") {
-    return undefined;
-  }
-  try {
-    const stat = await readFileAsync(`/proc/${pid}/stat`, "utf8");
-    const close = stat.lastIndexOf(")");
-    const fields = close >= 0 ? stat.slice(close + 1).trim().split(/\s+/u) : [];
-    const startTicks = fields[19];
-    return startTicks !== undefined ? `linux:${startTicks}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function processProvenanceTokenAsync(pid: number): Promise<string | undefined> {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform !== "linux") {
-    return undefined;
-  }
-  try {
-    const prefix = `${GOVERNED_PROCESS_PROVENANCE_ENV}=`;
-    return (await readFileAsync(`/proc/${pid}/environ`, "utf8"))
-      .split("\0")
-      .find((entry) => entry.startsWith(prefix))
-      ?.slice(prefix.length);
-  } catch {
-    return undefined;
-  }
-}
+/** How many processes one turn of the event loop reads. */
+const GOVERNED_PROCESS_ROWS_PER_TURN = 32;
 
 async function governedProcessSnapshotAsync(
   rows?: readonly PsProcessRow[]
@@ -1816,14 +1789,22 @@ async function governedProcessSnapshotAsync(
   }
   const processRows = rows ?? await readProcessTableAsync();
   const darwinMetadata = process.platform === "darwin" ? await darwinProcessMetadataAsync() : undefined;
-  return Promise.all(processRows.map(async (row) => {
+  // Two reads in /proc take microseconds. One promise for each read costs far more than the read itself, so the rows
+  // are read in short runs, and the event loop gets its turn after each run.
+  const readsProc = process.platform === "linux"; // Elsewhere the two token functions start a program for each row.
+  const snapshot: GovernedProcessLifetimeRow[] = [];
+  for (const row of processRows) {
+    if (snapshot.length > 0 && snapshot.length % GOVERNED_PROCESS_ROWS_PER_TURN === 0) {
+      await nextEventLoopTurn();
+    }
     const metadata = darwinMetadata?.get(row.pid);
-    return {
+    snapshot.push({
       ...row,
-      lifetime: darwinMetadata === undefined ? await processLifetimeTokenAsync(row.pid) : metadata?.lifetime,
-      provenance: darwinMetadata === undefined ? await processProvenanceTokenAsync(row.pid) : metadata?.provenance,
-    };
-  }));
+      lifetime: readsProc ? processLifetimeToken(row.pid) : metadata?.lifetime,
+      provenance: readsProc ? processProvenanceToken(row.pid) : metadata?.provenance,
+    });
+  }
+  return snapshot;
 }
 
 /**
