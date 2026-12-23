@@ -73,7 +73,7 @@ describe("the viewer URL", () => {
     const token = endpoint.url.split("/v/")[1]!;
     const first = await get(endpoint.url);
     const used = await get(endpoint.url);
-    const wrong = await get(`http://127.0.0.1:${port}/v/${token.slice(0, -1)}A`);
+    const wrong = await get(`http://127.0.0.1:${port}/v/${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`);
     const empty = await get(`http://127.0.0.1:${port}/v/`);
     const short = await openBrowserViewer({ password: "Abcd2345", spawnTunnel: () => { throw new Error("not used"); }, tokenTtlMs: 50 });
     let expired;
@@ -138,7 +138,7 @@ describe("the viewer URL", () => {
     const token = endpoint.url.split("/v/")[1]!;
     expect((await get(endpoint.url, { headers: { origin: "http://evil.example" } })).status).toBe(404);
     expect((await get(endpoint.url, { headers: { host: "evil.example" } })).status).toBe(404);
-    expect((await get(`http://127.0.0.1:${port}/v/${token.slice(0, -1)}A`)).status).toBe(404);
+    expect((await get(`http://127.0.0.1:${port}/v/${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`)).status).toBe(404);
     expect((await get(`http://127.0.0.1:${port}/v/`)).status).toBe(404);
     expect((await get(`http://127.0.0.1:${port}/novnc/../../package.json`)).status).toBe(404);
     expect((await get(`http://127.0.0.1:${port}/novnc/core/../../src/vnc-tunnel.ts`)).status).toBe(404);
