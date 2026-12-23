@@ -84,10 +84,10 @@ test("Windows is a required platform job whose gating build is the one it has pa
   assert.ok(order(/src\/subagent-command\.test\.ts/) < firstReportOnly);
 });
 
-test("macOS has never run, so it reports without gating and is not a required check yet", () => {
+test("macOS reports without gating and is not a required check yet", () => {
   assertPlatformSmoke("platform-macos", "macos-latest");
   assert.match(job("platform-macos"), /^ {4}continue-on-error: true$/m);
-  assert.ok(!POLICY.requiredChecks["ci.yml"].includes("platform-macos"), "platform-macos stays out of requiredChecks until it has passed");
+  assert.ok(!POLICY.requiredChecks["ci.yml"].includes("platform-macos"), "platform-macos stays out of requiredChecks while the job cannot fail the run");
 });
 
 test("every job of ci.yml runs Node 22 at 22.15 or later, and check:rsi-firewall keeps the grading-isolation test", () => {
@@ -172,15 +172,20 @@ test("verify skips the root pnpm test, which the workspace-tests shards run once
 
 const DOCS_GATES = {
   verify: [
-    "pnpm verify", "pnpm docs:check", "pnpm docs:generated-check", "pnpm docs:typecheck",
-    "pnpm docs:mcp-test", "pnpm test:rsi-hardening", "pnpm test:sdk-examples", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench", "pnpm test:tui-harness",
+    "pnpm verify", "pnpm docs:check",
+    "pnpm test:rsi-hardening", "pnpm test:rsi-g1", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench", "pnpm test:tui-harness",
     "pnpm test:dockerignore", "pnpm check:final50", "pnpm check:guide-examples", "pnpm check:rsi-firewall"
   ],
-  "docs-examples": [
-    "pnpm docs:cookbooks", "pnpm docs:snippets", "node scripts/docs/evidence/collect.mjs",
-    "pnpm docs:site --evidence", "pnpm docs:site-test"
-  ],
-  "docs-outputs": ["pnpm docs:outputs"]
+  "verify-examples": ["pnpm test:python-client", "pnpm test:sdk-examples", "pnpm docs:typecheck", "pnpm docs:mcp-test", "pnpm test:demos", "pnpm docs:generated-check"],
+  "docs-cookbooks": ["pnpm docs:cookbooks", "pnpm docs:readme-examples", "pnpm docs:site-test", "pnpm test:python-fixtures"],
+  "docs-snippets": ["pnpm docs:snippets"],
+  "docs-examples": ["node scripts/docs/evidence/collect.mjs", "pnpm docs:site --evidence"],
+  "docs-outputs-part": ["pnpm docs:outputs"]
+};
+/** The jobs that wait for the parts of another, by the names the merge rules know, and what each of them waits for. */
+const DOCS_WAITERS = {
+  "docs-examples": { needs: "docs-cookbooks, docs-snippets", passed: "success success" },
+  "docs-outputs": { needs: "docs-outputs-part", passed: "success" }
 };
 
 function runLines(source) {
@@ -206,11 +211,41 @@ test("the parallel jobs retain every docs and workspace gate exactly once", () =
       assert.equal(runLines(CI).filter((line) => hasCommand(line, command)).length, 1, `${command} runs exactly once`);
       assert.ok(runLines(source).some((line) => hasCommand(line, command)), `${name} runs ${command}`);
     }
-    // These are independent blocking jobs; only evidence upload may be best effort.
-    assert.doesNotMatch(source, /^ {4}(?:needs|if|continue-on-error):/m);
+    // These are blocking jobs, independent but for the waiters; only evidence upload may be best effort.
+    assert.doesNotMatch(source, name in DOCS_WAITERS ? /^ {4}continue-on-error:/m : /^ {4}(?:needs|if|continue-on-error):/m);
     const checks = source.split("      - name: Keep the docs test evidence of this run")[0];
     assert.doesNotMatch(checks, /^ {8}continue-on-error:/m);
   }
+});
+
+test("a docs job that waits for parts always runs, and its first step accepts nothing but success from each", () => {
+  for (const [name, { needs, passed }] of Object.entries(DOCS_WAITERS)) {
+    const source = job(name) ?? "";
+    // Without always() a failed part skips the job, and a skipped check does not block a merge.
+    assert.match(source, new RegExp(`^ {4}needs: \\[${needs}\\]\n {4}if: \\$\\{\\{ always\\(\\) \\}\\}$`, "m"));
+    const [first] = source.split(/^ {6}- /m).slice(1);
+    const command = /^ {8}run: (.+)$/m.exec(first)[1];
+    const variable = /^ {10}(RESULTS?): (.+)$/m.exec(first);
+    assert.equal(variable[2], needs.split(", ").map((part) => `\${{ needs.${part}.result }}`).join(" "));
+    assert.doesNotMatch(first, /continue-on-error|^ {8}if:/m);
+    const run = (value) => spawnSync("bash", ["-e", "-c", command], { env: { ...process.env, [variable[1]]: value } }).status;
+    assert.equal(run(passed), 0);
+    for (const other of ["failure", "cancelled", "skipped", ""]) {
+      assert.notEqual(run(passed.replace("success", other)), 0, `${name} fails when a part is "${other}"`);
+    }
+  }
+});
+
+test("the docs matrices run every part their commands count", () => {
+  for (const [name, command] of [["docs-snippets", "pnpm docs:snippets"], ["docs-outputs-part", "pnpm docs:outputs"]]) {
+    const source = job(name) ?? "";
+    assert.match(source, /^ {6}fail-fast: false$/m);
+    const parts = /^ {8}part: \[(.+)\]$/m.exec(source)[1].split(", ").map(Number);
+    const count = Number(/--shard "\$PART\/(\d+)"$/.exec(runLines(source).find((line) => hasCommand(line, command)))[1]);
+    assert.deepEqual(parts, Array.from({ length: count }, (_, index) => index + 1));
+  }
+  const results = [...(job("docs-examples") ?? "").matchAll(/snippets-(\d+)\.json/g)].map((match) => Number(match[1]));
+  assert.deepEqual(results, [1, 2, 3, 4, 5], "docs-examples reads the results of every part");
 });
 
 test("each parallel docs job installs and builds on the same Linux and Node toolchain", () => {
@@ -222,9 +257,10 @@ test("each parallel docs job installs and builds on the same Linux and Node tool
     assert.match(source, new RegExp(`uses: ${pinned("actions/setup-node")}\\n {8}with:\\n {10}` + CI_NODE_LINE + `\\n {10}cache: pnpm`));
     assert.match(source, /^ {8}run: pnpm install --frozen-lockfile$/m);
     if (name === "verify") continue;
-    assert.match(source, /^ {4}timeout-minutes: 150$/m);
+    assert.match(source, /^ {4}timeout-minutes: (?:60|90)$/m);
     assert.match(source, /^ {10}fetch-depth: 0\b/m);
     assert.match(source, /^ {8}run: pnpm build$/m);
+    if (name in DOCS_WAITERS) continue; // it runs no example
     assert.match(source, /playwright install --with-deps chromium/);
     assert.match(source, new RegExp(`uses: ${pinned("actions/setup-python")}`));
     assert.ok(source.indexOf("run: pnpm build") < source.indexOf(DOCS_GATES[name][0]));
@@ -232,13 +268,17 @@ test("each parallel docs job installs and builds on the same Linux and Node tool
 });
 
 test("docs examples keep their ordered results, two snippet workers and evidence upload", () => {
+  assert.ok(runLines(job("docs-cookbooks") ?? "").includes('pnpm docs:cookbooks --results "$RUNNER_TEMP/docs-results/cookbooks.json"'));
+  assert.ok(runLines(job("docs-snippets") ?? "").includes('pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets-$PART.json" --jobs 2 --shard "$PART/5"'));
+  for (const name of ["docs-cookbooks", "docs-snippets"]) {
+    const keep = (job(name) ?? "").split("      - name: Keep the results for docs-examples\n")[1] ?? "";
+    assert.match(keep, /^ {8}if: \$\{\{ always\(\) \}\}\n/);
+    assert.match(keep, /if-no-files-found: error\n/, `${name} fails when it wrote no results`);
+  }
   const examples = job("docs-examples") ?? "";
   const commands = [
-    'pnpm docs:cookbooks --results "$RUNNER_TEMP/docs-results/cookbooks.json"',
-    'pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets.json" --jobs 2',
-    'node scripts/docs/evidence/collect.mjs --results "$RUNNER_TEMP/docs-results/cookbooks.json" --results "$RUNNER_TEMP/docs-results/snippets.json" --passed-step "check:guide-examples=docs/developer-guide/examples/run-all.mjs,docs/developer-guide/examples/0*.mjs" --out "$RUNNER_TEMP/docs-evidence.json"',
-    'pnpm docs:site --evidence "$RUNNER_TEMP/docs-evidence.json"',
-    "pnpm docs:site-test"
+    'node scripts/docs/evidence/collect.mjs --results "$RUNNER_TEMP/docs-results/cookbooks.json" --results "$RUNNER_TEMP/docs-results/snippets-1.json" --results "$RUNNER_TEMP/docs-results/snippets-2.json" --results "$RUNNER_TEMP/docs-results/snippets-3.json" --results "$RUNNER_TEMP/docs-results/snippets-4.json" --results "$RUNNER_TEMP/docs-results/snippets-5.json" --passed-step "check:guide-examples=docs/developer-guide/examples/run-all.mjs,docs/developer-guide/examples/0*.mjs" --out "$RUNNER_TEMP/docs-evidence.json"',
+    'pnpm docs:site --evidence "$RUNNER_TEMP/docs-evidence.json"'
   ];
   let previous = -1;
   for (const command of commands) {
@@ -257,10 +297,10 @@ test("docs examples keep their ordered results, two snippet workers and evidence
 });
 
 test("docs examples reuse a private Node compile cache for repeated subprocesses", () => {
-  const examples = job("docs-examples") ?? "";
-  // The runner context is available in step env, but not job env.
-  assert.doesNotMatch(examples, /^ {4}env:/m);
-  for (const command of ["pnpm docs:cookbooks", "pnpm docs:snippets"]) {
+  for (const [name, command] of [["docs-cookbooks", "pnpm docs:cookbooks"], ["docs-snippets", "pnpm docs:snippets"]]) {
+    const examples = job(name) ?? "";
+    // The runner context is available in step env, but not job env.
+    assert.doesNotMatch(examples, /^ {4}env:/m);
     const step = examples.split(/^ {6}- /m).find((source) => source.includes(`run: ${command} `)) ?? "";
     assert.match(step, /^ {8}env:\n {10}NODE_COMPILE_CACHE: \$\{\{ runner\.temp \}\}\/omega-node-compile-cache$/m);
   }

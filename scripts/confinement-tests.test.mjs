@@ -5,8 +5,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   EXPECTED_SKIPS,
+  STATES,
   isSelected,
   judge,
+  judgeState,
   SELECTION,
   selectFiles,
   testsOf,
@@ -197,4 +199,31 @@ test("the workflow pulls the image that the Docker launcher uses", () => {
     read("packages/cli/src/chat/orchestration-script-launcher-docker.ts"),
   )[1];
   assert.ok(WORKFLOW.includes(`docker pull ${image}\n`));
+});
+
+test("the tests of a state must run and pass", () => {
+  const file = "packages/core/src/a.test.ts";
+  const wanted = [{ file, title: "live L4" }];
+  const at = (status, titles = ["live", "live L4: a caller"]) => ({ file, titles, status });
+  assert.deepEqual(
+    judgeState(wanted, [at("passed"), at("skipped", ["live", "live L3: other"])]),
+    [],
+  );
+  assert.equal(judgeState(wanted, [at("skipped")]).length, 1);
+  assert.equal(judgeState(wanted, [at("failed")]).length, 1);
+  assert.equal(judgeState(wanted, []).length, 1);
+  assert.equal(
+    judgeState(wanted, [{ ...at("passed"), file: "packages/core/src/b.test.ts" }]).length,
+    1,
+  );
+});
+
+test("the Linux job runs every state, and the skips that name a state are its tests", () => {
+  const steps = [...WORKFLOW.matchAll(/node scripts\/confinement-tests\.mjs --state (\S+)$/gm)];
+  assert.deepEqual(steps.map((match) => match[1]).sort(), Object.keys(STATES).sort());
+  const key = ({ file, title }) => `${file} > ${title}`;
+  for (const [name, wanted] of Object.entries(STATES)) {
+    const skips = EXPECTED_SKIPS.linux.filter((skip) => skip.reason.startsWith(`--state ${name} `));
+    assert.deepEqual(skips.map(key).sort(), wanted.map(key).sort(), name);
+  }
 });
