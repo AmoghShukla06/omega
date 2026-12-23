@@ -73,7 +73,7 @@
       "packages/core/src/structured-output-native-fallback.ts:102-132": [{ "text": "/**", "sha": "0cdcfc0cb2d6" }],
       "packages/core/src/structured-output-native.ts:125-134": [{ "text": "/**", "sha": "177f0f53b5dc" }],
       "packages/core/src/structured-output-native.ts:137-158": [{ "text": "/**", "sha": "97f988481848" }],
-      "packages/core/src/subagents.ts:2835-2852": [{ "text": "", "sha": "38d34cb707f9" }],
+      "packages/core/src/subagents.ts:2891-2908": [{ "text": "", "sha": "38d34cb707f9" }],
       "packages/memory/src/memory-decay-eviction.ts:1-16": [{ "text": "/**", "sha": "384892bb24ed" }],
       "packages/memory/src/memory-decay-eviction.ts:93-101": [{ "text": "/**", "sha": "a48755b5ca9f" }],
       "packages/memory/src/stores/memory-file-encryption.ts:193-202": [{ "text": "* The document text in `raw`. A sealed file is opened. Anything else is refused with `sealed_damaged` when", "sha": "39206fa0fec9" }],

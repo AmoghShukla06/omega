@@ -6,7 +6,7 @@
       "packages/cli/src/subagent-command.ts:120-136": [{ "text": "if (hasFlag(args, \"--json\")) {", "sha": "588d8c81c3c3" }],
       "packages/cli/src/subagent-command.ts:53-229": [{ "text": "async function subagentRun(rawArgs: string[]): Promise<number> {", "sha": "76eede30fcbb" }],
       "packages/cli/src/subagent-command.ts:77-97": [{ "text": "cwd: \".\",", "sha": "5969b1973fe6" }],
-      "packages/core/src/subagents.ts:696-806": [{ "text": "", "sha": "5b5496009a9d" }]
+      "packages/core/src/subagents.ts:752-862": [{ "text": "", "sha": "5b5496009a9d" }]
     }
   }
 }

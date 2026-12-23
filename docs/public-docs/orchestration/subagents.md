@@ -124,7 +124,7 @@ Two caps limit a run's subagents, and both are on by default. `maxDepth` (defaul
 
 <details><summary>Source</summary>
 
-The limit of a run (`packages/core/src/subagents.ts:991-1009`) and of a session (`packages/core/src/subagents.ts:735-737`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1210-1236`).
+The limit of a run (`packages/core/src/subagents.ts:1047-1065`) and of a session (`packages/core/src/subagents.ts:791-793`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1266-1292`).
 
 </details>
 
@@ -199,7 +199,7 @@ A status change, such as `succeeded` to `cancelled`, is a `critical` change: it 
 
 <details><summary>Source</summary>
 
-The status mapping (`packages/core/src/subagents.ts:1077-1084`); `SubagentSupervisor` (`packages/core/src/subagents.ts:642-798`); the comparison and its timing default (`packages/core/src/subagents.ts:1754-1969`).
+The status mapping (`packages/core/src/subagents.ts:1133-1140`); `SubagentSupervisor` (`packages/core/src/subagents.ts:697-854`); the comparison and its timing default (`packages/core/src/subagents.ts:1810-2025`).
 
 </details>
 
@@ -275,7 +275,7 @@ The model asked for two spawns: one through the reviewer profile, and one with a
 
 <details><summary>Source</summary>
 
-The tool, its annotations and its default approval policy (`packages/core/src/subagents.ts:1114-1185`); how a call becomes a profile (`packages/core/src/subagents.ts:2456-2493`).
+The tool, its annotations and its default approval policy (`packages/core/src/subagents.ts:1170-1241`); how a call becomes a profile (`packages/core/src/subagents.ts:2512-2549`).
 
 </details>
 

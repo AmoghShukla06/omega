@@ -17,8 +17,8 @@
       "packages/core/src/society-runtime.ts:6462-6464": [{ "text": "const elapsedMs = Math.max(0, clock() - startMs);", "sha": "d2e82e4f6b3d" }],
       "packages/core/src/society-termination-defaults.ts:51-54": [{ "text": "export function defaultSocietyMaxWallClockMs(input: SocietyWallClockDefaultInput): number {", "sha": "3672dac6afb5" }],
       "packages/core/src/society-termination-defaults.ts:94-104": [{ "text": "export function defaultSocietyWorkerWallClockMs(input: SocietyWorkerWallClockInput): number {", "sha": "338f48b26379" }],
-      "packages/core/src/subagents.ts:1105-1109": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }, { "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],
-      "packages/core/src/subagents.ts:1160-1180": [{ "text": "return result;", "sha": "28f230ec8eb7" }]
+      "packages/core/src/subagents.ts:1161-1165": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }, { "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],
+      "packages/core/src/subagents.ts:1216-1236": [{ "text": "return result;", "sha": "28f230ec8eb7" }]
     }
   }
 }
