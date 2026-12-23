@@ -87240,6 +87240,9 @@ export interface SecretDenial {
 export type SecretDenyReason = "not_granted" | "expired" | "revoked" | "no_value" | "source_error";
 
 // @public
+export type SecretFinder = (text: string) => ReadonlyArray<readonly [start: number, end: number]>;
+
+// @public
 export function secretFingerprint(value: string): string;
 
 // @public
@@ -87328,6 +87331,7 @@ export interface SecretSource {
 
 // @public
 export interface SecretTextRedactionOptions {
+    readonly find?: SecretFinder;
     readonly values?: readonly string[];
 }
 

@@ -170,7 +170,7 @@ Each span keeps Omega's ids, counts and labels permitted by the [OTLP allowlist]
 
 <details><summary>Source</summary>
 
-The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3078-3088`, `packages/core/src/runtime.ts:5437-5461`, `packages/core/src/runtime.ts:6044-6061`, `packages/core/src/runtime.ts:8157-8176`, `packages/core/src/runtime.ts:8604-8611`, `packages/core/src/runtime.ts:9999-10014`).
+The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:128-144`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3078-3088`, `packages/core/src/runtime.ts:5437-5461`, `packages/core/src/runtime.ts:6044-6061`, `packages/core/src/runtime.ts:8157-8176`, `packages/core/src/runtime.ts:8604-8611`, `packages/core/src/runtime.ts:9999-10014`).
 
 </details>
 
@@ -219,7 +219,7 @@ A value longer than 16,000 characters is cut and ends with `…[truncated N char
 
 <details><summary>Source</summary>
 
-The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-120`); the text rules (`packages/core/src/secret-redaction.ts:295-436`); the credential variables (`packages/core/src/futureagi-content.ts:171-175`).
+The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-120`); the text rules (`packages/core/src/secret-redaction.ts:295-438`); the credential variables (`packages/core/src/futureagi-content.ts:171-175`).
 
 </details>
 

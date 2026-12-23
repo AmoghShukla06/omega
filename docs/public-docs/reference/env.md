@@ -159,7 +159,7 @@ Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unles
 
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
-| `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:711`, `packages/cli/src/connect/model-list-refresh.ts:183` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
+| `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:716`, `packages/cli/src/connect/model-list-refresh.ts:183` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
 | `OMEGA_MODELS_DEV_REFRESH` | `0` has the same effect as `OMEGA_OFFLINE=1` on the model list refresh (the models.dev catalog and each connected provider's own model list). | `packages/cli/src/connect/model-list-refresh.ts:183`, `packages/cli/src/connect/models-dev.ts:183` | `@omega/cli` |
 | `OMEGA_NO_UPDATE_CHECK` | Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`. | `packages/cli/src/update/auto-update.ts:60`, `packages/cli/src/update/update-command.ts:789` | `@omega/cli` |
 | `OMEGA_RELEASE_BASE_URL` | Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. | `packages/cli/src/update/release-source.ts:117`; named at `packages/cli/src/update/release-source.ts:35` | `@omega/cli` |
@@ -682,7 +682,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ACP_MODEL` | `packages/agent-server/src/acp-server.ts:877` | `@omega/agent-server` |
 | `OMEGA_ALLOW_REMOTE_FAILOVER` | named only: `packages/cli/src/chat/durable-turn.ts:264` | `@omega/cli` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:517` | `@omega/cli` |
-| `OMEGA_ATIF_PATH` | `packages/cli/src/chat/atif-trajectory.ts:133` | `@omega/cli` |
+| `OMEGA_ATIF_PATH` | `packages/cli/src/chat/atif-trajectory.ts:134` | `@omega/cli` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_MS` | `packages/core/src/pid-budget-controller.ts:193` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_TURNS` | `packages/core/src/pid-budget-controller.ts:195` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_WRAPUP_MS` | `packages/core/src/pid-budget-controller.ts:194` | `@omega/core` |
@@ -768,7 +768,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_POE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:87`, `packages/core/src/model-registry/builtin-providers.ts:83` | `@omega/cli`, `@omega/core` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:204`; named at `packages/core/src/openai-responses-adapter.ts:37` | `@omega/core` |
-| `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:148` | `@omega/cli` |
+| `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:149` | `@omega/cli` |
 | `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
 | `OMEGA_REPLAY_REASONING_RECENT_TURNS` | `packages/cli/src/chat/gateway-billed-cost.ts:501` | `@omega/cli` |
 | `OMEGA_RUN_TIMEOUT_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:89` | `@omega/cli` |
@@ -785,10 +785,10 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:444` | `@omega/cli` |
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:77`; named at `packages/cli/src/chat/state-directory.ts:11` | `@omega/cli` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:133`, `packages/cli/src/telemetry/detached-flush.ts:197`; named at `packages/cli/src/telemetry/detached-flush.ts:33` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
-| `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:710` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1634` (+2 more) | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:714`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:715` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:724` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:710`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1634` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:34` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:321` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:321`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |

@@ -5821,7 +5821,7 @@
       ],
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
-        "packages/cli/src/chat/trajectdb-bridge.ts:711",
+        "packages/cli/src/chat/trajectdb-bridge.ts:716",
         "packages/cli/src/connect/model-list-refresh.ts:183",
         "packages/cli/src/connect/models-dev.ts:183",
         "packages/cli/src/forge-embedder-consent.ts:56",

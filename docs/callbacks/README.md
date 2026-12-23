@@ -500,12 +500,12 @@ S1 — 4 of 706 observations truncated, all `agent.contract.evaluated`, e.g.
 ### 4.4 Redaction — what is stripped, and why
 
 One redactor: `redactActivityPayload`
-(`packages/core/src/harness-os/managed/agent-loop/activity.ts:132`), the same one the durable step
+(`packages/core/src/harness-os/managed/agent-loop/activity.ts:147`), the same one the durable step
 feed uses. Redaction runs **before** the byte cap and masks the fields and patterns its rules recognize. Unrecognized credentials can remain.
 
 What it does, verified on live payloads:
 
-- **Drops `callId` entirely** (`packages/core/src/harness-os/managed/agent-loop/activity.ts:139`). This is why `callId` is lifted into the
+- **Drops `callId` entirely** (`packages/core/src/harness-os/managed/agent-loop/activity.ts:154`). This is why `callId` is lifted into the
   **envelope** — without that, three concurrent `web_search` calls produce three indistinguishable
   starts.
 - **Replaces any `content` key** with `"[redacted]"` — seen on `model.stream.delta.content` and

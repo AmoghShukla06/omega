@@ -647,7 +647,11 @@ interface SearchResultPart extends ContentPartBase {
 }
 
 // @public
+type SecretFinder = (text: string) => ReadonlyArray<readonly [start: number, end: number]>;
+
+// @public
 interface SecretTextRedactionOptions {
+    readonly find?: SecretFinder;
     readonly values?: readonly string[];
 }
 
