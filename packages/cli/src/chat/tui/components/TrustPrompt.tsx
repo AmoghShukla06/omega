@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
@@ -251,6 +251,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
    */
   const selRef = useRef(sel);
   const decisionPending = useRef(false);
+  /** The card does not show the folder with the question ({@link TRUST_TOO_SMALL}). True until the first layout is measured. */
+  const tooSmallRef = useRef(rows !== undefined);
   /**
    * T4 — has the user typed at this card since it opened or since their last navigation key? Enter cannot decide
    * while this is set. A REF, deliberately: React state is a commit behind.
@@ -307,6 +309,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
     const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current, armed);
     if (action.kind === "decide") {
+      if (action.decision === "trusted" && tooSmallRef.current) return; // the card says why
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
       setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
@@ -327,6 +330,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       setTypedHint(false);
       setRefusal(undefined);
       const next = Math.min(Math.max(0, selRef.current + action.delta), TRUST_OPTIONS.length - 1);
+      if (TRUST_OPTIONS[next] === "trusted" && tooSmallRef.current) return;
       selRef.current = next;
       setSel(next);
     } else if (action.kind === "text") {
@@ -352,7 +356,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const width = columns !== undefined ? Math.min(columns, 88) : undefined;
   const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
-  const { escalation } = ceremony, inner = width !== undefined ? width - 4 : undefined, shownDirectory = printableName(ceremony.directory);
+  const { escalation } = ceremony, inner = width !== undefined ? width - 4 : undefined, noteText = printableName(escalation.scopeNote);
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
 
@@ -395,13 +399,40 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     ? (Math.min(columns ?? 0, 88) - 4 >= compactStored.length ? compactStored : "~/.omega/directory-trust · /trust")
     : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
 
+  // The parts that can be shortened share the rows the rest of the card, and what is drawn under it, leave free.
+  const across = short ? width ?? 40 : inner ?? Infinity, lead = short ? "" : "directory  ";
+  const reasonText = !short && escalation.escalated && escalation.reason !== undefined ? `▲ ${printableName(escalation.reason)}` : "";
+  const previewLines = short || preview === undefined ? [] : preview.flatMap((line) => wrapOutside(`  ${line}`, across).split("\n"));
+  const inventoryRows = (most?: number): string[] => short || inventory === undefined ? [] : trustCardInventoryLines(inventory, width, compact, most);
+  const room = useRowsLeft(rows);
+  const share = shareRows(room.left, [
+    [1, outsideRows(`${lead}${printableName(ceremony.directory)}`, across)],
+    [1, short ? 0 : outsideRows(noteText, across)],
+    [1, reasonText === "" ? 0 : outsideRows(reasonText, across)],
+    [2, inventoryRows(maxInventoryRows).length],
+    [2, previewLines.length]
+  ]);
+  const [pathRows = 1, noteRows = 1, reasonRows = 1, listRows = 2, previewRows = 2] = share.rows;
+  const folder = folderInRows(ceremony.directory, across, pathRows, lead);
+  const note = short ? "" : textInRows(noteText, across, noteRows), reason = reasonText === "" ? "" : textInRows(reasonText, across, reasonRows);
+  const tooSmall = share.short || folder === undefined || note === undefined || reason === undefined;
+  useLayoutEffect(() => {
+    if (room.measure()) return; // drawn again at once with the rows just measured
+    tooSmallRef.current = tooSmall;
+    if (!tooSmall || TRUST_OPTIONS[selRef.current] !== "trusted") return;
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+    rememberRef.current = false;
+    setRemember(false);
+  });
+  const directory = wrapOutside(`${lead}${folder ?? DOES_NOT_FIT}`, across);
+  const smallNotice = tooSmall ? <Box ref={room.part(3)}><Text color={theme.warn} bold wrap="truncate-end">{`${TRUST_TOO_SMALL}${preview !== undefined ? " or close the preview" : ""}`}</Text></Box> : null;
+
   if (short) {
-    const across = width ?? 40;
-    const directory = wrapOutside(folderInRows(ceremony.directory, across, 2), across);
     return (
-      <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
+      <Box ref={room.card} flexDirection="column" {...(width !== undefined ? { width } : {})}>
         <Text bold color={theme.warn}>Directory trust check</Text>
-        <Box height={Math.max(2, directory.split("\n").length)}><Text color={theme.text}>{directory}</Text></Box>
+        <Box ref={room.part(0)}><Text color={theme.text}>{directory}</Text></Box>
         <Text color={theme.warn} wrap="truncate-end">{printableName(escalation.reason ?? escalation.scopeNote)}</Text>
         <Text color={theme.warn}>Risk: prompt injection</Text>
         <Text color={theme.success}>Risky shell still requires approval</Text>
@@ -410,12 +441,14 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
         {refusal ? <Text color={theme.warn} wrap="truncate-end">{refusal}</Text> : null}
         {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
+        {smallNotice}
         <Text color={theme.muted}>{`↑↓ select · Enter · ${escWord}`}</Text>
       </Box>
     );
   }
   return (
     <Box
+      ref={room.card}
       flexDirection="column"
       borderStyle="round"
       borderColor={theme.warn}
@@ -427,15 +460,15 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.warn} bold>{"⚠ "}</Text>
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
       </Box>
-      <Text color={theme.muted}>{wrapOutside(`directory  ${shownDirectory}`, inner)}</Text>
+      <Box ref={room.part(0)}><Text color={theme.muted}>{directory}</Text></Box>
       {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
-      <Text color={theme.muted}>{wrapOutside(printableName(escalation.scopeNote), inner)}</Text>
-      {escalation.escalated && escalation.reason !== undefined ? (
-        <Text color={theme.warn}>{wrapOutside(`▲ ${printableName(escalation.reason)}`, inner)}</Text>
-      ) : null}
-      {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
-        <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
-      )) : null}
+      <Box ref={room.part(1)} flexDirection="column">
+        <Text color={theme.muted}>{wrapOutside(note ?? DOES_NOT_FIT, across)}</Text>
+        {reasonText !== "" ? <Text color={theme.warn}>{wrapOutside(reason ?? DOES_NOT_FIT, across)}</Text> : null}
+        {inventoryRows(listRows).map((line, index) => (
+          <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
+        ))}
+      </Box>
       <Text color={theme.warn}>{risk}</Text>
       <Text color={theme.success}>{always}</Text>
       {options}
@@ -447,10 +480,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       {preview !== undefined ? (
         <Box flexDirection="column">
           <Text color={theme.text}>{"would load if trusted (names only; nothing runs):"}</Text>
-          {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
+          <Box ref={room.part(2)} flexDirection="column">
+            {trustCardRows(previewLines, across, previewRows).map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{line}</Text>)}
+          </Box>
         </Box>
       ) : null}
       <Text color={remember ? theme.warn : theme.muted}>{trustRememberLine({ remember, locked, saved }, compact)}</Text>
+      {smallNotice}
       <Text color={theme.muted}>
         {compact ? hint : `${hint}  ·  ${ceremony.contractVersion}`}
       </Text>
@@ -471,9 +507,14 @@ export function trustCardInventoryMoreLine(hidden: number): string {
  */
 export function trustCardInventoryLines(inventory: DirectoryTrustInventory, width: number | undefined, compact: boolean, maxRows?: number): string[] {
   const inner = width !== undefined ? width - 4 : undefined;
-  const lines = compact
+  const drawn = compact
     ? directoryTrustInventoryLines(inventory, { compact }).map((line) => (inner !== undefined && line.length > inner ? `${line.slice(0, Math.max(1, inner - 1))}…` : line))
     : directoryTrustInventoryLines(inventory, { ...(inner !== undefined ? { width: inner } : {}), compact });
+  return trustCardRows(drawn.flatMap((line) => wrapOutside(line, inner).split("\n")), inner, maxRows);
+}
+
+/** `lines` in at most `maxRows` rows (at least two): the last row then says how many were left out. */
+function trustCardRows(lines: string[], inner: number | undefined, maxRows?: number): string[] {
   const budget = maxRows !== undefined ? Math.max(2, Math.floor(maxRows)) : undefined;
   if (budget === undefined || lines.length <= budget) return lines;
   const kept = lines.slice(0, budget - 1);
@@ -522,4 +563,10 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
-import { folderInRows, wrapOutside } from "../../../consent-text.js";
+import { folderInRows, outsideRows, textInRows, wrapOutside } from "../../../consent-text.js";
+import { shareRows, useRowsLeft } from "../trust-card-rows.js";
+
+/** Shown while the window cannot hold the folder and the question together. Trust cannot be chosen then. */
+export const TRUST_TOO_SMALL = "Window too small to trust: enlarge it";
+/** In place of a path or a scope that the rows cannot hold, with both of its ends, at all. */
+const DOES_NOT_FIT = "… (does not fit)";

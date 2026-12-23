@@ -100,18 +100,25 @@ function cells(text: string): number {
 
 const CHARACTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+const characters = (text: string): string[] =>
+  Array.from(CHARACTERS.segment(text), ({ segment }) => segment);
+
+/** What stands for the middle of a text that {@link textInRows} cut. */
+const cutMark = (gone: number): string => `\u2026(+${gone} characters)\u2026`;
+const CUT_MARK = /(\u2026\(\+\d+ characters\)\u2026)/u;
+
 /** Omega's own colour codes, which take no cells, and what is between them. */
 const COLOUR_OR_TEXT = new RegExp("\\u001b\\[[0-9;]*m|[^\\u001b]+|\\u001b", "gu");
 
-/** A line in the parts that must stay together: a colour code, or a character with its marks and joiners if `most` cells hold it. */
+/** A line in the parts that must stay together: a colour code, the mark of a cut, or a character with its marks and joiners if `most` cells hold it. */
 function parts(line: string, most: number): { readonly text: string; readonly width: number }[] {
   return (regExpMatch(line, COLOUR_OR_TEXT) ?? []).flatMap((run) =>
     run.startsWith("\u001b[")
       ? [{ text: run, width: 0 }]
-      : Array.from(CHARACTERS.segment(run), ({ segment }) =>
-          cells(segment) <= most ? [segment] : [...segment],
-        )
-          .flat()
+      : run
+          .split(CUT_MARK)
+          .flatMap((part, i) => (i % 2 === 1 ? [part] : characters(part)))
+          .flatMap((part) => (cells(part) <= most ? [part] : [...part]))
           .map((text) => ({ text, width: cells(text) })),
   );
 }
@@ -145,26 +152,85 @@ function inRows(text: string, columns: number): string {
     .join("\n");
 }
 
-/**
- * A folder's path for `rows` rows of `columns` cells. The folder's own name is always whole, even when it needs more rows;
- * a path that is too long loses the middle of what comes before the name, with `…` in its place.
- */
-export function folderInRows(directory: string, columns: number, rows: number): string {
-  const text = maskForDisplay(directory);
-  const fits = (shown: string): boolean => inRows(shown, columns).split("\n").length <= rows;
-  const whole = printableName(text);
-  const above = Array.from(
-    CHARACTERS.segment(printableName(path.dirname(text))),
-    ({ segment }) => segment,
-  );
-  if (above.length < 2 || fits(whole)) return whole;
-  const name = `${path.sep}${printableName(path.basename(text))}`;
-  for (let kept = Math.min(above.length - 1, columns * rows); kept > 0; kept -= 1) {
+/** How many rows {@link wrapOutside} makes of `text`. */
+export function outsideRows(text: string, columns: number | undefined): number {
+  return wrapOutside(text, columns).split("\n").length;
+}
+
+/** What a cut never splits: a character written out, the length of a run of spaces, the mark of a hidden value. */
+const WRITTEN_OUT = /(\\u(?:\{[0-9a-f]+\}|[0-9a-f]{4})|\[\d+ spaces\]|\[redacted\])/iu;
+
+/** Printable text in the parts a cut may fall between: {@link WRITTEN_OUT}, or a character with its marks and joiners. */
+function pieces(text: string): string[] {
+  return text.split(WRITTEN_OUT).flatMap((part, i) => (i % 2 === 1 ? [part] : characters(part)));
+}
+
+/** The fewest characters that a cut leaves at each end. With fewer, two different names could look the same. */
+const CUT_END = 4;
+
+/** `text` with its middle cut and marked by `mark(how many are gone)`, as long as `fits` allows; `undefined` if none does. */
+function cutMiddle(
+  text: string,
+  least: number,
+  mark: (gone: number) => string,
+  fits: (shown: string) => boolean,
+): string | undefined {
+  const all = pieces(text);
+  let longest: string | undefined;
+  for (let low = least, high = all.length - 2; low <= high;) {
+    const kept = Math.floor((low + high) / 2);
     const end = Math.floor(kept / 2);
-    const shown = `${above.slice(0, kept - end).join("")}…${above.slice(above.length - end).join("")}${name}`;
-    if (fits(shown)) return shown;
+    const shown = `${all.slice(0, kept - end).join("")}${mark(all.length - kept)}${all.slice(all.length - end).join("")}`;
+    if (fits(shown)) {
+      longest = shown;
+      low = kept + 1;
+    } else {
+      high = kept - 1;
+    }
   }
-  return `…${name}`;
+  return longest;
+}
+
+/** Printable text in at most `rows` rows: whole, or with its middle cut and counted. `undefined` when its ends do not fit. */
+export function textInRows(
+  text: string,
+  columns: number,
+  rows: number,
+  lead = "",
+): string | undefined {
+  const fits = (shown: string): boolean =>
+    inRows(`${lead}${shown}`, columns).split("\n").length <= rows;
+  return fits(text) ? text : cutMiddle(text, 2 * CUT_END, cutMark, fits);
+}
+
+/**
+ * A folder's path, after `lead`, in at most `rows` rows of `columns` cells. A path that is too long loses the middle of what
+ * comes before the folder's own name, with `…` in its place. A name that is too long by itself loses its own middle, with
+ * a count, so its start and its end are always shown. `undefined` when the rows do not hold even that.
+ */
+export function folderInRows(
+  directory: string,
+  columns: number,
+  rows: number,
+  lead = "",
+): string | undefined {
+  const text = maskForDisplay(directory);
+  const fits = (shown: string): boolean =>
+    inRows(`${lead}${shown}`, columns).split("\n").length <= rows;
+  const whole = printableName(text);
+  if (fits(whole)) return whole;
+  const above = printableName(path.dirname(text));
+  const name = printableName(path.basename(text));
+  const shortened = cutMiddle(
+    above,
+    1,
+    () => "\u2026",
+    (shown) => fits(`${shown}${path.sep}${name}`),
+  );
+  if (shortened !== undefined) return `${shortened}${path.sep}${name}`;
+  const start = above === path.sep ? above : `\u2026${path.sep}`;
+  const shown = textInRows(name, columns, rows, `${lead}${start}`);
+  return shown === undefined ? undefined : `${start}${shown}`;
 }
 
 /** Lines Omega laid out around outside text, printable and wrapped for the terminal they are printed on. */

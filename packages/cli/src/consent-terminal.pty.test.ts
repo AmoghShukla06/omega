@@ -208,52 +208,71 @@ describe("omega chat --no-tui", () => {
   );
 });
 
-describe("the full-screen chat's trust card in a small window", () => {
-  const CYRILLIC = "\u0440\u0430\u0431\u043e\u0447\u0430\u044f-\u043a\u043e\u043f\u0438\u044f";
+describe("the full-screen chat's trust card", () => {
+  const open = [
+    ["wait", "Enter", 120],
+    ["quiet", 1.5, 20],
+  ] as const satisfies readonly Step[];
+  const args = ["chat", "--backend", "echo", "--no-onboarding"];
+
+  function expectWhole(screen: readonly string[], name: string): void {
+    const text = screen.join("\n"),
+      shown = compact(screen.map((row) => row.replace(/\u2502/gu, "")));
+    expect(text).toMatch(/rust check/u);
+    expect(text).toMatch(/Selected:|run reduced:|Enter: run reduced/u);
+    expect(text).not.toContain("Window too small");
+    if (shown.includes(`/${name}`)) return;
+    expect(shown, text).toMatch(/\u2026\/start.*\u2026\(\+\d+characters\)\u2026.*leaf1/u);
+  }
+
   it.each([
-    [
-      "Cyrillic",
-      [
-        "\u043f\u0440\u043e\u0435\u043a\u0442\u044b",
-        "\u043a\u043b\u0438\u0435\u043d\u0442\u044b",
-        "\u0431\u0438\u043b\u043b\u0438\u043d\u0433-\u0441\u0435\u0440\u0432\u0438\u0441",
-        "\u043f\u043b\u0430\u0442\u0435\u0436\u0438-\u0438-\u0441\u0447\u0435\u0442\u0430",
-        `${CYRILLIC}-1`,
-      ],
-    ],
-    [
-      "ASCII",
-      [
-        "projects",
-        "clients-of-the-company",
-        "billing-service-monorepo",
-        "payments-and-invoices",
-        "worktree-LEAF1",
-      ],
-    ],
-    ["a long name", ["projects", `${"n".repeat(118)}1`]],
+    [40, 16, "255 bytes in Cyrillic", `start${"\u0444".repeat(122)}leaf1`, false],
+    [40, 12, "60 Cyrillic characters", `start${"\u0444".repeat(50)}leaf1`, false],
+    [40, 12, "120 ASCII characters", `start${"n".repeat(110)}leaf1`, false],
+    [80, 12, "255 ASCII characters", `start${"n".repeat(245)}leaf1`, false],
+    [80, 24, "120 control characters", `start${"\u0001".repeat(110)}leaf1`, false],
+    [80, 24, "255 ASCII characters, a repository", `start${"n".repeat(245)}leaf1`, true],
+    [80, 16, "a long path", "worktree-LEAF1", false],
+    [40, 16, "a long path", "worktree-LEAF1", false],
   ] as const)(
-    "%s: the folder's own name is whole, and a cut is visible",
-    async (_which, names) => {
+    "%dx%d, %s: the folder's name and the question are on the screen together",
+    async (columns, rows, _which, name, repository) => {
       const { root, work } = machine();
-      const folder = path.join(work, ...names);
+      const above = name.startsWith("start") ? [] : ["clients-of-the-company", "b".repeat(90)];
+      const folder = path.join(work, ...above, name);
       mkdirSync(folder, { recursive: true });
-      for (const size of [
-        [80, 16],
-        [40, 16],
-      ] as const) {
-        const { screen } = await drive({
-          args: ["chat", "--backend", "echo", "--no-onboarding"],
-          ...{ cwd: folder, root, size },
-          steps: [["wait", "Selected:", 120], ["quiet", 1.5, 20], ["mark"]],
-        });
-        const shown = compact(screen);
-        expect(shown, screen.join("\n")).toContain(`/${names.at(-1)}`);
-        if (!shown.includes(folder)) expect(shown).toContain("\u2026");
-        expect(shown).toContain("Selected:");
-        expect(shown).toContain("Enter");
-      }
+      if (repository) mkdirSync(path.join(folder, ".git"));
+      const { screen } = await drive({
+        ...{ args, cwd: folder, root, size: [columns, rows] },
+        steps: [...open, ["mark"]],
+      });
+      expectWhole(screen, name);
     },
-    300_000,
+    200_000,
   );
+
+  it("a window that changes size while the card is open", async () => {
+    const { root, work } = machine();
+    const name = `start${"n".repeat(245)}leaf1`;
+    const folder = path.join(work, name);
+    mkdirSync(folder);
+    const run = (steps: readonly Step[]) =>
+      drive({
+        ...{ args, cwd: folder, root, size: [100, 40] },
+        steps: [...open, ...steps, ["quiet", 1.5, 20], ["mark"]],
+      });
+    const smaller = await run([["resize", 40, 12]]);
+    expectWhole(smaller.screen, name);
+    // Too small for the folder: the same two keys that trust it at 40x12 do not.
+    const keys = [
+      ["quiet", 1.5, 20],
+      ["send", "\\x1b[A"],
+      ["sleep", 0.5],
+    ] as const;
+    const tiny = await run([["resize", 40, 10], ...keys]);
+    expect(tiny.screen.join("\n")).toContain("Window too small to trust");
+    expect(tiny.screen.join("\n")).toContain("Selected: run reduced");
+    const holds = await run([["resize", 40, 12], ...keys]);
+    expect(holds.screen.join("\n")).toContain("Selected: trust this directory");
+  }, 300_000);
 });

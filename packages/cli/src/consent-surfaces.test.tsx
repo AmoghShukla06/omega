@@ -1121,42 +1121,6 @@ describe("a row that continues outside text", () => {
     }
   });
 
-  it.each([
-    ["wide characters", ["\u9879\u76ee".repeat(9), "\u5ba2\u6237".repeat(9), "\u526f\u672c-1"]],
-    ["ASCII", ["clients-of-the-company", "b".repeat(90), "worktree-LEAF1"]],
-    ["a name longer than two rows", ["clients", `${"n".repeat(180)}1`]],
-    ["a name with an unseen character", ["clients", "b".repeat(90), `${"n".repeat(20)}${ZWSP}1`]],
-  ])(
-    "the small trust card shows the folder's own name whole and marks a cut: %s",
-    (_which, names) => {
-      const dir = path.join(tmp(), ...names);
-      mkdirSync(dir, { recursive: true });
-      const ceremony = buildTrustCeremony({ workspaceRoot: dir, gitRoot: dir });
-      for (const columns of [80, 40, 24]) {
-        const view = render(
-          <TrustPrompt
-            theme={defaultTuiTheme}
-            ceremony={ceremony}
-            onDecide={() => {}}
-            columns={columns}
-            rows={16}
-          />,
-        );
-        const rows = withoutColour(view.lastFrame() ?? "").split("\n");
-        view.unmount();
-        const next = rows.findIndex((row, i) => i > 1 && !row.startsWith("\u21b3"));
-        const shown = rows
-          .slice(1, next)
-          .map((row) => row.replace(/^\u21b3 /u, ""))
-          .join("");
-        const name = `/${printableLine(names.at(-1)!)}`;
-        expect(shown.endsWith(name), `${shown} at ${columns}`).toBe(true);
-        expect(shown.startsWith("/tmp") || shown.startsWith("\u2026")).toBe(true);
-        expect(shown === printableLine(dir)).toBe(!shown.includes("\u2026"));
-      }
-    },
-  );
-
   it("keeps every character, colour codes included, and never fills more than the window", () => {
     const text = `  ab${ESC}[1m${"\u6771\u4eac".repeat(30)}${ESC}[0m ${"x".repeat(60)}\nnext`;
     for (const columns of [5, 7, 20, 41, 80]) {
@@ -1180,6 +1144,180 @@ describe("a row that continues outside text", () => {
       terminalColumns({ isTTY: true }),
       terminalColumns({ columns: 33 }),
     ]).toEqual([33, 80, 80, undefined]);
+  });
+});
+
+describe("the trust card in a window of any height", () => {
+  const deep = ["clients-of-the-company", "b".repeat(90)];
+  const FOLDERS: [string, string[]][] = [
+    ["a long path", [...deep, "worktree-LEAF1"]],
+    ["wide characters", ["\u9879\u76ee".repeat(9), "\u5ba2\u6237".repeat(9), "\u526f\u672c-1"]],
+    ["a name of 255 ASCII characters", [`start${"n".repeat(245)}leaf1`]],
+    ["a name of 255 bytes in Cyrillic", [`start${"\u0444".repeat(122)}leaf1`]],
+    ["a name of 120 control characters", [`start${"\u0001".repeat(110)}leaf1`]],
+    ["a name with unseen characters below a long path", [...deep, `${"n".repeat(20)}${ZWSP}leaf1`]],
+  ];
+  const UP = "\u001b[A",
+    DOWN = "\u001b[B";
+
+  /** The card at a size, what is on it, and the folder's path as it shows it. */
+  async function open(dir: string) {
+    const onDecide = vi.fn();
+    const ceremony = buildTrustCeremony({ workspaceRoot: dir, gitRoot: dir });
+    const inventory = await buildDirectoryTrustInventory({
+      workspaceRoot: dir,
+      env: { OMEGA_HOME: tmp() },
+    });
+    const card = (columns: number, rows: number) => (
+      <TrustPrompt
+        {...{ theme: defaultTuiTheme, ceremony, inventory, columns, rows, onDecide }}
+        maxInventoryRows={Math.max(2, rows - 17)}
+        opensOn="reduced"
+      />
+    );
+    const view = render(<></>);
+    undo.push(() => view.unmount());
+    const drawn = (): string[] =>
+      withoutColour(view.lastFrame() ?? "")
+        .split("\n")
+        .map((row) => row.replace(/^\u2502 | *\u2502$/gu, "").trimEnd());
+    return {
+      onDecide,
+      drawn,
+      size: (columns: number, rows: number) => view.rerender(card(columns, rows)),
+      press: async (...keys: string[]) => {
+        for (const key of keys) {
+          await new Promise((done) => setTimeout(done, 20));
+          view.stdin.write(key);
+        }
+        await new Promise((done) => setTimeout(done, 20));
+      },
+      folder: (): string => {
+        const rows = drawn();
+        const at = rows.findIndex((row) => row.includes("rust check")) + 1;
+        const next = rows.findIndex((row, i) => i > at && !row.startsWith("\u21b3"));
+        return rows
+          .slice(at, next)
+          .map((row) => row.replace(/^(?:\u21b3 |directory {2})/u, ""))
+          .join("");
+      },
+    };
+  }
+
+  /** The title, both ends of the folder's name, a true count and the answers are all inside the window. */
+  function expectWhole(card: Awaited<ReturnType<typeof open>>, dir: string, rows: number): void {
+    const drawn = card.drawn(),
+      shown = card.folder(),
+      text = drawn.join("\n");
+    expect(drawn.length, text).toBeLessThan(rows);
+    expect(text).toMatch(/rust check/u);
+    expect(text).toContain("Enter");
+    expect(text).toMatch(/run reduced/iu);
+    const name = path.basename(dir),
+      cut = /\u2026\(\+(\d+) characters\)\u2026/u.exec(shown);
+    if (cut === null) {
+      expect(shown.endsWith(`/${printableLine(name)}`), text).toBe(true);
+      expect(shown === printableLine(dir)).toBe(!shown.includes("\u2026"));
+      return;
+    }
+    const start = shown.slice(shown.indexOf("/") + 1, cut.index),
+      end = shown.slice(cut.index + cut[0].length);
+    expect(shown.slice(0, 2)).toBe("\u2026/");
+    expect(printableLine(name).startsWith(start) && printableLine(name).endsWith(end), text).toBe(
+      true,
+    );
+    const characters = (part: string): number => part.replace(/\\u[0-9a-f]{4}/gu, "x").length;
+    expect(characters(start)).toBeGreaterThanOrEqual(4);
+    expect(characters(end)).toBeGreaterThanOrEqual(4);
+    expect(characters(start) + Number(cut[1]) + characters(end)).toBe(name.length);
+  }
+
+  function made(names: readonly string[]): string {
+    const dir = path.join(tmp(), ...names);
+    mkdirSync(path.join(dir, ".omega", "agents"), { recursive: true });
+    for (let i = 0; i < 9; i += 1) {
+      writeFileSync(path.join(dir, ".omega", "agents", `agent-${i}.json`), "{}");
+    }
+    writeFileSync(path.join(dir, "AGENTS.md"), "Rules.");
+    return dir;
+  }
+
+  it.each(FOLDERS)(
+    "%s: the folder and the question are on the screen together",
+    async (_which, names) => {
+      const dir = made(names);
+      const card = await open(dir);
+      for (const [columns, rows] of [
+        [80, 24],
+        [80, 18],
+        [80, 12],
+        [40, 24],
+        [40, 16],
+        [40, 12],
+        [24, 16],
+      ] as const) {
+        card.size(columns, rows);
+        expectWhole(card, dir, rows);
+        expect(card.drawn().join("\n")).not.toContain("Window too small");
+      }
+    },
+  );
+
+  it("typed text, a notice, and a window that changes size with the preview open do not push the folder away", async () => {
+    const dir = made([`start${"n".repeat(245)}leaf1`]);
+    const card = await open(dir);
+    card.size(80, 24);
+    await card.press(DOWN, "\r");
+    expect(card.drawn().join("\n")).toContain("would load if trusted");
+    expectWhole(card, dir, 24);
+    expect(card.drawn().filter((row) => /\+\d+ more rows/u.test(row))).toHaveLength(2);
+    for (const [columns, rows] of [
+      [40, 24],
+      [40, 12],
+      [80, 24],
+    ] as const) {
+      card.size(columns, rows);
+      expectWhole(card, dir, rows);
+    }
+    // No room for the open preview: trust waits until it is closed.
+    card.size(80, 18);
+    await card.press(UP, UP);
+    expect(card.drawn().join("\n")).toContain("enlarge it or close the preview");
+    expect(card.drawn().join("\n")).toContain("Enter: run reduced");
+    await card.press(DOWN, "\r");
+    expectWhole(card, dir, 18);
+    await card.press("\r");
+    card.size(80, 24);
+    await card.press("h", "\r");
+    expectWhole(card, dir, 24);
+  });
+
+  it("trust cannot be chosen while the window is too small, and can be when it grows", async () => {
+    const dir = made(["work"]);
+    const card = await open(dir);
+    card.size(40, 9);
+    expect(card.drawn().join("\n")).toContain("Window too small to trust");
+    await card.press(UP, UP);
+    expect(card.drawn().join("\n")).toContain("Selected: run reduced");
+    card.size(40, 12);
+    expect(card.drawn().join("\n")).not.toContain("Window too small");
+    await card.press(UP);
+    expect(card.drawn().join("\n")).toContain("Selected: trust this directory");
+    card.size(40, 9);
+    expect(card.drawn().join("\n")).toContain("Selected: run reduced");
+    await card.press("\r");
+    expect(card.onDecide.mock.calls).toEqual([
+      [{ kind: "decide", decision: "reduced", remember: false }],
+    ]);
+  });
+
+  it("the control: a window that holds the card takes the same keys as trust", async () => {
+    const card = await open(made(["work"]));
+    card.size(40, 12);
+    await card.press(UP, "\r");
+    expect(card.onDecide.mock.calls).toEqual([
+      [{ kind: "decide", decision: "trusted", remember: false }],
+    ]);
   });
 });
 
