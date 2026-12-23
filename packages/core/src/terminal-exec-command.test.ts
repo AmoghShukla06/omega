@@ -107,6 +107,12 @@ describe("planTerminalExecCommand", () => {
     expect(planTerminalExecCommand("node --test", [], "linux")).toMatchObject({ kind: "argv", argv: ["node", "--test"] });
   });
 
+  it("keeps an apostrophe inside a double-quoted Windows word literal", () => {
+    expect(planTerminalExecCommand(`git commit -m "it's fine"`, [], "win32")).toMatchObject({ argv: ["git", "commit", "-m", "it's fine"] });
+    expect(planTerminalExecCommand(`"C:\\Tools\\O'Brien\\x.exe" --v`, [], "win32")).toMatchObject({ argv: ["C:\\Tools\\O'Brien\\x.exe", "--v"] });
+    expect(planTerminalExecCommand(`echo 'a "b" c' "d'e"`, [], "win32")).toMatchObject({ argv: ["echo", `a "b" c`, "d'e"] });
+  });
+
   it("keeps a single-word command and every structured call exactly as given", () => {
     expect(planTerminalExecCommand("pwd", [], "darwin")).toEqual({ kind: "argv", argv: ["pwd"], split: false });
     // args present ⇒ structured: a program path with a space keeps working.
@@ -116,11 +122,21 @@ describe("planTerminalExecCommand", () => {
       split: false
     });
     expect(planTerminalExecCommand("echo a && echo b", ["x"], "darwin").kind).toBe("argv");
-    // Windows: a backslash is a path separator, so nothing is re-split there.
-    expect(planTerminalExecCommand("C:\\Tools\\x.exe --v", [], "win32")).toEqual({
+    // Windows keeps backslashes as path separators while splitting the command line into argv.
+    expect(planTerminalExecCommand("git status", [], "win32")).toEqual({
       kind: "argv",
-      argv: ["C:\\Tools\\x.exe --v"],
-      split: false
+      argv: ["git", "status"],
+      split: true
+    });
+    expect(planTerminalExecCommand('"C:\\Program Files\\x\\y.exe" arg', [], "win32")).toEqual({
+      kind: "argv",
+      argv: ["C:\\Program Files\\x\\y.exe", "arg"],
+      split: true
+    });
+    expect(planTerminalExecCommand('--flag="a b"', [], "win32")).toEqual({
+      kind: "argv",
+      argv: ["--flag=a b"],
+      split: true
     });
   });
 

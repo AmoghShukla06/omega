@@ -229,7 +229,7 @@ describe("serper and serpapi ports", () => {
 
 describe("the registry", () => {
   it("SERPER_API_KEY or SERPAPI_API_KEY alone selects its provider and earlier keys still win", () => {
-    expect(SEARCH_PROVIDERS.map((p) => p.id).slice(-3)).toEqual(["serper", "serpapi", "duckduckgo"]);
+    expect(SEARCH_PROVIDERS.map((p) => p.id).slice(-4)).toEqual(["serper", "serpapi", "context", "duckduckgo"]);
     const serper = resolveSearchProvider({ env: { SERPER_API_KEY: SERPER_KEY } });
     expect(serper.providerId).toBe("serper");
     expect(serper.port?.id).toBe("serper-search");

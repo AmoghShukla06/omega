@@ -1,4 +1,5 @@
 import { CHAT_COMMAND_GUIDE_LOOP_TOKENS } from "../command-center.js";
+import { localizedCommandSummary, type OmegaLocale } from "../locale.js";
 
 export interface SlashDiscoveryEntry {
   readonly name: string;
@@ -95,6 +96,14 @@ export const SLASH_CORE_TIER: readonly SlashCoreTierCommand[] = [
 export const SLASH_CORE_TIER_SUMMARIES: ReadonlyMap<string, string> = new Map(
   SLASH_CORE_TIER.map((command) => [command.token, command.summary])
 );
+
+/** Core slash copy in the user's locale; English remains the stable fallback for unsupported locales. */
+export function localizedSlashCoreTier(locale?: OmegaLocale | string): readonly SlashCoreTierCommand[] {
+  return SLASH_CORE_TIER.map((command) => ({
+    token: command.token,
+    summary: localizedCommandSummary(command.token, command.summary, locale),
+  }));
+}
 
 /** Operator / diagnostics / release tooling: hidden from menus + prefix search unless nothing else matches. */
 const SLASH_DISCOVERY_ADVANCED_TOKENS = new Set<string>([

@@ -13,6 +13,12 @@ describe("modelContextWindow", () => {
     expect(modelContextWindow(provider("my-route", { limits }))).toEqual({ tokens: 272_000, source: "route", model: "my-route" });
   });
 
+  it("uses provider-reported limits ahead of catalog and family guesses", () => {
+    expect(modelContextWindow(provider("openrouter:custom-model", {
+      limits: { contextTokens: { value: 262_144, source: "provider" as const } }
+    }))).toEqual({ tokens: 262_144, source: "provider", model: "openrouter:custom-model" });
+  });
+
   it("names a provider by its route's model id when it has one", () => {
     const route = { providerId: "google", endpointId: "vertex", modelId: "gemini-3.5-flash" };
     expect(modelContextWindow(provider("house", { route }))).toEqual({ tokens: 1_048_576, source: "catalog", model: "gemini-3.5-flash" });

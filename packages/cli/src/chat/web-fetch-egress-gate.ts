@@ -5,7 +5,7 @@ import type { ChatPermissionMode } from "./operator-state.js";
 /**
  * Environment variable naming explicit public hostnames (comma- or whitespace-separated,
  * supporting exact hosts like `docs.futureagi.com` and wildcard prefixes like `*.futureagi.com`)
- * that `web_fetch` / `web_fetch_many` may contact in `omega chat` without first asking the operator.
+ * that `web_fetch`, `web_fetch_many`, and `video_transcript` may contact in `omega chat` without first asking the operator.
  */
 export const OMEGA_WEB_FETCH_ALLOWED_DOMAINS_ENV = "OMEGA_WEB_FETCH_ALLOWED_DOMAINS";
 export const OMEGA_CHAT_ALLOWED_FETCH_DOMAINS_ENV = "OMEGA_CHAT_ALLOWED_FETCH_DOMAINS";
@@ -36,7 +36,7 @@ export interface WebFetchEgressAssessment {
 }
 
 export function isWebFetchToolName(name: string): boolean {
-  return name === "web_fetch" || name === "web_fetch_many";
+  return name === "web_fetch" || name === "web_fetch_many" || name === "video_transcript";
 }
 
 export function parseWebFetchAllowedDomains(
@@ -154,6 +154,9 @@ export function extractWebFetchTargets(toolName: string, args: unknown): readonl
       return parseSingleWebFetchTarget(ownField(item as Record<string, unknown>, "url"), ownField(item as Record<string, unknown>, "query"));
     });
   }
+  if (toolName === "video_transcript") {
+    return [parseSingleWebFetchTarget(ownField(args as Record<string, unknown>, "url"), undefined)];
+  }
   return [];
 }
 
@@ -177,7 +180,7 @@ export function targetHasHighEntropyOrSensitivePayload(target: WebFetchEgressTar
 }
 
 /**
- * Evaluate whether a `web_fetch` / `web_fetch_many` call requires operator approval before contacting
+ * Evaluate whether a `web_fetch`, `web_fetch_many`, or `video_transcript` call requires operator approval before contacting
  * a public host. Prevents prompt-injected data exfiltration in trusted directories.
  */
 export function assessWebFetchEgress(

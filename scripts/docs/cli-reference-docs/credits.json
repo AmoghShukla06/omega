@@ -1,0 +1,5 @@
+{
+  "flags": {
+    "--gateway-url": "The Gateway to read the balance from, instead of the configured one."
+  }
+}

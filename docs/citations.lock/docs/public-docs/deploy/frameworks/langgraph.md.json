@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/frameworks/langgraph.md": {
-      "packages/agent-server/src/serve/front-server.ts:1578-1616": [{ "text": "return entry;", "sha": "40e8f4804159" }],
-      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:379-421": [{ "text": "function pipeThreadStream(answer: IncomingMessage, res: ServerResponse, threadId: string, filter: ThreadStreamFilter, cors: Readonly<Record<string, string>>): Promise<void> {", "sha": "72cf720c855f" }],
-      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:871-891": [{ "text": "if (protocol !== undefined && \"resume\" in protocol) {", "sha": "a5920575e951" }],
+      "packages/agent-server/src/serve/front-server.ts:1584-1622": [{ "text": "return entry;", "sha": "40e8f4804159" }],
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:383-425": [{ "text": "function pipeThreadStream(answer: IncomingMessage, res: ServerResponse, threadId: string, filter: ThreadStreamFilter, cors: Readonly<Record<string, string>>): Promise<void> {", "sha": "72cf720c855f" }],
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:877-897": [{ "text": "if (protocol !== undefined && \"resume\" in protocol) {", "sha": "a5920575e951" }],
       "packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283": [{ "text": "export function createThreadStreamSockets(options: { readonly target: () => ThreadStreamSocketTarget | undefined; readonly origins?: ThreadStreamOrigins }): ThreadStreamSockets {", "sha": "0e2f23805c1c" }],
       "packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40": [{ "text": "export const THREAD_STREAM_SOCKET_LIMITS = {", "sha": "44e2986a98be" }],
       "packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512": [{ "text": "#text(text: string): void {", "sha": "c20c1e34ee6e" }],

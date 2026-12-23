@@ -40,7 +40,8 @@
     "snapshot list": "List snapshots of a hosted sandbox.",
     "snapshot restore": "Restore a hosted sandbox to a saved snapshot.",
     "templates": "List available hosted sandbox templates.",
-    "warm-pool": "Show warm-pool readiness and capacity for hosted sandboxes."
+    "warm-pool": "Show warm-pool readiness and capacity for hosted sandboxes.",
+    "shell": "Open a shell in an Omega sandbox, or run one command in it."
   },
   "flags": {
     "--base": "Base image reference for `image build`.",
@@ -83,7 +84,8 @@
   },
   "subcommandFlags": {
     "list": {
-      "--provider": "List Omega-owned sandboxes from `omega`, `modal`, `e2b`, or `daytona`; when omitted, list from every configured provider."
+      "--provider": "List Omega-owned sandboxes from `omega`, `modal`, `e2b`, or `daytona`; when omitted, list from every configured provider.",
+      "--metadata": "List only sandboxes with this metadata label, as `key=value`. Repeat it for more."
     },
     "tunnel": {
       "--port": "Sandbox port as decimal digits from 1 to 65535; prints a validated provider HTTPS URL for it, which is not a reachability check (E2B builds the URL without probing the port).",
@@ -91,6 +93,14 @@
     },
     "stop": {
       "--provider": "Select `omega`, `modal`, `e2b`, or `daytona`; when omitted, use the only configured provider, failing if multiple are set."
+    },
+    "create": {
+      "--metadata": "A metadata label as `key=value`. Repeat it for more."
+    },
+    "shell": {
+      "--tty": "Use a terminal in the sandbox.",
+      "-t": "Use a terminal in the sandbox. Same as `--tty`.",
+      "--no-tty": "Do not use a terminal in the sandbox."
     }
   },
   "subcommandArguments": {

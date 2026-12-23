@@ -117,6 +117,20 @@ test("two members of one group get separate conversations, kept across a restart
   for (const body of ana) assert.doesNotMatch(JSON.stringify(body.messages), new RegExp(BO_FACT));
 });
 
+test("a message Telegram sends again after a restart is skipped, not run twice", async () => {
+  const args = ["--platform", "telegram", "--allow", "42", "--backend", "echo"];
+  const updates = [{ from: 42, text: "run this once" }];
+  // The same message id in both runs: Telegram re-sends an update the stopped bot had not confirmed.
+  const extraEnv = { FAKE_TELEGRAM_FIRST_MESSAGE_ID: "7000" };
+  const first = await runTelegramBot({ args, updates, extraEnv });
+  const restarted = await runTelegramBot({ args, updates, extraEnv, root: first.root });
+
+  for (const bot of [first, restarted]) assert.equal(bot.exit, 0, bot.stdout + bot.stderr);
+  assert.deepEqual(sends(first.botApi), [{ chat_id: "42", text: "Echo: run this once", reply_parameters: { message_id: 7000 } }]);
+  assert.match(restarted.stdout, /^ {2}· skipped a message from 42 that was already handled$/m);
+  assert.deepEqual(sends(restarted.botApi), []);
+});
+
 test("it refuses --allow-all or another platform, before calling Telegram", async () => {
   const everyone = await runTelegramBot({ args: ["--platform", "telegram", "--allow-all", "--backend", "echo"] });
   assert.equal(everyone.exit, 1);

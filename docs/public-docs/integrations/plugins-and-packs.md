@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:196-226`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:216-324`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:216-324`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -322,7 +322,7 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
   - **`args`** and **`env`** may use `${pluginRoot}` and `${config:NAME}`; a `${config:NAME}` of an undeclared variable is refused. `env` names must be upper snake case.
   - **`url`** must be HTTPS, or HTTP on a loopback address; **`headers`** may use the same placeholders.
   - **`tools`** is an allowlist of the server's own tool names; without it, every tool is offered.
-- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded.
+- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded. A plugin approved by Omega 1.9.0 or earlier keeps its servers after an update, and its prompt commands load once you run `omega plugins add <dir>` again.
 - Any other key under `contributes`, such as `hooks`, is recorded as not loaded.
 
 <!-- include: examples/docs/integrations/ix2/plugins/manifest-rules.ts#L3-L42 -->

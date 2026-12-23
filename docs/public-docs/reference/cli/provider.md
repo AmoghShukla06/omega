@@ -7,7 +7,7 @@ list show configured provider accounts. See [Full CLI help](../cli.md#omega-prov
 
 <!-- verified-by: packages/cli/src/chat/provider-catalog.test.ts -->
 ```text
-omega provider <list|catalog|add|remove|default|capabilities|check>
+omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
 ```
 
 ## Options and usage

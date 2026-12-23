@@ -337,6 +337,20 @@ describe("/review --independent surface routing", () => {
     expect(h.out.text()).toContain("✓ independent review: pass · fresh-context society delegate");
   });
 
+  it("forwards a rubric file separately from the review scope", async () => {
+    const seen: Array<{ scope: string; rubric?: string }> = [];
+    const runner: IndependentReviewRunner = async (request) => {
+      seen.push(request);
+      return { ok: true, human: "\n  ✓ independent review: pass\n" };
+    };
+    const h = surfaceHarness(runner);
+
+    await h.run("/review --independent --rubric criteria.md --uncommitted");
+
+    expect(seen).toEqual([{ scope: "--uncommitted", json: false, rubric: "criteria.md" }]);
+    expect(h.ctx.pendingTurnInput).toBeUndefined();
+  });
+
   it("prints the JSON receipt in json mode", async () => {
     const runner: IndependentReviewRunner = async () => ({
       ok: true,

@@ -376,7 +376,7 @@ export function pinEventLogDirectory(filePath: string): StoreDirectoryPin | unde
   return pin;
 }
 /** Mark `pin` as the most recently used one that may hold a directory descriptor, and release the oldest past the cap. Returns `pin`. */
-function usePin(pin: StoreDirectoryPin): StoreDirectoryPin {
+export function usePin(pin: StoreDirectoryPin): StoreDirectoryPin {
   HELD_EVENT_LOG_PINS.delete(pin);
   HELD_EVENT_LOG_PINS.add(pin);
   if (HELD_EVENT_LOG_PINS.size > HELD_EVENT_LOG_PIN_DESCRIPTORS) {
@@ -411,7 +411,7 @@ function openEventLogSync(filePath: string, flags: number, mode?: number, own?: 
     try { pin.verifyDescriptorSync(opened, name); } catch (error) { closeSync(opened); throw error; }
     fd = opened;
   } catch (error) {
-    if (known === undefined) pin.release(); // a pin that opened nothing is not kept
+    if (!HELD_EVENT_LOG_PINS.has(pin)) pin.release(); // the directory a failed open opened is closed again, unless the bounded set holds it
     const code = (error as NodeJS.ErrnoException | null)?.code;
     throw code === "ELOOP" || code === "EMLINK" ? new StoreFileRefusedError("target_is_symlink") : valueFreeEventLogError(error); // r9 P2-3: no path
   }

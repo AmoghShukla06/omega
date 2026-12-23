@@ -3305,6 +3305,7 @@ class Streaming(TracingCase):
                     break
 
         asyncio.run(main())
+        self.settle()
         self.assertTrue(provider.closed)
         self.assertEqual(len(self.sink.events), 1)
         self.assertEqual((self.data()["status"], self.data()["attributes"]["omega.stream.abandoned"]), ("ERROR", True))

@@ -678,9 +678,9 @@ function managedLoginKindForStoredAuthMethod(
   provider: AuthProviderId,
   authMethod: StoredProviderCredential["authMethod"]
 ): string {
+  if (provider === "future-agi") return "gateway";
   if (authMethod === "oauth_pkce") return "oauth-browser";
   if (authMethod === "oauth_device") return "oauth-device";
-  if (authMethod === "bearer_token" && provider === "future-agi") return "gateway";
   return "api-key";
 }
 
@@ -719,13 +719,7 @@ export function checkManagedProviderSwitchPolicy(
   if (!loginCheck.allowed) return loginCheck.reason;
   const vendor = vendorForBackend(effectiveTarget);
   if (vendor !== undefined) {
-    const envModel = effectiveEnv[VENDOR_PROFILES[vendor].modelEnv]?.trim();
-    const candidates = [
-      DEFAULT_MODELS[vendor],
-      ...modelAliasTargets(vendor),
-      ...(envModel !== undefined && envModel.length > 0 ? [canonicalizeModelAlias(vendor, envModel)] : [])
-    ];
-    const modelCheck = checkManagedProviderHasPermittedModel(loaded.settings, vendor, candidates);
+    const modelCheck = checkManagedProviderHasPermittedModel(loaded.settings, vendor);
     if (!modelCheck.allowed) return modelCheck.reason;
   }
   return undefined;
@@ -733,6 +727,4 @@ export function checkManagedProviderSwitchPolicy(
 
 // Imported last (imports are hoisted) so cited line numbers above stay put.
 import { checkManagedProviderHasPermittedModel, inferActiveManagedLoginMethod } from "../chat/managed-settings.js";
-import { canonicalizeModelAlias, modelAliasTargets } from "../connect/model-aliases.js";
-import { DEFAULT_MODELS, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { StoredProviderCredential } from "./keyring.js";

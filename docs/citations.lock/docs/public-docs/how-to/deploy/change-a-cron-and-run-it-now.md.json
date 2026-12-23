@@ -19,7 +19,7 @@
       "packages/agent-server/src/serve/crons.ts:693-707": [{ "text": "// No claim/settle/cleanup record: a manual run never moves the schedule or changes firing history.", "sha": "3e4e4e9dc316" }],
       "packages/agent-server/src/serve/crons.ts:804-811": [{ "text": "if (!decision.allow) {", "sha": "e2387b007ee4" }],
       "packages/sdk/src/remote/client.ts:1103-1105": [{ "text": "checkRunChoices(copy, threadId);", "sha": "dc77a0c840ce" }],
-      "packages/sdk/src/remote/client.ts:1778-1902": [{ "text": "const entry = await assistantEntry(assistantId, signal);", "sha": "86b5698ca036" }],
+      "packages/sdk/src/remote/client.ts:1778-1902": [{ "text": "const entry = await assistantEntry(assistantId, signal);", "sha": "2027ebc69fae" }],
       "packages/sdk/src/remote/client.ts:1827-1828": [{ "text": "return cronPages(sorted, offset, limit, false, options.signal);", "sha": "01a2c8a99a73" }],
       "packages/sdk/src/remote/client.ts:1898": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/sdk/src/remote/client.ts:204-206": [{ "text": "* type State = { messages: string[]; count: number };", "sha": "e05d1d266329" }],
@@ -33,10 +33,10 @@
       "packages/studio/src/threads/idempotency.ts:112-115": [{ "text": "if (row.fingerprint !== fingerprint) {", "sha": "482a317493c1" }],
       "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
       "packages/studio/src/threads/idempotency.ts:89-94": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "188379a175a3" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2586-2600": [{ "text": "\"\"\"", "sha": "a6e36d27d5f1" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2926-2955": [{ "text": "if not isinstance(value, dict):", "sha": "128d579c68b1" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3083-3162": [{ "text": "if on_run_completed is not None:", "sha": "24e4f0f7ab9b" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:2609-2623": [{ "text": "\"\"\"", "sha": "a6e36d27d5f1" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2949-2978": [{ "text": "if not isinstance(value, dict):", "sha": "128d579c68b1" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3106-3185": [{ "text": "if on_run_completed is not None:", "sha": "24e4f0f7ab9b" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3381-3382": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }
   }
 }

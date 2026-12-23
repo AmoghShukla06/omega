@@ -5,7 +5,7 @@
  * No model service or network is used. This is deterministic composition proof, not live-provider evidence.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -168,3 +168,14 @@ for (const [surface, run] of [["line", runLine], ["live TUI", runTui]] as const)
     }, 90_000);
   });
 }
+
+it("leaves the total cost out of the ATIF trajectory when only the side call could be priced", async () => {
+  fixture.sidePriced = true;
+  fixture.leadPriced = false;
+  const { workspace, env } = fresh();
+  const atifPath = path.join(workspace, "..", "trajectory.json");
+  await runLine(workspace, { ...env, OMEGA_ATIF_PATH: atifPath }, providerFixture().provider);
+  const metrics = JSON.parse(readFileSync(atifPath, "utf8")).final_metrics;
+  expect(metrics.total_prompt_tokens).toBe(22);
+  expect(metrics).not.toHaveProperty("total_cost_usd");
+}, 90_000);

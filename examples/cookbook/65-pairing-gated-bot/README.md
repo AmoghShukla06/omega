@@ -117,7 +117,7 @@ When the gate allows a linked user, the runner passes that user's account to the
 
 <details><summary>Source</summary>
 
-The gate's account reaches the brain (`packages/gateway/src/runner.ts:175`, `packages/gateway/src/runner.ts:126`).
+The gate's account reaches the brain (`packages/gateway/src/runner.ts:233`, `packages/gateway/src/runner.ts:168`).
 
 </details>
 
@@ -152,7 +152,7 @@ A code is six characters from an alphabet without 0, O, 1, I or L, and it lives 
 
 <details><summary>Source</summary>
 
-The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/gateway/src/fs-stores.ts:23-26`); the file names (`packages/gateway/src/fs-stores.ts:6-10`, `packages/gateway/src/fs-stores.ts:114-127`); the code alphabet (`packages/gateway/src/pairing.ts:42`), lifetime (`packages/gateway/src/pairing.ts:104`) and salted hash (`packages/gateway/src/pairing.ts:107`); atomic writes and modes (`packages/gateway/src/fs-stores.ts:45-51`); reads from the file each time (`packages/gateway/src/fs-stores.ts:54-62`).
+The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/gateway/src/fs-stores.ts:25-28`); the file names (`packages/gateway/src/fs-stores.ts:6-10`, `packages/gateway/src/fs-stores.ts:191-204`); the code alphabet (`packages/gateway/src/pairing.ts:42`), lifetime (`packages/gateway/src/pairing.ts:104`) and salted hash (`packages/gateway/src/pairing.ts:107`); atomic writes and modes (`packages/gateway/src/fs-stores.ts:47-53`); reads from the file each time (`packages/gateway/src/fs-stores.ts:56-64`).
 
 </details>
 
@@ -190,7 +190,7 @@ Telegram does not sign webhook bodies. It sends back the `secret_token` you gave
 
 <details><summary>Source</summary>
 
-The gate replaces `authorize` (`packages/gateway/src/runner.ts:165-176`); de-duplication runs first (`packages/gateway/src/runner.ts:144-159`); a challenge is delivered as a reply (`packages/gateway/src/webhook-registry.ts:205-215`); the secret-token check (`packages/gateway/src/adapters/telegram.ts:69-71`, `packages/gateway/src/signature.ts:88-102`).
+The gate replaces `authorize` (`packages/gateway/src/runner.ts:223-234`); de-duplication runs first (`packages/gateway/src/runner.ts:202-217`); a challenge is delivered as a reply (`packages/gateway/src/webhook-registry.ts:205-215`); the secret-token check (`packages/gateway/src/adapters/telegram.ts:69-71`, `packages/gateway/src/signature.ts:88-102`).
 
 </details>
 
@@ -230,7 +230,7 @@ export function omegaGateway(args, gatewayHome) {
 
 <details><summary>Source</summary>
 
-The default platform list (`packages/gateway/src/gate.ts:77`); a new code replaces the old one (`packages/gateway/src/pairing.ts:126-130`); the gate repeats a live code and goes silent after `maxChallenges` (`packages/gateway/src/gate.ts:95-106`); a link is looked up by platform and user (`packages/gateway/src/gate.ts:67`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`); the typing indicator starts from `onAdmitted` (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:190`); `unlink` (`packages/gateway/src/identity-store.ts:100`); the management subcommands (`packages/cli/src/gateway/gateway-manage.ts:30`); `status` reads pending pairings without the salt (`packages/cli/src/gateway/gateway-manage.ts:183`).
+The default platform list (`packages/gateway/src/gate.ts:77`); a new code replaces the old one (`packages/gateway/src/pairing.ts:126-130`); the gate repeats a live code and goes silent after `maxChallenges` (`packages/gateway/src/gate.ts:95-106`); a link is looked up by platform and user (`packages/gateway/src/gate.ts:67`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:209-211`); the typing indicator starts from `onAdmitted` (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:248`); `unlink` (`packages/gateway/src/identity-store.ts:100`); the management subcommands (`packages/cli/src/gateway/gateway-manage.ts:30`); `status` reads pending pairings without the salt (`packages/cli/src/gateway/gateway-manage.ts:183`).
 
 </details>
 

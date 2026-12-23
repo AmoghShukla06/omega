@@ -24,6 +24,7 @@ import { ipAddressScope, normalizeUrlHostname } from "./ip-address-policy.js";
 import { ownField } from "./own-fields.js";
 import { defineTool } from "./tools.js";
 import type { JsonObject, JsonValue, ToolDefinition, ToolExecutionContext } from "./types.js";
+import { isPathSegment } from "./path-segment.js";
 
 /** The largest request body the tools send, in bytes. A larger body is refused. */
 export const REQUESTS_TOOLKIT_MAX_BODY_BYTES = 256 * 1024;
@@ -236,11 +237,20 @@ export function createRequestsToolkit(options: RequestsToolkitOptions): ToolDefi
     const pathParams = declaredField(input, "pathParams");
     if (pathParams !== undefined) {
       if (typeof pathParams !== "object" || pathParams === null || Array.isArray(pathParams)) throw new RequestsToolError("invalid_input", method, "");
-      text = text.replace(/\{([A-Za-z0-9_-]{1,64})\}/g, (whole, name: string) => {
+      const fill = (part: string): string => part.replace(/\{([A-Za-z0-9_-]{1,64})\}/g, (whole, name: string) => {
         const value = ownField(pathParams, name);
         if (typeof value === "string" && value.length > MAX_URL_CHARS) throw new RequestsToolError("invalid_input", method, "");
         return typeof value === "string" ? encodeURIComponent(value) : whole;
       });
+      // A path segment that a value turns into "", "." or ".." would send the request to a parent path.
+      const queryAt = raw.search(/[?#]/);
+      const pathEnd = queryAt < 0 ? raw.length : queryAt;
+      const path = raw.slice(0, pathEnd).split(/([/\\])/).map((part) => {
+        const filled = fill(part);
+        if (filled !== part && !isPathSegment(filled.replace(/%2e/giu, "."))) throw new RequestsToolError("invalid_input", method, "");
+        return filled;
+      }).join("");
+      text = path + fill(raw.slice(pathEnd));
     }
     // The cap holds for the URL as sent, so it is checked again after substitution, before the next pattern runs.
     if (text.length > MAX_URL_CHARS) throw new RequestsToolError("invalid_input", method, "");
