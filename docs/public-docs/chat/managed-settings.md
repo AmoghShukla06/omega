@@ -84,7 +84,7 @@ A command also asks when:
 - A `tools.ask` or `tools.deny` rule matches a command anywhere in the line, including one that another program starts, as in `timeout 5 curl`. Rules compare text, so a rule for `npm install` does not match `npm i`.
 - The line uses variables, substitutions, escapes, assignments or a word that reads like one (`'pkg[extra]'`, `foo==1.0`, `curl -d a=b`), a `%` outside an `https://` address, unquoted `*`, `?`, `[ ]` or `{ }`, or a quoted word with a space in it, or is longer than 2,000 characters.
 - It is a `git` command that uses the network, such as `git clone`, or a `curl` call with an upload option such as `-d`, `-F` or `-T`.
-- The host cannot confine the shell.
+- The shell is not confined, because the host cannot do it or `sandbox.confineShell` is `off`.
 
 A rule covers more than the line shows:
 
