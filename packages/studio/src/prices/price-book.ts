@@ -7,7 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES } from "@omega/core";
+import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES, withFileLock } from "@omega/core";
 import {
   parseStudioPriceModel, parseStudioPriceRates, StudioProtocolError, type StudioModelPrice, type StudioPriceRates, type StudioPriceTable
 } from "@omega/studio-protocol";
@@ -83,7 +83,7 @@ export class StudioPriceBook implements StudioPriceLookup {
     return { prices, file: this.shownFile(), problem };
   }
 
-  /** Sets your price for a model and writes the file. */
+  /** Sets your price for a model and writes the file. Call it through changeStudioPrices, which keeps other processes out. */
   set(model: string, given: unknown, at: Date = new Date()): StudioPriceTable {
     const id = parseStudioPriceModel(model);
     const rates = parseStudioPriceRates(given);
@@ -93,15 +93,24 @@ export class StudioPriceBook implements StudioPriceLookup {
     return this.table();
   }
 
-  /** Removes your price for a model (404 when you set none) and writes the file. */
+  /** Removes your price for a model (404 when you set none) and writes the file. Call it through changeStudioPrices. */
   remove(model: string): StudioPriceTable {
-    const rows = this.writable();
-    if (!rows.delete(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
+    const rows = this.rowsWithYours(model);
+    rows.delete(model);
     this.save(rows);
     return this.table();
   }
 
+  /** Every row of yours, to change; throws (404) when you set no price for `model`. */
+  rowsWithYours(model: string): Map<string, YourRow> {
+    const rows = this.writable();
+    if (!rows.has(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
+    return rows;
+  }
+
   private writable(): Map<string, YourRow> {
+    // Read the file even when its stamp is unchanged: a save within the same clock tick can keep both size and time.
+    if (this.file !== undefined) this.loaded = { ...this.loaded, stamp: "unread" };
     const { rows, problem } = this.rows();
     if (problem !== null) {
       throw new StudioProtocolError("prices_file_invalid", `${problem} Fix it or remove it, then set the price again.`, 409, { file: this.shownFile() });
@@ -135,6 +144,24 @@ export class StudioPriceBook implements StudioPriceLookup {
     if (this.root === undefined) return this.file;
     const relative = path.relative(this.root, this.file);
     return relative.startsWith("..") || path.isAbsolute(relative) ? this.file : relative;
+  }
+}
+
+/**
+ * Runs one change to your prices (`set` or `remove`) while no other Omega process makes one. A change reads the file and
+ * then writes all of it, so of two changes at the same moment the later write dropped the other's price. Reading a price
+ * takes no lock. A lock left by a process that stopped is taken over.
+ */
+export async function changeStudioPrices(book: StudioPriceBook, change: () => StudioPriceTable, timeoutMs = 10_000): Promise<StudioPriceTable> {
+  if (book.file === undefined) return change();
+  mkdirSync(path.dirname(book.file), { recursive: true });
+  let locked = false;
+  try {
+    return await withFileLock(`${book.file}.lock`, async () => { locked = true; return change(); }, { timeoutMs });
+  } catch (error) {
+    // Only the wait itself ends in an error without a code; a folder that cannot be written keeps its own error.
+    if (locked || (error as NodeJS.ErrnoException).code !== undefined) throw error;
+    throw new StudioProtocolError("storage_unavailable", `Another process is changing ${FILE}, so nothing was changed. Try again.`, 503);
   }
 }
 

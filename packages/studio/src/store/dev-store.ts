@@ -32,7 +32,7 @@ import { setupWriteKeySchema, StudioWriteKeys } from "../idempotency/write-keys.
 import { setupIdempotencySchema, StudioIdempotencyStore } from "../threads/idempotency.js";
 import { setupThreadSchema, StudioThreadStore } from "../threads/thread-store.js";
 import { applyStudioRetention, deleteLocalRunRows, deleteStudioRuns, type StudioRetentionPolicy, type StudioRetentionReport } from "./retention.js";
-import { assertWalStoreFile, openExistingWalStudioSqlite, openReadOnlyStudioSqlite, openStudioSqlite, readStudioStoreSnapshot, snapshotStudioSqlite, sqliteTransaction, StudioStoreChangedError, type SqliteConnection, type StudioStoreExclusion, type StudioStoreVolume } from "./sqlite.js";
+import { assertWalStoreFile, openExistingWalStudioSqlite, openReadOnlyStudioSqlite, explainLockedStore, openStudioSqlite, readStudioStoreSnapshot, snapshotStudioSqlite, sqliteTransaction, StudioStoreChangedError, type SqliteConnection, type StudioStoreExclusion, type StudioStoreVolume } from "./sqlite.js";
 import { copyRuntimeIdentity, guardRevisionOwnership, OWNERSHIP_VERSION, readRevisionEvidence, RevisionOwnership, runtimeKey, setupRevisionOwnership, type ElectionRequest, type RevisionEvidence, type RuntimeIdentity } from "./revision-ownership.js";
 import { setupRevisionControl } from "./revision-control.js";
 import { SqliteRevisionLedger, type RevisionLedger } from "./revision-ledger.js";
@@ -287,7 +287,7 @@ export class StudioDevStore {
     } catch (error) {
       ownedRuns?.close();
       db.close();
-      throw error;
+      throw explainLockedStore(error, location);
     }
   }
 

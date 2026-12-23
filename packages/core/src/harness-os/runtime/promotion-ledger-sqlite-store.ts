@@ -76,7 +76,7 @@ class PromotionLedgerSqliteStore implements PromotionLedgerStore {
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "promotion-ledger", options.timeoutMs ?? 5_000);
     }
     setupPromotionLedgerSchema(db);
     return new PromotionLedgerSqliteStore(db, databasePath);
@@ -253,3 +253,6 @@ function sqliteNullableText(value: string | undefined): string | null {
 function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../../sqlite-wal.js";

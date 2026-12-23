@@ -10,7 +10,7 @@
 
 import { makeEntry, type OmegaOperationAuthorization } from "@omega/core";
 import type { StudioReceipt } from "@omega/studio-protocol";
-import { openStudioSqlite, sqliteTransaction, sqliteWrite, type SqliteConnection } from "../store/sqlite.js";
+import { explainLockedStore, openStudioSqlite, sqliteTransaction, sqliteWrite, type SqliteConnection } from "../store/sqlite.js";
 import type { StudioReceiptRow } from "./receipt-chain.js";
 import { checkReceiptChain, type StudioReceiptHead, type StudioReceiptPlace } from "./receipt-verify.js";
 
@@ -64,7 +64,7 @@ export class StudioAuditFile {
         const count = Number(db.prepare("SELECT COUNT(*) AS n FROM omega_audit_log").get()?.n ?? 0);
         if (count === 0) db.exec("INSERT INTO studio_receipt_head (id, height, last_hash) VALUES (1, 0, NULL) ON CONFLICT(id) DO NOTHING;");
       });
-    } catch (error) { db.close(); throw error; }
+    } catch (error) { db.close(); throw explainLockedStore(error, location); }
     return new StudioAuditFile(db);
   }
 

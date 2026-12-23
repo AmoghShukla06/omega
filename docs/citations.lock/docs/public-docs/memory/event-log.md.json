@@ -32,7 +32,7 @@
       "packages/memory/src/event-log/postgres-store.ts:322-360": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "3b226a31a20d" }],
       "packages/memory/src/event-log/postgres-store.ts:483-489": [{ "text": "}", "sha": "569681a86b67" }],
       "packages/memory/src/event-log/sqlite-store.ts:173-176": [{ "text": "event.producer.id,", "sha": "34ebd7211240" }],
-      "packages/memory/src/event-log/sqlite-store.ts:23-77": [{ "text": "/** Options for `createMemorySqliteEventStore`, the `node:sqlite` backend for the governed event log. */", "sha": "897186549130" }],
+      "packages/memory/src/event-log/sqlite-store.ts:23-77": [{ "text": "/** Options for `createMemorySqliteEventStore`, the `node:sqlite` backend for the governed event log. */", "sha": "101ffe9d3bf3" }],
       "packages/memory/src/event-log/sqlite-store.ts:234-292": [{ "text": "function setupMemoryEventSchema(db: MemorySqliteDatabase): void {", "sha": "456b6662f981" }, { "text": "function setupMemoryEventSchema(db: MemorySqliteDatabase): void {", "sha": "456b6662f981" }],
       "packages/memory/src/event-log/sqlite-store.ts:321-328": [{ "text": "function importMemoryNodeSqlite(): MemorySqliteModule {", "sha": "b065f9a43287" }],
       "packages/memory/src/event-log/translator.ts:101-222": [{ "text": "export function createMemoryTranslator(config: MemoryTranslatorConfig): MemoryTranslator {", "sha": "e74cca8333a3" }],

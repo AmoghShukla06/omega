@@ -1,7 +1,8 @@
 /**
  * The local paths a Studio boundary refusal names, as lines for the terminal. The refusal carries them in its
  * `details` (a refused file and the admitted directories), never in its message: the message is what crash
- * telemetry reads, and telemetry carries no local paths. Anything else returns "".
+ * telemetry reads, and telemetry carries no local paths. A Studio database another process holds is named the same way.
+ * Anything else returns "".
  */
 export function boundaryRefusalDetailLines(error: unknown): string {
   if (error === null || typeof error !== "object") return "";
@@ -11,6 +12,8 @@ export function boundaryRefusalDetailLines(error: unknown): string {
     const value: unknown = Object.getOwnPropertyDescriptor(details, name)?.value;
     return typeof value === "string" && value.length > 0 ? value : undefined;
   };
+  const lockedFile = field("lockedFile");
+  if (lockedFile !== undefined) return `  Locked file: ${lockedFile}\n`;
   const refusedFile = field("refusedFile");
   if (refusedFile === undefined) return "";
   const lines: string[] = [`  Refused file: ${refusedFile}`];

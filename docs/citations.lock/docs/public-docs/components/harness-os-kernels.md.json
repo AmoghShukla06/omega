@@ -51,7 +51,7 @@
       "packages/core/src/harness-os/runtime/create-harness-os.ts:485": [{ "text": "if (durable && planes.artifacts !== false) {", "sha": "5e5018facbff" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175": [{ "text": "export function createDurableProcessKernel(", "sha": "2e5d5599fd73" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:217-222": [{ "text": "/** Open a synchronous SQLite-backed process-kernel snapshot store. */", "sha": "8634aef08df2" }],
-      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-275": [{ "text": "class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {", "sha": "b5f0f9b648bc" }],
+      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-275": [{ "text": "class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {", "sha": "b1fbcf149527" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:27-43": [{ "text": "/** Kernel methods that change state; each is followed by a snapshot write-through. */", "sha": "89616d3748a7" }],
       "packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50": [{ "text": "export function createPromotionLedgerPostgresStore(options: PromotionLedgerPostgresStoreOptions): PromotionLedgerStore {", "sha": "9752dfcc3305" }],
       "packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40": [{ "text": "export function createPromotionLedgerSqliteStore(options: PromotionLedgerSqliteStoreOptions): PromotionLedgerStore {", "sha": "aed104bf47b9" }],
