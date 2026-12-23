@@ -144,8 +144,8 @@ async function openCard(columns: number, rows: number, names: readonly string[])
   const env = { OMEGA_HOME: path.join(root, "home") } as NodeJS.ProcessEnv;
   mkdirSync(path.join(folder, ".omega"), { recursive: true });
   const providers = {
-    p1: { baseUrl: "https://one.example.test/v1", defaultModel: "m1" },
-    p2: { baseUrl: "https://two.example.test/v1", defaultModel: "m2" },
+    p1: { baseUrl: "https://one.example.test/v1", defaultModel: "m1", auth: { env: "P1_KEY" } },
+    p2: { baseUrl: "https://two.example.test/v1", defaultModel: "m2", auth: { env: "P2_KEY" } },
   };
   writeFileSync(
     path.join(folder, ".omega", "models.json"),

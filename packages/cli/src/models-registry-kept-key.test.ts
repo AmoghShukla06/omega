@@ -193,7 +193,7 @@ describe("the key file is locked or broken", () => {
         action: "provider-remove",
         removedCredential: false,
         keptCredential: key,
-        credentialError: expect.stringContaining("invalid JSON"),
+        credentialError: expect.stringContaining("not valid JSON"),
       },
     });
   });
