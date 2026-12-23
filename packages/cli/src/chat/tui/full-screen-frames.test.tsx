@@ -555,6 +555,24 @@ describe("full-screen chat", () => {
     expect(resumed?.raw).toBe(true);
     expect(await cursorAfter(resumed!.written)).toEqual(inTheDraft);
   });
+  it("takes keys one by one, and whole pastes, after a stop it did not ask for", async () => {
+    const stdout = new ScreenStdout(100, 30);
+    const stdin = new QuietStdin();
+    // The terminal's mode, and the mode Node believes it has: Node does not set that one again.
+    const terminal = { raw: false, believed: false };
+    stdin.setRawMode = (on?: boolean): void => {
+      if (terminal.believed === (on === true)) return;
+      terminal.believed = on === true;
+      terminal.raw = terminal.believed;
+    };
+    await openChat(stdout, stdin);
+    expect(terminal.raw).toBe(true);
+    terminal.raw = false; // the shell's doing, while the chat is stopped
+    stdout.take();
+    process.emit("SIGCONT");
+    expect(terminal.raw).toBe(true);
+    expect(stdout.take()).toContain(`${ESC}[?2004h`);
+  });
   it("shows the shell a cursor when the chat hides its own", async () => {
     const stdout = new ScreenStdout(40, 8);
     vi.spyOn(process, "kill").mockReturnValue(true);

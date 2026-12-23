@@ -43,6 +43,31 @@ export interface SuspendTuiToShellOptions {
   readonly process?: TuiSuspendProcess;
 }
 
+/**
+ * A stop the chat did not ask for (`kill -TSTP`, `kill -STOP`) gives it no moment to hand the terminal over. The
+ * shell then sets the terminal to whole lines and turns bracketed paste off, and `fg` brings neither back.
+ * Returns what ends this.
+ */
+export function restoreTuiAfterStop(options: {
+  readonly stdout: TtyControlStream;
+  /** The terminal's own switch, as in {@link SuspendTuiToShellOptions.setRawMode}. */
+  readonly setRawMode: (enabled: boolean) => void;
+  /** False while another program, such as the person's editor, has the terminal. */
+  readonly ownsTerminal: () => boolean;
+}): () => void {
+  const onContinue = (): void => {
+    if (!options.ownsTerminal()) return;
+    // Node skips a mode it believes is set already, so switch it off first.
+    options.setRawMode(false);
+    options.setRawMode(true);
+    writeTtyControlSequence(options.stdout, BRACKETED_PASTE_ENABLE);
+  };
+  process.on("SIGCONT", onContinue);
+  return () => {
+    process.off("SIGCONT", onContinue);
+  };
+}
+
 /** Suspend a raw-mode TUI like a normal POSIX terminal program and restore it after `fg`. */
 export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
   const { stdout } = options;

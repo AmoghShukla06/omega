@@ -19,7 +19,7 @@ import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
-import { suspendTuiToShell } from "./suspend-to-shell.js";
+import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -1481,6 +1481,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setTranscriptKey((key) => key + 1);
     },
   });
+
+  useEffect(() => !isRawModeSupported || stdout?.isTTY !== true ? undefined : restoreTuiAfterStop({
+    stdout,
+    setRawMode: (enabled) => { stdin.setRawMode(enabled); },
+    ownsTerminal: () => !editorOpenRef.current,
+  }), [stdout, stdin, isRawModeSupported]);
 
   // A session-replacing command (/new, /clear, resume, /rewind, /delete confirm, /undo, /redo) never
   // runs under live work: it would change the transcript or history the running turn still writes to.
