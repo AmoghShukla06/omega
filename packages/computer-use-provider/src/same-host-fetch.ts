@@ -115,8 +115,12 @@ function unescaped(text: string): string {
 /** The end of a word that names a key: `api_key`, `accessToken`, `X-Amz-Signature`; not `keyword`, `author`, `design`. */
 const NAMES_KEY =
   /(?:key|token|secret|sig|signature|auth|authorization|credentials?|password)(?![a-z])/i;
+/** `RegExp.prototype.test` as it was when this module loaded, so nothing in the process can change the answer later. */
+const REGEXP_TEST = RegExp.prototype.test;
+const regExpTest = (pattern: RegExp, value: string): boolean =>
+  Reflect.apply(REGEXP_TEST, pattern, [value]) as boolean;
 /** Whether a parameter is named like a key. */
-const namesKey = (name: string) => NAMES_KEY.test(name.replace(/([a-z])([A-Z])/g, "$1 $2"));
+const namesKey = (name: string) => regExpTest(NAMES_KEY, name.replace(/([a-z])([A-Z])/g, "$1 $2"));
 
 /**
  * Why a request stops at a redirect from `from` to `to` that repeats its query, or `undefined` when it may go on. A
