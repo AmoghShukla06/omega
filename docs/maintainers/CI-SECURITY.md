@@ -17,11 +17,45 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 | `security.yml` | `secrets` | no unreviewed secret in this change's commits or in the commit's tree (gitleaks) |
 | `security.yml` | `dependencies` | no high or critical advisory the baseline does not accept (OSV-Scanner) |
 | `security.yml` | `sast` | no Semgrep finding the baseline does not list |
-| `security.yml` | `codeql` | CodeQL security analysis |
+| `security.yml` | `codeql-part`, `codeql` | CodeQL's default security suite over the JavaScript, TypeScript and Python of the commit, divided over parallel jobs; `codeql` fails unless every part passed and together they ran the whole suite (see "CodeQL in parallel parts") |
 
 The Studio page's browser suite (`packages/studio-ui/e2e`, Chromium, Firefox and WebKit) is not wired in `ci.yml` yet; run it locally with `pnpm --filter "@omega/cli..." build`, Playwright's browsers installed, then `pnpm --filter @omega/studio-ui test:e2e`.
 
 `security.yml` also runs `secrets-history` (gitleaks over commit history) every Tuesday and on manual dispatch.
+
+## CodeQL in parallel parts
+
+One CodeQL job needed 103 minutes for a push to `main` (7a8d395b): reading the TypeScript 10, importing it
+4, the JavaScript queries 85, Python 1.3 and the database upload 2. So `security.yml` runs it as `codeql-part`,
+one job for Python and ten for JavaScript, and `codeql`, which joins them. Every part reads the same commit and
+the same files with the pinned bundle; only the queries are divided.
+
+- `scripts/ci/security/codeql-parts.json` lists the query ids of every JavaScript part but `javascript-rest`,
+  which runs the default suite without the listed ones. A query that a new bundle adds runs there with no edit;
+  move it to a listed part when that part becomes the slowest.
+- CodeQL reads TypeScript on one thread, whatever `threads` says. `codeql.mjs extract` runs its extractor on four
+  groups of directories at once. The last one takes every path the others were not given, so a new directory is
+  always read. The facts it writes are the same, file for file, as those of one extractor.
+- Each part records the queries that left a result in its database and the bundle's default suite. `codeql.mjs
+  merge` refuses a missing or repeated part, another commit, a query of the suite that did not run, one that ran
+  twice, and a merge that lost a result.
+- `codeql` keeps the name `CodeQL (public repository only)`, which the ruleset requires. It has `always()`, because
+  a skipped check does not block a merge, and accepts nothing but success from every part.
+
+GitHub knows an analysis by its workflow file, job id, matrix and category (`.github/workflows/security.yml:codeql`,
+none, `omega-oss`), and compares a pull request with the same analysis on its base. The parts upload no results; the
+`codeql` job uploads the joined ones once under those same values, so no alert is closed or opened by the split.
+Do not rename the job or the category, and do not let the parts upload on their own: the old analysis would stay
+on the Security page, and its alerts would stay open there even once fixed, until somebody deletes it.
+
+Measured on 7a8d395b: the divided and the undivided analysis give the same 651 alerts (rule, file, line, column and
+fingerprint). In three rules that can name several sources (`js/insufficient-password-hash`,
+`js/polynomial-redos`, `js/shell-command-injection-from-environment`) CodeQL's choice of the source in the message
+differs from run to run; two undivided runs over one commit differ in the same way.
+
+To try a new division, change the lists and run a part's queries against one database; `--evaluator-log` with
+`codeql generate log-summary` gives the time of each step and the queries that need it. About 1,100 thread-seconds
+are needed by every data-flow query and repeated in each part, so more parts help less and less.
 
 ## The workflow policy
 
@@ -328,7 +362,9 @@ These are settings and registrations only the owner can make. Until each is done
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job
    reports without gating merges (version-policy.yml's `node-lines`, the Node lines not yet in the support
-   matrix), so it need not be required. Require code scanning results (CodeQL) on the default branch.
+   matrix), so it need not be required. Require `CodeQL (public repository only)` (security.yml) too, but none of its
+   `codeql-part` jobs: it fails unless all of them passed. It is not in that list, because it runs only while the
+   repository is public. Require code scanning results (CodeQL) on the default branch.
 7. Restrict release tags. In a tag ruleset targeting `refs/tags/v*`: restrict creations, updates and
    deletions, with only the approver on the bypass list. The environment reviewer is still the gate on
    every publish; this stops a writer from pushing a release tag on a commit whose `publish.yml` was
