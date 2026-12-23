@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5156,
+    "filesScanned": 5159,
     "variables": 665,
     "documented": 529,
     "undocumented": 136,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 143,
-    "readSites": 691,
+    "readSites": 692,
     "namedSites": 866
   },
   "describedButNotFound": [
@@ -152,7 +152,7 @@
       "packages/core/src/testing/credential-custody-fake.ts:338"
     ],
     "OMEGA_DENIED_TOOL_UNAVAILABLE": [
-      "packages/agent-server/src/serve/mounts/channel-send.ts:129",
+      "packages/agent-server/src/serve/mounts/channel-send.ts:109",
       "packages/core/src/anthropic-message-batches.ts:94",
       "packages/core/src/anthropic-message-batches.ts:293",
       "packages/core/src/denied-tool-unavailable.ts:20",
@@ -273,14 +273,14 @@
       "packages/core/src/model-http-fetch.ts:50"
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
-      "packages/agent-server/src/serve/mounts/channel-send.ts:128",
+      "packages/agent-server/src/serve/mounts/channel-send.ts:108",
       "packages/core/src/models.ts:9029"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
     ],
     "OMEGA_MODEL_REFUSAL": [
-      "packages/agent-server/src/serve/mounts/channel-send.ts:128",
+      "packages/agent-server/src/serve/mounts/channel-send.ts:108",
       "packages/cli/src/society/member-output-check.ts:180",
       "packages/core/src/model-refusal.ts:6"
     ],
@@ -1027,7 +1027,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/backend.ts:1470",
+        "packages/cli/src/connect/configured-endpoint.ts:41",
         "packages/cli/src/memory-embedder-selection.ts:239",
         "packages/core/src/azure-openai-provider.ts:219"
       ],
@@ -1061,7 +1061,7 @@
       "reads": [
         "packages/cli/src/connect/azure-cli.ts:40",
         "packages/cli/src/connect/azure-cli.ts:120",
-        "packages/cli/src/connect/backend.ts:1459",
+        "packages/cli/src/connect/configured-endpoint.ts:81",
         "packages/cli/src/memory-embedder-selection.ts:234",
         "packages/core/src/azure-openai-provider.ts:212"
       ],
@@ -4981,9 +4981,11 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/second-signal.ts:122",
         "packages/core/src/sandbox-orphan-reap.ts:18",
         "packages/core/src/shell-background-jobs.ts:26"
       ],
@@ -5868,7 +5870,7 @@
         "packages/cli/src/init-command.ts:1477",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
-        "packages/cli/src/providers/live-key-check.ts:214",
+        "packages/cli/src/providers/live-key-check.ts:219",
         "packages/cli/src/telemetry/config.ts:244",
         "packages/cli/src/update/auto-update.ts:51"
       ],
@@ -9167,15 +9169,15 @@
         "packages/cli/src/connect/backend.ts:1055",
         "packages/cli/src/connect/model-list-refresh.ts:447",
         "packages/cli/src/memory-embedder-selection.ts:339",
-        "packages/cli/src/providers/resolve-selection.ts:384",
-        "packages/cli/src/providers/resolve-selection.ts:385",
+        "packages/cli/src/providers/resolve-selection.ts:410",
+        "packages/cli/src/providers/resolve-selection.ts:411",
         "packages/core/src/models.ts:7339"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:497"
       ],
       "literals": [
-        "packages/cli/src/providers/live-key-check.ts:179"
+        "packages/cli/src/providers/live-key-check.ts:182"
       ]
     },
     "OPENCODE_API_KEY": {

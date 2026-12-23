@@ -12,7 +12,7 @@
       "packages/cli/src/auth-command.ts:715-758": [{ "text": "for (const vendor of VENDORS) {", "sha": "4f29f6ea9668" }],
       "packages/cli/src/auth-command.ts:926-936": [{ "text": "// `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical", "sha": "11317c99fc87" }],
       "packages/cli/src/auth-command.ts:985-994": [{ "text": "// Accept a key inline (--key <v>), else prompt for a masked paste.", "sha": "7070848e6711" }],
-      "packages/cli/src/connect/backend.ts:1492-1514": [{ "text": "if (profile.kind === \"anthropic\") {", "sha": "f487062bcd68" }],
+      "packages/cli/src/connect/backend.ts:1468-1490": [{ "text": "if (profile.kind === \"anthropic\") {", "sha": "f487062bcd68" }],
       "packages/cli/src/connect/providers.ts:131-153": [{ "text": "anthropic: {", "sha": "845ed01df587" }],
       "packages/cli/src/connect/store.ts:132-135": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
       "packages/cli/src/connect/store.ts:198-204": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],
