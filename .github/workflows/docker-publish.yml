@@ -161,6 +161,13 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.build.yml run --rm --entrypoint sh omega-computer-use -c 'test "$(id -u)" = 1000 && for b in xdotool scrot ffmpeg Xvfb x11vnc jwm; do command -v "$b" >/dev/null || exit 1; done'
           docker compose -f docker-compose.yml -f docker-compose.build.yml run --rm --no-deps --entrypoint sh omega-browser-takeover -c 'test -x /usr/local/bin/entrypoint.sh && test -f /usr/local/lib/omega-browser-takeover/cdp-token-bridge.mjs && id omega-chromium >/dev/null'
 
+      # The multinode image used to be covered only by the kind workflow. Run its real Compose
+      # deployment here too, so release tags prove the source-built image starts and fails over.
+      - name: Build and smoke-start the multinode image
+        run: |
+          set -euo pipefail
+          node examples/multinode/deploy/prove-three-replicas.mjs
+
       - name: Remove the containers, volumes and images
         if: ${{ always() }}
         run: docker compose -f docker-compose.yml -f docker-compose.build.yml --profile cli --profile sandbox --profile computer-use down --volumes --rmi all || true

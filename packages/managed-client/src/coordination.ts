@@ -10,6 +10,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type OmegaCoordinationObject = Readonly<Record<string, OmegaJsonValue>>;
 
@@ -1409,9 +1410,6 @@ function childQuery<S extends string>(
   };
 }
 
-function seg(value: string): string {
-  return encodeURIComponent(value);
-}
 
 function overrides(options?: OmegaRequestOptions): Record<string, unknown> {
   if (options === undefined) return {};

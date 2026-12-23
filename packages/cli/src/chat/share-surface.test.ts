@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createChatShare,
   createShareSlashCommand,
+  extractChatShareWorkflow,
   listChatShares,
   renderChatShareHtml,
   revokeChatShare,
@@ -59,7 +60,49 @@ describe("shared page", () => {
   });
 });
 
+describe("portable shared page", () => {
+  it("puts the latest deliverable before a collapsed transcript and embeds inert workflow JSON", () => {
+    const workflow = { id: "handoff", name: "handoff", nodes: [] };
+    const page = renderChatShareHtml({
+      sessionId: "chat-1",
+      workspace: "/Users/alice/work/app",
+      createdAt: "2026-12-14T00:00:00.000Z",
+      messages: history,
+      deliverable: "Result from /Users/alice/work/app",
+      workflow
+    });
+    expect(page.html.indexOf("Latest deliverable")).toBeLessThan(page.html.indexOf("<details>"));
+    expect(page.html).toContain("<details><summary>Transcript");
+    expect(page.html).toContain('type="application/json" data-omega-workflow="omega-chat-share-workflow/v1"');
+    expect(extractChatShareWorkflow(page.html)).toEqual(workflow);
+    expect(page.html).not.toContain("alice");
+  });
+});
+
 describe("/share", () => {
+  it("writes --file without starting the local link server", async () => {
+    const e = env();
+    let out = "";
+    let started = false;
+    const io = { env: e, stdout: { write: (text: string) => { out += text; return true; } } } as unknown as ChatCommandIo;
+    const command = createShareSlashCommand<unknown>({
+      io,
+      json: false,
+      workspaceRoot: e.HOME!,
+      getSessionId: () => "chat-1",
+      getHistory: () => history,
+      getDeliverable: () => "The deliverable",
+      startServer: async () => { started = true; throw new Error("must not start"); }
+    });
+    await command.run("/share --file result.html", {} as never);
+    const file = path.join(e.HOME!, "result.html");
+    expect(started).toBe(false);
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain("Latest deliverable");
+    expect(listChatShares(e.HOME!)).toEqual([]);
+    expect(out).toContain(`Saved a portable share to ${file}`);
+  });
+
   it("creates a link that serves the page, lists it, and revoke ends the link and deletes the file", async () => {
     const e = env();
     let out = "";

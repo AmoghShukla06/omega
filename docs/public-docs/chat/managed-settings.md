@@ -37,7 +37,7 @@ Every supported top-level key in `managed-settings.json`:
 | --- | --- | --- |
 | `disableHooks` | `boolean` | When `true`, disables all lifecycle hooks (workspace and managed). |
 | `allowManagedHooksOnly` | `boolean` | When `true`, ignores `.omega/hooks.json` in repositories and runs only hooks defined under managed `hooks`. |
-| `hooks` | `object` | Declarative lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
+| `hooks` | `object` | Declarative lifecycle hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
 | `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
 | `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries (never bypasses sandbox denylists or `tools.deny`). |
@@ -51,7 +51,7 @@ Every supported top-level key in `managed-settings.json`:
 | `auth.forceOrgId` | `string` | Requires a specific organization ID (`--org` or `OMEGA_ORG_ID`). |
 | `auth.allowedOrgIds` (alias `auth.allowedOrgs`) | `string[]` | Allowlist of permitted organization IDs. |
 | `auth.allowedProviders` | `string[]` | Allowlist of permitted provider/backend IDs (for example `["future-agi", "anthropic"]`). |
-| `models.allowlist` | `string[]` | Glob patterns of allowed model IDs enforced by `/model`, `/getstarted use`, the local-server choice in `omega setup`, and chat startup. A pattern matches the ID alone (`claude-*`) or with its provider: `together/*` and `together:*` cover every Together model. |
+| `models.allowlist` | `string[]` | Glob patterns of allowed model IDs, enforced by chat (startup, `/model`, `/getstarted use`), by the local-server choice in `omega setup`, and by the commands that call a model themselves, such as `omega run`, `omega society run`, `omega mcp serve`, `omega web`, `omega eval` and `omega code-worker`. A refused command exits with code 2 and sends nothing. A pattern matches the ID alone (`claude-*`) or with its provider, by any of the provider's names: `google/*`, `google:*` and `gemini:*` cover every Google model. |
 | `models.denylist` | `string[]` | Glob patterns of blocked model IDs, written the same way (takes precedence over `models.allowlist`). |
 | `models.defaultModel` | `string` | Default model policy hint for managed sessions. |
 | `modes.disableBypassMode` (alias `modes.disableFullAccessMode`) | `boolean` | Blocks `full-access` mode at launch (`--full-access`, `--yolo`, `--dangerously-allow-all-tools`), via `/permission-profile`, and in the approval gate. |

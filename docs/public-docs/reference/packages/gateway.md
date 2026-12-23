@@ -16,7 +16,7 @@ npm install @future-agi/omega-gateway@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 99 |
+| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 100 |
 
 ## `@omega/gateway` value exports
 
@@ -48,6 +48,7 @@ npm install @future-agi/omega-gateway@1.8.2
 | `buildSendMessageRequest` | function | Build the `sendMessage` HTTP request (url + JSON body). | `packages/gateway/src/adapters/telegram.ts` |
 | `buildSessionKey` | function | Build the conversation session key for a source: - DM: `platform:dm:<chatId>[:t:<threadId>]` (one private conversation per chat) - group/channel: `platform:<chatType>:<chatId>:u:<userId>[:t:<threadId>]` (per-USER in the shared room) | `packages/gateway/src/session-key.ts` |
 | `chunkMessage` | function | Reply chunking — split a reply into platform-sized pieces WITHOUT cutting mid-line where avoidable: greedily pack whole lines; hard-split any single line longer than the limit. | `packages/gateway/src/chunk.ts` |
+| `createFsGatewayDedupeStore` | function | The durable dedupe store of the local `omega gateway`, in `gateway-dedupe.json` under the gateway home. | `packages/gateway/src/fs-stores.ts` |
 | `createFsIdentityPersistence` | function | Fs-backed identity persistence under the gateway home. | `packages/gateway/src/fs-stores.ts` |
 | `createFsIdentityStore` | function | The fs-backed identity store both the daemon and the CLI construct. | `packages/gateway/src/fs-stores.ts` |
 | `createFsPairingPersistence` | function | Fs-backed pairing persistence under the gateway home. | `packages/gateway/src/fs-stores.ts` |

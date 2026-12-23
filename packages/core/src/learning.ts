@@ -4328,6 +4328,7 @@ function normalizeLearningSkillSandboxPolicy(policy: SandboxPolicy): SandboxPoli
     inheritEnv: policy.inheritEnv ?? false,
     secretEnv: policy.secretEnv ?? [],
     commandAllowlist: policy.commandAllowlist,
+    trustedCommandLines: policy.trustedCommandLines,
     commandDenylist: policy.commandDenylist
   }) as unknown as SandboxPolicy;
 }
@@ -4373,6 +4374,7 @@ function sandboxPolicyFromJson(value: JsonValue | undefined): SandboxPolicy | un
     inheritEnv: typeof value.inheritEnv === "boolean" ? value.inheritEnv : undefined,
     secretEnv: stringListFromJson(value.secretEnv),
     commandAllowlist: stringListFromJson(value.commandAllowlist),
+    trustedCommandLines: stringListFromJson(value.trustedCommandLines),
     commandDenylist: stringListFromJson(value.commandDenylist)
   }) as unknown as SandboxPolicy;
 }
@@ -7150,6 +7152,7 @@ function sandboxPolicyToJson(policy: SandboxPolicy): JsonObject {
     inheritEnv: policy.inheritEnv,
     secretEnv: policy.secretEnv !== undefined ? [...policy.secretEnv] : undefined,
     commandAllowlist: policy.commandAllowlist !== undefined ? [...policy.commandAllowlist] : undefined,
+    trustedCommandLines: policy.trustedCommandLines !== undefined ? [...policy.trustedCommandLines] : undefined,
     commandDenylist: policy.commandDenylist !== undefined ? [...policy.commandDenylist] : undefined
   });
 }

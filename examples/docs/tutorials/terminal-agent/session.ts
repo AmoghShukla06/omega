@@ -54,6 +54,8 @@ export interface SessionRun {
   readonly testBefore: string;
   readonly gitStatus: string;
   readonly chats: readonly ChatSession[];
+  /** The names in the project's `.omega/` after step 1. */
+  readonly omegaFiles: readonly string[];
 }
 
 /**
@@ -108,6 +110,7 @@ export async function runSession(upTo: number = STEPS.length, spec = process.env
   const steps = new Map<number, LineOutput[]>();
   const chats: ChatSession[] = [];
   let resume: ChatRecord | null = null;
+  let omegaFiles: string[] = [];
   try {
     // The first chat in the project is where the reader answers the trust question and ticks remember.
     // A script has no terminal to ask at, so it records the same decision with --trust-directory;
@@ -115,6 +118,7 @@ export async function runSession(upTo: number = STEPS.length, spec = process.env
     const echo = await runChat(stepLines(1), { cwd: project, home, args: ["--backend", "echo", "--trust-directory", "trusted"] });
     chats.push(echo);
     steps.set(1, [...echo.lines]);
+    omegaFiles = readdirSync(join(project, ".omega")).sort();
 
     const modelSteps = STEPS.filter((s) => s.chat === "model" && s.step <= upTo);
     if (modelSteps.length > 0) {
@@ -145,7 +149,7 @@ export async function runSession(upTo: number = STEPS.length, spec = process.env
   }
   const gitStatus = spawnSync("git", ["status", "--short"], { cwd: project, encoding: "utf8" }).stdout.trimEnd();
   const dirs = [parent, home, ...worktreeDirs(chats)];
-  return { project, dirs, live: spec?.trim() || null, steps, resume, requests: scripted?.requests ?? [], testBefore, gitStatus, chats };
+  return { project, dirs, live: spec?.trim() || null, steps, resume, requests: scripted?.requests ?? [], testBefore, gitStatus, chats, omegaFiles };
 }
 
 // ---- Printing what a step did ---------------------------------------------------------------------
@@ -324,7 +328,7 @@ export function describeStep(step: number, run: SessionRun): string[] {
     out.push(`> ${output.line}`);
     for (const record of output.records) out.push(...describeRecord(record, calls));
   }
-  if (step === 1) out.push(`$ ls -A .omega`, `  ${readdirSync(join(run.project, ".omega")).sort().join(" ")}`);
+  if (step === 1) out.push(`$ ls -A .omega`, `  ${run.omegaFiles.join(" ")}`);
   if (step === 7) {
     const fact = rememberedFact(run.requests);
     if (fact !== null) out.push(`memory the model was shown: ${fact}`);

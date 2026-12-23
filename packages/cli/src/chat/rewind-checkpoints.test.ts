@@ -17,6 +17,7 @@ import { chatAgent } from "./agent-runtime.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
 import {
   assertWorkspaceConfinedPath,
+  createRewindCheckpointMiddleware,
   createRewindCheckpointStore,
   rewindCheckpointStoreForApp,
   RewindWorkspaceConfinementError
@@ -282,5 +283,30 @@ describe("git-backed rewind checkpoints", () => {
     const restored = await boundStore!.restoreRewind(1);
     expect(restored.applied).toBe(true);
     expect(readFileSync(path.join(repo, "target.txt"), "utf8")).toBe("before-agent-edit\n");
+  });
+
+  it("keeps user edits when the agent ran a shell command or wrote a file that was untracked before the session", async () => {
+    for (const call of [
+      { name: "shell", arguments: { command: "make" } },
+      { name: "write_file", arguments: { path: "draft.txt", content: "agent draft\n" } }
+    ]) {
+      const repo = initTempGitRepo();
+      writeFileSync(path.join(repo, "app.txt"), "v0\n");
+      execFileSync("git", ["add", "app.txt"], { cwd: repo });
+      execFileSync("git", ["commit", "-q", "-m", "v0"], { cwd: repo });
+      writeFileSync(path.join(repo, "draft.txt"), "my draft\n");
+
+      const store = createRewindCheckpointStore({ workspaceRoot: repo });
+      const middleware = createRewindCheckpointMiddleware({ store, tools: [] });
+      const context = { agent: { id: "chat" } } as never;
+      await middleware.beforeAgent?.({ agentId: "chat" } as never);
+      await middleware.beforeTool?.({ id: "call-1", ...call }, context);
+      writeFileSync(path.join(repo, "app.txt"), "my edit\n");
+
+      const restored = await store.restoreRewind(1);
+      expect(restored).toMatchObject({ applied: false, reason: "no-file-changes" });
+      expect(restored.diff?.notRestoredByDefault).toEqual(["app.txt"]);
+      expect(readFileSync(path.join(repo, "app.txt"), "utf8")).toBe("my edit\n");
+    }
   });
 });

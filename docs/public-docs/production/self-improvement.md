@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3829-3864`, `packages/core/src/runtime.ts:9504-9505`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6691-6699`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4450-4452`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3866-3901`, `packages/core/src/runtime.ts:9555-9556`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6693-6701`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4452-4454`).
 
 </details>
 
@@ -370,7 +370,7 @@ promoteAfter 0 in a spec file: $.learning.promoteAfter must be a positive intege
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/types.ts:1269-1307`, `packages/core/src/learning.ts:1881-1889`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1561-1878`). The confidences of tool-result signals (`packages/core/src/learning.ts:1761-1796`). Tags that force review (`packages/core/src/learning.ts:7337-7342`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
+The policy and its defaults (`packages/core/src/types.ts:1269-1307`, `packages/core/src/learning.ts:1881-1889`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1561-1878`). The confidences of tool-result signals (`packages/core/src/learning.ts:1761-1796`). Tags that force review (`packages/core/src/learning.ts:7340-7345`). `promoteAfter` is validated (`packages/core/src/schema.ts:2276-2290`) and copied onto the contract (`packages/core/src/agent-contract.ts:1136-1144`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:429-436`).
 
 </details>
 
@@ -611,7 +611,7 @@ generatedAt         2026-09-25T06:00:00.000Z
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/framework.ts:955-971`, `packages/core/src/learning.ts:410-468`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3137-3173`); the agent and its engine (`packages/core/src/framework.ts:2668-2722`). The events that become signals (`packages/core/src/learning.ts:6017-6238`) and their labels (`packages/core/src/learning.ts:2148-2206`). Trends, grouping and severity (`packages/core/src/learning.ts:2208-2285`, `packages/core/src/learning.ts:6240-6267`, `packages/core/src/learning.ts:6331-6343`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3207-3219`).
+The options (`packages/core/src/framework.ts:955-971`, `packages/core/src/learning.ts:410-468`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3137-3173`); the agent and its engine (`packages/core/src/framework.ts:2668-2722`). The events that become signals (`packages/core/src/learning.ts:6019-6240`) and their labels (`packages/core/src/learning.ts:2148-2206`). Trends, grouping and severity (`packages/core/src/learning.ts:2208-2285`, `packages/core/src/learning.ts:6242-6269`, `packages/core/src/learning.ts:6333-6345`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3207-3219`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1273-1281`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1275-1283`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7162-7199`, `packages/cli/src/cli-main.ts:6836-6871`, `packages/cli/src/cli-main.ts:10231-10236`, `packages/cli/src/cli-main.ts:10720-10722`.
+`packages/cli/src/cli-main.ts:7173-7210`, `packages/cli/src/cli-main.ts:6847-6882`, `packages/cli/src/cli-main.ts:10244-10249`, `packages/cli/src/cli-main.ts:10733-10735`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:61`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:65`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:707-755`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:708-756`.
 
 </details>
 
@@ -2000,7 +2000,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1846-1851`, `packages/core/src/framework.ts:3163-3165`, `packages/core/src/learning.ts:4450-4452`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
+`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1846-1851`, `packages/core/src/framework.ts:3163-3165`, `packages/core/src/learning.ts:4452-4454`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
 
 </details>
 

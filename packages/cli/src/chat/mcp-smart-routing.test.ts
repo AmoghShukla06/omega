@@ -7,6 +7,7 @@ import { shapeChatToolSurfaceRequest } from "./deferred-tools-provider.js";
 import { discoverSkillFileInventory } from "./file-backed-inventory.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import {
+  chatSurfaceOperatorToolNames,
   computeMcpSmartRoutingPlan,
   MCP_SMART_ROUTING_TOOL_THRESHOLD
 } from "./mcp-tool-selection.js";
@@ -110,6 +111,22 @@ describe("Omega MCP v3.1 Smart Tool Routing (>12 tools progressive deferLoading)
     );
     expect(disabled.smartRouting?.active).toBe(false);
     expect(disabled.smartRouting?.eagerCount).toBe(20);
+  });
+
+  it("defers persisted forged tools when the external catalog crosses the same threshold", () => {
+    const mcpNames = Array.from({ length: 13 }, (_, index) => `crm_tool_${index + 1}`);
+    const visible = chatSurfaceOperatorToolNames({
+      mcpToolNames: mcpNames,
+      forgedToolNames: ["saved_workspace_tool"],
+      smartRouting: { active: true, eagerToolNames: [] }
+    });
+    expect(visible).toEqual([]);
+
+    const small = chatSurfaceOperatorToolNames({
+      mcpToolNames: ["crm_search"],
+      forgedToolNames: ["saved_workspace_tool"]
+    });
+    expect(small).toEqual(["crm_search", "saved_workspace_tool"]);
   });
 
   it("reduces turn-1 prompt schema payload via deferred-tools-provider and loads deferred MCP tools on demand after tool_search", () => {

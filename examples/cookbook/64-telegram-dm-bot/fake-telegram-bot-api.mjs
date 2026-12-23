@@ -5,6 +5,7 @@
  *
  *   FAKE_TELEGRAM_UPDATES   JSON array of { from, text, chat? } messages, served by the first getUpdates;
  *                           without `chat` a message is a DM, with `chat: { id, type }` it is from that chat
+ *   FAKE_TELEGRAM_FIRST_MESSAGE_ID  the first message's id (default 10); the bot skips an id it already ran, so each run needs new ones
  *   FAKE_TELEGRAM_LOG       JSONL file: one line per Bot API call (method + body), and per blocked request
  *   FAKE_TELEGRAM_REJECT    "1" makes getMe answer 401 Unauthorized, the way a wrong token does
  *   FAKE_TELEGRAM_ALLOW     optional URL prefix passed to the real fetch (a local fake model server)
@@ -20,6 +21,7 @@ const realFetch = globalThis.fetch;
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 let served = false;
 let nextMessageId = 500;
+const firstMessageId = Number(process.env.FAKE_TELEGRAM_FIRST_MESSAGE_ID ?? 10);
 
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input?.url ?? input);
@@ -42,7 +44,7 @@ globalThis.fetch = async (input, init = {}) => {
       served = true;
       const result = updates.map((update, i) => ({
         update_id: i + 1,
-        message: { message_id: 10 + i, from: { id: update.from, username: `user${update.from}` }, chat: update.chat ?? { id: update.from, type: "private" }, text: update.text }
+        message: { message_id: firstMessageId + i, from: { id: update.from, username: `user${update.from}` }, chat: update.chat ?? { id: update.from, type: "private" }, text: update.text }
       }));
       log({ method, served: result.length });
       return json({ ok: true, result });

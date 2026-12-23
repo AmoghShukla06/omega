@@ -1,14 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseBackgroundCommand } from "./background-tasks.js";
+import { CHAT_SUBAGENTS } from "./subagents.js";
 import {
+  exportBackgroundWorktreePatch,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree,
   sweepStaleBackgroundWorktrees
 } from "./background-worktrees.js";
+import { backgroundMergePathsOverlap } from "./background-task-events.js";
 
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -30,6 +34,15 @@ async function loopTurnsDuring<T>(work: () => T | Promise<T>): Promise<{ readonl
 }
 
 describe("background worktrees — leak-proof lifecycle", () => {
+  it("parses a base ref without putting the option in the lane task", () => {
+    expect(parseBackgroundCommand("coder --from origin/main inspect the login flow", CHAT_SUBAGENTS)).toMatchObject({
+      ok: true,
+      agent: { id: "coder" },
+      baseRef: "origin/main",
+      task: "inspect the login flow"
+    });
+  });
+
   let repo: string;
 
   beforeEach(() => {
@@ -62,6 +75,15 @@ describe("background worktrees — leak-proof lifecycle", () => {
     // And the registration is pruned — the same session/task path can be prepared again.
     const again = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "t1" });
     expect(again.ok).toBe(true);
+  });
+
+  it("starts a lane from an operator-selected base ref", async () => {
+    git(repo, ["branch", "feature/base"]);
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "selected-base", taskId: "t1", baseRef: "feature/base" });
+    expect(prepared).toMatchObject({ ok: true });
+    if (!prepared.ok) return;
+    expect(prepared.worktree.baseRef).toBe("feature/base");
+    expect(git(prepared.worktree.path, ["rev-parse", "HEAD"])).toBe(git(repo, ["rev-parse", "feature/base"]));
   });
 
   it("keeps long UUID-backed session keys distinct after filesystem-safe truncation", async () => {
@@ -109,6 +131,99 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(removed.value).toBe(true);
     expect(removed.turns).toBeGreaterThan(0);
     expect(existsSync(created.value.worktree.path)).toBe(false);
+  });
+
+  it("exports tracked and untracked lane edits before the checkout is removed", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "recovery" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "a.txt"), "changed\\n");
+    mkdirSync(path.join(prepared.worktree.path, "nested"), { recursive: true });
+    writeFileSync(path.join(prepared.worktree.path, "nested", "new.txt"), "new\\n");
+
+    const patch = await exportBackgroundWorktreePatch({
+      workspaceRoot: repo,
+      taskId: "bg-recovery",
+      worktree: prepared.worktree
+    });
+    expect(patch).toMatchObject({ files: 2 });
+    expect(patch?.path).toContain(path.join(repo, ".omega", "background-recovery"));
+    const contents = patch === undefined ? "" : readFileSync(patch.path, "utf8");
+    expect(contents).toContain("a.txt");
+    expect(contents).toContain("nested/new.txt");
+    expect(contents).toContain("+changed");
+    expect(contents).toContain("+new");
+  });
+
+  it.each([
+    [".omega/background-recovery", [".omega"]],
+    [".omega", []]
+  ] as const)("writes no recovery patch through a committed %s link, so the caller keeps the checkout", async (link, parents) => {
+    const outside = mkdtempSync(path.join(tmpdir(), "omega-wt-outside-"));
+    try {
+      if (parents.length > 0) mkdirSync(path.join(repo, ...parents), { recursive: true });
+      symlinkSync(outside, path.join(repo, link));
+      git(repo, ["add", "-A"]);
+      git(repo, ["commit", "-qm", "recovery link"]);
+      const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "linked" });
+      expect(prepared.ok).toBe(true);
+      if (!prepared.ok) return;
+      writeFileSync(path.join(prepared.worktree.path, "u.txt"), "private lane work\n");
+
+      const patch = await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-linked", worktree: prepared.worktree });
+      expect(patch).toBeUndefined();
+      expect(readdirSync(outside)).toEqual([]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("writes no recovery patch for a recorded path this module did not make", async () => {
+    writeFileSync(path.join(repo, "a.txt"), "changed\n");
+    expect(await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-elsewhere", worktree: { path: repo } })).toBeUndefined();
+    expect(existsSync(path.join(repo, ".omega", "background-recovery"))).toBe(false);
+  });
+
+  it("writes the recovery patch owner-only", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "mode" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "u.txt"), "lane work\n");
+    const patch = await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-mode", worktree: prepared.worktree });
+    expect(patch).toMatchObject({ files: 1 });
+    if (process.platform !== "win32" && patch !== undefined) expect(statSync(patch.path).mode & 0o777).toBe(0o600);
+  });
+
+  it("saves a recovery patch that still applies when the last hunk ends in a blank context line", async () => {
+    writeFileSync(path.join(repo, "notes.txt"), "one\ntwo\n\n");
+    git(repo, ["add", "notes.txt"]);
+    git(repo, ["commit", "-qm", "notes"]);
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "blank-tail" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "notes.txt"), "ONE\ntwo\n\n");
+    writeFileSync(path.join(prepared.worktree.path, "added.txt"), "added\n\n");
+
+    const patch = await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-blank-tail", worktree: prepared.worktree });
+    expect(patch).toMatchObject({ files: 2 });
+    if (patch === undefined) return;
+    expect(() => git(repo, ["apply", "--check", patch.path])).not.toThrow();
+  });
+
+  it("records every changed and new path of a lane, one per entry, so overlapping lanes are found", async () => {
+    writeFileSync(path.join(repo, "b.txt"), "b\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "b"]);
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "multi" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "a.txt"), "changed\n");
+    writeFileSync(path.join(prepared.worktree.path, "b.txt"), "changed\n");
+    writeFileSync(path.join(prepared.worktree.path, "c.txt"), "new\n");
+
+    const summarized = await summarizeBackgroundWorktree(prepared.worktree);
+    expect([...(summarized.changedPaths ?? [])].sort()).toEqual(["a.txt", "b.txt", "c.txt"]);
+    expect((summarized.changedPaths ?? []).some((changed) => backgroundMergePathsOverlap(changed, "b.txt"))).toBe(true);
   });
 
   it("lists a lane's new files even when git is set to hide untracked files (status.showUntrackedFiles=no)", async () => {

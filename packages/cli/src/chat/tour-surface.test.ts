@@ -29,6 +29,20 @@ describe("/tour guided tour", () => {
     expect(out.text()).toContain("/forge");
   });
 
+  it("walks through team work and an explicit handoff", () => {
+    const team = capture();
+    runTour(team.io, "/tour 6", false);
+    expect(team.text()).toContain("Work with a team");
+    expect(team.text()).toContain("/workflow");
+    expect(team.text()).toContain("/delegate");
+
+    const finish = capture();
+    runTour(finish.io, "/tour 7", false);
+    expect(finish.text()).toContain("Finish a unit of work");
+    expect(finish.text()).toContain("/review");
+    expect(finish.text()).toContain("/handoff");
+  });
+
   it("clamps an out-of-range step to the last and shows the done nav", () => {
     const out = capture();
     runTour(out.io, "/tour 99", false);

@@ -316,7 +316,7 @@ export class OpenAiFineTuneTrainer implements OmegaTrainer {
       }
       await this.sleep(intervalMs, wait.signal);
       wait.signal?.throwIfAborted();
-      const response = await this.fetch(`${this.baseUrl}/v1/fine_tuning/jobs/${encodeURIComponent(jobId)}`, {
+      const response = await this.fetch(`${this.baseUrl}/v1/fine_tuning/jobs/${pathSegment(jobId, "OpenAiFineTuneTrainer: the fine-tune job id")}`, {
         method: "GET",
         headers: this.headers()
       });
@@ -417,3 +417,6 @@ function stableStringify(value: JsonValue): string {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { pathSegment } from "./path-segment.js";

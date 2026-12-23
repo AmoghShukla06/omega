@@ -2971,6 +2971,8 @@ export interface AgentContractSandbox {
     readonly secretEnv?: readonly string[] | undefined;
     // (undocumented)
     readonly timeoutMs?: number | undefined;
+    // (undocumented)
+    readonly trustedCommandLines?: readonly string[] | undefined;
 }
 
 // @public (undocumented)
@@ -3814,7 +3816,7 @@ export interface AgentMailboxDeliveryFilter {
 // @public (undocumented)
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxDeliveryOptions {
     readonly caller?: AgentReference | AgentEndpoint;
 }
@@ -3885,7 +3887,7 @@ export interface AgentMailboxParticipant {
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxPeerEdge {
     readonly fromId: string;
     readonly toId: string;
@@ -8733,7 +8735,7 @@ export interface AgentTask {
     // (undocumented)
     readonly parentTaskId?: string;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly status: AgentTaskStatus;
     // (undocumented)
@@ -12212,6 +12214,14 @@ export function assertOmegaRuntimeAdapterManifestEnums(input: {
 export function assertOmegaSchemaMigrationReady(plan: OmegaSchemaMigrationPlan, evidence?: OmegaSchemaMigrationEvidence): void;
 
 // @public
+export function assertPublicHttpUrl(rawUrl: string, options: {
+    readonly resolveDns: boolean;
+    readonly resolver?: (hostname: string) => Promise<readonly {
+        readonly address: string;
+    }[]>;
+}): Promise<URL>;
+
+// @public
 export function assertReadOnlyTrajectQuery(sql: string): void;
 
 // @public
@@ -15485,7 +15495,7 @@ export interface CapabilityHandlerTenant {
 }
 
 // @public
-export function capabilityHandlerToFetch(handler: (req: CapabilityHttpRequest) => Promise<CapabilityHttpResponse>, baseUrl?: string): FetchLike;
+export function capabilityHandlerToFetch(handler: (req: CapabilityHttpRequest) => Promise<CapabilityHttpResponse>, baseUrl?: string): FetchLike_2;
 
 // @public (undocumented)
 export interface CapabilityHttpRequest {
@@ -16629,14 +16639,19 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
             readonly title?: string;
         };
     };
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
     readonly pdfAsImageUrl?: boolean;
     readonly reasoningEffort?: string;
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
     readonly streamIdleTimeoutMs?: number;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
+    readonly supportsTemperature?: boolean;
+    readonly supportsToolChoice?: boolean;
+    readonly supportsToolChoiceNone?: boolean;
     readonly thinkingOnlyReask?: boolean;
     readonly thoughtSignatureFallback?: boolean;
     readonly timeoutMs?: number;
@@ -21305,6 +21320,7 @@ export interface CorePersonalToolOptions {
     // (undocumented)
     readonly maxStderrChars?: number;
     readonly maxStdoutChars?: number;
+    readonly pdfVisionModel?: ModelProvider;
     // (undocumented)
     readonly permissionController?: PermissionController;
     // (undocumented)
@@ -22070,7 +22086,7 @@ export function createBoxTools(options: BoxToolsOptions): ToolDefinition[];
 // @public
 export function createBraveSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -22356,6 +22372,16 @@ export function createDefaultBidder(model: ModelProvider | undefined, roster: Mo
 export function createDefaultDenyPreActionAuthorizer(options?: DefaultDenyPreActionAuthorizerOptions): OmegaPreActionAuthorizer;
 
 // @public
+export function createDefaultWebFetchPort(options: {
+    readonly env: Record<string, string | undefined>;
+    readonly preferred?: string;
+    readonly fetchImpl?: WebFetchProviderFetch;
+    readonly browserOpen?: WebFetchProviderBrowserOpen;
+    readonly allowCidrs?: readonly string[];
+    readonly userAgent?: string;
+}): ResolvedWebFetchProvider;
+
+// @public
 export function createDefaultWebSearchTool(options: {
     readonly env: Record<string, string | undefined>;
     readonly preferred?: string;
@@ -22443,7 +22469,7 @@ export interface CreateDelegatedWorkSessionInput {
     // (undocumented)
     readonly runtime?: Partial<DelegatedWorkRuntimeRef>;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly sessionId?: string;
     // (undocumented)
@@ -22603,7 +22629,7 @@ export function createEvolutionaryModelPool(modelIds: readonly string[], options
 // @public
 export function createExaSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -22648,7 +22674,7 @@ export function createFirecrawlClient(options: FirecrawlClientOptions): Firecraw
 // @public
 export function createFirecrawlSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -22794,13 +22820,16 @@ export function createHttpOmegaSecretProvider(options: OmegaHttpSecretProviderOp
 
 // @public
 export function createHttpWebFetchPort(options?: {
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly userAgent?: string;
     readonly maxRedirects?: number;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly allowCidrs?: readonly string[];
     readonly allowPrivateNetworkForTesting?: boolean;
     readonly dnsLookupImpl?: WebFetchDnsLookup;
     readonly nativeRequestImpl?: NativeWebFetchRequest;
+    readonly browserOpen?: WebFetchBrowserOpen;
 }): WebFetchPort;
 
 // @public
@@ -25239,7 +25268,7 @@ export function createPairwiseScorer(options: Scoped_3<PairwiseOptions> & {
 // @public
 export function createParallelSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -26206,7 +26235,7 @@ export function createXTools(options: XToolsOptions): ToolDefinition[];
 // @public
 export function createYouSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -28156,6 +28185,9 @@ export const DEFAULT_VERTEX_EMBEDDING_MODEL: "text-embedding-004";
 export const DEFAULT_VERTEX_EMBEDDING_TASK_TYPES: VertexEmbeddingTaskTypes;
 
 // @public
+export const DEFAULT_WEB_FETCH_USER_AGENT: "OmegaBot/1.0 (+https://docs.futureagi.com/)";
+
+// @public
 export const DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS = 300000;
 
 // @public (undocumented)
@@ -28604,7 +28636,7 @@ export interface DelegatedWorkSession {
     // (undocumented)
     readonly runtime: DelegatedWorkRuntimeRef;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly sessionId: string;
     // (undocumented)
@@ -29589,6 +29621,9 @@ export interface DiagnoseOutput {
 
 // @public (undocumented)
 export type DiagnosePort = (attempt: ForgeAttempt) => DiagnoseOutput | Promise<DiagnoseOutput>;
+
+// @public
+export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBody" | "text" | "title">): WebFetchHint | undefined;
 
 // @public (undocumented)
 export function diffAgentContracts(previous: AgentContract | AgentContractVersion, next: AgentContract | AgentContractVersion): AgentContractDiff;
@@ -31121,6 +31156,8 @@ export interface DurableRunSubmitOptions {
 export class DurableRunWorker {
     constructor(options: DurableRunWorkerOptions);
     // (undocumented)
+    readonly concurrency: number;
+    // (undocumented)
     readonly controller: DurableRunController;
     // (undocumented)
     readonly idleTimeoutMs: number | undefined;
@@ -31142,6 +31179,7 @@ export class DurableRunWorker {
 
 // @public
 export interface DurableRunWorkerOptions {
+    readonly concurrency?: number;
     readonly controller: DurableRunController;
     readonly idleTimeoutMs?: number;
     readonly maxRuns?: number;
@@ -34445,7 +34483,15 @@ export interface FetchLedger {
 }
 
 // @public (undocumented)
-type FetchLike = (url: string, init?: {
+type FetchLike = (input: string, init?: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+}) => Promise<FetchLikeResponse>;
+
+// @public (undocumented)
+type FetchLike_2 = (url: string, init?: {
     method?: string;
     headers?: Record<string, string>;
     body?: string;
@@ -34454,14 +34500,6 @@ type FetchLike = (url: string, init?: {
     status: number;
     json(): Promise<unknown>;
 }>;
-
-// @public (undocumented)
-type FetchLike_2 = (input: string, init?: {
-    method?: string;
-    headers?: Record<string, string>;
-    body?: string;
-    signal?: AbortSignal;
-}) => Promise<FetchLikeResponse>;
 
 // @public (undocumented)
 type FetchLike_3 = (url: string, init?: {
@@ -45938,6 +45976,8 @@ export interface LoadedAgentDefinition {
 // @public
 export interface LoadedArtifact {
     readonly bytes: Uint8Array;
+    readonly declaredMimeType?: string;
+    readonly detectedMimeType?: string;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
@@ -48647,7 +48687,8 @@ export interface McpGetPromptResult {
 
 // @public
 export interface McpHttpAuthTokenContext {
-    readonly reason: "initial" | "unauthorized";
+    readonly reason: "initial" | "unauthorized" | "insufficient_scope";
+    readonly scopes?: readonly string[];
     readonly signal?: AbortSignal;
 }
 
@@ -48695,6 +48736,20 @@ export interface McpHttpClientOptions {
     readonly url: string;
     readonly webSocket?: McpWebSocketFactory;
 }
+
+// @public
+export interface McpHttpErrorDetails {
+    // (undocumented)
+    readonly status: number;
+    // (undocumented)
+    readonly wwwAuthenticate?: string;
+}
+
+// @public
+export function mcpHttpErrorDetails(error: unknown): McpHttpErrorDetails | undefined;
+
+// @public
+export function mcpHttpInsufficientScope(error: unknown): readonly string[] | undefined;
 
 // @public
 export interface McpHttpServeOptions {
@@ -51382,6 +51437,8 @@ export type ModelCapabilitySource =
 | "builtin"
 /** models.dev ingest */
 | "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
 /** transport-wide default constraint */
 | "transport"
 /** endpoint constraint declared in-repo (a route forbids it) */
@@ -51435,7 +51492,7 @@ export interface ModelContextWindow {
 export function modelContextWindow(model: ModelProvider | string | undefined): ModelContextWindow;
 
 // @public
-export type ModelContextWindowSource = "option" | "route" | "catalog" | "family" | "default";
+export type ModelContextWindowSource = "option" | "route" | "provider" | "catalog" | "family" | "default";
 
 // @public
 export interface ModelDecline {
@@ -51499,6 +51556,7 @@ export interface ModelFallbackInfo {
 
 // @public
 export interface ModelFallbackOptions {
+    readonly onFailure?: (failure: ModelFallbackFailure) => void;
     readonly onFallback?: (info: ModelFallbackInfo) => void;
     readonly shouldFallback?: (error: unknown) => boolean;
 }
@@ -51927,11 +51985,12 @@ export class ModelProviderHttpError extends Error {
     constructor(message: string, status: number,
     retryAfterMs?: number | undefined,
     errorType?: string | undefined,
-    admissionRefusal?: GatewayAdmissionRefusal, gatewayEvidence?: OneKeyGatewayEvidence, dispatchMetadata?: ModelProviderDispatchMetadata);
+    admissionRefusal?: GatewayAdmissionRefusal, gatewayEvidence?: OneKeyGatewayEvidence, dispatchMetadata?: ModelProviderDispatchMetadata, rateLimit?: ModelProviderRateLimitMetadata);
     readonly admissionRefusal?: GatewayAdmissionRefusal;
     readonly errorType?: string | undefined;
     readonly gatewayEvidence?: OneKeyGatewayEvidence;
     readonly metadata?: ModelProviderDispatchMetadata;
+    readonly rateLimit?: ModelProviderRateLimitMetadata;
     readonly refused: boolean;
     readonly retryAfterMs?: number | undefined;
     // (undocumented)
@@ -51960,6 +52019,23 @@ export class ModelProviderOperationDeadlineError extends Error {
 
 // @public (undocumented)
 export type ModelProviderPhysicalMapper = (provider: ModelProvider) => ModelProvider;
+
+// @public
+export function modelProviderRateLimitFromHeaders(headers: Headers, now?: number, retryAfterMs?: number | undefined): ModelProviderRateLimitMetadata | undefined;
+
+// @public
+export interface ModelProviderRateLimitMetadata {
+    // (undocumented)
+    readonly limitRequests?: number;
+    // (undocumented)
+    readonly limitTokens?: number;
+    // (undocumented)
+    readonly remainingRequests?: number;
+    // (undocumented)
+    readonly remainingTokens?: number;
+    // (undocumented)
+    readonly resetAtMs?: number;
+}
 
 // @public
 export interface ModelProviderSmokeContract {
@@ -54399,6 +54475,9 @@ export interface NativeProtocolVendorInfo {
 }
 
 // @public (undocumented)
+type NativeWebFetchOptions = NonNullable<Parameters<typeof createHttpWebFetchPort>[0]>;
+
+// @public (undocumented)
 type NativeWebFetchRequest = (input: NativeWebFetchRequestInput) => Promise<FetchLikeResponse>;
 
 // @public (undocumented)
@@ -56681,8 +56760,17 @@ export const OMEGA_WEAK_TASK_DATASET_ROW_PROTOCOL = "omega-weak-task-dataset-row
 // @public
 export const OMEGA_WEAK_TASK_TRAINING_COHORT_PROTOCOL: "omega-weak-task-training-cohort/v0";
 
-// @public (undocumented)
+// @public
+export const OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV = "OMEGA_WEB_FETCH_ALLOW_CIDRS";
+
+// @public
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL: "omega-web-fetch-artifact/v1";
+
+// @public
+export const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
+
+// @public
+export const OMEGA_WEB_FETCH_RESPONSE_PROTOCOL: "omega-web-fetch/v1";
 
 // @public (undocumented)
 export const OMEGA_WEB_RESEARCH_PROTOCOL: "omega-web-research/v0";
@@ -58394,6 +58482,7 @@ export const omegaAgentSpecSchema: {
                 };
                 secretEnv: JsonObject;
                 commandAllowlist: JsonObject;
+                trustedCommandLines: JsonObject;
                 commandDenylist: JsonObject;
                 maxOutputBytes: {
                     type: string;
@@ -63594,7 +63683,8 @@ export interface OmegaPluginIntegrity {
 // @public
 export function omegaPluginIntegrity(manifest: OmegaPluginManifest, files: readonly OmegaPluginFileDigest[], options?: {
     readonly legacyDigest?: boolean;
-    readonly dependencies?: OmegaPluginDependencyDigest;
+    readonly dependencies?: OmegaPluginDependencyDigest; /** Hash an empty `commands` list too, as some builds did: only to check a record, never for a new one. */
+    readonly emptyCommands?: boolean;
 }): OmegaPluginIntegrity;
 
 // @public
@@ -66675,6 +66765,7 @@ export interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly shellJobs?: RunShellJobs;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -70920,9 +71011,13 @@ export interface OpenAIAdaptiveProviderOptions {
     // (undocumented)
     readonly model: string;
     // (undocumented)
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+    // (undocumented)
     readonly parallelToolCalls?: boolean;
     readonly promptCacheKey?: string;
     readonly reasoningEffort?: string;
+    // (undocumented)
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly replayReasoningRecentTurns?: number;
     readonly store?: boolean;
     // (undocumented)
@@ -70931,6 +71026,8 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly strictTools?: boolean | null;
     // (undocumented)
     readonly supportsTemperature?: boolean;
+    // (undocumented)
+    readonly supportsToolChoice?: boolean;
     // (undocumented)
     readonly supportsToolChoiceNone?: boolean;
     // (undocumented)
@@ -76192,6 +76289,9 @@ export function pruneTaskSubtree(nodes: readonly TaskNode[], id: string): string
 // @public
 export function pruneWorkflowThread(checkpointer: WorkflowCheckpointer, threadId: string, options: WorkflowThreadPruneQuery): Promise<WorkflowThreadLifecycleReceipt>;
 
+// @public
+export const PUBLIC_URL_MAX_REDIRECTS = 5;
+
 // @public (undocumented)
 export interface PublishCapabilityInput {
     // (undocumented)
@@ -79932,6 +80032,11 @@ export interface RedditToolsOptions {
 }
 
 // @public
+export function redirectTargetOf(status: number, headers: {
+    get(name: string): string | null;
+}, current: URL): string | undefined;
+
+// @public
 export class RedisByteStore implements ByteStore {
     constructor(client: RedisCommandClient, options?: {
         readonly keyPrefix?: string;
@@ -80564,6 +80669,7 @@ export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly forbiddenCommandTokens: "enforced";
     readonly commandMutationExemptPaths: "refuse";
     readonly commandMutationMetadataOnlyPaths: "refuse";
+    readonly protectIgnoredPaths: "refuse";
     readonly onViolation: "enforced";
 };
 
@@ -80742,7 +80848,7 @@ export interface RemoteCapabilityRegistryOptions {
     // (undocumented)
     readonly baseUrl: string;
     // (undocumented)
-    readonly fetch?: FetchLike;
+    readonly fetch?: FetchLike_2;
     // (undocumented)
     readonly token?: string;
 }
@@ -81558,7 +81664,7 @@ export interface ResolvedSearchProvider {
     readonly requested?: true;
 }
 
-// @public (undocumented)
+// @public
 export interface ResolvedShell {
     readonly executable: string;
     // (undocumented)
@@ -81584,6 +81690,20 @@ interface ResolvedToolJournal {
     readonly optedOut: boolean;
     // (undocumented)
     readonly source: OmegaToolJournalSource;
+}
+
+// @public
+export interface ResolvedWebFetchProvider {
+    // (undocumented)
+    readonly fallback?: true;
+    // (undocumented)
+    readonly note: string;
+    // (undocumented)
+    readonly port: WebFetchPort;
+    // (undocumented)
+    readonly providerId: string;
+    // (undocumented)
+    readonly requested?: true;
 }
 
 // @public (undocumented)
@@ -81819,6 +81939,16 @@ export function resolveVertexCredentialsPath(env?: VertexCredentialEnvironment):
 
 // @public
 export function resolveVideoPathAnnotation(provider: ModelProvider, request: ModelRequest): OmegaVideoPathAnnotation | undefined;
+
+// @public
+export function resolveWebFetchProvider(options: {
+    readonly env: Record<string, string | undefined>;
+    readonly preferred?: string;
+    readonly fetchImpl?: WebFetchProviderFetch;
+    readonly browserOpen?: WebFetchProviderBrowserOpen;
+    readonly allowCidrs?: readonly string[];
+    readonly userAgent?: string;
+}): ResolvedWebFetchProvider;
 
 // @public
 export function resolveWorkspaceArtifactHarvestOptions(options?: WorkspaceArtifactHarvestOptions): ResolvedWorkspaceArtifactHarvestOptions;
@@ -83212,6 +83342,9 @@ export interface RtcSessionDescriptionLike {
     readonly type: "offer" | "answer" | "pranswer" | "rollback";
 }
 
+// @public
+export const RUN_BLOCKING_SHELL_JOBS: unique symbol;
+
 // @public (undocumented)
 export const RUN_CONTROL_ACTIONS: readonly RunControlAction[];
 
@@ -84293,15 +84426,22 @@ export function runSessionIds(events: readonly TraceEvent[]): Map<string, string
 // @public
 export interface RunShellJobs {
     list(): ShellJobSummary[];
+    readonly persistent: boolean;
+    poll(jobId: string, cursor?: {
+        readonly stdout: number;
+        readonly stderr: number;
+    }): ShellJobPoll;
     reap(options?: {
         readonly timeoutMs?: number;
     }): Promise<ShellJobReapReport>;
+    stop(jobId: string): Promise<ShellJobSummary>;
 }
 
 // @public
 export interface RunShellJobsOptions {
     readonly maxRetained?: number;
     readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
+    readonly persistent?: boolean;
 }
 
 // @public
@@ -84732,6 +84872,7 @@ export interface RuntimeMiddleware {
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
     readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly editsArguments?: boolean | ((call: ToolCall, context: RuntimeMiddlewareContext) => boolean);
     readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
@@ -84821,6 +84962,8 @@ export type RuntimeModelFailureHandler = (failure: {
 export type RuntimeModelResponseHandler = (response: ModelResponse, context: RuntimeInvocationContext & {
     readonly turn: number;
     readonly model: string;
+    readonly providerId: string;
+    readonly route?: ModelProvider["route"];
     readonly appliedDefaults?: JsonObject;
 }) => Promise<void> | void;
 
@@ -85452,6 +85595,7 @@ export interface SandboxAntiLeakPolicy {
     readonly forbiddenCommandTokens?: readonly string[];
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
+    readonly protectIgnoredPaths?: boolean;
     readonly readOnlyPaths?: readonly string[];
 }
 
@@ -85505,6 +85649,7 @@ export interface SandboxCommandResult {
     readonly cancelled?: boolean;
     readonly confinementKill?: "hidden-socket-recreated" | "socket-watch-failed";
     readonly exitCode: number;
+    readonly signal?: string;
     readonly stderr: string;
     readonly stderrTotalBytes?: number;
     readonly stdout: string;
@@ -86026,6 +86171,8 @@ export interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -86037,6 +86184,7 @@ export interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public
@@ -86933,7 +87081,7 @@ export interface SealSelfImproveReceiptInput {
 }
 
 // @public
-export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"];
+export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"];
 
 // @public
 export const SEARCH_PROVIDERS: readonly SearchProviderEntry[];
@@ -88720,7 +88868,7 @@ export function shellCommandWritesFiles(command: string, options?: ShellWriteTar
 // @public
 export function shellCommandWriteTargets(command: string, options?: ShellWriteTargetOptions): readonly string[];
 
-// @public (undocumented)
+// @public
 export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string;
 
 // @public
@@ -88738,6 +88886,31 @@ export class ShellJobError extends Error {
 export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs";
 
 // @public
+export interface ShellJobPoll {
+    // (undocumented)
+    readonly cursor: {
+        readonly stdout: number;
+        readonly stderr: number;
+    };
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly jobId: string;
+    // (undocumented)
+    readonly more?: boolean;
+    // (undocumented)
+    readonly state: ShellJobState;
+    // (undocumented)
+    readonly stderr: string;
+    // (undocumented)
+    readonly stdout: string;
+    // (undocumented)
+    readonly timedOut?: boolean;
+}
+
+// @public
 export interface ShellJobReapReport {
     readonly incomplete: readonly string[];
     readonly reaped: number;
@@ -88749,10 +88922,12 @@ export type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "fai
 // @public
 export interface ShellJobSummary {
     readonly command: string;
+    readonly commandLine?: string;
     // (undocumented)
     readonly exitCode?: number;
     // (undocumented)
     readonly jobId: string;
+    readonly pid?: number;
     // (undocumented)
     readonly startedAt: string;
     // (undocumented)
@@ -88821,10 +88996,10 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
     readonly status: "network-unavailable";
 }
 
-// @public (undocumented)
+// @public
 export function shellResolutionDescription(shell: ResolvedShell): string;
 
-// @public (undocumented)
+// @public
 export class ShellResolutionError extends Error {
     constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
     // (undocumented)
@@ -88835,20 +89010,20 @@ export class ShellResolutionError extends Error {
     readonly source: Exclude<ShellResolutionSource, "default"> | "default";
 }
 
-// @public (undocumented)
+// @public
 export function shellResolutionErrorDescription(error: unknown): string;
 
-// @public (undocumented)
+// @public
 export interface ShellResolutionOptions {
     // (undocumented)
     readonly env?: NodeJS.ProcessEnv;
     readonly hasExecutable?: (executable: string) => boolean;
 }
 
-// @public (undocumented)
+// @public
 export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
 
-// @public (undocumented)
+// @public
 export function shellResolutionTarget(sandbox: {
     readonly mode: string;
     readonly shellExecutionTarget?: unknown;
@@ -92686,6 +92861,9 @@ export interface SocietyTreeControl {
 export type SocietyTreeControlAction = SocietyControlAction;
 
 // @public
+export function societyTreeControlHasTask(control: SocietyTreeControl, taskId: string): boolean;
+
+// @public
 export interface SocietyTreeEventJournal {
     append(event: SocietyTreeStreamEvent): void;
 }
@@ -93816,6 +93994,9 @@ export function splitTextRecursive(text: string, options: TextSplitterOptions): 
 
 // @public
 export function splitTextSemantically(text: string, options: SemanticChunkerOptions): Promise<string[]>;
+
+// @public
+export function splitWindowsCommandLine(line: string): readonly string[];
 
 // @public
 export const SPREADSHEET_SWARM_MAX_CELLS = 1000;
@@ -95103,6 +95284,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly mcpServers?: readonly OpenAIResponsesMcpServer[];
     readonly metadata?: JsonObject;
     readonly model: string;
+    readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
     readonly parallelToolCalls?: boolean;
     readonly prompt?: {
         readonly id: string;
@@ -95111,6 +95293,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     };
     readonly promptCacheRetention?: "in_memory" | "24h" | false;
     readonly reasoningEffort?: string;
+    readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly reasoningModel?: boolean;
     readonly reasoningSummary?: "auto" | "concise" | "detailed" | false;
     readonly requireStream?: boolean;
@@ -95121,6 +95304,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;
+    readonly supportsToolChoice?: boolean;
     readonly supportsToolChoiceNone?: boolean;
     readonly timeoutMs?: number;
     readonly token?: () => string | Promise<string>;
@@ -96638,7 +96822,7 @@ export function supersedePolicyRecord<T extends VersionedPolicyRecordLike>(recor
     readonly status?: string;
 }): T;
 
-// @public (undocumented)
+// @public
 export const SUPPORTED_SHELL_NAMES: readonly ["bash", "zsh"];
 
 // @public
@@ -96650,7 +96834,7 @@ export type SupportedImageMime = "image/png" | "image/jpeg" | "image/gif" | "ima
 // @public
 export function supportedImageMime(bytes: Uint8Array): SupportedImageMime | undefined;
 
-// @public (undocumented)
+// @public
 export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
 
 // @public (undocumented)
@@ -103765,6 +103949,9 @@ export const WEB_FETCH_MAX_REDIRECTS = 5;
 export const WEB_FETCH_PDF_MAX_BYTES: number;
 
 // @public
+export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[];
+
+// @public
 export const WEB_FETCH_RESPONSE_MAX_BYTES: number;
 
 // @public
@@ -103796,6 +103983,19 @@ export interface WebFetchArtifactWriteInfo {
     readonly url: string;
 }
 
+// @public
+export type WebFetchBrowserOpen = (url: string, options?: WebFetchBrowserOpenOptions) => Promise<WebPage>;
+
+// @public
+export interface WebFetchBrowserOpenOptions {
+    // (undocumented)
+    readonly hintKind?: WebFetchHintKind;
+    // (undocumented)
+    readonly maxChars?: number;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+}
+
 // @public (undocumented)
 interface WebFetchDnsAddress {
     // (undocumented)
@@ -103808,6 +104008,26 @@ interface WebFetchDnsAddress {
 type WebFetchDnsLookup = (hostname: string) => Promise<readonly WebFetchDnsAddress[]>;
 
 // @public
+export type WebFetchErrorCode = "invalid_url" | "invalid_query" | "invalid_batch" | "fetch_failed" | "structured_error_document";
+
+// @public
+export interface WebFetchHint extends JsonObject {
+    // (undocumented)
+    readonly browserRecommended: true;
+    // (undocumented)
+    readonly kind: WebFetchHintKind;
+    // (undocumented)
+    readonly nextAction: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
+
+// @public
 export interface WebFetchPort {
     // (undocumented)
     fetchPage(url: string, opts?: {
@@ -103816,6 +104036,35 @@ export interface WebFetchPort {
     // (undocumented)
     readonly id: string;
 }
+
+// @public
+type WebFetchProviderBrowserOpen = NativeWebFetchOptions["browserOpen"];
+
+// @public
+export function webFetchProviderById(id: string): WebFetchProviderEntry | undefined;
+
+// @public
+export interface WebFetchProviderEntry {
+    // (undocumented)
+    readonly createPort: (options: {
+        readonly env: Record<string, string | undefined>;
+        readonly fetchImpl?: WebFetchProviderFetch;
+        readonly browserOpen?: WebFetchProviderBrowserOpen;
+        readonly allowCidrs?: readonly string[];
+        readonly userAgent?: string;
+    }) => WebFetchPort | null;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly keyEnvVars: readonly string[];
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly needsKey: boolean;
+}
+
+// @public
+export type WebFetchProviderFetch = NonNullable<NativeWebFetchOptions["fetchImpl"]>;
 
 // @public
 export function webFetchRequestUrl(url: string, query: unknown): string;
@@ -103880,9 +104129,11 @@ export interface WebPage {
     readonly contentType?: string;
     // (undocumented)
     readonly droppedPageCount?: number;
+    readonly hint?: WebFetchHint;
     readonly pageCount?: number;
     readonly rawBody?: string;
     readonly rawBytes?: Uint8Array;
+    readonly retrievalPath?: "programmatic" | "browser";
     // (undocumented)
     readonly text: string;
     // (undocumented)
@@ -104163,6 +104414,9 @@ export function withEmbeddingCache(embedder: BatchMemoryEmbedder, store: Embeddi
 
 // @public
 export function withFileLock<T>(lockPath: string, operation: () => Promise<T>, options?: FileLockOptions): Promise<T>;
+
+// @public
+export function withFileLockSync<T>(lockPath: string, operation: () => T, options?: Pick<FileLockOptions, "timeoutMs" | "staleMs">): T;
 
 // @public
 export function withFileMutationLock<T>(key: string, mutate: () => Promise<T>): Promise<T>;

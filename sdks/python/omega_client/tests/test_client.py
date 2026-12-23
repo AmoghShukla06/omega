@@ -462,6 +462,19 @@ class RemoteClientTests(unittest.TestCase):
         self.masked(self.error(lambda: client.runs.get(TOKEN), "invalid_response", 200))
         self.assertEqual(len(server.calls), 4)
 
+    def test_rate_limit_error_exposes_retry_after_seconds(self):
+        server = self.fixture([
+            json_reply({"error": {"code": "server_overloaded", "message": "try later"}}, 429, **{"Retry-After": "7"}),
+            json_reply({"error": {"code": "server_overloaded", "message": "try later"}}, 429, **{"Retry-After": "not-a-delay"}),
+        ])
+        first = self.error(self.client(server).info, "server_overloaded", 429)
+        self.assertEqual(type(first).__name__, "RateLimitError")
+        self.assertEqual(first.retry_after, 7.0)
+        self.assertEqual(first.response.retry_after, 7.0)
+        second = self.error(self.client(server).info, "server_overloaded", 429)
+        self.assertIsNone(second.retry_after)
+        self.assertEqual(len(server.calls), 2)
+
     def test_http_error_masks_raw_encoded_and_json_escaped_token(self):
         encoded = quote(TOKEN, safe="")
         server = self.fixture([json_reply({"error": {"code": "invalid_request",
