@@ -17,7 +17,6 @@ export interface RegistryListFilters {
 }
 
 const MAX_PAGES = 20;
-const pad = (text: string, width: number) => (text.length >= width ? `${text.slice(0, width - 1)}…` : text.padEnd(width));
 const count = (value: number | undefined) => (value ? String(value) : "-");
 
 /** Every card matching the filters, following `next` up to 20 pages of 60. */
@@ -41,7 +40,7 @@ export function renderCards(cards: readonly RegistryCard[]): string {
   if (cards.length === 0) return "No approved entries match.\n";
   const lines = [`${pad("REFERENCE", 34)} ${pad("KIND", 9)} ${pad("TITLE", 36)} ${pad("VERSION", 9)} ${pad("TIER", 19)} ${pad("NO KEY", 7)} ${pad("LIKES", 6)} INSTALLS 30D`];
   for (const card of cards) {
-    lines.push(`${pad(`hub:${card.ref}`, 34)} ${pad(card.kind, 9)} ${pad(card.title ?? "", 36)} ${pad(card.latestVersion ?? "yanked", 9)} ${pad(describeTier(card.publisher.tier), 19)} ${pad(card.noKeyNeeded ? "yes" : "no", 7)} ${pad(count(card.likes), 6)} ${count(card.installs30d)}`);
+    lines.push(outsideLines([`${pad(`hub:${card.ref}`, 34)} ${pad(card.kind, 9)} ${pad(card.title ?? "", 36)} ${pad(card.latestVersion ?? "yanked", 9)} ${pad(describeTier(card.publisher.tier), 19)} ${pad(card.noKeyNeeded ? "yes" : "no", 7)} ${pad(count(card.likes), 6)} ${count(card.installs30d)}`]));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -89,13 +88,13 @@ export function renderShow(entry: RegistryEntry, meta: RegistryVersion, ref: Hub
     `Run from an Omega checkout's CLI: omega hub run ${formatRef(ref)}`,
     ""
   ];
-  return lines.join("\n");
+  return outsideLines(lines);
 }
 
 export async function registryShow(client: RegistryClient, ref: HubRef, json: boolean, out: (text: string) => void, env: NodeJS.ProcessEnv = {}): Promise<number> {
   // With --json, stdout is one JSON document: a yank warning or a move notice goes into its `notices`.
   const notices: string[] = [];
-  const resolved = await resolveVersion(client, ref, json ? (text: string) => void notices.push(text) : out, { env, action: "Nothing was shown." });
+  const resolved = await resolveVersion(client, ref, json ? (text: string) => void notices.push(text) : (text) => out(wrapOutside(text, terminalColumns())), { env, action: "Nothing was shown." });
   if (isRefused(resolved)) {
     out(`${notices.join("")}${resolved.message}\n`);
     return resolved.code;
@@ -107,3 +106,4 @@ export async function registryShow(client: RegistryClient, ref: HubRef, json: bo
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE, HEX_SHAPE, DIGEST_SHAPE } from "../../display-cut.js";
+import { outsideLines, tableCell as pad, terminalColumns, wrapOutside } from "../../consent-text.js";

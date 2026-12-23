@@ -261,7 +261,7 @@ export function createHelpSlashCommand<Ctx>(
       const query = (category !== undefined && implicitCategory !== undefined) || queryAsAll ? "" : queryText;
       const renderPalette = input.renderCommandPalette ?? renderCommandPalette;
       const surfaceCommands = input.getSurfaceCommands?.();
-      writeOut(input.io, renderPalette(input.getPalette(), {
+      const palette = renderPalette(input.getPalette(), {
         json: helpJson,
         color: resolveChatColor(input.io),
         ...(surfaceCommands !== undefined && surfaceCommands.length > 0 ? { surfaceCommands } : {}),
@@ -271,7 +271,8 @@ export function createHelpSlashCommand<Ctx>(
         ...(turnEffect !== undefined ? { turnEffect } : {}),
         ...(invalidTurnEffect !== undefined ? { invalidTurnEffect } : {}),
         ...(query.length > 0 ? { query } : {})
-      }));
+      });
+      writeOut(input.io, helpJson ? palette : wrapOutside(palette, terminalColumns(input.io.stdout)));
     }
   };
 }
@@ -820,3 +821,4 @@ function formatQuickstartArgumentError(
     ""
   ].join("\n");
 }
+import { terminalColumns, wrapOutside } from "../consent-text.js";

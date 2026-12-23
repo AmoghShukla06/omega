@@ -7,7 +7,7 @@
       "packages/cli/src/permissions-command.ts:220-235": [{ "text": "const expiresAt = valueAfter(args, \"--expires-at\");", "sha": "72f77bbba43d" }],
       "packages/cli/src/permissions-command.ts:237-261": [{ "text": "// A pattern the request cannot satisfy is refused by the core; the message says so in the command's own words.", "sha": "44430018e59c" }],
       "packages/cli/src/permissions-command.ts:32-64": [{ "text": "", "sha": "1f68c8238cd7" }],
-      "packages/cli/src/permissions-command.ts:321-386": [{ "text": "readonly json: boolean;", "sha": "ee2be1a1cbc2" }],
+      "packages/cli/src/permissions-command.ts:321-386": [{ "text": "readonly json: boolean;", "sha": "ea655f72e43f" }],
       "packages/cli/src/permissions-command.ts:390-401": [{ "text": "if (rawKeys === undefined && hasFlag(args, \"--match-keys\")) {", "sha": "101df9751fed" }],
       "packages/cli/src/permissions-command.ts:403-412": [{ "text": "parsed = JSON.parse(raw);", "sha": "e7c371f75883" }],
       "packages/cli/src/permissions-command.ts:486-488": [{ "text": "}", "sha": "89d7d06d6836" }],

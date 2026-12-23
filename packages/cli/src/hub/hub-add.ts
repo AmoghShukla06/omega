@@ -81,7 +81,7 @@ export async function addCommand(
   const blocking = check.findings.filter((item) => item.rule !== "R10");
   if (blocking.length > 0) {
     out(`Nothing was copied: ${entry.id} does not pass the hub rules from ${source.label}:\n`);
-    for (const item of blocking) out(`  ${item.rule} ${item.file}: ${item.message}\n`);
+    for (const item of blocking) out(`  ${printableName(`${item.rule} ${item.file}: ${item.message}`)}\n`);
     return 1;
   }
   const target = path.resolve(io.cwd, options.dir ?? entry.id);
@@ -146,3 +146,6 @@ export async function addCommand(
   }
   return 0;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { printableName } from "../consent-text.js";

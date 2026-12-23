@@ -204,7 +204,7 @@ export function renderSkillInventory(inventory: SkillInventory): string {
     lines.push(`Skills (${inventory.skills.length}):`);
     for (const skill of inventory.skills) {
       const version = skill.version !== undefined ? `@${skill.version}` : "";
-      lines.push(`  ${skill.name}${version}  [${skill.origin}]  ${skill.description ?? ""}`.trimEnd());
+      lines.push(`  ${skill.name}${version}  [${skill.origin}]  ${consentText(skill.description ?? "", Number.POSITIVE_INFINITY)}`.trimEnd());
       lines.push(`      from ${skill.source}`);
     }
   }
@@ -217,9 +217,10 @@ export function renderSkillInventory(inventory: SkillInventory): string {
       lines.push(`      ${source.note}`);
     }
   }
-  return lines.join("\n");
+  return outsideLines(lines);
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
 import { discoverSkillFiles } from "./chat/skill-files.js";
+import { consentText, outsideLines } from "./consent-text.js";

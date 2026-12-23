@@ -182,7 +182,7 @@ import { chatProviderBackendId } from "./provider-catalog.js";
 import { inspectSetupStoredCredentials } from "./setup-credentials.js";
 import { createChatSlashRuntime, savedWorkflowTokenReserved, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
-import type { ChatCommandIo, ChatEditDelta } from "./types.js";
+import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
@@ -1576,7 +1576,6 @@ export function createChatSlashComposition(
       usingReadline: input.usingReadline,
       rich: chatRichEnabled(input.rich, input.operatorState),
       ...(input.activityIndicatorEnabled !== undefined ? { activityIndicatorEnabled: input.activityIndicatorEnabled } : {}),
-      ...(io.stdout?.columns !== undefined ? { terminalColumns: io.stdout.columns } : {}),
       maxRetries: input.maxRetries,
       getModel: input.getModel,
       getTurn: input.getTurn,
@@ -2816,6 +2815,13 @@ function createCapturableSlashCommandIo(base: ChatCommandIo, isTty?: boolean): {
     // knows this fact; state it once here rather than have each surface guess.
     ...(isTty !== undefined ? { isTty } : {}),
     stdout: {
+      // The terminal's shape, read live. Captured output is laid out by whoever shows it, so it gives none.
+      get isTTY() {
+        return capture === undefined ? (base.stdout ?? process.stdout).isTTY : undefined;
+      },
+      get columns() {
+        return capture === undefined ? (base.stdout ?? process.stdout).columns : undefined;
+      },
       write(value: string): boolean {
         if (capture !== undefined) {
           capture(value);
@@ -2823,7 +2829,7 @@ function createCapturableSlashCommandIo(base: ChatCommandIo, isTty?: boolean): {
         }
         return (base.stdout ?? process.stdout).write(value);
       }
-    }
+    } as ChatOutputStream
   };
 
   return {

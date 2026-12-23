@@ -103,6 +103,9 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
 const CHAIN_TIMEOUT_MS = 20_000;
 const CASE_TIMEOUT_MS = 30_000;
 
+/** What was printed, with the rows Omega wrapped and marked for the terminal joined again. */
+const unwrapped = (text: string): string => text.replace(/\r/g, "").replace(/\n *\u21b3 /gu, "");
+
 /** The chain exited by itself: not killed at {@link CHAIN_TIMEOUT_MS} (`ETIMEDOUT`, a signal and a null status). */
 function expectExitedOnItsOwn(result: { readonly error?: Error; readonly signal: NodeJS.Signals | null }): void {
   expect(result.error).toBeUndefined();
@@ -117,7 +120,7 @@ describe.skipIf(process.platform === "win32")("omega permissions trust-directory
     const { home, workspace, env, feeder, scriptArgs, statusFile } = fixture();
     const sandbox = new LocalSandbox(chatSandboxPolicy(workspace, { confineShell: "off" }));
     const result = await sandbox.run({ command: process.execPath, args: [feeder, "script", ...scriptArgs], env, timeoutMs: CHAIN_TIMEOUT_MS });
-    const output = `${result.stdout}${result.stderr}`.replace(/\r/g, "");
+    const output = unwrapped(`${result.stdout}${result.stderr}`);
     expect(output).toContain("not recorded. It is running under an Omega tool call (OMEGA_TOOL_CALL=omega chat is set");
     expect(output).not.toContain("[y/N]");
     expect(result.timedOut).toBe(false);
@@ -131,7 +134,7 @@ describe.skipIf(process.platform === "win32")("omega permissions trust-directory
     const result = spawnSync("bash", ["-c", `exec -a omega ${JSON.stringify(process.execPath)} ${quoted}`], {
       cwd: workspace, env: cleanEnv(env), encoding: "utf8", timeout: CHAIN_TIMEOUT_MS
     });
-    const output = `${result.stdout}${result.stderr}`.replace(/\r/g, "");
+    const output = unwrapped(`${result.stdout}${result.stderr}`);
     expect(output).toContain("not recorded. It is running under an Omega tool call (an Omega process started it (pid ");
     expect(output).not.toContain("[y/N]");
     expectExitedOnItsOwn(result);

@@ -113,16 +113,16 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     return 2;
   }
   const decision: DirectoryTrustDecision = value;
-  const directory = resolveDirectoryKey(io.cwd);
+  const directory = resolveDirectoryKey(io.cwd), shown = printableName(directory); // `shown` is for text lines; the JSON keeps the path
   // Under an Omega tool call nothing is recorded, either decision (tool-call-ancestry.ts). Not a security boundary.
   const underToolCall = omegaToolCallContext(io.env, (io.ancestry ?? processAncestry)());
   if (underToolCall !== undefined) {
     const refusal = "omega permissions trust-directory: not recorded. It is running under an Omega tool call " +
-      `(${underToolCall}), and a directory's trust is for you to change, not a model. Run it yourself in ${directory}, ` +
+      `(${underToolCall}), and a directory's trust is for you to change, not a model. Run it yourself in ${shown}, ` +
       "in a terminal outside Omega. This stops a model-initiated or accidental change; it is not a security boundary " +
       "(`omega permissions trust-directory --help`).";
     if (json) io.stdout.write(`${JSON.stringify({ directory, decision, outcome: "refused", reason: "tool_call" })}\n`);
-    io.stderr.write(`${refusal}\n`);
+    io.stderr.write(`${wrapOutside(refusal, terminalColumns())}\n`);
     return 1;
   }
   const before = resolveDirectoryTrust({ workspaceRoot: directory, env: io.env });
@@ -133,13 +133,13 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     if (json) {
       io.stdout.write(`${JSON.stringify({ directory, decision, previous: previous ?? null, outcome, ...(movedTo !== undefined ? { movedTo } : {}) })}\n`);
     }
-    (outcome === "refused" || outcome === "declined" ? io.stderr : json ? undefined : io.stdout)?.write(`${message}\n`);
+    (outcome === "refused" || outcome === "declined" ? io.stderr : json ? undefined : io.stdout)?.write(`${wrapOutside(message, terminalColumns())}\n`);
   };
   // Read before the question: the answer covers the providers it shows, not an edit made while it is open.
   const providers = decision === "trusted" ? projectProviderEntries(directory, io.env) : [];
   const unconfirmed = decision === "trusted" && previous === "trusted" ? unconfirmedProjectProviders(directory, io.env) : [];
   if (previous === decision && unconfirmed.length === 0) {
-    report("unchanged", `${directory} is already recorded ${decision}.`);
+    report("unchanged", `${shown} is already recorded ${decision}.`);
     return 0;
   }
   if (decision === "trusted" || resetsLog) {
@@ -147,9 +147,9 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
       report("refused", resetsLog
         ? "omega permissions trust-directory: not recorded. The directory-trust log failed verification, and recording starts a " +
           "new log that drops the decision of every directory. That needs you at a terminal, and this command has no terminal " +
-          `(stdin or stdout is not a TTY). Run it yourself in ${directory}.`
+          `(stdin or stdout is not a TTY). Run it yourself in ${shown}.`
         : "omega permissions trust-directory: not recorded. Trusting a directory needs you at a terminal, " +
-          `and this command has no terminal (stdin or stdout is not a TTY). Run it yourself in ${directory}.`);
+          `and this command has no terminal (stdin or stdout is not a TTY). Run it yourself in ${shown}.`);
       return 1;
     }
     if (resetsLog) {
@@ -158,17 +158,17 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
         "reduced and asks at its next launch.\n");
     }
     if (decision === "trusted") {
-      io.stdout.write(`Trust ${directory}?\n${DIRECTORY_TRUST_THREAT_MODEL.map((line) => `  - ${line}`).join("\n")}\n`);
+      io.stdout.write(`${wrapOutside(`Trust ${shown}?`, terminalColumns())}\n${DIRECTORY_TRUST_THREAT_MODEL.map((line) => `  - ${line}`).join("\n")}\n`);
       io.stdout.write("Trusted, it gets back saved approvals, its instruction files, and commands and network tools that run without asking.\n");
     }
     if (unconfirmed.length > 0) {
-      io.stdout.write(`This directory is already trusted. These providers in its .omega/models.json wait for your answer:\n${unconfirmed.map((entry) => `  - ${printableText(projectProviderLine(entry))}`).join("\n")}\n`);
+      io.stdout.write(`This directory is already trusted. These providers in its .omega/models.json wait for your answer:\n${wrapOutside(unconfirmed.map((entry) => `  - ${printableName(projectProviderLine(entry))}`).join("\n"), terminalColumns())}\n`);
     }
     const answer = (await io.ask(unconfirmed.length > 0 ? "Confirm where these providers connect? [y/N] " : resetsLog ? `Move the log aside and record this directory ${decision}? [y/N] ` : "Trust this directory? [y/N] ", decision === "trusted" ? providers : undefined)).trim().toLowerCase();
     if (answer !== "y" && answer !== "yes") {
       report("declined", unconfirmed.length > 0
-        ? `Not confirmed: ${directory} stays trusted, and ${unconfirmed.map((entry) => entry.id).join(", ")} stays out of use.`
-        : `Not recorded: ${directory} stays ${previous ?? (resetsLog ? "reduced" : "undecided")}.`);
+        ? `Not confirmed: ${shown} stays trusted, and ${unconfirmed.map((entry) => printableName(entry.id)).join(", ")} stays out of use.`
+        : `Not recorded: ${shown} stays ${previous ?? (resetsLog ? "reduced" : "undecided")}.`);
       return 1;
     }
   }
@@ -188,7 +188,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     return 1;
   }
   const kept = confirmProjectProviders({ workspaceRoot: directory, entries: unconfirmed.length > 0 ? unconfirmed : providers, save: true, env: io.env }); // only what it showed
-  report("recorded", `Recorded: ${directory} is ${decision}${previous !== undefined && previous !== decision ? ` (it was ${previous})` : ""}.` +
+  report("recorded", `Recorded: ${shown} is ${decision}${previous !== undefined && previous !== decision ? ` (it was ${previous})` : ""}.` +
     (kept ? "" : " Its models.json providers could not be confirmed (the Omega home could not be written), so they stay out of use; run this again.") +
     (movedTo !== undefined ? ` The log that failed verification was moved aside to ${movedTo}.` : ""), movedTo);
   return 0;
@@ -247,3 +247,6 @@ function trustDirectoryHelpDetails(): string {
 import { confirmProjectProviders, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders, type ProjectProviderEntry } from "../connect/project-provider-boundary.js";
 import { printableText } from "./directory-trust-inventory.js";
 import { withDirectoryTrustInventory } from "./directory-trust-status.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { printableName, terminalColumns, wrapOutside } from "../consent-text.js";
