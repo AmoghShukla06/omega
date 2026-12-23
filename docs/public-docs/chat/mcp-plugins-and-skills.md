@@ -465,7 +465,7 @@ In chat:
 
 <details><summary>Source</summary>
 
-The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:855-859`, and the entry fields `packages/cli/src/chat/config.ts:22-67`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1073`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:927-960`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:944-950`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:630-659`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1393-1467`. The subcommands are in `omega mcp --help`.
+The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:855-859`, and the entry fields `packages/cli/src/chat/config.ts:22-67`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1083`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:927-960`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:944-950`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:630-659`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1393-1467`. The subcommands are in `omega mcp --help`.
 
 </details>
 

@@ -133,7 +133,7 @@ A request with no answer fails after `requestTimeoutMs` (30 seconds by default),
 
 <details><summary>Source</summary>
 
-The client: `packages/core/src/mcp.ts:1379`, with its default timeout at `packages/core/src/mcp.ts:1411`. The environment keys: `packages/core/src/mcp.ts:1039`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1722`.
+The client: `packages/core/src/mcp.ts:1398`, with its default timeout at `packages/core/src/mcp.ts:1430`. The environment keys: `packages/core/src/mcp.ts:1039`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1742`.
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3286`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4189`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:601`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3306`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4209`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:601`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11777-11810`; the denial with no handler: `packages/core/src/runtime.ts:11016-11032`. An `isError` result throws: `packages/core/src/mcp.ts:4851-4889`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11777-11810`; the denial with no handler: `packages/core/src/runtime.ts:11016-11032`. An `isError` result throws: `packages/core/src/mcp.ts:4871-4909`.
 
 </details>
 

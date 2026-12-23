@@ -425,7 +425,7 @@ Error: MCP stdio server exited with code 1 signal null.
 
 <details><summary>Source</summary>
 
-`packages/core/src/mcp.ts:1719-1724`.
+`packages/core/src/mcp.ts:1739-1744`.
 
 </details>
 
@@ -446,7 +446,7 @@ Error: MCP request timed out: initialize
 
 <details><summary>Source</summary>
 
-The default is `packages/core/src/mcp.ts:1411`, and the timer `packages/core/src/mcp.ts:1777-1806`.
+The default is `packages/core/src/mcp.ts:1430`, and the timer `packages/core/src/mcp.ts:1797-1826`.
 
 </details>
 

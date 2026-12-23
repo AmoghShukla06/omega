@@ -355,9 +355,9 @@ Source:
 
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1405-1417`
-- `packages/core/src/mcp.ts:2460`
-- `packages/core/src/mcp.ts:2509-2515`
+- `packages/core/src/mcp.ts:1424-1436`
+- `packages/core/src/mcp.ts:2480`
+- `packages/core/src/mcp.ts:2529-2535`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3576-3580`
-- `packages/core/src/mcp.ts:4340-4356`
+- `packages/core/src/mcp.ts:3596-3600`
+- `packages/core/src/mcp.ts:4360-4376`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`
