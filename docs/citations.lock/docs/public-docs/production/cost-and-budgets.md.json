@@ -40,7 +40,7 @@
       "packages/cli/src/society/tool-member-runner.ts:477-481": [{ "text": "onModelResponse: (response, context) => input.onUsage?.(response.usage, {", "sha": "f51f3f24e359" }],
       "packages/core/src/framework.ts:4945-4966": [{ "text": "attempt: number,", "sha": "3d13337c9324" }],
       "packages/core/src/framework.ts:7832-7867": [{ "text": "* non-negative integer throws a `RangeError`.", "sha": "786870675c0a" }],
-      "packages/core/src/model-list-prices.ts:112-277": [{ "text": "/**", "sha": "41078f706a76" }, { "text": "/**", "sha": "41078f706a76" }],
+      "packages/core/src/model-list-prices.ts:112-277": [{ "text": "/**", "sha": "a827b8f71a28" }, { "text": "/**", "sha": "a827b8f71a28" }],
       "packages/core/src/model-output-reserve.ts:53-78": [{ "text": "export const DEFAULT_OUTPUT_RESERVE_TOKENS = 1024;", "sha": "2ae599eb82b6" }],
       "packages/core/src/model-route-policies.ts:114-135": [{ "text": "/** Narrows a list of route-policy records. Each field set must match; results come newest first. */", "sha": "faaee9ea80f4" }],
       "packages/core/src/model-route-policies.ts:1159-1165": [{ "text": "/** The most recently updated record matching the filter, or `undefined`. */", "sha": "4c509a667789" }],
