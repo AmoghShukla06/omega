@@ -10,7 +10,7 @@
       "packages/cli/src/chat/approval-rules.ts:20-25": [{ "text": "*", "sha": "26afa0436e24" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-worktrees.ts:103-148": [{ "text": "export async function prepareBackgroundWorktree(input: {", "sha": "b0893eb88e5c" }],
-      "packages/cli/src/chat/config-surface.ts:904-913": [{ "text": "request: parsed.requestedMode === undefined", "sha": "8b8fb8ba49ef" }],
+      "packages/cli/src/chat/config-surface.ts:902-911": [{ "text": "request: parsed.requestedMode === undefined", "sha": "8b8fb8ba49ef" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:1-12": [{ "text": "/**", "sha": "bfb6e06142b4" }],
       "packages/cli/src/chat/directory-trust.ts:20-30": [{ "text": "* OMEGA_HOME/OMEGA_PROFILE), NEVER in the workspace — a cloned repo could ship a `.omega/…` file", "sha": "b4e5dd1b2ba0" }],
       "packages/cli/src/chat/directory-trust.ts:414-420": [{ "text": "* ITS BLINDNESS, stated rather than implied: in LINE MODE nothing says the log failed verification. Line mode's", "sha": "a753d3d216a0" }],
