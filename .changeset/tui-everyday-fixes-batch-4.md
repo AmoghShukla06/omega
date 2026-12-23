@@ -28,4 +28,6 @@ Added: `/focus on|off|status` (with `--fullscreen`), `/effort off`, `/task <id> 
 
 Added: with `OMEGA_IDE_DIFF_REVIEW=1`, VS Code shows terminal edit approvals as diffs and its Apply or Reject answers the card. Only a loopback bridge in a trusted workspace, with a private descriptor file, can answer, and a remote bridge host must also be set in `OMEGA_IDE_HOST`.
 
+Upgrade: nothing to change where Docker is installed. A host that has only Podman now runs container sandboxes with it; set `OMEGA_CONTAINER_RUNTIME=docker` to refuse them there as before.
+
 <!-- api-compatible: @omega/core#SandboxOutputCapture.constructor - the new encoding parameter is optional; existing calls keep UTF-8 decoding -->
