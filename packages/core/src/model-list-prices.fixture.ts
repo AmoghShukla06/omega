@@ -244,7 +244,7 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
           id: "openai/gpt-6.2-astra",
           pricing: { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001" }
         },
-        ids: ["openrouter:openai/gpt-6.2-astra"],
+        ids: ["openrouter:openai/gpt-6.2-astra", "openrouter:openai/gpt-6.2"],
         inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10
       }
     ]
@@ -497,7 +497,7 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       cacheWritePerMillionUsd: { line: 0, column: "Short context 30m write" }
     },
     rows: [
-      { row: `${OPENAI_GPT6_ROW}: gpt-6.2-astra`, quote: ["gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00"], ids: ["openai:gpt-6.2-astra"], inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
+      { row: `${OPENAI_GPT6_ROW}: gpt-6.2-astra`, quote: ["gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00"], ids: ["openai:gpt-6.2-astra", "openai:gpt-6.2"], inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
       { row: `${OPENAI_GPT6_ROW}: gpt-6.1-terra`, quote: ["gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 | $2.50 | $2.00 | $7.50 | $0.10 | $2.50 | $5.00"], ids: ["openai:gpt-6.1-terra"], inputPerMillionUsd: 1, outputPerMillionUsd: 5, cacheReadPerMillionUsd: 0.05, cacheWritePerMillionUsd: 1.25 },
       { row: `${OPENAI_GPT6_ROW}: gpt-6-luna`, quote: ["gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50"], ids: ["openai:gpt-6-luna"], inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5, cacheReadPerMillionUsd: 0.01, cacheWritePerMillionUsd: 0.125 }
     ]

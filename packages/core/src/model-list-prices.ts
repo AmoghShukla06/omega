@@ -157,7 +157,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
     { inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
     { vendor: "OpenAI", url: "https://developers.openai.com/api/docs/models/gpt-6.3-astra", accessed: "2026-12-15" },
     "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output"),
-  entry(["openai:gpt-6.2-astra"], gpt6Price(8, 40, 0.4, 10), OPENAI_GPT6, `${OPENAI_GPT6_ROW}: gpt-6.2-astra`),
+  entry(["openai:gpt-6.2-astra", "openai:gpt-6.2"], gpt6Price(8, 40, 0.4, 10), OPENAI_GPT6, `${OPENAI_GPT6_ROW}: gpt-6.2-astra`), // no page lists the short name; a gateway may serve it
   entry(["openai:gpt-6.1-terra"], gpt6Price(1, 5, 0.05, 1.25), OPENAI_GPT6, `${OPENAI_GPT6_ROW}: gpt-6.1-terra`),
   entry(["openai:gpt-6-luna"], gpt6Price(0.1, 0.5, 0.01, 0.125), OPENAI_GPT6, `${OPENAI_GPT6_ROW}: gpt-6-luna`),
   entry(["openai:gpt-5.4"], openaiPrice(2.5, 15, 0.25), OPENAI, `${OPENAI_ROW}: gpt-5.4`),
@@ -217,7 +217,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
     { inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
     { vendor: "OpenRouter", url: "https://openrouter.ai/openai/gpt-6.3-astra", accessed: "2026-12-15" },
     "How much does GPT-6.3 Astra cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)"),
-  entry(["openrouter:openai/gpt-6.2-astra"], gpt6Price(8, 40, 0.4, 10),
+  entry(["openrouter:openai/gpt-6.2-astra", "openrouter:openai/gpt-6.2"], gpt6Price(8, 40, 0.4, 10),
     { vendor: "OpenRouter", url: "https://openrouter.ai/openai/gpt-6.2-astra", accessed: "2026-12-23" },
     "How much does GPT-6.2 Astra cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)"),
   entry(["openrouter:openai/gpt-6.1-terra"], gpt6Price(1, 5, 0.05, 1.25),
