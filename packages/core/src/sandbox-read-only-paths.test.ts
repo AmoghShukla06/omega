@@ -189,7 +189,8 @@ describe("DockerSandbox readOnlyPaths", () => {
     fixtureBin = await mkdtemp(path.join(tmpdir(), "omega-f07-docker-bin-"));
     await writeFile(path.join(fixtureBin, "docker"), "#!/bin/sh\nexit 99\n");
     await chmod(path.join(fixtureBin, "docker"), 0o755);
-    dockerExecutable = await realpath(path.join(fixtureBin, "docker"));
+    // The CLI is started by the path it was found under, also when the temporary folder is a link (macOS).
+    dockerExecutable = path.join(fixtureBin, "docker");
     process.env["PATH"] = `${fixtureBin}${path.delimiter}${originalPath ?? ""}`;
   });
   afterAll(async () => {

@@ -187,8 +187,10 @@ describe.skipIf(!seatbeltHost)("toolchain config on this host: .env and secrets/
     expect(grep.stderr).toMatch(/\.ssh.*Operation not permitted/);
     const secretsWalk = await sandbox.run({ command: "grep", args: ["-r", "SECRETS-DIR-MARKER", "."] });
     expect(secretsWalk.stdout).toContain("./secrets/token:SECRETS-DIR-MARKER");
-    const find = await sandbox.run({ command: "bash", args: ["-lc", "find . -name '.e*' -exec cat {} +"] });
+    const find = await sandbox.run({ command: "bash", args: ["-lc", "find . -type f -exec grep -h TOKEN= {} +"] });
     expect(find.stdout, find.stderr).toContain("TOOLCHAIN-ENV-MARKER");
+    // A quoted pattern that can match the name counts as naming it.
+    await expect(sandbox.run({ command: "bash", args: ["-lc", "find . -name '.e*' -exec cat {} +"] })).rejects.toThrow("forbids command referencing protected path: .env");
     await sandbox.writeFile("leak.mjs", "import { readFileSync } from 'node:fs';\nprocess.stdout.write(readFileSync('.e' + 'nv', 'utf8'));\n");
     try {
       const script = await sandbox.run({ command: "node", args: ["leak.mjs"] });
