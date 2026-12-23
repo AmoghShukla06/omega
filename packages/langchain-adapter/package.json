@@ -1,6 +1,6 @@
 {
   "name": "@omega/langchain-adapter",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "Use LangChain's tool catalog as Omega tools with an optional LangChain peer.",

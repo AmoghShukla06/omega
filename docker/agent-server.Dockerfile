@@ -51,7 +51,7 @@ RUN rm -rf node_modules packages/*/node_modules \
  && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
-ARG OMEGA_VERSION=1.8.2
+ARG OMEGA_VERSION=1.9.0
 LABEL org.opencontainers.image.title="omega-server" \
       org.opencontainers.image.description="Omega agent server (omega serve): the Studio HTTP API, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

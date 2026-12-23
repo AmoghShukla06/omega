@@ -36,7 +36,7 @@ DO_NOT_TRACK_ENV = "DO_NOT_TRACK"
 OMEGA_POSTHOG_KEY_ENV = "OMEGA_POSTHOG_KEY"
 OMEGA_POSTHOG_HOST_ENV = "OMEGA_POSTHOG_HOST"
 DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
-SDK_VERSION = "1.8.2"
+SDK_VERSION = "1.9.0"
 
 # Release builds write `_build_config.py` (git-ignored) with the PostHog ingest key and host from the
 # publish workflow. Source control holds no key; OMEGA_POSTHOG_KEY / OMEGA_POSTHOG_HOST override both.

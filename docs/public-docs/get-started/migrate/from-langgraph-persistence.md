@@ -288,7 +288,7 @@ The adapter covers the store contract: `get`, `put`, `delete`, `search`, `listNa
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.9.0<!-- /n -->: [Installation](../installation.md).
 >
 >
 > - An `interrupt` in the middle of an agent step: there a pause is a step of its own, fixed in the graph. A tool step's tool pauses mid-call with [`workflowInterrupt()`](../../orchestration/workflows-execution.md#pause-inside-a-tool-step), and the functional API's `interrupt()` pauses mid-function. Breakpoints chosen per call do exist for native workflows, as the run option [`breakpoints`](../../orchestration/workflows-options.md#breakpoints) (`before` and `after` node ids). Through Studio, a LangGraph Python entry that describes its graph takes them on its own nodes for one run ([Static breakpoints](../../deploy/frameworks/langgraph.md#static-breakpoints)); an entry that describes no graph refuses them.

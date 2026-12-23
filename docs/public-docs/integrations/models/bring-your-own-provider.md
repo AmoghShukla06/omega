@@ -31,7 +31,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 | Conformance kit | yes | One smoke call bound to a one-time phrase, five gates, a report, release evidence and a proof receipt |
 | Ready-made adapters | yes | `@omega/model-chat-provider` (Chat Completions) and `@omega/model-response-provider` (Responses API) |
 | CLI | yes | `omega model smoke`, `omega model conformance`, `omega model kit` and `omega model smoke-suite` |
-| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
+| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.9.0<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
 
 - **Import:** `import { createOmegaModelProviderAdapter, runOmegaModelProviderConformanceKit } from "@omega/model-provider-adapter"`.
 - **Needs:** only a built checkout. The adapter calls your client; the kit calls the adapter.

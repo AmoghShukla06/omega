@@ -1,6 +1,6 @@
 {
   "name": "@future-agi/omega-workspace",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "description": "Open agent runtime, Society, RSI, harness, benchmarks, providers, SDK, and TUI for Omega.",
   "type": "module",

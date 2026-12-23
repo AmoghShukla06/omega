@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omega-client"
-version = "1.8.2"
+version = "1.9.0"
 description = "Zero-dependency Python 3.10+ synchronous and asyncio client for Omega deployments."
 readme = "README.md"
 license = { text = "Apache-2.0" }

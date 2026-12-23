@@ -112,7 +112,7 @@ ENV DISPLAY=:99 \
 USER omega
 WORKDIR /home/omega
 
-ARG OMEGA_VERSION=1.8.2
+ARG OMEGA_VERSION=1.9.0
 LABEL org.opencontainers.image.title="omega-computer" \
       org.opencontainers.image.description="Sandboxed X desktop for Omega computer-use agents" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

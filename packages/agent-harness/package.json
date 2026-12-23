@@ -1,6 +1,6 @@
 {
   "name": "@omega/agent-harness",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "Configurable agent profiles, an agents application API and benchmark runners for Omega.",

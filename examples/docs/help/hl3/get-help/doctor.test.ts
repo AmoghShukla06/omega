@@ -54,7 +54,7 @@ test("omega --version prints the package version, which does not identify a comm
   try {
     const run = omega(dir, "--version");
     assert.equal(run.code, 0);
-    assert.equal(run.out.trim(), "1.8.2");
+    assert.equal(run.out.trim(), "1.9.0");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

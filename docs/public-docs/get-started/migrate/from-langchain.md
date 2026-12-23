@@ -773,7 +773,7 @@ For streaming, structured output, conversation memory, retrieval, human in the l
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.9.0<!-- /n -->: [Installation](../installation.md).
 >
 > - LangChain in Python: this page ports LangChain.js.
 >

@@ -646,7 +646,7 @@ To let a model split a task across several workers and check their results, use 
 >
 > - **Checkout-based examples.**
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../installation.md)); the examples on this page use a source checkout.
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.9.0<!-- /n --> ([Installation](../installation.md)); the examples on this page use a source checkout.
 >
 >   Build Omega from source and import its packages from the checkout ([Installation](../installation.md)).
 >

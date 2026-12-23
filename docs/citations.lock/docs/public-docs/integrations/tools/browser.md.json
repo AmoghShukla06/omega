@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/tools/browser.md": {
       ".github/workflows/ci.yml:310-311": [{ "text": "- name: Install Playwright Chromium", "sha": "26e342975687" }],
       ".github/workflows/ci.yml:405-406": [{ "text": "- name: Build workspace packages", "sha": "19c0825e699e" }],
-      "packages/browser-tools-provider/package.json:1-35": [{ "text": "{", "sha": "7e6295fc0288" }],
+      "packages/browser-tools-provider/package.json:1-35": [{ "text": "{", "sha": "60e1b643163e" }],
       "packages/browser-tools-provider/src/governed-agent.ts:148-171": [{ "text": "export interface GovernedBrowserAgentOptions {", "sha": "ac469fbb9294" }],
       "packages/browser-tools-provider/src/governed-agent.ts:162-184": [{ "text": "/**", "sha": "8399e713cd1b" }, { "text": "/**", "sha": "8399e713cd1b" }, { "text": "/**", "sha": "8399e713cd1b" }],
       "packages/browser-tools-provider/src/governed-agent.ts:168-170": [{ "text": "export type GovernedBrowserRunOptions = Omit<RunAgentOptions, \"tools\" | \"preActionAuthorizer\"> & {", "sha": "c7f0a7106407" }, { "text": "export type GovernedBrowserRunOptions = Omit<RunAgentOptions, \"tools\" | \"preActionAuthorizer\"> & {", "sha": "c7f0a7106407" }, { "text": "export type GovernedBrowserRunOptions = Omit<RunAgentOptions, \"tools\" | \"preActionAuthorizer\"> & {", "sha": "c7f0a7106407" }, { "text": "export type GovernedBrowserRunOptions = Omit<RunAgentOptions, \"tools\" | \"preActionAuthorizer\"> & {", "sha": "c7f0a7106407" }, { "text": "export type GovernedBrowserRunOptions = Omit<RunAgentOptions, \"tools\" | \"preActionAuthorizer\"> & {", "sha": "c7f0a7106407" }],

@@ -1,6 +1,6 @@
 {
   "name": "@omega/memory",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "The Omega memory system as a standalone package: store layer (MemoryStore, InMemory/File stores, connectors), governed event log, write guards, recall/read path, ranking laws, retrieval strategies, temporal envelope, ingest/extract pipelines, ontology, graph recall, management plane, managed-memory service, external-backend drivers, and the backend conformance kit.",
