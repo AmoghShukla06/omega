@@ -17,8 +17,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { ownField, regExpTest } from "../own-fields.js";
 import { omegaHomeDirectory } from "./config.js";
-import type { TelemetryEventName, TelemetryPrimitive } from "./schema.js";
+import { cleanStoredCrash } from "./crash-scrub.js";
+import {
+  isTelemetryEventName,
+  sanitizeTelemetryProperties,
+  type TelemetryEventName,
+  type TelemetryPrimitive,
+} from "./schema.js";
+import { TELEMETRY_UUID } from "./value-kinds.js";
 
 export const MAX_TELEMETRY_QUEUE_EVENTS = 500;
 export const MAX_TELEMETRY_QUEUE_BYTES = 256 * 1024;
@@ -64,6 +72,39 @@ export function loadTelemetryQueue(
   return readTelemetryQueueFile(telemetryQueuePath(env), nowMs);
 }
 
+/**
+ * A queue entry rebuilt from what may be sent. Another version of Omega may have written it, under other rules, so its
+ * properties pass today's check again. Undefined when it is not an event.
+ */
+function checkedQueueEntry(entry: unknown): QueuedTelemetryEvent | undefined {
+  if (entry === null || typeof entry !== "object") return undefined;
+  const record = entry as Record<string, unknown>;
+  const uuid = ownField(record, "uuid");
+  const event = ownField(record, "event");
+  const distinctId = ownField(record, "distinct_id");
+  const timestamp = ownField(record, "timestamp");
+  const properties = ownField(record, "properties");
+  if (!isTelemetryEventName(event)) return undefined;
+  if (typeof distinctId !== "string" || !regExpTest(TELEMETRY_UUID, distinctId)) return undefined;
+  const held =
+    properties !== null && typeof properties === "object"
+      ? (properties as Record<string, unknown>)
+      : {};
+  const isCrash = event === "cli_crash" || event === "tui_crash";
+  const at = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
+  if (!Number.isFinite(at)) return undefined;
+  return {
+    ...(typeof uuid === "string" && regExpTest(TELEMETRY_UUID, uuid) ? { uuid } : {}),
+    event,
+    distinct_id: distinctId,
+    timestamp: new Date(at).toISOString(),
+    properties: {
+      ...sanitizeTelemetryProperties(event, isCrash ? cleanStoredCrash(held) : held),
+      $process_person_profile: false,
+    },
+  };
+}
+
 function readTelemetryQueueFile(filePath: string, nowMs: number): QueuedTelemetryEvent[] {
   if (!existsSync(filePath)) return [];
   try {
@@ -71,15 +112,8 @@ function readTelemetryQueueFile(filePath: string, nowMs: number): QueuedTelemetr
     if (!Array.isArray(parsed)) return [];
     const valid: QueuedTelemetryEvent[] = [];
     for (const entry of parsed) {
-      if (
-        entry !== null &&
-        typeof entry === "object" &&
-        typeof (entry as Record<string, unknown>)["event"] === "string" &&
-        typeof (entry as Record<string, unknown>)["distinct_id"] === "string" &&
-        typeof (entry as Record<string, unknown>)["timestamp"] === "string"
-      ) {
-        valid.push(entry as QueuedTelemetryEvent);
-      }
+      const event = checkedQueueEntry(entry);
+      if (event !== undefined) valid.push(event);
     }
     return pruneEvents(valid, nowMs);
   } catch {

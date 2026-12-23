@@ -6,7 +6,7 @@
  * raw URLs, environment values, API keys/tokens, MCP URLs, emails, or usernames.
  */
 import { ownField, regExpTest } from "../own-fields.js";
-
+import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
 export type TelemetryEventName =
   | "cli_invoked"
   | "tui_session_started"
@@ -425,16 +425,6 @@ export function isExpectedCliUserError(error: unknown): boolean {
   return EXPECTED_CLI_ERROR_CLASSES.has(classifyTelemetryErrorClass(error));
 }
 
-const MAX_STRING_LEN = 200;
-const MAX_STACK_LEN = 4_096;
-const MAX_BREADCRUMBS = 10;
-const MAX_TOOL_NAMES = 20;
-
-const URL_LIKE_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//iu;
-const LOCAL_PATH_PATTERN = /^(?:\/[A-Za-z0-9._-]+\/|~\/|[A-Za-z]:\\)/u;
-const SECRET_PREFIX_PATTERN =
-  /(?:^|[\s=:"'])(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|Bearer\s+[A-Za-z0-9._-]{8,})/u;
-
 export function bucketDurationMs(durationMs: number): string {
   if (!Number.isFinite(durationMs) || durationMs < 0) return "unknown";
   if (durationMs < 100) return "<100ms";
@@ -450,51 +440,138 @@ export function classifyEndpointKind(baseUrl: string | undefined): "default" | "
   return "custom";
 }
 
-function sanitizeAllowedValue(key: string, value: unknown): TelemetryPrimitive | undefined {
-  if (typeof value === "boolean") return value;
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : undefined;
-  }
-  if (key === "breadcrumbs" && Array.isArray(value)) {
-    const clean: string[] = [];
-    for (const item of value) {
-      if (clean.length >= MAX_BREADCRUMBS) break;
-      if (typeof item === "string" && regExpTest(/^[a-z0-9_.:/-]{1,64}$/iu, item.trim())) {
-        clean.push(item.trim());
-      }
-    }
-    return clean;
-  }
-  if (key === "tool_names" && Array.isArray(value)) {
-    const clean: string[] = [];
-    for (const item of value) {
-      if (clean.length >= MAX_TOOL_NAMES) break;
-      if (typeof item === "string" && regExpTest(/^[a-z0-9_.:-]{1,64}$/iu, item.trim())) {
-        clean.push(item.trim());
-      }
-    }
-    return clean;
-  }
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return undefined;
-  if (key === "stack_trace" || key === "error_message") {
-    return trimmed.slice(0, key === "stack_trace" ? MAX_STACK_LEN : 320);
-  }
-  // Never emit raw URLs, local filesystem paths, or secret-shaped tokens in regular fields.
-  if (
-    regExpTest(URL_LIKE_PATTERN, trimmed) ||
-    regExpTest(LOCAL_PATH_PATTERN, trimmed) ||
-    regExpTest(SECRET_PREFIX_PATTERN, trimmed)
-  ) {
-    return undefined;
-  }
-  return trimmed.slice(0, MAX_STRING_LEN);
+const DURATION_BUCKETS = ["unknown", "<100ms", "100ms-500ms", "500ms-2s", "2s-10s", "10s-60s", ">60s"];
+const ERROR_CLASSES = ["auth", "rate_limit", "timeout", "cancelled", "5xx", "network", "other"];
+const PERMISSION_MODES = ["default", "auto-edit", "plan", "full-access"];
+const NOTHING_SENDS_IT: readonly string[] = [];
+
+/**
+ * What each property may hold (value-kinds.ts). A property without a kind here is never sent, and a value of another
+ * kind is dropped. Declare text as a fixed list or a fixed shape that no person's words fit.
+ */
+export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> = new Map<string, TelemetryValueKind>([
+  // On every event.
+  ["omega_version", shape(RELEASE_VERSION)],
+  ["os", oneOf(["aix", "android", "cygwin", "darwin", "freebsd", "haiku", "linux", "netbsd", "openbsd", "sunos", "win32"])],
+  ["arch", oneOf(["arm", "arm64", "ia32", "loong64", "mips", "mipsel", "ppc64", "riscv64", "s390x", "x64"])],
+  ["node_version", shape(RELEASE_VERSION)],
+  ["install_method", oneOf(["homebrew", "npm", "source"])],
+  ["terminal_kind", oneOf(KNOWN_TERMINALS)],
+  ["terminal_size_bucket", oneOf(["unknown", "small", "medium", "large"])],
+  ["is_tty", YES_NO],
+  ["is_ci", YES_NO],
+  ["locale", shape(LOCALE_TAG)],
+  ["session_id", shape(TELEMETRY_UUID)],
+  // Shared by several events.
+  ["surface", oneOf(["cli", "worker", "agent-server", "line", "json", "tui", "tui_render"])],
+  ["duration_ms", NUMBER],
+  ["duration_bucket", oneOf(DURATION_BUCKETS)],
+  ["exit_code", NUMBER],
+  ["success", YES_NO],
+  ["backend", oneOf(KNOWN_PROVIDERS)],
+  ["provider", oneOf(KNOWN_PROVIDERS)],
+  ["model", MODEL_ID],
+  ["model_family", MODEL_ID],
+  ["endpoint_kind", oneOf(["default", "custom"])],
+  ["permission_mode", oneOf(PERMISSION_MODES)],
+  ["tool_name", oneOf(KNOWN_TOOLS)],
+  ["error_class", oneOf(ERROR_CLASSES)],
+  ["error_category", oneOf(ERROR_CLASSES)],
+  ["http_status", NUMBER],
+  ["hook_count", NUMBER],
+  ["plugin_count", NUMBER],
+  [
+    "action",
+    oneOf([
+      // tui_session_lifecycle
+      "resume", "fork", "export",
+      // cli_deploy_action
+      "deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback", "other",
+    ]),
+  ],
+  // Commands.
+  ["subcommand", oneOf([...KNOWN_CLI_SUBCOMMANDS, "unknown"])],
+  ["is_json", YES_NO],
+  [
+    "verb",
+    oneOf(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect", "other"]),
+  ],
+  ["target", oneOf(NOTHING_SENDS_IT)],
+  [
+    "check_id",
+    oneOf([
+      "node", "update-cache", "browser", "host-sandbox", "init-sandbox", "credentials", "chat-backend", "backend-vendor",
+      "mcp-config", "mcp-command", "mcp-placeholder", "chat-config", "user-config", "memory-store", "hooks-config", "skill-packs",
+    ]),
+  ],
+  ["check_group", oneOf(["core", "model", "mcp", "project"])],
+  ["status", oneOf(["ok", "warn", "fail"])],
+  // Chat sessions.
+  ["is_resumed", YES_NO],
+  ["directory_trust", oneOf(["trusted", "reduced", "undecided", "unverified"])],
+  ["mcp_server_count", NUMBER],
+  ["skill_count", NUMBER],
+  ["turn_count", NUMBER],
+  ["total_input_tokens", NUMBER],
+  ["total_output_tokens", NUMBER],
+  ["total_cost_usd", NUMBER],
+  ["exit_reason", oneOf(["normal", "signal", "error"])],
+  ["server_count", NUMBER],
+  ["connected_count", NUMBER],
+  ["failed_count", NUMBER],
+  ["blocked_count", NUMBER],
+  ["managed_only", YES_NO],
+  // Setup and sign-in.
+  ["step", oneOf(["headless", "claude-code"])],
+  ["step_count", NUMBER],
+  ["outcome", oneOf(["completed", "abandoned"])],
+  ["skipped", YES_NO],
+  ["time_to_first_turn_ms", NUMBER],
+  ["auth_method", oneOf(["oauth-device", "oauth-browser", "api-key"])],
+  // Turns.
+  ["ttft_ms", NUMBER],
+  ["ttft_bucket", oneOf(DURATION_BUCKETS)],
+  ["input_tokens", NUMBER],
+  ["output_tokens", NUMBER],
+  ["cost_usd", NUMBER],
+  ["tool_call_count", NUMBER],
+  ["tool_names", listOf(KNOWN_TOOLS, 20)],
+  ["approvals_asked", NUMBER],
+  ["approvals_granted", NUMBER],
+  ["approvals_denied", NUMBER],
+  [
+    "stop_reason",
+    oneOf(["end_turn", "interrupted", "error", "turn_limit", "model_call_limit", "middleware_end", "deadline"]),
+  ],
+  ["interrupted", YES_NO],
+  ["is_streamed", YES_NO],
+  // Commands, approvals and modes in a chat.
+  ["command_name", oneOf(KNOWN_CHAT_COMMANDS)],
+  ["tool_kind", oneOf(["shell", "file", "network", "other"])],
+  ["risk_level", oneOf(["low", "medium", "high", "critical"])],
+  ["decision", oneOf(["granted", "auto_approved", "policy_denied", "denied"])],
+  ["from_mode", oneOf(PERMISSION_MODES)],
+  ["to_mode", oneOf(PERMISSION_MODES)],
+  ["source", oneOf(["slash", "tui", "permission_profile"])],
+  ["mechanism", oneOf(["linux-landlock", "approval-gate"])],
+  ["reason_class", oneOf(["denylist", "confinement"])],
+  // Crashes. crash-scrub.ts builds the first four, never from the message of the error.
+  ["error_name", oneOf(KNOWN_ERROR_NAMES)],
+  ["error_message", builtText(isCrashMessage)],
+  ["stack_trace", builtText(isCrashStack)],
+  ["crash_fingerprint", shape(FINGERPRINT)],
+  ["signal", oneOf(["uncaughtException", "unhandledRejection", "unhandledError"])],
+  ["breadcrumbs", listOf(Object.keys(EVENT_PROPERTY_ALLOWLIST), 10)],
+  ["stage", oneOf(NOTHING_SENDS_IT)],
+]);
+
+export function isTelemetryEventName(value: unknown): value is TelemetryEventName {
+  return typeof value === "string" && Object.hasOwn(EVENT_PROPERTY_ALLOWLIST, value);
 }
 
 /**
  * Filter raw properties strictly to the allow-list for `event` + common envelope properties.
- * Unknown keys, raw paths, URLs, secrets, and non-primitive payloads are dropped unconditionally.
+ * Unknown keys, and values that are not of the property's kind (TELEMETRY_PROPERTY_KINDS), are dropped unconditionally.
  */
 export function sanitizeTelemetryProperties(
   event: TelemetryEventName,
@@ -515,7 +592,7 @@ export function sanitizeTelemetryProperties(
     for (const key of Object.keys(src)) {
       if (!allowedKeys.has(key)) continue;
       const val = ownField(src, key);
-      const clean = sanitizeAllowedValue(key, val);
+      const clean = acceptTelemetryValue(TELEMETRY_PROPERTY_KINDS.get(key), val);
       if (clean !== undefined) {
         out[key] = clean;
       }

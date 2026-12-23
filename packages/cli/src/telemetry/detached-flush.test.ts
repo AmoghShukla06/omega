@@ -48,7 +48,7 @@ async function home(extra: Record<string, string> = {}): Promise<NodeJS.ProcessE
 function event(name: string, ageMs = 1_000): QueuedTelemetryEvent {
   return {
     event: "cli_invoked",
-    distinct_id: "install-1",
+    distinct_id: "00000000-0000-4000-8000-000000000000",
     timestamp: new Date(Date.now() - ageMs).toISOString(),
     properties: { subcommand: name, $process_person_profile: false },
   };
@@ -132,7 +132,7 @@ describe("detached telemetry flush", () => {
         { pid: 7, ppid: 1 },
       ]) {
         const env = await home({ OMEGA_POSTHOG_HOST: server.host });
-        appendToTelemetryQueue([event("earlier")], env);
+        appendToTelemetryQueue([event("init")], env);
         let spawns = 0;
         const client = createTelemetryClient({
           env,
@@ -150,7 +150,7 @@ describe("detached telemetry flush", () => {
       }
       expect(server.batches).toHaveLength(2);
       for (const batch of server.batches)
-        expect(batch.map((e) => e.properties["subcommand"]).sort()).toEqual(["doctor", "earlier"]);
+        expect(batch.map((e) => e.properties["subcommand"]).sort()).toEqual(["doctor", "init"]);
     } finally {
       await server.close();
     }
@@ -185,7 +185,7 @@ describe("detached telemetry flush", () => {
     const options = { env, processCommand: fakeCommand, spawnImpl: recordingSpawn(calls) };
     expect(await spawnDetachedFlush(options)).toBe(false); // no queue file
 
-    appendToTelemetryQueue([event("a")], env);
+    appendToTelemetryQueue([event("run")], env);
     expect(
       await spawnDetachedFlush({ ...options, env: { ...env, [TELEMETRY_FLUSH_TOKEN_ENV]: "x" } }),
     ).toBe(false);
@@ -197,7 +197,7 @@ describe("detached telemetry flush", () => {
 
   it("releases the lock when the flusher cannot start, so the next exit can try again", async () => {
     const env = await home();
-    appendToTelemetryQueue([event("a")], env);
+    appendToTelemetryQueue([event("run")], env);
     const failing = await spawnDetachedFlush({
       env,
       processCommand: fakeCommand,
@@ -231,11 +231,11 @@ describe("detached telemetry flush", () => {
     const server = await startServer();
     try {
       const env = await home({ OMEGA_POSTHOG_HOST: server.host });
-      appendToTelemetryQueue([event("a"), event("b")], env);
+      appendToTelemetryQueue([event("run"), event("serve")], env);
       const token = acquireFlushLock(env)!;
       const fetchImpl: typeof fetch = async (input, init) => {
         // Another command exits while the batch is in flight.
-        appendToTelemetryQueue([event("late", 500)], env);
+        appendToTelemetryQueue([event("dev", 500)], env);
         return await fetch(input, init);
       };
       const sent = await runTelemetryFlushChild({
@@ -245,8 +245,8 @@ describe("detached telemetry flush", () => {
       });
       // Round one sends a and b; round two sends the event queued meanwhile (and queues one more, sent by round three).
       expect(sent).toBeGreaterThanOrEqual(3);
-      expect(server.batches[0]!.map((e) => e.properties["subcommand"])).toEqual(["a", "b"]);
-      expect(server.batches.flat().some((e) => e.properties["subcommand"] === "late")).toBe(true);
+      expect(server.batches[0]!.map((e) => e.properties["subcommand"])).toEqual(["run", "serve"]);
+      expect(server.batches.flat().some((e) => e.properties["subcommand"] === "dev")).toBe(true);
       expect(existsSync(telemetryFlushLockPath(env))).toBe(false);
     } finally {
       await server.close();
@@ -257,13 +257,13 @@ describe("detached telemetry flush", () => {
     const failing = await startServer(503);
     try {
       const env = await home({ OMEGA_POSTHOG_HOST: failing.host });
-      appendToTelemetryQueue([event("a")], env);
+      appendToTelemetryQueue([event("run")], env);
       expect(await runTelemetryFlushChild({ env, allowInTest: true })).toBe(0);
-      expect(loadTelemetryQueue(env).map((e) => e.properties["subcommand"])).toEqual(["a"]);
+      expect(loadTelemetryQueue(env).map((e) => e.properties["subcommand"])).toEqual(["run"]);
 
       // A flusher killed mid-send leaves its claimed file; the next one sends it.
       const orphan = `${telemetryQueuePath(env)}.sending.99999.dead`;
-      writeFileSync(orphan, JSON.stringify([event("orphan")]));
+      writeFileSync(orphan, JSON.stringify([event("login")]));
       const ok = await startServer();
       try {
         expect(
@@ -286,7 +286,7 @@ describe("detached telemetry flush", () => {
     const server = await startServer();
     try {
       const env = await home({ OMEGA_POSTHOG_HOST: server.host });
-      appendToTelemetryQueue([event("a")], env);
+      appendToTelemetryQueue([event("run")], env);
       const token = acquireFlushLock(env)!;
       expect(
         await runTelemetryFlushChild({
@@ -303,9 +303,9 @@ describe("detached telemetry flush", () => {
 
   it("`omega telemetry off` also deletes a batch a flusher has claimed", async () => {
     const env = await home();
-    appendToTelemetryQueue([event("queued")], env);
+    appendToTelemetryQueue([event("run")], env);
     const claimed = `${telemetryQueuePath(env)}.sending.99999.inflight`;
-    writeFileSync(claimed, JSON.stringify([event("claimed")]));
+    writeFileSync(claimed, JSON.stringify([event("serve")]));
     expect(
       await telemetryCommand(["off"], { env, allowInTest: true, stdout: { write: () => true } }),
     ).toBe(0);
@@ -318,7 +318,7 @@ describe("detached telemetry flush", () => {
     try {
       const env = await home({ OMEGA_POSTHOG_HOST: server.host });
       mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
-      appendToTelemetryQueue([event("from-disk")], env);
+      appendToTelemetryQueue([event("logout")], env);
       const bin = path.resolve(process.cwd(), "dist/index.js");
       // An async spawn: a sync one would block this process, and with it the loopback server.
       const child = spawn(process.execPath, [bin, TELEMETRY_FLUSH_ARG], {
@@ -330,7 +330,7 @@ describe("detached telemetry flush", () => {
       const status = await new Promise<number | null>((resolve) => child.on("close", resolve));
       expect(status).toBe(0);
       expect(stdout).toBe("");
-      expect(server.batches.flat().map((e) => e.properties["subcommand"])).toEqual(["from-disk"]);
+      expect(server.batches.flat().map((e) => e.properties["subcommand"])).toEqual(["logout"]);
       expect(existsSync(telemetryQueuePath(env))).toBe(false);
     } finally {
       await server.close();

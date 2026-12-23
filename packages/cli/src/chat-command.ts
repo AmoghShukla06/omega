@@ -3200,7 +3200,7 @@ async function runChatCommand(
         stop_reason: run.stopReason ?? "end_turn",
         interrupted: false,
         permission_mode: operatorState.permissionMode,
-        is_streamed: streamed,
+        is_streamed: streamed.length > 0,
         surface: chatTelemetrySurface
       });
       turnApprovalsAsked = 0;

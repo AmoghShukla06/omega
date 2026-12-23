@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import os from "node:os";
-import { regExpExec, regExpReplace } from "../own-fields.js";
+import { ownField, regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
+import { type CrashFacts, crashErrorCode, crashFacts, storedCrashFacts } from "./crash-frames.js";
 
 /** Path prefixes stripped when redacting strings and crash stack traces. */
 export interface OssTelemetryScrubOptions {
@@ -38,7 +39,6 @@ const FILE_SCHEME_RE = /^file:\/\//i;
 const PLACEHOLDER_PATH_RE = /<(?:home|workspace)>[\\/][^\s)'"<>]+/g;
 const CRLF_RE = /\r\n/g;
 const LINE_NUM_RE = /:\d+(?::\d+)?/g;
-const SAFE_TYPE_RE = /[^A-Za-z0-9_.$:-]/g;
 
 const PACKAGE_ANCHOR_RE = /(?:^|[\\/])((?:packages|sdks|integrations|node_modules)[\\/][^\s):"'']+)/;
 const FILE_URL_RE = /file:\/\/\/?[^\s)'"]+/gi;
@@ -169,7 +169,7 @@ export interface ScrubbedExceptionInput {
   readonly scrubOptions?: OssTelemetryScrubOptions;
 }
 
-/** PostHog `$exception` properties produced after scrubbing and fingerprinting. */
+/** PostHog `$exception` properties. `$exception_message` holds fixed words, never the message of the error. */
 export interface ScrubbedExceptionProperties {
   readonly $exception_type: string;
   readonly $exception_message: string;
@@ -181,45 +181,58 @@ export interface ScrubbedExceptionProperties {
   readonly error_code?: string;
 }
 
-/** Convert an unknown error into strictly scrubbed PostHog `$exception` properties. */
+/** Convert an unknown error into PostHog `$exception` properties. No text of the error is in them: see crash-frames.ts. */
 export function buildScrubbedExceptionProperties(
   error: unknown,
   context: ScrubbedExceptionInput
 ): ScrubbedExceptionProperties {
-  const scrubOptions = Object.hasOwn(context, "scrubOptions") ? context.scrubOptions : undefined;
-  let exceptionType = "Error";
-  let rawMessage = "";
-  let rawStack = "";
-
-  if (error instanceof Error) {
-    exceptionType = typeof error.name === "string" && error.name.trim().length > 0 ? error.name.trim() : "Error";
-    rawMessage = typeof error.message === "string" ? error.message : "";
-    rawStack = typeof error.stack === "string" ? error.stack : "";
-  } else if (error !== null && typeof error === "object") {
-    const nameVal = Object.hasOwn(error, "name") ? (error as Record<string, unknown>).name : undefined;
-    const msgVal = Object.hasOwn(error, "message") ? (error as Record<string, unknown>).message : undefined;
-    const stackVal = Object.hasOwn(error, "stack") ? (error as Record<string, unknown>).stack : undefined;
-    if (typeof nameVal === "string" && nameVal.trim().length > 0) exceptionType = nameVal.trim();
-    if (typeof msgVal === "string") rawMessage = msgVal;
-    if (typeof stackVal === "string") rawStack = stackVal;
-  } else if (typeof error === "string") {
-    rawMessage = error;
-  }
-
-  const safeType = regExpReplace(exceptionType, SAFE_TYPE_RE, "").slice(0, 64) || "Error";
-  const scrubbedMessage = scrubTelemetryString(rawMessage, { ...scrubOptions, maxLength: MAX_MESSAGE_LENGTH });
-  const scrubbedStack = scrubStackTrace(rawStack, scrubOptions);
-  const fingerprint = computeExceptionFingerprint(context.surface, safeType, scrubbedStack);
-  const component = scrubTelemetryString(context.component ?? "unknown", { ...scrubOptions, maxLength: 64 }) || "unknown";
-
+  const facts = crashFacts(error, Object.hasOwn(context, "errorCode") ? context.errorCode : undefined);
   return {
-    $exception_type: safeType,
-    $exception_message: scrubbedMessage,
-    $exception_stack_trace_raw: scrubbedStack,
-    $exception_fingerprint: fingerprint,
+    ...crashProperties(context.surface, facts),
     $exception_handled: context.handled === true,
-    component,
-    ...(context.operation !== undefined ? { operation: scrubTelemetryString(context.operation, { ...scrubOptions, maxLength: 64 }) } : {}),
-    ...(context.errorCode !== undefined ? { error_code: scrubTelemetryString(context.errorCode, { ...scrubOptions, maxLength: 64 }) } : {})
+    component: crashPlace(context.component) ?? "unknown",
+    ...(context.operation !== undefined ? { operation: crashPlace(context.operation) ?? "unknown" } : {}),
+    ...(facts.code === undefined ? {} : { error_code: facts.code })
+  };
+}
+
+const PLACE_NAME_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+
+/** The name of a part of Omega ("http.request"), else undefined. */
+function crashPlace(value: unknown): string | undefined {
+  return typeof value === "string" && regExpTest(PLACE_NAME_RE, value) ? value : undefined;
+}
+
+function crashProperties(surface: string, facts: CrashFacts) {
+  return {
+    $exception_type: facts.name,
+    $exception_message: facts.message,
+    $exception_stack_trace_raw: facts.stack,
+    $exception_fingerprint: createHash("sha256").update(`${surface}|${facts.signature}`).digest("hex").slice(0, 16)
+  };
+}
+
+/**
+ * The properties of a `$exception` event as they may be sent. The Studio page hands in its own texts; what
+ * `buildScrubbedExceptionProperties` made comes back unchanged.
+ */
+export function cleanExceptionProperties(
+  surface: string,
+  raw: Readonly<Record<string, unknown>>
+): Record<string, string | boolean> {
+  const facts = storedCrashFacts(
+    ownField(raw, "$exception_type"),
+    ownField(raw, "$exception_message"),
+    ownField(raw, "$exception_stack_trace_raw")
+  );
+  const component = crashPlace(ownField(raw, "component"));
+  const operation = crashPlace(ownField(raw, "operation"));
+  const code = crashErrorCode(ownField(raw, "error_code"));
+  return {
+    ...crashProperties(surface, facts),
+    $exception_handled: ownField(raw, "$exception_handled") === true,
+    component: component ?? "unknown",
+    ...(operation === undefined ? {} : { operation }),
+    ...(code === undefined ? {} : { error_code: code })
   };
 }
