@@ -260,7 +260,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:198-203`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:198-203`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:115-126`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 

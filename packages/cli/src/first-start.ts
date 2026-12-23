@@ -12,6 +12,7 @@ import {
   linkSync,
   lstatSync,
   readFileSync,
+  realpathSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -28,14 +29,19 @@ export function firstStartPath(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(connectBaseHomeDir(env), FIRST_START_FILE);
 }
 
-/** When this program's own file was put on the disk. */
+/** When this program's own file was put on the disk. On Windows a copied file is newer than its change time. */
 function installedAtMs(): number {
-  return statSync(fileURLToPath(import.meta.url)).ctimeMs;
+  const { ctimeMs, birthtimeMs } = statSync(fileURLToPath(import.meta.url));
+  return Math.max(ctimeMs, birthtimeMs);
 }
 
+/** The records of homes that were not there when this process started: this release makes those itself. */
+const madeHere = new Map<string, NodeJS.ProcessEnv>();
+
 /**
- * Writes the record on the first start of a release that has it, and never again. A home that does not exist is not created. The file appears whole or
- * not at all, and of two processes that start together the first one wins. Never throws: without a record the answer stays "not known".
+ * Writes the record on the first start of a release that has it, and never again. A home that does not exist is not created: it gets its record when a
+ * folder's trust is saved in it, at the latest when this process ends, so that a later release does not take it for an older one's. The file appears
+ * whole or not at all, and of two processes that start together the first one wins. Never throws: without a record the answer stays "not known".
  */
 export function noteFirstStart(
   env: NodeJS.ProcessEnv = process.env,
@@ -45,9 +51,16 @@ export function noteFirstStart(
   try {
     const file = firstStartPath(env);
     const home = path.dirname(file);
-    if (existsSync(file) || !existsSync(home)) return;
+    if (existsSync(file)) return;
+    if (!existsSync(home)) {
+      if (madeHere.size === 0)
+        process.once("exit", () => [...madeHere.values()].forEach((own) => noteFirstStart(own)));
+      madeHere.set(file, env);
+      return;
+    }
     const createdAt = statSync(home).birthtimeMs; // 0 where the file system does not keep it
-    const earlierHome = createdAt > 0 && createdAt < (times.installedAt ?? installedAtMs());
+    const earlierHome =
+      !madeHere.has(file) && createdAt > 0 && createdAt < (times.installedAt ?? installedAtMs());
     const at = new Date(times.now ?? Date.now()).toISOString();
     temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(temporary, `${JSON.stringify({ version: 1, at, earlierHome })}\n`, {
@@ -88,20 +101,31 @@ export function earlierReleaseEnd(
 
 /**
  * Whether `file` is a regular file nobody replaced or changed since an earlier release ran here. It reads the change time (ctime), which the system
- * sets itself, on Windows too (NTFS keeps it apart from the dates that git and archive tools write); the modification time comes out of an archive
- * as its maker wrote it. A file system without a change time, such as FAT, gives 0 or less: not known.
+ * sets itself; the modification time comes out of an archive as its maker wrote it.
  */
 export function unchangedSinceEarlierRelease(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
-  stat: (file: string) => Pick<Stats, "isFile" | "ctimeMs"> = lstatSync,
+  stat: (file: string) => Pick<Stats, "isFile" | "ctimeMs" | "birthtimeMs"> = lstatSync,
 ): boolean {
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
     const info = stat(file);
-    return info.isFile() && info.ctimeMs > 0 && info.ctimeMs < end;
+    if (!info.isFile() || !(info.ctimeMs > 0 && info.ctimeMs < end)) return false;
+    return process.platform !== "win32" || windowsChangeTimeCounts(file, info.birthtimeMs, end);
   } catch {
     return false;
   }
+}
+
+/**
+ * On Windows a copy keeps the change time of its source, so the file must also have been created before `end`. FAT and exFAT have no change time and
+ * give one fixed date in the past; they keep the creation time in hundredths of a second, NTFS much finer. On a network drive another computer's
+ * clock wrote it.
+ */
+function windowsChangeTimeCounts(file: string, createdAt: number, end: number): boolean {
+  return (
+    createdAt < end && createdAt % 10 !== 0 && !realpathSync.native(file).startsWith("\\\\")
+  );
 }
