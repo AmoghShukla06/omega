@@ -357,19 +357,19 @@ export const SECTIONS = [
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:193-197`, `packages/cli/src/connect/setup-provider-flag.ts:59`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:193-197`, `packages/cli/src/connect/setup-provider-flag.ts:79`)."
       },
       {
         args: ["setup", "--provider", "openai"],
         expect: 2,
         says: "omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Store it with: omega login openai --api-key --key <key>",
-        note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:58-74`, `packages/cli/src/connect/setup-provider-flag.ts:88-106`)."
+        note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:78-94`, `packages/cli/src/connect/setup-provider-flag.ts:108-126`)."
       },
       {
         args: ["setup", "--provider", "ollama", "--add"],
         expect: 2,
         says: "omega setup --provider ollama --add asks in a terminal for an optional key, and there is none here, so nothing was stored. ollama is a local model server and needs no key. Start the Ollama server (ollama serve)",
-        note: "`ollama` and `lmstudio` with `--add` or `--force` and no terminal: nothing is stored, and the message says where `omega chat --backend <vendor>` looks for the server and names that command, never `omega login`. With neither flag they exit 0 with the same pointer (`packages/cli/src/connect/setup-provider-flag.ts:88-100`, `packages/cli/src/connect/setup-provider-flag.ts:113-120`)."
+        note: "`ollama` and `lmstudio` with `--add` or `--force` and no terminal: nothing is stored, and the message says where `omega chat --backend <vendor>` looks for the server and names that command, never `omega login`. With neither flag they exit 0 with the same pointer (`packages/cli/src/connect/setup-provider-flag.ts:108-120`, `packages/cli/src/connect/setup-provider-flag.ts:133-140`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
