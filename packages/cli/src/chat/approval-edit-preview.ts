@@ -6,7 +6,8 @@ import { layoutDecisionProjection, projectRedactedDecisionField } from "./decisi
 import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
   type K1Requirement, type K1Problem } from "./decision-surface-envelope.js";
-import { countAddedRedactionSpans, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
+import { sanitizeApprovalText } from "./approval-visible-text.js";
 
 /**
  * F4 — what a person approves when Omega wants to change a file: the CHANGE, as a diff.
@@ -30,7 +31,7 @@ const DIFF_HEADER = /^(?:diff --git |new file mode |deleted file mode |index |--
 
 /** One display-safe line: no escape sequences or control bytes from the file, tabs as two spaces. */
 function displayLine(line: string): string {
-  return sanitizeExternalTerminalText(line).replace(/\t/g, "  ");
+  return sanitizeApprovalText(line).replace(/\t/g, "  ");
 }
 
 function capLines(lines: readonly string[], maxLines: number): string {

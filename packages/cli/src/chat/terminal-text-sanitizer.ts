@@ -86,11 +86,7 @@ export function sanitizeExternalTerminalText(text: string): string {
   if (text.length === 0 || !NEEDS_SANITIZING_PATTERN.test(text)) {
     return text;
   }
-  return regExpReplace(
-    stripTerminalSequences(regExpReplace(text, /\r\n/g, "\n")),
-    TERMINAL_UNSAFE_TEXT_PATTERN,
-    ""
-  );
+  return withoutTerminalSequences(text, "");
 }
 
 /**
@@ -160,10 +156,24 @@ export function formatApprovalMaskedNotice(maskedSpanCount: number): string {
 
 export const APPROVAL_HIDDEN_TEXT_WARNING = "Hidden characters found. View hides unsafe types; you approve the original.";
 
+function withoutTerminalSequences(text: string, unsafe: string | ((character: string) => string)): string {
+  return regExpReplace(stripTerminalSequences(regExpReplace(text, /\r\n/g, "\n")), TERMINAL_UNSAFE_TEXT_PATTERN, unsafe);
+}
+
+/** {@link sanitizeExternalTerminalText}, but direction controls and line separators are written out as codes. */
+export function sanitizeTerminalTextShowingDirection(text: string): string {
+  return NEEDS_SANITIZING_PATTERN.test(text)
+    ? withoutTerminalSequences(text, (character) => character > "\u009f" ? characterCode(character) : "") : text;
+}
+
+/** `\u200b` or `\u{e0041}`: how a card writes a character that cannot be seen. */
+export function characterCode(character: string): string {
+  const code = character.codePointAt(0)!;
+  const digits = code >= 0xd800 && code <= 0xdfff ? code.toString(16).toUpperCase() : code.toString(16);
+  return code <= 0xffff ? `\\u${digits.padStart(4, "0")}` : `\\u{${code.toString(16)}}`;
+}
+
 /** The shared sanitizer strips terminal controls; visible escapes also close format and row-spoofing gaps. */
 export function workflowApprovalTerminalText(value: string): string {
-  return regExpReplace(sanitizeExternalTerminalText(value), /[\p{Cf}\n\t\uD800-\uDFFF]/gu, (character) => {
-    const code = character.codePointAt(0)!; const digits = code >= 0xd800 && code <= 0xdfff ? code.toString(16).toUpperCase() : code.toString(16);
-    return code <= 0xffff ? `\\u${digits.padStart(4, "0")}` : `\\u{${code.toString(16)}}`;
-  });
+  return regExpReplace(sanitizeExternalTerminalText(value), /[\p{Cf}\n\t\uD800-\uDFFF]/gu, characterCode);
 }

@@ -12,7 +12,7 @@ const ALT_SCREEN_ENABLE = "\x1b[?1049h";
 const ALT_SCREEN_DISABLE = "\x1b[?1049l";
 
 export interface TuiSuspendProcess {
-  once(event: "SIGCONT", listener: () => void): unknown;
+  prependOnceListener(event: "SIGCONT", listener: () => void): unknown;
   kill(pid: number, signal: "SIGTSTP"): boolean;
   off?(event: "SIGCONT", listener: () => void): unknown;
 }
@@ -71,7 +71,9 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     if (options.fullscreen === true) {
       writeTtyControlSequence(stdout, ALT_SCREEN_DISABLE);
     }
-    signalProcess.once("SIGCONT", onContinue);
+    // Ahead of Ink's own SIGCONT listener, which paints: the chat must be back on its own screen first, or
+    // that frame lands on the shell's.
+    signalProcess.prependOnceListener("SIGCONT", onContinue);
     // Stop the whole foreground process group, as the terminal's own Ctrl-Z does: under `npx` the npm
     // parent shares the group, and stopping only omega leaves the shell waiting on a job that runs.
     if (!signalProcess.kill(0, "SIGTSTP")) {
