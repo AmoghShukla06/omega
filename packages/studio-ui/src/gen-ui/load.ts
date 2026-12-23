@@ -4,8 +4,13 @@ import type { StudioClient } from "@omega/studio-protocol/client";
 import type { StudioConnection } from "../connection/connection.js";
 import type { StudioEntryUi, StudioUiBuildError, StudioUiBundle } from "./protocol.js";
 import { isRecord } from "../util/shared-guards.js";
+import { StudioClientError } from "@omega/studio-protocol/client";
 
-const enc = (value: string) => encodeURIComponent(value);
+/** One path segment: the URL parser drops an empty id, "." and "..", so the request would go to a parent route. */
+function enc(value: string): string {
+  if (value === "" || value === "." || value === "..") throw new StudioClientError(400, "invalid_request", 'An id in a request path must not be empty, "." or "..".');
+  return encodeURIComponent(value);
+}
 
 /** The entry's UI list; an answer of another shape is an empty list. */
 export async function loadEntryUi(api: StudioClient, entryId: string): Promise<StudioEntryUi> {
@@ -13,7 +18,7 @@ export async function loadEntryUi(api: StudioClient, entryId: string): Promise<S
 }
 
 /** The bundle file's JS text. */
-export function loadUiBundle(connection: Pick<StudioConnection, "fetchText">, entryId: string, file: string): Promise<string> {
+export async function loadUiBundle(connection: Pick<StudioConnection, "fetchText">, entryId: string, file: string): Promise<string> {
   return connection.fetchText(`/studio/v1/entries/${enc(entryId)}/ui/${enc(file)}`);
 }
 

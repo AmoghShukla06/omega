@@ -30,7 +30,13 @@ export function hasOpenCodeFence(lines: readonly string[]): boolean {
 export async function* assembleMultilineInputLines(lines: AsyncIterable<string>): AsyncIterable<string> {
   let buffer: string[] = [];
   for await (const rawLine of lines) {
-    buffer.push(rawLine.replace(/\r$/, ""));
+    const line = rawLine.replace(/\r$/, "");
+    const block = /\n[^]/.test(line);
+    if (block && buffer.length === 0) {
+      yield line; // One submission that already holds its line breaks (a paste, $EDITOR) needs no assembling.
+      continue;
+    }
+    buffer.push(...(block ? line.split("\n") : [line]));
     if (hasOpenCodeFence(buffer)) {
       continue;
     }

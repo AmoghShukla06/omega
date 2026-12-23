@@ -23,7 +23,7 @@
       "packages/core/src/spec-grounded-verify.ts:1864-1880": [{ "text": "const sizeLimits: SpecSizeLimit[] = Array.isArray(obj.sizeLimits)", "sha": "88727aa45d50" }],
       "packages/core/src/spec-grounded-verify.ts:2870-2885": [{ "text": "export interface ExecutedAdversarialVerifierOptions {", "sha": "3ac1a60265bd" }],
       "packages/core/src/spec-grounded-verify.ts:2916-3146": [{ "text": "export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVerifierOptions): AdversarialVerifier {", "sha": "ad41d987b774" }],
-      "packages/core/src/tool-repetition.ts:1114-1462": [{ "text": "export function createToolRepetitionTracker(): ToolRepetitionTracker {", "sha": "b7e515dc5881" }],
+      "packages/core/src/tool-repetition.ts:1120-1468": [{ "text": "export function createToolRepetitionTracker(): ToolRepetitionTracker {", "sha": "b7e515dc5881" }],
       "packages/core/src/tool-repetition.ts:19-29": [{ "text": "export const OMEGA_TOOL_REPETITION_PROTOCOL = \"omega-tool-repetition/v1\" as const;", "sha": "287f2a923fb0" }],
       "packages/core/src/tree-certifier.ts:125-174": [{ "text": "export function createTreeCertifier(options: TreeCertifierOptions): TreeCertifier {", "sha": "c74b1915504a" }],
       "packages/core/src/understand-first.ts:103-189": [{ "text": "export interface BuildPromptOptions {", "sha": "bd243f9f5bb1" }],

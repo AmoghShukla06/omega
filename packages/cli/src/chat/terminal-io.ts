@@ -184,7 +184,7 @@ export function withControlPrompt<T>(
     // An older scripted read may be impossible to cancel. Drain it before opening a new reader.
     await pendingFallbackReads.get(key)?.catch(() => undefined);
     if (liveSignal.aborted) return undefined;
-    const iterator = lineSource(io, undefined, { multiline: false, deferBufferedLines: true })[Symbol.asyncIterator]();
+    const iterator = lineSource(io, undefined, { multiline: false, deferBufferedLines: true, answersOnly: true })[Symbol.asyncIterator]();
     const read: ControlLineTransport = async (render) => {
       render();
       if (liveSignal.aborted) return undefined;

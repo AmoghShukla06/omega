@@ -277,7 +277,7 @@ After the review, the recipe re-drives the checkout with the same `taskId`, `epo
 
 <details><summary>Source</summary>
 
-Apply a plan: `packages/core/src/durable-task.ts:1561-1568`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1623-1685`. Paused by default: `packages/core/src/runs.ts:2203-2205`. The action key: `packages/core/src/durable-task.ts:2334-2342`.
+Apply a plan: `packages/core/src/durable-task.ts:1561-1568`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1635-1697`. Paused by default: `packages/core/src/runs.ts:2215-2217`. The action key: `packages/core/src/durable-task.ts:2334-2342`.
 
 </details>
 
@@ -343,7 +343,7 @@ Compensation, newest first: `packages/core/src/durable-task.ts:2215-2261`.
 
 <details><summary>Source</summary>
 
-Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:372-414`, `packages/core/src/durable-task-journal-store.ts:447-454`, `packages/core/src/durable-task-journal-store.ts:456-472`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1046-1055`. The default `planId`: `packages/core/src/durable-task.ts:1535-1552`. Stale is strictly greater: `packages/core/src/durable-task.ts:2643`. Journal timestamps per save: `packages/core/src/durable-task.ts:869-872`.
+Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:670-725`, `packages/core/src/durable-task-journal-store.ts:744-767`, `packages/core/src/durable-task-journal-store.ts:775-782`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1046-1055`. The default `planId`: `packages/core/src/durable-task.ts:1535-1552`. Stale is strictly greater: `packages/core/src/durable-task.ts:2643`. Journal timestamps per save: `packages/core/src/durable-task.ts:869-872`.
 
 </details>
 

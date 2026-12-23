@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/deploy/keep-evaluators-in-a-registry.md": {
       "packages/sdk/src/remote/client.ts:204-221": [{ "text": "* type State = { messages: string[]; count: number };", "sha": "19ba5a8494e3" }],
       "packages/sdk/src/remote/client.ts:2141-2145": [{ "text": "}", "sha": "0599da1621ff" }],
-      "packages/sdk/src/remote/client.ts:600-622": [{ "text": "if (!isKeywordCreate(body)) return send(\"POST\", `/studio/v1/entries/${enc(entryId)}/presets`, body, {}, signal);", "sha": "12e57351adaa" }],
+      "packages/sdk/src/remote/client.ts:600-622": [{ "text": "if (!isKeywordCreate(body)) return send(\"POST\", `/studio/v1/entries/${idSegment(entryId, \"entryId\")}/presets`, body, {}, signal);", "sha": "b068ab7a34b5" }],
       "packages/sdk/src/remote/types.ts:266-308": [{ "text": "// ── Evaluator registry ────────────────────────────────────────────────────────────────────────────────", "sha": "647cdd1d2bb5" }],
       "packages/studio-protocol/src/conformance/openapi-evaluators.ts:20-26": [{ "text": "{", "sha": "f7e6596b95db" }],
       "packages/studio-protocol/src/conformance/openapi-evaluators.ts:27-32": [{ "text": "{", "sha": "574ce8513e12" }],
@@ -32,7 +32,7 @@
       "packages/studio/src/evaluators/store.ts:7-7": [{ "text": "type Row = Record<string, unknown>;", "sha": "228cd751420a" }],
       "packages/studio/src/http/body.ts:43-48": [{ "text": "/** Default deadline for reading a complete HTTP request body (prevents slow-body / Slowloris hangs). */", "sha": "ea8e520ebfe1" }],
       "packages/studio/src/http/body.ts:78-82": [{ "text": "if (bytes > maxBytes) {", "sha": "5e08ce81ff1d" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:458-492": [{ "text": "if response is not None:", "sha": "b3df577b36d8" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:481-515": [{ "text": "if response is not None:", "sha": "b3df577b36d8" }]
     }
   }
 }

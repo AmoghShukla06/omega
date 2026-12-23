@@ -309,7 +309,7 @@ export class BedrockConverseProvider implements ModelProvider {
     const base = ((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
       ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`)
       .replace(/\/+$/, "");
-    const url = `${base}/model/${encodeURIComponent(this.options.model)}/${operation}`;
+    const url = `${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}`;
     const payload = JSON.stringify(body);
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -522,6 +522,7 @@ function withPromptCacheNotes(
 // Imported last as well, for the same reason.
 import { promptCacheBreakpoints, requestPromptCache } from "./prompt-cache.js";
 import { ownField } from "./own-fields.js";
+import { pathSegment } from "./path-segment.js";
 
 /** The named points Nova does not place where they were named: a tools point, and a message point its newest message cannot take. */
 function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {

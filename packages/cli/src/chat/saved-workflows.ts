@@ -135,6 +135,16 @@ export function loadSavedWorkflows(
   return { accepted, notes };
 }
 
+/** Resolve a saved workflow target at the moment it is scheduled, using the same trust and validation gates as chat. */
+export function resolveSavedWorkflowTarget(
+  workspaceRoot: string,
+  command: string,
+  env: NodeJS.ProcessEnv = process.env,
+  reserved: (token: string) => boolean = () => false
+): SavedWorkflowDescriptor | undefined {
+  return loadSavedWorkflows(workspaceRoot, reserved, { env }).accepted.find((workflow) => workflow.command === command);
+}
+
 type SavedWorkflowFileResult =
   | { readonly ok: true; readonly workflow: AgentWorkflow }
   | { readonly ok: false; readonly reason: "invalid_json" | "invalid_workflow" | "too_large" | "symlink" | "not_regular_file"; readonly detail: string };

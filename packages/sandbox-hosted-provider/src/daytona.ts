@@ -127,7 +127,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
   const toolbox = async (id: string): Promise<string> => {
     const cached = proxies.get(id);
     if (cached !== undefined) return cached;
-    const dto = await json("GET", `${apiUrl}/sandbox/${encodeURIComponent(id)}/toolbox-proxy-url`, "look up toolbox URL");
+    const dto = await json("GET", `${apiUrl}/sandbox/${pathSegment("daytona", id)}/toolbox-proxy-url`, "look up toolbox URL");
     const url = ownField(dto as ToolboxUrlDto, "url");
     if (url === undefined) throw new HostedSandboxError("spawn_failed", "api_error", "daytona", "daytona did not return a toolbox URL for the sandbox.");
     proxies.set(id, url.replace(/\/+$/, ""));
@@ -170,7 +170,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
           }
           if (Date.now() > deadline) throw new HostedSandboxError("spawn_failed", "timeout", "daytona", `daytona sandbox was still ${state ?? "unknown"} after ${options.startTimeoutMs ?? 120_000}ms.`);
           await new Promise((resolve) => setTimeout(resolve, 500));
-          const current = await json("GET", `${apiUrl}/sandbox/${encodeURIComponent(id)}`, "poll sandbox");
+          const current = await json("GET", `${apiUrl}/sandbox/${pathSegment("daytona", id)}`, "poll sandbox");
           state = ownField(current, "state");
           reason = ownField(current, "errorReason");
         }
@@ -192,7 +192,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
       try {
         const response = await hostedRequest(http, {
           method: "POST",
-          url: `${base}/${encodeURIComponent(id)}/process/execute`,
+          url: `${base}/${pathSegment("daytona", id)}/process/execute`,
           what: "run command",
           timeoutMs: (request.timeoutSec + 10) * 1000,
           headers: { ...headers, "Content-Type": "application/json" },
@@ -212,7 +212,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
     },
 
     async getInfo(id: string): Promise<HostedSandboxInfo> {
-      const dto = await json("GET", `${apiUrl}/sandbox/${encodeURIComponent(id)}`, "get sandbox");
+      const dto = await json("GET", `${apiUrl}/sandbox/${pathSegment("daytona", id)}`, "get sandbox");
       return {
         id,
         service: "daytona",
@@ -221,11 +221,11 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
     },
 
     async pause(id: string): Promise<void> {
-      await json("POST", `${apiUrl}/sandbox/${encodeURIComponent(id)}/stop`, "stop sandbox", {});
+      await json("POST", `${apiUrl}/sandbox/${pathSegment("daytona", id)}/stop`, "stop sandbox", {});
     },
 
     async resume(id: string): Promise<void> {
-      await json("POST", `${apiUrl}/sandbox/${encodeURIComponent(id)}/start`, "start sandbox", {});
+      await json("POST", `${apiUrl}/sandbox/${pathSegment("daytona", id)}/start`, "start sandbox", {});
     },
 
     async writeFile(id, path, bytes) {
@@ -233,7 +233,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
       form.append("file", new Blob([bytes as BlobPart]), "upload");
       await hostedRequest(http, {
         method: "POST",
-        url: `${await toolbox(id)}/${encodeURIComponent(id)}/files/upload-v2?path=${encodeURIComponent(path)}`,
+        url: `${await toolbox(id)}/${pathSegment("daytona", id)}/files/upload-v2?path=${encodeURIComponent(path)}`,
         what: "upload file",
         timeoutMs: 120_000,
         headers,
@@ -244,7 +244,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
     async readFile(id, path) {
       const response = await hostedRequest(http, {
         method: "GET",
-        url: `${await toolbox(id)}/${encodeURIComponent(id)}/files/download?path=${encodeURIComponent(path)}`,
+        url: `${await toolbox(id)}/${pathSegment("daytona", id)}/files/download?path=${encodeURIComponent(path)}`,
         what: "download file",
         timeoutMs: 120_000,
         headers
@@ -255,7 +255,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
     async remove(id) {
       proxies.delete(id);
       try {
-        await json("DELETE", `${apiUrl}/sandbox/${encodeURIComponent(id)}`, "delete sandbox");
+        await json("DELETE", `${apiUrl}/sandbox/${pathSegment("daytona", id)}`, "delete sandbox");
       } catch (error) {
         if (error instanceof HostedSandboxError && error.reason === "not_found") return;
         throw error;
@@ -275,3 +275,4 @@ export function createDaytonaSandboxProvider(
 // PPOLL-SANDBOX-b: the options, the run request, host variables and Daytona's answers as their owners hold them.
 import { ownField } from "./own-fields.js";
 import { hostVariable, ownFieldOf, ownOptionCopy, type EveryField } from "./own-request.js";
+import { pathSegment } from "./path-segment.js";

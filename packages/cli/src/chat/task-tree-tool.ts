@@ -47,6 +47,10 @@ export interface ChatTaskPlanNode {
   readonly dependsOn: readonly string[];
   readonly successCriteria: readonly string[];
   readonly expectedEvidence: readonly string[];
+  /** Paths this node may write; admitted lanes reserve these before launch. */
+  readonly writeScope?: readonly string[];
+  /** Named resources such as migration:0042 or sequence:invoice; admitted lanes reserve these too. */
+  readonly resourceClaims?: readonly string[];
 }
 
 export interface ChatTaskPlanTree {
@@ -220,6 +224,11 @@ function parsePlannerReply(text: string, maxNodes: number): ChatTaskPlan {
     const lane = laneForPlannerNode({ lane: item["lane"], role });
     const successCriteria = stringArray(item["successCriteria"] ?? item["success_criteria"] ?? item["doneWhen"], 4);
     const expectedEvidence = stringArray(item["expectedEvidence"] ?? item["expected_evidence"] ?? item["evidence"], 4);
+    const scope = item["worktreeScope"] && typeof item["worktreeScope"] === "object" && !Array.isArray(item["worktreeScope"])
+      ? item["worktreeScope"] as Record<string, unknown>
+      : undefined;
+    const writeScope = stringArray(item["writeScope"] ?? scope?.["writeScope"] ?? scope?.["paths"], 16);
+    const resourceClaims = stringArray(item["resourceClaims"] ?? item["resources"] ?? item["reservations"], 16);
     nodes.push({
       id,
       title: trimString(item["title"], 120) ?? objective.slice(0, 80),
@@ -229,6 +238,8 @@ function parsePlannerReply(text: string, maxNodes: number): ChatTaskPlan {
       dependsOn: stringArray(item["dependsOn"] ?? item["depends_on"] ?? item["dependencies"], 8),
       successCriteria: successCriteria.length > 0 ? successCriteria : [`${id} satisfies its objective.`],
       expectedEvidence: expectedEvidence.length > 0 ? expectedEvidence : [`evidence:${id}`],
+      ...(writeScope.length > 0 ? { writeScope } : {}),
+      ...(resourceClaims.length > 0 ? { resourceClaims } : {}),
     });
   }
 
@@ -329,7 +340,7 @@ function buildPlannerPrompt(input: PlanChatTaskTreeInput): string {
     "",
     "JSON shapes:",
     "{\"mode\":\"single\",\"rationale\":\"why direct is enough\"}",
-    "{\"mode\":\"tree\",\"rationale\":\"why a tree helps\",\"nodes\":[{\"id\":\"step-1\",\"title\":\"short name\",\"objective\":\"concrete work to do\",\"role\":\"researcher|coder|reviewer|integrator|memory_steward|critic|owner\",\"lane\":\"researcher|coder|society|direct\",\"dependsOn\":[],\"successCriteria\":[\"falsifiable done condition\"],\"expectedEvidence\":[\"evidence expected from this step\"]}]}",
+    "{\"mode\":\"tree\",\"rationale\":\"why a tree helps\",\"nodes\":[{\"id\":\"step-1\",\"title\":\"short name\",\"objective\":\"concrete work to do\",\"role\":\"researcher|coder|reviewer|integrator|memory_steward|critic|owner\",\"lane\":\"researcher|coder|society|direct\",\"dependsOn\":[],\"successCriteria\":[\"falsifiable done condition\"],\"expectedEvidence\":[\"evidence expected from this step\"],\"writeScope\":[\"packages/example/src/file.ts\"],\"resourceClaims\":[\"migration:0042\"]}]}",
     "Lane is optional. When supplied, use researcher/coder for background work, society for governed synthesis, and direct for a user-facing coordinator decision that should still be receipt-visible.",
     "A direct node has no tools and only decides from the task and its dependencies' evidence; never put executable work (running, editing, testing, researching) on a direct node — use researcher/coder lanes for it.",
     "",

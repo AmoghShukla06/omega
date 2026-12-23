@@ -245,6 +245,21 @@ test("docker-publish.yml resolves VERSION via check-docker-compose-versions.mjs 
   );
 });
 
+test("Docker CI smoke-starts the multinode image and docs describe that coverage", () => {
+  const workflow = readFileSync(join(REPO_ROOT, ".github", "workflows", "docker-publish.yml"), "utf8");
+  const docs = readFileSync(join(REPO_ROOT, "docs", "public-docs", "deploy", "docker.md"), "utf8");
+
+  assert.match(
+    workflow,
+    /- name: Build and smoke-start the multinode image[\s\S]*?node examples\/multinode\/deploy\/prove-three-replicas\.mjs/,
+  );
+  assert.match(
+    docs,
+    /Docker CI builds and smoke-starts the six-image Compose stack and the multinode reference image\./,
+  );
+  assert.doesNotMatch(docs, /it does not build the multinode or compose images/);
+});
+
 test("rejects stale image tags, inline build blocks in base compose, and non-:dev build overrides", () => {
   const baseCompose = [
     "services:",
