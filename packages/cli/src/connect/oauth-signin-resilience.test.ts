@@ -1,14 +1,28 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { authCommand } from "../auth-command.js";
+import type { ManagedSettings } from "../chat/managed-settings.js";
 import { browserOpenCommand, openBrowserWithResult } from "../open-browser.js";
 import { OAuthError, runOAuthLogin } from "./oauth-flow.js";
 import type { ConnectOAuthProviderConfig } from "./providers.js";
 import { OmegaConnectStore } from "./store.js";
+
+// A policy file counts only when root owns it, so a test that runs as a normal user cannot write one.
+const managedPolicy = vi.hoisted(() => ({ settings: undefined as ManagedSettings | undefined }));
+vi.mock("../chat/managed-settings.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../chat/managed-settings.js")>();
+  return {
+    ...original,
+    loadManagedSettings: (...args: Parameters<typeof original.loadManagedSettings>) =>
+      managedPolicy.settings === undefined
+        ? original.loadManagedSettings(...args)
+        : { active: true, settings: managedPolicy.settings, errors: [] },
+  };
+});
 
 function testLocalhostProvider(
   overrides: Partial<ConnectOAuthProviderConfig> = {},
@@ -199,12 +213,7 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       expect(nonTtyErr2.join("")).toContain("--api-key");
 
       // Managed settings allowing only oauth-browser/oauth-device must NOT fall back to api-key on TTY.
-      const managedFile = path.join(home, "managed-settings.json");
-      writeFileSync(
-        managedFile,
-        JSON.stringify({ auth: { allowedLoginMethods: ["oauth-browser", "oauth-device"] } }),
-        "utf8",
-      );
+      managedPolicy.settings = { auth: { allowedLoginMethods: ["oauth-browser", "oauth-device"] } };
       const managedStore = new OmegaConnectStore({ dir: path.join(home, "managed-store") });
       let managedPromptCalls = 0;
       const managedOut: string[] = [];
@@ -214,7 +223,7 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
         {
           stdout: { write: (s: string) => (managedOut.push(s), true) },
           stderr: { write: (s: string) => (managedErr.push(s), true) },
-          env: { ...env, OMEGA_MANAGED_SETTINGS_PATH: managedFile },
+          env,
           store: managedStore,
           isTty: true,
           prompt: async () => {
@@ -227,6 +236,7 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       expect(managedPromptCalls).toBe(0);
       expect(managedOut.join("")).not.toContain("Google API key setup");
       expect((await managedStore.load()).credentials.google).toBeUndefined();
+      managedPolicy.settings = undefined;
 
       // TUI terms-only prompt (supportsCodePastePrompt: false) must also skip the API-key fallback.
       const tuiStore = new OmegaConnectStore({ dir: path.join(home, "tui-store") });
@@ -251,6 +261,7 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       expect(tuiPromptCalls).toBe(0);
       expect((await tuiStore.load()).credentials.google).toBeUndefined();
     } finally {
+      managedPolicy.settings = undefined;
       rmSync(home, { recursive: true, force: true });
     }
   });
