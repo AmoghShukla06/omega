@@ -60,6 +60,7 @@ import {
   validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
 import { isCoreModelVendor } from "../backend-name-refusal.js";
+import { shellArgument } from "../deploy-walk-output.js";
 import { earlierReleaseEnd, unchangedSinceEarlierRelease } from "../first-start.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
@@ -491,6 +492,19 @@ export function forgottenProvidersNote({ ids, saved }: ForgottenProjectProviders
   return ids.length > 0
     ? ` Your answers about its .omega/models.json providers were forgotten (${ids.join(", ")}). A chat that is using one goes on using it until you close it or switch models.`
     : "";
+}
+
+/** The command that confirms `entry` without a terminal. It names the address, so that nobody confirms one unseen. */
+export function confirmProviderCommand({
+  id,
+  baseUrl,
+}: Pick<ProjectProviderEntry, "id" | "baseUrl">): string {
+  return `omega providers confirm ${id} --base-url ${shellArgument(baseUrl)}`;
+}
+
+/** {@link PROJECT_PROVIDER_UNCONFIRMED} for one provider, with the command for a script. */
+export function projectProviderUnconfirmed(entry: ProjectProviderEntry): string {
+  return `you have not confirmed where it connects and what it sends; check it and confirm with ${confirmProviderCommand(entry)} (also in a script), with /trust, or with omega permissions trust-directory trusted`;
 }
 
 /** What an unconfirmed provider's refusal, and a trust screen, says to do. */

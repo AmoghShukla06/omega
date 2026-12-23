@@ -25,9 +25,9 @@ import {
 import {
   isProjectProviderConfirmed,
   keepProvidersOfEarlierRelease,
-  PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
   projectProviderEntry,
+  projectProviderUnconfirmed,
 } from "./project-provider-boundary.js";
 
 /** Why no request may go to an overlay provider, or undefined when one may. Everything that sends to one asks this. */
@@ -46,7 +46,7 @@ export function overlayProviderRefusal(
     entry.conflict ??
     (isProjectProviderConfirmed(registry.projectRoot, entry, env)
       ? undefined
-      : PROJECT_PROVIDER_UNCONFIRMED);
+      : projectProviderUnconfirmed(entry));
   return why !== undefined ? `defined in this project's .omega/models.json: ${why}` : undefined;
 }
 

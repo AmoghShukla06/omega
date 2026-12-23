@@ -201,9 +201,9 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
     ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}),
     env
   });
-  const waiting = providers.length > 0 ? unconfirmedProjectProviders(input.workspaceRoot, env).map((entry) => entry.id) : [];
+  const waiting = providers.length > 0 ? unconfirmedProjectProviders(input.workspaceRoot, env) : [];
   const connects = providers.length > 0 ? `this folder's .omega/models.json: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}`
-    + (waiting.length > 0 ? `. Not in use yet: ${waiting.join(", ")}; this flag does not approve sending a variable. Confirm at a terminal with omega permissions trust-directory trusted, or add the provider to your own models.json with omega providers add` : "") : undefined;
+    + (waiting.length > 0 ? `. Not in use yet: ${waiting.map((entry) => entry.id).join(", ")}; this flag does not approve sending a variable. Confirm at a terminal with omega permissions trust-directory trusted, or in a script with ${waiting.map(confirmProviderCommand).join("; ")}` : "") : undefined;
   if (adopted.recorded) {
     if (previous === undefined) return { recorded: adopted.decision, ...(connects !== undefined ? { notice: `${DIRECTORY_TRUST_ARGV_FLAG} trusted: ${connects}` } : {}) };
     const { entry } = adopted.receipt;
@@ -233,5 +233,5 @@ export function trustCeremonyNeededAfterArgv(
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { keepProvidersOfEarlierRelease, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
+import { confirmProviderCommand, keepProvidersOfEarlierRelease, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { printableText } from "./directory-trust-inventory.js";

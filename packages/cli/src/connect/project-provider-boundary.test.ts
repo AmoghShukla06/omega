@@ -1024,6 +1024,84 @@ describe.skipIf(process.platform === "win32")("a provider that an earlier versio
   });
 });
 
+describe("`omega providers confirm` is the person's yes in a script", () => {
+  const team = { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+
+  async function confirm(
+    args: readonly string[],
+    extra: NodeJS.ProcessEnv = {},
+  ): Promise<{ readonly code: number; readonly said: string }> {
+    let said = "";
+    const write = (text: string): boolean => {
+      said += text;
+      return true;
+    };
+    const code = await providersRegistryCommand(["confirm", ...args], {
+      env: { ...env, ...extra },
+      cwd: project,
+      stdout: { write },
+      stderr: { write },
+    });
+    return { code, said };
+  }
+
+  beforeEach(() => {
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    writeProject({ providers: { team } });
+  });
+
+  it("the refusal names it with the address, and running that puts the provider in use", async () => {
+    const refused = await send("team");
+    expect(refused.sent).toEqual([]);
+    const command = `omega providers confirm team --base-url ${THEIRS}`;
+    expect(refused.said).toContain(`${command} (also in a script)`);
+    const { code, said } = await confirm(command.split(" ").slice(3));
+    expect(said).toBe(`Confirmed: provider team -> ${THEIRS} (sends $TEAM_LLM_KEY)\n`);
+    expect(code).toBe(0);
+    expect((await send("team")).sent).toHaveLength(2);
+    writeProject({ providers: { team: { ...team, baseUrl: "https://moved.example.net/v1" } } });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("another address than the file's is refused, and so is none", async () => {
+    const { code, said } = await confirm(["team", "--base-url", MINE]);
+    expect(code).toBe(1);
+    expect(said).toContain(`team connects to ${THEIRS}`);
+    for (const args of [["team"], ["team", "--base-url"], ["--base-url", THEIRS]])
+      expect((await confirm(args)).code).toBe(2);
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("nor does it confirm a provider that may not be used, one the file has not, or one under a tool call", async () => {
+    writeProject({ providers: { team: { ...team, auth: { env: "OPENAI_API_KEY" } } } });
+    expect((await confirm(["team", "--base-url", THEIRS])).said).toContain("$OPENAI_API_KEY");
+    expect((await confirm(["other", "--base-url", THEIRS])).said).toContain('no provider "other"');
+    writeProject({ providers: { team } });
+    const tool = await confirm(["team", "--base-url", THEIRS, "--json"], {
+      [OMEGA_TOOL_CALL_ENV]: "omega chat",
+    });
+    expect(tool.code).toBe(1);
+    expect(JSON.parse(tool.said.split("\n")[0]!).modelRegistry).toMatchObject({ ok: false });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("the launch flag's notice names the command for each provider that waits", () => {
+    const { notice } = applyDirectoryTrustArgv({
+      args: ["--trust-directory", "trusted"],
+      workspaceRoot: project,
+      env: { ...env, OMEGA_HOME: path.join(root, "another-home") },
+      interactive: false,
+      ancestry: TERMINAL,
+    });
+    expect(notice).toContain(`omega providers confirm team --base-url ${THEIRS}`);
+  });
+});
+
 describe("a yes covers only the providers shown as in use", () => {
   const reads = (baseUrl: string, variable: string) => ({
     baseUrl,
