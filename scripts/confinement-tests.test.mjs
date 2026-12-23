@@ -10,6 +10,7 @@ import {
   SELECTION,
   selectFiles,
   testsOf,
+  titled,
 } from "./confinement-tests.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,6 +55,19 @@ test("a skipped, pending or todo test is a problem unless EXPECTED_SKIPS names i
       2,
     );
   }
+});
+
+test("an expected skip is named by a title, the part before its colon, or the full path, and by nothing shorter", () => {
+  const titles = ["controls machine", "F6: reads the id"];
+  for (const title of [
+    "controls machine",
+    "F6",
+    "F6: reads the id",
+    "controls machine > F6: reads the id",
+  ])
+    assert.ok(titled(title, titles), title);
+  for (const title of ["controls", "F", "reads the id", "controls local > F6: reads the id"])
+    assert.ok(!titled(title, titles), title);
 });
 
 test("a failed test is a problem even when EXPECTED_SKIPS or the quarantine names it", () => {
@@ -171,7 +185,11 @@ test("the workflow runs for a change to any selected file and on every push to d
   assert.doesNotMatch(PATHS.join(""), /[{}]/, "GitHub has no brace patterns");
   assert.match(WORKFLOW, /^ {2}push:\n {4}branches: \[develop\]$/m);
   assert.equal(WORKFLOW.match(/^ {8}run: node scripts\/confinement-tests\.mjs$/gm)?.length, 2);
-  assert.doesNotMatch(WORKFLOW, /continue-on-error|\|\| true|^ +if:/m);
+  // The one condition allowed runs a step even after a red one; it can skip nothing that ran before it.
+  assert.doesNotMatch(
+    WORKFLOW,
+    /continue-on-error|\|\| true|^ +if:(?! \$\{\{ !cancelled\(\) \}\}$)/m,
+  );
 });
 
 test("the workflow pulls the image that the Docker launcher uses", () => {

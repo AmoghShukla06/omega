@@ -55,12 +55,147 @@ export const SELECTION = {
 
 /**
  * Tests that cannot run on the platform's CI runner, by file and by the title of the test or of a
- * describe block around it. Everything else must run.
+ * describe block around it: the whole title, its part before a colon, or the full `describe > test`
+ * path where one title is used twice. Everything else must run.
  */
 export const EXPECTED_SKIPS = {
-  darwin: [],
-  linux: [],
+  darwin: [
+    {
+      file: "packages/core/src/harness-os/sandbox/task-scope-primitive-dispatch.test.ts",
+      title: "primitive task controls machine > F6-IDENTITY-001",
+      reason: "only the local variant reads the macOS machine id",
+    },
+    {
+      file: "packages/core/src/sandbox-read-only-paths.test.ts",
+      title: "LocalSandbox readOnlyPaths under the Linux mount namespace (on by default)",
+      reason: "Linux; confinement-linux runs it",
+    },
+    {
+      file: "packages/core/src/sandbox-read-only-paths.test.ts",
+      title: "LocalSandbox readOnlyPaths under Landlock when the mount namespace is unavailable",
+      reason: "Linux; confinement-linux runs it",
+    },
+    {
+      file: "packages/core/src/sandbox-read-only-paths.test.ts",
+      title:
+        "a fork chain that outruns the supervisor makes the run a violation, or it ends with the command",
+      reason: "Linux; confinement-linux runs it",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-git-allowlist.test.ts",
+      title:
+        "delegated-work review and merge run git on an allowlist: refused where no kernel confinement holds",
+      reason: "needs a system without seatbelt; the Linux test jobs run it",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-git-confinement.test.ts",
+      title:
+        "delegated-work review and merge git where no kernel confinement holds (Linux, the rig)",
+      reason: "needs a system without seatbelt; the Linux test jobs run it",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-git-confinement.test.ts",
+      title: "DW-GIT-CONFINED-PREFERENCES-WRITE",
+      reason:
+        "not run here: acts on the host itself; only the disposable VM harness may run it (OMEGA_DARWIN_HOST_PROBES)",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-git-confinement.test.ts",
+      title: "DW-GIT-CONFINED-SYSV-IPC",
+      reason:
+        "not run here: acts on the host itself; only the disposable VM harness may run it (OMEGA_DARWIN_HOST_PROBES)",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-git-patch-symlink.test.ts",
+      title:
+        "delegated-work review and merge git: r7 escapes: refused where no kernel confinement holds",
+      reason: "needs a system without seatbelt; the Linux test jobs run it",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-git-symlink-submodule.test.ts",
+      title:
+        "delegated-work review and merge git: r6 escapes: refused where no kernel confinement holds",
+      reason: "needs a system without seatbelt; the Linux test jobs run it",
+    },
+    {
+      file: "packages/cli/src/delegated-work-review-merge-run.test.ts",
+      title:
+        "delegated-work review and merge commands run by default: refused where no kernel confinement holds",
+      reason: "needs a system without seatbelt; the Linux test jobs run it",
+    },
+    {
+      file: "packages/cli/src/society/execution-verifier-confine.test.ts",
+      title: "Linux or Windows with Node older than 25",
+      reason: "not macOS; the Linux test jobs run it",
+    },
+    {
+      file: "packages/cli/src/society/execution-verifier-escape.conformance.test.ts",
+      title:
+        "control: on macOS with Node 25 or later the runner confines, so these rows are not vacuous here",
+      reason: "needs Node 25; CI runs Node 22",
+    },
+    {
+      file: "packages/cli/src/society/execution-verifier.test.ts",
+      title: "createExecutionVerifier python on Linux (REAL Landlock execution)",
+      reason: "Linux; confinement-linux runs it",
+    },
+  ],
+  linux: [
+    {
+      file: "packages/core/src/harness-os/sandbox/task-scope-primitive-dispatch.test.ts",
+      title: "F6-IDENTITY-001",
+      reason: "reads the macOS machine id; confinement-macos runs it",
+    },
+    {
+      file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts",
+      title: "live L4",
+      reason: "needs a machine without newuidmap; the runner has it, and L3 needs it",
+    },
+    {
+      file: "packages/core/src/sandbox-linux-mount-sockwd.test.ts",
+      title: "live W2",
+      reason: "needs a machine without newuidmap; the runner has it",
+    },
+    {
+      file: "packages/core/src/sandbox-read-only-paths.test.ts",
+      title: "LocalSandbox readOnlyPaths under macOS confinement",
+      reason: "the macOS sandbox; confinement-macos runs it",
+    },
+    {
+      file: "packages/core/src/sandbox-temp-directory.test.ts",
+      title: "is writable by a command under macOS shell confinement",
+      reason: "the macOS sandbox; confinement-macos runs it",
+    },
+    {
+      file: "packages/core/src/sandbox-temp-isolation-confined.test.ts",
+      title: "LocalSandbox confined writes and the shared temp tree (macOS seatbelt)",
+      reason: "the macOS sandbox; confinement-macos runs it",
+    },
+    {
+      file: "packages/cli/src/chat/orchestration-script-launcher.test.ts",
+      title: "fails its real probe where AppArmor restricts unprivileged user namespaces (this VM)",
+      reason: "needs the restriction that this job lifts",
+    },
+    {
+      file: "packages/cli/src/chat/orchestration-script-launcher.test.ts",
+      title: "ITEM 6",
+      reason: "needs the restriction that this job lifts",
+    },
+    {
+      file: "packages/cli/src/society/execution-verifier.test.ts",
+      title: "createExecutionVerifier python and node (REAL confined execution)",
+      reason: "the macOS sandbox; confinement-macos runs it",
+    },
+  ],
 };
+
+/** Whether an expected skip's `title` names the test with these describe and test titles. */
+export function titled(title, titles) {
+  return (
+    titles.join(" > ") === title ||
+    titles.some((own) => own === title || own.startsWith(`${title}:`))
+  );
+}
 
 /** Whether the test file `file` (repository path) with source `text` belongs to `platform`'s run. */
 export function isSelected(platform, file, text) {
@@ -105,7 +240,7 @@ export function judge({ files, tests, expectedSkips, quarantine }) {
       if (status === "passed") continue;
       const label = `${file} > ${titles.join(" > ")}`;
       const expected = expectedSkips.find(
-        (skip) => skip.file === file && titles.includes(skip.title),
+        (skip) => skip.file === file && titled(skip.title, titles),
       );
       if (status === "failed") problems.push(`${label}: failed`);
       else if (entries.some((entry) => entry.tests.includes(titles.join(" "))))
@@ -148,6 +283,9 @@ function run(platform, files) {
       "exec",
       "vitest",
       "run",
+      // One file at a time: these tests share the machine. One puts an unreadable directory in /tmp to check that
+      // the sandbox then refuses to start, which it also does for any other file's command at that moment.
+      "--no-file-parallelism",
       "--reporter=default",
       "--reporter=json",
       `--outputFile.json=${reportPath}`,

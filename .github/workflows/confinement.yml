@@ -26,7 +26,7 @@ on:
       - "packages/cli/package.json"
       - "packages/cli/vitest.*"
       - "pnpm-lock.yaml"
-      - "scripts/confinement-tests*"
+      - "scripts/confinement-*"
       - "scripts/lib/*quarantine*"
       - "test/quarantine.json"
       - ".github/workflows/confinement.yml"
@@ -72,8 +72,15 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm --filter "@omega/cli..." build
 
+      # Not run here: DW-GIT-CONFINED-PREFERENCES-WRITE and DW-GIT-CONFINED-SYSV-IPC. They probe the host itself and
+      # need OMEGA_DARWIN_HOST_PROBES, which only a disposable machine's harness sets.
       - name: Run the confinement tests
         run: node scripts/confinement-tests.mjs
+
+      - name: Time ordinary commands inside the sandbox and outside it
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: node scripts/confinement-timing.mjs
 
   confinement-linux:
     runs-on: ubuntu-24.04
@@ -107,6 +114,10 @@ jobs:
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
+
+      # The runner's cached Node is group- or world-writable, and the script launcher refuses to run such a file.
+      - name: Take the shared write permission off the Node binary
+        run: chmod go-w "$(node -p 'fs.realpathSync(process.execPath)')"
 
       - name: Install
         run: pnpm install --frozen-lockfile
