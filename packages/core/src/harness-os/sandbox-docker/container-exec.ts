@@ -615,8 +615,10 @@ export async function removeLaunchContainerIdAndVerifyAbsent(
  * The runtime's user mapping, from `<binary> info --format '{{json .SecurityOptions}}'` (5 s at most) with the CLI's
  * minimal environment. A runtime that does not answer with that list, such as one that is not Docker, is `default`.
  */
-export async function readContainerDaemonUserMode(binaryPath: string): Promise<DockerDaemonUserMode> {
-  const runtime = containerRuntimeFromExecutable(binaryPath);
+export async function readContainerDaemonUserMode(
+  binaryPath: string,
+  runtime: ContainerRuntime = containerRuntimeFromExecutable(binaryPath)
+): Promise<DockerDaemonUserMode> {
   const args = runtime === "podman" ? ["info", "--format", "{{.Host.Security.Rootless}}"] : DOCKER_DAEMON_SECURITY_OPTIONS_ARGS;
   const result = await runContainerCli(binaryPath, args, buildCliEnv([]), 5_000);
   return result.exitCode === 0 && !result.timedOut
@@ -1183,7 +1185,7 @@ import { ownOptionCopy, type EveryField } from "../../sandbox-request.js";
 import { ownField, regExpTest } from "../../own-fields.js";
 import { isDaemonNeverReached } from "./daemon-reach.js";
 import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, podmanUserModeFromInfo, type DockerDaemonUserMode } from "../../docker-daemon-user-mode.js";
-import { containerRuntimeFromExecutable } from "../../container-runtime.js";
+import { containerRuntimeFromExecutable, type ContainerRuntime } from "../../container-runtime.js";
 import { buildCliEnv } from "./run-args.js";
 
 /**

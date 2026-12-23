@@ -140,7 +140,7 @@ import {
   type SandboxWorkspaceSpec
 } from "./types.js";
 import { ownCopy, ownField } from "../../own-fields.js"; import { ownOptionCopy, type EveryField } from "../../sandbox-request.js"; import { ownExecInput, SANDBOX_WORKSPACE_SPEC_FIELDS } from "../sandbox/exec.js"; import type { BuildRunArgsParams } from "./run-args.js"; import type { ContainerExecOverrides } from "./types.js"; import { ownIsolationFields, refusePodmanForOwnEngine, refusePodmanHome } from "./run-args.js"; import type { SandboxWorkspaceAllocator, SandboxWorkspaceAllocationRequest, SandboxWorkspaceAllocationOutcome, SandboxWorkspaceAllocationEntry } from "../sandbox/types.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { createReservedHostWorkspace, allocationOwnershipDigest } from "./workspace-fs.js";
-import { containerRuntimeFromExecutable, containerRuntimePreference, resolveDefaultContainerRuntimeExecutable } from "../../container-runtime.js"; import { UntrustedContainerRuntimeError } from "../../container-runtime-trust.js"; import { ContainerWorkspaceAllocations } from "./workspace-allocation.js"; import type { ContainerWorkspaceAllocationState } from "./workspace-allocation-ledger.js"; import type { SandboxWorkspaceAllocationCleaner, SandboxWorkspaceAllocationCleanupOutcome } from "../sandbox/types.js"; import { cleanupContainerWorkspaceAllocation, workspaceFromMarker } from "./workspace-allocation.js"; import { assertWorkspaceAllocationRuntimeAbsent, readContainerDaemonUserMode } from "./container-exec.js"; import type { DockerDaemonUserMode } from "../../docker-daemon-user-mode.js"; import { validateContainerWorkspaceAllocationRequest } from "./workspace-allocation.js"; import { resolveExistingContainerWorkspaceDeletionCapability } from "./workspace-fs.js"; import { containerWorkspaceDeletionCapabilityForCleanup } from "./workspace-fs.js";
+import { askContainerRuntime } from "../../container-runtime-answer.js"; import { containerRuntimePreference, resolveDefaultContainerRuntimeExecutable } from "../../container-runtime.js"; import { UntrustedContainerRuntimeError } from "../../container-runtime-trust.js"; import { ContainerWorkspaceAllocations } from "./workspace-allocation.js"; import type { ContainerWorkspaceAllocationState } from "./workspace-allocation-ledger.js"; import type { SandboxWorkspaceAllocationCleaner, SandboxWorkspaceAllocationCleanupOutcome } from "../sandbox/types.js"; import { cleanupContainerWorkspaceAllocation, workspaceFromMarker } from "./workspace-allocation.js"; import { assertWorkspaceAllocationRuntimeAbsent, readContainerDaemonUserMode } from "./container-exec.js"; import type { DockerDaemonUserMode } from "../../docker-daemon-user-mode.js"; import { validateContainerWorkspaceAllocationRequest } from "./workspace-allocation.js"; import { resolveExistingContainerWorkspaceDeletionCapability } from "./workspace-fs.js"; import { containerWorkspaceDeletionCapabilityForCleanup } from "./workspace-fs.js";
 /** True for a container user that is root: absent (the image's default, which may be root), uid 0 or `root`, with or without a group. */
 function isRootContainerUser(user: string | undefined): boolean {
   if (user === undefined) return true;
@@ -302,7 +302,10 @@ export class ContainerSandboxProvider
     this.binaryPath = configuredBinary ?? (() => {
       try { return resolveDefaultContainerRuntimeExecutable({ PATH: process.env.PATH, OMEGA_CONTAINER_RUNTIME: configuredRuntime }, { root: this.baseDir }).path; }
       catch (error) { if (error instanceof UntrustedContainerRuntimeError) throw new ContainerSandboxError("invalid_config", error.message); if (configuredRuntime === "podman") throw error; return DEFAULT_CONTAINER_BINARY; }
-    })(); refusePodmanForOwnEngine(containerRuntimeFromExecutable(this.binaryPath)); refusePodmanHome(containerRuntimeFromExecutable(this.binaryPath), this.baseDir);
+    })();
+    const runtime = askContainerRuntime(this.binaryPath, this.baseDir);
+    refusePodmanForOwnEngine(runtime);
+    refusePodmanHome(runtime, this.baseDir);
     this.defaultTimeoutMs = positiveOr(ownField(config, "defaultTimeoutMs"), DEFAULT_CONTAINER_TIMEOUT_MS);
     this.maxOutputBytes = positiveOr(ownField(config, "maxOutputBytes"), DEFAULT_CONTAINER_MAX_OUTPUT_BYTES);
     this.defaultNetwork = ownField(config, "network") ?? "none";
@@ -338,7 +341,7 @@ export class ContainerSandboxProvider
     const apparmorProfile = apparmorProfileRaw === undefined ? undefined : validateAppArmorProfile(apparmorProfileRaw);
     this.policy = {
       binaryPath: this.binaryPath,
-      runtime: containerRuntimeFromExecutable(this.binaryPath),
+      runtime: runtime.runtime,
       image: nonEmpty(ownField(config, "image")) ?? DEFAULT_CONTAINER_IMAGE,
       network: this.defaultNetwork,
       memory: nonEmpty(ownField(config, "memory")) ?? DEFAULT_CONTAINER_MEMORY,
@@ -371,7 +374,7 @@ export class ContainerSandboxProvider
    */
   private async launchPolicy(): Promise<{ readonly policy: ResolvedContainerPolicy; readonly daemonUserMode?: DockerDaemonUserMode }> {
     if (!this.portableDefaultUser && this.userNamespace === undefined) return { policy: this.policy };
-    const mode = await readContainerDaemonUserMode(this.binaryPath);
+    const mode = await readContainerDaemonUserMode(this.binaryPath, this.policy.runtime);
     if (mode === "rootless" && this.portableDefaultUser) {
       const { user: _dropped, ...rest } = this.policy;
       void _dropped;

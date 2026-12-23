@@ -2,6 +2,7 @@
 import { lstatSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { userInfo } from "node:os";
 import path from "node:path";
+import type { ContainerRuntimeAnswer } from "./container-runtime-answer.js";
 
 /** The names Podman 3.4 to 5.6 reads, from its source. `_CONTAINERS_*` are the ones it sets for its own child processes. */
 const PODMAN_NAMES = [
@@ -97,20 +98,33 @@ export function containerCliHome(home: string | undefined): string | undefined {
 }
 
 /**
- * Refuses Podman when a file it takes its settings, its programs or its images from is one a sandboxed command can write:
- * the command could name a program there, and Podman would start it outside the container. That is so when the home
- * folder, or Podman's own folder below it, lies inside `root` or is reached through a link there.
+ * Whether a file Podman takes its settings, its programs or its images from is one a sandboxed command can write: the
+ * command could name a program there, and Podman would start it outside the container. That is so when the home folder,
+ * or Podman's own folders below it, lie inside `root` or are reached through a link there.
  */
-export function refusePodmanHomeInside(root: string | undefined, home: string | undefined): void {
-  if (root === undefined || home === undefined) return;
+export function podmanHomeInside(root: string | undefined, home: string | undefined): boolean {
+  if (root === undefined || home === undefined) return false;
   const config = path.join(home, ".config", "containers");
   const settings = entriesOf(config);
   const more = settings.filter((entry) => entry.endsWith(".d")).flatMap(entriesOf);
   const images = path.join(home, ".local", "share", "containers");
-  const read = [config, images, ...settings, ...more];
-  if (!insideRoot(root, [home, ...read, ...read.flatMap(pathsFollowed)])) return;
+  const read = [config, images, ...settings, ...more, ...entriesOf(images)];
+  return insideRoot(root, [home, ...read, ...read.flatMap(pathsFollowed)]);
+}
+
+/** Refuses Podman, and a runtime that may be Podman, when {@link podmanHomeInside} holds. */
+export function refusePodmanHomeInside(
+  root: string | undefined,
+  home: string | undefined,
+  { runtime, unsure }: ContainerRuntimeAnswer,
+): void {
+  if ((runtime === "docker" && unsure === undefined) || !podmanHomeInside(root, home)) return;
+  const refused =
+    unsure === undefined
+      ? "Podman is refused: it reads"
+      : `The container runtime is refused: it may be Podman, as ${unsure}, and Podman reads`;
   throw new UntrustedContainerRuntimeError(
-    "Podman is refused: it reads its settings and images from the home folder, and they are inside the workspace or reached through a link there, " +
+    `${refused} its settings and images from the home folder, and they are inside the workspace or reached through a link there, ` +
       "where sandboxed commands can change them. Use a workspace that does not hold them, set HOME to another folder, or use Docker.",
   );
 }

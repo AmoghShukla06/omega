@@ -52,16 +52,34 @@ function folder(...parts: string[]): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
+/** What the real programs print for `--version` and `version`. Podman says its name in the first only when it is called by it. */
+const VERSIONS = {
+  docker: ["Docker version 29.1.3, build f52814d", "Client: Docker Engine - Community"],
+  "podman-docker's script": ["podman version 4.9.3", "Client:       Podman Engine"],
+  "a renamed Podman": ["docker version 4.9.3", "Client:       Podman Engine"],
+  "a program that does not say": ["", ""],
+} as const;
+type Says = keyof typeof VERSIONS;
+/** The lines of a stub that answer those two questions, each noted in the file `asked` with the HOME it came with. */
+const answering = (says: Says): string => `case "$1" in
+  --version | version) printf '%s|%s|%s\\n' "\${0##*/}" "$HOME" "$*" >> '${path.join(outer, "asked")}' ;;
+esac
+case "$1" in
+  --version) echo '${VERSIONS[says][0]}'; exit 0 ;;
+  version) echo '${VERSIONS[says][1]}'; exit 0 ;;
+esac
+`;
 /** A runtime that logs the name it was called by, its HOME and its arguments, then fails. */
-function stub(dir: string, name: string): string {
+function stub(dir: string, name: string, says: Says = "docker"): string {
   const file = path.join(dir, name);
   const log = path.join(outer, "calls");
-  const script = `#!/bin/sh\nprintf '%s|%s|%s\\n' "\${0##*/}" "$HOME" "$*" >> '${log}'\nexit 1\n`;
+  const script = `#!/bin/sh\n${answering(says)}printf '%s|%s|%s\\n' "\${0##*/}" "$HOME" "$*" >> '${log}'\nexit 1\n`;
   writeFileSync(file, script, { mode: 0o755 });
   return file;
 }
-function calls(): { readonly name: string; readonly home: string; readonly args: string }[] {
-  const log = path.join(outer, "calls");
+type Call = { readonly name: string; readonly home: string; readonly args: string };
+function calls(file: "calls" | "asked" = "calls"): Call[] {
+  const log = path.join(outer, file);
   if (!existsSync(log)) return [];
   return readFileSync(log, "utf8")
     .trim()
@@ -173,8 +191,25 @@ describe.skipIf(process.platform === "win32")("the container provider's runtime"
     expect(() => createContainerSandboxProvider({ baseDir })).toThrow(name);
     expect(() => createContainerSandboxProvider({ baseDir, binaryPath: podman })).toThrow(name);
     expect(() => createContainerSandboxProvider({ baseDir, binaryPath: "podman" })).toThrow(name);
+    for (const says of [
+      "podman-docker's script",
+      "a renamed Podman",
+      "a program that does not say",
+    ] as const) {
+      const other = stub(folder(says), "docker", says);
+      const refusal =
+        says === "a program that does not say" ? "may be Podman, as its version" : "is Podman";
+      process.env["PATH"] = path.dirname(other);
+      expect(() => createContainerSandboxProvider({ baseDir }), says).toThrow(refusal);
+      for (const binaryPath of [other, "docker"]) {
+        expect(() => createContainerSandboxProvider({ baseDir, binaryPath }), says).toThrow(
+          refusal,
+        );
+      }
+    }
     expect(calls()).toEqual([]);
 
+    process.env["PATH"] = path.dirname(podman);
     const docker = stub(path.dirname(podman), "docker");
     expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(docker);
     delete process.env[name];
@@ -234,6 +269,7 @@ describe.skipIf(process.platform === "win32")("the HOME DockerSandbox gives the 
   it.each(["docker", "podman"])("is the user's own for %s, never a shared folder", async (name) => {
     process.env["PATH"] =
       `${path.dirname(stub(folder("bin"), name))}${path.delimiter}/usr/bin:/bin`;
+    process.env["OMEGA_CONTAINER_RUNTIME"] = name; // a real Docker may be in /usr/bin
     const homes = async (home: string | undefined) => {
       if (home === undefined) delete process.env["HOME"];
       else process.env["HOME"] = home;
@@ -297,10 +333,16 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
       symlinkSync(folder("project"), link);
       return [folder("home"), folder("project")];
     },
+    "links only the storage of Podman's images to the project": () => {
+      const link = path.join(folder("home", ".local", "share", "containers"), "storage");
+      symlinkSync(folder("project", "storage"), link);
+      return [folder("home"), folder("project")];
+    },
   };
-  const useRuntime = (name: string): string => {
-    const file = stub(folder("bin"), name);
+  const useRuntime = (name: string, says?: Says): string => {
+    const file = stub(folder("bin"), name, says);
     process.env["PATH"] = `${path.dirname(file)}${path.delimiter}/usr/bin:/bin`;
+    process.env["OMEGA_CONTAINER_RUNTIME"] = name; // a real Docker may be in /usr/bin
     return file;
   };
   const sandbox = (root: string, dockerExecutable?: string) =>
@@ -321,23 +363,50 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     expect(await run(sandbox(root, podman))).toContain(REFUSAL);
     await expect(sandbox(root).beginExecutedVerificationAttempt()).rejects.toThrow(REFUSAL);
     expect(() => createContainerSandboxProvider({ baseDir: root })).toThrow(REFUSAL);
-    expect(calls()).toEqual([]);
+    expect([...calls(), ...calls("asked")]).toEqual([]);
   });
 
-  it("is checked again before each command", async () => {
-    useRuntime("podman");
-    process.env["HOME"] = folder("home");
-    const target = sandbox(folder("project"));
-    expect(await run(target)).not.toContain(REFUSAL);
-    const before = calls().length;
-    expect(before).toBeGreaterThan(0);
-    symlinkSync(
-      folder("project", "containers"),
-      path.join(folder("home", ".config"), "containers"),
-    );
-    expect(await run(target)).toContain(REFUSAL);
-    expect(calls()).toHaveLength(before);
+  const OTHERS = {
+    "podman-docker's script": REFUSAL,
+    "a renamed Podman": REFUSAL,
+    "a program that does not say":
+      "The container runtime is refused: it may be Podman, as its version names neither, and Podman reads its settings",
+  } as const;
+  const others = Object.entries(OTHERS) as [keyof typeof OTHERS, string][];
+  it.each(
+    others.flatMap((other) => Object.keys(layouts).map((layout) => [...other, layout] as const)),
+  )("is refused with a docker that is %s (%s) when it %s", async (says, refusal, layout) => {
+    const docker = useRuntime("docker", says);
+    const [home, root] = layouts[layout]!();
+    process.env["HOME"] = home;
+    expect(await run(sandbox(root))).toContain(refusal);
+    expect(await run(sandbox(root, docker))).toContain(refusal);
+    await expect(sandbox(root).beginExecutedVerificationAttempt()).rejects.toThrow(refusal);
+    expect(() => createContainerSandboxProvider({ baseDir: root })).toThrow(refusal);
+    expect(calls()).toEqual([]);
+    // Asking it runs it, so that too must not happen with a HOME a sandboxed command can write.
+    const homes = calls("asked").map((call) => call.home);
+    expect(homes.length).toBeGreaterThan(0);
+    expect(homes).not.toContain(home);
   });
+
+  it.each(["podman", "docker"])(
+    "is checked again before each command of a Podman named %s",
+    async (name) => {
+      useRuntime(name, "podman-docker's script");
+      process.env["HOME"] = folder("home");
+      const target = sandbox(folder("project"));
+      expect(await run(target)).not.toContain(REFUSAL);
+      const before = calls().length;
+      expect(before).toBeGreaterThan(0);
+      symlinkSync(
+        folder("project", "containers"),
+        path.join(folder("home", ".config"), "containers"),
+      );
+      expect(await run(target)).toContain(REFUSAL);
+      expect(calls()).toHaveLength(before);
+    },
+  );
 
   it("is used with Podman when only the project lies in it", async () => {
     useRuntime("podman");
@@ -348,23 +417,114 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     expect(() => createContainerSandboxProvider({ baseDir: folder("home", "base") })).not.toThrow();
   });
 
-  it("is not given to Docker, which gets the folder made for the call", async () => {
-    useRuntime("docker");
-    for (const [home, root] of [
-      [folder("project"), folder("project")],
-      [folder("project", "home"), folder("project")],
-    ]) {
+  it("is given to Docker, or the folder made for the call when it is in the project", async () => {
+    const docker = useRuntime("docker");
+    for (const [layout, make] of Object.entries(layouts)) {
+      const [home, root] = make();
       process.env["HOME"] = home;
-      rmSync(path.join(outer, "calls"), { force: true });
-      await run(sandbox(root!));
-      const homes = calls().map((call) => call.home);
-      expect(homes.length).toBeGreaterThan(0);
-      for (const seen of homes) {
-        expect(path.basename(seen)).toBe("docker-cli");
-        expect(path.relative(root!, seen).startsWith("..")).toBe(true);
+      for (const target of [sandbox(root), sandbox(root, docker)]) {
+        rmSync(path.join(outer, "calls"), { force: true });
+        expect(await run(target), layout).not.toContain("is refused");
+        const homes = [...new Set(calls().map((call) => call.home))];
+        if (layout.startsWith("links") || layout.startsWith("keeps")) {
+          expect(homes, layout).toEqual([home]);
+          continue;
+        }
+        expect(homes.length, layout).toBeGreaterThan(0);
+        for (const seen of homes) {
+          expect(path.basename(seen), layout).toBe("docker-cli");
+          expect(path.relative(root, seen).startsWith(".."), layout).toBe(true);
+        }
+      }
+      expect(() => createContainerSandboxProvider({ baseDir: root }), layout).not.toThrow();
+      for (const name of ["home", "home-link", "project", "project-link", "real-project"]) {
+        rmSync(path.join(outer, name), { recursive: true, force: true });
       }
     }
   });
+});
+
+describe.skipIf(process.platform === "win32")("asking a docker what it is", () => {
+  const provider = (binaryPath: string) =>
+    createContainerSandboxProvider({ baseDir: folder("base"), binaryPath }).isolationPolicy;
+
+  it("happens once for each version of the file", async () => {
+    process.env["HOME"] = folder("home");
+    const docker = stub(folder("bin"), "docker");
+    const target = new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root: folder("w"),
+      dockerExecutable: docker,
+    });
+    for (let run = 0; run < 2; run += 1)
+      await target.run({ command: "true" }).catch(() => undefined);
+    expect(provider(docker).runtime).toBe("docker");
+    expect(calls("asked").map((call) => call.args)).toEqual(["--version"]);
+
+    stub(path.dirname(docker), "docker", "a renamed Podman");
+    expect(provider(docker).runtime).toBe("podman");
+    expect(provider(docker).runtime).toBe("podman");
+    expect(calls("asked").map((call) => call.args)).toEqual(["--version", "--version", "version"]);
+  });
+
+  it("does not happen for a file that is not the trusted one", async () => {
+    const docker = stub(folder("bin"), "docker");
+    const target = new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root: folder("w"),
+      dockerExecutable: { path: docker, sha256: "0".repeat(64) },
+    });
+    await expect(target.run({ command: "true" })).rejects.toThrow("SHA-256");
+    await expect(target.beginExecutedVerificationAttempt()).rejects.toThrow("SHA-256");
+    expect([...calls(), ...calls("asked")]).toEqual([]);
+  });
+
+  it("works when Podman's own folder cannot be followed: Docker does not read it", async () => {
+    process.env["HOME"] = folder("home");
+    const settings = path.join(folder("home", ".config"), "containers");
+    symlinkSync(settings, settings);
+    const docker = stub(folder("bin"), "docker");
+    expect(provider(docker).runtime).toBe("docker");
+    const target = new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root: folder("w"),
+      dockerExecutable: docker,
+    });
+    await target.run({ command: "true" }).catch(() => undefined);
+    expect(calls().some((call) => call.args.startsWith("create "))).toBe(true);
+  });
+
+  it("gives it none of the variables that steer Podman", () => {
+    process.env["HOME"] = folder("home");
+    process.env["CONTAINER_HOST"] = "unix:///run/omega-test-host.sock";
+    const docker = path.join(folder("bin"), "docker");
+    writeFileSync(
+      docker,
+      `#!/bin/sh\nenv | cut -d= -f1 > '${outer}/env'\necho podman version 4.9.3\n`,
+      { mode: 0o755 },
+    );
+    expect(provider(docker).runtime).toBe("podman");
+    const names = readFileSync(path.join(outer, "env"), "utf8").trim().split("\n");
+    expect(
+      names.filter((name) => !["HOME", "PATH", "PWD", "SHLVL", "_", "OLDPWD"].includes(name)),
+    ).toEqual([]);
+  });
+
+  it("stops waiting for one that does not answer, and says so where it matters", () => {
+    const docker = path.join(folder("bin"), "docker");
+    writeFileSync(docker, "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
+    process.env["HOME"] = folder("home");
+    expect(provider(docker).runtime).toBe("docker");
+    process.env["OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT"] = "omega-test";
+    const started = Date.now();
+    expect(() => provider(docker)).toThrow(
+      "may be Podman, as it did not answer `--version` within 5 seconds",
+    );
+    expect(Date.now() - started).toBeLessThan(4_000); // the first wait counts for this one too
+  }, 30_000);
 });
 
 describe.skipIf(process.platform === "win32")("DockerSandbox with Podman", () => {
@@ -404,16 +564,24 @@ case "$1 $2" in
   "rm "*) rm -f "$state" ;;
 esac
 `;
-  const podmanSandbox = () => {
-    const file = path.join(folder("bin"), "podman");
-    writeFileSync(file, PODMAN.replace("STATE", path.join(outer, "container")), { mode: 0o755 });
+  const podmanSandbox = (name: string, says: Says) => {
+    const file = path.join(folder("bin"), name);
+    const script = PODMAN.replace("STATE", path.join(outer, "container"));
+    writeFileSync(file, script.replace("#!/bin/sh\n", `#!/bin/sh\n${answering(says)}`), {
+      mode: 0o755,
+    });
     process.env["PATH"] = `${path.dirname(file)}${path.delimiter}/usr/bin:/bin`;
+    process.env["OMEGA_CONTAINER_RUNTIME"] = name; // a real Docker may be in /usr/bin
     process.env["HOME"] = folder("home");
     return new DockerSandbox({ mode: "docker", image: "unused:test", root: folder("w") });
   };
 
-  it("runs a command and removes the container", async () => {
-    const result = await podmanSandbox().run({ command: "true" });
+  it.each([
+    ["podman", "podman-docker's script"],
+    ["docker", "podman-docker's script"],
+    ["docker", "a renamed Podman"],
+  ] as const)("runs a command and removes the container, as %s (%s)", async (name, says) => {
+    const result = await podmanSandbox(name, says).run({ command: "true" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "from-podman\n" });
     expect(existsSync(path.join(outer, "container"))).toBe(false);
   });
