@@ -74,7 +74,7 @@ export async function storedChatVendors(
         (account) =>
           account.providerId === vendor &&
           account.status !== "revoked" &&
-          account.provenance !== "connect-v1",
+          (Object.hasOwn(account, "provenance") ? account.provenance : undefined) !== "connect-v1",
       )
     ) {
       found.set(vendor, "apiKey");
