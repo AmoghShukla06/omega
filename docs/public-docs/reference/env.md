@@ -174,7 +174,7 @@ Omega's own entry points freeze the core JavaScript built-in prototypes once the
 
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
-| `OMEGA_ALLOW_INTRINSIC_MUTATION` | `1` stops the freeze: the entry point starts with the built-in prototypes writable and prints a warning on stderr at every start, because any code in the process can then give every object an inherited property such as `orgId`, `token` or `toJSON`. `0` or empty keeps the freeze, and any other value is reported on stderr and ignored. Set it only for a dependency that changes a built-in prototype after start-up. A self-improvement lineage's `policy.env` cannot set it: the runners drop it there and log why. The chat's search worker thread and the docs MCP server's grep worker freeze their own prototypes either way. | `packages/cli/src/index.ts:153`, `packages/core/src/harden-entry-point.ts:59`, `packages/cli/src/index.ts:168` | `@omega/cli`, `@omega/core` |
+| `OMEGA_ALLOW_INTRINSIC_MUTATION` | `1` stops the freeze: the entry point starts with the built-in prototypes writable and prints a warning on stderr at every start, because any code in the process can then give every object an inherited property such as `orgId`, `token` or `toJSON`. `0` or empty keeps the freeze, and any other value is reported on stderr and ignored. Set it only for a dependency that changes a built-in prototype after start-up. A self-improvement lineage's `policy.env` cannot set it: the runners drop it there and log why. The chat's search worker thread and the docs MCP server's grep worker freeze their own prototypes either way. | `packages/cli/src/index.ts:154`, `packages/core/src/harden-entry-point.ts:59`, `packages/cli/src/index.ts:169` | `@omega/cli`, `@omega/core` |
 
 ## Tracing
 

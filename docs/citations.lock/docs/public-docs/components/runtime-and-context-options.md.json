@@ -140,7 +140,7 @@
       "packages/core/src/runtime.ts:1371-1372": [{ "text": "}", "sha": "412ca345ccf7" }],
       "packages/core/src/runtime.ts:1432-1437": [{ "text": "/**", "sha": "85e7896cf819" }],
       "packages/core/src/runtime.ts:1438-1439": [{ "text": "* Called once per model turn with the whole transcript after the turn's tool results are applied.", "sha": "d3121714f7f0" }],
-      "packages/core/src/runtime.ts:1440-1486": [{ "text": "*/", "sha": "d3c96564e35f" }],
+      "packages/core/src/runtime.ts:1456-1473": [{ "text": "/**", "sha": "5a3e928ca75e" }],
       "packages/core/src/runtime.ts:1462-1467": [{ "text": "/**", "sha": "619fed85184a" }],
       "packages/core/src/runtime.ts:1468-1479": [{ "text": "/**", "sha": "43b738e44b93" }],
       "packages/core/src/runtime.ts:1487-1512": [{ "text": "readonly maxToolCalls?: number;", "sha": "631fb0990d7d" }],

@@ -2573,7 +2573,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `pendingToolTurn` | `RuntimePendingToolTurn` | No | — | Resume one previously persisted tool-call turn without another model dispatch. |
 | `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts. |
 | `signal` | `AbortSignal` | No | — | Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. |
-| `shellJobs` | `RunShellJobs` | No | — | Reuse a host-owned background shell table instead of making one that ends with this run. |
+| `shellJobs` | `RunShellJobs` | No | — | Keeps this run's background shell jobs in a host session's table (`createRunShellJobs({ persistent: true })`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. |
 | `initialToolChoice` | `"auto"` \| `"none"` \| `"required"` \| `{ type: "tool"; name: ToolName }` | No | — | The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request of this invocation only. Later turns, and the first one when it is absent, use the ordinary automatic choice. |
 | `parallelToolCalls` | `boolean` | No | — | Provider-side parallel tool-call policy for every model request in this invocation. Omit for provider defaults. Does not change `toolConcurrency`, which controls tool execution. See `ModelRequest.parallelToolCalls` for transport support. |
 | `initialReasoningEffort` | `string` | No | — | Explicit native reasoning effort for the first model request in this invocation. An empty string deliberately suppresses wrapper-injected thinking for protocol-only tool boundaries; later tool-result turns return to the provider's ordinary effort policy. |
@@ -2973,7 +2973,7 @@ The test asserts both tool choices, both tool lists and the `reasoning` field of
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1440-1486`).
+The options (`packages/core/src/runtime.ts:1456-1473`).
 
 </details>
 

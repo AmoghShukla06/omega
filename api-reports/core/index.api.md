@@ -25608,6 +25608,11 @@ export function createRunCappedModelProvider(provider: ModelProvider, runLedger:
 }): ModelProvider;
 
 // @public
+export function createRunShellJobs(options: RunShellJobsOptions & {
+    readonly persistent: true;
+}): SessionShellJobs;
+
+// @public (undocumented)
 export function createRunShellJobs(options?: RunShellJobsOptions): RunShellJobs;
 
 // @public (undocumented)
@@ -88388,6 +88393,13 @@ export interface ServingNodeRecord {
 // @public
 export const SESSION_ID_ATTRIBUTE = "session.id";
 
+// @public
+export interface SessionShellJobs extends RunShellJobs {
+    resetReads(): void;
+    stop(jobId: string): Promise<ShellJobView>;
+    view(): ShellJobView[];
+}
+
 // @public (undocumented)
 export class SessionWorkspaceError extends Error {
     constructor(code: SessionWorkspaceErrorCode, message: string);
@@ -88888,6 +88900,15 @@ export interface ShellJobSummary {
 // @public
 export interface ShellJobToolOptions {
     readonly maxOutputChars: number;
+}
+
+// @public
+export interface ShellJobView extends ShellJobSummary {
+    readonly commandLine: string;
+    readonly endedAt?: string;
+    readonly lastLine?: string;
+    readonly leftRunning?: true;
+    readonly processGroup?: number;
 }
 
 // @public (undocumented)

@@ -33,7 +33,7 @@
       "packages/core/src/baseline-bash-tools.ts:202-606": [{ "text": "", "sha": "e748abe38574" }, { "text": "", "sha": "e748abe38574" }],
       "packages/core/src/baseline-bash-tools.ts:248": [{ "text": "// AUTHORIZES + RECORDS every exec/network/fs-write into the tamper-evident ledger (a permission-less", "sha": "5136c0455ccc" }],
       "packages/core/src/baseline-bash-tools.ts:309-328": [{ "text": "...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),", "sha": "41b017900e8a" }],
-      "packages/core/src/baseline-bash-tools.ts:37-86": [{ "text": "export interface BaselineBashToolOptions {", "sha": "ca85b2df53a0" }, { "text": "export interface BaselineBashToolOptions {", "sha": "ca85b2df53a0" }],
+      "packages/core/src/baseline-bash-tools.ts:37-107": [{ "text": "export interface BaselineBashToolOptions {", "sha": "90a184f5b033" }, { "text": "export interface BaselineBashToolOptions {", "sha": "90a184f5b033" }],
       "packages/core/src/baseline-bash-tools.ts:428-452": [{ "text": "risk: \"low\",", "sha": "9dbb7cabb986" }],
       "packages/core/src/baseline-bash-tools.ts:527-551": [{ "text": "...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),", "sha": "12b2bc57848f" }],
       "packages/core/src/baseline-bash-tools.ts:533-571": [{ "text": "defineTool({", "sha": "e5195d910279" }, { "text": "defineTool({", "sha": "e5195d910279" }],

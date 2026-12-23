@@ -34,7 +34,7 @@
       "packages/cli/src/deploy-command.ts:865-868": [{ "text": "if (action === \"deploy\" && draft.target === undefined)", "sha": "4a19c0b08cb1" }],
       "packages/cli/src/doctor/doctor-command.ts:258": [{ "text": "const failed = results.some((r) => r.status === \"fail\");", "sha": "f4f9adf35409" }],
       "packages/cli/src/gateway/gateway-config.ts:42": [{ "text": "errors.push(unservedPlatformError(platform));", "sha": "ade937dfda4f" }],
-      "packages/cli/src/index.ts:214": [{ "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }, { "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }],
+      "packages/cli/src/index.ts:215": [{ "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }, { "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n${cli.boundaryRefusalDetailLines(error)}`);", "sha": "a57ade18faef" }],
       "packages/cli/src/init-command.ts:1000-1001": [{ "text": "if (!INIT_REMOTE_PROVIDERS.includes(provider)) {", "sha": "be22a50a3361" }],
       "packages/cli/src/learn-command.ts:35": [{ "text": "io.stdout.write(`Unknown learn subcommand: ${maskEchoedValue(command)}\\n`);", "sha": "5f1dcd801500" }],
       "packages/cli/src/learn-command.ts:75": [{ "text": "io.stdout.write(`error: cannot read dataset ${maskEchoedValue(dataset)}: file not found\\n`);", "sha": "703d25357be2" }],
