@@ -1926,8 +1926,9 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const top = (): string => readable((lastFrame() ?? "").split("\n").slice(0, 4).join("\n"));
     expect(top().includes(APPROVAL_WINDOW_TOO_SMALL)).toBe(tooSmall);
     stdin.write("1");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain(tooSmall ? APPROVAL_WINDOW_TOO_SMALL : "review hidden lines first"), { timeout: 5_000 });
-    expect(readable(lastFrame() ?? "").includes("review hidden lines first")).toBe(!tooSmall);
+    // The refusal gives the same reason again, below; to read the hidden lines first would not help here.
+    const count = (text: string): number => readable(lastFrame() ?? "").split(text).length - 1;
+    await vi.waitFor(() => expect([count(APPROVAL_WINDOW_TOO_SMALL), count("review hidden lines first")]).toEqual(tooSmall ? [2, 0] : [0, 1]), { timeout: 5_000 });
     expect(onDecide).not.toHaveBeenCalled();
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });

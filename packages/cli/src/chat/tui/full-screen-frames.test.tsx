@@ -367,7 +367,7 @@ describe("full-screen frames", () => {
     };
     const instance = mount(<Held lines={filled(columns, rows)} />, stdout, { maxFps: 0 });
     for (let frame = 0; frame < more; frame += 1)
-      instance.rerender(<Held lines={filled(columns, rows).toReversed()} />);
+      instance.rerender(<Held lines={filled(columns, rows).reverse()} />);
     vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
     suspendTuiToShell({
       stdout,
