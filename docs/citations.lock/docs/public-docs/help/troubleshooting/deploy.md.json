@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/deploy.md": {
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
-      "packages/cli/src/auth-command.ts:1067-1098": [{ "text": "let line = first;", "sha": "7e3c6f823b56" }],
+      "packages/cli/src/auth-command.ts:1068-1099": [{ "text": "let line = first;", "sha": "7e3c6f823b56" }],
       "packages/cli/src/chat/tui/oauth-login-relay.ts:65-111": [{ "text": "export function createTuiOAuthLoginIo(options: {", "sha": "3fdcfb9d48f4" }],
       "packages/cli/src/cli-main.ts:7739-7740": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "5127d33e4468" }],
       "packages/cli/src/cli-main.ts:7739-7748": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "5573b258cc58" }],

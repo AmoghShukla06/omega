@@ -11,7 +11,7 @@
       "packages/cli/src/auth-command.ts:635-664": [{ "text": "function loginHelp(): string {", "sha": "c53dcab9885e" }],
       "packages/cli/src/auth-command.ts:705-731": [{ "text": "for (const vendor of VENDORS) {", "sha": "39358c15ea04" }],
       "packages/cli/src/auth-command.ts:898-908": [{ "text": "// `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical", "sha": "11317c99fc87" }],
-      "packages/cli/src/auth-command.ts:957-966": [{ "text": "// Accept a key inline (--key <v>), else prompt for a masked paste.", "sha": "7070848e6711" }],
+      "packages/cli/src/auth-command.ts:958-967": [{ "text": "// Accept a key inline (--key <v>), else prompt for a masked paste.", "sha": "7070848e6711" }],
       "packages/cli/src/connect/backend.ts:1402-1424": [{ "text": "if (profile.kind === \"anthropic\") {", "sha": "f487062bcd68" }],
       "packages/cli/src/connect/providers.ts:131-153": [{ "text": "anthropic: {", "sha": "845ed01df587" }],
       "packages/cli/src/connect/store.ts:129-132": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
