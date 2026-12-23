@@ -227,6 +227,25 @@ describe("/undo of a turn from its diffs", () => {
     expect(read("a.txt").toString()).toBe("caf\ufffd\nbar\n");
   }, 120_000);
 
+  it("finishes each /undo and /redo before the next one, when they are sent without a pause", async () => {
+    const { undo, redo, read } = await chat(
+      { "a.txt": "one\n" },
+      [[write("a.txt", "two\n")], [write("a.txt", "three\n")]],
+      FULL_ACCESS,
+    );
+    // Nothing is awaited in between: a script or a pasted pair of lines sends them like this.
+    const said = [undo(), undo(), redo(), redo(), undo(), redo()];
+    expect(said.map((text) => /^. (undid|redid) 1 file change\b/u.exec(text)?.[1])).toEqual([
+      "undid",
+      "undid",
+      "redid",
+      "redid",
+      "undid",
+      "redid",
+    ]);
+    expect(read("a.txt").toString()).toBe("three\n");
+  }, 120_000);
+
   it("leaves a file alone whose bytes were dropped from a long history", async () => {
     const large = Buffer.alloc(17 * 1024 * 1024, Buffer.from("caf\u00e9 au lait\n", "latin1"));
     const { undo, read } = await chat(
