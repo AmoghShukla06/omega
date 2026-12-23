@@ -33,7 +33,7 @@ import {
 
 export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
-import { countTranscriptTurns, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
+import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { valueAfter, writeOut } from "./utils.js";
 
@@ -402,7 +402,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       resume: true,
       sessionId: options.sessionId,
       restoredTurns: options.restoredTurns,
-      ...summarizedTurnsFields(resumeTurnCount(options)),
+      ...summarizedTurnsFields(resumeTurnCount(options)), ...failedTurnsFields(resumeTurnCount(options)),
       durableRunId: options.durableRunId
     };
     writeOut(options.io, `${JSON.stringify(resumeRecord)}\n`);

@@ -256,6 +256,10 @@ export interface ChatResumeRecord {
   readonly summarizedTurns?: number;
   /** Summary rows saved without a turn count; present only when there is one. */
   readonly uncountedSummaries?: number;
+  /** The restored turns that ended in a failure instead of an answer; present only when there is one. */
+  readonly failedTurns?: number;
+  /** Why the last turn failed; present only when it did. */
+  readonly lastFailure?: string;
   readonly durableRunId: string;
 }
 

@@ -12,6 +12,9 @@ import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { isChatPlanContextMessage } from "./plan-file.js";
 import { ownField } from "../own-fields.js";
 import { isRuntimeSteeringText, resumedConversationMessages } from "./tui/resumed-transcript.js";
+import { chatFailedTurnOf } from "./session-controls.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
 /** Message-metadata key a `/compact` summary row stores the number of turns it folded under. */
 export const COMPACTED_TURNS_METADATA_KEY = "omegaCompactedTurns";
@@ -80,9 +83,36 @@ export interface TranscriptTurnCount {
   readonly summaries: number;
   /** Summary rows written without a recorded count (folds saved before the count was kept). */
   readonly uncountedSummaries: number;
+  /** The turns in `live` that ended in a failure instead of an answer; present when there is one. */
+  readonly failed?: number;
+  /** Why the last turn failed; present when it did. */
+  readonly lastFailure?: string;
+}
+
+/** Counts the turns whose last assistant row is a failure card, and keeps why the last turn failed. */
+function failedTurnCounter() {
+  let failed = 0;
+  let current: ChatFailedTurnRecord | undefined;
+  const close = (): void => {
+    if (current !== undefined) failed += 1;
+    current = undefined;
+  };
+  return {
+    openTurn: close,
+    assistantRow: (failure: ChatFailedTurnRecord | undefined): void => { current = failure; },
+    result: (): Pick<TranscriptTurnCount, "failed" | "lastFailure"> => {
+      const last = current;
+      close();
+      return {
+        ...(failed > 0 ? { failed } : {}),
+        ...(last !== undefined ? { lastFailure: sanitizeExternalTerminalText(last.error).trim().split("\n", 1)[0]!.slice(0, 200) } : {})
+      };
+    }
+  };
 }
 
 export function countTranscriptTurns(history: readonly Message[]): TranscriptTurnCount {
+  const failures = failedTurnCounter();
   let live = 0;
   let summarized = 0;
   let summaries = 0;
@@ -95,9 +125,12 @@ export function countTranscriptTurns(history: readonly Message[]): TranscriptTur
       else summarized += folded;
     } else if (opensTranscriptTurn(message)) {
       live += 1;
+      failures.openTurn();
+    } else if (message.role === "assistant" && live > 0) {
+      failures.assistantRow(chatFailedTurnOf(message));
     }
   }
-  return { live, summarized, summaries, uncountedSummaries };
+  return { live, summarized, summaries, uncountedSummaries, ...failures.result() };
 }
 
 /**
@@ -117,10 +150,32 @@ export function compactionSummaryMetadata(toSummarize: readonly Message[]): Json
 
 /**
  * The user-visible turn count in words: `2 turns restored, 2 summarized` after a fold, `4 turns
- * restored` with no fold. A summary saved without its count is named, not guessed.
+ * restored` with no fold. A summary saved without its count is named, not guessed. A failed turn has no answer, so it
+ * is counted apart: `1 turn restored, 1 failed; the last turn failed: <reason>`.
  */
 export function formatTranscriptTurnCount(count: TranscriptTurnCount, verb: string): string {
-  return `${count.live} ${count.live === 1 ? "turn" : "turns"} ${verb}${summarizedTurnsSuffix(count)}`;
+  const answered = answeredTurns(count);
+  return `${answered} ${answered === 1 ? "turn" : "turns"} ${verb}${failedTurnsSuffix(count)}`;
+}
+
+/** The turns that did not end in a failure. */
+export function answeredTurns(count: TranscriptTurnCount): number {
+  return count.live - (count.failed ?? 0);
+}
+
+/** What follows the answered turns: the failed ones, the summaries, and why the last turn failed. */
+export function failedTurnsSuffix(count: TranscriptTurnCount): string {
+  const failed = count.failed === undefined ? "" : `, ${count.failed} failed`;
+  const last = count.lastFailure === undefined ? "" : `; the last turn failed${count.lastFailure === "" ? "" : `: ${count.lastFailure}`}`;
+  return `${failed}${summarizedTurnsSuffix(count)}${last}`;
+}
+
+/** The JSON fields a resume receipt carries for failed turns. Its turn count includes them, as before. */
+export function failedTurnsFields(count: TranscriptTurnCount): { failedTurns?: number; lastFailure?: string } {
+  return {
+    ...(count.failed !== undefined ? { failedTurns: count.failed } : {}),
+    ...(count.lastFailure !== undefined ? { lastFailure: count.lastFailure } : {})
+  };
 }
 
 /** What follows a turn count when the transcript holds summaries: `, 2 summarized`, or `""` with none. */
@@ -191,6 +246,7 @@ export function resumedTranscriptMessages(messages: readonly Message[]): ReturnT
  * saved without that count is named apart. A summary row is not a turn of its own.
  */
 export function resumedTurnCount(messages: readonly import("./tui/types.js").TuiMessage[]): TranscriptTurnCount {
+  const failures = failedTurnCounter();
   let live = 0;
   let summarized = 0;
   let summaries = 0;
@@ -203,9 +259,12 @@ export function resumedTurnCount(messages: readonly import("./tui/types.js").Tui
       else summarized += summary.turns;
     } else if (message.role === "user") {
       live += 1;
+      failures.openTurn();
+    } else if (message.role === "assistant" && live > 0) {
+      failures.assistantRow(message.failedTurn);
     }
   }
-  return { live, summarized, summaries, uncountedSummaries };
+  return { live, summarized, summaries, uncountedSummaries, ...failures.result() };
 }
 
 /**
