@@ -14,8 +14,8 @@ test("the window comes from windowMax, else from the model's catalog entry or fa
     [
       ["anthropic:claude-sonnet-4-6", 200_000, "family"],
       ["openai:gpt-4o-mini", 128_000, "family"],
-      ["xai:grok-4", 131_072, "family"],
-      ["deepseek:deepseek-chat", 65_536, "family"]
+      ["xai:grok-4.3", 131_072, "family"],
+      ["deepseek:deepseek-flash", 1_000_000, "family"]
     ]
   );
 });
