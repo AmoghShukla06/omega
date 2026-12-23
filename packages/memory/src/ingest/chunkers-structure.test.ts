@@ -178,3 +178,32 @@ describe("code chunker signature repeat (regression)", () => {
     expect(chunks[1]?.text.startsWith("def big(a):\n  # ... continued (part 2)\n")).toBe(true);
   });
 });
+
+/** Runs `work` and expects it to take less time than reading `text` one character at a time, `passes` times over. */
+function costsLessThanReading(text: string, passes: number, work: () => unknown): void {
+  let seen = 0;
+  const readFrom = performance.now();
+  for (let pass = 0; pass < passes; pass += 1) for (let at = 0; at < text.length; at += 1) seen += text.charCodeAt(at);
+  const reading = performance.now() - readFrom;
+  expect(seen).toBeGreaterThan(0);
+  const workFrom = performance.now();
+  work();
+  expect(performance.now() - workFrom).toBeLessThan(reading);
+}
+
+describe("markdown headings", () => {
+  const headingOf = (line: string) => chunkMemoryDocument(doc("h", `${line}\n\nBody text.\n`, { fileName: "h.md" }), small)[0]?.headingPath;
+
+  it("reads the title without the closing hashes and the blanks around it", () => {
+    expect(["# Title", "#   Title  ", "## Title ##", "# Title ##  ", "# C#", "# a # b #"].map((line) => headingOf(line)?.at(-1)))
+      .toEqual(["Title", "Title", "Title", "Title", "C", "a # b"]);
+    expect(headingOf("#Title")).toEqual(headingOf("Title"));
+  });
+
+  it("reads a very long line in step with its length", () => {
+    const long = 200_000;
+    for (const line of [`# a${" ".repeat(long)}b`, `# ${"#".repeat(long)}b`, `# ${" ".repeat(long)}a\u2028b`]) {
+      costsLessThanReading(line, 500, () => headingOf(line));
+    }
+  });
+});
