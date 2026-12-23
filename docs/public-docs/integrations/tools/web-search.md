@@ -17,7 +17,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 - **The answer is in your documents:** [Answer questions over documents](../../tutorials/document-qa.md).
 - **The page needs a login, clicks or typing:** use the [Browser](browser.md).
 - **Many searches a minute with no key:** DuckDuckGo and the engines behind SearXNG may answer with a challenge; use a keyed provider ([At a glance](#at-a-glance)).
-- **Google Programmable Search:** [closed to new customers, and Google ends it for everyone on 2027-01-01](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
+- **Google Programmable Search:** [closed to new customers, and Google ends it on 2027-01-01](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
 
 ## At a glance
 
@@ -630,7 +630,7 @@ Google [ends the Custom Search JSON API](https://developers.google.com/custom-se
 
 Omega does not pick Google from a key. Set `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, the search engine's id, and select it with `OMEGA_SEARCH_PROVIDER=google`.
 
-The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are. When Google refuses the key or the project, or the address is gone, the error says that Google is ending this API and how to choose another provider.
+The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are. When Google refuses the key or the project, or the address is gone, the error says Google is ending this API and how to choose another provider.
 
 <details><summary>Source</summary>
 

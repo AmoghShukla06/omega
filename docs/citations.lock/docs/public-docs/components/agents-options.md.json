@@ -230,7 +230,7 @@
       "packages/core/src/runtime.ts:9718-9738": [{ "text": "cmLastProgressKey = undefined;", "sha": "4e09753f10d5" }],
       "packages/core/src/runtime.ts:9727-9729": [{ "text": "} else if (review.decision.action === \"compact\" && review.compactedMessages !== undefined && !(await compactionSkippedByHook(options, { runId, agentId: agent.id, turn, messageCount: messages.length }, this.trace, traceId))) {", "sha": "9917db3e8df5" }, { "text": "} else if (review.decision.action === \"compact\" && review.compactedMessages !== undefined && !(await compactionSkippedByHook(options, { runId, agentId: agent.id, turn, messageCount: messages.length }, this.trace, traceId))) {", "sha": "9917db3e8df5" }],
       "packages/core/src/runtime.ts:9825-9832": [{ "text": ".filter((o) => o.toolResult !== undefined && o.toolResult.ok)", "sha": "a9dc966a55eb" }],
-      "packages/core/src/sandbox.ts:2625-2635": [{ "text": "async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {", "sha": "0439194a8558" }],
+      "packages/core/src/sandbox.ts:2752-2762": [{ "text": "async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {", "sha": "248f3f5667b5" }],
       "packages/core/src/schema.ts:1397": [{ "text": "optionalBoolean(value, \"promptCaching\", issues);", "sha": "1adaadac6148" }],
       "packages/core/src/schema.ts:1425-1446": [{ "text": "/** @internal Shared by spec validation and runtime admission; callbacks are in-process only. */", "sha": "403447ffab4f" }],
       "packages/core/src/schema.ts:2629-2633": [{ "text": "function optionalBoolean(value: JsonObject, key: string, issues: ValidationIssue[], path = \"$\"): void {", "sha": "552f491f5c03" }],

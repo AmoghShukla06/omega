@@ -544,7 +544,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:1738-2035`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2385-3093`. The request body: `packages/core/src/models.ts:3150-3333`. The `openai:` route: `packages/core/src/models.ts:6998`, `packages/core/src/models.ts:7253-7269`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4654-4662`.
+The options: `packages/core/src/models.ts:1747-2061`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2385-3093`. The request body: `packages/core/src/models.ts:3150-3333`. The `openai:` route: `packages/core/src/models.ts:6998`, `packages/core/src/models.ts:7253-7269`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4654-4662`.
 
 </details>
 
@@ -836,7 +836,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:3360-3656`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4982-5203`. The request body, thinking and caching: `packages/core/src/models.ts:5335-5595`. The prefix route: `packages/core/src/models.ts:7221-7233`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8790-8858`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6603-6613`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:45-105`, `packages/core/src/spend-budget.ts:552-582`.
+The options: `packages/core/src/models.ts:3465-3736`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4982-5203`. The request body, thinking and caching: `packages/core/src/models.ts:5335-5595`. The prefix route: `packages/core/src/models.ts:7221-7233`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8790-8858`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6603-6613`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:45-105`, `packages/core/src/spend-budget.ts:552-582`.
 
 The replay's input and cache counts: `examples/docs/components/models-and-providers/options/AnthropicMessagesOptions/caching.test.ts:44-62`.
 

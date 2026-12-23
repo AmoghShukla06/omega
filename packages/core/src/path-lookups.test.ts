@@ -275,25 +275,33 @@ describe("the guard reads each path once for a command", () => {
     ["a link to itself", (at: string) => symlink("here", at), false],
     ["a file", (at: string) => writeFile(at, "x"), true],
     ["a folder that cannot be searched", (at: string) => mkdir(at, { mode: 0 }), true],
-  ] as const)("a deep path through %s: the folder above it still decides", async (name, make, opens) => {
-    const above = `${name.replaceAll(" ", "-")}/${"a/".repeat(20)}`;
-    const here = `${above}here`;
-    await mkdir(path.join(root, above), { recursive: true });
-    await make(path.join(root, here));
-    if (name.startsWith("a folder") && process.getuid?.() !== 0)
-      await expect(realpathOnDisk(path.join(root, here, "b"))).rejects.toThrow("EACCES");
-    let below = path.join(root, here);
-    expect(await realpathOnDisk(below).then(() => true, () => false)).toBe(opens);
-    for (let depth = 0; depth < 20; depth += 1) {
-      below = path.join(below, "b");
-      await expect(realpathOnDisk(below)).rejects.toThrow();
-    }
-    for (const kind of ["local", "docker"] as const) {
-      const line = `touch ${here}/${"b/".repeat(20)}new.txt`;
-      expect(await inspect(kind, line, [above])).toMatch(/protected path/u);
-      expect(await inspect(kind, line, ["keys", `${here}/c`])).toBeUndefined();
-    }
-  });
+  ] as const)(
+    "a deep path through %s: the folder above it still decides",
+    async (name, make, opens) => {
+      const above = `${name.replaceAll(" ", "-")}/${"a/".repeat(20)}`;
+      const here = `${above}here`;
+      await mkdir(path.join(root, above), { recursive: true });
+      await make(path.join(root, here));
+      if (name.startsWith("a folder") && process.getuid?.() !== 0)
+        await expect(realpathOnDisk(path.join(root, here, "b"))).rejects.toThrow("EACCES");
+      let below = path.join(root, here);
+      expect(
+        await realpathOnDisk(below).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(opens);
+      for (let depth = 0; depth < 20; depth += 1) {
+        below = path.join(below, "b");
+        await expect(realpathOnDisk(below)).rejects.toThrow();
+      }
+      for (const kind of ["local", "docker"] as const) {
+        const line = `touch ${here}/${"b/".repeat(20)}new.txt`;
+        expect(await inspect(kind, line, [above])).toMatch(/protected path/u);
+        expect(await inspect(kind, line, ["keys", `${here}/c`])).toBeUndefined();
+      }
+    },
+  );
 
   it("a git write after twelve directory changes", async () => {
     const refused = await inspect(
