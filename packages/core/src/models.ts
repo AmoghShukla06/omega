@@ -9564,7 +9564,7 @@ class ResponsesStreamState {
       api: "responses",
       ...(this.responseId !== undefined ? { id: this.responseId } : {}),
       ...(this.model !== undefined ? { model: this.model } : {}),
-      ...(this.status !== undefined ? { status: this.status } : {}),
+      ...(this.status !== undefined ? { status: this.status } : {}), ...(this.servedTier !== undefined ? { service_tier: this.servedTier } : {}),
       ...(this.finishReason !== undefined ? { finishReason: this.finishReason } : {}),
       eventTypes: [...this.eventTypes],
       ...(this.providerToolCalls.size > 0

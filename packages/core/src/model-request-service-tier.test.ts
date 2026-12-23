@@ -37,6 +37,24 @@ function recorder() {
 const openai = (fetch: typeof globalThis.fetch, env: Record<string, string> = {}): ModelProvider =>
   createProviderFromModel("openai:gpt-5.4", { apiKey: "test-key", env, fetch });
 
+it("a streamed answer names the tier that served it in `raw`, as an unstreamed one does, asked for or not", async () => {
+  const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2 };
+  const done = { id: "r", object: "response", status: "completed", model: "gpt-5.4", output: [] };
+  const event = {
+    type: "response.completed",
+    response: { ...done, service_tier: "priority", usage },
+  };
+  const fetch: typeof globalThis.fetch = async () =>
+    new Response(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  const provider = openai(fetch, { OPENAI_BASE_URL: "https://proxy.example/v1" });
+  const raws: unknown[] = [];
+  for await (const sent of provider.stream!(request))
+    if (sent.kind === "model.stream.completed") raws.push(sent.response.raw);
+  expect(raws).toMatchObject([{ service_tier: "priority" }]);
+});
+
 describe("the service tier a provider says it will ask for", () => {
   it.each([
     ["OpenAI's own API", {}, {}, "priority"],
