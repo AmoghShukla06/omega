@@ -49,6 +49,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | Deep Infra | [Deep Infra](models/models-dev.md#vendors-in-omegas-own-table): `deepinfra:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | DeepSeek | [DeepSeek](models/deepseek.md) | Models | `examples/docs/integrations/models/im2/deepseek.ts` | Experimental: unverified (key pending) |
 | DigitalOcean | [DigitalOcean Gradient AI](models/digitalocean-gradient.md) | Models | `examples/docs/integrations/models/live/digitalocean-gradient.ts` | Experimental: unverified (key pending) |
+| DigitalOcean | [DigitalOcean GenAI](models/index.md#providers-the-cli-knows): `digitalocean/api` in the CLI | Models | `packages/core/src/model-registry/builtin-default-models.test.ts` | Not run live; in CI (its entry in the CLI's table, no request) |
 | Discord | [Discord](tools/discord.md): `createDiscordTools` | Tools | `examples/docs/integrations/tools/discord.ts` | Not run live; in CI (replayed model turns, stand-in for the Discord API) |
 | DocuSign | [DocuSign](tools/docusign.md): `createDocuSignTools` | Tools | `examples/docs/integrations/tools/docusign.ts` | Not run live; in CI (replayed model turns, stand-in for the DocuSign API) |
 | Doubleword | [Doubleword](models/models-dev.md#vendors-in-omegas-own-table): `doubleword:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
@@ -67,6 +68,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | GitHub | [GitHub](tools/github.md): `createGitHubTools` | Tools | `examples/docs/integrations/tools/github.ts` | Not run live; in CI (replayed model turns, local stand-in for the GitHub API) |
 | GitHub | [GitHub Copilot](models/index.md#providers-the-cli-knows): `github-copilot/api` | Models | `packages/cli/src/connect/oauth-providers.test.ts` | In CI (unit tests against stubbed OAuth and token exchange) |
 | GitLab | [GitLab](tools/gitlab.md): `createGitLabTools` | Tools | `examples/docs/integrations/tools/gitlab.ts` | Not run live; in CI (replayed model turns, stand-in for the GitLab API) |
+| GitLab | [GitLab Duo / Agent Platform](models/index.md#providers-the-cli-knows): `gitlab/api` in the CLI | Models | `packages/core/src/model-registry/builtin-default-models.test.ts` | Not run live; in CI (its entry in the CLI's table, no request) |
 | Gong | [Gong](tools/gong.md): `createGongTools` | Tools | `examples/docs/integrations/tools/gong.ts` | Not run live; in CI (replayed model turns, stand-in for the Gong API) |
 | Google | [Google Gemini](models/google-gemini.md) | Models | `examples/docs/integrations/models/im1/google-gemini.ts` | Experimental: unverified (key pending) |
 | Google | [Gemini API embeddings](../memory/embedders/gemini.md) | Memory | `examples/docs/memory/embeddings/gemini.ts` | Key pending |
@@ -109,6 +111,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | Meta | [WhatsApp](channels/whatsapp.md) | Channels | `examples/docs/integrations/channels/whatsapp.ts` | Experimental: unverified (key pending) |
 | Microsoft | [Azure AI Search](memory/azure-ai-search.md) | Memory | `examples/docs/integrations/memory/m08/azure-ai-search.ts` | Experimental: unverified (key pending) |
 | Microsoft | [Azure OpenAI](models/azure-openai.md) | Models | `examples/docs/integrations/models/im2/azure-openai.ts` | Experimental: unverified (key pending) |
+| Microsoft | [Azure OpenAI / AI Services](models/index.md#providers-the-cli-knows): `azure/api` in the CLI | Models | `packages/core/src/model-registry/builtin-default-models.test.ts` | Not run live; in CI (its entry in the CLI's table, no request) |
 | Microsoft | [Azure AI Foundry](models/models-dev.md#vendors-in-omegas-own-table): `azure-foundry:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | Microsoft | [Microsoft 365](tools/microsoft-365.md): `createMicrosoft365Tools` for Outlook, calendar, OneDrive and Teams | Tools | `examples/docs/integrations/tools/microsoft-365.ts` | Not run live; in CI (replayed model turns, recorded stand-in for Microsoft Graph) |
 | Microsoft | [Microsoft Teams](../deploy/teams-channel.md): Bot Framework channel adapter | Channels | `examples/docs/integrations/channels/teams-channels.json` | Key pending |
@@ -146,6 +149,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | Pinecone | [Pinecone](memory/pinecone.md) | Memory | `examples/docs/integrations/memory/m07/pinecone.ts` | Live, key (a round trip and a verified erasure, not the kit); the kit on Pinecone Local |
 | Pipedrive | [Pipedrive](tools/pipedrive.md): `createPipedriveTools` | Tools | `examples/docs/integrations/tools/pipedrive.ts` | Not run live; in CI (replayed model turns, stand-in for the Pipedrive API) |
 | Playwright | [Browser](tools/browser.md) | Tools | `examples/docs/integrations/tools/it2/browser/governed-agent.ts` | Live (Chromium) |
+| Poe | [Poe](models/index.md#providers-the-cli-knows): `poe/api` in the CLI | Models | `packages/core/src/model-registry/builtin-default-models.test.ts` | Not run live; in CI (its entry in the CLI's table, no request) |
 | PostgreSQL | [PostgreSQL + pgvector](memory/pgvector.md) | Memory | `examples/docs/integrations/memory/m06/pgvector.ts` | Live (PostgreSQL 16, pgvector 0.8 in Docker) |
 | PostHog | [PostHog](tools/posthog.md): `createPostHogTools` | Tools | `examples/docs/integrations/tools/posthog.ts` | Not run live; in CI (replayed model turns, stand-in for the PostHog API) |
 | Qdrant | [Qdrant](memory/qdrant.md) | Memory | `examples/docs/integrations/memory/m07/qdrant.ts` | Live (Qdrant 1.15 in Docker) |
