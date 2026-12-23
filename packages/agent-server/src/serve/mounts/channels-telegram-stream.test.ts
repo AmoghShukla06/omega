@@ -229,9 +229,9 @@ describe("Telegram streamed replies", () => {
     await f.emit({ text: "Plan A." }); await f.advance(1000);
     await f.emit({ text: " costs more." }); await f.advance(3600); // the refused edit
     expect(editTexts(f)).toEqual(["Plan A. costs more."]);
-    await f.emit({ text: " less." }); await f.advance(1000);
-    expect(f.calls("editMessageText")).toHaveLength(1); // still inside the stated 2 seconds and the 3.5 s interval
-    await f.advance(3000);
+    await f.emit({ text: " less." }); await f.advance(600);
+    expect(f.calls("editMessageText")).toHaveLength(1); // at least 300 ms inside the stated 2 seconds, also with no jitter
+    await f.advance(3400);
     expect(editTexts(f)).toEqual(["Plan A. costs more.", "Plan A. costs more. less."]);
     await f.emit({ text: " Plan B costs more." }); await f.advance(3600);
     expect(editTexts(f).at(-1)).toBe("Plan A. costs more. less. Plan B costs more.");
