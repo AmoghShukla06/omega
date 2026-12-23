@@ -187,8 +187,8 @@ export async function trustDirectoryStatusCommand(args: readonly string[], io: T
 export function withDirectoryTrustInventory(io: TrustDirectoryCommandIo, columns?: number): TrustDirectoryCommandIo {
   return {
     ...io,
-    ask: async (question) => {
-      const inventory = await buildDirectoryTrustInventory({ workspaceRoot: resolveDirectoryKey(io.cwd), env: io.env });
+    ask: async (question, providers) => {
+      const inventory = await buildDirectoryTrustInventory({ workspaceRoot: resolveDirectoryKey(io.cwd), env: io.env, ...(providers !== undefined ? { providers } : {}) });
       io.stdout.write(`${directoryTrustInventoryLines(inventory, columns !== undefined ? { width: columns } : {}).join("\n")}\n`);
       return io.ask(question);
     }
