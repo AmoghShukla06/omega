@@ -6,7 +6,6 @@
       "packages/cli/src/chat/sandbox-policy.ts:201-248": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "f4b1b31d59f9" }],
       "packages/core/src/baseline-bash-tools.ts:215": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/framework.ts:7668": [{ "text": "hash = BigInt.asUintN(64, hash * 0x100000001b3n);", "sha": "9bb9b6dcf1e2" }],
-      "packages/core/src/harness-os/sandbox-docker/provider.ts:291-349": [{ "text": "/**", "sha": "cf67e794f382" }],
       "packages/core/src/harness-os/sandbox-docker/provider.ts:295-358": [{ "text": "/**", "sha": "67db49dfa206" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:1-8": [{ "text": "/**", "sha": "b0f0372539d0" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:145-176": [{ "text": "", "sha": "ee00f736b056" }],
@@ -43,7 +42,6 @@
       "packages/core/src/sandbox.ts:1859": [{ "text": "return undefined;", "sha": "4fb378f2ec55" }],
       "packages/core/src/sandbox.ts:1869-1883": [{ "text": "const refuse = (outcome: string): Error =>", "sha": "51c12cd0d2e9" }],
       "packages/core/src/sandbox.ts:2272-2292": [{ "text": "/**", "sha": "0b78b90d0279" }],
-      "packages/core/src/sandbox.ts:2307-2355": [{ "text": "const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === \"ready\"", "sha": "04cf65b7a9b3" }],
       "packages/core/src/sandbox.ts:2326-2374": [{ "text": "const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === \"ready\"", "sha": "76cd56ac1fa4" }],
       "packages/core/src/sandbox.ts:2503-2515": [{ "text": "if (sourceRun !== undefined && sourceContainers !== undefined && !this.workspaceMountVerified) {", "sha": "70e3c2535028" }],
       "packages/core/src/sandbox.ts:2607-2678": [{ "text": "private async verifyWorkspaceMount(", "sha": "b1043bfbee12" }],
@@ -65,7 +63,6 @@
       "packages/core/src/shell-line-guard.ts:1-35": [{ "text": "/**", "sha": "df45b5cfeb0b" }],
       "packages/core/src/types.ts:1350-1357": [{ "text": "export interface SandboxPolicy {", "sha": "df2a9c8860dc" }],
       "packages/core/src/types.ts:2144-2148": [{ "text": "/**", "sha": "703851a2416c" }],
-      "packages/core/src/types.ts:2443-2520": [{ "text": "export interface Sandbox {", "sha": "1a274f5e40af" }],
       "packages/core/src/types.ts:2450-2529": [{ "text": "export interface Sandbox {", "sha": "0554e7f29ba8" }],
       "packages/core/src/worker-command-approval.ts:382": [{ "text": "* Strip literal quoted heredoc bodies fed strictly into plain file writers (`cat` / `tee` without", "sha": "3228a3e3a45b" }],
       "packages/core/src/worker-command-approval.ts:605-613": [{ "text": "*/", "sha": "6bf020a76e4d" }]

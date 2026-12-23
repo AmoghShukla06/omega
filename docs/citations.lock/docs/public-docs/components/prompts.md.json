@@ -3,7 +3,6 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/prompts.md": {
-      "packages/cli/src/prompt-command.ts:35-355": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "845fd6c2e756" }],
       "packages/cli/src/prompt-command.ts:36-352": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "7496dcf41d2d" }],
       "packages/core/src/prompts.ts:152-161": [{ "text": "export interface PromptRegistry {", "sha": "5adaba0190e1" }],
       "packages/core/src/prompts.ts:223-289": [{ "text": "export class FilePromptRegistry implements PromptRegistry {", "sha": "477336e29044" }],

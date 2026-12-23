@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:563`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:918`, `packages/cli/src/chat/mcp-bridge.ts:996-1029`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:845-863`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:563`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:918`, `packages/cli/src/chat/mcp-bridge.ts:996-1029`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:866-884`.
 
 </details>
 

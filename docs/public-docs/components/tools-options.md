@@ -498,7 +498,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1808-1809`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:258-280`).
+Declaration (`packages/core/src/types.ts:1810-1811`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:258-280`).
 
 </details>
 

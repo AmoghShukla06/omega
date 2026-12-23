@@ -19,7 +19,6 @@
       "packages/cli/src/gateway/gateway-sessions.ts:206-208": [{ "text": "if (opts.slashCommandReply !== undefined && text.trimStart().startsWith(\"/\")) {", "sha": "7cb6b89374fc" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:147-148": [{ "text": "export const GATEWAY_SLASH_REFUSAL =", "sha": "f48477958800" }],
       "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
-      "packages/gateway/src/adapters/telegram.ts:388-399": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
       "packages/gateway/src/adapters/telegram.ts:456-484": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
       "packages/gateway/src/runner.ts:123": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
       "packages/gateway/src/runner.ts:164-182": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "9748569b0c7f" }],

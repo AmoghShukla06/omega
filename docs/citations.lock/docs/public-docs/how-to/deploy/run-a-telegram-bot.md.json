@@ -11,7 +11,6 @@
       "packages/cli/src/gateway/gateway-command.ts:101-108": [{ "text": "const config = parseGatewayConfig(args, env);", "sha": "828213f042b4" }],
       "packages/cli/src/gateway/gateway-command.ts:127-131": [{ "text": "// With more than one user, each user's project, chat sessions, memory and society brain are kept apart.", "sha": "2ca15726da3d" }],
       "packages/cli/src/gateway/gateway-command.ts:139-140": [{ "text": "// With more than one user, no slash command runs: they read and change state beyond one conversation.", "sha": "da560ac3cb02" }],
-      "packages/cli/src/gateway/gateway-command.ts:152-170": [{ "text": "const runner = createGatewayRunner({", "sha": "fd9c748320e9" }],
       "packages/cli/src/gateway/gateway-command.ts:152-181": [{ "text": "const runner = createGatewayRunner({", "sha": "8de61c859910" }],
       "packages/cli/src/gateway/gateway-command.ts:183-188": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
       "packages/cli/src/gateway/gateway-command.ts:191-196": [{ "text": "await new Promise<void>((resolve) => {", "sha": "a49f495cc70c" }],
