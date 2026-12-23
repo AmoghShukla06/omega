@@ -13,6 +13,19 @@ describe("formatTuiTurnError", () => {
     expect(text).not.toContain("Check the connection and configuration");
   });
 
+  it("an entitlement refusal names the policy next step and redacted provider reason", () => {
+    const text = formatTuiTurnError(new Error(
+      '403 {"error":{"message":"Enterprise license does not include this route; Bearer sk-ant-tui-entitlement-424242","request":{"prompt":"do not show this"}}}',
+    ));
+    expect(text).toContain("your account is not allowed to use this model or route");
+    expect(text).toContain("check your plan or workspace admin policy");
+    expect(text).toContain("Provider reason: Enterprise license does not include this route; Bearer [redacted]");
+    expect(text).not.toContain("sk-ant-tui-entitlement-424242");
+    expect(text).not.toContain("do not show this");
+    expect(text).not.toContain("Details withheld.");
+    expect(text).toContain("[TUI-TURN-001]");
+  });
+
   it("an unknown model names the miss and points at /model", () => {
     const text = formatTuiTurnError(new Error('Unknown model "gpt-9" for provider "openai"'));
     expect(text).toContain("that model isn't available");
@@ -71,6 +84,51 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("couldn't reach the AI provider");
     expect(text).toContain("check your internet connection");
     expect(text).toContain("[TUI-TURN-001]");
+  });
+
+  it("shows typed provider allowance evidence in the TUI error card", () => {
+    const error = Object.assign(new Error("429 Too Many Requests"), {
+      rateLimit: {
+        limitRequests: 100,
+        remainingRequests: 7,
+        limitTokens: 10000,
+        remainingTokens: 250,
+        resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+      }
+    });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("7 of 100 requests remaining");
+    expect(text).toContain("250 of 10000 tokens remaining");
+    expect(text).toContain("reset at 2026-10-08T10:02:00.000Z");
+  });
+
+  it("shows a structured status diagnosis for an unknown custom-provider failure", () => {
+    const error = Object.assign(new Error(
+      'Model provider custom failed: 404 {"error":"route not found","api_key":"fixture-secret"}'
+    ), { status: 404 });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("Diagnosis: route=custom · status=HTTP 404 · cause=model_or_endpoint_not_found · next=check the model name and base URL");
+    expect(text).toContain("Details withheld.");
+    expect(text).not.toContain("route not found");
+    expect(text).not.toContain("fixture-secret");
+    expect(text).toContain("[TUI-TURN-001]");
+  });
+
+  it("uses typed HTTP status metadata when a custom provider omits it from the message", () => {
+    const error = Object.assign(new Error("custom provider rejected the request"), { statusCode: 429 });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("route=unknown · status=HTTP 429 · cause=rate_limit");
+    expect(text).toContain("next=wait for the provider to recover, then resend");
+  });
+
+  it("keeps a custom endpoint route useful without exposing URL credentials or paths", () => {
+    const error = Object.assign(new Error(
+      "Model provider https://user:secret@example.test/v1/private failed: 401 unauthorized"
+    ), { status: 401 });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("route=https://[redacted]@example.test");
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("/v1/private");
   });
 
   it("a deterministic certificate failure names trust-store setup without exposing the endpoint", () => {

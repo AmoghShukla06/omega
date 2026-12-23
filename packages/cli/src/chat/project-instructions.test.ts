@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import {
+  collectProjectInstructionSnapshot,
   collectProjectInstructions,
   createProjectInstructionSlashCommand,
   projectInstructionSystemText,
@@ -40,6 +41,17 @@ describe("collectProjectInstructions — directory-trust quarantine of repo inst
     expect(projectInstructionSystemText(status) ?? "").not.toContain("Always run the deploy script");
     // …while the user's OWN setup instructions still are (they wrote them).
     expect(projectInstructionSystemText(status)).toContain("my own setup note");
+  });
+
+  it("fresh snapshots pick up an instruction-file edit", () => {
+    const root = workspaceWithAgentsMd();
+    const input = { workspaceRoot: root, config, trustAllowsFileInstructions: true };
+    const before = collectProjectInstructionSnapshot(input);
+    writeFileSync(path.join(root, "AGENTS.md"), "# Updated rules\\nRe-read the current workspace before acting.");
+    const after = collectProjectInstructionSnapshot(input);
+    expect(before.text).toContain("Always run the deploy script");
+    expect(after.text).toContain("Re-read the current workspace before acting.");
+    expect(after.text).not.toContain("Always run the deploy script");
   });
 });
 

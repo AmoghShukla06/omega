@@ -2,7 +2,7 @@ import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@
 import type { ChatCompletionFileCheck } from "./completion-contract-surface.js";
 import { outputTruncationNotice } from "../output-truncation.js";
 import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render.js";
-import { formatSocietyBudgetStops } from "./turn-cost.js";
+import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn-cost.js";
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
@@ -66,6 +66,7 @@ export const CHAT_TURN_SETTLED_STATE_GUIDE = [
 export interface ChatSuccessfulTurnCost {
   readonly priced: boolean;
   readonly usd: number;
+  readonly usage?: ChatSessionUsageBreakdown | undefined;
 }
 
 export interface RenderFailedTurnOutputInput {
@@ -333,6 +334,10 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
       toolResults: input.run.toolResults.map(toToolResultRecord),
+      // Lead-only sessions keep the turn record as it was; the breakdown appears once a side call ran.
+      ...(input.sessionCost.usage !== undefined && Object.values(input.sessionCost.usage.side).some((bucket) => bucket.requests > 0)
+        ? { sessionUsage: input.sessionCost.usage }
+        : {}),
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),

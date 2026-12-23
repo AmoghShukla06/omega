@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { AuthOverlay, authOverlayAction, AUTH_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
+import { AuthOverlay, authOverlayAction, AUTH_METHODS, OAUTH_PROVIDER_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 
@@ -120,9 +120,25 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("GitLab Duo / Agent Platform");
     expect(frame).toContain("Snowflake Cortex");
     expect(frame).toContain("available for anthropic:");
+    expect(frame).toContain("connects: via local Claude Code");
+    expect(frame).toContain("works: chat · tools · Claude models");
+    expect(frame).toContain("limits: requires `claude` on PATH · no Omega token");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("claude-code"));
+  });
+
+  it("shows coverage for a direct subscription route", async () => {
+    const { stdin, lastFrame } = render(
+      <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} initialStep="oauth-providers" />
+    );
+    const openAiRow = OAUTH_PROVIDER_METHODS.findIndex((entry) => entry.method === "oauth-openai");
+    for (let step = 0; step < openAiRow; step += 1) stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("works: ChatGPT (OpenAI) chat · tools · models"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("connects: direct OAuth");
+    expect(frame).not.toContain("best-effort");
+    expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
   });
 
   it("routes a provider key that arrives immediately after the OAuth choice", async () => {

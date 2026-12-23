@@ -10,8 +10,10 @@ import {
   EchoModelProvider,
   LocalSandbox,
   type Sandbox,
+  type ModelProvider,
   type SandboxRunCommand,
-  type ToolDefinition
+  type ToolDefinition,
+  type ToolExecutionContext
 } from "@omega/core";
 import { TerminalBenchDockerExecSandbox } from "@omega/bench";
 import { createChatAutonomyTools } from "./chat-autonomy-tools.js";
@@ -1969,5 +1971,41 @@ describe("chat tool runtime", () => {
 
     const sandbox = await runtime.sandboxFactory({} as never, {} as never, {} as never);
     await expect(sandbox.readFile("../reference/reference.txt")).rejects.toThrow("escapes root");
+  });
+});
+
+describe("built-ins after a live model switch", () => {
+  it("a startup built-in held by the runtime registry runs the latest rebuild for the new route", async () => {
+    const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-rebuild-"));
+    try {
+      const startup = new EchoModelProvider();
+      const runtime = await createChatToolRuntime({
+        provider: startup,
+        config: {},
+        workspaceRoot,
+        io: { env: { HOME: workspaceRoot, OMEGA_HOME: workspaceRoot } },
+        json: true,
+        isTty: false,
+        buildBaseTools: (provider) => [{ ...tool("cap_probe"), async execute() { return { route: provider.id }; } }],
+        loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] }),
+        discoverPlatformTools: async () => ({ tools: [], notes: [] })
+      });
+      // The runtime registered this instance at startup and keeps it across a model switch.
+      const registered = runtime.tools.find((entry) => entry.name === "cap_probe")!;
+      const context = {} as ToolExecutionContext;
+      await expect(registered.execute({}, context)).resolves.toEqual({ route: startup.id });
+      const small = { ...startup, id: "small-local" } as unknown as ModelProvider;
+      const rebuilt = runtime.rebuildToolsForProvider(small);
+      expect(rebuilt.map((entry) => entry.name)).toContain("cap_probe");
+      // Rebuilding alone changes nothing: a rebind can still fail before it applies.
+      await expect(registered.execute({}, context)).resolves.toEqual({ route: startup.id });
+      runtime.useBaseToolsFrom(rebuilt);
+      await expect(registered.execute({}, context)).resolves.toEqual({ route: "small-local" });
+      // A failover rolled back to the startup set puts the registered tool back on the startup route.
+      runtime.useBaseToolsFrom(runtime.tools);
+      await expect(registered.execute({}, context)).resolves.toEqual({ route: startup.id });
+    } finally {
+      await rm(workspaceRoot, { recursive: true, force: true });
+    }
   });
 });

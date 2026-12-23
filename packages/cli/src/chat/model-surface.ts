@@ -15,7 +15,7 @@ import {
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
-import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { truncateText, writeOut } from "./utils.js";
@@ -52,6 +52,8 @@ export interface ChatModelReceipt {
     readonly providerId: string;
     readonly backend: string;
     readonly switchable: boolean;
+    readonly contextWindow?: number;
+    readonly contextWindowSource?: string;
   };
   readonly requested?: {
     readonly model: string;
@@ -128,6 +130,7 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  readonly getContextWindow?: () => { readonly tokens: number; readonly source: string };
   readonly autoModel?: {
     readonly get: () => boolean;
     readonly set: (enabled: boolean) => void;
@@ -207,9 +210,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = managed.failClosed
-          ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, canonicalTarget.model, canonicalTarget.provider);
+        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -307,7 +308,11 @@ function buildModelReceipt(
       provider: displayProvider(input.getProviderId(), input.getModel(), backend),
       providerId: input.getProviderId(),
       backend,
-      switchable
+      switchable,
+      ...(input.getContextWindow !== undefined ? {
+        contextWindow: input.getContextWindow().tokens,
+        contextWindowSource: input.getContextWindow().source
+      } : {})
     },
     ...(extra.requestedModel !== undefined ? { requested: { model: truncateText(extra.requestedModel, 180) } } : {}),
     ...(extra.result !== undefined
@@ -474,6 +479,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
+    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${receipt.current.contextWindowSource})`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),

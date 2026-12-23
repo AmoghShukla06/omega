@@ -628,6 +628,34 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
     }
   });
 
+  it("a start that lacks a model says to restart with one, and the setup answers file leaves the model out", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-chat-no-model-"));
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const start = async (args: readonly string[], lines: readonly string[]): Promise<string> => {
+      const out = capture();
+      await chatCommand(args, { stdout: out.stdout, isTty: false, env, workspace: home, stdin: scriptedLines([...lines, "/exit"]) });
+      return out.text();
+    };
+    try {
+      const text = await start(["--backend", "bedrock"], ["say hi"]);
+      expect(text).toContain("--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.");
+      expect(text.match(/Fix: \/exit, then omega chat --backend bedrock --model <id>$/gmu)).toHaveLength(2);
+      expect(text).not.toContain("omega setup` in another terminal");
+
+      const json = await start(["--backend", "bedrock", "--json"], ["say hi", "/login --json", "/quickstart --json", "/setup next --json", "/setup bootstrap --write --yes --json"]);
+      expect(json).toContain("omega chat --backend bedrock --model <id>");
+      expect(json).not.toMatch(/--model '?bedrock|"model":"bedrock"|omega login bedrock/u);
+      const saved = JSON.parse(readFileSync(path.join(home, ".omega", "setup.answers.json"), "utf8"));
+      expect(saved.backend).toBe("bedrock");
+      expect(saved).not.toHaveProperty("model");
+
+      // The other start that only new flags can fix.
+      expect(await start(["--model", "gpt-4o-mini"], [])).toContain("Fix: /exit, then start again with --model <vendor>:gpt-4o-mini");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("json startup remediation emits only parseable JSON lines", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-chat-backend-json-"));
     const saved = {
@@ -1081,7 +1109,7 @@ describe("chatCommand (X6 cost/token display)", () => {
     };
     // The /cost card now also surfaces the latest workflow cockpit summary (ST8): the prior "hi" turn
     // was a plain direct turn, so the embedded receipt reports a direct route with no task-tree.
-    expect(parsed.cost).toEqual({
+    expect(parsed.cost).toMatchObject({
       protocol: "omega-chat-cost/v0",
       inputTokens: 1000,
       outputTokens: 500,
@@ -5466,7 +5494,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       protocol: "omega-chat-model/v0",
       status: "current",
       // QA #15: provider shows the backend id when the runtime provider id duplicates the model string.
-      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false }
+      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 180_000, contextWindowSource: "default" }
     }));
     expect(records[1]?.model.status).toBe("current");
     expect(records[2]?.model).toEqual(expect.objectContaining({
@@ -5518,9 +5546,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       requested: { model: "claude-test-model" },
       result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model" }
     }));
-    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true });
+    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     expect(modelRecords[0]?.model.safety).toEqual(expect.objectContaining({ switchesProvider: true, modelTurn: false, networkCall: false, printsSecrets: false }));
-    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true });
+    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };
