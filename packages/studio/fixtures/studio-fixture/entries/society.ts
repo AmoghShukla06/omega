@@ -10,7 +10,8 @@
 // table: deterministic) scores each candidate for each role, and the runtime fills each role with its best bid. Ada,
 // Ben, Cy and Dee are the candidates; Dee never wins a role. The planner and the workers are scripted models
 // (deterministic, keyless); each worker answer takes STEP_MS so the society visibly evolves while the run executes,
-// also on a page that attaches as a cold omega dev on a busy machine answers.
+// also on a page that attaches as a cold omega dev on a busy machine answers. A test that watches no clock passes a
+// shorter `stepMs` as input.
 import { scriptedModel, createFakeBiddingModel } from "@omega/core/testing";
 import { defineStudioEntry } from "@omega/studio-protocol";
 
@@ -94,6 +95,7 @@ export const society = defineStudioEntry({
   description: "Teams research two vendors and a society recommends one (scripted bidding, planner and workers: deterministic).",
   run: async (input, { runSociety }) => {
     const deadline = typeof input.deadlineDays === "number" ? input.deadlineDays : 14;
+    const stepMs = typeof input.stepMs === "number" ? input.stepMs : STEP_MS;
     const planner = scriptedModel({
       id: "society-planner-scripted",
       turns: Array.from({ length: 16 }, () => (request: Request) => JSON.stringify(plan(/^Society goal: (.*)$/m.exec(textOf(request.messages.at(-1)!.content))![1]!)))
@@ -101,7 +103,7 @@ export const society = defineStudioEntry({
     const workers = scriptedModel({
       id: "society-workers-scripted",
       turns: Array.from({ length: 32 }, () => async (request: Request) => {
-        await sleep(STEP_MS);
+        await sleep(stepMs);
         const user = request.messages.find((message) => message.role === "user")!;
         MEMBER_CONTENT_SHAPES.add(typeof user.content === "string" ? "string" : "parts");
         const [objective = "", ...rest] = textOf(user.content).split("\n");

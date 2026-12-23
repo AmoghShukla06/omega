@@ -190,7 +190,16 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     }
     return { kind: "unknown" };
   };
-  const fromSymbol = (symbol: ts.Symbol | undefined, seen: Set<ts.Symbol>): Origin | undefined => {
+  // An answer asked for with nothing seen yet depends on the symbol or node alone, and the visit asks for each many times.
+  const symbolOrigins = new Map<ts.Symbol, Origin | undefined>();
+  const nodeOrigins = new Map<ts.Expression, Origin | undefined>();
+  const once = <K>(answers: Map<K, Origin | undefined>, key: K, answer: () => Origin | undefined): Origin | undefined => {
+    if (!answers.has(key)) answers.set(key, answer());
+    return answers.get(key);
+  };
+  const fromSymbol = (symbol: ts.Symbol | undefined, seen: Set<ts.Symbol>): Origin | undefined =>
+    symbol !== undefined && seen.size === 0 ? once(symbolOrigins, symbol, () => traceSymbol(symbol, seen)) : traceSymbol(symbol, seen);
+  const traceSymbol = (symbol: ts.Symbol | undefined, seen: Set<ts.Symbol>): Origin | undefined => {
     if (symbol === undefined || seen.has(symbol)) return undefined;
     const next = new Set(seen); next.add(symbol);
     if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) return fromSymbol(checker.getAliasedSymbol(symbol), next);
@@ -327,6 +336,9 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
   };
   const origin = (expression: ts.Expression, seen = new Set<ts.Symbol>()): Origin | undefined => {
     const node = unwrap(expression);
+    return seen.size === 0 ? once(nodeOrigins, node, () => traceNode(node, seen)) : traceNode(node, seen);
+  };
+  const traceNode = (node: ts.Expression, seen: Set<ts.Symbol>): Origin | undefined => {
     if (ts.isIdentifier(node)) {
       // Shorthand names have a property symbol as well as the referenced value symbol.
       const symbol = ts.isShorthandPropertyAssignment(node.parent)
@@ -558,8 +570,8 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
         || ts.isPropertySignature(parent) || ts.isMethodSignature(parent) || ts.isPropertyDeclaration(parent)) && parent.name === node;
       const propertyName = ts.isPropertyAccessExpression(parent) && parent.name === node
         || ts.isBindingElement(parent) && parent.propertyName === node;
-      const value = origin(node);
-      if (!declarationName && !propertyName && !inTypePosition(node) && sensitive(value) && (value?.kind === "unknown" || !legalReference(node))) {
+      const value = declarationName || propertyName || inTypePosition(node) ? undefined : origin(node);
+      if (sensitive(value) && (value?.kind === "unknown" || !legalReference(node))) {
         add(node, "escaped filesystem/helper alias", "UNRESOLVED");
       }
     }
