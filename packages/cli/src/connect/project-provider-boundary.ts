@@ -118,7 +118,7 @@ function builtInKeyNames(): readonly string[] {
 export const OMEGA_SECRET_VARIABLES: ReadonlySet<string> = new Set([
   "OMEGA_A2A_SIGNING_KEYRING",
   "OMEGA_A2A_SIGNING_KEY_PEM",
-  "OMEGA_A2A_SIGNING_PREVIOUS_KEYS_PEM",
+  "OMEGA_A2A_SIGNING_PREVIOUS_KEYS_PEM", // A name, not a value: without a remark here the secret scan reads the next name as its key.
   "OMEGA_A2A_SIGNING_PRIVATE_KEY_PEM",
   "OMEGA_ACCOUNT_TOKEN",
   "OMEGA_BRIDGE_TOKEN",
