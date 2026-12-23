@@ -88,6 +88,21 @@ test("step 3 and 4: wrong route 404, oversized body 413, bad JSON 400, and none 
   assert.equal(requests.length, 0);
 });
 
+test("step 4: a request from a web page is refused before the model is called", async () => {
+  const { result, requests } = await withReplay({ exchanges: [] }, async () => {
+    const server = createAgentServer();
+    const base = await listen(server);
+    try {
+      const page = { method: "POST", headers: { origin: "https://other.example" }, body: '{"message":"hi"}' };
+      return (await fetch(`${base}/chat`, page)).status;
+    } finally {
+      await close(server);
+    }
+  });
+  assert.equal(result, 403);
+  assert.equal(requests.length, 0);
+});
+
 test("step 4: a failed model call is a 502 that does not leak the provider's error", async (t) => {
   const logged = t.mock.method(console, "error", () => {});
   const unavailable = {

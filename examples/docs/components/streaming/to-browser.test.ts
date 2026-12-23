@@ -45,6 +45,18 @@ test("deltas, then done with the whole answer and its usage", async (t) => {
   assert.equal(requests[0]!.view.messages.at(-1)!.text, "What is the capital of Portugal?");
 });
 
+test("another site's page cannot start a run", async (t) => {
+  const url = await listen(t);
+  const { result } = await withReplay({ exchanges: [] }, async () => {
+    const statuses = [];
+    for (const site of ["cross-site", "same-site"]) {
+      statuses.push((await fetch(`${url}/?q=hi`, { headers: { "sec-fetch-site": site } })).status);
+    }
+    return statuses;
+  });
+  assert.deepEqual(result, [403, 403]);
+});
+
 test("a vendor error is sent as an error event", async (t) => {
   const url = await listen(t);
   const unavailable = {

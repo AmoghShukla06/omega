@@ -135,7 +135,7 @@ export async function answer(workspaceRoot: string) {
 
 **Built-in:** `omega serve` serves Studio projects at `/studio/v1`, with bearer auth, SQLite storage and draining—not bare handles or `--spec` files. Its `packages/agent-server` implementation ships inside the CLI. See the [keyless project/client](../deploy/embed-in-a-node-server.md#serve-a-studio-agent-project).
 
-**Facade:** wrap a handle with [`omegaAgentEntry`](#studio-and-observation) for source-checkout Studio integration, not qualified npm serving. Alternatively, wrap `agent.run` in Node. This loopback `echo` example tests HTTP plumbing: writes denied, bounded bodies, concurrency refused, disconnects abort.
+**Facade:** wrap a handle with [`omegaAgentEntry`](#studio-and-observation) for source-checkout Studio integration, not qualified npm serving. Alternatively, wrap `agent.run` in Node. This loopback `echo` example tests HTTP plumbing: writes denied, bounded bodies, concurrency refused, disconnects abort, web pages refused.
 
 The example has no session-selection/resume routes; its handle still uses [local sessions](omega-agents.md#sessions). The code's “no sessions” comment describes HTTP, not storage.
 
@@ -154,6 +154,9 @@ export function createHttpServer(agent: OmegaAgentHandle) {
     };
     if (req.method !== "POST" || req.url !== "/run") {
       req.resume(); return send(404, { error: "Use POST /run" });
+    }
+    if (req.headers.origin !== undefined) { // Only browsers send it: no website may start a run.
+      req.resume(); return send(403, { error: "Not for web pages" });
     }
     if (busy) { req.resume(); return send(409, { error: "Agent busy" }); }
     busy = true;

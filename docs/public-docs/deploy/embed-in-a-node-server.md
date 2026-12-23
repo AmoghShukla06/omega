@@ -170,7 +170,7 @@ export async function readJson(req: IncomingMessage) {
 
 Only `POST /chat` reaches the agent. Everything else answers `404` without a model call.
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L42-L61 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L42-L62 -->
 ```ts
 // Step 4: the HTTP handler and the server.
 export function createAgentServer(): Server {
@@ -179,15 +179,16 @@ export function createAgentServer(): Server {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json));
     };
     if (req.method !== "POST" || req.url !== "/chat") return send(404, { error: "Not found." });
+    if (req.headers.origin !== undefined) return send(403, { error: "Not for web pages." }); // (1)
     const read = await readJson(req);
     if (!("body" in read)) return send(read.status, read.json);
     const caller = new AbortController();
-    res.on("close", () => caller.abort()); // (1)
+    res.on("close", () => caller.abort()); // (2)
     try {
       const reply = await answer(read.body, caller.signal);
       send(reply.status, reply.json);
     } catch (error) {
-      console.error(error); // (2)
+      console.error(error); // (3)
       if (!res.headersSent) send(502, { error: "The agent could not answer." });
     }
   });
@@ -195,12 +196,13 @@ export function createAgentServer(): Server {
 ```
 
 <!-- annotations -->
-1. When the caller disconnects, the response closes and the run is aborted, which also aborts the model request in flight. You stop paying for an answer nobody reads.
-2. A failed run (a rejected key, a vendor outage) is logged on the server. The caller gets a fixed `502` message, not the provider's error text.
+1. Browsers add `Origin` to a POST, so no website can run your agent. For your own page, compare it with that page's origin.
+2. When the caller disconnects, the response closes and the run is aborted, which also aborts the model request.
+3. A failed run (a rejected key, a vendor outage) is logged on the server. The caller gets a fixed `502` message, not the provider's error text.
 
 ### Start the server
 
-<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L63-L69 -->
+<!-- include: examples/docs/deploy/embed-in-a-node-server/http-server.ts#L64-L70 -->
 ```ts
 export async function main(port = 3000) {
   const server = createAgentServer();

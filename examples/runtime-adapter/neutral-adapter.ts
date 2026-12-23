@@ -93,6 +93,11 @@ async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
+  if (request.headers.origin !== undefined) {
+    // Only browsers send it, and only Omega calls this server: no website may start a run.
+    sendJson(response, 403, { status: "failed", output: "Not for web pages." });
+    return;
+  }
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (request.method === "GET" && url.pathname === "/manifest") {
     sendJson(response, 200, omegaRuntimeAdapterManifestToJson(createManifest(adapterId, originFromRequest(request))));

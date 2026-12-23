@@ -18,6 +18,8 @@ test("the facade HTTP example answers over loopback and validates requests", asy
       assert.match(body.output, /Hello/);
       assert.equal((await fetch(`${server.url}/run`)).status, 404);
       assert.equal((await fetch(`${server.url}/other`, { method: "POST", body: "{}" })).status, 404);
+      const page = { method: "POST", headers: { origin: "https://other.example" }, body: '{"task":"Hello"}' };
+      assert.equal((await fetch(`${server.url}/run`, page)).status, 403, "a web page cannot start a run");
       for (const body of ["{", "null", "{}", '{"task":" "}', '{"task":42}']) {
         assert.equal((await post(body)).status, 400);
       }

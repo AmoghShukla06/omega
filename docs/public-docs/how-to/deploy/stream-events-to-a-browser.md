@@ -108,7 +108,7 @@ export async function streamAnswer(message: string, send: Send, signal: AbortSig
 
 ### Serve it
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L60-L101 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L60-L105 -->
 ```ts
 // Step 3: serve it.
 async function readMessage(req: IncomingMessage): Promise<string | undefined> {
@@ -128,19 +128,23 @@ async function readMessage(req: IncomingMessage): Promise<string | undefined> {
   }
 }
 
+export const PAGE_ORIGIN = "http://127.0.0.1:3000"; // the origin your page is served from
+
 export function createStreamingServer(): Server {
   return createServer(async (req, res) => {
+    const { origin } = req.headers;
+    if (origin !== undefined && origin !== PAGE_ORIGIN) return void res.writeHead(403).end(); // (1)
     if (req.method !== "POST" || req.url !== "/chat") return void res.writeHead(404).end();
     const message = await readMessage(req);
-    if (message === undefined) return void res.writeHead(400).end(); // (1)
+    if (message === undefined) return void res.writeHead(400).end(); // (2)
     const send = openEventStream(res);
     const caller = new AbortController();
-    res.on("close", () => caller.abort()); // (2)
+    res.on("close", () => caller.abort()); // (3)
     try {
       await streamAnswer(message, send, caller.signal);
     } catch (error) {
       console.error(error);
-      if (!caller.signal.aborted) send("error", { message: "The agent could not answer." }); // (3)
+      if (!caller.signal.aborted) send("error", { message: "The agent could not answer." }); // (4)
     }
     res.end();
   });
@@ -155,13 +159,14 @@ export async function main(port = 3000) {
 ```
 
 <!-- annotations -->
-1. A bad request is refused with 400 before the stream opens: once the 200 is sent, the status cannot change.
-2. When the page closes the connection, the run is aborted.
-3. After the stream has opened, an error can only arrive as an event. The page gets a fixed message; the cause stays in the server's log.
+1. Browsers send the calling page's `Origin`, so another site cannot start a run.
+2. A bad request is refused with 400 before the stream opens: once the 200 is sent, the status cannot change.
+3. When the page closes the connection, the run is aborted.
+4. After the stream has opened, an error can only arrive as an event. The page gets a fixed message; the cause stays in the server's log.
 
 ### Read the stream in the page
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L103-L129 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L107-L133 -->
 ```ts
 // Step 4: read the stream in the browser. This runs in a browser and in Node alike.
 export async function* readEvents(response: Response) {
@@ -229,7 +234,7 @@ The `tool` event comes from the first model call; the second call streams the an
 <!-- tab: Stream a workflow -->
 A workflow run reports steps, not text. Pass `onEvent` to `app.runWorkflow`, and send each event as JSON:
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L131-L158 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L135-L162 -->
 ```ts
 // Variation: stream a workflow run instead of one agent.
 const writer = {
