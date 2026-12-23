@@ -1,0 +1,125 @@
+{
+  "$comment": "How security.yml divides CodeQL over parallel jobs; scripts/ci/security/codeql.mjs reads it and docs/maintainers/CI-SECURITY.md explains it. queries: the ids each JavaScript part runs, balanced by the measured cost of each query (CodeQL 2.27.1, main 7a8d395b); every query of the default suite that is not listed runs in the part javascript-rest. extraction: the directories read at the same time, balanced by measured time; one more process reads everything else. pathsIgnore: the only files CodeQL does not read, the scanner seeds.",
+  "pathsIgnore": [
+    "scripts/ci/security/selftest/fixtures"
+  ],
+  "extraction": [
+    [
+      "packages/core"
+    ],
+    [
+      "packages/cli"
+    ],
+    [
+      "packages/memory",
+      "packages/studio-ui",
+      "packages/agent-server",
+      "packages/studio"
+    ]
+  ],
+  "queries": {
+    "javascript-1": [
+      "js/angular/disabling-sce",
+      "js/build-artifact-leak",
+      "js/clear-text-logging",
+      "js/cors-misconfiguration-for-credentials",
+      "js/diagnostics/extraction-errors",
+      "js/diagnostics/successfully-extracted-files",
+      "js/exposure-of-private-files",
+      "js/insecure-randomness",
+      "js/loop-bound-injection",
+      "js/reflected-xss",
+      "js/resource-exhaustion-from-deep-object-traversal",
+      "js/summary/lines-of-code"
+    ],
+    "javascript-2": [
+      "js/angular/double-compilation",
+      "js/disabling-electron-websecurity",
+      "js/enabling-electron-insecure-content",
+      "js/incomplete-html-attribute-sanitization",
+      "js/incomplete-sanitization",
+      "js/incomplete-url-substring-sanitization",
+      "js/insufficient-key-size",
+      "js/shell-command-injection-from-environment",
+      "js/stored-xss",
+      "js/system-prompt-injection"
+    ],
+    "javascript-3": [
+      "js/command-line-injection",
+      "js/incomplete-hostname-regexp",
+      "js/insecure-download",
+      "js/overly-large-range",
+      "js/request-forgery",
+      "js/server-crash",
+      "js/template-object-injection",
+      "js/type-confusion-through-parameter-tampering",
+      "js/unvalidated-dynamic-method-call",
+      "js/zipslip"
+    ],
+    "javascript-4": [
+      "js/case-sensitive-middleware-path",
+      "js/code-injection",
+      "js/insufficient-password-hash",
+      "js/polynomial-redos",
+      "js/redos",
+      "js/summary/lines-of-user-code"
+    ],
+    "javascript-5": [
+      "js/incomplete-multi-character-sanitization",
+      "js/path-injection",
+      "js/server-side-unvalidated-url-redirection",
+      "js/xss",
+      "js/xss-through-dom"
+    ],
+    "javascript-6": [
+      "js/biased-cryptographic-random",
+      "js/clear-text-cookie",
+      "js/clear-text-storage-of-sensitive-data",
+      "js/client-exposed-cookie",
+      "js/client-side-unvalidated-url-redirection",
+      "js/cross-window-information-leak",
+      "js/incomplete-url-scheme-check",
+      "js/sensitive-get-query",
+      "js/weak-cryptographic-algorithm"
+    ],
+    "javascript-7": [
+      "js/host-header-forgery-in-email-generation",
+      "js/identity-replacement",
+      "js/insecure-dependency",
+      "js/prototype-pollution",
+      "js/second-order-command-line-injection",
+      "js/tainted-format-string",
+      "js/unsafe-dynamic-method-access",
+      "js/xml-bomb",
+      "js/xpath-injection",
+      "js/xss-through-exception",
+      "js/xxe"
+    ],
+    "javascript-8": [
+      "js/angular/insecure-url-whitelist",
+      "js/bad-code-sanitization",
+      "js/cors-permissive-configuration",
+      "js/double-escaping",
+      "js/functionality-from-untrusted-domain",
+      "js/functionality-from-untrusted-source",
+      "js/insecure-helmet-configuration",
+      "js/jwt-missing-verification",
+      "js/prototype-polluting-assignment",
+      "js/prototype-pollution-utility",
+      "js/shell-command-constructed-from-input",
+      "js/unsafe-html-expansion"
+    ],
+    "javascript-9": [
+      "js/disabling-certificate-validation",
+      "js/incorrect-suffix-check",
+      "js/missing-rate-limiting",
+      "js/missing-token-validation",
+      "js/regex-injection",
+      "js/resource-exhaustion",
+      "js/sql-injection",
+      "js/stack-trace-exposure",
+      "js/unsafe-deserialization",
+      "js/unsafe-jquery-plugin"
+    ]
+  }
+}
