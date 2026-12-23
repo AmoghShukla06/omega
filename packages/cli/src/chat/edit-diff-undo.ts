@@ -7,12 +7,11 @@
  * a time from the newest, and written only when each step has exactly that hash. Otherwise the file is left alone.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
-import { ownField, regExpExec, regExpTest } from "../own-fields.js";
-import { realExistingPrefix, writeTargetInsideWorkspace } from "./approval-write-scope.js";
-import { CHANGED_SINCE, keepCopy } from "./edit-undo-copy.js";
+import { ownField, regExpExec } from "../own-fields.js";
+import { CHANGED_SINCE, NOT_IN_WORKSPACE, keepCopy, landsInWorkspace } from "./edit-undo-copy.js";
 import { evidenceDiff } from "./tui/tool-output-preview.js";
 
 export interface DiffEdit {
@@ -42,7 +41,6 @@ export interface LeftFile {
 }
 
 const LINES_GONE = "the lines of the edit changed since";
-export const NOT_IN_WORKSPACE = "it is outside the workspace, or in .git";
 export const NOT_EXACT =
   "its old content cannot be rebuilt exactly from the text diff that is kept";
 
@@ -100,7 +98,7 @@ export function undoDiffTurn(
   for (const [file, edits] of files) {
     const name = edits[0]!.path;
     try {
-      assertInWorkspace(workspaceRoot, file);
+      if (!landsInWorkspace(workspaceRoot, file)) throw new CannotUndo(NOT_IN_WORKSPACE, false);
       const after = readFileOrNull(file);
       // The file can be back at an earlier point of the turn: its later edits were undone from the bytes.
       const now = sha256(after);
@@ -141,7 +139,7 @@ export function redoDiffFiles(
   for (const edit of files) {
     const file = path.resolve(workspaceRoot, edit.path);
     try {
-      assertInWorkspace(workspaceRoot, file);
+      if (!landsInWorkspace(workspaceRoot, file)) throw new CannotUndo(NOT_IN_WORKSPACE, false);
       const now = readFileOrNull(file);
       if (sha256(now) !== sha256(edit.before)) {
         if (!force) throw new CannotUndo(CHANGED_SINCE, true);
@@ -221,21 +219,6 @@ function contentWithout(edits: readonly DiffEdit[], after: Buffer | null): Buffe
     if (text === undefined) throw new CannotUndo(LINES_GONE, true);
   }
   return Buffer.from(text, "utf8");
-}
-
-/**
- * The path comes from a tool's result, and any tool can name any file. What counts is where a write would land: links are
- * followed, also for a file that is not there, which /redo creates.
- */
-function assertInWorkspace(root: string, file: string): void {
-  const inGit = (from: string, to: string): boolean =>
-    regExpTest(/(?:^|[\\/])\.git(?:[\\/]|$)/iu, path.relative(from, to));
-  if (
-    !writeTargetInsideWorkspace(root, file) ||
-    inGit(path.resolve(root), file) ||
-    inGit(realpathSync.native(root), realExistingPrefix(file) ?? file)
-  )
-    throw new CannotUndo(NOT_IN_WORKSPACE, false);
 }
 
 function readFileOrNull(file: string): Buffer | null {

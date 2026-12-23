@@ -4,7 +4,7 @@ import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
-import { CHANGED_SINCE, forceHint, keepCopy, keptCopyNote } from "./edit-undo-copy.js";
+import { CHANGED_SINCE, NOT_IN_WORKSPACE, forceHint, keepCopy, keptCopyNote, landsInWorkspace } from "./edit-undo-copy.js";
 import { CHAT_EMPTY_STATE_RECEIPTS } from "./empty-state-next-steps.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { fileWriteResult, writeOut } from "./utils.js";
@@ -301,6 +301,7 @@ type ChangedFileGuard = { readonly refused: string } | { readonly absent: boolea
 
 export function guardChangedFile(edit: ChatEditDelta, command: "undo" | "redo", workspaceRoot: string, force: boolean): ChangedFileGuard {
   const file = path.resolve(workspaceRoot, edit.path);
+  if (!landsInWorkspace(workspaceRoot, file)) return { refused: `${NOT_IN_WORKSPACE}, so nothing was changed` };
   const now = fileState(file);
   const before = sideState(edit.before, edit.beforeBytes);
   const after = sideState(edit.after, edit.afterBytes);

@@ -1,5 +1,14 @@
 /** /undo and /redo in the full-screen chat for turns whose old bytes it does not hold: real turns, real file tools. */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -135,6 +144,7 @@ async function chat(
     undo: (force?: boolean) => say(() => controller.undoEdits!(force)),
     redo: (force?: boolean) => say(() => controller.redoEdits!(force)),
     read: (name: string) => readFileSync(path.join(workspace, name)),
+    at: (name: string) => path.join(workspace, name),
     put: (name: string, content: string) => writeFileSync(path.join(workspace, name), content),
   };
 }
@@ -233,6 +243,37 @@ describe("/undo of a turn from its diffs", () => {
     expect(read("small.txt").toString()).toBe("caf\ufffd\nbar\n");
     expect(undo()).toContain("othing to undo");
   }, 120_000);
+});
+
+describe.each([
+  ["with the old bytes held", []],
+  ["with only a diff", FULL_ACCESS],
+])("where /redo may write, %s", (_name, flags) => {
+  it.each([
+    ["the file is now a link to a new file outside", "n.txt", "n.txt"],
+    ["its folder is now a link to outside", "d/n.txt", "d"],
+  ])(
+    "writes nothing when %s",
+    async (_case, file, link) => {
+      const outside = mkdtempSync(path.join(tmpdir(), "omega-undo-outside-"));
+      cleanup.push(() => rmSync(outside, { recursive: true, force: true }));
+      const { undo, redo, at, read } = await chat({}, [[write(file, "new\n")]], flags);
+      undo();
+      expect(existsSync(at(file))).toBe(false);
+      rmSync(at(link), { recursive: true, force: true });
+      symlinkSync(link === file ? path.join(outside, "n.txt") : outside, at(link));
+      for (const force of [false, true])
+        expect(redo(force)).toMatch(
+          /^couldn't redo \S*n\.txt: it is outside the workspace, or in \.git/u,
+        );
+      expect(readdirSync(outside)).toEqual([]);
+      rmSync(at(link));
+      if (link !== file) mkdirSync(at(link));
+      redo();
+      expect(read(file).toString()).toBe("new\n");
+    },
+    120_000,
+  );
 });
 
 describe("/undo after a hook changed the file Omega wrote", () => {

@@ -20,14 +20,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   NOT_EXACT,
-  NOT_IN_WORKSPACE,
   diffEditOf,
   redoDiffFiles,
   reverseDiff,
   undoDiffTurn,
   type DiffEdit,
 } from "./edit-diff-undo.js";
-import { CHANGED_SINCE } from "./edit-undo-copy.js";
+import { CHANGED_SINCE, NOT_IN_WORKSPACE } from "./edit-undo-copy.js";
 
 const tools = createCoreAgentToolkit();
 let root = "";

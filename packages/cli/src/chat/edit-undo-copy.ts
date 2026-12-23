@@ -1,6 +1,8 @@
-/** edit-undo-copy.ts: what /undo and /redo say about a file that changed, and the copy `--force` keeps of it. */
+/** edit-undo-copy.ts: where /undo and /redo may write, what they say about a file that changed, and the copy `--force` keeps of it. */
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { regExpTest } from "../own-fields.js";
+import { realExistingPrefix, writeTargetInsideWorkspace } from "./approval-write-scope.js";
 
 const COPIES_DIR = ".omega/undo-copies";
 
@@ -9,6 +11,22 @@ export const forceHint = (command: "undo" | "redo"): string =>
   `/${command} --force ${command === "undo" ? "undoes" : "redoes"} it anyway, and first keeps a copy of the file as it is now in ${COPIES_DIR}`;
 export const keptCopyNote = (copies: readonly string[]): string =>
   `The file${copies.length === 1 ? "" : "s"} had changed. The text from before this is in ${copies.join(", ")}`;
+
+export const NOT_IN_WORKSPACE = "it is outside the workspace, or in .git";
+
+/**
+ * Would a write to `file` land in the workspace, and not in .git? Links are followed, also for a file that is not there,
+ * which /redo creates. Every way /undo and /redo write a file asks this first.
+ */
+export function landsInWorkspace(root: string, file: string): boolean {
+  const inGit = (from: string, to: string): boolean =>
+    regExpTest(/(?:^|[\\/])\.git(?:[\\/]|$)/iu, path.relative(from, to));
+  return (
+    writeTargetInsideWorkspace(root, file) &&
+    !inGit(path.resolve(root), file) &&
+    !inGit(realpathSync.native(root), realExistingPrefix(file) ?? file)
+  );
+}
 
 /** Copies the file as it is now, and says where to. Throws, with a reason for the user, when it cannot. */
 export function keepCopy(workspaceRoot: string, file: string): string {
