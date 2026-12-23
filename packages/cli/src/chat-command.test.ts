@@ -10703,7 +10703,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/task",
         reason: "missing-arguments",
         detail: "missing background task id",
-        valid: ["/task <id>", "/task <id> --json", "/task <id> shell", "/task <id> open"]
+        valid: ["/task <id>", "/task <id> --json", "/task <id> --follow", "/task <id> shell", "/task <id> open"]
       }),
       expect.objectContaining({
         protocol: "omega-chat-command-error/v0",
