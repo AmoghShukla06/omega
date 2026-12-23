@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:525-563`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-276`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:537-575`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-276`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:540-547`, `packages/cli/src/chat/tui/live-controller.ts:7461-7464`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:552-559`, `packages/cli/src/chat/tui/live-controller.ts:7461-7464`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:540-562`. Chat configuration: `packages/cli/src/chat/config.ts:845-863`.
+Scoped probe: `packages/cli/src/mcp-command.ts:552-574`. Chat configuration: `packages/cli/src/chat/config.ts:845-863`.
 
 </details>
 
@@ -487,7 +487,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:31-35`, `packages/cli/src/mcp-command.ts:153-156`, `packages/cli/src/doctor/checks.ts:252-254`.
+`packages/cli/src/mcp-command.ts:32-36`, `packages/cli/src/mcp-command.ts:165-168`, `packages/cli/src/doctor/checks.ts:252-254`.
 
 </details>
 

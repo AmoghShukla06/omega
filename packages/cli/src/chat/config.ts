@@ -969,6 +969,9 @@ export function projectChatConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "chat.config.json");
 }
 
+/** A config file that cannot be read as settings, so writing it would lose what is in it. */
+export class UnreadableConfigError extends Error {}
+
 /**
  * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
  * current project chat config or the compact `.omega/config.json` form; an explicit environment
@@ -1021,19 +1024,21 @@ export function resolveChatProfileEnvironment(
 }
 
 /**
- * Read a chat config file for a read-merge-write. A MISSING file yields `{}` (a fresh write is
+ * Read a chat config file for a read-merge-write. A MISSING or blank file yields `{}` (a fresh write is
  * fine); a file that EXISTS but does not parse as a JSON object is quarantined (copied
  * byte-for-byte to `chat.config.json.corrupt-<timestamp>`) and the write is REFUSED with a loud
  * error — silently rebuilding from `{}` would destroy every setting in the file over one bad byte.
  * The corrupt original stays in place, so every writer keeps refusing until it is repaired or
- * deleted; `omega doctor` reports it as the `chat-config` failure.
+ * deleted; `omega doctor` reports it as the `chat-config` failure. `keepCopy: false` refuses without the copy.
  */
-export function readChatConfigFileForWrite(file: string): Record<string, unknown> {
+export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {
   if (!existsSync(file)) {
     return {};
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const text = readFileSync(file, "utf8");
+    if (text.trim() === "") return {};
+    const parsed = JSON.parse(text) as unknown;
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
@@ -1043,12 +1048,12 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
   const quarantine = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let preserved = false;
   try {
-    copyFileSync(file, quarantine);
-    preserved = true;
+    if (keepCopy) copyFileSync(file, quarantine);
+    preserved = keepCopy;
   } catch {
     // even without a quarantine copy, the refusal below still protects the original
   }
-  throw new Error(
+  throw new UnreadableConfigError(
     `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
     (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
     " Repair or delete the file, then retry (`omega doctor` diagnoses it)."
