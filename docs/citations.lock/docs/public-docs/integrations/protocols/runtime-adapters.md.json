@@ -27,7 +27,7 @@
       "packages/core/src/runtime-adapters.ts:563-582": [{ "text": "export function assertOmegaRuntimeAdapterManifestEnums(input: {", "sha": "30fa1012d369" }],
       "packages/core/src/runtime-adapters.ts:584-621": [{ "text": "export function createOmegaRuntimeAdapterManifest(input: CreateOmegaRuntimeAdapterManifestInput): OmegaRuntimeAdapterManifest {", "sha": "fc0e8d3b00d1" }],
       "packages/core/src/runtime-adapters.ts:73": [{ "text": "export type OmegaRuntimeAdapterInvocationStatus = \"proposed\" | \"accepted\" | \"running\" | \"waiting\" | \"succeeded\" | \"failed\" | \"cancelled\" | \"timed_out\";", "sha": "26399900ef61" }],
-      "packages/core/src/runtime-adapters.ts:941-1147": [{ "text": "export async function dispatchOmegaRuntimeAdapterBridge(", "sha": "3afea77f9694" }],
+      "packages/core/src/runtime-adapters.ts:941-1147": [{ "text": "export async function dispatchOmegaRuntimeAdapterBridge(", "sha": "4f05b8d83af9" }],
       "packages/core/src/runtime-adapters.ts:949-952": [{ "text": "const endpoint = options.endpoint ?? manifest.endpoint;", "sha": "c20bd0ca890d" }],
       "packages/core/src/runtime-adapters.ts:969-996": [{ "text": "const request = cleanObject({", "sha": "15410befe44e" }],
       "packages/core/src/runtime-adapters.ts:997-1036": [{ "text": "if (credentials.blocked) {", "sha": "ad41c86e8598" }]

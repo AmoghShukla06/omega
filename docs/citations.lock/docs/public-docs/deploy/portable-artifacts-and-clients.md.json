@@ -31,7 +31,7 @@
       "packages/core/src/sdk-codegen.ts:1894-1929": [{ "text": "\"/** Run the fixtures and emit an omega-sdk-conformance-results/v0 document. */\",", "sha": "2dddc4e6c667" }],
       "packages/core/src/sdk-codegen.ts:1934-1953": [{ "text": "function renderTypescriptQuickstart(plan: OmegaSdkCodegenPlan): string {", "sha": "b03ab7a531a3" }],
       "packages/core/src/sdk-codegen.ts:215-229": [{ "text": "export interface OmegaSdkConformanceReportOptions {", "sha": "4714c21e974e" }],
-      "packages/core/src/sdk-codegen.ts:312-360": [{ "text": "export function createOmegaSdkCodegenPlan(options: OmegaSdkCodegenPlanOptions = {}): OmegaSdkCodegenPlan {", "sha": "648a3bf22eb8" }, { "text": "export function createOmegaSdkCodegenPlan(options: OmegaSdkCodegenPlanOptions = {}): OmegaSdkCodegenPlan {", "sha": "648a3bf22eb8" }],
+      "packages/core/src/sdk-codegen.ts:312-360": [{ "text": "export function createOmegaSdkCodegenPlan(options: OmegaSdkCodegenPlanOptions = {}): OmegaSdkCodegenPlan {", "sha": "73844aa303bd" }, { "text": "export function createOmegaSdkCodegenPlan(options: OmegaSdkCodegenPlanOptions = {}): OmegaSdkCodegenPlan {", "sha": "73844aa303bd" }],
       "packages/core/src/sdk-codegen.ts:397-460": [{ "text": "const defs = objectValue(source.schema.$defs);", "sha": "f07ae1779d07" }],
       "packages/core/src/sdk-codegen.ts:462-505": [{ "text": "const pathItem = objectValue(rawPathItem);", "sha": "747a9bf90847" }],
       "packages/core/src/sdk-codegen.ts:507-520": [{ "text": "export function renderOmegaSdkCodegenFiles(plan: OmegaSdkCodegenPlan): readonly OmegaSdkGeneratedCodegenFile[] {", "sha": "b1ff1b8eeeb9" }],

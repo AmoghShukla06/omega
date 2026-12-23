@@ -319,7 +319,7 @@ export function createOmegaSdkCodegenPlan(options: OmegaSdkCodegenPlanOptions = 
   for (const model of models) {
     knownTypeNames.add(model.name);
   }
-  const routes = options.openApiDocument ? createOmegaSdkRouteDescriptorsFromOpenApi(options.openApiDocument) : [];
+  const routes = options.openApiDocument ? withQueryKeys(createOmegaSdkRouteDescriptorsFromOpenApi(options.openApiDocument), options.openApiDocument) : [];
   const clientConformanceFixtures = createOmegaSdkClientConformanceFixtures(routes);
 
   return {
@@ -1153,12 +1153,12 @@ function renderPythonClientRoutes(plan: OmegaSdkCodegenPlan): string {
     "\"\"\"Generated Omega client route descriptors. Do not edit by hand.\"\"\"",
     "from __future__ import annotations",
     "",
-    "import json",
+    "import json", "import re",
     "from dataclasses import dataclass",
     "from typing import Any",
     "from urllib.error import HTTPError, URLError",
-    "from urllib.parse import quote, urlencode",
-    "from urllib.request import Request, urlopen",
+    "from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit",
+    "from urllib.request import HTTPRedirectHandler, Request, build_opener",
     "",
     "@dataclass(frozen=True)",
     "class OmegaClientRoute:",
@@ -1255,7 +1255,7 @@ function renderPythonClientRoutes(plan: OmegaSdkCodegenPlan): string {
     "        auth_required=route.auth_required,",
     "    )",
     "",
-    "def execute_omega_client_request(",
+    `_KEY_PARAMETERS = frozenset(${JSON.stringify(QUERY_KEYS.get(plan.routes) ?? [])})`, ...PYTHON_SAME_HOST_REDIRECT, "def execute_omega_client_request(",
     "    base_url: str,",
     "    request: OmegaClientPreparedRequest,",
     "    *,",
@@ -1271,7 +1271,7 @@ function renderPythonClientRoutes(plan: OmegaSdkCodegenPlan): string {
     "        request_headers[\"authorization\"] = f\"Bearer {api_key}\"",
     "    data = _encode_body(request.body, request.content_type)",
     "    raw_request = Request(url, data=data, headers=request_headers, method=request.method)",
-    "    opener = transport or urlopen",
+    "    opener = transport or _OPENER.open",
     "    try:",
     "        response = opener(raw_request, timeout=timeout) if timeout is not None else opener(raw_request)",
     "    except HTTPError as error:",
@@ -3360,4 +3360,69 @@ function escapeJsonPointer(value: string): string {
 
 function unescapeJsonPointer(value: string): string {
   return value.replace(/~1/g, "/").replace(/~0/g, "~");
+}
+
+/** The redirect rule of the generated Python client. */
+const PYTHON_SAME_HOST_REDIRECT = String.raw`
+_NEUTRAL_HEADERS = ("accept", "accept-language", "range", "user-agent")
+
+_KEY_NAME = re.compile(r"(?i)(?:key|token|secret|sig|signature|auth|authorization|credentials?|password)(?![a-z])")
+
+def _names_key(name: str) -> bool:
+    return _KEY_NAME.search(re.sub(r"([a-z])([A-Z])", r"\1 \2", name)) is not None
+
+def _repeats_key(first: str, target: str) -> bool:
+    asked = parse_qsl(urlsplit(first).query, keep_blank_values=True)
+    parts = [value or name for name, value in asked if _names_key(name) and (value or name)]
+    there = [text for pair in parse_qsl(urlsplit(target).query, keep_blank_values=True) for text in pair]
+    once = unquote(target)
+    text = " ".join((target, once, unquote(once)))
+    keys = [value for name, value in asked if name in _KEY_PARAMETERS and value]
+    return any(key in there or key in text for key in keys) or any(
+        part in there or (len(part) >= 8 and part in text) for part in parts
+    )
+
+class _SameHostRedirect(HTTPRedirectHandler):
+    """Follows a redirect on the same address, or from http to https on the same host name, with the key.
+
+    To another host only a GET or HEAD goes on, for a file kept elsewhere: without its headers, and not when the
+    address repeats a key from the query (a parameter that the API description or its own name marks as one).
+    """
+
+    max_redirections = 20
+    max_repeats = 20
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        ports = {"http": 80, "https": 443}
+        first = getattr(req, "_omega_first", req.full_url)
+        start, target = urlsplit(req.full_url), urlsplit(newurl)
+        same = (start.scheme, start.hostname, start.port or ports.get(start.scheme)) == (target.scheme, target.hostname, target.port or ports.get(target.scheme))
+        upgraded = start.scheme == "http" and target.scheme == "https" and start.hostname == target.hostname
+        leaves = not (same or upgraded)
+        reads = req.get_method() in ("GET", "HEAD") and req.data is None
+        if target.username or target.password or (
+            leaves and (not reads or target.scheme not in ports or _repeats_key(first, newurl))
+        ):
+            fp.close()
+            raise RuntimeError(
+                f"{start.scheme}://{start.netloc.rpartition('@')[2]} redirected the request to {target.scheme}://{target.netloc.rpartition('@')[2]}, "
+                "so it was not followed: a key or a body is only sent to the host it was set for. If the server has moved there, set that base_url."
+            )
+        following = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if following is not None:
+            following._omega_first = first
+            if leaves:
+                following.headers = {name: value for name, value in following.headers.items() if name.lower() in _NEUTRAL_HEADERS}
+        return following
+
+_OPENER = build_opener(_SameHostRedirect())
+`.slice(1).split("\n");
+
+/** The query parameters that carry a key, as the API description of these routes names them. */
+const QUERY_KEYS = new WeakMap<readonly OmegaSdkRouteDescriptor[], readonly string[]>();
+function withQueryKeys(routes: readonly OmegaSdkRouteDescriptor[], document: JsonObject): readonly OmegaSdkRouteDescriptor[] {
+  const schemes = Object.values(objectValue(objectValue(document.components)?.securitySchemes) ?? {}).map(objectValue);
+  const names = schemes.flatMap((scheme) => scheme?.type === "apiKey" && scheme.in === "query" && typeof scheme.name === "string" ? [scheme.name] : []);
+  QUERY_KEYS.set(routes, names);
+  return routes;
 }

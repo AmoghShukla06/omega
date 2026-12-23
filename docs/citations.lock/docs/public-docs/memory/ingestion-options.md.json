@@ -14,7 +14,7 @@
       "packages/memory/src/ingest/chunk.ts:155-157": [{ "text": "function splitIntoBlocks(text: string, title: string | undefined): Block[] {", "sha": "300b9e3fdf2d" }],
       "packages/memory/src/ingest/connector-crawl.ts:188-322": [{ "text": "export async function crawlSite(options: MemoryCrawlOptions): Promise<{ pages: CrawledPage[]; log: CrawlLog }> {", "sha": "3cdddc6491d6" }],
       "packages/memory/src/ingest/connector-crawl.ts:384": [{ "text": "const verdict = detectBoilerplate(pageSegments, options.boilerplate ?? {});", "sha": "9d015e6dc3e2" }],
-      "packages/memory/src/ingest/connector-crawl.ts:481-545": [{ "text": "", "sha": "11155e74c7e4" }],
+      "packages/memory/src/ingest/connector-crawl.ts:481-545": [{ "text": "", "sha": "6d137e208a73" }],
       "packages/memory/src/ingest/connector-crawl.ts:62-115": [{ "text": "export interface MemoryCrawlOptions extends CrawlScope {", "sha": "41fa38f6973b" }],
       "packages/memory/src/ingest/connector-database.ts:173-187": [{ "text": "/** Column order: the caller's, else the union of keys across rows in first-seen order. */", "sha": "29e79394e7bb" }],
       "packages/memory/src/ingest/connector-database.ts:241-357": [{ "text": "export function parseDatabaseRows(", "sha": "4f19bb0123a4" }],

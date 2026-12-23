@@ -179,7 +179,7 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     const targetStore = storePathFromArgs(commandArgs);
     if (needsPlaintextMemoryMigration(targetStore, process.env)) {
       await ensureMemoryStoreMigrated(targetStore, {
-        env: process.env,
+        env: process.env, heldUse: () => "read-only",
         notice: (line) => {
           process.stderr.write(`${line}\n`);
         }
@@ -492,7 +492,7 @@ const CLI_UNGATED_WARNING = "WARNING: --no-write-gate bypasses secret, personal-
 
 async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const ungated = args.includes("--no-write-gate");
-  const store = new FileMemoryStore(
+  const store = openMemoryFile(
     storePathFromArgs(args),
     ungated ? { writeGate: false } : args.includes("--no-redact-pii") ? { writeGate: KEEP_PERSONAL_DATA } : {}
   );
@@ -782,7 +782,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   if (!id) {
     throw new Error("Usage: omega memory delete <memoryId>");
   }
-  const rawStore = new FileMemoryStore(storePathFromArgs(args)); // the operator's: --tenancy rules the view and the check below
+  const rawStore = openMemoryFile(storePathFromArgs(args)); // the operator's: --tenancy rules the view and the check below
   if (args.includes("--all-tenants")) { await memoryDeleteAcrossTenants(rawStore, id, tenant, args, io); return 0; }
   // No tenant flag (single-org: multi-tenant refused it above): the administrator's delete, as for a record the tenant owns; else the view.
   let store: MemoryStore = rawStore;
@@ -2203,7 +2203,7 @@ function requiredImportanceFromArgs(args: string[]): number {
 }
 
 function memoryStoreFromArgs(args: string[]): FileMemoryStore {
-  return new FileMemoryStore(storePathFromArgs(args));
+  return openMemoryFile(storePathFromArgs(args));
 }
 
 function storePathFromArgs(args: string[]): string {
@@ -3917,7 +3917,7 @@ function ownDataFields(value: object): Readonly<Record<string, unknown>> {
 }
 
 // (Console memory step 10): `omega memory list` marks a corrected fact with the record that replaces it. Appended so no line above moves.
-import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery";
+import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery"; import { openMemoryFile } from "./project-memory-store.js";
 /** ` (replaced by <id>)` after a record a later record of its tenant corrects (memorySupersessionMarks); empty otherwise. */
 function replacedByText(mark: MemorySupersessionMark | undefined): string {
   return mark?.supersededBy === undefined ? "" : ` (replaced by ${maskEchoedValue(mark.supersededBy)})`;

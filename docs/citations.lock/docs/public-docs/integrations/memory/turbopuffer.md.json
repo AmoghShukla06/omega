@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/turbopuffer.md": {
-      "packages/memory/src/backends/memory-turbopuffer.ts:101-130": [{ "text": "export function createTurbopufferFetchClient(options: TurbopufferFetchClientOptions): TurbopufferTransport {", "sha": "a8632bfba247" }],
+      "packages/memory/src/backends/memory-turbopuffer.ts:101-130": [{ "text": "export function createTurbopufferFetchClient(options: TurbopufferFetchClientOptions): TurbopufferTransport {", "sha": "091565db3249" }],
       "packages/memory/src/backends/memory-turbopuffer.ts:133-162": [{ "text": "export interface TurbopufferStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "6822a2f6e581" }],
       "packages/memory/src/backends/memory-turbopuffer.ts:176-178": [{ "text": "export function turbopufferVectorNamespace(prefix: string, embedderId: string): string {", "sha": "5f8f1da1f9d4" }],
       "packages/memory/src/backends/memory-turbopuffer.ts:204-208": [{ "text": "private constructor(client: TurbopufferTransport, private readonly options: TurbopufferStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "5e3830bc6180" }],

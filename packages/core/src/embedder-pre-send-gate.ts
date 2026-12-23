@@ -78,5 +78,6 @@ export function sendEmbeddingRequest(
     throw isEmbeddingSendRefusal(error) ? error : new EmbeddingSendRefusal(error);
   }
   recordEmbeddingServerEndpoint(call, parseGenAiServerEndpoint(input));
-  return fetchImpl(input, init);
+  return sameHostFetch(fetchImpl)(input, init);
 }
+import { sameHostFetch } from "./same-host-fetch.js";

@@ -521,7 +521,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     );
   }
   const apiUrl = assertSafeBaseUrl("omega", rawUrl.trim());
-  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const fetchImpl: FetchLike = sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)));
   const keyVar = hasBearer ? OMEGA_SANDBOX_API_KEY_VARIABLE : OMEGA_FI_API_KEY_VARIABLE;
   const http: HostedHttpConfig = { service: "omega", keyVariable: keyVar, fetchImpl };
   const workspaceId = options.workspaceId ?? hostVariable("OMEGA_WORKSPACE_ID") ?? hostVariable("FI_WORKSPACE_ID");
@@ -609,7 +609,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
         return { exitCode: 124, output: "", serviceTimedOut: true };
       }
       const name = error instanceof Error ? error.name : "Error";
-      throw new HostedSandboxError("spawn_failed", "unavailable", "omega", `omega run command failed (${name}).`, { cause: error });
+      throw withRedirectReason(new HostedSandboxError("spawn_failed", "unavailable", "omega", `omega run command failed (${name}).`, { cause: error }), error);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
@@ -926,7 +926,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       } catch (error) {
         if (error instanceof HostedSandboxError) throw error;
         const name = error instanceof Error ? error.name : "Error";
-        throw new HostedSandboxError("spawn_failed", "unavailable", "omega", `omega run code failed (${name}).`, { cause: error });
+        throw withRedirectReason(new HostedSandboxError("spawn_failed", "unavailable", "omega", `omega run code failed (${name}).`, { cause: error }), error);
       } finally {
         clearTimeout(timer);
       }
@@ -1323,3 +1323,4 @@ export async function createOmegaHostedSandbox(
     throw error;
   }
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";

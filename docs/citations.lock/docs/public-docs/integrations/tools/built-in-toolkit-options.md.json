@@ -11,7 +11,7 @@
       "packages/core/src/harness-os/artifact/s3-store.ts:309-336": [{ "text": "private async request(", "sha": "90dd07745b76" }],
       "packages/core/src/harness-os/artifact/s3-store.ts:339-373": [{ "text": "async function readResponseBounded(response: Response, maxBytes: number, artifactId: string): Promise<Uint8Array> {", "sha": "1bc769c149df" }],
       "packages/core/src/harness-os/artifact/s3-store.ts:396-438": [{ "text": "function signS3Request(input: S3SignInput): Record<string, string> {", "sha": "8b2d5f30a840" }],
-      "packages/core/src/harness-os/artifact/s3-store.ts:42-71": [{ "text": "export function createS3ArtifactFs(config: ArtifactS3Config): ArtifactFS {", "sha": "4ea7e3a9ec80" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:42-71": [{ "text": "export function createS3ArtifactFs(config: ArtifactS3Config): ArtifactFS {", "sha": "e76a0965ac96" }],
       "packages/core/src/harness-os/artifact/s3-store.ts:470-478": [{ "text": "function appendPath(pathname: string, value: string): string {", "sha": "a6b3f37e6798" }],
       "packages/core/src/harness-os/artifact/s3-store.ts:480-483": [{ "text": "function normalizePrefix(prefix: string | undefined): string {", "sha": "16f9ddecabc7" }],
       "packages/core/src/harness-os/artifact/s3-store.ts:485-495": [{ "text": "function hashFromKey(key: string, prefix: string): string | undefined {", "sha": "c6a3bcf4cad4" }],

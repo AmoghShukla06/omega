@@ -21,6 +21,8 @@ import { StudioSocietyWatch, type StudioSocietyPolicy } from "./watch.js";
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 const definition = society as StudioSocietyEntryDefinition;
+/** How long a scripted worker takes in the tests that check what is sent, not when. The cancel tests keep STEP_MS. */
+const QUICK_STEP_MS = 5;
 
 /** The roster the bidding table predicts, worked out here: each role goes to its highest bid. */
 function predictedRoster(): Array<{ memberId: string; role: string }> {
@@ -32,13 +34,13 @@ function predictedRoster(): Array<{ memberId: string; role: string }> {
 }
 
 /** Runs the fixture's society through a watch, collecting frames and core's own journaled events. */
-async function watched(signal?: AbortSignal) {
+async function watched(signal?: AbortSignal, stepMs = QUICK_STEP_MS) {
   const frames: StudioSocietyFrame[] = [];
   const journaled: SocietyTreeStreamEvent[] = [];
   const watch = new StudioSocietyWatch({ prefix: "unit", signal, emit: (frame) => frames.push(frame) });
   const runSociety = (charter: Charter, candidates: readonly SocietyCandidate[], policy?: StudioSocietyPolicy, options?: RunSocietyTreeOptions) =>
     watch.run(charter, candidates, policy, { ...options, journal: { append: (event) => journaled.push(event) } });
-  const running = definition.run({ deadlineDays: 14 }, { runSociety, signal });
+  const running = definition.run({ deadlineDays: 14, stepMs }, { runSociety, signal });
   return { frames, journaled, running };
 }
 
@@ -111,7 +113,7 @@ describe("society entries (scripted bidding model, planner and workers: determin
     const dir = await mkdtemp(path.join(tmpdir(), "omega-studio-w14-"));
     cleanups.push(() => rm(dir, { recursive: true, force: true }));
     const first = await serve(dir);
-    const run = await first.client.run({ entry: "society", input: { deadlineDays: 14 } });
+    const run = await first.client.run({ entry: "society", input: { deadlineDays: 14, stepMs: QUICK_STEP_MS } });
     expect(run.status).toBe("succeeded");
     const output = (run.steps.find((step) => step.nodeId === STUDIO_SOCIETY_STEP)?.output as unknown as { content: StudioSocietyResult }).content;
     expect(output).toMatchObject({ protocol: "studio-society/1", succeeded: true, rootNodeId: "vendor-choice" });
@@ -143,7 +145,7 @@ describe("society entries (scripted bidding model, planner and workers: determin
 
   it("a cancelled signal stops the society: no member task starts after it, and the last frame says it stopped", async () => {
     const controller = new AbortController();
-    const { frames, running } = await watched(controller.signal);
+    const { frames, running } = await watched(controller.signal, STEP_MS);
     setTimeout(() => controller.abort(new Error("cancelled by the test")), STEP_MS / 2);
     await expect(running).rejects.toThrow();
     const end = frames.at(-1)!;

@@ -15,7 +15,7 @@
       "packages/core/src/runtime-adapter-dispatch-guard.ts:66-124": [{ "text": "export interface RuntimeAdapterDispatchLifecycleInput {", "sha": "f96aa18da82f" }],
       "packages/core/src/runtime-adapters.ts:1038-1049": [{ "text": "const begun = Date.now();", "sha": "03add6f8afb7" }],
       "packages/core/src/runtime-adapters.ts:1061-1065": [{ "text": "const responseChildInvocationRefs = runtimeAdapterStringRefsFromValue(", "sha": "08f69e056cdd" }],
-      "packages/core/src/runtime-adapters.ts:1154-1173": [{ "text": "const endpoint = runtimeAdapterStatusEndpoint(manifest, invocation, options.endpoint);", "sha": "5130d6ac0040" }],
+      "packages/core/src/runtime-adapters.ts:1154-1173": [{ "text": "const endpoint = runtimeAdapterStatusEndpoint(manifest, invocation, options.endpoint);", "sha": "3945755cece6" }],
       "packages/core/src/runtime-adapters.ts:1193-1205": [{ "text": "const begun = Date.now();", "sha": "126aa66b27c0" }],
       "packages/core/src/runtime-adapters.ts:1295-1362": [{ "text": "async function resolveRuntimeAdapterCredentialHeaders(", "sha": "90cd7dd7a16c" }],
       "packages/core/src/runtime-adapters.ts:1322-1329": [{ "text": "}", "sha": "7d7c9c871360" }],
@@ -54,7 +54,7 @@
       "packages/core/src/runtime-adapters.ts:623-659": [{ "text": "export function createOmegaRuntimeAdapterReadiness(", "sha": "24c2d2e594f6" }],
       "packages/core/src/runtime-adapters.ts:719-758": [{ "text": "export function createOmegaRuntimeAdapterLifecycle(", "sha": "073f723479f4" }],
       "packages/core/src/runtime-adapters.ts:840-880": [{ "text": "export function createOmegaRuntimeAdapterInvocation(input: CreateOmegaRuntimeAdapterInvocationInput): OmegaRuntimeAdapterInvocation {", "sha": "5f0644b5b806" }],
-      "packages/core/src/runtime-adapters.ts:949-966": [{ "text": "const endpoint = options.endpoint ?? manifest.endpoint;", "sha": "7958d47640f1" }],
+      "packages/core/src/runtime-adapters.ts:949-966": [{ "text": "const endpoint = options.endpoint ?? manifest.endpoint;", "sha": "903af048abc8" }],
       "packages/core/src/runtime-adapters.ts:954-996": [{ "text": "if (typeof fetcher !== \"function\") {", "sha": "f6d3cb5404a8" }],
       "packages/core/src/secret-redaction.ts:140-161": [{ "text": "*/", "sha": "60759c3902a9" }]
     }

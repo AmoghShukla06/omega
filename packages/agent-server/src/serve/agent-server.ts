@@ -381,7 +381,7 @@ async function startWithProjectAuth(
     const projectMemoryStorePath = Object.getOwnPropertyDescriptor(options, "projectMemoryStorePath")?.value as string | undefined;
     if (projectMemoryStorePath !== undefined && (typeof projectMemoryStorePath !== "string" || projectMemoryStorePath.trim() === "")) throw new Error("projectMemoryStorePath must name a file");
     // The same store options `omega chat` opens the file with, so both read one sealed document.
-    const projectMemory = projectMemoryStorePath === undefined ? undefined : new FileMemoryStore(path.resolve(projectMemoryStorePath), { graph: true });
+    const projectMemory = projectMemoryStorePath === undefined ? undefined : (Object.getOwnPropertyDescriptor(options, "projectMemory")?.value as MemoryStore | undefined) ?? new FileMemoryStore(path.resolve(projectMemoryStorePath), { graph: true });
     // Notices this wiring cannot send wait in the store, and each run that waits on them says why.
     const held = heldRunEventsSentence(runEvents.state);
     const notices = runEvents.notices === undefined || held === undefined ? runEvents.notices : { ...runEvents.notices, held };
@@ -733,7 +733,7 @@ export interface AgentServerOptions {
    * /studio/v1/memory/erase erases from it, for the deployment's operator only. Unset, those routes answer 404
    * memory_store_not_configured. The path is the operator's, read once at start; no request names a store.
    */
-  readonly projectMemoryStorePath?: string;
+  readonly projectMemoryStorePath?: string; /** The store of `projectMemoryStorePath`, already open, for a caller that opens it another way (`omega serve` reads a clear-text file it may not encrypt). Default: the file is opened here. */ readonly projectMemory?: MemoryStore | undefined;
   /**
    * The verified user Python LangGraph bridge runs receive as `langgraph_auth_user`. `includeEmail` (default true) adds the
    * requesting principal's own `attributes.email`, never another member's: it is visible to the deployed graph and may reach

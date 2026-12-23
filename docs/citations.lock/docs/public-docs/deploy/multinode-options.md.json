@@ -35,7 +35,7 @@
       "packages/core/src/harness-os/tenant-lease/postgres-store.ts:82-112": [{ "text": "export interface TenantLeasePostgresQueryClient {", "sha": "066889317d5c" }],
       "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:100-106": [{ "text": "try {", "sha": "92120f61f582" }],
       "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:22-48": [{ "text": "/** Where the tenants live: lease ownerId -> that node's base URL. */", "sha": "4c65216e5865" }],
-      "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50-107": [{ "text": "export async function routedFetch(", "sha": "a97e608ceb62" }],
+      "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50-107": [{ "text": "export async function routedFetch(", "sha": "e58254d24cf5" }],
       "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:66-77": [{ "text": "const send = (name: string): Promise<Response> => {", "sha": "9b65cdb34faa" }],
       "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:79-90": [{ "text": "", "sha": "91244f534911" }],
       "packages/core/src/harness-os/tenant-lease/router-upstream.ts:138-140": [{ "text": "upstream.on(\"timeout\", () => {", "sha": "6611bdd2e1ea" }],

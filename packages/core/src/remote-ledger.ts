@@ -40,7 +40,7 @@ export class OmegaRemoteLedger {
 
   constructor(options: RemoteLedgerOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
-    this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
+    this.fetchImpl = sameHostFetch(options.fetch ?? (globalThis.fetch as unknown as FetchLike));
     this.headers = { "content-type": "application/json" };
     if (options.token) this.headers["authorization"] = `Bearer ${options.token}`;
   }
@@ -127,3 +127,4 @@ export function ledgerHandlerToFetch(
     return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.body };
   };
 }
+import { sameHostFetch } from "./same-host-fetch.js";

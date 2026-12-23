@@ -364,12 +364,14 @@ describe("Sandbox policy enforcement", () => {
         command: process.execPath,
         args: ["-e", "require('fs').writeFileSync('started', 'yes'); setTimeout(() => {}, 150)"],
       });
+      // Expected from the start: on a slow disk the command can be refused before the write below returns.
+      const refused = expect(command).rejects.toThrow("command mutation");
       for (let attempt = 0; attempt < 100 && !existsSync(path.join(root, "started")); attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
       await writeFile(objectPath, "after!", "utf8");
 
-      await expect(command).rejects.toThrow("command mutation");
+      await refused;
     } finally {
       await rm(root, { recursive: true, force: true });
     }

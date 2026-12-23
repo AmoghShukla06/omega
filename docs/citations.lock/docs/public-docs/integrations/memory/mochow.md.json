@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/mochow.md": {
       "packages/memory/src/backends/memory-mochow.live.test.ts:22-26": [{ "text": "* Both tables must ALREADY EXIST — this driver never creates one, because a Mochow create carries a", "sha": "5b7dadd3402d" }],
       "packages/memory/src/backends/memory-mochow.ts:103-115": [{ "text": "export interface MochowFetchClientOptions {", "sha": "c9326f61a6f7" }],
-      "packages/memory/src/backends/memory-mochow.ts:118-150": [{ "text": "export function createMochowFetchClient(options: MochowFetchClientOptions): MochowTransport {", "sha": "1dffb3ce4122" }],
+      "packages/memory/src/backends/memory-mochow.ts:118-150": [{ "text": "export function createMochowFetchClient(options: MochowFetchClientOptions): MochowTransport {", "sha": "5a50bd863c09" }],
       "packages/memory/src/backends/memory-mochow.ts:153-189": [{ "text": "export interface MochowStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "4fc4fce208d2" }],
       "packages/memory/src/backends/memory-mochow.ts:196-198": [{ "text": "/** The documented `FLOAT_VECTOR` dimension range. */", "sha": "ca9c34e7682b" }],
       "packages/memory/src/backends/memory-mochow.ts:202-209": [{ "text": "export function mochowSpaceDigest(embedderId: string): string {", "sha": "931e82a4fef8" }],

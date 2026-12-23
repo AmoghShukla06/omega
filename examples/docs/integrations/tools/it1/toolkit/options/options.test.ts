@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resolveShell, type ToolExecutionContext } from "@omega/core";
+import type { ToolExecutionContext } from "@omega/core";
 import { main as approvals } from "./approvals.ts";
 import { main as fetchUrl } from "./fetch-url.ts";
 import { main as outputLimits } from "./output-limits.ts";
@@ -83,8 +83,7 @@ test("cwd, loginShell, allowNetwork and terminalExecShellLines", async () => {
     const result = await shell(root);
     assert.equal(result.hasFetchUrl, false);
     assert.equal(String(result.shell.stdout).trim(), "5", "the shell ran in notes/");
-    // The shell is the one Omega resolves (OMEGA_SHELL, a bash or zsh SHELL, else bash), spelled as it is spawned: `/bin/bash` where SHELL says so.
-    assert.deepEqual((result.shell.evidence as { commandLine: string[] }).commandLine, [resolveShell().executable, "-c", "ls | wc -l"]);
+    assert.deepEqual((result.shell.evidence as { commandLine: string[] }).commandLine, ["bash", "-c", "ls | wc -l"]);
     assert.equal(String(result.exec.stdout).trim(), "5", "terminal_exec ran the whole shell line");
   } finally {
     await rm(root, { recursive: true, force: true });

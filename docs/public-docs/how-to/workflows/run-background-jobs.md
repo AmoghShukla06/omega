@@ -153,7 +153,7 @@ export async function readJob(storePath: string, runId: string) {
 
 <details><summary>Source</summary>
 
-Submit, claim and dispatch: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:927-1228`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1093-1145`, `packages/core/src/runs.ts:1301-1323`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1542-1627`. The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`. A claim clears `error`: `packages/core/src/runs.ts:1193-1202`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:583-746`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:1575`, `packages/cli/src/cli-main.ts:5963`.
+Submit, claim and dispatch: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:927-1228`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1093-1145`, `packages/core/src/runs.ts:1301-1323`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1542-1627`. The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`. A claim clears `error`: `packages/core/src/runs.ts:1193-1202`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:583-746`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:1717`, `packages/cli/src/cli-main.ts:6080`.
 
 </details>
 
@@ -196,7 +196,7 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 <details><summary>Source</summary>
 
-`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:1574-1604`. `omega worker`: `packages/cli/src/cli-main.ts:5918-6005`, `packages/cli/src/cli-main.ts:6017-6023`. Paused runs and resume: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:1477-1493`.
+`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:1716-1766`. `omega worker`: `packages/cli/src/cli-main.ts:6070-6180`, `packages/cli/src/cli-main.ts:6192-6198`. Paused runs and resume: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:1477-1493`.
 
 </details>
 

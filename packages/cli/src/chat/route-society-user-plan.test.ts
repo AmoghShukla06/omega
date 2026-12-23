@@ -604,6 +604,8 @@ describe("SURF-01: the chat derives parallel teams only for a request about Omeg
     expect(deriveTaskTreeSocietyParallelTeams({ dispatch, node: recommend })).toBeUndefined();
     expect(deriveTaskTreeSocietyParallelTeams({ dispatch, node: recommend, explicitParallelTeams: named })).toEqual(named);
     expect(selectTaskTreeSocietyParallelTeamNode({ dispatch, readyNodeIds: ["recommend"], explicitParallelTeams: named })).toEqual({ node: recommend, parallelTeams: named });
+    const six = Array.from({ length: 6 }, (_, i) => `limiter team ${i + 1}`);
+    expect(deriveTaskTreeSocietyParallelTeams({ dispatch, node: recommend, explicitParallelTeams: six })).toEqual(six);
   });
 
   it("fans a non-integrator society node out over the user's own named workstreams it depends on", () => {

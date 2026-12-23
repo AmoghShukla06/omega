@@ -150,6 +150,8 @@ export interface AgentServerOptions {
     readonly memoryStore?: Omit<ServeMemoryStoreOptions, "storePolicy">;
     readonly omegaMemoryStore?: MemoryStore | undefined;
     readonly platformCredentialDigest?: string;
+    // (undocumented)
+    readonly projectMemory?: MemoryStore | undefined;
     readonly projectMemoryStorePath?: string;
     readonly stage?: AgentServerStage;
     // (undocumented)

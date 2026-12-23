@@ -317,6 +317,16 @@ Pass `readLog` in the options of `InMemoryMemoryStore` or `FileMemoryStore`. The
 
 <!-- /fields -->
 
+### Bound the records a chat writes: `automaticRecordLimit`
+
+`FileMemoryStore` rewrites its whole document on every write, so a store that records every chat turn gets slower with each one. Set `automaticRecordLimit` in its options, a positive integer, to keep only the newest automatic records of each owner, workspace and organization. The write that adds one removes the oldest past the limit, and past 1,000 characters of text per allowed record in total, with their operation-log entries.
+
+An automatic record is a turn the runtime stored after a run, or a task episode a chat stored, that nothing has changed, linked, pinned or reviewed since. A dream that only weighs it again does not count as a change. Its log entry names it without repeating its text. Records anyone asked to keep do not count and stay: `remember`, `omega memory put`, standing directives. A log head you recorded before a removal no longer verifies against the shorter log.
+
+A removed record also leaves the receipts of earlier dreams and the copy each dream saved for its rollback, so an erase later has nothing of it to miss. Its text in a receipt reads `[redacted]`, and so does a lesson drawn from it; the lesson itself stays in the store. A rollback still takes back what the dream changed. While a dream runs, or while one of its files cannot be read, the store keeps the records, and the first write that can clean the file removes them.
+
+`omega chat` sets 600 on `.omega/chat-memory.json`, at most about 200 turns. `omega memory` commands and your own stores set no limit unless you do.
+
 ### `SqliteVectorStoreOptions`
 
 `SqliteVectorMemoryStore` keeps each record as its exact JSON text in one SQLite table, and its vectors in a second. It serves the embedding, BM25 and graph legs without a server.

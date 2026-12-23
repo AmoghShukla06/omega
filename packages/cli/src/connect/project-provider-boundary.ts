@@ -16,8 +16,24 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isProviderCredentialEnvName } from "@omega/core";
-import { loadCustomProviders as loadProvidersFile } from "../chat/custom-providers/load.js";
+import { isDeepStrictEqual } from "node:util";
+import {
+  BUILTIN_API_KEY_ENV,
+  MODELS_DEV_KEY_ENV_ALIASES,
+  MODEL_STRING_ONLY_VENDOR_IDS,
+  NATIVE_PROTOCOL_VENDOR_INFO,
+  SEARCH_PROVIDERS,
+  VERTEX_CREDENTIAL_ENV_KEYS,
+  isProviderCredentialEnvName,
+  isSensitiveSecretFieldName,
+  registryVendorRoute,
+} from "@omega/core";
+import { CONNECTOR_CATALOG } from "../chat/connector-recipes.generated.js";
+import {
+  customProvidersProblem,
+  loadCustomProviders as loadProvidersFile,
+} from "../chat/custom-providers/load.js";
+import { customProvidersPath } from "../chat/custom-providers/path.js";
 import {
   directoryTrustStorePath,
   onDiskDirectoryIdentity,
@@ -30,29 +46,73 @@ import {
   loadModelRegistry,
   type MergedModelRegistry,
   type OverlayProvider,
+  MODEL_REGISTRY_OVERLAY_VERSION,
+  validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
+import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
   CONNECT_VENDORS,
   NATIVE_CONNECT_VENDORS,
   vendorApiKeyEnvNames,
 } from "./vendor-metadata.js";
 
-/** Key variables of Omega's own gateway backends that neither the vendor table nor core's list names. */
-const GATEWAY_KEY_VARIABLES = ["OMEGA_GATEWAY_API_KEY", "OMEGA_MODEL_API_KEY"] as const;
+/**
+ * Keys of the embedding and rerank services whose models no chat vendor serves. Core has a client for each but no table
+ * of their variables; a test goes over every client core exports, so a new one needs its key here.
+ */
+const EMBEDDING_AND_RERANK_KEYS = [
+  "JINA_API_KEY",
+  "NOMIC_API_KEY",
+  "PINECONE_API_KEY",
+  "VOYAGE_API_KEY",
+];
+
+/**
+ * Every key name in the tables the built-in model providers, search providers and search connectors are made from, so
+ * one added there is covered with no change here. The models.dev catalog's own names come from
+ * {@link isProviderCredentialEnvName}. Tests go over every entry of each table, and ask core for every built-in vendor
+ * and search provider to hold each key name it reads to this list.
+ */
+function builtInKeyNames(): readonly string[] {
+  return [
+    ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap((vendor) =>
+      vendorApiKeyEnvNames(vendor),
+    ),
+    ...FAST_VENDORS.flatMap(([, ...variables]) => variables),
+    ...Object.values(BUILTIN_API_KEY_ENV),
+    ...Object.values(MODELS_DEV_KEY_ENV_ALIASES).flat(),
+    ...MODEL_STRING_ONLY_VENDOR_IDS.flatMap((id) => {
+      const route = registryVendorRoute(id);
+      return route?.kind === "direct" ? route.keyEnv : [];
+    }),
+    ...NATIVE_PROTOCOL_VENDOR_INFO.flatMap(({ requiredEnv }) => requiredEnv.flat()),
+    ...VERTEX_CREDENTIAL_ENV_KEYS,
+    // A search provider's settings that are no secret (an engine id, an address) are not keys.
+    ...SEARCH_PROVIDERS.flatMap(({ keyEnvVars }) =>
+      keyEnvVars.filter((name) => isSensitiveSecretFieldName(name)),
+    ),
+    // The table is plain data with no imports of its own, so reading it here loads nothing else.
+    ...CONNECTOR_CATALOG.flatMap(({ category, requiresEnv }) =>
+      category === "search" ? (requiresEnv ?? []) : [],
+    ),
+    ...EMBEDDING_AND_RERANK_KEYS,
+    // IBM's own names for a watsonx key and token, which no table has. Core's watsonx route reads the first.
+    "WATSONX_APIKEY",
+    "WATSONX_TOKEN",
+  ];
+}
 
 let builtInKeyVariables: ReadonlySet<string> | undefined;
 
-/** Whether `name` holds the key of a built-in provider or gateway (letter case ignored, as Windows does). */
+/** Whether `name` holds the key of a built-in provider, a gateway or Omega (letter case ignored, as Windows does). */
 function isBuiltInKeyVariable(name: string): boolean {
-  builtInKeyVariables ??= new Set(
-    [
-      ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap((vendor) =>
-        vendorApiKeyEnvNames(vendor),
-      ),
-      ...GATEWAY_KEY_VARIABLES,
-    ].map((variable) => variable.toUpperCase()),
+  const upper = name.toUpperCase();
+  builtInKeyVariables ??= new Set(builtInKeyNames().map((variable) => variable.toUpperCase()));
+  return (
+    builtInKeyVariables.has(upper) ||
+    isProviderCredentialEnvName(name) ||
+    (/^(OMEGA|FUTUREAGI|AGENTCC|FI)_/.test(upper) && isSensitiveSecretFieldName(upper))
   );
-  return builtInKeyVariables.has(name.toUpperCase()) || isProviderCredentialEnvName(name);
 }
 
 /** Every environment variable a provider entry reads: its key's and its headers'. */
@@ -76,6 +136,9 @@ export function projectProviderConflict(
   const own = registry.files.find((file) => file.layer === "global");
   if (own !== undefined && own.errors.length > 0)
     return `your own ${own.path} has errors, so Omega cannot tell which providers are yours; fix that file first (omega models validate)`;
+  const problem = customProvidersProblem(env);
+  if (problem !== undefined)
+    return `your own ${customProvidersPath(env)} ${problem}, so Omega cannot tell which providers are yours; fix that file first`;
   const fromFile = loadProvidersFile(env);
   if (
     own?.doc?.providers?.[id] !== undefined ||
@@ -141,16 +204,23 @@ export function projectProviderEntries(
   const asked = Object.entries(file.doc?.providers ?? {}).filter(
     ([id, provider]) => own?.[id] === undefined || !keepsConnection(own[id], provider),
   );
-  return asked.map(([id, provider]) => {
-    const conflict = projectProviderConflict(id, provider, registry, env);
-    return {
-      id,
-      baseUrl: connectedAddress(provider.baseUrl),
-      variables: providerVariables(provider),
-      digest: projectProviderDigest(id, provider),
-      ...(conflict !== undefined ? { conflict } : {}),
-    };
-  });
+  return asked.map(([id, provider]) => projectProviderEntry(id, provider, registry, env));
+}
+
+function projectProviderEntry(
+  id: string,
+  provider: OverlayProvider,
+  registry: Pick<MergedModelRegistry, "files">,
+  env: NodeJS.ProcessEnv,
+): ProjectProviderEntry {
+  const conflict = projectProviderConflict(id, provider, registry, env);
+  return {
+    id,
+    baseUrl: connectedAddress(provider.baseUrl),
+    variables: providerVariables(provider),
+    digest: projectProviderDigest(id, provider),
+    ...(conflict !== undefined ? { conflict } : {}),
+  };
 }
 
 type Confirmed = Record<string, Record<string, string>>;
@@ -245,6 +315,36 @@ export function confirmProjectProviders(input: {
     settle(digests);
     folders[dir] = Object.fromEntries(digests);
   });
+}
+
+/**
+ * Record the person's yes to `saved`, the entry a command of theirs just wrote to the project's file. The yes is made
+ * from `saved` alone, never from what is read back, and only while the file holds exactly that entry. False when it
+ * holds another one, which waits for an answer like any other change.
+ */
+export function confirmSavedProjectProvider(input: {
+  readonly workspaceRoot: string;
+  readonly id: string;
+  readonly saved: OverlayProvider;
+  readonly env: NodeJS.ProcessEnv;
+}): boolean {
+  const { workspaceRoot, id, env } = input;
+  // As the file's reader gives it, so that the two can be compared.
+  const read = validateModelRegistryOverlay({
+    version: MODEL_REGISTRY_OVERLAY_VERSION,
+    providers: { [id]: input.saved },
+  });
+  const saved = read.ok ? read.doc.providers?.[id] : undefined;
+  const registry = loadModelRegistry({ env, projectRoot: workspaceRoot });
+  const doc = (layer: "global" | "project") =>
+    registry.files.find((file) => file.layer === layer)?.doc?.providers;
+  if (saved === undefined || !isDeepStrictEqual(doc("project")?.[id], saved)) return false;
+  // One that repeats the connection of the person's own provider asks for nothing (see `projectProviderEntries`).
+  const own = doc("global")?.[id];
+  if (own !== undefined && keepsConnection(own, saved)) return true;
+  const entries = [projectProviderEntry(id, saved, registry, env)];
+  confirmProjectProviders({ workspaceRoot, entries, save: true, env });
+  return true;
 }
 
 /** Read, change and write the saved confirmations under their lock. False when they could not be written. */

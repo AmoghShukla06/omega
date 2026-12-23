@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/approve-tool-calls-from-a-web-ui.md": {
+      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:101": [{ "text": "res.on(\"close\", () => caller.abort());", "sha": "6f80a83393af" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:37-48": [{ "text": "const handler: ToolApprovalHandler = (request) =>", "sha": "522602c202f3" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:72-74": [{ "text": "const body = await readJson(req);", "sha": "5e00ed8ff8cc" }],
-      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:97": [{ "text": "res.on(\"close\", () => caller.abort());", "sha": "6f80a83393af" }],
       "packages/core/src/approval-arguments.ts:55-88": [{ "text": "export function settleApprovalDecision(", "sha": "95023c093f29" }],
       "packages/core/src/permissions.ts:1232-1237": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "80c764f71d6e" }],
       "packages/core/src/permissions.ts:210": [{ "text": "listRequests(filter?: PermissionRequestFilter): Promise<PermissionRequestRecord[]>;", "sha": "6f08a0137b96" }],

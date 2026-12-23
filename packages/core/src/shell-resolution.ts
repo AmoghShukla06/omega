@@ -7,8 +7,8 @@ import { shellProgramName } from "./shell-line-wrappers.js";
 export const SUPPORTED_SHELL_NAMES = ["bash", "zsh"] as const;
 /** One of {@link SUPPORTED_SHELL_NAMES}. */
 export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
-/** Where a shell choice came from: the Omega override, the login shell, or the bash default. */
-export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+/** Where a shell choice came from: the Omega override, or the bash default. */
+export type ShellResolutionSource = "OMEGA_SHELL" | "default";
 
 /** The shell a command runs with, and where that choice came from. */
 export interface ResolvedShell {
@@ -25,7 +25,7 @@ export interface ShellResolutionOptions {
   readonly hasExecutable?: (executable: string) => boolean;
 }
 
-/** The execution target matters because a host login shell path is not a path inside a container. */
+/** The execution target matters because a host shell path is not a path inside a container. */
 export type ShellExecutionTarget = "local" | "sandbox";
 
 /** Whether a sandbox runs its shell on this host (`local`) or inside the sandbox. */
@@ -41,12 +41,12 @@ export function shellResolutionTarget(sandbox: {
 /** Thrown when the chosen shell is not bash or zsh (`unsupported`), or is not an executable file (`missing`). */
 export class ShellResolutionError extends Error {
   readonly code: "unsupported" | "missing";
-  readonly source: Exclude<ShellResolutionSource, "default"> | "default";
+  readonly source: ShellResolutionSource;
   readonly candidate: string;
 
   constructor(
     code: "unsupported" | "missing",
-    source: Exclude<ShellResolutionSource, "default"> | "default",
+    source: ShellResolutionSource,
     candidate: string,
     message: string,
   ) {
@@ -84,14 +84,17 @@ function executableOnPath(executable: string, env: NodeJS.ProcessEnv): boolean {
   }
   // Resolve against the environment supplied by the caller. In particular, a sandbox may provide
   // a deliberately filtered PATH that must not be replaced by the host process's PATH.
-  const searchPath = env.PATH ?? "";
+  // bash is also looked for in the system directories: a process with no PATH, and a sandbox whose policy sets its
+  // own PATH, start it from there, so it is reported missing only where they do not have it either.
+  const systemDirectories =
+    executable === DEFAULT_SHELL && process.platform !== "win32" ? ["/usr/bin", "/bin"] : [];
   const extensions =
     process.platform === "win32"
       ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
           .split(";")
           .filter((extension) => extension.length > 0)
       : [""];
-  return searchPath.split(path.delimiter).some((directory) => {
+  return [...(env.PATH ?? "").split(path.delimiter), ...systemDirectories].some((directory) => {
     if (directory.length === 0) return false;
     return [executable, ...extensions.map((extension) => `${executable}${extension}`)].some(
       (candidate) => isExecutableFile(path.join(directory, candidate)),
@@ -119,7 +122,9 @@ function checkedShell(
       "missing",
       source,
       trimmed,
-      `Shell ${JSON.stringify(trimmed)} from ${source} was not found or is not executable. Install ${name}, set OMEGA_SHELL to an executable bash/zsh path, or unset OMEGA_SHELL.`,
+      source === "default"
+        ? `Omega runs command lines with ${name}, and ${name} was not found. Install ${name}, or set OMEGA_SHELL to another bash or zsh, such as OMEGA_SHELL=/bin/zsh.`
+        : `Shell ${JSON.stringify(trimmed)} from ${source} was not found or is not executable. Install ${name}, set OMEGA_SHELL to an executable bash/zsh path, or unset OMEGA_SHELL.`,
     );
   }
   return { name, executable: trimmed, source };
@@ -128,10 +133,10 @@ function checkedShell(
 /**
  * Select the shell used for commands that evaluate POSIX syntax.
  *
- * OMEGA_SHELL is an explicit override and therefore fails loudly when it is unsupported or missing. A
- * supported SHELL is honored next; an unrelated login shell (fish, Nushell, PowerShell, and so on) is
- * outside this slice and falls back to bash. The fallback is still checked so a broken installation gets
- * an actionable error instead of an opaque spawn failure.
+ * bash runs them, on every host: models write bash, and the same line can mean something else in zsh. The login
+ * shell (SHELL) is therefore not read. OMEGA_SHELL is the one way to choose zsh or another bash, and fails loudly
+ * when it is unsupported or missing. The bash default is checked too, so a host without bash gets an actionable
+ * error instead of an opaque spawn failure.
  */
 export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShell {
   const env = options.env ?? process.env;
@@ -141,18 +146,13 @@ export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShel
   if (override !== undefined && override.length > 0) {
     return checkedShell(override, "OMEGA_SHELL", hasExecutable);
   }
-  const loginShell = env.SHELL?.trim();
-  if (loginShell !== undefined && loginShell.length > 0 && shellName(loginShell) !== undefined) {
-    return checkedShell(loginShell, "SHELL", hasExecutable);
-  }
   return checkedShell(DEFAULT_SHELL, "default", hasExecutable);
 }
 
 /**
  * Convert a host-resolved shell into the command name a non-local sandbox can resolve itself.
  * Host absolute paths (for example `/bin/zsh` on macOS) are not valid paths in Docker or remote
- * sandboxes. An explicit OMEGA_SHELL override is carried by portable name; an ambient SHELL
- * preference deliberately remains the sandbox-safe bash default.
+ * sandboxes, so an OMEGA_SHELL override is carried by its portable name.
  */
 export function resolveShellForTarget(
   options: ShellResolutionOptions = {},
@@ -164,16 +164,12 @@ export function resolveShellForTarget(
   return resolveShell({ ...options, hasExecutable: () => true });
 }
 
-/** The executable to run: the resolved one locally; in a sandbox, bash, or the shell the Omega override names. */
+/** The executable to run: the resolved one locally; in a sandbox, the shell's portable name. */
 export function shellExecutableForSandbox(
   shell: ResolvedShell,
   target: ShellExecutionTarget,
 ): string {
-  if (target === "local") return shell.executable;
-  // A host's SHELL is not evidence that the same shell exists in a Docker or remote
-  // sandbox. Keep the portable name only for the explicit Omega override; the
-  // ambient login-shell preference remains the sandbox-safe bash default.
-  return shell.source === "OMEGA_SHELL" ? shell.name : DEFAULT_SHELL;
+  return target === "local" ? shell.executable : shell.name;
 }
 
 /** One line naming the shell, its executable and where the choice came from. */
