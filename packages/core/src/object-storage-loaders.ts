@@ -168,7 +168,7 @@ function isTokenText(value: unknown, max: number): value is string {
 function fetchOption(options: object, provider: ObjectStorageProvider): ObjectStorageFetch {
   const injected = field(options, "fetch");
   if (injected !== undefined && typeof injected !== "function") invalid(provider);
-  return (injected ?? globalThis.fetch) as ObjectStorageFetch;
+  return sameHostFetch((injected ?? globalThis.fetch) as ObjectStorageFetch, { download: { allowed: staysPublic } });
 }
 type TokenSource = (signal: AbortSignal, stage: "list" | "get") => Promise<string>;
 /** Exactly one of `accessToken` and `getAccessToken`, or neither when `optional`. */
@@ -249,7 +249,7 @@ async function request(
     if (controller.signal.aborted && pending !== undefined) pending.then((late) => { late.body?.cancel().catch(() => undefined); }, () => undefined);
     if (error instanceof ObjectStorageLoaderError) throw error;
     if (signal.aborted) throw fail("aborted");
-    throw fail(timedOut ? "timeout" : stage === "list" ? "list_failed" : "get_failed");
+    throw withRedirectReason(fail(timedOut ? "timeout" : stage === "list" ? "list_failed" : "get_failed"), error);
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", onAbort);
@@ -666,3 +666,5 @@ export async function loadGcsDocuments(options: GcsLoaderOptions): Promise<Loade
 export async function loadAzureBlobDocuments(options: AzureBlobLoaderOptions): Promise<LoadedDocument[]> {
   return loadObjectStorageDocuments(azureBlobObjectStorageClient(options), options);
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";
+import { staysPublic } from "./public-url-guard.js";

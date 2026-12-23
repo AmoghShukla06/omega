@@ -864,7 +864,7 @@ The nested-model tool ledger check, the other-ledger refusal and the calls to `a
 
 <details><summary>Source</summary>
 
-Per-route budgeting and the error a router does not fall back past (`packages/core/src/spend-budget.ts:1074-1081`, `packages/core/src/framework.ts:4945-4966`). The CLI's route commands and their default store (`packages/cli/src/model-command.ts:240-275`, `packages/cli/src/model-command.ts:1050-1087`, `packages/cli/src/model-command.ts:1614-1616`). `omega run`'s store, opt-out and stderr line (`packages/cli/src/run-route-policy.ts:31-65`, `packages/cli/src/cli-main.ts:1525-1544`).
+Per-route budgeting and the error a router does not fall back past (`packages/core/src/spend-budget.ts:1074-1081`, `packages/core/src/framework.ts:4945-4966`). The CLI's route commands and their default store (`packages/cli/src/model-command.ts:240-275`, `packages/cli/src/model-command.ts:1050-1087`, `packages/cli/src/model-command.ts:1614-1616`). `omega run`'s store, opt-out and stderr line (`packages/cli/src/run-route-policy.ts:31-65`, `packages/cli/src/cli-main.ts:1520-1539`).
 
 </details>
 

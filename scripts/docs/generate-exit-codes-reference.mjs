@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1603`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:214`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1598`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:214`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -80,7 +80,7 @@ export const SECTIONS = [
         says: "omega deploy needs a target",
         note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:865-868`)."
       },
-      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:269`). In the scratch HOME the one warning is `credentials: none connected`." }
+      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:268`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
   },
   {
@@ -128,7 +128,7 @@ export const SECTIONS = [
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2173`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2168`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:8004`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10929-10934`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7971`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10896-10901`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:447-451`, `packages/cli/src/auth-command.ts:799-802`, `packages/cli/src/auth-command.ts:890-893`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:447-451`, `packages/cli/src/auth-command.ts:802-805`, `packages/cli/src/auth-command.ts:893-896`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -452,7 +452,7 @@ export const SECTIONS = [
     cases: [
       { args: ["account"], expect: 0, says: "omega account", note: "Bare `omega account` prints its help." },
       { args: ["os", "serve"], expect: 1, says: "omega os serve is not included in the public CLI", note: "The Omega OS daemon is part of the hosted Future AGI product. The other `omega os` subcommands talk to one over `--url` or `OMEGA_OS_URL`." },
-      { args: ["personal", "start"], expect: 1, says: "omega personal start is not included in the public CLI", note: "`personal supervise`, service installation/planning, and recovery service flags refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI." },
+      { args: ["personal", "start"], expect: 1, says: "omega personal start is not included in the public CLI", note: "`personal supervise`, `personal service plan` and `personal service install` refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI." },
       { args: ["account", "status"], expect: 1, says: "Not signed in", note: "No stored session (`packages/cli/src/account-command.ts:189`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried." }
     ]
   },

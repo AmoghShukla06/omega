@@ -8,6 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../../chat-command.js";
 import { forgetLocalServerProbes } from "../../connect/local-server-probe.js";
 import { setupCommand } from "../../setup-command.js";
+import {
+  checkManagedProviderSwitchPolicy,
+  multiProviderAuthCommand,
+} from "../../auth/cli-commands.js";
 import { projectChatConfigPath } from "../config.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import {
@@ -213,6 +217,34 @@ describe("provider-wide model rules", () => {
       false,
     );
     expect(checkManagedModelPolicy(deny("gpt-5"), "openai/gpt-5", "openrouter").allowed).toBe(true);
+    // Colon and slash separators are treated equivalently across vendor and router model ids.
+    expect(
+      checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "openai").allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "openrouter")
+        .allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(
+        deny("openrouter/anthropic/*"),
+        "anthropic:claude-opus-5-5",
+        "openrouter",
+      ).allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "together").allowed,
+    ).toBe(false);
+    // Allowlists keep exact separator forms, and local servers treat colons as model tags.
+    expect(checkManagedModelPolicy(allow("mistral/*"), "mistral:7b", "ollama").allowed).toBe(false);
+    expect(checkManagedModelPolicy(allow("mistral/*"), "mistral:7b", "lmstudio").allowed).toBe(
+      false,
+    );
+    expect(
+      checkManagedModelPolicy(allow("anthropic/*"), "anthropic:claude-opus-5-5", "openai").allowed,
+    ).toBe(false);
+    expect(checkManagedModelPolicy(deny("mistral/*"), "mistral:7b", "ollama").allowed).toBe(true);
+    expect(checkManagedModelPolicy(deny("mistral/*"), "mistral:7b", "lmstudio").allowed).toBe(true);
   });
 
   it("refuses every model while the managed settings file cannot be read", () => {
@@ -501,6 +533,664 @@ describe("choosing a provider saves nothing the policy refuses", () => {
       code: 0,
       saved: true,
     });
+  }, 60_000);
+
+  it("omega setup refuses unreadable managed settings and never reports Ready", async () => {
+    const w = world("{ not json");
+    const runSetup = async (args: readonly string[], isTty = false) => {
+      const out: string[] = [];
+      const write = (text: string) => {
+        out.push(text);
+        return true;
+      };
+      const code = await setupCommand(args, {
+        stdout: { write },
+        stderr: { write },
+        isTty,
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      return { code, out: out.join("") };
+    };
+    const text = await runSetup([], false);
+    expect(text.code).toBe(1);
+    expect(text.out).toMatch(/Managed settings failed closed/u);
+    expect(text.out).not.toMatch(/✓ Ready|Ready\. Model:/u);
+
+    const json = await runSetup(["--json"], false);
+    expect(json.code).toBe(1);
+    const parsed = JSON.parse(json.out) as {
+      setupOnboarding: { status: string; managedPolicy?: { reason: string } };
+    };
+    expect(parsed.setupOnboarding.status).toBe("policy-blocked");
+    expect(parsed.setupOnboarding.managedPolicy?.reason).toMatch(/Managed settings failed closed/u);
+
+    const headless = await runSetup(
+      [
+        "--answers",
+        JSON.stringify({ backend: "together", model: SLASH_MODEL }),
+        "--dry-run",
+        "--check",
+      ],
+      false,
+    );
+    expect(headless.code).toBe(1);
+    expect(headless.out).toMatch(/Managed settings failed closed/u);
+  }, 60_000);
+
+  it("omega setup refuses policy-blocked detected, interactive, and headless backends", async () => {
+    const w = world(deny("together/*"));
+    const runSetup = async (args: readonly string[], answers: string[] = [], isTty = false) => {
+      const out: string[] = [];
+      const write = (text: string) => {
+        out.push(text);
+        return true;
+      };
+      const code = await setupCommand(args, {
+        stdout: { write },
+        stderr: { write },
+        isTty,
+        ...(isTty ? { prompt: async () => answers.shift() ?? "" } : {}),
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      return { code, out: out.join("") };
+    };
+
+    // Detected TOGETHER_API_KEY must NOT be reported Ready when together/* is denied.
+    const detected = await runSetup([], [], false);
+    expect(detected.code).toBe(1);
+    expect(detected.out).toMatch(/Blocked by managed policy/u);
+    expect(detected.out).not.toMatch(/✓ Ready|Ready\. Model:/u);
+
+    const detectedJson = await runSetup(["--json"], [], false);
+    expect(detectedJson.code).toBe(1);
+    const parsed = JSON.parse(detectedJson.out) as {
+      setupOnboarding: { status: string; credentials: { readyBackends: unknown[] } };
+    };
+    expect(parsed.setupOnboarding.status).toBe("policy-blocked");
+    expect(parsed.setupOnboarding.credentials.readyBackends).toEqual([]);
+
+    // Interactive API-key setup refuses a denied vendor before asking for a key.
+    const wNoKey = world(deny("together/*"), { TOGETHER_API_KEY: "" });
+    const interactiveOut: string[] = [];
+    const write = (text: string) => {
+      interactiveOut.push(text);
+      return true;
+    };
+    const interactiveAnswers = ["together"];
+    const interactiveCode = await setupCommand([], {
+      stdout: { write },
+      stderr: { write },
+      isTty: true,
+      prompt: async () => interactiveAnswers.shift() ?? "",
+      env: wNoKey.env,
+      workspaceRoot: wNoKey.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(interactiveCode).toBe(1);
+    expect(interactiveOut.join("")).toMatch(/managed policy.*Nothing saved\./u);
+
+    // Headless --apply --check --yes refuses a denied model and writes nothing.
+    const headless = await runSetup(
+      [
+        "--answers",
+        JSON.stringify({ backend: "together", model: SLASH_MODEL }),
+        "--apply",
+        "--check",
+        "--yes",
+      ],
+      [],
+      false,
+    );
+    expect(headless.code).toBe(1);
+    expect(headless.out).toMatch(/managed policy/u);
+    expect(w.project()).toBeUndefined();
+  }, 60_000);
+
+  it("omega setup --answers enforces managed policy for --dry-run --live, provider aliases, and model shorthands", async () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly policy: object;
+      readonly extraEnv?: Record<string, string>;
+      readonly args: readonly string[];
+    }[] = [
+      {
+        name: "--dry-run --live on denied vendor",
+        policy: deny("together/*"),
+        args: ["--answers", JSON.stringify({ backend: "together" }), "--dry-run", "--live"],
+      },
+      {
+        name: "provider alias togetherai",
+        policy: deny("together/*"),
+        args: [
+          "--answers",
+          JSON.stringify({ backend: "togetherai" }),
+          "--apply",
+          "--check",
+          "--live",
+          "--yes",
+        ],
+      },
+      {
+        name: "provider alias gemini",
+        policy: deny("google/*"),
+        extraEnv: { GEMINI_API_KEY: "gemini-stub" },
+        args: [
+          "--answers",
+          JSON.stringify({ backend: "gemini" }),
+          "--apply",
+          "--check",
+          "--live",
+          "--yes",
+        ],
+      },
+      {
+        name: "model shorthand opus denied by canonical id",
+        policy: deny("claude-opus-5-5"),
+        extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
+        args: [
+          "--answers",
+          JSON.stringify({ backend: "anthropic", model: "opus" }),
+          "--apply",
+          "--check",
+          "--live",
+          "--yes",
+        ],
+      },
+    ];
+
+    for (const tc of cases) {
+      const w = world(tc.policy, tc.extraEnv ?? {});
+      const out: string[] = [];
+      const write = (text: string) => {
+        out.push(text);
+        return true;
+      };
+      const code = await setupCommand(tc.args, {
+        stdout: { write },
+        stderr: { write },
+        isTty: false,
+        fetch: globalThis.fetch,
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      expect(code, `${tc.name}: ${out.join("")}`).toBe(1);
+      expect(out.join(""), tc.name).toMatch(/managed policy/iu);
+      expect(w.sent, tc.name).toEqual([]);
+      expect(w.project(), tc.name).toBeUndefined();
+    }
+  }, 60_000);
+
+  it("omega setup saves the checked OMEGA_*_MODEL and refuses denied model shorthands in env", async () => {
+    // Interactive API-key setup checks OMEGA_TOGETHER_MODEL=allowed-model and must save that exact model.
+    const wAllowed = world(allow("together/allowed-model"), {
+      TOGETHER_API_KEY: "",
+      OMEGA_TOGETHER_MODEL: "allowed-model",
+    });
+    const interactiveOut: string[] = [];
+    const writeAllowed = (text: string) => {
+      interactiveOut.push(text);
+      return true;
+    };
+    const prompts = ["together", "together-stub-key"];
+    const interactiveCode = await setupCommand([], {
+      stdout: { write: writeAllowed },
+      stderr: { write: writeAllowed },
+      isTty: true,
+      prompt: async () => prompts.shift() ?? "",
+      fetch: globalThis.fetch,
+      env: wAllowed.env,
+      workspaceRoot: wAllowed.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(interactiveCode, interactiveOut.join("")).toBe(0);
+    expect(interactiveOut.join("")).toContain("Ready. Model: allowed-model");
+    const savedConfig = JSON.parse(
+      readFileSync(path.join(wAllowed.env.OMEGA_HOME!, "config.json"), "utf8"),
+    ) as { backend?: string; model?: string };
+    expect(savedConfig.backend).toBe("together");
+    expect(savedConfig.model).toBe("allowed-model");
+
+    // Detected ANTHROPIC_API_KEY with OMEGA_ANTHROPIC_MODEL=opus must be refused when claude-opus-5-5 is denied.
+    const wShorthand = world(deny("claude-opus-5-5"), {
+      TOGETHER_API_KEY: "",
+      ANTHROPIC_API_KEY: "anthropic-stub-key",
+      OMEGA_ANTHROPIC_MODEL: "opus",
+    });
+    const detectedOut: string[] = [];
+    const writeDetected = (text: string) => {
+      detectedOut.push(text);
+      return true;
+    };
+    const detectedCode = await setupCommand([], {
+      stdout: { write: writeDetected },
+      stderr: { write: writeDetected },
+      isTty: false,
+      env: wShorthand.env,
+      workspaceRoot: wShorthand.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(detectedCode, detectedOut.join("")).toBe(1);
+    expect(detectedOut.join("")).toMatch(/Blocked by managed policy/u);
+    expect(detectedOut.join("")).not.toMatch(/✓ Ready|Ready\. Model:/u);
+  }, 60_000);
+});
+
+describe("line-mode /model enforces managed model policy end to end", () => {
+  const ALLOWED = "meta-llama/Llama-3.3-70B-Instruct-Turbo";
+  const OTHER_ALLOWED = "together-allowed-other";
+  const BLOCKED = "together-blocked-model";
+
+  it("refuses denied and non-allowlisted /model targets and never calls them", async () => {
+    const chat = world(allow(`together/${ALLOWED}`, `together/${OTHER_ALLOWED}`));
+    const run = await chat.line(
+      ["--backend", "together", "--model", ALLOWED],
+      [
+        `/model ${BLOCKED}`,
+        `/model together/${BLOCKED}`,
+        `/model together:${BLOCKED}`,
+        "hello",
+        `/model ${OTHER_ALLOWED}`,
+        "hello again",
+        "/exit",
+      ],
+    );
+    expect(run.code).toBe(0);
+    expect(run.out).toMatch(/status\s*:\s*failed/u);
+    expect(run.out).toMatch(/not permitted by managed policy/u);
+    expect(chat.sent.filter((r) => r.includes(BLOCKED))).toEqual([]);
+    expect(chat.sent).toContain(`api.together.xyz|${ALLOWED}`);
+    expect(chat.sent).toContain(`api.together.xyz|${OTHER_ALLOWED}`);
+  }, 60_000);
+
+  it("refuses line-mode /model when managed settings become unreadable mid-session", async () => {
+    const chat = world(allow("together/*"));
+    const policyFile = path.join(chat.root, "managed-settings.json");
+    const out: string[] = [];
+    async function* stdin() {
+      writeFileSync(policyFile, "{ not json");
+      yield `/model ${OTHER_ALLOWED}`;
+      yield "still allowed?";
+      yield "/exit";
+    }
+    const code = await chatCommand(
+      ["--backend", "together", "--model", ALLOWED, "--no-tui", "--no-onboarding", "--lean"],
+      {
+        stdout: {
+          write: (text: string) => {
+            out.push(text);
+            return true;
+          },
+        },
+        stdin: stdin(),
+        isTty: false,
+        workspace: chat.workspaceRoot,
+        fetch: globalThis.fetch,
+        env: chat.env,
+      },
+    );
+    expect(code).toBe(0);
+    expect(out.join("")).toMatch(/managed settings failed closed/u);
+    expect(chat.sent.filter((r) => r.includes(OTHER_ALLOWED))).toEqual([]);
+    expect(chat.sent).toContain(`api.together.xyz|${ALLOWED}`);
+  }, 60_000);
+});
+
+describe("provider-switch refusals name the managed policy", () => {
+  it("TUI switchModel names the policy even when the target provider is unconfigured or settings fail closed", async () => {
+    const chat = world(deny("openai/*"));
+    const { controller } = await chat.tui(["--backend", "corp"]);
+    await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/managed policy/i),
+    });
+    writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
+    await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/managed settings failed closed/i),
+    });
+    await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/managed settings failed closed/i),
+    });
+  }, 60_000);
+
+  it("omega auth switch refuses policy-blocked providers and unreadable settings, naming the policy", async () => {
+    for (const [policy, pattern] of [
+      [deny("openai/*"), /managed policy/i],
+      ["{ not json", /managed settings failed closed/i],
+    ] as const) {
+      const w = world(policy);
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = await multiProviderAuthCommand(["switch", "openai"], {
+        stdout: {
+          write: (t: string) => {
+            out.push(t);
+            return true;
+          },
+        },
+        stderr: {
+          write: (t: string) => {
+            err.push(t);
+            return true;
+          },
+        },
+        env: w.env,
+      });
+      expect(code).toBe(2);
+      expect(err.join("")).toMatch(pattern);
+      expect(out.join("")).not.toContain("Active provider switched");
+    }
+  }, 60_000);
+
+  it("omega auth switch permits allowed login methods and non-default allowlisted providers", async () => {
+    const seedKeyring = (
+      env: NodeJS.ProcessEnv,
+      gatewayAuthMethod: "oauth_device" | "api_key" = "oauth_device",
+    ) => {
+      const now = "2026-10-01T00:00:00.000Z";
+      writeFileSync(
+        path.join(env.OMEGA_HOME!, "auth.json"),
+        JSON.stringify({
+          schemaVersion: 2,
+          activeProvider: "anthropic",
+          providers: {
+            "future-agi": {
+              provider: "future-agi",
+              label: "Future AGI Gateway",
+              authMethod: gatewayAuthMethod,
+              accessToken: "stub-gateway-token",
+              connectedAt: now,
+              updatedAt: now,
+            },
+            openai: {
+              provider: "openai",
+              label: "OpenAI",
+              authMethod: "api_key",
+              accessToken: "stub-openai-token",
+              connectedAt: now,
+              updatedAt: now,
+            },
+            anthropic: {
+              provider: "anthropic",
+              label: "Anthropic",
+              authMethod: "api_key",
+              accessToken: "stub-anthropic-token",
+              connectedAt: now,
+              updatedAt: now,
+            },
+            google: {
+              provider: "google",
+              label: "Google",
+              authMethod: "oauth_pkce",
+              accessToken: "stub-google-token",
+              connectedAt: now,
+              updatedAt: now,
+            },
+            openrouter: {
+              provider: "openrouter",
+              label: "OpenRouter",
+              authMethod: "api_key",
+              accessToken: "stub-openrouter-token",
+              connectedAt: now,
+              updatedAt: now,
+            },
+            "github-copilot": {
+              provider: "github-copilot",
+              label: "GitHub Copilot",
+              authMethod: "oauth_device",
+              accessToken: "stub-copilot-token",
+              connectedAt: now,
+              updatedAt: now,
+            },
+          },
+        }),
+        { mode: 0o600 },
+      );
+    };
+
+    const runSwitch = async (env: NodeJS.ProcessEnv, args: readonly string[]) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = await multiProviderAuthCommand(["switch", ...args], {
+        stdout: { write: (t: string) => (out.push(t), true) },
+        stderr: { write: (t: string) => (err.push(t), true) },
+        env,
+      });
+      return { code, out: out.join(""), err: err.join("") };
+    };
+
+    // 1. auth.forceLoginMethod & auth.allowedLoginMethods permit switches whose stored credential matches.
+    const wForce = world({ auth: { forceLoginMethod: "api-key" } }, { TOGETHER_API_KEY: "" });
+    seedKeyring(wForce.env);
+    expect(checkManagedProviderSwitchPolicy("openai", wForce.env)).toBeUndefined();
+    const forceOk = await runSwitch(wForce.env, ["openai"]);
+    expect(forceOk.code, forceOk.err).toBe(0);
+    expect(forceOk.out).toContain("Active provider switched to openai");
+    const forceJson = await runSwitch(wForce.env, ["openai", "--json"]);
+    expect(forceJson.code, forceJson.err).toBe(0);
+    expect(JSON.parse(forceJson.out)).toMatchObject({ ok: true, activeProvider: "openai" });
+    const forceBlocked = await runSwitch(wForce.env, ["google"]);
+    expect(forceBlocked.code).toBe(2);
+    expect(forceBlocked.err).toMatch(/managed policy|requires login method/iu);
+
+    const wAllowedMethods = world(
+      { auth: { allowedLoginMethods: ["api-key", "oauth-browser"] } },
+      { TOGETHER_API_KEY: "" },
+    );
+    seedKeyring(wAllowedMethods.env);
+    expect((await runSwitch(wAllowedMethods.env, ["openai"])).code).toBe(0);
+    expect((await runSwitch(wAllowedMethods.env, ["google"])).code).toBe(0);
+    const deviceBlocked = await runSwitch(wAllowedMethods.env, ["github-copilot"]);
+    expect(deviceBlocked.code).toBe(2);
+    expect(deviceBlocked.err).toMatch(/not allowed by managed policy/iu);
+
+    // 1b. Gateway sign-in (device or api_key) satisfies forceLoginMethod/allowedLoginMethods "gateway".
+    for (const gwMethod of ["oauth_device", "api_key"] as const) {
+      const wGw = world({ auth: { forceLoginMethod: "gateway" } }, { TOGETHER_API_KEY: "" });
+      seedKeyring(wGw.env, gwMethod);
+      const gwOk = await runSwitch(wGw.env, ["future-agi"]);
+      expect(gwOk.code, `${gwMethod}: ${gwOk.err}`).toBe(0);
+      expect(gwOk.out).toContain("Active provider switched to future-agi");
+    }
+    const wGwAllowed = world(
+      { auth: { allowedLoginMethods: ["gateway", "api-key"] } },
+      { TOGETHER_API_KEY: "" },
+    );
+    seedKeyring(wGwAllowed.env, "oauth_device");
+    expect((await runSwitch(wGwAllowed.env, ["future-agi"])).code).toBe(0);
+
+    // 2. Non-default models.allowlist permits switching to a vendor that has at least one permitted model.
+    const wOpenAi5 = world(allow("openai/gpt-5*"), { TOGETHER_API_KEY: "" });
+    seedKeyring(wOpenAi5.env);
+    const openAiOk = await runSwitch(wOpenAi5.env, ["openai"]);
+    expect(openAiOk.code, openAiOk.err).toBe(0);
+    expect(openAiOk.out).toContain("Active provider switched to openai");
+    const anthropicBlocked = await runSwitch(wOpenAi5.env, ["anthropic"]);
+    expect(anthropicBlocked.code).toBe(2);
+    expect(anthropicBlocked.err).toMatch(/managed policy/iu);
+
+    const wAnthropicScoped = world(allow("anthropic/claude-sonnet-*"), { TOGETHER_API_KEY: "" });
+    seedKeyring(wAnthropicScoped.env);
+    const sonnetOk = await runSwitch(wAnthropicScoped.env, ["anthropic"]);
+    expect(sonnetOk.code, sonnetOk.err).toBe(0);
+    expect(sonnetOk.out).toContain("Active provider switched to anthropic");
+    const openAiBlocked = await runSwitch(wAnthropicScoped.env, ["openai"]);
+    expect(openAiBlocked.code).toBe(2);
+    expect(openAiBlocked.err).toMatch(/managed policy/iu);
+
+    // Bare model ids and multi-vendor router ids never falsely lock out permitted providers.
+    for (const [provider, rules] of [
+      ["openai", ["gpt-5.6-terra"]],
+      ["openai", ["gpt-5.6*"]],
+      ["openai", ["gpt-4.1"]],
+      ["anthropic", ["claude-opus-5"]],
+      ["anthropic", ["claude-sonnet-4-5*"]],
+      ["google", ["gemini-2.5-flash"]],
+      ["openrouter", ["anthropic/claude-sonnet-5-5"]],
+      ["github-copilot", ["gpt-5.5"]],
+      ["github-copilot", ["claude-*"]],
+    ] as const) {
+      const wBare = world(allow(...rules), { TOGETHER_API_KEY: "" });
+      seedKeyring(wBare.env);
+      const res = await runSwitch(wBare.env, [provider]);
+      expect(res.code, `${provider} with ${rules.join(",")}: ${res.err}`).toBe(0);
+    }
+
+    // Single-model denylist of a vendor's default still allows switching to the vendor for other models.
+    const wSingleDeny = world(deny("gpt-4o"), { TOGETHER_API_KEY: "" });
+    seedKeyring(wSingleDeny.env);
+    expect((await runSwitch(wSingleDeny.env, ["openai"])).code).toBe(0);
+  }, 60_000);
+
+  it("omega setup preserves develop defaults when no managed policy is present and refuses saved denied claude-code models", async () => {
+    // 1. Saved claude-code config with a denied model must be refused rather than printing Ready.
+    const wClaudeDenied = world(
+      deny("claude-sonnet-5-5"),
+      { TOGETHER_API_KEY: "" },
+      { backend: "claude-code", model: "claude-sonnet-5-5" },
+    );
+    const claudeOut: string[] = [];
+    const claudeCode = await setupCommand(["--provider", "claude-code"], {
+      stdout: { write: (t: string) => (claudeOut.push(t), true) },
+      stderr: { write: (t: string) => (claudeOut.push(t), true) },
+      isTty: false,
+      env: wClaudeDenied.env,
+      workspaceRoot: wClaudeDenied.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(claudeCode, claudeOut.join("")).toBe(1);
+    expect(claudeOut.join("")).toMatch(/managed policy/iu);
+    expect(claudeOut.join("")).not.toMatch(/Ready\. Model:/u);
+
+    // 2. With no managed policy, interactive setup must NOT copy a project model into user config.json.
+    const wNoPolicy = world(
+      {},
+      { TOGETHER_API_KEY: "" },
+      { backend: "together", model: "other-model" },
+    );
+    setManagedSettingsSystemPathForTests(
+      path.join(wNoPolicy.root, "missing-managed-settings.json"),
+    );
+    const keyOut: string[] = [];
+    const keyPrompts = ["together", "together-stub-key"];
+    const keyCode = await setupCommand([], {
+      stdout: { write: (t: string) => (keyOut.push(t), true) },
+      stderr: { write: (t: string) => (keyOut.push(t), true) },
+      isTty: true,
+      prompt: async () => keyPrompts.shift() ?? "",
+      fetch: globalThis.fetch,
+      env: wNoPolicy.env,
+      workspaceRoot: wNoPolicy.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(keyCode, keyOut.join("")).toBe(0);
+    const userCfg = JSON.parse(
+      readFileSync(path.join(wNoPolicy.env.OMEGA_HOME!, "config.json"), "utf8"),
+    ) as { backend?: string; model?: string };
+    expect(userCfg.backend).toBe("together");
+    expect(userCfg.model).toBe(SLASH_MODEL);
+
+    // 3. With no managed policy, headless --answers preserves typed aliases/shorthands and OMEGA_ANTHROPIC_MODEL=opus prints Ready. Model: opus.
+    const wAnswers = world(
+      {},
+      { TOGETHER_API_KEY: "", ANTHROPIC_API_KEY: "anthropic-stub", OMEGA_ANTHROPIC_MODEL: "opus" },
+    );
+    setManagedSettingsSystemPathForTests(path.join(wAnswers.root, "missing-managed-settings.json"));
+    const ansOut: string[] = [];
+    const ansCode = await setupCommand(
+      [
+        "--answers",
+        JSON.stringify({ backend: "anthropic", model: "opus" }),
+        "--apply",
+        "--check",
+        "--yes",
+      ],
+      {
+        stdout: { write: (t: string) => (ansOut.push(t), true) },
+        stderr: { write: (t: string) => (ansOut.push(t), true) },
+        isTty: false,
+        env: wAnswers.env,
+        workspaceRoot: wAnswers.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1],
+    );
+    expect(ansCode, ansOut.join("")).toBe(0);
+    expect(wAnswers.project()).toMatchObject({ backend: "anthropic", model: "opus" });
+
+    const readyOut: string[] = [];
+    const readyCode = await setupCommand([], {
+      stdout: { write: (t: string) => (readyOut.push(t), true) },
+      stderr: { write: (t: string) => (readyOut.push(t), true) },
+      isTty: false,
+      env: wAnswers.env,
+      workspaceRoot: wAnswers.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(readyCode, readyOut.join("")).toBe(0);
+    expect(readyOut.join("")).toContain("Ready. Model: opus");
+
+    // 4. With no managed policy, plain setup with saved Claude Code shorthand preserves its text.
+    const wClaudeNoPolicy = world(
+      {},
+      { TOGETHER_API_KEY: "" },
+      { backend: "claude-code", model: "sonnet" },
+    );
+    setManagedSettingsSystemPathForTests(
+      path.join(wClaudeNoPolicy.root, "missing-managed-settings.json"),
+    );
+    const claudeReadyOut: string[] = [];
+    const claudeReadyCode = await setupCommand([], {
+      stdout: { write: (t: string) => (claudeReadyOut.push(t), true) },
+      stderr: { write: (t: string) => (claudeReadyOut.push(t), true) },
+      isTty: false,
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      env: wClaudeNoPolicy.env,
+      workspaceRoot: wClaudeNoPolicy.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(claudeReadyCode, claudeReadyOut.join("")).toBe(0);
+    expect(claudeReadyOut.join("")).toContain("Ready. Model: sonnet");
+
+    // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-5.6-terra)
+    //    must still show the key/Enter prompt instead of refusing gpt-4o up front, while pasting an
+    //    API key at that prompt is refused before verification or storage.
+    for (const policy of [allow("openai/gpt-5*"), deny("gpt-4o")] as const) {
+      const wEnter = world(policy, { TOGETHER_API_KEY: "" });
+      const seenPrompts: string[] = [];
+      const enterOut: string[] = [];
+      const pasteAnswers = ["openai", "openai-stub-key"];
+      const pasteCode = await setupCommand([], {
+        stdout: { write: (t: string) => (enterOut.push(t), true) },
+        stderr: { write: (t: string) => (enterOut.push(t), true) },
+        isTty: true,
+        prompt: async (q: string) => {
+          seenPrompts.push(q);
+          return pasteAnswers.shift() ?? "";
+        },
+        fetch: globalThis.fetch,
+        env: wEnter.env,
+        workspaceRoot: wEnter.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      expect(seenPrompts.some((q) => /press Enter for OAuth sign-in/i.test(q))).toBe(true);
+      expect(pasteCode, enterOut.join("")).toBe(1);
+      expect(enterOut.join("")).toMatch(/managed policy.*Nothing saved\./u);
+      expect(wEnter.sent).toEqual([]);
+      expect(existsSync(path.join(wEnter.env.OMEGA_HOME!, "connect.json"))).toBe(false);
+    }
+
+    // 6. Explicit OAuth setup refuses a vendor-wide denied provider before launching sign-in.
+    const wOAuthDenied = world(deny("openai/*"), { TOGETHER_API_KEY: "" });
+    const oauthOut: string[] = [];
+    let openedBrowser = false;
+    const oauthCode = await setupCommand(["--provider", "openai", "--oauth"], {
+      stdout: { write: (t: string) => (oauthOut.push(t), true) },
+      stderr: { write: (t: string) => (oauthOut.push(t), true) },
+      isTty: true,
+      prompt: async () => "",
+      openBrowser: () => {
+        openedBrowser = true;
+      },
+      env: wOAuthDenied.env,
+      workspaceRoot: wOAuthDenied.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(oauthCode, oauthOut.join("")).toBe(1);
+    expect(oauthOut.join("")).toMatch(/managed policy.*Nothing saved\./u);
+    expect(openedBrowser).toBe(false);
   }, 60_000);
 });
 

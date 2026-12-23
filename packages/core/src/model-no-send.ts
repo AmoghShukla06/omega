@@ -460,10 +460,10 @@ export function isModelResendVetoed(attempt: ModelResendVetoAttempt | undefined,
  * stays the same request to {@link trackModelFetch} and to the no-send proof; a redirect it follows is a second one.
  */
 export function keepModelFetchOnHost(fetchImpl: typeof fetch): typeof fetch {
-  const kept = sameHostFetch(fetchImpl, (asked, sent) => {
+  const kept = sameHostFetch(fetchImpl, { onFirstSend: (asked, sent) => {
     const attempt = asked === undefined ? undefined : requestsInFlight.get(asked);
     if (attempt !== undefined) requestsInFlight.set(sent, attempt);
-  });
+  } });
   keepDirectPost(fetchImpl, kept);
   return kept;
 }

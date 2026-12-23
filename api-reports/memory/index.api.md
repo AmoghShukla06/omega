@@ -6238,7 +6238,7 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 }
 
 // @public
-export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
+export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
 }
@@ -9500,6 +9500,11 @@ export interface MemoryAssociationExplanation {
 
 // @public
 export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined, tenancy?: MemoryTenancy, id?: unknown): MemoryDeleteCall;
+
+// @public
+export interface MemoryAutomaticRecordOptions {
+    readonly automaticRecordLimit?: number;
+}
 
 // @public
 export type MemoryBackendForTenant = (tenant: string) => OmegaMemoryBackend | Promise<OmegaMemoryBackend>;

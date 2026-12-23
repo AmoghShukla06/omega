@@ -361,10 +361,10 @@ describe("the launch line and the /trust 'now' line", () => {
   });
 
   it("a session-only note says what the next launch does: ask again, or use the saved choice", () => {
-    expect(directoryTrustSessionNote("trusted")).toBe("Directory trusted for this session (nothing saved). The next launch here asks again; /trust can save it.");
-    expect(directoryTrustSessionNote("reduced")).toBe("Running reduced for this session (nothing saved). The next launch here asks again; /trust can save it.");
-    expect(directoryTrustSessionNote("trusted", "reduced")).toBe("Directory trusted for this session (nothing saved). The next launch here uses the saved choice, reduced; /trust can change it.");
-    expect(directoryTrustSessionNote("reduced", "trusted")).toBe("Running reduced for this session (nothing saved). The next launch here uses the saved choice, trusted; /trust can change it.");
+    expect(directoryTrustSessionNote("trusted")).toBe("Directory trusted for this session (answer not saved). The next launch here asks again; /trust can save it.");
+    expect(directoryTrustSessionNote("reduced")).toBe("Running reduced for this session (answer not saved). The next launch here asks again; /trust can save it.");
+    expect(directoryTrustSessionNote("trusted", "reduced")).toBe("Directory trusted for this session (answer not saved). The next launch here uses the saved choice, reduced; /trust can change it.");
+    expect(directoryTrustSessionNote("reduced", "trusted")).toBe("Running reduced for this session (answer not saved). The next launch here uses the saved choice, trusted; /trust can change it.");
   });
 
   it("describes what applies now in one line", () => {

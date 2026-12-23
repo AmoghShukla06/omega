@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/pinecone.md": {
-      "packages/memory/src/backends/memory-pinecone.ts:113-140": [{ "text": "export function createPineconeFetchClient(options: PineconeFetchClientOptions): PineconeTransport {", "sha": "dbde761ef010" }],
+      "packages/memory/src/backends/memory-pinecone.ts:113-140": [{ "text": "export function createPineconeFetchClient(options: PineconeFetchClientOptions): PineconeTransport {", "sha": "920574bf2e4a" }],
       "packages/memory/src/backends/memory-pinecone.ts:143-176": [{ "text": "export interface PineconeStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "de1f51fd7f99" }],
       "packages/memory/src/backends/memory-pinecone.ts:194-196": [{ "text": "export function pineconeVectorId(embedderId: string, recordId: string): string {", "sha": "c379ef3384f3" }],
       "packages/memory/src/backends/memory-pinecone.ts:226-254": [{ "text": "private constructor(client: PineconeTransport, private readonly options: PineconeStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "412f10e79292" }],

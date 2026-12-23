@@ -6,7 +6,7 @@
       "packages/memory/src/backends/memory-milvus.docker.test.ts:19-24": [{ "text": "*   docker run -d --name omega-mk-milvus --security-opt seccomp:unconfined \\", "sha": "5c9cf83afd52" }],
       "packages/memory/src/backends/memory-milvus.ts:101-114": [{ "text": "export interface MilvusFetchClientOptions {", "sha": "b68e8172c02a" }],
       "packages/memory/src/backends/memory-milvus.ts:110-111": [{ "text": "/** Ignored: the client sends no database name, so every request goes to the server's default database. */", "sha": "2767ee338165" }],
-      "packages/memory/src/backends/memory-milvus.ts:117-150": [{ "text": "export function createMilvusFetchClient(options: MilvusFetchClientOptions = {}): MilvusHttpClient {", "sha": "ebdf38705110" }],
+      "packages/memory/src/backends/memory-milvus.ts:117-150": [{ "text": "export function createMilvusFetchClient(options: MilvusFetchClientOptions = {}): MilvusHttpClient {", "sha": "181239db997a" }],
       "packages/memory/src/backends/memory-milvus.ts:153-176": [{ "text": "export interface MilvusStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "a5b586b2e8ba" }],
       "packages/memory/src/backends/memory-milvus.ts:180-183": [{ "text": "/** The 2-dim field that exists only because Milvus refuses a collection without a vector. Never", "sha": "faf611707381" }],
       "packages/memory/src/backends/memory-milvus.ts:227-253": [{ "text": "private constructor(client: MilvusHttpClient, private readonly options: MilvusStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "b1737412e777" }],

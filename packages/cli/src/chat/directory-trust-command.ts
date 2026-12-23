@@ -51,7 +51,8 @@ export interface TrustDirectoryCommandIo {
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
   /** Ask one question at the terminal; resolves with the answer line. */
-  readonly ask: (question: string) => Promise<string>;
+  /** `providers`: the entries a yes covers, for the question to show as they were read. */
+  readonly ask: (question: string, providers?: readonly ProjectProviderEntry[]) => Promise<string>;
   /** The processes above this one, parent first (`processAncestry`); `undefined` when they cannot be read. */
   readonly ancestry?: () => readonly ProcessEntry[] | undefined;
 }
@@ -163,7 +164,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     if (unconfirmed.length > 0) {
       io.stdout.write(`This directory is already trusted. These providers in its .omega/models.json wait for your answer:\n${unconfirmed.map((entry) => `  - ${printableText(projectProviderLine(entry))}`).join("\n")}\n`);
     }
-    const answer = (await io.ask(unconfirmed.length > 0 ? "Confirm where these providers connect? [y/N] " : resetsLog ? `Move the log aside and record this directory ${decision}? [y/N] ` : "Trust this directory? [y/N] ")).trim().toLowerCase();
+    const answer = (await io.ask(unconfirmed.length > 0 ? "Confirm where these providers connect? [y/N] " : resetsLog ? `Move the log aside and record this directory ${decision}? [y/N] ` : "Trust this directory? [y/N] ", decision === "trusted" ? providers : undefined)).trim().toLowerCase();
     if (answer !== "y" && answer !== "yes") {
       report("declined", unconfirmed.length > 0
         ? `Not confirmed: ${directory} stays trusted, and ${unconfirmed.map((entry) => entry.id).join(", ")} stays out of use.`
@@ -243,6 +244,6 @@ function trustDirectoryHelpDetails(): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { confirmProjectProviders, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
+import { confirmProjectProviders, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders, type ProjectProviderEntry } from "../connect/project-provider-boundary.js";
 import { printableText } from "./directory-trust-inventory.js";
 import { withDirectoryTrustInventory } from "./directory-trust-status.js";

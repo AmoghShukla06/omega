@@ -28,7 +28,7 @@ import { namedToolChoiceName } from "./named-tool-choice.js";
 import type { ModelTokenCount } from "./model-token-count.js";
 import { maskRequestWithReasoning, readRequestReasoning } from "./model-request-reasoning.js";
 import { defaultModelFetch } from "./model-http-fetch.js";
-import { singlePostModelFetch } from "./model-no-send.js";
+import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall } from "./model-call-deadline.js";
 import { ownField } from "./own-fields.js";
@@ -238,7 +238,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     // Omega's transport on the global dispatcher, not Node's own fetch: that one fails any call whose first chunk takes
     // 300 s, and a long think plus one long function call sends nothing for that long. Only a global fetch marked as a
     // test's stand-in wins over it; a tracing wrapper does not, as before (model-http-fetch.ts, defaultModelFetch).
-    this.fetchImpl = options.fetch ?? defaultModelFetch();
+    this.fetchImpl = keepModelFetchOnHost(options.fetch ?? defaultModelFetch());
     this.token = guardVertexTokenSource(
       options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount!, options.fetch !== undefined ? { fetch: options.fetch } : {}),
       options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexGeminiStreamingProvider");

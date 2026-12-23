@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/why-omega.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/delegate-society-wiring.ts:293-393": [{ "text": "/**", "sha": "7b28b1fa75f6" }],
+      "packages/cli/src/chat/delegate-society-wiring.ts:293-393": [{ "text": "/**", "sha": "af4d1f9c895b" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/tui/live-controller.ts:1762-1765": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/a2a-client.ts:901": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
@@ -42,7 +42,7 @@
       "packages/core/src/society-tree-budget.ts:123-126": [{ "text": "export function helperTokenBudget(parentTokens: number | undefined, parentBudget: SocietyTreeNodeBudget): number | undefined {", "sha": "54c95e93b5ca" }],
       "packages/core/src/society-tree-budget.ts:98-110": [{ "text": "blockReason: () => spentEntry(entry)?.cap?.blockReason(),", "sha": "65e3c6560bf3" }],
       "packages/core/src/society-tree.ts:1924-1930": [{ "text": "getWorkBlockReason: () => treeWorkBlockReason(options) ?? tokenBudget?.blockReason(),", "sha": "6146270ff3be" }],
-      "packages/core/src/society-tree.ts:2144-2160": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "732201ea645b" }],
+      "packages/core/src/society-tree.ts:2144-2160": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "cce183148e79" }],
       "packages/core/src/society-tree.ts:2318-2320": [{ "text": "function charterSubtaskRunCap(charter: Charter, configured: number | undefined): number {", "sha": "c37c36befa14" }],
       "packages/core/src/society-tree.ts:2472-2477": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
       "packages/core/src/society-tree.ts:2648-2659": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],

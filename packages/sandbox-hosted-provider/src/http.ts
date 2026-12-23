@@ -103,7 +103,7 @@ export async function hostedRequest(config: HostedHttpConfig, request: HostedReq
     const code = safeNetworkErrorCode(error);
     const target = safeHostLabel(request.url) ?? "the service";
     const detail = code !== undefined ? `${name}: ${code}` : name;
-    throw new HostedSandboxError("spawn_failed", "unavailable", config.service, `${config.service} ${request.what} could not reach ${target} (${detail}).`, { cause: error });
+    throw withRedirectReason(new HostedSandboxError("spawn_failed", "unavailable", config.service, `${config.service} ${request.what} could not reach ${target} (${detail}).`, { cause: error }), error);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
@@ -152,3 +152,4 @@ function safeNetworkErrorCode(error: unknown): string | undefined {
   }
   return undefined;
 }
+import { withRedirectReason } from "./same-host-fetch.js";

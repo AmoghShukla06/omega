@@ -141,7 +141,7 @@ export class WatsonxChatProvider implements ModelProvider {
       model: options.model,
       baseUrl: `${(options.baseUrl ?? WATSONX_DEFAULT_BASE_URL).replace(/\/+$/, "")}/ml/v1/text`,
       token: userToken ?? (() => iam!.get()),
-      fetch: watsonxTransport(fetchImpl, options.apiVersion ?? WATSONX_DEFAULT_API_VERSION, scope, iam),
+      fetch: markKeepsToHost(watsonxTransport(keepModelFetchOnHost(fetchImpl), options.apiVersion ?? WATSONX_DEFAULT_API_VERSION, scope, iam)),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.defaultHeaders !== undefined ? { defaultHeaders: options.defaultHeaders } : {}),
       ...modelCallDeadlineOptions(options)
@@ -244,3 +244,5 @@ function watsonxBody(chat: Record<string, unknown>, scope: JsonObject): Record<s
 
 // The dispatch-snapshot masking import is grouped with the value imports above.
 // Provider masking imports are kept with the other value imports above.
+import { keepModelFetchOnHost } from "./model-no-send.js";
+import { markKeepsToHost } from "./same-host-fetch.js";

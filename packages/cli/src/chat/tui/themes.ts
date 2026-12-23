@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readChatConfigFileForWrite } from "../config.js";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
 import os from "node:os";
 import path from "node:path";
@@ -430,7 +431,7 @@ export function savePersistedThemeToConfig(
   try {
     const dir = path.dirname(cfgPath);
     ensurePrivateOmegaDir(dir);
-    const existing = readConfigRecord(cfgPath);
+    const existing = readChatConfigFileForWrite(cfgPath, false);
     const next = {
       ...existing,
       theme: normalized

@@ -31,6 +31,8 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+/gi, "$1<redacted>"]
 ];
 
+/** The sandbox's refusal that names a directory of this host (`linuxSocketCensusRefusal`): the name stays here. */
+const SOCKET_CENSUS_CAUSE_RE = /(socket could be left reachable\.) Cause: [^\n]*/g;
 const BACKSLASH_RE = /\\/g;
 const QUERY_HASH_RE = /[?#].*$/;
 const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
@@ -72,7 +74,7 @@ function normalizeAbsolutePath(rawPath: string): string {
  * and absolute filesystem paths from an arbitrary string.
  */
 export function scrubTelemetryString(input: string, options: OssTelemetryScrubOptions = {}): string {
-  let out = String(input);
+  let out = regExpReplace(String(input), SOCKET_CENSUS_CAUSE_RE, "$1");
   if (out.length === 0) return out;
 
   const homeDir = (Object.hasOwn(options, "homeDir") ? options.homeDir : undefined) ?? (() => {

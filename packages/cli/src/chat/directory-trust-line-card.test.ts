@@ -66,10 +66,10 @@ describe("directory-trust-line-card", () => {
     expect(LINE_MODE_TRUST_QUESTION.length).toBeLessThanOrEqual(80);
   });
 
-  it("explains what Enter does before asking (run reduced, this session only, nothing saved)", async () => {
+  it("explains what Enter does before asking (run reduced, this session only, answer not saved)", async () => {
     const run = await askCard([""]);
     expect(run.decision).toBeUndefined();
-    expect(run.output).toContain("run reduced — this session only, nothing saved");
+    expect(run.output).toContain("run reduced — this session only, answer not saved");
   });
 
   it('a buffered "t\\n" does not trust, explains why, and re-asks once', async () => {

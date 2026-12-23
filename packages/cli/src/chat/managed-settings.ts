@@ -1120,6 +1120,19 @@ function modelRuleForms(id: string): readonly string[] {
   return id.includes("/") ? [id, id.replace("/", ":")] : [id];
 }
 
+function isLocalServerProvider(providerId: string | undefined): boolean {
+  if (providerId === undefined || providerId.trim().length === 0) return false;
+  return LOCAL_SERVER_VENDORS.some((vendor) => sameProvider(providerId, vendor));
+}
+
+function denyColonForms(candidates: readonly string[]): readonly string[] {
+  const out = new Set<string>(candidates);
+  for (const c of candidates) {
+    if (c.includes(":")) out.add(c.replaceAll(":", "/"));
+  }
+  return [...out];
+}
+
 /** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
 function sameProvider(name: string, providerId: string): boolean {
   const [a, b] = [name, providerId].map((id) => {
@@ -1168,17 +1181,18 @@ function checkModelRules(
     const bareId = withoutProviderName(modelId, providerId);
     candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
   }
-  const matches = (rule: string): boolean => {
+  const denyCandidates = isLocalServerProvider(providerId) ? candidates : denyColonForms(candidates);
+  const matchesIn = (list: readonly string[], rule: string): boolean => {
     const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
-    return candidates.some((candidate) => matchesPolicyPattern(named, candidate));
+    return list.some((candidate) => matchesPolicyPattern(named, candidate));
   };
-  if (models.denylist?.some(matches) === true) {
+  if (models.denylist?.some((rule) => matchesIn(denyCandidates, rule)) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some(matches)) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matchesIn(candidates, rule))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
@@ -1283,3 +1297,95 @@ export function managedModelRefusal(
   const check = checkCurrentModelPolicy(env, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
+
+const VENDOR_DENY_PROBE_MODEL = "__omega_managed_vendor_probe__";
+const MULTI_VENDOR_ROUTERS = new Set(["openrouter", "future-agi", "gateway", "custom"]);
+
+function isKnownPolicyProvider(name: string): boolean {
+  const lc = name.trim().toLowerCase();
+  if (lc.length === 0) return false;
+  return (
+    chatProviderCatalogEntryForBackend(lc) !== undefined ||
+    chatProviderCatalogEntryForBackend(lc.replaceAll("-", "")) !== undefined ||
+    lc === "future-agi" ||
+    lc === "futureagi" ||
+    lc === "gateway" ||
+    lc === "claude-code"
+  );
+}
+
+/**
+ * Check whether a provider can serve at least one permitted model under `settings.models`.
+ * Refuses only when certain: a vendor-wide denylist (e.g. `openai/*`, `*`), an empty allowlist,
+ * or an allowlist in which every rule either names another known provider (for single-vendor
+ * providers) or is itself denied by `models.denylist`. Bare model ids (e.g. `gpt-5.6-terra`,
+ * `gpt-4.1`, `claude-opus-5`, `gemini-2.5-flash`) do not exclude a vendor here; live launch and
+ * model switches enforce the exact model.
+ */
+export function checkManagedProviderHasPermittedModel(
+  settings: ManagedSettings,
+  providerId: string,
+): ManagedCheckResult {
+  const models = settings.models;
+  if (models === undefined) return { allowed: true };
+  const provider = providerId.trim();
+  const providerLc = provider.toLowerCase();
+
+  const probeCandidates = [
+    ...modelRuleForms(VENDOR_DENY_PROBE_MODEL),
+    ...modelRuleForms(`${provider}/${VENDOR_DENY_PROBE_MODEL}`),
+  ];
+  if (
+    models.denylist !== undefined &&
+    models.denylist.some((pat) => {
+      const named = provider.length > 0 ? ruleForProvider(pat, provider) : pat;
+      return probeCandidates.some((c) => matchesPolicyPattern(named, c));
+    })
+  ) {
+    return {
+      allowed: false,
+      reason: `Provider "${provider}" is blocked by managed policy (models.denylist).`,
+    };
+  }
+
+  if (models.allowlist !== undefined) {
+    if (models.allowlist.length === 0) {
+      return {
+        allowed: false,
+        reason: `Provider "${provider}" has no permitted models under managed policy (models.allowlist is empty).`,
+      };
+    }
+    const isRouter = MULTI_VENDOR_ROUTERS.has(providerLc);
+    for (const pat of models.allowlist) {
+      const trimmed = pat.trim();
+      if (trimmed.length === 0) continue;
+      const prefixMatch = /^([^*/:]+)[/:](.+)$/u.exec(trimmed);
+      if (prefixMatch !== null) {
+        const ruleProvider = prefixMatch[1]!.trim();
+        const rest = prefixMatch[2]!.trim();
+        if (sameProvider(ruleProvider, provider)) {
+          const witness = rest.replace(/\*/gu, "probe");
+          if (witness.length > 0 && checkManagedModelPolicy(settings, witness, provider).allowed) {
+            return { allowed: true };
+          }
+          continue;
+        }
+        if (isKnownPolicyProvider(ruleProvider) && !isRouter) {
+          continue;
+        }
+      }
+      const witness = trimmed.replace(/\*/gu, "probe");
+      if (witness.length > 0 && checkManagedModelPolicy(settings, witness, provider).allowed) {
+        return { allowed: true };
+      }
+    }
+    return {
+      allowed: false,
+      reason: `Provider "${provider}" has no permitted models under managed policy (allowed models: ${models.allowlist.join(", ")}).`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";

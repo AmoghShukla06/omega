@@ -318,6 +318,12 @@ describe("omega chat --model azure/<deployment> with an API key", () => {
         ["https://res.example.test:8443/moved"],
       ],
       ["two in a row", "http://res.example.test", 308, ["https://res.example.test/a", "/b"]],
+      [
+        "as many as allowed",
+        "https://res.example.test",
+        308,
+        Array.from({ length: 20 }, (_, at) => `/${at + 1}`),
+      ],
     ])(
       "is followed with the key and the message: %s",
       async (_name, endpoint, status, locations) => {
@@ -369,7 +375,7 @@ describe("omega chat --model azure/<deployment> with an API key", () => {
       [
         "too many",
         "https://res.example.test",
-        ["/1", "/2", "/3", "/4", "/5", "/6"],
+        Array.from({ length: 21 }, (_, at) => `/${at + 1}`),
         "https://res.example.test",
       ],
     ])("stops before anything is sent there: %s", async (_name, endpoint, locations, named) => {

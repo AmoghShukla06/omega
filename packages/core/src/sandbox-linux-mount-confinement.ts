@@ -108,9 +108,9 @@ export const LINUX_MOUNT_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(
 export const LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(["/run", "/var/run"]);
 /** The most directory entries the census reads before it stops (the rest is reported in `skipped`, and a sandbox refuses the command). */
 export const LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES = 100_000;
-/** The fixed refusal when the socket census stopped at its limit: a socket it did not reach would be neither hidden nor probed. */
+/** The refusal when the socket census is incomplete: a socket it did not reach would be neither hidden nor probed. {@link linuxSocketCensusRefusal} adds the cause. */
 export const LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL =
-  "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
+  "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable.";
 /**
  * The dedicated parents whose socket may be hidden by an empty read-only tmpfs over the whole directory, when binding
  * `/dev/null` over a socket planned for the bind fails (a socket in a directory of {@link LINUX_MOUNT_DEDICATED_SOCKET_PARENTS} that
@@ -786,7 +786,7 @@ function walkChildSubtree(
       nestedDirStamps: [],
       nonSocketSymlinks: [],
       found: [],
-      skipped: [{ path: childDir, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      skipped: [{ path: childDir, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON }],
       entryCount: 0,
       complete: false,
       usedProcFallback: false,
@@ -818,7 +818,7 @@ function walkChildSubtree(
       const dirStat = readDirStatResult(directory);
       if (dirStat.status === "missing") continue;
       if (dirStat.status === "error") {
-        skipped.push({ path: directory, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+        skipped.push({ path: directory, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON });
         complete = false;
         continue;
       }
@@ -839,8 +839,8 @@ function walkChildSubtree(
         if (isSocket(directory) || resolvesToSocket(directory)) found.push(directory);
         continue;
       }
-      skipped.push({ path: directory, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
       const outcome = classifyUnreadableChildDir(directory, info, code, procOk, rootProcPaths);
+      skipped.push({ path: directory, reason: outcome.kind === "fail-closed" ? SOCKET_CENSUS_BLOCKING_DIR_REASON : SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
       if (outcome.kind === "fail-closed") {
         complete = false;
       } else if (outcome.kind === "proc-covered") {
@@ -853,7 +853,7 @@ function walkChildSubtree(
     }
     for (const entry of entries) {
       if (budget-- <= 0) {
-        skipped.push({ path: directory, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
+        skipped.push({ path: directory, reason: SOCKET_CENSUS_LIMIT_REASON });
         return {
           childDir,
           childStamp: rootInfo.stamp,
@@ -976,7 +976,7 @@ function scanRootIncremental(
       rootIdentity: "",
       rootSockets: [],
       rootNonSocketSymlinks: [],
-      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON }],
       rootEntryCount: 0,
       children: new Map(),
       complete: false,
@@ -998,7 +998,7 @@ function scanRootIncremental(
       rootIdentity: rootInfo.identity,
       rootSockets: [],
       rootNonSocketSymlinks: [],
-      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON }],
       rootEntryCount: 0,
       children: new Map(),
       complete: false,
@@ -1018,7 +1018,7 @@ function scanRootIncremental(
 
   for (const entry of entries) {
     if (budget-- <= 0) {
-      rootSkipped.push({ path: realRoot, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
+      rootSkipped.push({ path: realRoot, reason: SOCKET_CENSUS_LIMIT_REASON });
       return {
         rootStamp: rootInfo.stamp,
         rootIdentity: rootInfo.identity,
@@ -1185,7 +1185,7 @@ function socketCensus(
     } catch (error) {
       const code = errnoCode(error);
       if (code === "ENOENT" || code === "ENOTDIR") continue;
-      skipped.push({ path: root, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+      skipped.push({ path: root, reason: SOCKET_CENSUS_BLOCKING_DIR_REASON });
       complete = false;
       continue;
     }
@@ -1827,4 +1827,22 @@ export function warnUnrecognisedLinuxMountGate(): void {
 /** Test seam: let the next unrecognised value log again. */
 export function resetLinuxMountGateWarningForTests(): void {
   warnedUnrecognisedGate = false;
+}
+
+/** Why the census is incomplete, as `skipped` says it: it stopped at its limit, or it met a directory it cannot list and cannot rule out. */
+const SOCKET_CENSUS_LIMIT_REASON =
+  `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden`;
+const SOCKET_CENSUS_BLOCKING_DIR_REASON =
+  "the directory cannot be listed by this user, and a command could still reach a socket in it";
+
+/** {@link LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} with the directory that stopped the census, and why. */
+export function linuxSocketCensusRefusal(skipped: readonly { readonly path: string; readonly reason: string }[]): string {
+  const cause = skipped.find(({ reason }) => reason === SOCKET_CENSUS_BLOCKING_DIR_REASON || reason === SOCKET_CENSUS_LIMIT_REASON);
+  if (cause === undefined) return LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL;
+  // Anyone on the host can name a directory in /tmp, and this text reaches a terminal and a model, where somebody may copy
+  // the name into a shell: one line, bounded, and nothing that a shell runs or expands inside double quotes.
+  const name = cause.path.replace(/[\p{C}\p{Zl}\p{Zp}$`\\"]/gu, "?").slice(0, 300);
+  const changed = name === cause.path ? "" : " (not the exact name: cut at 300 characters, or ? stands for a character left out)";
+  // Both crash report scrubbers (core's oss-telemetry/scrub.ts, the CLI's telemetry/crash-scrub.ts) cut from " Cause: " on.
+  return `${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} Cause: "${name}"${changed}: ${cause.reason}.`;
 }

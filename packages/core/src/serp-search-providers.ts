@@ -124,7 +124,7 @@ function readSettings(options: SerpOptions, provider: "serper" | "serpapi", defa
     hl,
     location,
     includeAnswerBox: answerBox ?? true,
-    fetchImpl: (fetchOption as SerpFetch | undefined) ?? (globalThis.fetch as unknown as SerpFetch),
+    fetchImpl: sameHostFetch((fetchOption as SerpFetch | undefined) ?? (globalThis.fetch as unknown as SerpFetch)),
     endpoint: typeof endpoint === "string" ? endpoint.trim() : defaultEndpoint,
     timeoutMs: typeof timeout === "number" ? timeout : WEB_REQUEST_TIMEOUT_MS
   };
@@ -155,7 +155,7 @@ async function readJson(settings: Settings, url: string, init: { method: string;
   } catch (error) {
     if (error instanceof SerpSearchError) throw error;
     // A transport failure's own message can name the URL, which for SerpApi holds the key.
-    throw new SerpSearchError(provider, "provider_error");
+    throw withRedirectReason(new SerpSearchError(provider, "provider_error"), error);
   }
   if (typeof text !== "string" || text.length > MAX_REPLY_CHARS) throw new SerpSearchError(provider, "too_large");
   let parsed: unknown;
@@ -257,3 +257,4 @@ export function createSerpApiSearchPort(options: SerpOptions): WebSearchPort {
     }
   };
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";

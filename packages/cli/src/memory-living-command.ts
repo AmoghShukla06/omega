@@ -14,7 +14,6 @@ import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import {
-  FileMemoryStore,
   OmegaMemoryMcpServer,
   OMEGA_MCP_TOOLS,
   applyAgentSpecModification,
@@ -34,6 +33,7 @@ import {
   type MemoryScope,
   type OmegaHoldoutResult
 } from "@omega/core";
+import { openMemoryFile } from "./project-memory-store.js";
 
 const DEFAULT_STORE_PATH = ".omega/memory.json";
 const DEFAULT_EVOLVE_STATE_PATH = ".omega/evolution-state.json";
@@ -151,7 +151,7 @@ export async function memoryBriefCommand(
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
-  const store = new FileMemoryStore(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath));
   const tenant = resolveTenantFromArgs(args, false);
   const query = flagValue(args, "--query");
   const rawMaxTokens = flagValue(args, "--max-tokens");
@@ -193,7 +193,7 @@ export async function memoryDoctorCommand(
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
-  const store = new FileMemoryStore(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath));
   const tenant = resolveTenantFromArgs(args, false);
   const autoFix = hasFlag(args, "--fix", "--auto-fix");
   const asJson = hasFlag(args, "--json");
@@ -286,7 +286,7 @@ export async function memoryMcpCommand(
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
-  const store = new FileMemoryStore(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath));
   const hasExplicitTenant =
     flagValue(args, "--org", "--org-id") !== undefined ||
     flagValue(args, "--workspace", "--workspace-id", "--project") !== undefined ||
@@ -375,7 +375,7 @@ export async function memoryProxyCommand(
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
-  const store = new FileMemoryStore(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath));
   const rawPort = flagValue(args, "--port");
   const port = rawPort !== undefined ? Math.max(0, Number.parseInt(rawPort, 10) || 0) : 8789;
   const host = flagValue(args, "--host") ?? "127.0.0.1";
@@ -634,7 +634,7 @@ export async function evolveCommand(
   const asJson = hasFlag(args, "--json");
   const nowIso = new Date().toISOString();
 
-  const store = new FileMemoryStore(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath));
   const tenant = resolveTenantFromArgs(args, false);
 
   // 1. Read real living action episodes from governed MemoryStore to compute runtime failure signals.

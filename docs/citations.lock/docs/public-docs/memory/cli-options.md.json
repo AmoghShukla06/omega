@@ -5,7 +5,7 @@
     "docs/public-docs/memory/cli-options.md": {
       "packages/cli/src/memory-command.ts:1405-1430": [{ "text": "options: {", "sha": "f8f7390ad29d" }],
       "packages/cli/src/memory-command.ts:1727-1788": [{ "text": "", "sha": "985f5f790851" }],
-      "packages/cli/src/memory-command.ts:175-210": [{ "text": "return 0;", "sha": "30cb28680a10" }],
+      "packages/cli/src/memory-command.ts:175-210": [{ "text": "return 0;", "sha": "a8e9ea44ee38" }],
       "packages/cli/src/memory-command.ts:2059-2064": [{ "text": "]);", "sha": "2069e3de9707" }],
       "packages/cli/src/memory-command.ts:2092-2129": [{ "text": "if (proofOut !== undefined) {", "sha": "6e8e9e9211cb" }],
       "packages/cli/src/memory-command.ts:2151-2166": [{ "text": "result.mode,", "sha": "8f57c4d7eb47" }],
@@ -15,7 +15,7 @@
       "packages/cli/src/memory-command.ts:2650-2672": [{ "text": "}", "sha": "23434185796d" }],
       "packages/cli/src/memory-command.ts:2730-2743": [{ "text": "const actor = actorFromArgs(args);", "sha": "7af56b810f63" }],
       "packages/cli/src/memory-command.ts:3850-3853": [{ "text": "return { args: [...flags.map((token) => MEMORY_READ_SELECTOR_ALIASES.get(token) ?? token), ...rest] };", "sha": "4433bd8cf57a" }],
-      "packages/cli/src/memory-command.ts:493-561": [{ "text": "async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "c76898ab0d26" }],
+      "packages/cli/src/memory-command.ts:493-561": [{ "text": "async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "6ffd4c7111d6" }],
       "packages/cli/src/memory-command.ts:524": [{ "text": "if (kind !== undefined) input.kind = kind;", "sha": "992a64d6270e" }],
       "packages/cli/src/memory-command.ts:558-592": [{ "text": "? [`masked personal data in ${masked.fields.join(\", \")} (${masked.kinds.join(\", \")}). ${masked.optIn}`]", "sha": "38b50ab9808b" }],
       "packages/cli/src/memory-command.ts:583-588": [{ "text": "const showProvenance = args.includes(\"--provenance\"), allTenants = [ownerId, orgId, workspaceId, agentId, sessionId].every((id) => id === undefined); // no tenant flag: the operator view, which says so (memory-list-tenants.ts)", "sha": "0ad45bab73f4" }],

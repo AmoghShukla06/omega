@@ -135,7 +135,7 @@ describe.each(["memory", "auto"] as const)("ArtifactService (%s catalog)", (cata
     const picture = (await artifacts.load(scope, "picture.png"))!;
     expect([...picture.bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     expect(picture).toMatchObject({
-      mimeType: "image/png", declaredMimeType: "image/png", detectedMimeType: "image/png",
+      mimeType: "image/png", detectedMimeType: "image/png",
       ref: { contentType: "image/png" }
     });
     await artifacts.save(scope, "note.txt", { type: "text", text: "hello" });
@@ -147,22 +147,44 @@ describe.each(["memory", "auto"] as const)("ArtifactService (%s catalog)", (cata
       .rejects.toThrow(/base64/i);
   });
 
-  it("corrects declared MIME types from bytes and records both values", async () => {
-    const artifacts = service();
-    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    await artifacts.save(scope, "mismatch.png", png, { mimeType: "text/plain" });
-    const corrected = (await artifacts.load(scope, "mismatch.png"))!;
-    expect(corrected).toMatchObject({
-      mimeType: "image/png", declaredMimeType: "text/plain", detectedMimeType: "image/png",
-      ref: { contentType: "image/png" }
-    });
+  it("keeps the type the caller gave everywhere, and reports the type found in the bytes beside it", async () => {
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    const given: Array<[string, string | number[], string]> = [
+      ["text/html", "<p>hi</p>", "application/octet-stream"], ["text/html; charset=utf-8", "<p>hi</p>", "application/octet-stream"],
+      ["TEXT/CSV; header=present", "a,b\n", "text/csv"], ["application/x-report", "report", "application/octet-stream"],
+      ["image/svg+xml", "<svg/>", "application/octet-stream"], ["text/plain", png, "image/png"],
+      ["image/png", "<html>not an image</html>", "application/octet-stream"], ["image/png", png, "image/png"]
+    ];
+    const mediaTypes: unknown[] = [];
+    const recording = { root, get: store.get.bind(store),
+      put: (...args: Parameters<ArtifactFS["put"]>) => { mediaTypes.push(args[1]?.mediaType); return store.put(...args); } };
+    const artifacts = new ArtifactService(recording, { catalog });
+    for (const [mimeType, content] of given) {
+      await artifacts.save(scope, "typed", typeof content === "string" ? bytes(content) : Uint8Array.from(content), { mimeType });
+    }
+    expect(mediaTypes).toEqual(given.map(([mimeType]) => mimeType));
+    const reopened = catalog === "auto" ? new ArtifactService(store) : artifacts;
+    for (const [version, [mimeType, , detectedMimeType]] of given.entries()) {
+      expect(await reopened.load(scope, "typed", version)).toMatchObject({ mimeType, declaredMimeType: mimeType, detectedMimeType, ref: { contentType: mimeType } });
+    }
+  });
 
-    await artifacts.save(scope, "markup.png", bytes("<html>not an image</html>"), { mimeType: "image/png" });
-    const rejectedAsMarkup = (await artifacts.load(scope, "markup.png"))!;
-    expect(rejectedAsMarkup).toMatchObject({
-      mimeType: "application/octet-stream", declaredMimeType: "image/png", detectedMimeType: "application/octet-stream",
-      ref: { contentType: "application/octet-stream" }
-    });
+  it.runIf(catalog === "auto")("writes the catalog 1.9.0 wrote, and reads the one other builds wrote with the types swapped", async () => {
+    const catalogPath = path.join(root, ".artifact-catalog.json");
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    await service().save(scope, "logo", png, { mimeType: "application/x-logo" });
+    const written = JSON.parse(await readFile(catalogPath, "utf8")) as { entries: Array<{ versions: Array<Record<string, unknown> & { ref: Record<string, unknown> }> }> };
+    const [version] = written.entries[0]!.versions;
+    expect(Object.keys(version!).sort()).toEqual(["mimeType", "ref", "version"]);
+
+    Object.assign(version!, { mimeType: "image/png", declaredMimeType: "application/x-logo", detectedMimeType: "image/png" });
+    version!.ref["contentType"] = "image/png";
+    await writeFile(catalogPath, JSON.stringify(written));
+    const given = { mimeType: "application/x-logo", declaredMimeType: "application/x-logo", detectedMimeType: "image/png", ref: { contentType: "application/x-logo" } };
+    expect(await service().load(scope, "logo")).toMatchObject(given);
+    await service().save(scope, "other", bytes("rewrites the catalog"));
+    expect(await service().load(scope, "logo")).toMatchObject(given);
+    expect(await readFile(catalogPath, "utf8")).not.toContain("declaredMimeType");
   });
 
   it("normalizes an omitted store ref size before publishing readable versions", async () => {

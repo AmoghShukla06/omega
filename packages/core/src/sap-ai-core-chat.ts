@@ -187,7 +187,7 @@ export class SapAiCoreChatProvider implements ModelProvider {
       model: options.model,
       baseUrl: apiUrl,
       token: bearer,
-      fetch: sapTransport({ base: fetchImpl, apiUrl, deployment, oauth, settings, providerId: id }),
+      fetch: markKeepsToHost(sapTransport({ base: keepModelFetchOnHost(fetchImpl), apiUrl, deployment, oauth, settings, providerId: id })),
       defaultHeaders: { "ai-resource-group": resourceGroup, ...(options.defaultHeaders ?? {}) },
       ...modelCallDeadlineOptions(options)
     });
@@ -431,3 +431,5 @@ function utf8Length(text: string): number {
 
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "./path-segment.js";
+import { keepModelFetchOnHost } from "./model-no-send.js";
+import { markKeepsToHost } from "./same-host-fetch.js";

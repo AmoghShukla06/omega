@@ -35,6 +35,7 @@ import {
   chmodSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
@@ -42,7 +43,9 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parseFrontmatterYaml } from "@omega/core";
+import { editOverlayYaml, OverlayYamlEditError } from "./overlay-yaml-edit.js";
 import { connectHomeDir, isConnectVendor } from "./store.js";
 import { regExpTest } from "../own-fields.js";
 import { isEnvironmentVariableName } from "../environment-variable-name.js";
@@ -893,9 +896,11 @@ function withoutQuotedSource(message: string): string {
 
 /** Parse overlay text as JSON or the safe YAML subset (no anchors, tags or code: core's frontmatter parser). */
 export function parseOverlayText(
-  text: string,
+  raw: string,
   format: "json" | "yaml",
 ): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: string } {
+  // Some Windows editors start a file with a byte order mark.
+  const text = raw.replace(/^\uFEFF/u, "");
   if (format === "json") {
     try {
       return { ok: true, value: JSON.parse(text) as unknown };
@@ -923,17 +928,53 @@ export function parseOverlayText(
         : "";
     return {
       ok: false,
-      error: `not valid YAML${line}: ${error instanceof Error ? printable(error.message) : "parse error"}`,
+      error: `not valid YAML${line}: ${(error instanceof Error ? YAML_PROBLEM.exec(error.message)?.[0] : undefined) ?? "parse error"}`,
     };
   }
+}
+
+/**
+ * Whether the model registry in `dir` says that its provider `id` uses the stored key `account`: "unreadable" when that
+ * cannot be told, "missing" when there is no file. For what a command says about a key before anyone deletes it.
+ */
+export function overlayUseOfStoredKey(
+  dir: string,
+  id: string,
+  account: string,
+): "used" | "unused" | "missing" | "unreadable" {
+  const file = readOverlayIn(dir, "global");
+  if (file.errors.length > 0) return "unreadable";
+  if (!file.exists) {
+    try {
+      // A folder that may not be looked into has no visible file either.
+      return readdirSync(dir).some((name) => MODEL_REGISTRY_FILE_NAMES.some((own) => own === name))
+        ? "unreadable"
+        : "missing";
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      return code === "ENOENT" || code === "ENOTDIR" ? "missing" : "unreadable";
+    }
+  }
+  const auth = file.doc?.providers?.[id]?.auth;
+  return auth !== undefined && "credential" in auth && auth.credential === account
+    ? "used"
+    : "unused";
 }
 
 /** Read one layer's file (or report its absence). Never throws. */
 export function readOverlayFile(
   layer: OverlayLayer,
   options: OverlayLocationOptions = {},
+  onText?: (text: string) => void,
 ): OverlayFileState {
-  const dir = overlayDirectory(layer, options);
+  return readOverlayIn(overlayDirectory(layer, options), layer, onText);
+}
+
+function readOverlayIn(
+  dir: string,
+  layer: OverlayLayer,
+  onText?: (text: string) => void,
+): OverlayFileState {
   const present = MODEL_REGISTRY_FILE_NAMES.filter((name) => statKey(path.join(dir, name)) !== "-");
   if (present.length === 0) {
     return {
@@ -959,6 +1000,7 @@ export function readOverlayFile(
   let text: string;
   try {
     text = readFileSync(file, "utf8");
+    onText?.(text);
   } catch (error) {
     return {
       layer,
@@ -1025,7 +1067,7 @@ export interface MergedModelRegistry {
   readonly files: readonly OverlayFileState[];
   readonly providers: readonly MergedOverlayProvider[];
   readonly refusedProviders: readonly RefusedProjectProvider[];
-  /** Capability fields a project entry set for a provider of the person's own that only their file may set. */
+  /** Capability fields a project entry set for the person's own provider, or a model of it, that only their file may set. */
   readonly ignoredCapabilities: readonly { readonly id: string; readonly fields: readonly string[] }[];
   readonly models: readonly MergedOverlayModel[];
   readonly hide: readonly string[];
@@ -1071,8 +1113,9 @@ export function keepsConnection(base: OverlayProvider, top: OverlayProvider): bo
 }
 
 /**
- * The capability fields a project may set for a provider of the person's own. `tokenParameter` (how the output limit is
- * sent) and `fast` (a dearer tier) decide what a request can cost, so they stay with the person's file.
+ * The capability fields a project may set for a provider of the person's own, or for a model of it. `tokenParameter`
+ * (how the output limit is sent) and `fast` (a dearer tier) decide what a request can cost, so they stay with the
+ * person's file.
  */
 const PROJECT_CAPABILITIES: ReadonlySet<string> = new Set([
   "tools",
@@ -1084,10 +1127,23 @@ const PROJECT_CAPABILITIES: ReadonlySet<string> = new Set([
   "reasoningField",
 ] satisfies (keyof OverlayCapabilities)[]);
 
+/** A project's `asked` for the person's own provider or model: what it may set, and the names of the rest. */
+function projectCapabilities(asked: OverlayCapabilities | undefined): {
+  readonly used: OverlayCapabilities | undefined;
+  readonly ignored: readonly string[];
+} {
+  const fields = Object.entries(asked ?? {});
+  const used = fields.filter(([field]) => PROJECT_CAPABILITIES.has(field));
+  return {
+    used: used.length > 0 ? Object.fromEntries(used) : undefined,
+    ignored: fields.map(([field]) => field).filter((field) => !PROJECT_CAPABILITIES.has(field)),
+  };
+}
+
 /**
  * Merge validated layers, lowest precedence first. Pure. Only a provider's label, default model and the capabilities
  * above merge across layers, and only when the later layer leaves the connection alone; an entry that changes it is
- * refused whole.
+ * refused whole. A later layer's entry for a model of that provider may set the same capabilities and no others.
  */
 export function mergeOverlayLayers(
   layers: readonly { readonly layer: OverlayLayer; readonly doc: ModelRegistryOverlayDocument }[],
@@ -1104,23 +1160,32 @@ export function mergeOverlayLayers(
       if (previous === undefined || previous.layer === layer) {
         providers.set(id, { ...provider, id, layer });
       } else if (keepsConnection(previous, provider)) {
-        const asked = Object.entries(provider.capabilities ?? {});
-        const used = asked.filter(([field]) => PROJECT_CAPABILITIES.has(field));
-        const fields = asked.map(([field]) => field).filter((field) => !PROJECT_CAPABILITIES.has(field));
-        if (fields.length > 0) ignoredCapabilities.push({ id, fields });
+        const { used, ignored } = projectCapabilities(provider.capabilities);
+        if (ignored.length > 0) ignoredCapabilities.push({ id, fields: ignored });
         providers.set(id, {
           ...previous,
           ...(provider.label !== undefined ? { label: provider.label } : {}),
           ...(provider.defaultModel !== undefined ? { defaultModel: provider.defaultModel } : {}),
-          ...(used.length > 0
-            ? { capabilities: { ...previous.capabilities, ...Object.fromEntries(used) } }
-            : {}),
+          ...(used !== undefined ? { capabilities: { ...previous.capabilities, ...used } } : {}),
         });
       } else {
         refusedProviders.push({ id, baseUrl: provider.baseUrl });
       }
     }
-    for (const model of doc.models ?? []) {
+    // The providers an earlier layer defined: the person's own, while the project's file is merged.
+    const owned = new Set(
+      [...providers.values()].filter((own) => own.layer !== layer).map(({ id }) => id.toLowerCase()),
+    );
+    for (const entry of doc.models ?? []) {
+      let model = entry;
+      if (owned.has(entry.provider.toLowerCase())) {
+        const { used, ignored } = projectCapabilities(entry.capabilities);
+        if (ignored.length > 0) {
+          const { capabilities: _asked, ...rest } = entry;
+          model = { ...rest, ...(used !== undefined ? { capabilities: used } : {}) };
+          ignoredCapabilities.push({ id: `${entry.provider}/${entry.id}`, fields: ignored });
+        }
+      }
       const key = modelKey(model.provider, model.id);
       const previous = models.get(key);
       models.set(key, { ...(previous !== undefined ? mergeModel(previous, model) : model), layer });
@@ -1438,6 +1503,10 @@ export interface EditableOverlay {
   readonly path: string;
   readonly format: "json" | "yaml";
   readonly exists: boolean;
+  /** The document as the file held it when it was opened. */
+  readonly opened?: ModelRegistryOverlayDocument;
+  /** The file's text when it was opened or last saved; undefined when there was no file. */
+  text?: string;
   doc: ModelRegistryOverlayDocument;
 }
 
@@ -1448,7 +1517,8 @@ export function openOverlayForEdit(
 ):
   | { readonly ok: true; readonly overlay: EditableOverlay }
   | { readonly ok: false; readonly path: string; readonly errors: readonly string[] } {
-  const file = readOverlayFile(layer, options);
+  let text: string | undefined;
+  const file = readOverlayFile(layer, options, (read) => (text = read));
   if (file.errors.length > 0) return { ok: false, path: file.path, errors: file.errors };
   return {
     ok: true,
@@ -1457,6 +1527,8 @@ export function openOverlayForEdit(
       path: file.path,
       format: file.format,
       exists: file.exists,
+      ...(file.doc !== undefined ? { opened: file.doc } : {}),
+      ...(text !== undefined ? { text } : {}),
       doc: file.doc ?? { version: MODEL_REGISTRY_OVERLAY_VERSION },
     },
   };
@@ -1485,6 +1557,8 @@ function yamlScalar(value: unknown): string {
     : JSON.stringify(text);
 }
 
+const NEW_OVERLAY_YAML_HEADER = "# Omega model registry overlay (omega models --help)\n";
+
 /** Emit the overlay's JSON-shaped value as block YAML the subset parser reads back. */
 export function toOverlayYaml(value: unknown, indent = 0): string {
   const pad = " ".repeat(indent);
@@ -1505,7 +1579,8 @@ export function toOverlayYaml(value: unknown, indent = 0): string {
     return Object.keys(value)
       .map((key) => {
         const item = value[key];
-        const name = yamlScalar(key);
+        // A key is read back exactly as written, so one that starts with a digit takes no quotes either.
+        const name = regExpTest(/^[A-Za-z0-9_][A-Za-z0-9._/@+-]*$/, key) ? key : yamlScalar(key);
         if (Array.isArray(item)) {
           if (item.every((entry) => !isPlainObject(entry) && !Array.isArray(entry)))
             return `${pad}${name}: [${item.map(yamlScalar).join(", ")}]\n`;
@@ -1523,6 +1598,112 @@ export function toOverlayYaml(value: unknown, indent = 0): string {
   return `${pad}${yamlScalar(value)}\n`;
 }
 
+/** Where two documents first differ, such as `models[2].name`. */
+function firstDifference(left: unknown, right: unknown, at = ""): string {
+  const lists = Array.isArray(left) && Array.isArray(right);
+  if (!lists && !(isPlainObject(left) && isPlainObject(right))) return at;
+  const [a, b] = [left, right] as Record<string, unknown>[];
+  const key = [...new Set([...Object.keys(a!), ...Object.keys(b!)])].find(
+    (each) => !isDeepStrictEqual(own(a!, each), own(b!, each)),
+  );
+  if (key === undefined) return at;
+  const name = lists ? `${at}[${key}]` : at === "" ? key : `${at}.${key}`;
+  return firstDifference(own(a!, key), own(b!, key), printable(name));
+}
+
+/** What the YAML parser says about a line, without the text of the line: that can hold a key. */
+const YAML_PROBLEM =
+  /^(?:Unterminated (?:quoted string|inline array|inline map)|Malformed inline flow value|Inline map entry is not "key: value"|Expected a "key: value" entry|Frontmatter (?:has|must) [^"'`]*)/;
+
+/** Where a text that `was` does not have would not come back from a YAML file as `now` holds it. */
+function unreadableText(was: unknown, now: unknown, at = ""): string | undefined {
+  if (isDeepStrictEqual(was, now)) return undefined;
+  if (typeof now === "string") {
+    const back = parseOverlayText(`value: ${yamlScalar(now)}`, "yaml");
+    return back.ok && isPlainObject(back.value) && back.value.value === now ? undefined : at;
+  }
+  if (!Array.isArray(now) && !isPlainObject(now)) return undefined;
+  for (const [key, value] of Object.entries(now)) {
+    const name = Array.isArray(now) ? `${at}[${key}]` : at === "" ? key : `${at}.${key}`;
+    const old = Array.isArray(was) || isPlainObject(was) ? own(was as Record<string, unknown>, key) : undefined;
+    const found = unreadableText(old, value, printable(name));
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/**
+ * The text of a `models.yaml` people edit by hand, changed in place: comments, order and layout stay. The result is
+ * read back, and anything but exactly the asked-for document is refused.
+ */
+function editedOverlayText(
+  overlay: EditableOverlay,
+  wanted: ModelRegistryOverlayDocument,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly errors: readonly string[] } {
+  const refuse = (why: string) =>
+    ({ ok: false, errors: [`${overlay.path} cannot be changed in place without losing text in it: ${why}. Edit it by hand`] }) as const;
+  const plain = (doc: ModelRegistryOverlayDocument) => JSON.parse(JSON.stringify(documentForDisk(doc))) as Record<string, unknown>;
+  // As it is read back: levels in order, labels trimmed.
+  const body = plain(wanted);
+  const read = (text: string): { readonly doc?: Record<string, unknown>; readonly error?: string } => {
+    const parsed = parseOverlayText(text, "yaml");
+    if (!parsed.ok) return { error: parsed.error };
+    const checked = validateModelRegistryOverlay(parsed.value);
+    return checked.ok ? { doc: plain(checked.doc) } : { error: checked.errors[0] ?? "not valid" };
+  };
+  let raw: string;
+  try {
+    raw = readFileSync(overlay.path, "utf8");
+  } catch (error) {
+    return { ok: false, errors: [`could not read ${overlay.path}: ${(error as NodeJS.ErrnoException).code ?? "read error"}`] };
+  }
+  // Some editors start a file with a byte order mark. It is no indentation, and it stays.
+  const mark = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const text = raw.slice(mark.length);
+  if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
+  const before = read(text).doc;
+  if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
+    return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
+  try {
+    const edited = editOverlayYaml(text, before, body, {
+      block: toOverlayYaml,
+      scalar: yamlScalar,
+      read: (piece) => parseFrontmatterYaml(`value: ${piece}`).value,
+      identity: (item) =>
+        isPlainObject(item) && typeof item.id === "string" && typeof item.provider === "string"
+          ? modelKey(item.provider, item.id)
+          : JSON.stringify(item),
+    });
+    const back = read(edited);
+    if (isDeepStrictEqual(back.doc, body)) return { ok: true, text: mark + edited };
+    const lines = text.split("\n");
+    const changed = edited.split("\n").findIndex((line, i) => line !== lines[i]) + 1;
+    // Only the field and the line: a value can be a key someone typed.
+    const field = unreadableText(before, body);
+    const at = /^not valid YAML \(line (\d+)\)/.exec(back.error ?? "")?.[1] ?? changed;
+    const why =
+      field !== undefined && back.error !== undefined
+        ? `${field} would leave the file unreadable`
+        : (back.error ?? `${firstDifference(back.doc, body)} would have another value`);
+    return refuse(`the change at line ${at} would not be read back as asked: ${why}`);
+  } catch (error) {
+    return refuse(error instanceof OverlayYamlEditError ? error.message : "its layout is not one Omega can edit");
+  }
+}
+
+/** Whether the folder still holds the file, and only the file, that `overlay` was read from, unchanged. */
+function isAsOpened(overlay: EditableOverlay): boolean {
+  const dir = path.dirname(overlay.path);
+  const present = MODEL_REGISTRY_FILE_NAMES.filter((name) => statKey(path.join(dir, name)) !== "-");
+  if (overlay.text === undefined) return present.length === 0;
+  if (present.length !== 1 || present[0] !== path.basename(overlay.path)) return false;
+  try {
+    return readFileSync(overlay.path, "utf8") === overlay.text;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Validate and write one layer atomically (temp file + rename). The global file is private (0600 in a 0700
  * directory), like everything else in the Omega home. Returns the errors instead of writing an invalid document.
@@ -1535,17 +1716,25 @@ export function writeOverlay(
   const body = documentForDisk(overlay.doc);
   const check = validateModelRegistryOverlay(JSON.parse(JSON.stringify(body)) as unknown);
   if (!check.ok) return { ok: false, errors: check.errors };
-  const text =
+  const next =
     overlay.format === "json"
-      ? `${JSON.stringify(body, null, 2)}\n`
-      : `# Omega model registry overlay (omega models --help)\n${toOverlayYaml(body)}`;
+      ? ({ ok: true, text: `${JSON.stringify(body, null, 2)}\n` } as const)
+      : editedOverlayText(overlay, check.doc);
+  if (!next.ok) return next;
   const dir = path.dirname(overlay.path);
   const tmp = `${overlay.path}.${randomUUID()}.tmp`;
   const mode = overlay.layer === "global" ? 0o600 : 0o644;
   try {
     mkdirSync(dir, { recursive: true, ...(overlay.layer === "global" ? { mode: 0o700 } : {}) });
-    writeFileSync(tmp, text, { encoding: "utf8", mode });
+    writeFileSync(tmp, next.text, { encoding: "utf8", mode });
+    // The last step before the save, whatever came in between: another command that took over a lock held too long, or
+    // an editor.
+    if (!isAsOpened(overlay)) {
+      rmSync(tmp, { force: true });
+      return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
+    }
     renameSync(tmp, overlay.path);
+    overlay.text = next.text;
     chmodSync(overlay.path, mode);
   } catch (error) {
     try {

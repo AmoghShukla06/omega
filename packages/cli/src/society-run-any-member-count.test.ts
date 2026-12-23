@@ -59,7 +59,13 @@ function swarmModel(
     readonly delayMs?: number;
   } = {},
 ) {
-  const stats = { memberCalls: 0, inFlight: 0, peak: 0, specs: [] as Array<string | undefined> };
+  const stats = {
+    memberCalls: 0,
+    inFlight: 0,
+    peak: 0,
+    specs: [] as Array<string | undefined>,
+    prompts: [] as string[],
+  };
   const provider: ModelProvider = {
     id: "scripted-swarm",
     supports: ["text"],
@@ -78,6 +84,7 @@ function swarmModel(
       const member = prompt.includes(ELASTIC_MEMBER);
       if (member) {
         stats.memberCalls += 1;
+        stats.prompts.push(prompt);
         stats.inFlight += 1;
         stats.peak = Math.max(stats.peak, stats.inFlight);
       }
@@ -217,6 +224,23 @@ describe("elastic runs any number of members, bounded by the width", { timeout: 
     expect(model.stats.peak).toBe(16);
   });
 
+  it("a plan with more parts than --max-agents reaches the members whole, and the report counts the members", async () => {
+    const model = swarmModel(10, { part: (i) => `survey package ${String.fromCharCode(97 + i)}.` });
+    const result = await run(
+      ["--route", "elastic", "--max-agents", "3", "--json"],
+      model.resolveModel,
+    );
+    expect(result.code, result.err).toBe(0);
+    expect(model.stats.memberCalls).toBe(3);
+    for (let i = 0; i < 10; i += 1) {
+      const part = `survey package ${String.fromCharCode(97 + i)}.`;
+      expect(
+        model.stats.prompts.filter((prompt) => prompt.includes(part)),
+        part,
+      ).toHaveLength(1);
+    }
+    expect((JSON.parse(result.out) as RunReport).members).toHaveLength(3);
+  });
   it("the text report lists the first 50 members and says how many there are", async () => {
     const result = await run(
       ["--route", "elastic", "--max-agents", "60", "--max-concurrent-subtasks", "8"],

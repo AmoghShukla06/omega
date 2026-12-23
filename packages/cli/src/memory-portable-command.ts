@@ -15,7 +15,6 @@ import path from "node:path";
 import {
   captureMemoryRecallProbes,
   exportPortableMemoryBundleFromStore,
-  FileMemoryStore,
   formatPortableMemoryVerification,
   importPortableMemoryBundle,
   parsePortableMemoryBundle,
@@ -28,6 +27,7 @@ import {
 } from "@omega/core";
 import { requestsHelp } from "./cli-command-help.js";
 import type { MemoryCommandIo } from "./memory-command.js";
+import { openMemoryFile } from "./project-memory-store.js";
 
 const EXPORT_USAGE = `Usage:
   omega memory export --out <bundle.json> [--store .omega/memory.json] [--exporter-id id] [--note "..."]
@@ -76,7 +76,7 @@ async function memoryExport(args: string[], io: MemoryCommandIo, storePath: stri
   if (sealKeyId !== undefined && sealKey === undefined) {
     throw new Error("--seal-key-id needs --seal-key-env: the id labels a keyed seal, and without a key the export is unkeyed.");
   }
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const recallProbes = await captureMemoryRecallProbes(store, valuesAfter(args, "--probe").map((text) => probeQuery(text, args)));
   const bundle = await exportPortableMemoryBundleFromStore(store, {
     exporterId: valueAfter(args, "--exporter-id") ?? `omega-cli:${path.basename(storePath)}`,
@@ -142,7 +142,7 @@ async function memoryImport(args: string[], io: MemoryCommandIo, storePath: stri
     ]);
     return collisions.length > 0 ? 1 : 0;
   }
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const result = await importPortableMemoryBundle(bundle, store, { preserveIds, ...(sealKey !== undefined ? { sealKey } : {}) });
   const recall = bundle.manifest.recallProbes.length > 0 ? await verifyPortableMemoryRecall(bundle, store) : undefined;
   const carried = result.carried ?? { blocks: 0, links: 0, operations: 0 };
@@ -164,7 +164,7 @@ async function memoryImport(args: string[], io: MemoryCommandIo, storePath: stri
 
 /** Ids in the bundle (records, blocks, links, log entries) that the store already holds. */
 async function idsAlreadyInStore(bundle: PortableMemoryBundle, storePath: string): Promise<string[]> {
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const held = new Set(
     [...(await store.list()), ...(await store.listBlocks()), ...(await store.listLinks()), ...(await store.listOperations())].map(
       (item) => item.id

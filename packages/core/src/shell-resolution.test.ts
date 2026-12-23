@@ -34,28 +34,16 @@ describe("resolveShell", () => {
     ).toEqual(["/opt/bin/zsh", "-lc", "echo selected && true"]);
   });
 
-  it("uses a supported SHELL when no Omega override is set", () => {
-    expect(
-      resolveShell({
-        env: { SHELL: "/usr/local/bin/bash" },
-        hasExecutable: installed("/usr/local/bin/bash"),
-      }),
-    ).toEqual({
-      name: "bash",
-      executable: "/usr/local/bin/bash",
-      source: "SHELL",
-    });
-  });
-
-  it("falls back to bash for a login shell outside this POSIX slice", () => {
-    expect(
-      resolveShell({ env: { SHELL: "/usr/bin/fish" }, hasExecutable: installed("bash") }),
-    ).toEqual({
-      name: "bash",
-      executable: "bash",
-      source: "default",
-    });
-  });
+  it.each(["/bin/zsh", "/usr/local/bin/bash", "/usr/bin/fish", ""])(
+    "uses bash when no Omega override is set, whatever the login shell is (SHELL=%s)",
+    (loginShell) => {
+      expect(resolveShell({ env: { SHELL: loginShell }, hasExecutable: () => true })).toEqual({
+        name: "bash",
+        executable: "bash",
+        source: "default",
+      });
+    },
+  );
 
   it("rejects an explicit unsupported override with a migration path", () => {
     expect(() =>
@@ -71,7 +59,7 @@ describe("resolveShell", () => {
       },
       "sandbox",
     );
-    expect(shell).toEqual({ name: "zsh", executable: "/usr/bin/zsh", source: "SHELL" });
+    expect(shell).toEqual({ name: "bash", executable: "bash", source: "default" });
     expect(shellExecutableForSandbox(shell, "sandbox")).toBe("bash");
   });
 
@@ -101,15 +89,23 @@ describe("resolveShell", () => {
 
   it("reports a supported but missing shell as an actionable error", () => {
     try {
-      resolveShell({ env: { SHELL: "/usr/bin/zsh" }, hasExecutable: installed("bash") });
+      resolveShell({ env: { OMEGA_SHELL: "/usr/bin/zsh" }, hasExecutable: installed("bash") });
       throw new Error("expected shell resolution to fail");
     } catch (error) {
       expect(error).toBeInstanceOf(ShellResolutionError);
       expect((error as ShellResolutionError).code).toBe("missing");
       expect((error as Error).message).toContain(
-        'Shell "/usr/bin/zsh" from SHELL was not found or is not executable',
+        'Shell "/usr/bin/zsh" from OMEGA_SHELL was not found or is not executable',
       );
       expect((error as Error).message).toContain("Install zsh");
     }
+  });
+
+  it("says how to go on when bash is not installed", () => {
+    expect(() =>
+      resolveShell({ env: { SHELL: "/bin/zsh" }, hasExecutable: installed("/bin/zsh") }),
+    ).toThrow(
+      "Omega runs command lines with bash, and bash was not found. Install bash, or set OMEGA_SHELL to another bash or zsh, such as OMEGA_SHELL=/bin/zsh.",
+    );
   });
 });

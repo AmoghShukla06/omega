@@ -18,6 +18,7 @@ import {
   scrubTelemetryString,
   setOssTelemetryEnabled
 } from "./index.js";
+import { linuxSocketCensusRefusal } from "../sandbox-linux-mount-confinement.js";
 
 const FIXTURE_KEY = ["phc", "fixtureprojectkey0123456789abcdef"].join("_");
 const FAKE_OPENAI_KEY = ["sk", "proj", "fixture0123456789abcdef012345"].join("-");
@@ -281,6 +282,17 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(direct.$exception_message).not.toContain(FAKE_OPENAI_KEY);
     } finally {
       await sink.close();
+    }
+  });
+
+  it("leaves out the directory that the sandbox's socket search names, whatever its name holds", () => {
+    const reason = "the directory cannot be listed by this user, and a command could still reach a socket in it";
+    for (const name of ["Acme Merger 2027/q3 plan", "文档", "café-projekt", "acme-client"]) {
+      const refusal = linuxSocketCensusRefusal([{ path: `/tmp/${name}`, reason }]);
+      expect(refusal).toContain(name);
+      const sent = JSON.stringify(buildScrubbedExceptionProperties(new Error(refusal), { surface: "sdk-ts" }));
+      expect(sent).toContain("could be left reachable.");
+      for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"]) expect(sent, name).not.toContain(part);
     }
   });
 

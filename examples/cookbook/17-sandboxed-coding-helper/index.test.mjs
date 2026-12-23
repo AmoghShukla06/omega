@@ -63,8 +63,7 @@ test("the approver saw every write and shell line; the sandbox still stopped the
     assert.equal(existsSync(join(workspace, "..", "FIXED.txt")), false);
     // 2. commandApproval graded `rm -rf` high and refused it before it ran.
     assert.equal(byId.clean.ok, false);
-    // The line runs in the shell OMEGA_SHELL or SHELL names (`/bin/bash`, `/bin/zsh`), else `bash`.
-    assert.match(byId.clean.error, /^Sandbox command-approval requires_approval \(risk high\): (?:\S*\/)?(?:bash|zsh) -c 'rm -rf src' .*recursive_force_remove/);
+    assert.match(byId.clean.error, /^Sandbox command-approval requires_approval \(risk high\): bash -c 'rm -rf src' .*recursive_force_remove/);
     assert.equal(existsSync(join(workspace, "src", "math.mjs")), true);
     // 3. inheritEnv: false: the shell did not see the parent's token.
     assert.equal(byId.token.ok, true);

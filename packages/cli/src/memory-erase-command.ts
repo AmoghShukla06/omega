@@ -180,7 +180,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const dryRun = switches.has("--dry-run");
   const verbose = switches.has("--verbose");
   const words = selectionWords(selection);
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const sessions = new Set(sessionIds);
   const records = (await store.list()).filter((record) => memoryEraseSelects(record, selection, sessions)); const withBlocks = switches.has("--blocks"); const blocks = withBlocks ? (await store.listBlocks()).filter((block) => memoryEraseSelectsBlock(block, selection)) : []; const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // --blocks, --transcripts
   if (records.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0) {
@@ -200,7 +200,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ]);
     return 0;
   }
-  const reason = last("--reason") ?? DEFAULT_REASON;
+  const reason = last("--reason") ?? DEFAULT_REASON; requireWritableMemory(store);
   const requestedBy = last("--requested-by") ?? requestedByDefault(selection);
   // The receipt folder is made and checked BEFORE anything is erased, so a folder that cannot take the receipts erases nothing.
   const receiptFiles = new Map(ids.map((id) => [id, path.join(receiptDir, `${id}.json`)]));
@@ -455,7 +455,7 @@ function output(io: MemoryEraseIo, json: boolean, body: unknown, lines: readonly
 }
 // (S8): `--blocks`, appended so no line above moves. Each selected block (its owner is --user, or its workspace is
 // --workspace-id) is erased with verifiablyEraseMemoryBlock after the records, and its receipt is written to <receipt-dir>/<blockId>.json.
-import { eraseMemoryBlockWithReceipt, memoryBlockShortIdOf, memoryEraseSelectsBlock, summarizeMemoryBlockErasure, writeMemoryBlockReceipt } from "./memory-block-erasure.js";
+import { eraseMemoryBlockWithReceipt, memoryBlockShortIdOf, memoryEraseSelectsBlock, summarizeMemoryBlockErasure, writeMemoryBlockReceipt } from "./memory-block-erasure.js"; import { openMemoryFile, requireWritableMemory } from "./project-memory-store.js";
 import type { MemoryBlock, MemoryBlockErasureReceipt } from "@omega/memory";
 
 async function eraseSelectedBlocks(store: FileMemoryStore, blocks: readonly MemoryBlock[], receiptDir: string, options: { readonly reason: string; readonly requestedBy: string }): Promise<MemoryBlockErasureReceipt[]> {
@@ -521,7 +521,7 @@ async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, value
   } catch {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The store ${shown(path.basename(storePath))} does not exist or cannot be read, so no receipt can be re-checked against it.`, "Pass --store with the store the receipts were written from."), 1);
   }
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const checked: VerifiedReceiptFile[] = [];
   for (const file of names) {
     const receipt = await readReceiptFile(path.join(receiptDir, file));

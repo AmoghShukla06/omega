@@ -54,7 +54,7 @@ export async function checkStudioKey(provider: StudioProviderDefinition, key: st
     ? { "x-api-key": key, "anthropic-version": "2023-06-01" }
     : { authorization: `Bearer ${key}` };
   try {
-    const response = await timed(route.url, { method: "GET", headers: { accept: "application/json", ...headers } });
+    const response = await timed(route.url, { method: "GET", redirect: "error", headers: { accept: "application/json", ...headers } });
     await response.body?.cancel().catch(() => undefined);
     return verdict(provider, response.status);
   } catch (error) {
