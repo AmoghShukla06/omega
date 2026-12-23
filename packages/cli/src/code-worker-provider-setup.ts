@@ -163,7 +163,7 @@ export async function codeWorkerProviderFromArgs(
     // Native Anthropic Messages API — Anthropic's /v1/messages is not OpenAI-compatible, so the
     // code-worker (and the Terminal-Bench bridge that drives it) needs the dedicated provider.
     const anthropicId = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
-    const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6";
+    const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6"; requirePermittedModel(env, anthropicModel, "anthropic");
     const anthropicAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
     const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
     const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
@@ -208,7 +208,7 @@ export async function codeWorkerProviderFromArgs(
     });
   }
   const id = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
-  const model = selectedModel;
+  const model = selectedModel; requirePermittedModel(env, model, "openai");
   const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? "https://api.openai.com/v1";
   const apiKeyEnv = valueAfter(args, "--api-key-env") ?? "OPENAI_API_KEY";
   const apiKey = valueAfter(args, "--api-key") ?? env[apiKeyEnv];
@@ -520,3 +520,4 @@ function awaitWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal | unde
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
+import { requirePermittedModel } from "./model-policy.js";

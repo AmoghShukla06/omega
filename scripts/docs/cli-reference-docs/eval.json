@@ -60,6 +60,8 @@
       "default": "1"
     },
     "--fail-on-regression": "Use separate exit codes for a failed gate, a usage or configuration error, and an errored run.",
-    "--junit": "Write a JUnit XML report to this path."
+    "--junit": "Write a JUnit XML report to this path.",
+    "--record-run": "Save the run to the eval store.",
+    "--label": "A label saved with the recorded run."
   }
 }

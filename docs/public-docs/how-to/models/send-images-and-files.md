@@ -88,7 +88,7 @@ export async function main(imagePath = "receipt.png", model = "openai:gpt-4o-min
 
 <details><summary>Source</summary>
 
-A request whose parts need a modality the provider does not declare is refused before it is sent (`packages/core/src/runtime.ts:10494-10497`). What each provider declares: `packages/core/src/models.ts:1121-1122` (Chat Completions: text, image, and file when `pdfAsImageUrl` or `pdfAsFilePart` is set), `packages/core/src/models.ts:2353` (Responses: text, image, file), `packages/core/src/models.ts:4472` (Anthropic: text, image, file), `packages/core/src/vertex-gemini-stream.ts:209-210` (Gemini on Vertex AI: text, image, file, audio).
+A request whose parts need a modality the provider does not declare is refused before it is sent (`packages/core/src/runtime.ts:10545-10548`). What each provider declares: `packages/core/src/models.ts:1140-1141` (Chat Completions: text, image, and file when `pdfAsImageUrl` or `pdfAsFilePart` is set), `packages/core/src/models.ts:2393` (Responses: text, image, file), `packages/core/src/models.ts:4516` (Anthropic: text, image, file), `packages/core/src/vertex-gemini-stream.ts:209-210` (Gemini on Vertex AI: text, image, file, audio).
 
 </details>
 
@@ -188,7 +188,7 @@ export async function askVertexGemini(parts: ContentPart[], tokenSource: () => P
 
 <details><summary>Source</summary>
 
-The Responses provider's parts: `packages/core/src/models.ts:8373-8420`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5822-5860`, `packages/core/src/models.ts:5866-5895`, `packages/core/src/models.ts:4575-4579`. Chat Completions' image part and file label: `packages/core/src/models.ts:7788-7797`, `packages/core/src/models.ts:7799-7803`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
+The Responses provider's parts: `packages/core/src/models.ts:8418-8465`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5867-5905`, `packages/core/src/models.ts:5911-5940`, `packages/core/src/models.ts:4619-4623`. Chat Completions' image part and file label: `packages/core/src/models.ts:7833-7842`, `packages/core/src/models.ts:7844-7848`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
 
 </details>
 
@@ -203,7 +203,7 @@ The Responses provider's parts: `packages/core/src/models.ts:8373-8420`. Anthrop
 
 <details><summary>Source</summary>
 
-The OpenAI provider's image bound (`packages/core/src/models.ts:2496-2518`). The file shapes: `packages/core/src/models.ts:8398-8411`, `packages/core/src/models.ts:5866-5895`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3252`, `packages/core/src/runtime.ts:3987-3998`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10411-10443`).
+The OpenAI provider's image bound (`packages/core/src/models.ts:2536-2558`). The file shapes: `packages/core/src/models.ts:8443-8456`, `packages/core/src/models.ts:5911-5940`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3257`, `packages/core/src/runtime.ts:4024-4035`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10462-10494`).
 
 </details>
 
@@ -215,7 +215,7 @@ The OpenAI provider's image bound (`packages/core/src/models.ts:2496-2518`). The
 
 <details><summary>Source</summary>
 
-A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4812-4846`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7793`, `packages/core/src/models.ts:8356`).
+A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4812-4846`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7838`, `packages/core/src/models.ts:8401`).
 
 </details>
 

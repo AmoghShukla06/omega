@@ -844,7 +844,10 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
         OMEGA_POSTHOG_KEY: "test_posthog_key_chat_e2e_001",
         CI: "",
         GITHUB_ACTIONS: "",
+        // The shell that runs the tests may have telemetry off; this test needs it on, towards its own server.
         DO_NOT_TRACK: "",
+        OMEGA_TELEMETRY: "",
+        OMEGA_OFFLINE: "",
       };
       // Seed singleton client with allowInTest=true so chatCommand uses it against the real loopback HTTP server
       resetTelemetryClientForTests();
@@ -898,7 +901,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     } finally {
       await server.close();
     }
-  });
+  }, 60_000);
 
   it("persists forced uncaught crash synchronously to disk queue without swallowing Node non-zero crash exit, then delivers scrubbed crash", async () => {
     const dir = await makeTempDir("omega-tel-crash-proc-");

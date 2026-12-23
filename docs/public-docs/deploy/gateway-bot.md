@@ -49,13 +49,68 @@ Pass `--backend` explicitly. Without it the bot picks a backend the way `omega c
 
 ### Run it under a supervisor
 
-The bot is one foreground process. Give it:
+Keep the start script, which holds the token, readable only by you and outside the agent's working directory:
 
-- `TELEGRAM_BOT_TOKEN` and the backend's variables in its environment;
-- the same working directory on every start;
-- a `HOME`, when the backend reads a credential that `omega login` saved under `~/.omega/`;
-- the command above, `--backend` included;
-- `SIGTERM` to stop it.
+<!-- verified-by: examples/docs/deploy/gateway-bot/supervisor.test.ts -->
+```bash
+mkdir -p ~/omega-bot ~/.config/omega-gateway
+touch ~/.config/omega-gateway/start.sh
+chmod 700 ~/.config/omega-gateway/start.sh
+```
+
+Put this in it. `PATH` must reach `node` and a real [`omega` command](../get-started/cli-workflows.md#an-omega-command-for-scripts-and-ci), not the shell function:
+
+<!-- verified-by: examples/docs/deploy/gateway-bot/supervisor.test.ts -->
+```sh
+#!/bin/sh
+export PATH="$HOME/.local/bin:<directory of node>:/usr/bin:/bin"
+export TELEGRAM_BOT_TOKEN="<token from @BotFather>"
+export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=my-model
+cd "$HOME/omega-bot" || exit 1
+exec omega gateway --platform telegram --allow <your user id> --backend gateway
+```
+
+Save your system's definition:
+
+| | Linux (systemd) | macOS (launchd) |
+| --- | --- | --- |
+| Save as | `~/.config/systemd/user/omega-gateway.service` | `~/Library/LaunchAgents/com.omega.gateway.plist`, with your home directory for `/Users/you` |
+| Start, now and at login | `systemctl --user enable --now omega-gateway` | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.omega.gateway.plist` |
+| Stop | `systemctl --user stop omega-gateway` | `launchctl bootout gui/$(id -u)/com.omega.gateway` |
+| Run while logged out | `loginctl enable-linger`, once | Not with a user agent |
+| After a failure | Restarts in 5 seconds | Restarts, at most every 10 seconds |
+
+<!-- verified-by: examples/docs/deploy/gateway-bot/supervisor.test.ts -->
+```ini
+[Unit]
+Description=Omega Telegram gateway
+
+[Service]
+ExecStart=%h/.config/omega-gateway/start.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+<!-- verified-by: examples/docs/deploy/gateway-bot/supervisor.test.ts -->
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.omega.gateway</string>
+  <key>ProgramArguments</key><array><string>/Users/you/.config/omega-gateway/start.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>StandardOutPath</key><string>/Users/you/Library/Logs/omega-gateway.log</string>
+  <key>StandardErrorPath</key><string>/Users/you/Library/Logs/omega-gateway.log</string>
+</dict>
+</plist>
+```
+
+Any other supervisor must set `HOME` and stop the bot with `SIGTERM`.
 
 Run one copy per token. When Telegram refuses a second poller, the bot silently retries every second, so it looks live but receives nothing.
 
@@ -66,12 +121,12 @@ Run one copy per token. When Telegram refuses a second poller, the bot silently 
 kill -TERM <pid of omega gateway>
 ```
 
-`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0, so the supervisor sees a clean stop. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
+`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0. Allow 10 seconds: the running turn gets 5, and Telegram resends unanswered messages. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-The working directory: `packages/cli/src/gateway/gateway-command.ts:110`. The saved sessions and the two flags: `packages/cli/src/gateway/gateway-command.ts:116`, `packages/cli/src/gateway/gateway-command.ts:126`, `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-41`. Long polling, with no server of its own: `packages/gateway/src/adapters/telegram.ts:348`, `packages/gateway/src/adapters/telegram.ts:444-445`. The backend chosen when none is named: `packages/cli/src/chat/backend-resolution.ts:380-393`. Credential resolution and the separate project override: `packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:92-107`. The stop: `packages/cli/src/gateway/gateway-command.ts:175-182`. The poller's silent retry: `packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:447-449`, `packages/gateway/src/adapters/telegram.ts:367-385`. The resumed conversation after a restart, and `--new-session`, are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
+The working directory: `packages/cli/src/gateway/gateway-command.ts:110`. The saved sessions and the two flags: `packages/cli/src/gateway/gateway-command.ts:116`, `packages/cli/src/gateway/gateway-command.ts:126`, `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-41`. Long polling, with no server of its own: `packages/gateway/src/adapters/telegram.ts:348`, `packages/gateway/src/adapters/telegram.ts:445-446`. The backend chosen when none is named: `packages/cli/src/chat/backend-resolution.ts:380-393`. Credential resolution and the separate project override: `packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:92-107`. The stop: `packages/cli/src/gateway/gateway-command.ts:180-187`. The poller's silent retry: `packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:448-450`, `packages/gateway/src/adapters/telegram.ts:367-385`. The resumed conversation after a restart, and `--new-session`, are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
 
 </details>
 
@@ -106,16 +161,16 @@ The scripted model reports how many of your messages it was shown. After the res
 
 ## What the bot does with each message
 
-- **Only allowed users are answered.** Any other user id does not reach the agent. The console prints `ignored a message from non-allowlisted user <id>`.
+- **Only allowed users are answered.** Other ids never reach the agent. The console prints `ignored a message from non-allowlisted user <id>`.
 - **One conversation per sender.** DMs and group members get separate conversations. Turns are serial; no reply after 10 minutes abandons one (`--turn-timeout <seconds>`). A sender may have 4 requests; the next gets a fixed line.
 Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brain limits to 0 to disable either.
-- **No approvals.** A DM cannot answer an approval prompt, so every tool call that needs approval is denied. Tools that need none run.
+- **No approvals.** A DM cannot answer an approval prompt, so tool calls that need approval are denied. The rest run.
 - **No repeats.** The same Telegram message delivered twice is answered once. The bot remembers the last 4,096 message ids.
 - **Failure details are withheld.** When a turn fails, the chat gets only a fixed headline, such as `Message failed.`. The bot's terminal shows that headline, any fix hint and `Details withheld.`, not the provider's error or your endpoint's URL. It keeps polling.
 
 <details><summary>Source</summary>
 
-The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts:63-68`, `packages/cli/src/gateway/gateway-command.ts:151-162`. One session per sender, one turn at a time: `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-sessions.ts:42-52`, `packages/cli/src/gateway/gateway-sessions.ts:208-243`. Approvals denied: `packages/cli/src/gateway/chat-turn.ts:72`. The failure line and the terminal copy: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`, `packages/cli/src/gateway/chat-turn.ts:87-89`. Repeats: `packages/gateway/src/runner.ts:21`. The failed-call reply is asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
+The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts:63-68`, `packages/cli/src/gateway/gateway-command.ts:152-167`. One session per sender, one turn at a time: `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-sessions.ts:42-52`, `packages/cli/src/gateway/gateway-sessions.ts:209-245`. Approvals denied: `packages/cli/src/gateway/chat-turn.ts:72`. The failure line and the terminal copy: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`, `packages/cli/src/gateway/chat-turn.ts:87-89`. Repeats: `packages/gateway/src/runner.ts:21`. The failed-call reply is asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
 
 </details>
 
@@ -149,7 +204,7 @@ omega gateway --platform telegram --allow <your user id> --allow <their user id>
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all`, `--session`, store-flag and Omega-home checks at `packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:61-66` and `packages/cli/src/gateway/gateway-command.ts:78-83`. Several users: each user's project, stores and the slash refusal at `packages/cli/src/gateway/gateway-command.ts:128-131` and `packages/cli/src/gateway/gateway-command.ts:140`, the args per user at `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`, the project and directory names at `packages/cli/src/gateway/gateway-turn-policy.ts:92-107`, the refusal text at `packages/cli/src/gateway/gateway-turn-policy.ts:147-148` and `packages/cli/src/gateway/gateway-sessions.ts:205-207`, the default project at `packages/cli/src/chat/agent-runtime.ts:1039-1055`. Separate group conversations kept across a restart are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`; the refused slash command is asserted in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85`, and memory kept in each user's own directory in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116`. The failed connection: `packages/cli/src/gateway/gateway-command.ts:167-172`.
+`packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all`, `--session`, store-flag and Omega-home checks at `packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:61-66` and `packages/cli/src/gateway/gateway-command.ts:78-83`. Several users: each user's project, stores and the slash refusal at `packages/cli/src/gateway/gateway-command.ts:128-131` and `packages/cli/src/gateway/gateway-command.ts:140`, the args per user at `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`, the project and directory names at `packages/cli/src/gateway/gateway-turn-policy.ts:92-107`, the refusal text at `packages/cli/src/gateway/gateway-turn-policy.ts:147-148` and `packages/cli/src/gateway/gateway-sessions.ts:206-208`, the default project at `packages/cli/src/chat/agent-runtime.ts:1075-1091`. Separate group conversations kept across a restart are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`; the refused slash command is asserted in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85`, and memory kept in each user's own directory in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116`. The failed connection: `packages/cli/src/gateway/gateway-command.ts:172-177`.
 
 </details>
 

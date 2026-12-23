@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { DEFAULT_LEARNING_RUNBOOK_STORE, DEFAULT_LEARNING_SKILL_STORE } from "../skill-inventory.js";
-import { projectChatConfigTrustGatedSetupFields } from "./config.js";
+import { projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js"; import { projectChatConfigTrustGatedSetupFields } from "./config.js";
 import { discoverInstructionFiles } from "./project-instructions.js";
 import { SKILLS_STORE_RELATIVE_PATH } from "./skills-registry.js";
 import { WORKSPACE_AGENTS_DIR } from "./workspace-subagents.js";
@@ -15,8 +15,8 @@ import { WORKSPACE_AGENTS_DIR } from "./workspace-subagents.js";
  * setup value reaches a line, and nothing in the directory runs. Both trust cards (the full-screen one and line
  * mode's) print these lines and decide nothing.
  */
-export function directoryTrustPreview(workspaceRoot: string): readonly string[] {
-  const lines: string[] = [];
+export function directoryTrustPreview(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  const lines: string[] = safely(() => projectProviderEntries(workspaceRoot, env), []).map((entry) => `model ${printableName(projectProviderLine(entry))}`);
   for (const file of safely(() => discoverInstructionFiles(workspaceRoot), [])) {
     lines.push(`instruction file  ${printableName(file)}${sizeNote(path.join(workspaceRoot, file))}`);
   }

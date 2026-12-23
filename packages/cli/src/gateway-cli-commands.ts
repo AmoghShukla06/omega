@@ -17,6 +17,7 @@ import {
 import {
   fetchGatewayCredits,
   fetchGatewayWhoami,
+  gatewayMonthlyQuota,
   logoutGatewaySession,
   pollGatewayDeviceAuth,
   startGatewayDeviceAuth
@@ -162,6 +163,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         accessToken: apiKey,
         ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
       });
+      const monthlyQuota = gatewayMonthlyQuota(whoami.monthlyLimitUsd, whoami.monthlySpendUsd, whoami.monthlyLimitSource);
       const authPath = saveGatewayAuth(
         {
           gatewayUrl: whoami.gatewayUrl ?? gatewayUrl,
@@ -171,6 +173,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
           org: whoami.org,
           cachedBalanceUsd: whoami.balanceUsd,
           cachedMonthlySpendUsd: whoami.monthlySpendUsd,
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
           ...(whoami.topUpUrl !== undefined ? { topUpUrl: whoami.topUpUrl } : {}),
           ...(whoami.expiresAt !== undefined ? { expiresAt: whoami.expiresAt } : {})
         },
@@ -251,6 +254,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
       });
       if (polled.status === "approved") {
+        const monthlyQuota = gatewayMonthlyQuota(polled.monthlyLimitUsd, polled.monthlySpendUsd, polled.monthlyLimitSource);
         const authPath = saveGatewayAuth(
           {
             gatewayUrl: polled.gatewayUrl ?? gatewayUrl,
@@ -259,6 +263,8 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
             user: polled.user,
             org: polled.org,
             ...(polled.balanceUsd !== undefined ? { cachedBalanceUsd: polled.balanceUsd } : {}),
+            ...(polled.monthlySpendUsd !== undefined ? { cachedMonthlySpendUsd: polled.monthlySpendUsd } : {}),
+            ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
             ...(polled.expiresAt !== undefined ? { expiresAt: polled.expiresAt } : {})
           },
           env
@@ -548,9 +554,14 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
+    const monthlyQuota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
     if (stored !== undefined) {
       updateStoredGatewayBalance(
-        { balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd },
+        {
+          balanceUsd: live.balanceUsd,
+          monthlySpendUsd: live.monthlySpendUsd,
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {})
+        },
         env
       );
     }
@@ -563,6 +574,8 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       plan: live.plan,
       balanceUsd: live.balanceUsd,
       monthlySpendUsd: live.monthlySpendUsd,
+      ...(live.monthlyLimitUsd !== undefined ? { monthlyLimitUsd: live.monthlyLimitUsd } : {}),
+      ...(live.monthlyLimitSource !== undefined ? { monthlyLimitSource: live.monthlyLimitSource } : {}),
       ...(live.topUpUrl !== undefined ? { topUpUrl: live.topUpUrl } : {})
     };
     if (json) {
@@ -630,9 +643,14 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
       accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
+    const monthlyQuota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
     if (stored !== undefined) {
       updateStoredGatewayBalance(
-        { balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd },
+        {
+          balanceUsd: credits.balanceUsd,
+          monthlySpendUsd: credits.monthlySpendUsd,
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {})
+        },
         env
       );
     }
@@ -644,6 +662,9 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
         `Future AGI Gateway Credits — ${orgLabel} (${credits.plan} plan)`,
         `  Balance       : ${formatUsd(credits.balanceUsd)} ${credits.currency}`,
         `  Monthly spend : ${formatUsd(credits.monthlySpendUsd)}`,
+        ...(credits.monthlyLimitUsd !== undefined
+          ? [`  Monthly limit : ${formatUsd(credits.monthlyLimitUsd)} (${formatUsd(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining · ${credits.monthlyLimitSource ?? "Gateway cap"})`]
+          : []),
         `  Top up        : ${credits.topUpUrl}`
       ];
       if (credits.transactions.length > 0) {

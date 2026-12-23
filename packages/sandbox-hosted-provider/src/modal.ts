@@ -27,6 +27,7 @@ import {
   type HostedSandboxProviderOptions
 } from "./provider.js";
 import { createHostedSandbox, type HostedSandboxOptions } from "./sandbox.js";
+import { pathSegment } from "./path-segment.js";
 
 export const MODAL_TOKEN_ID_VARIABLE = "MODAL_TOKEN_ID";
 export const MODAL_TOKEN_SECRET_VARIABLE = "MODAL_TOKEN_SECRET";
@@ -183,7 +184,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
     if (signal?.aborted === true) controller.abort(signal.reason);
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
-      const response = await fetchImpl(`${apiUrl}/v1/sandboxes/${encodeURIComponent(sandboxId)}/exec`, {
+      const response = await fetchImpl(`${apiUrl}/v1/sandboxes/${pathSegment("modal", sandboxId)}/exec`, {
         method: "POST",
         headers: {
           ...headers,
@@ -316,7 +317,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
     async writeFile(sandboxId: string, filePath: string, bytes: Uint8Array): Promise<void> {
       await hostedRequest(http, {
         method: "PUT",
-        url: `${apiUrl}/v1/sandboxes/${encodeURIComponent(sandboxId)}/files?path=${encodeURIComponent(filePath)}`,
+        url: `${apiUrl}/v1/sandboxes/${pathSegment("modal", sandboxId)}/files?path=${encodeURIComponent(filePath)}`,
         what: "write file",
         timeoutMs: 60_000,
         headers: { ...headers, "Content-Type": "application/octet-stream" },
@@ -327,7 +328,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
     async readFile(sandboxId: string, filePath: string): Promise<Uint8Array> {
       const res = await hostedRequest(http, {
         method: "GET",
-        url: `${apiUrl}/v1/sandboxes/${encodeURIComponent(sandboxId)}/files?path=${encodeURIComponent(filePath)}`,
+        url: `${apiUrl}/v1/sandboxes/${pathSegment("modal", sandboxId)}/files?path=${encodeURIComponent(filePath)}`,
         what: "read file",
         timeoutMs: 60_000,
         headers
@@ -337,7 +338,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
 
     async remove(sandboxId: string): Promise<void> {
       try {
-        await jsonCall("DELETE", `/v1/sandboxes/${encodeURIComponent(sandboxId)}`, "terminate sandbox");
+        await jsonCall("DELETE", `/v1/sandboxes/${pathSegment("modal", sandboxId)}`, "terminate sandbox");
       } catch (error) {
         if (error instanceof HostedSandboxError && error.reason === "not_found") return;
         throw error;
@@ -345,7 +346,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
     },
 
     async getInfo(sandboxId: string): Promise<HostedSandboxInfo> {
-      return parseInfo(await jsonCall("GET", `/v1/sandboxes/${encodeURIComponent(sandboxId)}`, "get sandbox"));
+      return parseInfo(await jsonCall("GET", `/v1/sandboxes/${pathSegment("modal", sandboxId)}`, "get sandbox"));
     },
 
     async listSandboxes(): Promise<readonly HostedSandboxInfo[]> {
@@ -359,7 +360,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
       const name = ownField(snapOpts, "name");
       const raw = asRecord(await jsonCall(
         "POST",
-        `/v1/sandboxes/${encodeURIComponent(sandboxId)}/snapshot`,
+        `/v1/sandboxes/${pathSegment("modal", sandboxId)}/snapshot`,
         "snapshot filesystem",
         name !== undefined ? { name } : {}
       ));
@@ -376,7 +377,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
     async getPreviewUrl(sandboxId: string, port: number): Promise<HostedPreviewUrl> {
       const raw = asRecord(await jsonCall(
         "GET",
-        `/v1/sandboxes/${encodeURIComponent(sandboxId)}/tunnels/${encodeURIComponent(String(port))}`,
+        `/v1/sandboxes/${pathSegment("modal", sandboxId)}/tunnels/${pathSegment("modal", String(port))}`,
         "get tunnel URL"
       ));
       const url = strOf(raw, "url");

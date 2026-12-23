@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
@@ -63,6 +63,25 @@ describe("chat welcome surface (restrained premium launcher)", () => {
 
     // Restraint: the whole welcome is short
     expect(text.split("\n").length).toBeLessThan(20);
+  });
+
+  it("offers document starters in a mostly-document folder without a git marker", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-welcome-documents-"));
+    try {
+      writeFileSync(path.join(root, "one.pdf"), "fixture");
+      writeFileSync(path.join(root, "two.pdf"), "fixture");
+      writeFileSync(path.join(root, "sheet.xlsx"), "fixture");
+      writeFileSync(path.join(root, "notes.md"), "fixture");
+      const text = chatWelcome("omega-chat", "fixture", root, "project", "session-docs");
+      expect(text).toContain("What do you want done?");
+      expect(text).toContain("2 PDFs → compare them in one table — shows the plan first");
+      expect(text).toContain("1 spreadsheet → merge + summary sheet — shows the plan first");
+      expect(text).toContain("1 note → turn them into a weekly report — shows the plan first");
+      expect(text).not.toContain("What do you want to build?");
+      expect(text).not.toContain("/init");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("drops the first-run nudge once setup is configured", () => {

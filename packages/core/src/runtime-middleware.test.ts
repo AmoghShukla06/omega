@@ -6,6 +6,7 @@ import { InMemoryTraceSink } from "./tracing.js";
 import { agent, createOmega, defineTeam } from "./framework.js";
 import { InMemoryOmegaDurableTaskJournalStore } from "./durable-task-journal-store.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
+import { registerCorePersonalTools } from "./personal-tools.js";
 import type {
   AgentSpec,
   JsonObject,
@@ -295,6 +296,21 @@ describe("runtime middleware", () => {
     expect(output.toolResults[0]!.error).toMatch(/arguments are not valid JSON/);
     expect(output.toolResults[0]!.error).toMatch(/Re-send the call/);
     expect(output.messages.find((m) => m.role === "tool")?.content).toMatch(/not valid JSON/);
+  });
+
+  it("suggests append chunks when a file_write call's arguments are malformed", async () => {
+    const provider = scripted([
+      { content: "", toolCalls: [{ ...call("c1", "file_write", {}), argumentsError: "arguments are not valid JSON (Unexpected token; 16000 characters)" }] },
+      { content: "Retrying." }
+    ]);
+    const tools = registerCorePersonalTools(new ToolRegistry({ validateInput: true }));
+    tools.register(lookupTool([]));
+    const { runtime } = runtimeWith(provider, [], { tools });
+    const output = await runtime.run({ ...supportAgent, tools: ["file_write"] }, { input: "Write a large file." });
+
+    expect(output.toolResults[0]!.ok).toBe(false);
+    expect(output.toolResults[0]!.error).toContain("split the content into smaller file_write calls");
+    expect(output.toolResults[0]!.error).toContain('mode "append"');
   });
 
   it("checks an answer's executed-command claim against the command that ran, not the one the model asked for", async () => {

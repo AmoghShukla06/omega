@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/tools/skills.md": {
       "packages/cli/src/capability-packs-command.ts:923": [{ "text": "return valueAfter(args, \"--store\") ?? \".omega/skillpacks/installations.json\";", "sha": "620201a7f2c0" }],
       "packages/cli/src/skill-command.ts:47-231": [{ "text": "const HELP = [", "sha": "b9c55300c21a" }],
-      "packages/core/src/agent-contract.ts:1036-1050": [{ "text": "function resolveSkills(", "sha": "82b8594f1138" }],
+      "packages/core/src/agent-contract.ts:1037-1051": [{ "text": "function resolveSkills(", "sha": "82b8594f1138" }],
       "packages/core/src/capability-empowerment.ts:120-137": [{ "text": "export async function rewardForCapability(input: {", "sha": "38aa15e143fa" }],
       "packages/core/src/capability-empowerment.ts:75-92": [{ "text": "export async function measureEmpowerment(input: EmpowermentInput): Promise<EmpowermentResult> {", "sha": "3d596454b38e" }],
       "packages/core/src/capability-pack-url.ts:23-81": [{ "text": "/**", "sha": "01850bcb6eed" }],
@@ -47,9 +47,9 @@
       "packages/core/src/harness-os/sdk/define-skill.ts:70-71": [{ "text": "let verified = false;", "sha": "b106e2695e07" }],
       "packages/core/src/harness-os/sdk/types.ts:542-552": [{ "text": "export interface SkillDefinition {", "sha": "1f9e5d43e168" }],
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],
-      "packages/core/src/runtime.ts:11035": [{ "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }, { "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }],
-      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }, { "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }, { "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
-      "packages/core/src/runtime.ts:3100-3137": [{ "text": "const awaitParallelInputGuard = async (): Promise<void> => {", "sha": "5c06f165448a" }],
+      "packages/core/src/runtime.ts:11086": [{ "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }, { "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }],
+      "packages/core/src/runtime.ts:11144": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }, { "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }, { "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
+      "packages/core/src/runtime.ts:3105-3142": [{ "text": "const awaitParallelInputGuard = async (): Promise<void> => {", "sha": "5c06f165448a" }],
       "packages/core/src/skill-artifact.ts:131-165": [{ "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }, { "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }],
       "packages/core/src/skill-artifact.ts:18-165": [{ "text": "export const OMEGA_SKILL_ARTIFACT_PROTOCOL = \"omega-skill-artifact/v0\" as const;", "sha": "6632884d1211" }],
       "packages/core/src/skill-artifact.ts:224-245": [{ "text": "export function composeSkillSetPreActionAuthorizer(", "sha": "12915c1d2937" }],
@@ -60,7 +60,7 @@
       "packages/core/src/skills.ts:3-4": [{ "text": "export class SkillRegistry {", "sha": "33593b10dd0c" }],
       "packages/core/src/skills.ts:39-45": [{ "text": "", "sha": "4740a1c067fa" }],
       "packages/core/src/skills.ts:6-21": [{ "text": "register(skill: SkillManifest): this {", "sha": "5ebc3db23f64" }],
-      "packages/core/src/types.ts:2189-2198": [{ "text": "export interface SkillManifest {", "sha": "0c78f6e2c276" }]
+      "packages/core/src/types.ts:2207-2216": [{ "text": "export interface SkillManifest {", "sha": "0c78f6e2c276" }]
     }
   }
 }

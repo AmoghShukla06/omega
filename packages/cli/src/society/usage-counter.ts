@@ -16,6 +16,7 @@ import {
   type ModelStreamEvent,
   type ModelUsage
 } from "@omega/core";
+import { ModelCallAccount } from "../chat/model-call-account.js";
 
 export interface UsageTotals {
   readonly inputTokens: number;
@@ -39,11 +40,16 @@ export type UsageCallObserver = (usage: ModelUsage | undefined, request: ModelRe
  *
  * @param onCall - Optional observer of each finished call (a streamed call finishes at its completed event).
  * @param beforeCall - Optional check run before each call is sent; it may throw to refuse the call.
+ * @param options - `countsCalls: false` for a wrapper that only watches calls another one counts. Otherwise a call made
+ *   through this wrapper is counted here and in no enclosing chat turn, with any attempt that reported usage and was
+ *   sent again.
  */
 export function createUsageCountingProvider(
   inner: ModelProvider,
   onCall?: UsageCallObserver,
-  beforeCall?: (request: ModelRequest) => void
+  beforeCall?: (request: ModelRequest) => void,
+  onError?: (request: ModelRequest, error: unknown) => void,
+  options: { readonly countsCalls?: boolean } = {}
 ): UsageCountingProvider {
   let inputTokens = 0;
   let outputTokens = 0;
@@ -53,6 +59,13 @@ export function createUsageCountingProvider(
     inputTokens += usage.inputTokens ?? 0;
     outputTokens += usage.outputTokens ?? 0;
   };
+  const openAccount = (): ModelCallAccount | undefined => options.countsCalls === false ? undefined : new ModelCallAccount();
+  // What the attempts of a call that failed or was stopped had already spent.
+  const addSpent = (account: ModelCallAccount | undefined, request: ModelRequest): void => {
+    const spent = account?.usage();
+    if (spent !== undefined) add(spent, request);
+    account?.close();
+  };
   const wrapped: UsageCountingProvider = {
     // A getter, so a wrapped dynamic chat provider keeps naming the model the chat switched to.
     get id() { return inner.id; },
@@ -60,8 +73,18 @@ export function createUsageCountingProvider(
     get toolResultMedia() { return inner.toolResultMedia; },
     async generate(request) {
       beforeCall?.(request);
-      const response = await inner.generate(projectModelRequestForProviderToolResultMedia(inner, request));
-      add(response.usage, request, response);
+      const account = openAccount();
+      const send = () => inner.generate(projectModelRequestForProviderToolResultMedia(inner, request));
+      let response: ModelResponse;
+      try {
+        response = await (account === undefined ? send() : account.run(send));
+      } catch (error) {
+        addSpent(account, request);
+        onError?.(request, error);
+        throw error;
+      }
+      add(account?.usage() ?? response.usage, request, response);
+      account?.close();
       return response;
     },
     totals() {
@@ -74,11 +97,27 @@ export function createUsageCountingProvider(
     (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (request): AsyncIterable<ModelStreamEvent> {
       beforeCall?.(request);
       const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
-      for await (const event of innerStream(physicalRequest)) {
-        if (event.kind === "model.stream.completed") {
-          add(event.response?.usage, request, event.response);
+      const account = openAccount();
+      const open = () => innerStream(physicalRequest);
+      let completed = false;
+      let failure: { readonly error: unknown } | undefined;
+      try {
+        for await (const event of account === undefined ? open() : account.read(open)) {
+          if (event.kind === "model.stream.completed") {
+            completed = true;
+            add(account?.usage() ?? event.response?.usage, request, event.response);
+            account?.close();
+          }
+          yield event;
         }
-        yield event;
+      } catch (error) {
+        failure = { error };
+        throw error;
+      } finally {
+        if (!completed) {
+          addSpent(account, request);
+          onError?.(request, failure === undefined ? new Error("model stream ended before completion") : failure.error);
+        }
       }
     };
   }

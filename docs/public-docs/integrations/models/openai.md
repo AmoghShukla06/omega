@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3234-3289`. Tool names: `packages/core/src/models.ts:8223-8239`. Tool calls and results as input items: `packages/core/src/models.ts:8252-8330`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10512`.
+The request body: `packages/core/src/models.ts:3274-3331`. Tool names: `packages/core/src/models.ts:8268-8284`. Tool calls and results as input items: `packages/core/src/models.ts:8297-8375`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10563`.
 
 </details>
 
@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7208-7224`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3272-3274`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7253-7269`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3312-3314`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -213,11 +213,13 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7007-7008`, `packages/core/src/models.ts:7208-7224`, `packages/core/src/models.ts:7228-7233`.
+`packages/core/src/models.ts:7052-7053`, `packages/core/src/models.ts:7253-7269`, `packages/core/src/models.ts:7273-7278`.
 
 </details>
 
@@ -325,7 +327,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2430-2472`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8398-8411`.
+The spend budget's image bound: `packages/core/src/models.ts:2470-2512`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8443-8456`.
 
 </details>
 

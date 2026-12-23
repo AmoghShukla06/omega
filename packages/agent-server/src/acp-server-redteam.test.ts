@@ -8,8 +8,10 @@ import {
   ACP_ERROR_CODES,
   ACP_MAX_FRAME_BYTES,
   AcpServer,
-  createOmegaAcpBackend
+  createOmegaAcpBackend,
+  promptBlocksToContent
 } from "./acp-server.js";
+import type { ModelProvider, ModelRequest } from "@omega/core";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
@@ -211,6 +213,66 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
     } finally {
       await new Promise<void>((resolve) => mockServer.close(() => resolve()));
     }
+  });
+
+  it("preserves ACP image blocks as multimodal provider content across follow-up turns", async () => {
+    let seenRequest: ModelRequest | undefined;
+    const provider = {
+      id: "fake-vision",
+      supports: ["text", "image"],
+      generate: async (request: ModelRequest) => {
+        seenRequest = request;
+        return { content: "ok" };
+      }
+    } as unknown as ModelProvider;
+    const backend = createOmegaAcpBackend({ provider });
+    const session = {
+      sessionId: "acp_test",
+      cwd: "/tmp",
+      mode: "default" as const,
+      mcpServers: [],
+      history: [],
+      createdAt: new Date().toISOString()
+    };
+    const prompt = [
+      { type: "text" as const, text: "Inspect this screenshot" },
+      { type: "image" as const, data: "aGVsbG8=", mimeType: "image/png" }
+    ];
+
+    await backend.runPrompt({
+      session,
+      prompt,
+      signal: new AbortController().signal,
+      emitUpdate: () => undefined,
+      requestPermission: async () => ({ outcome: "cancelled" as const })
+    });
+
+    expect(seenRequest?.modalities).toEqual(["text", "image"]);
+    expect(seenRequest?.messages.at(-1)?.content).toEqual([
+      { type: "text", text: "Inspect this screenshot" },
+      { type: "image", data: "aGVsbG8=", mimeType: "image/png" }
+    ]);
+
+    session.history.push({
+      role: "user",
+      text: "Inspect this screenshot",
+      content: promptBlocksToContent(prompt),
+      timestamp: new Date().toISOString()
+    });
+    session.history.push({ role: "user", text: "What changed?", content: "What changed?", timestamp: new Date().toISOString() });
+    await backend.runPrompt({
+      session,
+      prompt: [{ type: "text", text: "What changed?" }],
+      signal: new AbortController().signal,
+      emitUpdate: () => undefined,
+      requestPermission: async () => ({ outcome: "cancelled" as const })
+    });
+
+    expect(seenRequest?.messages[1]?.content).toEqual([
+      { type: "text", text: "Inspect this screenshot" },
+      { type: "image", data: "aGVsbG8=", mimeType: "image/png" }
+    ]);
+    expect(seenRequest?.messages.at(-1)?.content).toBe("What changed?");
   });
 
   it("B-P1-07 & B-P1-08 & B-P1-09 & B-P1-10: real omega-acp.mjs subprocess handles shutdown exit, missing method, oversized frame, and EPIPE cleanly", async () => {

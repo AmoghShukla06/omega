@@ -4,7 +4,7 @@
  * own column (`model-list-prices.fixture.ts`, MA-N6-b LOW-1).
  */
 import { describe, expect, it } from "vitest";
-import { VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
+import { OPENROUTER_GEMINI_CACHE_STORAGE, VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
 import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
 import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, type OmegaModelPrice } from "./spend-budget.js";
 
@@ -40,11 +40,11 @@ function printedAtItsPlace(page: VendorPricePageSnapshot, row: VendorPriceRowSna
   return match === null ? undefined : Number(match[1]);
 }
 
-/** The snapshot table (a page, or one table of a page read once) that holds a list entry's row, and the row. */
+/** The snapshot table (a page, or one table of a page read once) that holds a list entry's row, and the row (see withAnthropicWriteRate). */
 function snapshotOf(listed: OmegaModelListPrice): { readonly page: VendorPricePageSnapshot; readonly row: VendorPriceRowSnapshot } | undefined {
   for (const page of VENDOR_PRICE_PAGES.filter((candidate) => candidate.url === listed.source.url)) {
     const row = page.rows.find((candidate) => candidate.row === listed.source.row);
-    if (row !== undefined) return { page, row };
+    if (row !== undefined) return { page, row: withGeminiWriteRate(listed, withAnthropicWriteRate(listed, row)) };
   }
   return undefined;
 }
@@ -198,12 +198,98 @@ describe("the two readers of the list", () => {
   });
 
   it("modelListPrice reads every entry, and prices nothing the list does not name", () => {
-    expect(modelListPrice("openrouter:google/gemini-3.5-flash")).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 0.08333 });
+    expect(modelListPrice("openrouter:google/gemini-3.5-flash")).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 1.58333 });
     expect(modelListPrice("claude:claude-sonnet-4-6")).toEqual(modelListPrice("anthropic:claude-sonnet-4-6"));
     expect(modelListPrice("vertex:gemini-3.5-flash@us-central1")?.inputPerMillionUsd).toBe(1.65);
     expect(modelListPrice("vertex:gemini-3.5-flash@<region>")).toBeUndefined();
     for (const unlisted of ["google:gemini-3.5-flash", "vertex:gemini-3.5-pro", "openai:gpt-5.5", "openai:gpt-4o-2024-05-13", "anthropic:claude-haiku-5-5", "gemini-3.5-flash", "toString"]) {
       expect(modelListPrice(unlisted), unlisted).toBeUndefined();
     }
+  });
+});
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** The Anthropic page's snapshot row for the model an `openrouter:anthropic/*` entry names, or undefined. */
+function anthropicRowFor(listed: OmegaModelListPrice): VendorPriceRowSnapshot | undefined {
+  const anthropic = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
+  const names = listed.ids.map((id) => id.slice("openrouter:anthropic/".length).replaceAll(".", "-"));
+  return anthropic.rows.find((row) => names.some((name) => row.ids.includes(`anthropic:${name}`) || row.ids.includes(`anthropic:${name}-0`)));
+}
+
+/**
+ * OpenRouter's catalog prints no cache-write rate, so an `openrouter:anthropic/*` entry carries Anthropic's 5-minute write
+ * rate for the same model (`openRouterAnthropicCacheWrite` in model-list-prices.ts). Its snapshot row is read with the
+ * write rate of the Anthropic page's own row for that model, when that row prints the same input rate; every other row
+ * is returned as it is.
+ */
+function withAnthropicWriteRate(listed: OmegaModelListPrice, row: VendorPriceRowSnapshot): VendorPriceRowSnapshot {
+  if (!listed.ids.every((id) => id.startsWith("openrouter:anthropic/")) || row.cacheWritePerMillionUsd !== undefined) return row;
+  const anthropic = anthropicRowFor(listed);
+  if (anthropic?.cacheWritePerMillionUsd === undefined || anthropic.inputPerMillionUsd !== row.inputPerMillionUsd) return row;
+  return { ...row, cacheWritePerMillionUsd: anthropic.cacheWritePerMillionUsd };
+}
+
+describe("OpenRouter Anthropic cache writes", () => {
+  it("every openrouter:anthropic/* entry carries the 5-minute write rate Anthropic's page prints for the same model", () => {
+    const anthropicPage = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
+    const entries = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.ids.every((id) => id.startsWith("openrouter:anthropic/")));
+    expect(entries).toHaveLength(8);
+    for (const listed of entries) {
+      const anthropic = anthropicRowFor(listed);
+      expect(anthropic, listed.ids[0]).toBeDefined();
+      expect(listed.price.inputPerMillionUsd, listed.ids[0]).toBe(anthropic!.inputPerMillionUsd);
+      expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(printedAtItsPlace(anthropicPage, anthropic!, "cacheWritePerMillionUsd"));
+      expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(listed.price.inputPerMillionUsd * 1.25);
+    }
+    expect(knownModelPrice("openrouter:anthropic/claude-sonnet-4.5")).toEqual({ inputPerMillionUsd: 3, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.3, cacheWritePerMillionUsd: 3.75 });
+    // Every other OpenRouter entry keeps the catalog's three rates.
+    expect(modelListPrice("openrouter:openai/gpt-4o")?.cacheWritePerMillionUsd).toBeUndefined();
+    expect(modelListPrice("openrouter:deepseek/deepseek-chat")?.cacheWritePerMillionUsd).toBeUndefined();
+  });
+});
+
+/**
+ * The whole cache-write rate of an `openrouter:google/gemini*` entry by OpenRouter's formula: its input rate plus the
+ * storage price the model list prints for it, or, for a model listed as `notPublished`, the highest one printed for its kind.
+ * Undefined when the snapshot says nothing about the model.
+ */
+function geminiWriteRate(listed: OmegaModelListPrice): number | undefined {
+  const { published, notPublished } = OPENROUTER_GEMINI_CACHE_STORAGE;
+  const names = listed.ids.map((id) => id.slice("openrouter:".length));
+  const own = names.find((name) => published[name] !== undefined);
+  const kind = names.map((name) => notPublished[name]).find((value) => value !== undefined);
+  const perToken = own !== undefined
+    ? Number(published[own])
+    : kind !== undefined
+      ? Math.max(...Object.entries(published).filter(([name]) => name.includes(`-${kind}`)).map(([, price]) => Number(price)))
+      : undefined;
+  return perToken === undefined ? undefined : Number((listed.price.inputPerMillionUsd + perToken * 1_000_000).toFixed(5));
+}
+
+function isOpenRouterGemini(listed: OmegaModelListPrice): boolean {
+  return listed.ids.some((id) => id.startsWith("openrouter:google/gemini"));
+}
+
+/** An OpenRouter Gemini row read with its whole write rate: the pages print none, or only the storage part. */
+function withGeminiWriteRate(listed: OmegaModelListPrice, row: VendorPriceRowSnapshot): VendorPriceRowSnapshot {
+  const rate = isOpenRouterGemini(listed) ? geminiWriteRate(listed) : undefined;
+  return rate === undefined ? row : { ...row, cacheWritePerMillionUsd: rate };
+}
+
+describe("OpenRouter Gemini cache writes", () => {
+  it("every openrouter:google/gemini* entry charges a write at input plus storage, by OpenRouter's formula", () => {
+    const entries = OMEGA_MODEL_LIST_PRICES.filter(isOpenRouterGemini);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const listed of entries) {
+      const rate = geminiWriteRate(listed);
+      expect(rate, `${listed.ids[0]}: add its storage price to OPENROUTER_GEMINI_CACHE_STORAGE (published, or notPublished with its kind)`).toBeDefined();
+      expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(rate);
+      expect(listed.price.cacheWritePerMillionUsd!, listed.ids[0]).toBeGreaterThan(listed.price.inputPerMillionUsd);
+    }
+  });
+
+  it("calls a storage price unpublished only for a model the list prints none for", () => {
+    const { published, notPublished } = OPENROUTER_GEMINI_CACHE_STORAGE;
+    for (const name of Object.keys(notPublished)) expect(published[name], name).toBeUndefined();
   });
 });

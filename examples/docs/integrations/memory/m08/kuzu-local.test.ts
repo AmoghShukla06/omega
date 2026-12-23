@@ -4,6 +4,7 @@
 // record is a row holding its exact JSON, and the graph leg reaches the launch record through
 // "Project Atlas".
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
 import { KuzuLocalMemoryStore, MemoryStoreOptionalDependencyError } from "@omega/memory";
 import { main } from "./kuzu-local.ts";
@@ -35,7 +36,7 @@ test("with kuzu in place, the graph leg reaches the second record", async (t) =>
     "2.80 Project Atlas ships to customers in October."
   ]);
   assert.match(hits[1]!.reason ?? "", /1 hop away via "project atlas"/);
-  assert.deepEqual(opened, [{ path: "./omega-kuzu", bufferManagerSize: 0, enableCompression: true, readOnly: false, maxDBSize: 0 }]);
+  assert.deepEqual(opened, [{ path: resolve("./omega-kuzu"), bufferManagerSize: 0, enableCompression: true, readOnly: false, maxDBSize: 0 }]);
   const tables = databases.get("./omega-kuzu")!;
   assert.deepEqual([...tables.keys()], ["OmegaRecord", "OmegaVector"]);
   const rows = [...tables.get("OmegaRecord")!.rows.values()];

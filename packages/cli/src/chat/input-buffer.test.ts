@@ -47,6 +47,15 @@ describe("chat input multiline buffer", () => {
     ]);
   });
 
+  it("passes a submission that already holds line breaks through unchanged", async () => {
+    await expect(collect(assembleMultilineInputLines(lines("```\nno closing fence", "ends in\na backslash \\", "next")))).resolves.toEqual([
+      "```\nno closing fence",
+      "ends in\na backslash \\",
+      "next"
+    ]);
+    await expect(collect(assembleMultilineInputLines(lines("```", "a\nb", "```")))).resolves.toEqual(["```\na\nb\n```"]);
+  });
+
   it("flushes an unfinished multiline buffer at EOF instead of dropping input", async () => {
     await expect(collect(assembleMultilineInputLines(lines(
       "```",

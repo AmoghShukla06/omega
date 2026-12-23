@@ -131,10 +131,13 @@ describe.each(["memory", "auto"] as const)("ArtifactService (%s catalog)", (cata
 
   it("accepts inline binary and text parts without fetching remote URLs", async () => {
     const artifacts = service();
-    await artifacts.save(scope, "picture.png", { type: "image", data: "AAEC/w==", mimeType: "image/png" });
+    await artifacts.save(scope, "picture.png", { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" });
     const picture = (await artifacts.load(scope, "picture.png"))!;
-    expect([...picture.bytes]).toEqual([0, 1, 2, 255]);
-    expect(picture.mimeType).toBe("image/png");
+    expect([...picture.bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(picture).toMatchObject({
+      mimeType: "image/png", declaredMimeType: "image/png", detectedMimeType: "image/png",
+      ref: { contentType: "image/png" }
+    });
     await artifacts.save(scope, "note.txt", { type: "text", text: "hello" });
     expect(await artifacts.load(scope, "note.txt")).toMatchObject({ mimeType: "text/plain" });
     expect(text((await artifacts.load(scope, "note.txt"))?.bytes)).toBe("hello");
@@ -142,6 +145,24 @@ describe.each(["memory", "auto"] as const)("ArtifactService (%s catalog)", (cata
       .rejects.toThrow(/inline/i);
     await expect(artifacts.save(scope, "invalid.bin", { type: "file", data: "not base64!" }))
       .rejects.toThrow(/base64/i);
+  });
+
+  it("corrects declared MIME types from bytes and records both values", async () => {
+    const artifacts = service();
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    await artifacts.save(scope, "mismatch.png", png, { mimeType: "text/plain" });
+    const corrected = (await artifacts.load(scope, "mismatch.png"))!;
+    expect(corrected).toMatchObject({
+      mimeType: "image/png", declaredMimeType: "text/plain", detectedMimeType: "image/png",
+      ref: { contentType: "image/png" }
+    });
+
+    await artifacts.save(scope, "markup.png", bytes("<html>not an image</html>"), { mimeType: "image/png" });
+    const rejectedAsMarkup = (await artifacts.load(scope, "markup.png"))!;
+    expect(rejectedAsMarkup).toMatchObject({
+      mimeType: "application/octet-stream", declaredMimeType: "image/png", detectedMimeType: "application/octet-stream",
+      ref: { contentType: "application/octet-stream" }
+    });
   });
 
   it("normalizes an omitted store ref size before publishing readable versions", async () => {

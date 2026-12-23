@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createBrowserSlashCommands, runBrowserStatus } from "./browser-surface.js";
-import { browserOriginPolicyFromConfig, describeBrowserOriginPolicy, surfaceBrowserOriginPolicy } from "./browser-origin-policy.js";
+import { browserCdpEndpointFromConfig, browserOriginPolicyFromConfig, describeBrowserOriginPolicy, surfaceBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { loadChatConfigWithDiagnostics, mergeChatConfigs, pickChatConfig, projectChatConfigPath } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -19,6 +19,21 @@ const POLICY = { allowedOrigins: ["https://docs.example.test"], deniedOrigins: [
 
 describe("browser policy in the chat config", () => {
   const dirs: string[] = [];
+
+  it("reads a managed-browser CDP endpoint", () => {
+    expect(pickChatConfig({ browser: { cdpEndpoint: "http://127.0.0.1:9222" } }).browser).toEqual({
+      cdpEndpoint: "http://127.0.0.1:9222"
+    });
+  });
+
+  it("does not let a project config select a running browser profile", () => {
+    const merged = mergeChatConfigs(
+      pickChatConfig({ browser: { cdpEndpoint: "http://user:9222" } }),
+      pickChatConfig({ browser: { cdpEndpoint: "http://project:9222", deniedOrigins: ["https://ads.test"] } })
+    );
+    expect(merged.config.browser).toEqual({ cdpEndpoint: "http://user:9222", deniedOrigins: ["https://ads.test"] });
+    expect(merged.diagnostics.map((diagnostic) => diagnostic.path)).toContain("browser.cdpEndpoint");
+  });
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
   it("reads browser.allowedOrigins, browser.deniedOrigins and browser.blockIpLiterals, nested under chat or at the top", () => {
@@ -60,6 +75,13 @@ describe("browser policy in the chat config", () => {
 });
 
 describe("browserOriginPolicyFromConfig and /browser", () => {
+  it("resolves the configured CDP endpoint before the environment", () => {
+    expect(browserCdpEndpointFromConfig({ browser: { cdpEndpoint: " http://configured:9222 " } }, {
+      OMEGA_BROWSER_CDP_ENDPOINT: "http://environment:9222"
+    })).toBe("http://configured:9222");
+    expect(browserCdpEndpointFromConfig({}, { OMEGA_BROWSER_CDP_ENDPOINT: " http://environment:9222 " })).toBe("http://environment:9222");
+  });
+
   it("fills the defaults: no allow list, nothing denied, IP literals not blocked", () => {
     expect(browserOriginPolicyFromConfig({})).toEqual({ allowedOrigins: null, deniedOrigins: [], blockIpLiterals: false });
     expect(browserOriginPolicyFromConfig({ browser: POLICY })).toEqual({ allowedOrigins: [...POLICY.allowedOrigins], deniedOrigins: [...POLICY.deniedOrigins], blockIpLiterals: true });

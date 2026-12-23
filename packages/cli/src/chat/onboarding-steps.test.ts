@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ONBOARDING_STEPS,
   ONBOARDING_STEP_COUNT,
+  onboardingStepLabels,
   ONBOARDING_STEP_LABELS,
   ONBOARDING_TEXT_STEP_IDS,
   ONBOARDING_TUI_STEP_IDS
@@ -34,5 +35,10 @@ describe("onboarding step parity (single source of truth)", () => {
 
   it("the concept sequence is the stable /getstarted order", () => {
     expect([...ONBOARDING_TEXT_STEP_IDS]).toEqual(["welcome", "login", "model", "connect", "project", "ready"]);
+  });
+
+  it("uses folder language when the workspace is not a git project", () => {
+    expect(onboardingStepLabels(false).project).toBe("look at this folder");
+    expect(onboardingStepLabels(true).project).toBe(ONBOARDING_STEP_LABELS.project);
   });
 });

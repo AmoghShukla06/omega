@@ -201,7 +201,7 @@ describe("contradiction review — bi-temporal, append-only application", () => 
     expect(await store.list()).toHaveLength(2);
     const links = await store.listLinks();
     expect(links[0]!.kind).toBe("contradicts");
-    const now = memoryRecordsAsOfResolutions(await store.list(), links, "2026-12-01T00:00:00.000Z");
+    const now = memoryRecordsAsOfResolutions(await store.list(), links, new Date(Date.now() + 60_000).toISOString());
     expect(now.map((item) => item.content)).toEqual([OLDER.content]);
   });
 

@@ -1,4 +1,4 @@
-# ~/.omega/models.yaml (or models.json). A project's .omega/models.yaml wins over it, field by field.
+# ~/.omega/models.yaml (or models.json). A project's .omega/models.yaml wins over it, except for a provider defined here.
 version: 1
 providers:
   my-vllm:

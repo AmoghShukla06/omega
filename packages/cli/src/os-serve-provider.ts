@@ -141,6 +141,8 @@ export async function resolveOsServeProvider(
   }
   if (backend === "vertex") {
     const resolvedModel = model ?? "gemini-3.5-flash";
+    const refusal = modelRefusal(env, resolvedModel, "vertex");
+    if (refusal !== undefined) return { ok: false, reason: refusal };
     return registerLiveResolution({
       ok: true,
       kind: "vertex",
@@ -181,6 +183,8 @@ export async function resolveOsServeProvider(
   if (!resolved.ok) {
     return resolved;
   }
+  const refusal = modelRefusal(env, resolved.model, backend);
+  if (refusal !== undefined) return { ok: false, reason: refusal };
   if (backend === "codex" && resolved.authMode !== "oauth") {
     return {
       ok: false,
@@ -335,3 +339,4 @@ function modelPrice(rate: readonly number[] | undefined): OmegaModelPrice | unde
   }
   return { inputPerMillionUsd, outputPerMillionUsd };
 }
+import { modelRefusal } from "./model-policy.js";

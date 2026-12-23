@@ -81,7 +81,7 @@ const CHANNELS: Readonly<Record<ServeChannelKind, ChannelSpec>> = {
     // apiBaseUrl is the mount's transport override for local fixtures: a file never redirects where the bot token goes.
     entry: "Slack app", name: "Slack",
     strings: ["deploymentId", "entryId", "teamId", "appId", "botUserId"],
-    lists: ["allowedChannels", "allowedUsers"], optionalLists: ["approvers", "allowedBots"], optionalBooleans: ["allowDirectMessages", "indicators", "assistantThreads", "streaming"],
+    lists: ["allowedChannels", "allowedUsers"], optionalLists: ["approvers", "allowedBots"], optionalBooleans: ["allowDirectMessages", "requireMention", "threadMentionOnly", "indicators", "assistantThreads", "streaming"],
     optionalStrings: ["indicatorReaction", "format"], refs: ["signingSecretRef", "botTokenRef"], example: ["signingSecretRef", "SLACK_SIGNING_SECRET"],
     check: (field, value, at) => {
       formatCheck(field, value, at);

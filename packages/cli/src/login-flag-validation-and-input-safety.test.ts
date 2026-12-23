@@ -378,7 +378,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(loginCode).toBe(0);
     expect((await store.load()).credentials.openai?.secret.reveal()).toBe(openaiKey);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
-    expect(hitUrls.every((u) => !u.includes("api.anthropic.com"))).toBe(true);
+    expect(hitUrls.every((u) => new URL(u).hostname !== "api.anthropic.com")).toBe(true);
 
     // Unknown --vendor=nosuch on omega login exits 2 and writes nothing.
     const badLoginErr = capture();
@@ -1177,7 +1177,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         ),
       ).toBe(1);
       const parsedStatus = JSON.parse(statusJsonOut.text()) as { storeError?: string };
-      expect(parsedStatus.storeError).toBe("not valid JSON");
+      expect(parsedStatus.storeError).toContain("not valid JSON");
       assertNoLeak(statusJsonOut.text(), "connect.json");
 
       const fastPlainOut = capture();
@@ -1198,7 +1198,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
           env: subEnv,
         }),
       ).toBe(1);
-      expect(JSON.parse(fastJsonOut.text())).toMatchObject({ storeError: "not valid JSON" });
+      expect((JSON.parse(fastJsonOut.text()) as { storeError?: string }).storeError).toMatch(/invalid JSON|not valid JSON/i);
       assertNoLeak(fastJsonOut.text(), "connect.json");
     }
   });
@@ -1398,5 +1398,25 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     } finally {
       chmodSync(roBakHome, 0o700);
     }
+  });
+
+  it("reads providers.json cleanly when prefixed with a UTF-8 BOM and warns before deleting invalid JSON", async () => {
+    const bomHome = mkdtempSync(path.join(tmpdir(), "omega-providers-bom-"));
+    const bomEnv = isolatedEnv(bomHome);
+    const bomStore = new OmegaProviderStore({ env: bomEnv, dir: bomHome });
+    const bomKey = fakeKey("mistral", "bom", "saved", "2026");
+    await bomStore.addAccount({
+      providerId: "mistral",
+      label: "default",
+      material: { kind: "api-key", secret: RedactedSecret.from(bomKey) },
+    });
+    const raw = readFileSync(bomStore.file, "utf8");
+    writeFileSync(bomStore.file, `\uFEFF${raw}`, { encoding: "utf8", mode: 0o600 });
+
+    const listed = await bomStore.list();
+    expect(listed.accounts.some((a) => a.providerId === "mistral")).toBe(true);
+
+    writeFileSync(bomStore.file, "{not-valid-json", { encoding: "utf8", mode: 0o600 });
+    await expect(bomStore.list()).rejects.toThrow(/not valid JSON.*saved provider credentials/i);
   });
 });

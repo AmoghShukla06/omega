@@ -108,6 +108,8 @@ export interface ConnectCredential {
   readonly refreshToken?: RedactedSecret;
   /** Absolute expiry (ms epoch) for an OAuth access token, when known. */
   readonly expiresAt?: number;
+  /** Epoch milliseconds until which this credential is skipped after a quota exhaustion. */
+  readonly quotaExhaustedUntil?: number;
   /** Provenance: "login" (Connect ran the OAuth flow), "reuse" (read a foreign CLI store), or "manual". */
   readonly source?: "login" | "reuse" | "manual";
   /** Free-form non-secret metadata (e.g. subscriptionType, scopes) for `auth status`. */
@@ -259,7 +261,7 @@ export class OmegaConnectStore {
       }
       throw error;
     }
-    return parseConfig(raw);
+    return parseConfig(raw, this.file);
   }
 
   /** Persist the config atomically (temp file 0600 → rename) inside a 0700 dir. */
@@ -307,6 +309,23 @@ export class OmegaConnectStore {
     });
   }
 
+  /** Record a quota cooldown for one legacy Connect credential. */
+  async markQuotaExhausted(vendor: ConnectVendor, until: number): Promise<boolean> {
+    if (!Number.isFinite(until) || until < 0) return false;
+    return await this.withLock(async () => {
+      const config = await this.load();
+      const current = config.credentials[vendor];
+      if (current === undefined) return false;
+      const nextUntil = Math.max(current.quotaExhaustedUntil ?? 0, until);
+      if (nextUntil === current.quotaExhaustedUntil) return true;
+      await this.saveUnlocked({
+        ...config,
+        credentials: { ...config.credentials, [vendor]: { ...current, quotaExhaustedUntil: nextUntil } },
+      });
+      return true;
+    });
+  }
+
   /** Remove one vendor's credential (logout) and persist. */
   async clearCredential(vendor: ConnectVendor): Promise<ConnectConfig> {
     return await this.withLock(async () => {
@@ -332,13 +351,7 @@ export class OmegaConnectStore {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
         throw error;
       }
-      let parsed: { credentials?: Record<string, unknown> };
-      try {
-        parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
-      } catch (error) {
-        if (error instanceof SyntaxError) throw new Error("not valid JSON");
-        throw error;
-      }
+      const parsed = parseStoreText(raw, this.file) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
         !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
@@ -477,6 +490,7 @@ function serializeConfig(config: ConnectConfig): string {
       secret: cred.secret.reveal(),
       ...(cred.refreshToken !== undefined ? { refreshToken: cred.refreshToken.reveal() } : {}),
       ...(cred.expiresAt !== undefined ? { expiresAt: cred.expiresAt } : {}),
+      ...(cred.quotaExhaustedUntil !== undefined ? { quotaExhaustedUntil: cred.quotaExhaustedUntil } : {}),
       ...(cred.source !== undefined ? { source: cred.source } : {}),
       ...(cred.meta !== undefined ? { meta: cred.meta } : {})
     };
@@ -493,20 +507,14 @@ function serializeConfig(config: ConnectConfig): string {
 }
 
 /** Parse on-disk JSON into a config, wrapping every secret field in a RedactedSecret. */
-function parseConfig(raw: string): ConnectConfig {
-  let parsed: {
+function parseConfig(raw: string, file: string): ConnectConfig {
+  const parsed = parseStoreText(raw, file) as {
     version?: number;
     tosAcknowledged?: boolean;
     tosAcknowledgedAt?: string;
     tosAcknowledgedVendors?: Record<string, unknown>;
     credentials?: Record<string, Record<string, unknown>>;
   };
-  try {
-    parsed = JSON.parse(raw) as typeof parsed;
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error("not valid JSON");
-    throw error;
-  }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Expected a JSON object in connect store.");
   }
@@ -528,6 +536,8 @@ function parseConfig(raw: string): ConnectConfig {
         ? { refreshToken: new RedactedSecret(value.refreshToken, `${vendor}-refresh`) }
         : {}),
       ...(typeof value.expiresAt === "number" ? { expiresAt: value.expiresAt } : {}),
+      ...(typeof value.quotaExhaustedUntil === "number" && Number.isFinite(value.quotaExhaustedUntil) && value.quotaExhaustedUntil >= 0
+        ? { quotaExhaustedUntil: value.quotaExhaustedUntil } : {}),
       ...(value.source === "login" || value.source === "reuse" || value.source === "manual"
         ? { source: value.source }
         : {}),
@@ -681,4 +691,13 @@ export async function scrubConnectStoreBackup(
   }
   await rename(tmp, bakPath);
   await chmod(bakPath, FILE_MODE).catch(() => undefined);
+}
+
+/** The store file as JSON. One that does not parse is named without the parser's message, which quotes the file. */
+function parseStoreText(raw: string, file: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`Could not read ${file}: it is not valid JSON. Fix or remove the file to recover.`);
+  }
 }

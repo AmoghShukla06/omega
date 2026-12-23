@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   OMEGA_BROWSER_DOM_QUERY_DEFAULT_MAX_ROWS,
   OMEGA_BROWSER_DOM_QUERY_MAX_FIELD_CHARS,
@@ -32,6 +32,7 @@ describe("browser DOM query", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     HTMLElement.prototype.getClientRects = originalGetClientRects;
     document.documentElement.innerHTML = "<head></head><body></body>";
   });
@@ -354,6 +355,16 @@ describe("browser DOM query", () => {
       { length: OMEGA_BROWSER_DOM_QUERY_MAX_SCANNED_ROOTS + 1 },
       (_, index) => `<div class="record" id="record-${index}"></div>`,
     ).join("");
+    // jsdom matches its whole default stylesheet for each element it has not styled before. These have no style of their own and no page
+    // stylesheet, so elements of one tag share a style: read it once per tag, not 5,000 times.
+    const view = document.defaultView!;
+    const computed = view.getComputedStyle.bind(view);
+    const styleOfTag = new Map<string, CSSStyleDeclaration>();
+    vi.spyOn(view, "getComputedStyle").mockImplementation((element) => {
+      const style = styleOfTag.get(element.tagName) ?? computed(element);
+      styleOfTag.set(element.tagName, style);
+      return style;
+    });
 
     const result = query({
       selector: ".record",

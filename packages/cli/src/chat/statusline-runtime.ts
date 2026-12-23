@@ -81,6 +81,7 @@ export function renderChatTurnStatusline(input: RenderChatTurnStatuslineInput): 
     sessionId: input.sessionId,
     projectId: input.projectId,
     model: input.model,
+    ...(input.io.profile !== undefined ? { profile: input.io.profile } : {}),
     providerId: input.providerId,
     turn: input.turn,
     historyMessages: input.historyMessages,

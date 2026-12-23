@@ -189,7 +189,7 @@ async function agentMailboxClaim(args: string[]): Promise<number> {
   const sessionId = agentMailboxSessionIdFromArgs(args, AGENT_MAILBOX_CLAIM_VALUE_FLAGS);
   const toId = valueAfter(args, "--to") ?? valueAfter(args, "--to-id") ?? valueAfter(args, "--worker") ?? valueAfter(args, "--worker-id");
   if (toId === undefined) {
-    throw new Error("Usage: omega agent-mailbox claim <sessionId> --to <participantId> [--claimer <id>] [--lease-ms 300000] [--json]");
+    throw new Error("Usage: omega agent-mailbox claim <sessionId> --to <participantId> [--claimer <id>] [--caller <id>] [--lease-ms 300000] [--json]");
   }
   const claimerId = valueAfter(args, "--claimer") ?? valueAfter(args, "--claimer-id") ?? toId;
   const delivery = await new FileAgentMailboxStore(storePath).claimNextDelivery({
@@ -226,7 +226,7 @@ async function agentMailboxAcknowledge(args: string[]): Promise<number> {
     valueAfter(args, "--id") ??
     firstPositionalArg(args, AGENT_MAILBOX_ACK_VALUE_FLAGS);
   if (deliveryId === undefined) {
-    throw new Error("Usage: omega agent-mailbox ack <deliveryId> --by <participantId> [--status handled] [--json]");
+    throw new Error("Usage: omega agent-mailbox ack <deliveryId> --by <participantId> [--caller <id>] [--status handled] [--json]");
   }
   const by = valueAfter(args, "--by") ?? valueAfter(args, "--by-id") ?? valueAfter(args, "--claimer");
   if (by === undefined) {

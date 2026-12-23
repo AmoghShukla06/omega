@@ -8,7 +8,7 @@ import {
   createCoreAgentToolkit,
   createWideResearchTool,
   defineTool,
-  hardenIntrinsicsSource, type JsonValue,
+  hardenIntrinsicsSource, modelContextWindow, type JsonValue,
   type MemoryPolicy,
   type Message,
   type ModelProvider,
@@ -37,11 +37,14 @@ import {
   valueAfter
 } from "./utils.js";
 import { createTaskTreePlannerTool } from "./task-tree-tool.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { searchWorkspaceInventory } from "./context-files.js";
 import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import { createChatSessionBudgetedProvider, type ChatSessionSpend } from "./turn-cost.js";
+import { createChatVisualizationTool } from "./viz-tool.js";
 
 export const CHAT_AGENT_ID = "omega-chat";
 export { chatCapabilityOperatingInstructions };
@@ -61,6 +64,8 @@ export interface ChatToolsOptions {
   readonly defaultTimeoutMs?: number;
   /** Recursive file discovery gets a tighter interactive deadline than arbitrary shell work. */
   readonly findFilesTimeoutMs?: number; /** Offer background shell jobs (`shell` with `background`, `shell_output`, `shell_kill`); the chat tool runtime turns it on. */ readonly backgroundJobs?: boolean;
+  /** Reserve model calls made by orchestration tools against the chat session budget. */
+  readonly getSessionSpend?: () => Pick<ChatSessionSpend, "reserve"> | undefined;
   /**
    * Attach-later cooperative wiring for `delegate_to_society`. The live runtime, current agent,
    * session, and UI sinks are bound after the initial tool list has been constructed.
@@ -70,6 +75,17 @@ export interface ChatToolsOptions {
 
 /** Broad repository discovery should return or fail with narrowing guidance before the TUI looks frozen. */
 export const CHAT_FIND_FILES_TIMEOUT_MS = 10_000;
+
+/** Keep tool results useful on small routes without letting one result consume a large model's context. */
+export const CHAT_TOOL_OUTPUT_MIN_CHARS = 4_000;
+export const CHAT_TOOL_OUTPUT_MAX_CHARS = 64_000;
+const CHAT_TOOL_OUTPUT_CHARS_PER_CONTEXT_TOKEN = 4 / 40;
+
+/** Scale the inline tool-result budget with the active route's input window. */
+export function chatToolOutputChars(provider: ModelProvider): number {
+  const scaled = Math.floor(modelContextWindow(provider).tokens * CHAT_TOOL_OUTPUT_CHARS_PER_CONTEXT_TOKEN);
+  return Math.min(CHAT_TOOL_OUTPUT_MAX_CHARS, Math.max(CHAT_TOOL_OUTPUT_MIN_CHARS, scaled));
+}
 
 export function chatProviderCanViewImages(provider: ModelProvider): boolean {
   return provider.supports.includes("image") && provider.toolResultMedia?.includes("image") === true;
@@ -87,11 +103,19 @@ export function chatToolsForProvider(
   provider: ModelProvider,
   tools: readonly ToolDefinition[],
   viewImageTool?: ToolDefinition,
+  rebuildToolsForProvider?: (provider: ModelProvider) => readonly ToolDefinition[],
 ): ToolDefinition[] {
-  const existing = tools.find((tool) => tool.name === "view_image");
-  if (!chatProviderCanViewImages(provider)) return tools.filter((tool) => tool.name !== "view_image");
-  if (existing !== undefined) return [...tools];
-  return viewImageTool !== undefined ? [...tools, viewImageTool] : [...tools];
+  const rebuilt = rebuildToolsForProvider?.(provider);
+  const rebuiltByName = rebuilt === undefined
+    ? undefined
+    : new Map(rebuilt.map((tool) => [tool.name, tool] as const));
+  const nextTools = rebuiltByName === undefined
+    ? [...tools]
+    : tools.map((tool) => rebuiltByName.get(tool.name) ?? tool);
+  const existing = nextTools.find((tool) => tool.name === "view_image");
+  if (!chatProviderCanViewImages(provider)) return nextTools.filter((tool) => tool.name !== "view_image");
+  if (existing !== undefined) return nextTools;
+  return viewImageTool !== undefined ? [...nextTools, viewImageTool] : nextTools;
 }
 
 export function chatTools(
@@ -102,10 +126,17 @@ export function chatTools(
     ?? (options.defaultTimeoutMs === 0
       ? 0
       : Math.min(options.defaultTimeoutMs ?? 60_000, CHAT_FIND_FILES_TIMEOUT_MS));
+  const orchestrationProvider = options.getSessionSpend === undefined
+    ? provider
+    : createChatSessionBudgetedProvider(provider, options.getSessionSpend);
+  const toolOutputChars = chatToolOutputChars(provider);
   const coreTools = createCoreAgentToolkit({
     enableViewImage: chatProviderCanViewImages(provider),
+    pdfVisionModel: provider,
     salienceCompression: true,
-    maxOutputChars: 18_000,
+    maxOutputChars: toolOutputChars,
+    maxStdoutChars: toolOutputChars,
+    maxStderrChars: Math.floor(toolOutputChars / 4),
     ...(options.defaultTimeoutMs !== undefined ? { defaultTimeoutMs: options.defaultTimeoutMs } : {}),
     findFilesTimeoutMs,
     terminalApproval: { mode: "always", reason: "Destructive/irreversible commands are confirmed before they run (Phase 3C)." },
@@ -121,16 +152,17 @@ export function chatTools(
   return [
     ...coreTools,
     chatSearchTool(),
+    createChatVisualizationTool(provider),
     workspaceSearchTool(),
-    createTaskTreePlannerTool(provider),
+    createTaskTreePlannerTool(orchestrationProvider),
     // Wide research: the governed "do X for each of these N things" primitive. Per-item calls run through
     // the SAME chat provider (and thus whatever spend ledger / budget route it carries — exactly the
     // plan_task_tree and delegate_to_society precedent), with bounds single-sourced from the core
     // fan-out contract. Esc reaches the fan-out through the calling run's own signal, which the core
     // runtime now hands every tool on its execution context — no construction-time signal needed.
-    createWideResearchTool({ provider }),
+    createWideResearchTool({ provider: orchestrationProvider }),
     createCooperativeDelegateSocietyTool({
-      provider,
+      provider: orchestrationProvider,
       ...(options.delegateSociety !== undefined ? { wiring: options.delegateSociety } : {}),
       termination: {
         maxWallClockMs: 5 * 60_000,
@@ -750,6 +782,8 @@ export interface ChatOperatingEnvironment {
   readonly platform?: string;
   readonly date?: string;
   readonly model?: string;
+  /** Host-selected default response language; explicit user language requests still win. */
+  readonly replyLanguageInstruction?: string;
   readonly permissionMode?: string;
   readonly browserAutonomy?: string;
   readonly connectors?: readonly string[];
@@ -778,6 +812,9 @@ export function renderOperatingEnvironment(environment: ChatOperatingEnvironment
   if (environment.platform !== undefined && environment.platform.length > 0) lines.push(`- Platform: ${environment.platform}`);
   if (environment.date !== undefined && environment.date.length > 0) lines.push(`- Today's date: ${environment.date}`);
   if (environment.model !== undefined && environment.model.length > 0) lines.push(`- Active model: ${environment.model}`);
+  if (environment.replyLanguageInstruction !== undefined && environment.replyLanguageInstruction.length > 0) {
+    lines.push(`- ${environment.replyLanguageInstruction}`);
+  }
   if (environment.permissionMode !== undefined && environment.permissionMode.length > 0) {
     lines.push(`- Approval posture: ${environment.permissionMode} (governs which actions run without asking you)`);
   }
@@ -829,6 +866,9 @@ export function chatAgent(
     cwd: environment?.cwd ?? safeCwd(),
     platform: environment?.platform ?? `${process.platform}-${process.arch}`,
     model: environment?.model ?? model,
+    ...(environment?.replyLanguageInstruction !== undefined
+      ? { replyLanguageInstruction: environment.replyLanguageInstruction }
+      : {}),
     ...(environment?.date !== undefined ? { date: environment.date } : {}),
     ...(environment?.permissionMode !== undefined ? { permissionMode: environment.permissionMode } : {}),
     ...(environment?.browserAutonomy !== undefined ? { browserAutonomy: environment.browserAutonomy } : {}),
@@ -1029,11 +1069,7 @@ export function resolveMemoryStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-memory.json");
-  }
-  return path.join(workspaceRoot, ".omega", "chat-memory.json");
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-memory.json");
 }
 
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {

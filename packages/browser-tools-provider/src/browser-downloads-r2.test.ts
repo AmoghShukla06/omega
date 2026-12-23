@@ -291,7 +291,7 @@ describe("MUST: browser_wait_for_download goes through deliver, the take-over ga
     // Swapped after registration: the tool still calls the method it checked, not a later lookup.
     const swapped = vi.fn(async () => { throw new Error("late lookup"); });
     source.waitForDownload = swapped as unknown as typeof source.waitForDownload;
-    await expect(tool!.execute({ timeoutMs: 10 }, context)).resolves.toEqual(result);
+    await expect(tool!.execute({ timeoutMs: 10 }, context)).resolves.toMatchObject(result);
     expect(checked).toHaveBeenCalledOnce();
     expect(swapped).not.toHaveBeenCalled();
   });

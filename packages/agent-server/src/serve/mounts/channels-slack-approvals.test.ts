@@ -122,7 +122,7 @@ async function serve(options: { approvers?: readonly string[]; auth?: ServeAuthH
   });
   const slackBase = await listen(slack);
   const createMounts = () => ["greet", "other"].map(entryId => createSlackChannelMount({ deploymentId: "fixture-deployment", entryId,
-    teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U-one", "U-two"], indicators: false,
+    teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U-one", "U-two"], indicators: false,
     ...(options.approvers === undefined ? {} : { approvers: options.approvers }), ...(options.dm ? { allowDirectMessages: true } : {}),
     ...(options.flatDm ? { directMessages: "flat" } : {}),
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }, apiBaseUrl: `${slackBase}/api/`

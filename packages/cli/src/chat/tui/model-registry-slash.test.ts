@@ -48,6 +48,8 @@ describe("routing: /model add, /models import, /provider …", () => {
 function harness() {
   const lines: string[] = [];
   const runs: (readonly string[])[] = [];
+  const secretPrompts: string[] = [];
+  const privateInputs: (string | undefined)[] = [];
   const slash = createModelRegistrySlash(() => ({
     echo: (text) => {
       lines.push(`> ${text}`);
@@ -55,12 +57,16 @@ function harness() {
     say: (text) => {
       lines.push(text);
     },
-    run: async (argv) => {
-      runs.push(argv);
+    requestSecret: (prompt) => {
+      secretPrompts.push(prompt);
+    },
+    run: async (argv, stdin) => {
+      runs.push(stdin === undefined ? argv : [...argv, `<stdin:${stdin}>`]);
+      privateInputs.push(stdin);
       return "receipt";
     },
   }));
-  return { slash, lines, runs };
+  return { slash, lines, runs, secretPrompts, privateInputs };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -96,6 +102,22 @@ describe("inline prompts", () => {
     expect(lines.at(-1)).toBe("receipt");
   });
 
+  it.each([
+    ["a backslash", "https://llm.example.net\\v1"],
+    ["a space", "https://llm.example.net/v1 beta"],
+    ["an invisible character", "https://llm\u200b.example.net/v1"],
+  ])("/provider add asks for the base URL again when it has %s", (_what, baseUrl) => {
+    const { slash, lines, runs } = harness();
+    slash.start(["providers", "add"], "/provider add");
+    expect(lines.at(-1)).toContain("Base URL?");
+    slash.answer(baseUrl);
+    expect(lines.join("\n")).toContain("must not contain spaces, invisible characters or a backslash");
+    expect(lines.at(-1)).toContain("Base URL?");
+    slash.answer("https://llm.example.net/v1");
+    expect(lines.at(-1)).toContain("Provider id?");
+    expect(runs).toEqual([]);
+  });
+
   it("re-asks on a bad answer and treats Enter as the default for optional questions", async () => {
     const { slash, lines, runs } = harness();
     slash.start(["models", "add", "my-model"]);
@@ -108,18 +130,17 @@ describe("inline prompts", () => {
     expect(runs).toEqual([["models", "add", "my-model", "--provider", "openai"]]);
   });
 
-  it("/provider add asks for a variable NAME and refuses a key without echoing it", async () => {
-    const { slash, lines, runs } = harness();
+  it("/provider add offers a masked key for a custom provider and never echoes it", async () => {
+    const { slash, lines, runs, secretPrompts } = harness();
     slash.start(["providers", "add"], "/provider add");
-    slash.answer("http://vllm.internal:8000/v1");
-    expect(lines.at(-2)).toContain("https://");
     slash.answer("https://vllm.example.com/v1");
     slash.answer("");
+    expect(lines.at(-1)).toContain("Credential?");
+    slash.answer("key");
+    expect(secretPrompts).toEqual([expect.stringContaining("API key")]);
     const key = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789";
-    slash.answer(key);
     expect(lines.join("\n")).not.toContain(key);
-    expect(lines.at(-2)).toContain("looks like a key");
-    slash.answer("MY_VLLM_KEY");
+    slash.submitSecret(key);
     slash.answer("y");
     await flush();
     expect(runs).toEqual([
@@ -130,11 +151,20 @@ describe("inline prompts", () => {
         "https://vllm.example.com/v1",
         "--id",
         "vllm-example",
-        "--auth-env",
-        "MY_VLLM_KEY",
+        "--key-stdin",
         "--discover",
+        `<stdin:${key}>`,
       ],
     ]);
+  });
+
+  it("/provider add opens a masked key entry for built-in providers", async () => {
+    const { slash, runs, secretPrompts } = harness();
+    slash.start(["providers", "add", "anthropic"], "/provider add anthropic");
+    expect(secretPrompts).toEqual([expect.stringContaining("anthropic")]);
+    slash.submitSecret("sk-ant-test");
+    await flush();
+    expect(runs).toEqual([["providers", "add", "anthropic", "--key-stdin", "<stdin:sk-ant-test>"]]);
   });
 
   it("a keyless local server with no discovery", async () => {
@@ -174,6 +204,32 @@ describe("inline prompts", () => {
     slash.start(["models", "import"]);
     expect(slash.answer("cancel")).toBe(true);
     expect(lines.at(-1)).toBe("Cancelled — nothing was changed.");
+  });
+
+  it("rotates an account through the masked overlay, never the composer, and private stdin", async () => {
+    const { slash, lines, runs, secretPrompts, privateInputs } = harness();
+    slash.start(["providers", "rotate", "acct_openai_demo"]);
+    expect(secretPrompts).toHaveLength(1);
+    expect(secretPrompts[0]).toContain("New API key");
+    // While the overlay holds the key, a composer line is not taken as the answer.
+    expect(slash.answer("typed-in-composer")).toBe(true);
+    expect(slash.submitSecret("new-secret-key")).toBe(true);
+    await flush();
+    expect(slash.pending()).toBe(false);
+    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:new-secret-key>"]]);
+    expect(privateInputs).toEqual(["new-secret-key"]);
+    expect(lines.join("\n")).not.toContain("new-secret-key");
+  });
+
+  it("asks for the account first, then opens the masked overlay for its new key", async () => {
+    const { slash, runs, secretPrompts } = harness();
+    slash.start(["providers", "rotate"]);
+    expect(secretPrompts).toHaveLength(0);
+    slash.answer("acct_openai_demo");
+    expect(secretPrompts).toHaveLength(1);
+    slash.submitSecret("next-secret-key");
+    await flush();
+    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:next-secret-key>"]]);
   });
 
   it("runs complete forms at once", () => {

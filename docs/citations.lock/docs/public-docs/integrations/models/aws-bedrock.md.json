@@ -23,10 +23,10 @@
       "packages/core/src/bedrock-converse.ts:42-58": [{ "text": "/**", "sha": "2b5382ac8178" }],
       "packages/core/src/bedrock-embedder.test.ts:1-173": [{ "text": "import { inspect } from \"node:util\";", "sha": "024d7ec00295" }],
       "packages/core/src/bedrock-embedder.test.ts:143-164": [{ "text": "it(\"reads the credentials again after a 401 or 403, and keeps them after any other answer\", async () => {", "sha": "3553f65d3c9d" }],
-      "packages/core/src/bedrock-embedder.ts:133-248": [{ "text": "export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "6ac854774426" }],
-      "packages/core/src/bedrock-embedder.ts:159-187": [{ "text": "/** Reads a value once; a failed read is retried on the next request. */", "sha": "856203d70f8c" }],
-      "packages/core/src/bedrock-embedder.ts:203": [{ "text": "if (response.status === 401 || response.status === 403) resolvedAuth = undefined;", "sha": "8bf45282e717" }],
-      "packages/core/src/bedrock-embedder.ts:211-237": [{ "text": "async function embedOne(text: string, url: string, at: string, signer: BedrockAuth, call?: EmbedCallOptions): Promise<number[]> {", "sha": "cbf745f06581" }],
+      "packages/core/src/bedrock-embedder.ts:133-249": [{ "text": "export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "8b49b92a0ac6" }],
+      "packages/core/src/bedrock-embedder.ts:160-188": [{ "text": "/** Reads a value once; a failed read is retried on the next request. */", "sha": "856203d70f8c" }],
+      "packages/core/src/bedrock-embedder.ts:204": [{ "text": "if (response.status === 401 || response.status === 403) resolvedAuth = undefined;", "sha": "8bf45282e717" }],
+      "packages/core/src/bedrock-embedder.ts:212-238": [{ "text": "async function embedOne(text: string, url: string, at: string, signer: BedrockAuth, call?: EmbedCallOptions): Promise<number[]> {", "sha": "cbf745f06581" }],
       "packages/core/src/bedrock-embedder.ts:34-53": [{ "text": "const KNOWN_DIMENSIONS: Readonly<Record<string, number>> = {", "sha": "7f93cbb46cee" }],
       "packages/core/src/bedrock-provider.test.ts:287-300": [{ "text": "it(\"refuses audio and video input before any request is sent\", async () => {", "sha": "ef0040f10fc8" }],
       "packages/core/src/bedrock-provider.ts:151-160": [{ "text": "export class BedrockConverseProvider implements ModelProvider {", "sha": "f460b461c94b" }],
@@ -34,7 +34,7 @@
       "packages/core/src/bedrock-provider.ts:227": [{ "text": "private async generateOnce(request: ModelRequest): Promise<ModelResponse> {", "sha": "2242367623f9" }],
       "packages/core/src/bedrock-provider.ts:243-247": [{ "text": "const streamTools = this.options.streamingToolUse ?? this.traits.streamingToolUse;", "sha": "226a30305df4" }],
       "packages/core/src/bedrock-provider.ts:283-290": [{ "text": "private async *answerInOnePiece(request: ModelRequest): AsyncIterable<ModelStreamEvent> {", "sha": "a59dcd75899e" }],
-      "packages/core/src/bedrock-provider.ts:307-326": [{ "text": "private async send(operation: \"converse\" | \"converse-stream\", body: JsonObject, call: ModelCall): Promise<Response> {", "sha": "f51124525443" }],
+      "packages/core/src/bedrock-provider.ts:307-326": [{ "text": "private async send(operation: \"converse\" | \"converse-stream\", body: JsonObject, call: ModelCall): Promise<Response> {", "sha": "f475f14a60f3" }],
       "packages/core/src/bedrock-provider.ts:32-33": [{ "text": "/** Same as `DEFAULT_MODEL_REQUEST_TIMEOUT_MS` in `models.ts` (a test keeps them equal). */", "sha": "11b172696ae5" }],
       "packages/core/src/bedrock-provider.ts:329-333": [{ "text": "if (!response.ok) {", "sha": "b8320e01a996" }],
       "packages/core/src/bedrock-provider.ts:330": [{ "text": "if (response.status === 401 || response.status === 403) this.#resolvedAuth = undefined;", "sha": "880b2f26a03a" }],
@@ -51,8 +51,8 @@
       "packages/core/src/bedrock-provider.ts:473-482": [{ "text": "function hideSecrets(options: BedrockProviderOptions): BedrockProviderOptions {", "sha": "24c4accd4691" }],
       "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5093a2255bf3" }],
       "packages/core/src/model-retry.ts:376-382": [{ "text": "", "sha": "b9db17d2befb" }],
-      "packages/core/src/models.ts:7199": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
-      "packages/core/src/runtime.ts:10494-10497": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }]
+      "packages/core/src/models.ts:7244": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
+      "packages/core/src/runtime.ts:10545-10548": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }]
     }
   }
 }

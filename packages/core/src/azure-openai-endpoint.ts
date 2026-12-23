@@ -15,6 +15,8 @@
  *    access token travels as `Authorization: Bearer`.
  */
 
+import { pathSegment } from "./path-segment.js";
+
 /**
  * The `api-version` sent to the deployments API when none is configured. The v1 API sends none by
  * default.
@@ -113,7 +115,7 @@ export function resolveAzureOpenAIEndpoint(options: AzureOpenAIEndpointOptions, 
   const root = `${url.origin}${rootPath}`;
   const baseUrl = api === "v1"
     ? `${root}${V1_SUFFIX}`
-    : `${root}/openai/deployments/${encodeURIComponent(deployment)}`;
+    : `${root}/openai/deployments/${pathSegment(deployment, `${label}: the Azure OpenAI deployment name`)}`;
   const configured = options.apiVersion;
   const apiVersion = configured !== undefined
     ? (configured.length > 0 ? configured : undefined)

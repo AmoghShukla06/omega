@@ -25,7 +25,7 @@
 import { isToolSuspension } from "./tool-suspension.js";
 import { authorizeToolCall, type OmegaPreActionAuthorizer } from "./pre-action-authorization.js";
 import { syscallForToolCall, type SyscallTable } from "./harness-os/syscall/index.js";
-import { applyAfterToolMiddleware, applyBeforeToolMiddleware, applyWrapToolExecutionMiddleware, hasRuntimeMiddlewareHook, type RuntimeMiddleware, type RuntimeMiddlewareContext } from "./runtime-middleware.js";
+import { applyAfterToolMiddleware, applyBeforeToolMiddleware, applyUneditedBeforeToolMiddleware, applyWrapToolExecutionMiddleware, hasRuntimeMiddlewareHook, type RuntimeMiddleware, type RuntimeMiddlewareContext } from "./runtime-middleware.js";
 import { ToolRegistry } from "./tools.js";
 import { RISK_RANK } from "./attached-tool-annotations.js";
 import { toolAnnotation } from "./tool-annotation-reads.js";
@@ -149,7 +149,7 @@ export interface NestedRuntimeCallControls {
   readonly withheldToolNames: ReadonlyMap<string, ToolWithdrawalReason>;
   readonly checkNestedAvailability: (tool: ToolDefinition) => true | Promise<boolean>;
   readonly middleware: readonly RuntimeMiddleware[];
-  readonly middlewareContext: RuntimeMiddlewareContext;
+  readonly middlewareContext: RuntimeMiddlewareContext; readonly unedited?: boolean; // every host hook declared it leaves the outer call alone
   /** The runtime's approval for a call (`resolveToolApproval`), with its trace events. */
   readonly approve: (tool: ToolDefinition, call: ToolCall) => Promise<ToolApprovalDecision>;
   readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;
@@ -192,8 +192,8 @@ export async function runNestedRuntimeToolCall(
   if (typeof tool === "string") return refused(`Missing tool definition for '${tool}'.`);
   const runtimeRegistry = controls.getRegistry();
   if (hasRuntimeMiddlewareHook(controls.middleware, "beforeTool")) {
-    const applied = await applyBeforeToolMiddleware(controls.middleware, { ...call }, controls.middlewareContext);
-    if (applied.limit === "refuse") return refused("Tool call limit reached; this call was not run.");
+    const applied = await (controls.unedited === true ? applyUneditedBeforeToolMiddleware : applyBeforeToolMiddleware)(controls.middleware, { ...call }, controls.middlewareContext);
+    if (applied.limit === "refuse") return refused(applied.limitMessage ?? "Tool call limit reached; this call was not run.");
     call = { ...call, arguments: applied.value.arguments };
   }
   const registry = nestedCallRegistry(runtimeRegistry, tool);
