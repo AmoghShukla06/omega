@@ -102230,6 +102230,11 @@ export function urlLooksLikeLogin(url: string): boolean;
 export function urlPlaceholders(url: string): string[];
 
 // @public
+export function usableContainerRuntime(executable: string, options?: {
+    readonly root?: string;
+}): ContainerRuntime;
+
+// @public
 export interface UseBuildDecision {
     // (undocumented)
     readonly action: "use";
