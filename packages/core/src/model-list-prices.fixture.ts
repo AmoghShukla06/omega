@@ -809,3 +809,47 @@ export const OPENROUTER_GEMINI_CACHE_STORAGE = {
     "google/gemini-4": "pro"
   } as Readonly<Record<string, "flash" | "pro">>
 } as const;
+
+/**
+ * The rows `OMEGA_MODEL_CALL_RATES` is read from: OpenAI's Markdown price page (the same reading as `OPENAI_GPT6_ROW`'s
+ * page above: its time and SHA-256), cells as printed. A wide row has, after the model, the short-context input, output,
+ * cached input, 30-minute write and 12-hour write, then the same five for a long context. A narrow row has input, output
+ * and cached input. `-` is printed where OpenAI has no such rate. Listed models with no row in the Fast table have no Fast price.
+ */
+export const OPENAI_CALL_RATE_ROWS: { readonly long: readonly string[]; readonly fast: readonly string[] } = {
+  long: [
+    "gpt-6.3-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00",
+    "gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 | $2.50 | $2.00 | $7.50 | $0.10 | $2.50 | $5.00",
+    "gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50",
+    "gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00",
+    "gpt-5.4 (<272K context length) | $2.50 | $15.00 | $0.25 | - | - | $5.00 | $22.50 | $0.50 | - | -"
+  ],
+  fast: [
+    "gpt-6.3-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00",
+    "gpt-6.1-terra | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 | $4.00 | $15.00 | $0.20 | $5.00 | $10.00",
+    "gpt-6-luna | $0.20 | $1.00 | $0.02 | $0.25 | $0.50 | $0.40 | $1.50 | $0.04 | $0.50 | $1.00",
+    "gpt-6.2-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00",
+    "gpt-5.4 (<272K context length) | $5.00 | $30.00 | $0.50 | - | - | - | - | - | - | -",
+    "gpt-5.4-mini | $1.50 | $9.00 | $0.15",
+    "gpt-5.2 | $3.50 | $28.00 | $0.35",
+    "gpt-5.1 | $2.50 | $20.00 | $0.25",
+    "gpt-4.1 | $3.50 | $14.00 | $0.875",
+    "gpt-4.1-mini | $0.70 | $2.80 | $0.175",
+    "gpt-4o | $4.25 | $17.00 | $2.125",
+    "gpt-4o-mini | $0.25 | $1.00 | $0.125"
+  ]
+};
+
+/** What each OpenRouter model page prints for prompts from `min_prompt_tokens` on, in US dollars per token. */
+export const OPENROUTER_LONG_PROMPT_OVERRIDES: readonly { readonly model: string; readonly accessedAt: string; readonly sha256: string; readonly overrides: string }[] = [
+  { model: "openai/gpt-6.3-astra", accessedAt: "2026-12-23T05:30:26Z", sha256: "d55fda484ab704f1c4995f65d86c3f04bd80597de5c0387c0d018e5d0d2a3432",
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000016","completion":"0.00006","input_cache_read":"0.0000008","input_cache_write":"0.00002"}]' },
+  { model: "openai/gpt-6.2-astra", accessedAt: "2026-12-23T03:07:33Z", sha256: "2d99f91e86b4075959450c3c3266dbb63a416953522cfbb097d71b16c9678888",
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000016","completion":"0.00006","input_cache_read":"0.0000008","input_cache_write":"0.00002"}]' },
+  { model: "openai/gpt-6.1-terra", accessedAt: "2026-12-23T03:07:34Z", sha256: "acc36707a589aea3f65955574b7ed5d87ed625584a238e803e90909f9e147ce7",
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000002","completion":"0.0000075","input_cache_read":"0.0000001","input_cache_write":"0.0000025"}]' },
+  { model: "openai/gpt-6-luna", accessedAt: "2026-12-23T03:07:35Z", sha256: "2b2573d25cf801137afcf21838d62915ef88163859de12dc215eaa2192b9456f",
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.0000002","completion":"0.00000075","input_cache_read":"0.00000002","input_cache_write":"0.00000025"}]' },
+  { model: "openai/gpt-5.4", accessedAt: "2026-12-23T05:30:27Z", sha256: "9101fc4c44507c7db91dd2f540e31bc05847528b766c2ff9237ccfa2a6e47d6e",
+    overrides: '[{"min_prompt_tokens":272000,"prompt":"0.000005","completion":"0.0000225","input_cache_read":"0.0000005"}]' }
+];

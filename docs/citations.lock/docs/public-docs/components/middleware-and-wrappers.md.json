@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:1530-1601": [{ "text": "* The gateway's base URL. When absent, `OMEGA_MODEL_BASE_URL`, else a placeholder that does not", "sha": "c68923558898" }],
       "packages/core/src/framework.ts:4471-4540": [{ "text": "while (pending.length > 0 && seen.size < 16) {", "sha": "a882c0f95730" }],
       "packages/core/src/framework.ts:4516-4539": [{ "text": "const routes = normalizeModelRouterRoutes(options.providers);", "sha": "0613d772d2ba" }],
-      "packages/core/src/model-provider-declaration.ts:48-68": [{ "text": "/**", "sha": "ad987f3a3e49" }],
+      "packages/core/src/model-provider-declaration.ts:48-68": [{ "text": "/**", "sha": "502939c62f95" }],
       "packages/core/src/model-retry.ts:390-589": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "f62f04988e02" }],
       "packages/core/src/model-retry.ts:397-399": [{ "text": "const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions[\"isAdditionalReplaySafe\"]; resendStreamCut?: boolean;", "sha": "b123009475aa" }],
       "packages/core/src/model-retry.ts:413-438": [{ "text": "throw new TypeError(\"Model retry resendStreamCutRunBudget must be a non-negative integer.\");", "sha": "8f249a4ff269" }],

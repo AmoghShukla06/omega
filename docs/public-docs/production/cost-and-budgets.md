@@ -889,7 +889,7 @@ Checks precede members and synthesis/join; fixed societies also check before ros
 Past budget, running members finish, but no new member, synthesis or join starts. Answers retain finished work and name `session token budget` or `session cost budget`; line mode counts stopped societies. Full-screen society turns ship partial work without another model call; task-tree leads still answer. Line-mode lead calls count after their turn.
 
 
-How the chat prices a turn depends first on how the route it ran on is billed:
+The chat prices a turn by how its route is billed:
 
 - **A subscription login is billed by your plan.** A turn on a ChatGPT account login (`--backend openai`, or its alias `codex`) has no USD figure, even when the vendor lists a price for its model. `/cost` labels it `billed by your plan, not per token`. The route is recognised by its endpoint, so this holds for every model it runs. OpenAI with an API key, and Anthropic with the API key `omega login claude` stores, are billed per token, as below.
 - **The gateway bills each call itself.** A `--backend gateway` turn costs what the gateway reported for its calls, in US dollars, summed over the turn. A streamed reply, as the chat's calls are, reports it in its final chunk as `agentcc_metadata.cost`; a reply that is not streamed, in its `x-agentcc-cost` header. If any call of the turn came back without a cost, the turn has no USD figure, labelled `the gateway reported no cost for this call`. A gateway turn is not priced from its model's name, because the gateway bills from its own price table.
@@ -898,6 +898,8 @@ How the chat prices a turn depends first on how the route it ran on is billed:
   - A `--backend <vendor>` or `--model <provider>/<model>` route takes that vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor the table does not list, such as Apertis or AI/ML API.
   - A route that names no vendor takes the one row whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
   - A turn whose model has no row has no USD figure, labelled `price unknown for this model`.
+
+OpenAI calls are priced by [tier and prompt length](../integrations/models/index.md#how-omega-chat-prices-an-openai-call).
 
 Gateway stream headers precede cost calculation. Chat requests `x-agentcc-include-metadata: 1` on every gateway call, receiving cost in the final chunk. That cost wins over any `x-agentcc-cost` header, counted once. Gateway-cached replies report no cost.
 
