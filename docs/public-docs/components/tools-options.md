@@ -627,7 +627,7 @@ What the runtime should know about a tool's calls. Every field is optional, and 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `title` | `string` | No | — | A human-readable title for the tool. Descriptive; importers set it from the source. |
-| `readOnly` | `boolean` | No | — | The tool only reads. Read-only calls may run in parallel (see `toolConcurrency`), and a call to a tool without it counts as a change for `repeatPolicy`. |
+| `readOnly` | `boolean` | No | — | The tool only reads, and its calls are safe to run in parallel (see `toolConcurrency`); a read that shares state sets `metadata.executionOrder: "serial"` to run alone. A call to a tool without `readOnly` counts as a change for `repeatPolicy`. |
 | `destructive` | `boolean` | No | — | The tool changes or deletes something. Without an `approval` policy, a destructive tool needs approval. |
 | `idempotent` | `boolean` | No | — | Repeating a call with the same arguments has the same effect. A read is taken as idempotent unless this is `false`, which turns `repeatPolicy` off unless the input schema has an idempotency key (`idempotencyKeyArgument`), and keeps the tool out of default retries. |
 | `openWorld` | `boolean` | No | — | The tool reaches systems outside your control, such as the internet. Descriptive; importers set it. |

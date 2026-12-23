@@ -7936,7 +7936,7 @@
   {"id":"typescript:omega-core/index/TokenTokenizer","kind":"interface","signature":"96527ff536f025a3","doc":"39fa77525cf38f80","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolAdmissionInput","kind":"interface","signature":"1d2d1cb7b452a023","doc":"607147a847da6c68","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolAdmissionResult","kind":"interface","signature":"7b8a270b8ea55d56","doc":"747ae876584e40f4","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/ToolAnnotations","kind":"interface","signature":"94bb0c0f8bc0eca8","doc":"696bae10f14051ed","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/ToolAnnotations","kind":"interface","signature":"94bb0c0f8bc0eca8","doc":"6d3fde2a4d84f683","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolApprovalDecision","kind":"interface","signature":"b77651ea674bf410","doc":"cd947c0c73449be3","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolApprovalDecisionKind","kind":"type","signature":"3d39b6a70eea5829","doc":"53a52dd40f36e858","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolApprovalEdit","kind":"interface","signature":"be5cf8fb63e0598a","doc":"bafc07cd5012108c","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
