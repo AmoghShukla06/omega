@@ -340,7 +340,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const armed = consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
     const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
     if (action.kind === "decide") {
-      if (action.decision === "trusted" && refusedRef.current) return; // the card says why
+      if (action.decision === "trusted" && (!shownInThisSize() || refusedRef.current)) return; // the card says why, or is being drawn again
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
       setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
@@ -482,12 +482,24 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const { stdout } = useStdout();
   /** What the last layout drew, and in which size: the only providers an answer may cover. */
   const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined; readonly rows: number | undefined }>({ providers: [], columns: stdout?.columns, rows: stdout?.rows });
-  const resizedRef = useRef(Number.NEGATIVE_INFINITY);
+  const resizedRef = useRef(false);
+  useEffect(() => {
+    const resized = (): void => { resizedRef.current = true; };
+    stdout?.on("resize", resized);
+    return () => { stdout?.off("resize", resized); };
+  }, [stdout]);
+  /**
+   * Whether the card may be answered with trust in the window's present size: after a resize, only once the frame of
+   * the new size has been written for {@link RESIZE_PAINTED_MS}.
+   */
+  function shownInThisSize(): boolean {
+    return shownMs() >= (resizedRef.current ? RESIZE_PAINTED_MS : 0);
+  }
   useLayoutEffect(() => {
     const nextAbove = rowsAbove(room.card.current);
     const again = room.measure() || nextAbove !== above; // drawn again at once with the rows just measured
     if (nextAbove !== above) setAbove(nextAbove);
-    if (stdout?.columns !== drawnRef.current.columns || stdout?.rows !== drawnRef.current.rows) resizedRef.current = now();
+    if (stdout?.columns !== drawnRef.current.columns || stdout?.rows !== drawnRef.current.rows) resizedRef.current = true;
     drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns, rows: stdout?.rows };
     refusedRef.current = again || refused;
     if (again || !refused || TRUST_OPTIONS[selRef.current] !== "trusted") return;
@@ -502,7 +514,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const windowRows = Math.min(rows ?? Infinity, stdout?.rows ?? Infinity);
     const group = room.card.current?.parentNode;
     const fits = group !== undefined && inFlowBottom(group) + rowsAbove(room.card.current) <= liveRegionRowLimit(windowRows);
-    return fits && stdout?.columns === drawnRef.current.columns && stdout?.rows === drawnRef.current.rows && now() - resizedRef.current >= RESIZE_PAINTED_MS ? drawnRef.current.providers : [];
+    return fits && stdout?.columns === drawnRef.current.columns && stdout?.rows === drawnRef.current.rows && shownInThisSize() ? drawnRef.current.providers : [];
   }
   const directory = folder ?? DOES_NOT_FIT;
   const tooSmallText = refused || takenBack === size
@@ -699,7 +711,7 @@ const TRUST_REFUSED_SMALL_ROWS = [TRUST_REFUSED_SMALL, "Too small: enlarge it", 
 const DOES_NOT_FIT = "… (does not fit)";
 /** The most rows the folder's path takes, however long it is. */
 const TRUST_PATH_ROWS = 8;
-/** After a resize the card is laid out before it is painted: for this long an answer covers no provider. */
+/** After a resize the card must have been on the screen for this long before it can be answered with trust. */
 const RESIZE_PAINTED_MS = 250;
 /** The answer does not cover a provider that the window cannot show: the card says so. */
 export const TRUST_TOO_SMALL = "Window too small to show every provider: one not shown is not approved";

@@ -54,6 +54,18 @@ class Window extends EventEmitter {
     Object.assign(this, { columns, rows });
     if (announce) this.emit("resize");
   }
+  /** The window's size changes without a resize event: the app learns it when it asks. */
+  resizeUnseen(columns: number, rows: number): void {
+    this.terminal.resize(columns, rows);
+    this.unseen = { columns, rows };
+  }
+  private unseen: { columns: number; rows: number } | undefined;
+  _refreshSize(): void {
+    if (this.unseen === undefined) return;
+    Object.assign(this, this.unseen);
+    this.unseen = undefined;
+    this.emit("resize");
+  }
   /** All that was written, what has scrolled away included, without spaces. */
   written(): string {
     const { active } = this.terminal.buffer;
@@ -229,35 +241,122 @@ describe("the trust card of a folder whose path does not fit the window", () => 
     20_000,
   );
 
+  const TRUSTED = /irectorytrusted/u;
+  /** Longer than a card must have been on the screen after a resize before Enter can give trust. */
+  const SEEN_AFTER_RESIZE_MS = 900;
+  const expectNoTrust = (window: Window, approved: () => string[]): void => {
+    expect(window.written()).not.toMatch(TRUSTED);
+    expect(approved()).toEqual([]);
+  };
+  const noTrust = async (window: Window, approved: () => string[]): Promise<void> => {
+    await pause(400);
+    expectNoTrust(window, approved);
+  };
+
   it.each([
-    ["before the app has drawn it again", 80, 12, false],
-    ["before the app has drawn it again, only narrower", 50, 30, false],
-    ["and the card is drawn again", 80, 12, true],
+    [80, 30],
+    [80, 24],
+    [80, 16],
   ] as const)(
-    "a window made smaller %s approves no provider",
-    async (_name, columns, rows, announce) => {
-      const { window, keys, drawn, approved, trust } = await openCard(80, 30, ["plain"]);
+    "a window of %sx%s that changes its size: Enter gives no trust until the card has been seen again",
+    async (columns, rows) => {
+      const sizes = [24, 40, 80, 100].flatMap((to) =>
+        [6, 12, 24, 40].map((high) => [to, high] as const),
+      );
+      for (const wait of [0, 40]) {
+        const cards = await Promise.all(
+          sizes
+            .filter(([to, high]) => to !== columns || high !== rows)
+            .map(async (size) => ({ size, ...(await openCard(columns, rows, ["plain"])) })),
+        );
+        for (const { size, window, keys } of cards) {
+          await keys.press(UP);
+          window.resize(...size, true);
+          if (wait > 0) await pause(wait);
+          await keys.press("\r");
+        }
+        await pause(400);
+        for (const { window, approved } of cards) expectNoTrust(window, approved);
+      }
+    },
+    60_000,
+  );
+
+  it.each([
+    ["smaller", 80, 12],
+    ["larger", 100, 34],
+  ] as const)(
+    "Enter asks for the size of a window made %s before it gives trust",
+    async (_name, columns, rows) => {
+      const { window, keys, approved } = await openCard(80, 30, ["plain"]);
       await keys.press(UP);
-      expect(drawn()).toEqual(["p1", "p2"]);
-      window.resize(columns, rows, announce);
-      if (announce) await pause(200);
-      await trust();
-      expect(approved()).toEqual([]);
+      window.resizeUnseen(columns, rows);
+      await pause(SEEN_AFTER_RESIZE_MS);
+      await keys.press("\r");
+      await noTrust(window, approved);
+    },
+    20_000,
+  );
+
+  it("Enter gives no trust while a busy app has not drawn the card at the window's new size", async () => {
+    const { window, keys, approved } = await openCard(80, 30, ["plain"]);
+    await keys.press(UP);
+    window.resizeUnseen(80, 12);
+    const until = performance.now() + SEEN_AFTER_RESIZE_MS;
+    while (performance.now() < until);
+    await keys.press("\r");
+    await noTrust(window, approved);
+  }, 20_000);
+
+  it("after many resizes in a row Enter gives trust once the card has been seen again", async () => {
+    const { window, keys, approved, trust } = await openCard(80, 30, ["plain"]);
+    await keys.press(UP);
+    for (let step = 1; step <= 12; step += 1) {
+      window.resize(80 + (step % 12), 30 + (step % 4), true);
+      if (step % 3 === 0) await pause(20);
+    }
+    await keys.press("\r");
+    await noTrust(window, approved);
+    await pause(SEEN_AFTER_RESIZE_MS);
+    await trust();
+    expect(approved()).toEqual(["p1", "p2"]);
+  }, 20_000);
+
+  it("a window that changes and changes back is a change of size too", async () => {
+    const { window, keys, approved } = await openCard(80, 30, ["plain"]);
+    await keys.press(UP);
+    window.resize(60, 20, true);
+    window.resize(80, 30, true);
+    await keys.press("\r");
+    await noTrust(window, approved);
+  }, 20_000);
+
+  it.each([
+    ["Enter on run reduced", ["\r"], /Runningreduced/u],
+    ["Esc", [ESC], /Decidelater/u],
+    ["an arrow", [UP], /Selected:trust/u],
+  ] as const)(
+    "%s works at once after a resize",
+    async (_name, pressed, shown) => {
+      const { window, keys } = await openCard(80, 30, ["plain"]);
+      window.resize(80, 12, true);
+      for (const key of pressed) await keys.press(key);
+      await vi.waitFor(() => expect(window.written()).toMatch(shown), { timeout: 8_000 });
     },
     20_000,
   );
 
   it.each([
-    ["at once approves no provider", 0, []],
-    ["when the card is laid out again but may not be painted yet approves no provider", 40, []],
-    ["after a while approves those on the screen", 600, ["p1", "p2"]],
+    ["smaller", 80, 12, []],
+    ["larger", 100, 34, ["p1", "p2"]],
   ] as const)(
-    "Enter after the window grew, %s",
-    async (_name, wait, expected) => {
-      const { window, keys, approved, trust } = await openCard(80, 30, ["plain"]);
+    "Enter a while after the window was made %s trusts, with the providers on the screen",
+    async (_name, columns, rows, expected) => {
+      const { window, keys, drawn, approved, trust } = await openCard(80, 30, ["plain"]);
       await keys.press(UP);
-      window.resize(100, 34, true);
-      if (wait > 0) await pause(wait);
+      expect(drawn()).toEqual(["p1", "p2"]);
+      window.resize(columns, rows, true);
+      await pause(SEEN_AFTER_RESIZE_MS);
       await trust();
       expect(approved()).toEqual(expected);
     },
