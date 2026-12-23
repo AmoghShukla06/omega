@@ -42,6 +42,7 @@ import {
 } from "@omega/core";
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { gatewayCostRecordingFetch, resolveGatewayDefaultMaxOutputTokens } from "./gateway-billed-cost.js";
+import { managedPolicyApprovalRequirement, type ManagedPolicyRequirementOptions } from "./managed-policy-requirement.js";
 import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js";
 
 export interface RunClthFusionPhase2Input {
@@ -55,6 +56,8 @@ export interface RunClthFusionPhase2Input {
   readonly tools: readonly ToolDefinition[];
   readonly sandboxFactory: SandboxFactory;
   readonly approveTool?: ToolApprovalHandler;
+  /** The permission profile in use: its rules, and the managed ones, hold for the skeptic too. */
+  readonly getPermissionProfile?: ManagedPolicyRequirementOptions["getPermissionProfile"];
   readonly trace?: TraceSink;
   readonly fullAccess: boolean;
   readonly phase1Output?: RunOutput;
@@ -252,8 +255,14 @@ export async function executeClthFusionPhase2(
       toolRegistry.register(tool);
     }
 
+    const managedPolicy = managedPolicyApprovalRequirement(input);
+    // Full access approves every call but one that a policy rule may stop, which the chat's gate decides.
     const fusionApproveTool: ToolApprovalHandler | undefined = input.fullAccess
-      ? async () => ({ approved: true })
+      ? async (request, context) => {
+          const reason = managedPolicy(toolRegistry.get(request.toolName), { id: request.callId ?? request.id, name: request.toolName, arguments: request.arguments });
+          if (reason === undefined) return { approved: true };
+          return input.approveTool?.(request, context) ?? { approved: false, reason };
+        }
       : input.approveTool;
 
     const fusionRuntime = new OmegaRuntime({
@@ -261,6 +270,7 @@ export async function executeClthFusionPhase2(
       tools: toolRegistry,
       sandboxFactory: input.sandboxFactory,
       ...(fusionApproveTool !== undefined ? { approveTool: fusionApproveTool } : {}),
+      approvalRequired: managedPolicy,
       ...(input.trace !== undefined ? { trace: input.trace } : {}),
       maxTurns: config.maxTurns
     });

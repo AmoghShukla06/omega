@@ -7024,7 +7024,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
           ...chatApprovalPosture(permissionModeForRun, directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }), {
             env: options.io.env ?? process.env,
-            workspaceRoot: options.workspaceRoot,
+            workspaceRoot: options.workspaceRoot, getPermissionProfile: captureIo.getPermissionProfile,
             ...(options.io.toolValidators !== undefined ? { toolValidators: options.io.toolValidators } : {})
           }),
           sandboxFactory: wrapGovernedSandboxFactory(toolRuntime.sandboxFactory),

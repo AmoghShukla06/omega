@@ -1774,7 +1774,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const interactive = input.isTty && input.io.confirm !== undefined;
   const backgroundApproveTool = enforceDeclinedWrites({
     approveTool: makeChatApproveTool(
-      input.io,
+      input.workspaceRoot === undefined ? input.io : { ...input.io, policyRoot: input.workspaceRoot },
       interactive,
       backgroundSandbox,
       input.json,
@@ -1823,7 +1823,8 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, {
       hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead,
       env: input.io.env ?? process.env,
-      workspaceRoot: input.sandboxRoot,
+      workspaceRoot: input.sandboxRoot, ...(input.workspaceRoot !== undefined ? { sharedRoot: input.workspaceRoot } : {}),
+      getPermissionProfile: input.io.getPermissionProfile,
       ...(input.io.toolValidators !== undefined ? { toolValidators: input.io.toolValidators } : {})
     }),
     rotDetector,

@@ -20,6 +20,7 @@ import {
 import { chatTools } from "../chat/agent-runtime.js";
 import { makeChatApproveTool, requestChatConfirmation } from "../chat/approval-gate.js";
 import { directoryTrustAutoApprovalGate } from "../chat/directory-trust.js";
+import { managedPolicyApprovalRequirement } from "../chat/managed-policy-requirement.js";
 import { chatSandboxPolicy } from "../chat/sandbox-policy.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "../chat/types.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
@@ -83,6 +84,12 @@ function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: rea
     // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
     sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(workspaceRoot)),
     approveTool,
+    // Its read tools ask nobody by their own policy; a managed or profile rule still holds for them.
+    approvalRequired: managedPolicyApprovalRequirement({
+      env: io.env ?? process.env,
+      workspaceRoot,
+      getPermissionProfile: io.getPermissionProfile,
+    }),
   });
   const baseAgent: AgentSpec = { id: "omega-society-run", name: "Omega Society", instructions, model: provider.id, tools: tools.map((tool) => tool.name) };
   return { runtime: runtimeFor(provider), runtimeFor, tools, baseAgent };

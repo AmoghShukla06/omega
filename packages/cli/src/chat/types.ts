@@ -98,6 +98,8 @@ export interface ChatCommandIo {
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
   /** Active reusable permission profile for this chat session, when selected. */
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** The session's workspace, where a gate runs for a lane's own checkout: policy `path:` rules hold in both. */
+  readonly policyRoot?: string;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
 }

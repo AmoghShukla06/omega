@@ -60,7 +60,7 @@ import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, Chat
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
-import { evaluateManagedToolPolicy, managedArgumentMentions, managedPathArguments, type ManagedPolicyDecision } from "./managed-tool-policy.js";
+import { evaluateManagedToolPolicy, type ManagedPolicyDecision } from "./managed-tool-policy.js"; import { managedPolicyApprovalRequirement, managedPolicyCall, type ManagedPolicyRequirementOptions } from "./managed-policy-requirement.js";
 import { validateToolArguments, type ToolArgumentValidator } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
@@ -742,25 +742,19 @@ function makeChatApproveToolBase(
         metadata: { refusal: "tool_argument_validator", rule: argumentValidationFailure.rule }
       };
     }
-    const toolCommandLine = commandLineFromArgs(request.arguments);
-    const toolTargetLine = toolCommandLine ?? stringField(request.arguments, "path") ?? undefined;
-    const requestCwd = stringField(request.arguments, "cwd");
-    const requestStdin = stringField(request.arguments, "stdin");
-    const policyContext = {
-      workspaceRoot,
-      ...(requestCwd !== undefined ? { cwd: requestCwd } : {}),
-      paths: managedPathArguments(request.arguments),
-      mentions: managedArgumentMentions(request.arguments),
-      ...(requestStdin !== undefined ? { stdin: requestStdin } : {})
-    };
-    const managedToolDecision = await evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, policyContext);
+    // The same reading of the call that sent it here (managedPolicyApprovalRequirement).
+    const { commandLine: toolCommandLine, context: policyContext } = managedPolicyCall(request, workspaceRoot, io.policyRoot);
+    // What the policy card names: the command, or the path of a tool that runs none.
+    const policyTarget = toolCommandLine || (stringField(request.arguments, "path") ?? "");
+    const policyDetail = toolCommandLine === "" ? nonShellFullArgsDetail(request, "") : undefined;
+    const managedToolDecision = await evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolCommandLine, policyContext);
     if (managedToolDecision.decision === "deny") {
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
     }
     const mode = resolveManagedMode(managedSettings, requestedMode).mode;
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
-      ? await evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, policyContext)
+      ? await evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolCommandLine, policyContext)
       : undefined;
     const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
       ? profileToolDecision.decision
@@ -979,10 +973,10 @@ function makeChatApproveToolBase(
         ? `Managed settings require approval: ${managedToolDecision.reason}`
         : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
       const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
-        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
+        command: policyTarget === "" ? request.toolName : `${request.toolName}: ${policyTarget}`,
         risk: "high",
         factor: policyLabel,
-        tool: request.toolName,
+        tool: request.toolName, ...(policyDetail !== undefined ? { detail: policyDetail } : {}),
         grants: []
       });
       return confirmOutcome.approved
@@ -2957,13 +2951,11 @@ export function notOmegasCommandRefusal(request: Pick<ToolApprovalRequest, "tool
  * the gate rates a tool that declares `openWorld` high and asks, and refuses when nobody can answer; in a
  * reduced directory every command asks. A trusted directory keeps the tools' own policies; an undecided one is reduced.
  */
-export interface ChatApprovalRequirementOptions {
+export interface ChatApprovalRequirementOptions extends ManagedPolicyRequirementOptions {
   readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
-  readonly env?: Readonly<Record<string, string | undefined>>;
   readonly hasUntrustedTurnRead?: () => boolean;
   /** Config argument validators (managed ones are read from `env`); a failing call is sent to the gate. */
   readonly toolValidators?: readonly ToolArgumentValidator[];
-  readonly workspaceRoot?: string;
 }
 
 /**
@@ -2994,7 +2986,8 @@ export function chatApprovalRequirement(
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
   const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
   const rememberSupersession = rememberSupersessionApprovalRequirement(options.hasUntrustedTurnRead);
-  return firstApprovalRequirement(argumentValidators, planMode, reducedNetwork, webFetchEgress, rememberSupersession);
+  const managedPolicy = managedPolicyApprovalRequirement(options);
+  return firstApprovalRequirement(argumentValidators, planMode, reducedNetwork, webFetchEgress, rememberSupersession, managedPolicy);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */

@@ -1505,7 +1505,7 @@ async function runChatCommand(
     // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
     ...chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }), {
       env: io.env ?? process.env,
-      workspaceRoot,
+      workspaceRoot, getPermissionProfile: promptIo.getPermissionProfile,
       ...(config.toolValidators !== undefined ? { toolValidators: config.toolValidators } : {})
     }),
     sandboxFactory,
@@ -2848,7 +2848,7 @@ async function runChatCommand(
           agentSpec: agent.spec,
           tools,
           sandboxFactory,
-          approveTool: approveToolGoverned,
+          approveTool: approveToolGoverned, getPermissionProfile: promptIo.getPermissionProfile,
           trace: teeWithDefaultTraceEgress(capturingTraceSink),
           fullAccess: operatorState.permissionMode === "full-access",
           ...(output !== undefined ? { phase1Output: output } : {}),
