@@ -25,7 +25,7 @@ import type { ServeHealthBody } from "./health.js";
 import { SERVE_MOUNTS, serveMountFor, type ServeMount, type ServeMountContext } from "./mounts/index.js";
 import type { ServeOriginPolicy } from "./origin-policy.js";
 import { serveGroupOf } from "./disabled-groups.js";
-import { PRESET_DECISION_OPERATIONS } from "./preset-decision.js";
+import { PRESET_DECISION_OPERATIONS, withoutTrailingSlashes } from "./preset-decision.js";
 import { originalIdempotencyKeys, type ServeUpstream } from "./proxy.js";
 import { createRuntimeMetrics, type RuntimeMetricsOptions } from "./runtime-metrics.js";
 import { startRuntimeMetricsExport } from "./runtime-metrics-export.js";
@@ -185,7 +185,7 @@ const RUN_STARTING_OPERATIONS: ReadonlySet<string> = new Set([
 const MISSING_THREAD_WRITES: ReadonlySet<string> = new Set(["createThreadRun", "createThreadRunStream", "updateThreadState", "seedThread"]);
 
 export function startsRun(method: string, pathname: string): boolean {
-  const operation = findOperation(method.toLowerCase(), pathname.replace(/\/+$/, "") || "/");
+  const operation = findOperation(method.toLowerCase(), withoutTrailingSlashes(pathname));
   return operation !== undefined && RUN_STARTING_OPERATIONS.has(operation.operationId);
 }
 

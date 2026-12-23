@@ -239,7 +239,7 @@
       "packages/core/src/tool-forge-loop.ts:658-667": [{ "text": "/**", "sha": "1847a92e6b01" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tools.ts:523-545": [{ "text": "/**", "sha": "32c74d107269" }],
-      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
+      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "1c95f2a5d38e" }],
       "packages/core/src/tracing.ts:296-312": [{ "text": "export function toOpenTelemetryGenAIExport(events: readonly TraceEvent[], options: OTelExportOptions = {}): OTelTraceExport {", "sha": "eccbe26c239e" }],
       "packages/core/src/tracing.ts:311": [{ "text": "eventDataAllowlist: options.eventDataAllowlist ?? OTEL_SPAN_ATTRIBUTE_ALLOWLIST", "sha": "a0ee7fddf767" }],
       "packages/core/src/workflow.ts:2646-2658": [{ "text": "const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);", "sha": "81df71bfd1ce" }],

@@ -103,7 +103,39 @@ describe("credentialSafeUrlOriginAndPath", () => {
       expect(composed({ value: vector.href, base: CREDENTIAL_SAFE_URL_PAGE })).toBe(vector.projected);
     }
   });
+
+  it("reads a very long value in step with its length", () => {
+    const long = 200_000;
+    for (const [value, projected] of [
+      [`a${" ".repeat(long)}b`, `http://127.0.0.1:4173/a${"%20".repeat(long)}b`],
+      [`/a${":".repeat(long)}`, `http://127.0.0.1:4173/a${":".repeat(long)}`],
+      [`/a${":".repeat(long)}@`, undefined]
+    ] as const) {
+      costsLessThanReading(value, 500, () => {
+        expect(credentialSafeUrlOriginAndPath(value, "http://127.0.0.1:4173/") === projected).toBe(true);
+      });
+    }
+  });
+
+  it("drops the blanks at both ends that the URL parser drops, and only those", () => {
+    expect(credentialSafeUrlOriginAndPath("\u0000 \t/orders\u001f\r\n ", "http://127.0.0.1:4173/")).toBe("http://127.0.0.1:4173/orders");
+    expect(credentialSafeUrlOriginAndPath("/orders\u00a0", "http://127.0.0.1:4173/")).toBe("http://127.0.0.1:4173/orders%C2%A0");
+    expect(credentialSafeUrlOriginAndPath("/a@b:c", "http://127.0.0.1:4173/")).toBe("http://127.0.0.1:4173/a@b:c");
+    expect(credentialSafeUrlOriginAndPath("/x/a:b@c", "http://127.0.0.1:4173/")).toBeUndefined();
+  });
 });
+
+/** Runs `work` and expects it to take less time than reading `text` one character at a time, `passes` times over. */
+function costsLessThanReading(text: string, passes: number, work: () => unknown): void {
+  let seen = 0;
+  const readFrom = performance.now();
+  for (let pass = 0; pass < passes; pass += 1) for (let at = 0; at < text.length; at += 1) seen += text.charCodeAt(at);
+  const reading = performance.now() - readFrom;
+  expect(seen).toBeGreaterThan(0);
+  const workFrom = performance.now();
+  work();
+  expect(performance.now() - workFrom).toBeLessThan(reading);
+}
 
 /**
  * Playwright YAML-quotes a property value whose raw text has leading/trailing space, a `": "`, a

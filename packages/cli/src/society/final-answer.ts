@@ -64,8 +64,8 @@ const PREAMBLE_STATUS = /\b(?:still (?:running|pending|in progress|going)|i (?:s
 const PREAMBLE_HANDOFF =
   /\b(?:i'?ll (?:provide|give|share|present)|here (?:is|are) the (?:results?|answers?|final)|provid(?:e|ing) the (?:results?|answers?))\b/iu;
 
-/** The first sentence of the remaining text, terminator included (colon counts — "…result now: <answer>"). */
-const LEADING_SENTENCE = /^\s*(.+?[.!?…:])(?:\s+|$)/s;
+/** The end of a sentence (colon counts — "…result now: <answer>"). */
+const SENTENCE_END = /[.!?…:](?:\s|$)/;
 
 function isStatusPreambleSentence(sentence: string): boolean {
   return PREAMBLE_HANDOFF.test(sentence) || (PREAMBLE_PROCESS.test(sentence) && PREAMBLE_STATUS.test(sentence));
@@ -81,13 +81,14 @@ export function stripTaskTreeStatusPreamble(content: string): string {
   let stripped = false;
   // A preamble is one or two sentences; the bound keeps a pathological reply from being eaten sentence by sentence.
   for (let i = 0; i < 4; i += 1) {
-    const leading = LEADING_SENTENCE.exec(rest);
-    if (leading === null || !isStatusPreambleSentence(leading[1] ?? "")) break;
-    rest = rest.slice(leading[0].length);
+    const text = rest.trimStart();
+    const end = text.slice(1).search(SENTENCE_END) + 2; // the terminator included; 1 when no sentence ends
+    if (end === 1 || !isStatusPreambleSentence(text.slice(0, end))) break;
+    rest = text.slice(end).trimStart();
     stripped = true;
-    if (rest.trim().length === 0) return "";
+    if (rest.length === 0) return "";
   }
-  return stripped ? rest.replace(/^\s+/, "") : content;
+  return stripped ? rest : content;
 }
 
 /** How the task-tree side of a turn settled — the inputs the fail-closed guard needs (no receipt type coupling). */

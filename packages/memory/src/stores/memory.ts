@@ -18300,7 +18300,7 @@ const MEMORY_READ_LOG_ENCRYPTED_STORE_MESSAGE =
  * Escapes closing XML/HTML tags, model control markers, newlines, bidi/format controls, and quote
  * lookalikes so recalled memory content cannot break out of its data fence or forge system/section lines.
  */
-const MEMORY_ROW_NEEDS_FENCE = /[\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}]|<\/|<\|[^>]*\|>|\[\/?INST\]|<<\/?SYS>>|```/u;
+const MEMORY_ROW_NEEDS_FENCE = /[\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}]|<\/|\[\/?INST\]|<<\/?SYS>>|```/u;
 
 export function fenceUntrustedMemoryData(text: string): string {
   return fencedJsonString(text)
@@ -18312,7 +18312,7 @@ export function fenceUntrustedMemoryData(text: string): string {
 }
 
 function fenceMemoryRowContent(content: string): string {
-  return MEMORY_ROW_NEEDS_FENCE.test(content) ? fenceUntrustedMemoryData(content) : content;
+  return MEMORY_ROW_NEEDS_FENCE.test(content) || holdsControlMarker(content) ? fenceUntrustedMemoryData(content) : content;
 }
 
 /**
@@ -19466,4 +19466,9 @@ import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDir
 async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<void> {
   try { if (await readlink(lock) === owner) await unlink(lock); }
   catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
+}
+
+/** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
+function holdsControlMarker(content: string): boolean {
+  return content.split(">").slice(0, -1).some((part) => part.endsWith("|") && part.slice(0, -1).includes("<|"));
 }

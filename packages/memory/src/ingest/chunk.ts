@@ -191,7 +191,7 @@ function splitIntoBlocks(text: string, title: string | undefined): Block[] {
 
 /** ATX (`## Title`) headings. Setext underlines are handled by treating them as ordinary lines. */
 function parseHeading(line: string): { readonly level: number; readonly title: string } | undefined {
-  const match = /^(#{1,6})\s+(.*\S)\s*$/.exec(line);
+  const match = /^(#{1,6})\s+(\S.*)$/.exec(line.trimEnd());
   if (match === null) {
     return undefined;
   }
@@ -200,7 +200,9 @@ function parseHeading(line: string): { readonly level: number; readonly title: s
   if (hashes === undefined || title === undefined) {
     return undefined;
   }
-  return { level: hashes.length, title: title.replace(/\s*#+\s*$/, "").trim() };
+  let end = title.length; // an ATX heading may close with hashes, which are no part of its title
+  while (end > 0 && title[end - 1] === "#") end -= 1;
+  return { level: hashes.length, title: title.slice(0, end).trimEnd() };
 }
 
 /** Split a block that alone exceeds `maxTokens`: sentences first, a hard character cut last. */
