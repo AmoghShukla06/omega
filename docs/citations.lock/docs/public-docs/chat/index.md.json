@@ -31,7 +31,7 @@
       "packages/cli/src/chat/omega-runtime.ts:462-464": [{ "text": "}", "sha": "406e7d8784ef" }, { "text": "}", "sha": "406e7d8784ef" }],
       "packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24": [{ "text": "/**", "sha": "0cc3e5afdd4c" }],
       "packages/cli/src/chat/rsi-session.ts:187-197": [{ "text": "if (input.gateInput === undefined) {", "sha": "ec70faa01759" }],
-      "packages/cli/src/chat/session-store-v2.ts:68-72": [{ "text": "/** The v2 root directory (`<store minus .json>.v2`) derived from the configured legacy store path. */", "sha": "2f92d9d1021f" }],
+      "packages/cli/src/chat/session-store-v2.ts:70-74": [{ "text": "/** The v2 root directory (`<store minus .json>.v2`) derived from the configured legacy store path. */", "sha": "2f92d9d1021f" }],
       "packages/cli/src/chat/spend-cap-guard.ts:1-32": [{ "text": "/**", "sha": "b471a8b49bea" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/task-tree-review.ts:30-62": [{ "text": "export function reviewEvidenceNode(", "sha": "9d77abf29ff3" }],
