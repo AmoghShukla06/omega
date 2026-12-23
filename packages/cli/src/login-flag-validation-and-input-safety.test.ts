@@ -1484,7 +1484,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect((await store.load()).credentials.openai).toBeUndefined();
     expect(jsonErr.text()).toBe("");
 
-    // Extra unrecognized flags alongside an explicit vendor warn on stderr instead of exiting 2 and leaving the key.
+    // Extra unrecognized flags alongside an explicit vendor warn on stderr instead of exiting 2.
     const extraOut = capture();
     const extraErr = capture();
     expect(
@@ -1495,5 +1495,73 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     ).toBe(0);
     expect((await store.load()).credentials.groq).toBeUndefined();
     expect(extraErr.text()).toMatch(/ignoring unrecognized logout option --quiet/i);
+
+    // `omega auth logout --all` with an unknown flag must exit 2 and remove nothing.
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "apiKey",
+      secret: new RedactedSecret(fakeKey("sk", "ant", "allflag", "77778888"), "anthropic-apiKey"),
+    });
+    const allBadErr = capture();
+    expect(
+      await authCommand(["logout", "--all", "--dry-run"], makeIo({ stderr: allBadErr.stdout })),
+    ).toBe(2);
+    expect(allBadErr.text()).toContain("Unknown logout option");
+    expect((await store.load()).credentials.anthropic).toBeDefined();
+
+    // `omega logout ""`, `omega logout --`, and `omega logout --quiet` stay on gateway logout (leaving anthropic intact).
+    expect(shouldRouteLogoutToAuth([""])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["   "])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["--"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["--quiet"])).toBe(false);
+
+    const gwEnv = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const seedGateway = (): void => {
+      saveGatewayAuth(
+        {
+          gatewayUrl: "https://gateway.example.com",
+          authMode: "device",
+          accessToken: fakeKey("gw", "compat", "token", "998877"),
+          savedAt: new Date().toISOString(),
+          user: { id: "u1", email: "user@example.com", name: "User" },
+          org: { id: "o1", name: "Org", plan: "pro" },
+        },
+        gwEnv,
+      );
+    };
+    const stubFetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+
+    for (const gwArgs of [[""], ["--"]] as const) {
+      seedGateway();
+      const out = capture();
+      const err = capture();
+      expect(
+        await gatewayLogoutCommand(gwArgs, {
+          stdout: out.stdout,
+          stderr: err.stdout,
+          env: gwEnv,
+          isTty: false,
+          fetchImpl: stubFetch,
+        }),
+      ).toBe(0);
+      expect(loadGatewayAuth(gwEnv)).toBeUndefined();
+      expect((await store.load()).credentials.anthropic).toBeDefined();
+    }
+
+    seedGateway();
+    const quietOut = capture();
+    const quietErr = capture();
+    expect(
+      await gatewayLogoutCommand(["--quiet"], {
+        stdout: quietOut.stdout,
+        stderr: quietErr.stdout,
+        env: gwEnv,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(loadGatewayAuth(gwEnv)).toBeUndefined();
+    expect((await store.load()).credentials.anthropic).toBeDefined();
+    expect(quietErr.text()).toMatch(/ignoring unrecognized logout option --quiet/i);
   });
 });

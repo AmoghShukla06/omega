@@ -832,11 +832,19 @@ async function authStatus(
 
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
   const unknownFlags = unknownLogoutFlags(rest, env);
-  if (unknownFlags.length > 0) {
+  if (hasFlag(rest, "--all")) {
+    const allowedWithAll = new Set(["--all", "--json", "--yes", "-y", "--help", "-h"]);
+    for (const arg of rest) {
+      if (arg === "--") break;
+      if (arg.startsWith("-") && !allowedWithAll.has(arg)) {
+        writeErr(io, `Unknown logout option: ${formatUnknownFlagForError(arg)}. Run \`omega auth --help\` for supported flags.\n`);
+        return 2;
+      }
+    }
+  } else if (unknownFlags.length > 0) {
     const preResolved = resolveVendorArgument(rest, undefined, env);
     const hasExplicitTarget =
       rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token=")) ||
-      hasFlag(rest, "--all") ||
       preResolved.kind === "vendor" ||
       (preResolved.kind === "unknown" &&
         (preResolved.token.trim().toLowerCase() === "gateway" || preResolved.token.trim().toLowerCase() === "custom"));

@@ -318,8 +318,39 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
  * instead of the bare Future AGI AI Gateway logout (`omega logout [--json]`).
  */
 export function shouldRouteLogoutToAuth(args: readonly string[]): boolean {
-  return args.some((arg) => arg !== "--json" && arg !== "--help" && arg !== "-h" && arg !== "--yes" && arg !== "-y" && arg.toLowerCase() !== "gateway");
+  let afterDoubleDash = false;
+  for (const raw of args) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) continue;
+    if (!afterDoubleDash && trimmed === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && trimmed.startsWith("-")) {
+      const eq = trimmed.indexOf("=");
+      const flag = eq > 0 ? trimmed.slice(0, eq) : trimmed;
+      if (
+        flag === "--all" ||
+        flag === "--claude-token" ||
+        flag === "--vendor" ||
+        flag === "--provider"
+      ) {
+        return true;
+      }
+      const bare = flag.startsWith("--") ? flag.slice(2) : "";
+      if (bare.length > 0 && eq < 0 && vendorForBackend(bare) !== undefined) {
+        return true;
+      }
+      continue;
+    }
+    if (trimmed.toLowerCase() !== "gateway") {
+      return true;
+    }
+  }
+  return false;
 }
+
+const GATEWAY_LOGOUT_KNOWN_FLAGS = new Set(["--json", "--help", "-h", "--yes", "-y"]);
 
 /** `omega logout [--json]` */
 export async function gatewayLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
@@ -334,6 +365,16 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
       ].join("\n")
     );
     return 0;
+  }
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (!arg.startsWith("-")) continue;
+    if (!GATEWAY_LOGOUT_KNOWN_FLAGS.has(arg)) {
+      writeErr(
+        io,
+        `Warning: ignoring unrecognized logout option ${arg}. Run \`omega logout --help\` for supported flags.\n`
+      );
+    }
   }
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");

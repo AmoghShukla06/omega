@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:502-506`, `packages/cli/src/auth-command.ts:1220-1221`, `packages/cli/src/auth-command.ts:1425-1429`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:502-506`, `packages/cli/src/auth-command.ts:1228-1229`, `packages/cli/src/auth-command.ts:1433-1437`)."
       },
       {
         args: ["connect", "--provider", "opneai"],

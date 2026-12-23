@@ -1961,7 +1961,7 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1817",
+        "packages/cli/src/auth-command.ts:1825",
         "packages/cli/src/chat/backend-resolution.ts:178",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
@@ -4669,10 +4669,10 @@
         "packages/cli/src/chat/provider-catalog.ts:89",
         "packages/cli/src/gateway-cli-commands.ts:78",
         "packages/cli/src/gateway-cli-commands.ts:122",
-        "packages/cli/src/gateway-cli-commands.ts:547",
-        "packages/cli/src/gateway-cli-commands.ts:548",
-        "packages/cli/src/gateway-cli-commands.ts:636",
-        "packages/cli/src/gateway-cli-commands.ts:637"
+        "packages/cli/src/gateway-cli-commands.ts:588",
+        "packages/cli/src/gateway-cli-commands.ts:589",
+        "packages/cli/src/gateway-cli-commands.ts:677",
+        "packages/cli/src/gateway-cli-commands.ts:678"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:539"
@@ -6043,7 +6043,7 @@
       ],
       "reads": [
         "packages/cli/src/auth-command.ts:619",
-        "packages/cli/src/auth-command.ts:1440",
+        "packages/cli/src/auth-command.ts:1448",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1277",
         "packages/cli/src/chat/managed-launch-policy.ts:157",
@@ -6397,13 +6397,13 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:896",
-        "packages/cli/src/auth-command.ts:2294",
+        "packages/cli/src/auth-command.ts:904",
+        "packages/cli/src/auth-command.ts:2302",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:1098",
         "packages/cli/src/connect/known-secret-values.ts:30",
         "packages/cli/src/connect/providers.ts:577",
-        "packages/cli/src/gateway-cli-commands.ts:459",
+        "packages/cli/src/gateway-cli-commands.ts:500",
         "packages/cli/src/providers/provider-store.ts:69",
         "packages/cli/src/setup-command.ts:587"
       ],

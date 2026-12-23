@@ -5,8 +5,8 @@
     "docs/public-docs/integrations/models/anthropic.md": {
       "packages/cli/src/auth-claude-routes.ts:176-201": [{ "text": "/** The `omega auth status` line for Claude Code. */", "sha": "5883a2c856e1" }],
       "packages/cli/src/auth-claude-routes.ts:69-174": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "3fdec5387945" }],
-      "packages/cli/src/auth-command.ts:1461-1471": [{ "text": "// `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical", "sha": "11317c99fc87" }],
-      "packages/cli/src/auth-command.ts:1520-1548": [{ "text": "// Accept a key via --key-stdin (piped or hidden TTY prompt), inline (--key <v>), or interactive hidden prompt.", "sha": "5a9ef9b5604f" }],
+      "packages/cli/src/auth-command.ts:1469-1479": [{ "text": "// `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical", "sha": "11317c99fc87" }],
+      "packages/cli/src/auth-command.ts:1528-1556": [{ "text": "// Accept a key via --key-stdin (piped or hidden TTY prompt), inline (--key <v>), or interactive hidden prompt.", "sha": "5a9ef9b5604f" }],
       "packages/cli/src/auth-command.ts:445-587": [{ "text": "*   omega login claude | anthropic      → Anthropic Console sign-in in the browser, then paste a key", "sha": "468ae463b26f" }],
       "packages/cli/src/auth-command.ts:525-535": [{ "text": "if (explicitVendor === \"anthropic\" && explicitMethod === undefined) {", "sha": "0fa2f1494b04" }],
       "packages/cli/src/auth-command.ts:589-662": [{ "text": "/** The seams the Claude routes need, from an auth io. A prompt is passed only when someone can answer. */", "sha": "8abb2a268d4d" }],
