@@ -122,8 +122,8 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       const before = committed.map((file) => readFileSync(file, "utf8"));
       const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, OMEGA_HOME: path.join(root, "home"), OMEGA_NO_UPDATE_CHECK: "1", OMEGA_ALLOW_INTRINSIC_MUTATION: "", NODE_OPTIONS: "" };
       delete env["OMEGA_PROFILE"];
-      const { output } = await runBuiltCliInPty(["chat", "--no-onboarding"], { cwd: ws, env, until: "trust check" });
-      expect(output).toContain("trust check");
+      const { output } = await runBuiltCliInPty(["chat", "--no-onboarding"], { cwd: ws, env, until: "Trust check" });
+      expect(output).toContain("Trust check");
       expect(output).not.toContain("Upgraded local user data");
       expect(committed.map((file) => readFileSync(file, "utf8"))).toEqual(before);
       expect(readdirSync(path.join(ws, ".omega")).filter((name) => name.endsWith(".key"))).toEqual([]);
