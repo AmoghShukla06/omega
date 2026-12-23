@@ -1131,6 +1131,9 @@ export type RuntimeModelResponseHandler = (
   context: RuntimeInvocationContext & {
     readonly turn: number;
     readonly model: string;
+    /** The provider and route that produced this response, for per-call accounting. */
+    readonly providerId: string;
+    readonly route?: ModelProvider["route"];
     /** The provider defaults the call's request applied, as `model.requested` records them; absent when it applied none. */
     readonly appliedDefaults?: JsonObject;
   }
@@ -5883,6 +5886,8 @@ export class OmegaRuntime {
                 ...context,
                 turn,
                 model: modelRequest.agent.model,
+                providerId: provider.id,
+                ...(provider.route !== undefined ? { route: provider.route } : {}),
                 ...(turnAppliedDefaults !== undefined ? { appliedDefaults: turnAppliedDefaults } : {})
               });
             }
@@ -6131,7 +6136,14 @@ export class OmegaRuntime {
           // Usage is internal; the response hook can publish content or tool arguments externally.
           if (parallelInputGuard !== undefined) await awaitParallelInputGuard();
           if (options.onModelResponse !== undefined) {
-            await options.onModelResponse(response, { ...context, turn, model: modelRequest.agent.model, ...(turnAppliedDefaults !== undefined ? { appliedDefaults: turnAppliedDefaults } : {}) });
+            await options.onModelResponse(response, {
+              ...context,
+              turn,
+              model: modelRequest.agent.model,
+              providerId: provider.id,
+              ...(provider.route !== undefined ? { route: provider.route } : {}),
+              ...(turnAppliedDefaults !== undefined ? { appliedDefaults: turnAppliedDefaults } : {})
+            });
           }
           // Account a response that completed concurrently with cancellation before honoring the abort.
           throwIfRuntimeAborted(runSignal);

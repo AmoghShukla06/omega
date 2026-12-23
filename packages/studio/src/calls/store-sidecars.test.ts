@@ -6,6 +6,7 @@ import { StudioClient } from "@omega/studio-protocol";
 import { studioLocalFolder } from "../datasets/files.js";
 import type { StudioProject } from "../project/types.js";
 import { startStudioServer } from "../server.js";
+import { datasetKeySegment, UNSTAMPED_DATASET_KEY } from "../datasets/scope.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { StudioLocalTrace, studioTraceDirectory } from "./local-trace.js";
 
@@ -145,7 +146,8 @@ describe("Studio store sidecar ownership", () => {
     const customApi = await serve(custom);
     expect((await customApi.datasets()).datasets).toEqual([]);
     expect(readFileSync(legacyTrace, "utf8")).toBe(JSON.stringify([oldEvent]));
-    expect(readFileSync(legacyDataset, "utf8")).toBe('{"input":"old input","output":"old output"}\n');
+    const migratedDataset = path.join(dir, ".omega", "studio", "datasets", "scopes", datasetKeySegment(UNSTAMPED_DATASET_KEY), "legacy.jsonl");
+    expect(readFileSync(migratedDataset, "utf8")).toBe('{"input":"old input","output":"old output"}\n');
   });
 
   it.skipIf(process.platform === "win32")("directory aliases resolve to the same custom store sidecars", async () => {

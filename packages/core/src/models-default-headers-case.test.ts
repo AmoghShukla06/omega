@@ -22,7 +22,8 @@ async function capture(
   protocol: Protocol,
   mode: Mode,
   defaultHeaders?: Record<string, string>,
-  token?: () => Promise<string>
+  token?: () => Promise<string>,
+  requestOverride: ModelRequest = request
 ): Promise<CapturedRequest> {
   const calls: CapturedRequest[] = [];
   const options = {
@@ -54,9 +55,9 @@ async function capture(
     ? new ChatCompletionsCompatibleProvider(options)
     : new StructuredResponsesProvider(options);
   if (mode === "generate") {
-    await provider.generate(request);
+    await provider.generate(requestOverride);
   } else {
-    for await (const event of provider.stream(request)) void event;
+    for await (const event of provider.stream(requestOverride)) void event;
   }
   expect(calls).toHaveLength(1);
   return calls[0]!;
@@ -100,6 +101,22 @@ for (const protocol of ["chat-completions", "responses"] as const) {
         });
         expect(sent.url).toBe(`https://headers.example.test/v1/${protocol === "responses" ? "responses" : "chat/completions"}`);
         expect(sent.method).toBe("POST");
+      });
+
+      it("resolves a session header template on every request", async () => {
+        const sent = await capture(protocol, mode, { "x-conversation-id": "{session_id}" }, undefined, {
+          ...request,
+          promptCache: { key: "omega-sess-header-test" }
+        } as ModelRequest);
+        expectSingleHeader(sent, "x-conversation-id", "omega-sess-header-test");
+        if (protocol === "chat-completions") {
+          expect(JSON.parse(String(sent.body))).toMatchObject({ prompt_cache_key: "omega-sess-header-test" });
+        }
+      });
+
+      it("does not send an unresolved session header template", async () => {
+        const sent = await capture(protocol, mode, { "x-conversation-id": "{session_id}" });
+        expect(sent.headers.has("x-conversation-id")).toBe(false);
       });
 
       it("preserves the exact built-in headers when defaultHeaders is absent", async () => {

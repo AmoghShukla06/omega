@@ -256,12 +256,14 @@ Source: `omega help --all`.
 Aliases: `omega providers`.
 
 ```text
-omega provider <list|catalog|add|remove|default|capabilities|check>
+omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
+omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place
+omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key
 omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
     [--project] [--json]  a custom endpoint in ~/.omega/models.json
 omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json
-omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored
+omega provider remove <custom id> [--project] [--json]   remove a custom provider and its models, and without --project the key --key-stdin stored
 ```
 
 Source: `omega help --all`.

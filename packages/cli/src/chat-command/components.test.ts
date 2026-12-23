@@ -62,7 +62,7 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
       "--no-forge-governed", "--forged-tool-store", "/tmp/fts",
       "--workspace-server", "https://w.example", "--workspace-agent", "a1", "--workspace-mode", "society",
       "--society-auto", "--no-society-auto", "--no-society-roster-seed", "--no-sleep-inhibitor",
-      "--browser-approve", "--memory-store", "/tmp/m", "--session-store", "/tmp/s",
+      "--browser-approve", "--allow-metered-failover", "--memory-store", "/tmp/m", "--session-store", "/tmp/s",
       "--project", "p1", "--workspace-id", "w1", "--help",
     ])).toEqual([]);
   });

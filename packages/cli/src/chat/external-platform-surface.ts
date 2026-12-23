@@ -744,13 +744,13 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   },
   {
     name: "/setup-bedrock",
-    summary: "sets up nothing: no Amazon Bedrock backend; points to the supported providers",
+    summary: "Bedrock chat setup posture: use the SDK route with static AWS auth",
     category: "integration",
     argumentMode: { kind: "none" },
-    purpose: "Say that this command sets up nothing because the chat has no Amazon Bedrock backend, and point to the providers the chat does support (/models, omega login <vendor>) without reading cloud credentials from chat.",
-    external: ["pick a supported provider in a shell: omega login <vendor>", "reach Bedrock models from the SDK with a bedrock:<model id> model spec, or through a proxy you run that serves an OpenAI-compatible API"],
-    local: ["/models --json", "/login --json", "/setup questions --json", "/setup verify --json", "/doctor --json"],
-    next: ["/models --json", "/login --json", "/setup verify --json"]
+    purpose: "Explain that chat supports Amazon Bedrock through --backend bedrock --model <id>, signed with static AWS keys (from the environment or a profile) or AWS_BEARER_TOKEN_BEDROCK, in the region AWS_REGION, AWS_DEFAULT_REGION or the profile names. This command reads and changes no credentials.",
+    external: ["configure static AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (and optional AWS_SESSION_TOKEN), or a static-key AWS profile, outside chat", "or set AWS_BEARER_TOKEN_BEDROCK outside chat", "set AWS_REGION (or the profile's region), then run omega chat --backend bedrock --model <model id>"],
+    local: ["/models --json", "/setup questions --json", "/setup verify --json", "/doctor --json"],
+    next: ["/models --json", "/setup verify --json", "/doctor --json"]
   },
   {
     name: "/setup-vertex",
@@ -1388,7 +1388,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/schedule", omegaCommand: "/schedule in 5m <prompt> | every 1h <prompt> | at <iso> <prompt> | list | cancel <id>", coverage: "native", note: "the local scheduler: writes the task to the project's .omega/scheduled-tasks.json; hosted routines (/routines) are not available in this release" },
   { externalCommand: "/scroll-speed", omegaCommand: "/scroll-speed", coverage: "posture", note: "fullscreen scroll tuning stays in the host terminal" },
   { externalCommand: "/security-review", omegaCommand: "/security-review [scope]", coverage: "native", note: "security review prompt workflow is native and governed" },
-  { externalCommand: "/setup-bedrock", omegaCommand: "/setup-bedrock", coverage: "posture", note: "the chat has no Bedrock backend (the SDK has a bedrock: route); the receipt points to the supported providers without reading cloud credentials" },
+  { externalCommand: "/setup-bedrock", omegaCommand: "/setup-bedrock", coverage: "posture", note: "chat routes Bedrock through --backend bedrock --model <id> and the SDK; the receipt names supported static AWS auth without reading cloud credentials" },
   { externalCommand: "/setup-vertex", omegaCommand: "/setup-vertex", coverage: "posture", note: "Vertex setup maps to provider/config verification without reading cloud credentials" },
   { externalCommand: "/simplify", omegaCommand: "/simplify [target]", coverage: "native", note: "simplification cleanup is a native governed prompt workflow" },
   { externalCommand: "/skills", omegaCommand: "/skills --json", coverage: "native", note: "skill inventory posture is native" },

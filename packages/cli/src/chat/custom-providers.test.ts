@@ -46,6 +46,27 @@ describe("normalizeCustomProvider", () => {
     expect(def!.label).toBe("x");
   });
 
+  it("keeps endpoint capability overrides", () => {
+    const def = normalizeCustomProvider({
+      ...valid,
+      capabilities: {
+        temperature: false,
+        tokenParameter: "max_completion_tokens",
+        toolChoice: false,
+        strictTools: true,
+        reasoningField: "reasoning_effort",
+      },
+    }, RESERVED);
+    expect(def?.capabilities).toEqual({
+      temperature: false,
+      tokenParameter: "max_completion_tokens",
+      toolChoice: false,
+      strictTools: true,
+      reasoningField: "reasoning_effort",
+    });
+    expect(normalizeCustomProvider({ ...valid, capabilities: { tokenParameter: "max_tokensish" } }, RESERVED)).toBeNull();
+  });
+
   it("rejects an id colliding with a built-in vendor", () => {
     expect(normalizeCustomProvider({ ...valid, id: "openai" }, RESERVED)).toBeNull();
   });
@@ -194,6 +215,49 @@ describe("resolveCustomProviderBackend", () => {
       modalities: ["text"],
     });
     expect(rec.url).toBe("http://127.0.0.1:1234/v1/chat/completions");
+  });
+
+  it("applies endpoint capabilities to the outgoing Chat Completions request", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      return Response.json({
+        id: "c", model: "m", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      });
+    }) as unknown as typeof globalThis.fetch;
+    const resolved = await resolveCustomProviderBackend({
+      vendor: "strict-endpoint",
+      model: "m",
+      env: { STRICT_KEY: "k" } as NodeJS.ProcessEnv,
+      read: () => JSON.stringify({ providers: [{ ...valid, id: "strict-endpoint", apiKeyEnv: "STRICT_KEY", defaultModel: "m", capabilities: {
+        temperature: false,
+        tokenParameter: "max_completion_tokens",
+        toolChoice: false,
+        strictTools: true,
+        reasoningField: "reasoning_effort",
+      } }] }),
+      fetch,
+    });
+    if (!resolved.ok) throw new Error(resolved.reason);
+    await resolved.provider.generate({
+      agent: { ...agent, model: resolved.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [{ name: "status.read", description: "Read status.", inputSchema: { type: "object", properties: {} } }],
+      modalities: ["text"],
+      temperature: 0.2,
+      maxOutputTokens: 321,
+      toolChoice: "none",
+      reasoningEffort: "low",
+    });
+    expect(bodies[0]).toMatchObject({
+      max_completion_tokens: 321,
+      tools: [{ function: { strict: true } }],
+      reasoning_effort: "low",
+    });
+    expect(bodies[0]?.temperature).toBeUndefined();
+    expect(bodies[0]?.max_tokens).toBeUndefined();
+    expect(bodies[0]?.tool_choice).toBeUndefined();
+    expect(bodies[0]?.reasoning).toBeUndefined();
   });
 
   it("fills the Gemini thought-signature fallback for unsigned replayed tool calls (gemini models only)", async () => {
