@@ -333,6 +333,7 @@ describe("/undo --force and /redo --force from a diff", () => {
     writeFileSync(at("a.txt"), mine);
     expect(force()).toEqual({
       undone: [],
+      already: [],
       left: [{ path: "a.txt", why: "the lines of the edit changed since", retry: true }],
       copies: [],
     });
@@ -359,6 +360,7 @@ describe("/undo --force and /redo --force from a diff", () => {
       writeFileSync(at("a.txt"), now);
       expect(force()).toEqual({
         undone: [],
+        already: [],
         left: [{ path: "a.txt", why: NOT_EXACT, retry: false }],
         copies: [],
       });

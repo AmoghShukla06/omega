@@ -13,6 +13,7 @@ import type { ToolResult } from "@omega/core";
 import { ownField, regExpExec } from "../own-fields.js";
 import { CHANGED_SINCE, NOT_IN_WORKSPACE, keepCopy, landsInWorkspace } from "./edit-undo-copy.js";
 import { evidenceDiff } from "./tui/tool-output-preview.js";
+import type { ChatEditDelta } from "./types.js";
 
 export interface DiffEdit {
   readonly path: string;
@@ -21,6 +22,8 @@ export interface DiffEdit {
   readonly previousSha256?: string | null;
   /** The old bytes were not UTF-8, so no diff gives them back. */
   readonly previousNotUtf8?: true;
+  /** The id of the tool call. A provider can repeat one, or send none. */
+  readonly callId?: string;
 }
 export interface DiffTurn {
   readonly turn: number;
@@ -46,7 +49,7 @@ export const NOT_EXACT =
 
 /** The edit a file tool's result reports, or undefined when it wrote nothing. */
 export function diffEditOf(
-  result: Pick<ToolResult, "name" | "ok" | "content">,
+  result: Pick<ToolResult, "name" | "ok" | "content"> & Partial<Pick<ToolResult, "id">>,
 ): DiffEdit | undefined {
   if (result.ok === false) return undefined;
   const diff = evidenceDiff(result.content);
@@ -71,12 +74,50 @@ export function diffEditOf(
     ...(diff !== undefined ? { diff } : {}),
     ...(typeof previous === "string" || previous === null ? { previousSha256: previous } : {}),
     ...(ownField(evidence, "previousNotUtf8") === true ? { previousNotUtf8: true } : {}),
+    ...(result.id !== undefined ? { callId: result.id } : {}),
   };
+}
+
+/** Edits that /undo took back from the bytes the chat held, so their diffs have nothing left to undo. */
+const undoneFromBytes = new WeakSet<DiffEdit>();
+/** The diff of each write that /undo took back from the bytes. */
+const diffOfWrite = new WeakMap<ChatEditDelta, DiffEdit>();
+
+/** Call when /undo put a file back from held bytes: that write is undone, and what came after it in the same file. */
+export function noteUndoneFromBytes(
+  turns: readonly DiffTurn[],
+  workspaceRoot: string,
+  write: ChatEditDelta,
+): void {
+  const file = path.resolve(workspaceRoot, write.path);
+  const before = sha256(
+    write.before === null ? null : (write.beforeBytes ?? Buffer.from(write.before, "utf8")),
+  );
+  const later = turns
+    .flatMap((turn) => turn.edits)
+    .filter(
+      (edit) => !undoneFromBytes.has(edit) && path.resolve(workspaceRoot, edit.path) === file,
+    );
+  const at = later.findLastIndex(
+    (edit) =>
+      edit.previousSha256 === before &&
+      (edit.callId === undefined || write.callId === undefined || edit.callId === write.callId),
+  );
+  if (at < 0) return;
+  for (const edit of later.slice(at)) undoneFromBytes.add(edit);
+  diffOfWrite.set(write, later[at]!);
+}
+
+/** Call when /redo wrote a file again from held bytes: that write counts again, what came after it does not. */
+export function noteRedoneFromBytes(write: ChatEditDelta): void {
+  const edit = diffOfWrite.get(write);
+  if (edit !== undefined) undoneFromBytes.delete(edit);
 }
 
 /**
  * Puts the files of a turn back. A file with one edit that cannot be undone exactly is not touched at all. `force` is for
  * files that changed since: the edits are taken out where their lines still are, after a copy of the file was kept.
+ * `already`: the files that are as they were before the turn, though /undo did not put them back.
  */
 export function undoDiffTurn(
   turn: DiffTurn,
@@ -84,15 +125,18 @@ export function undoDiffTurn(
   force = false,
 ): {
   readonly undone: readonly UndoneFile[];
+  readonly already: readonly string[];
   readonly left: readonly LeftFile[];
   readonly copies: readonly string[];
 } {
   const files = new Map<string, DiffEdit[]>();
   for (const edit of turn.edits) {
+    if (undoneFromBytes.has(edit)) continue;
     const file = path.resolve(workspaceRoot, edit.path);
     files.set(file, [...(files.get(file) ?? []), edit]);
   }
   const undone: UndoneFile[] = [];
+  const already: string[] = [];
   const left: LeftFile[] = [];
   const copies: string[] = [];
   for (const [file, edits] of files) {
@@ -113,14 +157,17 @@ export function undoDiffTurn(
         before = contentWithout(back, after);
         if (after !== null) copies.push(keepCopy(workspaceRoot, file));
       }
-      if (sha256(before) === now) continue; // nothing left to undo
+      if (sha256(before) === now) {
+        already.push(name);
+        continue;
+      }
       writeFileOrNone(file, before);
       undone.push({ path: name, before, after, edits });
     } catch (error) {
       left.push(leftFile(name, error));
     }
   }
-  return { undone, left, copies };
+  return { undone, already, left, copies };
 }
 
 /** Puts back what `undoDiffTurn` undid, in each file nobody changed since; with `force` in those too, after a copy. */

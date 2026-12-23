@@ -245,6 +245,54 @@ describe("/undo of a turn from its diffs", () => {
   }, 120_000);
 });
 
+describe("/undo when the file of the last turn is already as before it", () => {
+  it.each([
+    ["the user deleted the file it made", "new.txt", undefined],
+    ["the user put the old text back", "b.txt", "b\n"],
+  ])(
+    "says so and leaves the turn before alone when %s",
+    async (_name, file, back) => {
+      const { undo, redo, read, at, put } = await chat(
+        { "a.txt": "old\n", "b.txt": "b\n" },
+        [[write("a.txt", "new\n")], [write(file, "text\n")]],
+        FULL_ACCESS,
+      );
+      if (back === undefined) rmSync(at(file));
+      else put(file, back);
+      expect(undo()).toMatch(
+        /^nothing to undo in the last turn: \S+ is already as before it\. Nothing was changed\. Run \/undo again/u,
+      );
+      expect(read("a.txt").toString()).toBe("new\n");
+      expect(undo()).toContain("undid 1 file change");
+      expect(read("a.txt").toString()).toBe("old\n");
+      redo();
+      expect(read("a.txt").toString()).toBe("new\n");
+    },
+    120_000,
+  );
+
+  it("passes over turns that were undone from the held bytes, and does not get stuck on them", async () => {
+    const { undo, redo, read } = await chat(
+      { "a.txt": "a0\n", "b.txt": "b0\n" },
+      [
+        [["edit_file", { path: "b.txt", oldString: "b0", newString: "b1" }]],
+        [write("a.txt", "a1\n")],
+        [write("a.txt", "a2\n")],
+      ],
+      [],
+    );
+    undo();
+    undo();
+    redo();
+    expect(read("a.txt").toString()).toBe("a1\n");
+    undo();
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["a0\n", "b1\n"]);
+    expect(undo()).toContain("undid 1 file change");
+    expect(read("b.txt").toString()).toBe("b0\n");
+    expect(undo()).toContain("othing to undo");
+  }, 120_000);
+});
+
 describe.each([
   ["with the old bytes held", []],
   ["with only a diff", FULL_ACCESS],
