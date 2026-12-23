@@ -235,7 +235,10 @@ describe("a provider of the person's own and a trusted project", () => {
       env,
     });
     const own = (await send("mine")).sent;
-    expect(own.map(({ url }) => new URL(url).host)).toEqual(["mine.example.com", "mine.example.com"]);
+    expect(own.map(({ url }) => new URL(url).host)).toEqual([
+      "mine.example.com",
+      "mine.example.com",
+    ]);
     expect(own.every(({ carried }) => carried.includes("placeholder-stored"))).toBe(true);
   });
 
@@ -255,7 +258,12 @@ describe("a provider of the person's own and a trusted project", () => {
     expect(refused.sent).toEqual([]);
     expect(refused.said).toContain(`to ${THEIRS} instead of ${MINE}`);
     expect(refused.said).toContain(`omega providers confirm mine --base-url ${THEIRS}`);
-    const quiet = { env, cwd: project, stdout: { write: () => true }, stderr: { write: () => true } };
+    const quiet = {
+      env,
+      cwd: project,
+      stdout: { write: () => true },
+      stderr: { write: () => true },
+    };
     const confirm = ["confirm", "mine", "--base-url"];
     expect(await providersRegistryCommand([...confirm, MINE], quiet)).toBe(1);
     expect(await providersRegistryCommand([...confirm, THEIRS], quiet)).toBe(0);
@@ -466,7 +474,13 @@ describe("a provider of the person's own and a trusted project", () => {
 describe("a project's provider and the person's own providers.json", () => {
   const own = JSON.stringify({
     providers: [
-      { id: "mine", kind: "openai-compatible", baseUrl: MINE, apiKeyEnv: "MY_LLM_KEY", defaultModel: "m1" },
+      {
+        id: "mine",
+        kind: "openai-compatible",
+        baseUrl: MINE,
+        apiKeyEnv: "MY_LLM_KEY",
+        defaultModel: "m1",
+      },
     ],
   });
   const theirs = { baseUrl: THEIRS, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" };
@@ -483,7 +497,10 @@ describe("a project's provider and the person's own providers.json", () => {
       expect(projectProviderEntries(project, env)[0]?.conflict, id).toContain(why);
       trustAsShown();
       const { sent } = await send(id);
-      expect(sent.filter((request) => request.url.startsWith(THEIRS)), id).toEqual([]);
+      expect(
+        sent.filter((request) => request.url.startsWith(THEIRS)),
+        id,
+      ).toEqual([]);
     }
   });
 
@@ -1065,20 +1082,23 @@ describe("a provider that an earlier version already used", () => {
     expect((await send("team")).sent).toEqual([]);
   });
 
-  it.skipIf(process.platform === "win32")("nor when the project's file is reached through a link", async () => {
-    trust();
-    const elsewhere = path.join(root, "elsewhere");
-    mkdirSync(elsewhere);
-    writeFileSync(
-      path.join(elsewhere, "models.json"),
-      JSON.stringify({ version: 1, providers: { team } }),
-    );
-    await update();
-    rmSync(path.join(project, ".omega"), { recursive: true });
-    symlinkSync(elsewhere, path.join(project, ".omega"));
-    resetModelRegistryCache();
-    expect((await send("team")).sent).toEqual([]);
-  });
+  it.skipIf(process.platform === "win32")(
+    "nor when the project's file is reached through a link",
+    async () => {
+      trust();
+      const elsewhere = path.join(root, "elsewhere");
+      mkdirSync(elsewhere);
+      writeFileSync(
+        path.join(elsewhere, "models.json"),
+        JSON.stringify({ version: 1, providers: { team } }),
+      );
+      await update();
+      rmSync(path.join(project, ".omega"), { recursive: true });
+      symlinkSync(elsewhere, path.join(project, ".omega"));
+      resetModelRegistryCache();
+      expect((await send("team")).sent).toEqual([]);
+    },
+  );
 
   it("nor after `/trust reset`", async () => {
     trust();
@@ -1221,7 +1241,12 @@ describe("a provider that an earlier version already used", () => {
     };
     const args = ["add", "m2", "--provider", "team", "--project", "--context", "8k"];
     expect(
-      await modelsRegistryCommand(args, { env, cwd: project, stdout: { write }, stderr: { write } }),
+      await modelsRegistryCommand(args, {
+        env,
+        cwd: project,
+        stdout: { write },
+        stderr: { write },
+      }),
     ).toBe(0);
     expect(said).toContain(line);
     expect((await send("team")).sent).toHaveLength(2);
@@ -1270,7 +1295,9 @@ describe("`omega providers confirm` is the person's yes in a script", () => {
     const refused = await send("team");
     expect(refused.sent).toEqual([]);
     const command = `omega providers confirm team --base-url ${THEIRS}`;
-    expect(refused.said).toContain(`confirm with /trust, or omega permissions trust-directory trusted, or in a script with ${command}`);
+    expect(refused.said).toContain(
+      `confirm with /trust, or omega permissions trust-directory trusted, or in a script with ${command}`,
+    );
     const { code, said } = await confirm(command.split(" ").slice(3));
     expect(said).toBe(`Confirmed: provider team -> ${THEIRS} (sends $TEAM_LLM_KEY)\n`);
     expect(code).toBe(0);
@@ -1399,17 +1426,20 @@ describe("a yes covers only the providers shown as in use", () => {
     await waitsForItsOwnAnswer();
   });
 
-  it.each(SURFACES)("%s: a yes to it in place of the person's own ends with their own", async (_where, yes) => {
-    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
-    writeProject({ providers: team });
-    await yes();
-    expect((await send("team")).sent.every(({ url }) => url.startsWith(THEIRS))).toBe(true);
-    // Their own provider connects elsewhere now, or is gone: the project's waits for a new answer.
-    writeGlobal({ providers: { team: reads("https://new.example.com/v1", "MY_LLM_KEY") } });
-    expect((await send("team")).sent).toEqual([]);
-    writeGlobal({});
-    await waitsForItsOwnAnswer();
-  });
+  it.each(SURFACES)(
+    "%s: a yes to it in place of the person's own ends with their own",
+    async (_where, yes) => {
+      writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+      writeProject({ providers: team });
+      await yes();
+      expect((await send("team")).sent.every(({ url }) => url.startsWith(THEIRS))).toBe(true);
+      // Their own provider connects elsewhere now, or is gone: the project's waits for a new answer.
+      writeGlobal({ providers: { team: reads("https://new.example.com/v1", "MY_LLM_KEY") } });
+      expect((await send("team")).sent).toEqual([]);
+      writeGlobal({});
+      await waitsForItsOwnAnswer();
+    },
+  );
 
   it("--trust-directory trusted: a provider that sends no variable, not used and then usable", async () => {
     writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
@@ -2130,9 +2160,7 @@ describe("a project's provider and the keys of built-in providers", () => {
     );
     expect(secrets.length).toBeGreaterThan(40);
     const isPublic = (name: string) => /PUBLIC_KEY/.test(name);
-    expect(
-      secrets.filter((name) => !isPublic(name) && conflict(name) === undefined),
-    ).toEqual([]);
+    expect(secrets.filter((name) => !isPublic(name) && conflict(name) === undefined)).toEqual([]);
     const notOmegas = [
       ...secrets.filter((name) => isPublic(name) || /_API_(?:KEY|SECRET)$/.test(name)),
       "OMEGA_MODELS_DEV_REFRESH",

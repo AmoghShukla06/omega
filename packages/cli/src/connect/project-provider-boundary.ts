@@ -18,14 +18,7 @@
  * whoever can write the Omega home can already define a provider in the global models.json; a repository can write neither.
  */
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -374,7 +367,11 @@ export function projectProviderEntry(
     if (
       conflict !== undefined &&
       !providerVariables(provider).some((name) => OMEGA_SECRET_VARIABLES.has(name.toUpperCase())) &&
-      (isProjectProviderConfirmed(registry.projectRoot, { id, digest: earlier, covered: false }, env) ||
+      (isProjectProviderConfirmed(
+        registry.projectRoot,
+        { id, digest: earlier, covered: false },
+        env,
+      ) ||
         usedByEarlierRelease(registry.projectRoot, replaces !== undefined, env))
     ) {
       digest = earlier;

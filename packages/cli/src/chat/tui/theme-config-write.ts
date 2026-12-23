@@ -13,7 +13,7 @@ import { readConfigRecord, resolveOmegaConfigPath } from "./themes.js";
  */
 export function savePersistedThemeToConfig(
   themeName: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): { readonly ok: boolean; readonly configPath: string; readonly error?: string } {
   const cfgPath = resolveOmegaConfigPath(env);
   const normalized = themeName.trim().toLowerCase();
@@ -23,7 +23,7 @@ export function savePersistedThemeToConfig(
     const existing = readChatConfigFileForWrite(cfgPath, false);
     const next = {
       ...existing,
-      theme: normalized
+      theme: normalized,
     };
     const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
@@ -31,7 +31,11 @@ export function savePersistedThemeToConfig(
     try {
       renameSyncWithRetry(tmp, cfgPath);
     } catch (error) {
-      try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
+      try {
+        unlinkSync(tmp);
+      } catch {
+        /* preserve the rename error */
+      }
       throw error;
     }
     chmodSync(cfgPath, 0o600);
@@ -43,12 +47,19 @@ export function savePersistedThemeToConfig(
         const existingPrefs = readConfigRecord(prefsPath);
         const nextPrefs = { ...existingPrefs, theme: normalized };
         const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
-        writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+        writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, {
+          encoding: "utf8",
+          mode: 0o600,
+        });
         chmodSync(tmpPrefs, 0o600);
         try {
           renameSyncWithRetry(tmpPrefs, prefsPath);
         } catch (error) {
-          try { unlinkSync(tmpPrefs); } catch { /* preserve the rename error */ }
+          try {
+            unlinkSync(tmpPrefs);
+          } catch {
+            /* preserve the rename error */
+          }
           throw error;
         }
         chmodSync(prefsPath, 0o600);
@@ -58,6 +69,10 @@ export function savePersistedThemeToConfig(
     }
     return { ok: true, configPath: cfgPath };
   } catch (error) {
-    return { ok: false, configPath: cfgPath, error: error instanceof Error ? error.message : String(error) };
+    return {
+      ok: false,
+      configPath: cfgPath,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }

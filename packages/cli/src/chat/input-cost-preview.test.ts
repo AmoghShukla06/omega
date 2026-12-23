@@ -4,11 +4,7 @@ import path from "node:path";
 import { LocalSandbox } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
-import {
-  estimateInputCost,
-  estimateInputTokens,
-  previewInputCost,
-} from "./input-cost-preview.js";
+import { estimateInputCost, estimateInputTokens, previewInputCost } from "./input-cost-preview.js";
 import { formatInputCostPreview } from "./input-cost-text.js";
 
 describe("input cost preview", () => {
