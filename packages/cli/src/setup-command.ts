@@ -21,7 +21,7 @@ import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVend
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
-import { checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
+import { checkCurrentModelPolicy, checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
 import { defaultOpenBrowser } from "./open-browser.js";
 import {
   loadChatConfig,
@@ -30,7 +30,8 @@ import {
   projectChatConfigPath,
   readChatConfigFileForWrite,
   userChatConfigPath,
-  writeChatConfigFileAtomically,
+  withChatConfigFileLock,
+  writeChatConfigFileAtomicallyWhileLocked,
   writeProjectChatConfig,
   type ChatConfig
 } from "./chat/config.js";
@@ -374,7 +375,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     });
     // A verified key needs no tag (a refused key is never stored); only a key that could not be checked says so.
     const verifyTag = verification.status === "offline" ? ` (could not verify — offline: ${verification.reason})` : "";
-    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n`);
+    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n${verification.status === "unsupported" && verification.note !== undefined ? `${verification.note}\n` : ""}`);
     if (!defaultUpdated && !makeDefault) {
       writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
     }
@@ -416,6 +417,11 @@ async function saveLocalServerChoice(
     writeOut(io, `Nothing stored. ${maskEchoedSpan(localServerNextStep(vendor))}\n`); // B6 composition: guidance without dropping the failed probe's exit status
     return 1;
   }
+  const policy = checkCurrentModelPolicy(env, choice.model, vendor);
+  if (!policy.allowed) {
+    writeOut(io, `${maskEchoedSpan(policy.reason)} Nothing saved.\n`);
+    return 1;
+  }
   const count = probe.models.length; // an unlisted answer is not a check: say the model was saved unchecked
   writeOut(io, probe.listed
     ? `${vendor} is running at ${probe.origin} (${count} model${count === 1 ? "" : "s"} installed).\n`
@@ -423,18 +429,20 @@ async function saveLocalServerChoice(
   const file = userChatConfigPath(env);
   let defaultUpdated = false;
   try {
-    const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
-    const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
-    const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
-    if (makeDefault || existingBackend.length === 0 || sameBackend) {
-      target.backend = vendor;
-      target.model = choice.model;
-      writeChatConfigFileAtomically(file, raw);
-      defaultUpdated = true;
-    }
+    withChatConfigFileLock(file, () => {
+      const raw = readChatConfigFileForWrite(file);
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? raw.chat as Record<string, unknown>
+        : raw;
+      const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
+      const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
+      if (makeDefault || existingBackend.length === 0 || sameBackend) {
+        target.backend = vendor;
+        target.model = choice.model;
+        writeChatConfigFileAtomicallyWhileLocked(file, raw);
+        defaultUpdated = true;
+      }
+    });
   } catch (error) {
     writeOut(io, `Could not save the choice: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -1196,13 +1204,13 @@ async function standaloneLiveModelSmokeCheck(input: {
       next: "use /setup smoke --live inside chat or choose a Connect backend"
     });
   }
-  const resolved = await resolveConnectBackend({
+  const resolved = permittedBackend(await resolveConnectBackend({
     vendor,
     model: input.model,
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
     ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-  });
+  }), input.env, input.backend);
   if (!resolved.ok) {
     return async () => ({
       name: "modelProvider",
@@ -1367,5 +1375,6 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
+import { permittedBackend } from "./chat/managed-settings.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";

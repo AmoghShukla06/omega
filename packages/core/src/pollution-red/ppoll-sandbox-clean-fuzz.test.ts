@@ -11,9 +11,10 @@
  * on a clean Object.prototype changes a digest.
  */
 import { createHash } from "node:crypto";
-import { accessSync, constants as fsConstants, writeFileSync } from "node:fs";
+import { accessSync, constants as fsConstants, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CODE_RUNNING_ENVIRONMENT } from "../sandbox-allowlist-guard.js";
 import {
   INHERITED_CWD,
   MACHINE_REF,
@@ -23,7 +24,9 @@ import {
   createSandboxFixture,
   freshRoot,
   recorder,
+  runDockerSandbox,
   type AdapterName,
+  type DockerCreateCall,
   type SandboxFixture,
   type ScenarioSetup
 } from "./ppoll-sandbox.fixture.js";
@@ -35,25 +38,42 @@ const DIGESTS: Record<string, string> = {
   // name, which no longer matches a path-qualified program outside the fixed PATH. Exactly 13 of the 40 lines changed, each from
   // "ran / another gate's refusal" to "Sandbox command is not in commandAllowlist: <root>/ppoll-probe.sh"; none for another reason.
   LocalSandbox: "79d2d827a75b9185c0cc229fedb117a8b72a984b0883f0eaf0041b35c5ef0574",
-  DockerSandbox: "d4841db3a1a4c467f84331080406be51c7fd94e8811cfcc11b67d2c56ed018c2",
+  // Re-recorded when host values left the `docker create` arguments. Exactly 5 of the 40 lines changed, each only in how a host
+  // value travels: `--env FUZZ_HOST_VARIABLE=fuzz-host-value` is now a bare `--env FUZZ_HOST_VARIABLE`, and the names that steer
+  // the Docker CLI go in an `--env-file`. The test after this family holds what a digest cannot say about those values.
+  DockerSandbox: "0864c898eed5814594a90e8b6dc395dcdfcc26769088c9207b585a7aea70d39f",
   ManagedRuntimeSandbox: "ec505d54aefb43a8ac436a23f331fde2f6cb4c81d895135f14de6ce2bd19fb9e",
   ManagedVerifierSandbox: "43d80fbc8d5a39259c4e7fa8a1be825a5b28dab1540eb0968e2d7743f21e4d22",
   LocalSandboxProvider: "5cb8b3ea7dcbbddec0ab537e74ecd5f459f221833b86661eaaac41224ca208c3",
   ContainerSandboxProvider: "ee6f38052d3ed3978dabcddf9898143feaba15e0fb471c52f8396ceb5c94e5cb",
   MachineExecSandboxProvider: "325785c22881c4cfd10e0a9754439a33dfc16e399a0fc5a37417f40373fa3414",
   RemoteSandbox: "59d6d46c70981781f589c277f7093ca67da18fccc454826f20e9b067e5015255",
-  createSandbox: "2f3b3c1b39c44b3f76e001eaea3b07479f351724b5972dfeb27214184bdf45c3"
+  // Re-recorded when `createSandbox` began to count policy fields a class or a base object holds. Exactly 9 of the 40 lines
+  // changed: 4 now refuse by an inherited `commandDenylist`, 4 pass an inherited `env`, 1 uses an inherited `network`.
+  createSandbox: "2563c9789fd3d7757b46f7f84188105d3f806f4ff8e91e76d3593d7fc042bfa7"
 };
 const CASES_PER_FAMILY = 40;
 
 const FUZZ_HOST = ["FUZZ", "HOST", "VARIABLE"].join("_");
 let fixture: SandboxFixture;
+/**
+ * Host variables that run code (`LD_LIBRARY_PATH` on a hosted CI runner) are set aside for this file: a policy with
+ * `inheritEnv` and a `commandAllowlist` refuses them by name, so with one set the digests would depend on the host. That
+ * rule judges PATH and HOME apart, and Docker is found on PATH, so both stay.
+ */
+const setAside: Record<string, string> = {};
 beforeAll(async () => {
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || key === "PATH" || key === "HOME" || !CODE_RUNNING_ENVIRONMENT.test(key)) continue;
+    setAside[key] = value;
+    delete process.env[key];
+  }
   fixture = await createSandboxFixture();
   process.env[FUZZ_HOST] = "fuzz-host-value";
 });
 afterAll(async () => {
   delete process.env[FUZZ_HOST];
+  Object.assign(process.env, setAside);
   await fixture?.cleanup();
 });
 
@@ -246,7 +266,8 @@ function hostFree(value: unknown): unknown {
       .replace(/fuzz-prefix-[A-Za-z0-9]{6}/gu, "fuzz-prefix-<minted>");
   }
   if (Array.isArray(value)) {
-    // `docker create` words: a host variable's `--env NAME=value` (inheritEnv) becomes one `--env <host variables>`.
+    // `docker create` words: a host variable's `--env NAME` (inheritEnv) becomes one `--env <host variables>`, and the env
+    // file's path, whose folder has a random name, becomes `<env file>`.
     const words: unknown[] = [];
     let hostVariables = false;
     for (let index = 0; index < value.length; index += 1) {
@@ -258,7 +279,7 @@ function hostFree(value: unknown): unknown {
         index += 1;
         continue;
       }
-      words.push(hostFree(word));
+      words.push(value[index - 1] === "--env-file" ? envFileName(word) : hostFree(word));
     }
     return words;
   }
@@ -266,6 +287,11 @@ function hostFree(value: unknown): unknown {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, hostFree(item)]));
   }
   return value;
+}
+
+/** `<env file>` for the path DockerSandbox mints (24 random hex digits); any other path stays as it is and changes the digest. */
+function envFileName(word: unknown): unknown {
+  return typeof word === "string" && /[\\/]omega-docker-env-[0-9a-f]{24}[\\/]env$/u.test(word) ? "<env file>" : hostFree(word);
 }
 
 function digestOf(lines: readonly string[]): string {
@@ -301,6 +327,17 @@ async function family(adapter: AdapterName, seed: number, setupFor: (rand: () =>
   check(adapter, lines);
 }
 
+/** One DockerSandbox case: the digest and the host-value test below draw the same 40. */
+function dockerCase(rand: () => number): { readonly label: string; readonly setup: ScenarioSetup } {
+  const command = draw(rand, COMMAND_CHOICES);
+  const policy = draw(rand, DOCKER_POLICY_CHOICES);
+  return {
+    label: `command[${describeDraw(command)}] policy[${describeDraw(policy)}]`,
+    setup: { command: shaped({ command: PROBE_NAME }, command), policy: shaped({ mode: "docker", image: "ppoll-unused:test", root: "<fresh>" }, policy) }
+  };
+}
+const DOCKER_SEED = 0xd0c;
+
 describe("PPOLL-SANDBOX clean-prototype digests (recorded at 706c56c75)", () => {
   it("LocalSandbox", async () => {
     await family("LocalSandbox", 0x5a1, (rand) => {
@@ -314,14 +351,46 @@ describe("PPOLL-SANDBOX clean-prototype digests (recorded at 706c56c75)", () => 
   }, 120_000);
 
   it.skipIf(!dockerOnPath())("DockerSandbox", async () => {
-    await family("DockerSandbox", 0xd0c, (rand) => {
-      const command = draw(rand, COMMAND_CHOICES);
-      const policy = draw(rand, DOCKER_POLICY_CHOICES);
-      return {
-        label: `command[${describeDraw(command)}] policy[${describeDraw(policy)}]`,
-        setup: { command: shaped({ command: PROBE_NAME }, command), policy: shaped({ mode: "docker", image: "ppoll-unused:test", root: "<fresh>" }, policy) }
-      };
-    });
+    await family("DockerSandbox", DOCKER_SEED, dockerCase);
+  }, 300_000);
+
+  it.skipIf(!dockerOnPath())("DockerSandbox: a host value is never in the docker arguments, only its name, and the env file is private and removed", async () => {
+    // One value the Docker CLI's environment carries (FUZZ_HOST) and one that steers the CLI, so it goes in the env file.
+    const steering = "DOCKER_FUZZ_HOST_VARIABLE";
+    const steeringValue = "fuzz-docker-host-value";
+    const hostValue = process.env[FUZZ_HOST]!;
+    // The only values the arguments may hold are those the sandbox, the policy or the call gave.
+    const given = new Set(["HOME=/tmp", "FUZZ_POLICY=p", "FUZZ_COMMAND=1", "FUZZ_COMMAND=2", "FUZZ_OTHER=x"]);
+    process.env[steering] = steeringValue;
+    const calls: { readonly label: string; readonly call: DockerCreateCall }[] = [];
+    try {
+      const rand = mulberry32(DOCKER_SEED);
+      for (let index = 0; index < CASES_PER_FAMILY; index += 1) {
+        const { label, setup } = dockerCase(rand);
+        await runDockerSandbox(fixture, setup, false, (call) => calls.push({ label: `case ${index}: ${label}`, call }));
+      }
+    } finally {
+      delete process.env[steering];
+    }
+    let named = 0;
+    let files = 0;
+    for (const { label, call } of calls) {
+      expect(call.args.filter((arg) => arg.includes(hostValue) || arg.includes(steeringValue)), label).toEqual([]);
+      const entries = call.args.flatMap((arg, index) => (call.args[index - 1] === "--env" ? [arg] : []));
+      expect(entries.filter((entry) => entry.includes("=") && !given.has(entry)), label).toEqual([]);
+      if (entries.includes(FUZZ_HOST)) {
+        named += 1;
+        expect(call.env[FUZZ_HOST], label).toBe(hostValue);
+      }
+      if (call.envFile === undefined) continue;
+      files += 1;
+      expect(call.envFile.text.split("\n"), label).toContain(`${steering}=${steeringValue}`);
+      expect({ file: call.envFile.mode, folder: call.envFile.directoryMode }, label).toEqual({ file: 0o600, folder: 0o700 });
+      expect(existsSync(path.dirname(call.envFile.path)), label).toBe(false);
+    }
+    // The draw reaches both ways a host value travels, so none of the checks above is empty.
+    expect(named).toBeGreaterThan(0);
+    expect(files).toBeGreaterThan(0);
   }, 300_000);
 
   it("ManagedRuntimeSandbox", async () => {

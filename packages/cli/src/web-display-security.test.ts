@@ -1,5 +1,5 @@
 import { InMemoryMemoryStore } from "@omega/core";
-import { createWebChatServer } from "./web-command.js";
+import { createWebChatServer, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE } from "./web-command.js";
 import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,14 +23,14 @@ afterEach(() => {
 function servedPage(model = "echo"): string {
   const source = readFileSync(new URL("./web-command.ts", import.meta.url), "utf8");
   const parsed = ts.createSourceFile("web-command.ts", source, ts.ScriptTarget.Latest, true);
-  const names = new Set(["renderWebChatPage", "escapeHtml", "webDisplayText"]);
+  const names = new Set(["renderWebChatPage", "escapeHtml", "webDisplayText", "webEchoBannerHtml"]);
   const functions = parsed.statements.filter((node): node is ts.FunctionDeclaration =>
     ts.isFunctionDeclaration(node) && names.has(node.name?.text ?? ""));
   expect(functions.some((node) => node.name?.text === "renderWebChatPage"), "WDS-SEAM").toBe(true);
   const code = ts.transpileModule(functions.map((node) => node.getText(parsed)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  const context = createContext({ model, regExpReplace });
+  const context = createContext({ model, regExpReplace, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE });
   return runInContext(code + '\nrenderWebChatPage(model, "test-nonce");', context) as string;
 }
 
@@ -97,7 +97,7 @@ function browser(responses: Record<string, unknown>, error?: string, html = serv
       createElement: (tag: string) => new DomNode(tag, onHtml),
       createTextNode: (text: string) => { const node = new DomNode("#text", onHtml); node.textContent = text; return node; }
     },
-    crypto: webcrypto, TextDecoder,
+    crypto: webcrypto, TextDecoder, navigator: {},
     fetch: async (url: string) => { if (error !== undefined) throw new Error(error); const key = url.replace(/^\/api\/s\/[^/]+\//, "/api/"); return { json: async () => responses[key] }; }
   });
   runInContext(pageScript(html), context);

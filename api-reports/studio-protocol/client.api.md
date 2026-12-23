@@ -18,6 +18,7 @@ import { runSocietyTree } from '@omega/core';
 import type { RunSocietyTreeOptions } from '@omega/core';
 import type { SocietyCandidate } from '@omega/core';
 import type { SocietyTreeResult } from '@omega/core';
+import type { SocietyTreeStreamEvent } from '@omega/core';
 import type { TreeResult } from '@omega/core';
 import type { VerifiedTaskTreeOptions } from '@omega/core';
 import type { WorkflowBreakpointPause } from '@omega/core';
@@ -1090,6 +1091,9 @@ export function parseStudioScriptRunListQuery(params: URLSearchParams): StudioSc
 export function parseStudioScriptRunRecord(value: unknown): StudioScriptRunParseResult<StudioScriptRunRecord>;
 
 // @public
+export function parseStudioSocietyControlRequest(value: unknown): StudioSocietyControlRequest;
+
+// @public
 export function parseStudioSocietyFrame(value: unknown): StudioSocietyFrame | undefined;
 
 // @public
@@ -1500,6 +1504,414 @@ export function setPrice(api: Pick<StudioClient, "send">, model: string, rates: 
 
 // @public
 export function setRunBreakpoints(api: StudioClient, runId: string, breakpoints: StudioBreakpoints): Promise<StudioRunBreakpoints>;
+
+// @public (undocumented)
+interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons"> {
+    // (undocumented)
+    readonly needsYouReasons: readonly SocietyBoardNeed[];
+}
+
+// @public
+export const SOCIETY_BOARD_EVENT_PROTOCOL: "omega-society-tree-event/v0";
+
+// @public
+export const SOCIETY_BOARD_LINE_CAP = 12;
+
+// @public
+export const SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS = 600000;
+
+// @public
+export const SOCIETY_BOARD_PROTOCOL: "omega-society-board/v1";
+
+// @public
+export const SOCIETY_BOARD_STALL_AFTER_MS = 120000;
+
+// @public
+export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval;
+
+// @public
+export interface SocietyBoardAlarm {
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly kind: "no_progress";
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly since: string;
+}
+
+// @public
+export interface SocietyBoardApproval {
+    // (undocumented)
+    readonly fingerprint: string;
+    readonly groupable: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly risk: SocietyBoardApprovalRisk;
+    // (undocumented)
+    readonly shape: string;
+    // (undocumented)
+    readonly tool: string;
+}
+
+// @public
+export interface SocietyBoardApprovalGroup {
+    // (undocumented)
+    readonly approvalIds: readonly string[];
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly memberIds: readonly string[];
+    // (undocumented)
+    readonly risk: SocietyBoardApprovalRisk;
+    // (undocumented)
+    readonly shape: string;
+    // (undocumented)
+    readonly tool: string;
+}
+
+// @public
+export type SocietyBoardApprovalRisk = "low" | "medium" | "high" | "unknown";
+
+// @public
+export interface SocietyBoardControl {
+    // (undocumented)
+    readonly hold: (reason?: string) => void;
+}
+
+// @public
+export type SocietyBoardEvent = Omit<SocietyTreeStreamEvent, "kind" | "metadata"> & {
+    readonly kind: string;
+    readonly metadata?: SocietyBoardEventMetadata | null;
+};
+
+// @public
+export interface SocietyBoardEventMetadata extends JsonObject {
+    // (undocumented)
+    readonly action?: string;
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly attempt?: number;
+    // (undocumented)
+    readonly awaitingApproval?: boolean;
+    // (undocumented)
+    readonly budgetExceeded?: boolean;
+    // (undocumented)
+    readonly budgetUsd?: number;
+    // (undocumented)
+    readonly capUsd?: number;
+    // (undocumented)
+    readonly control?: string;
+    // (undocumented)
+    readonly costUsd?: number;
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly driver?: string;
+    // (undocumented)
+    readonly host?: string;
+    // (undocumented)
+    readonly line?: string;
+    // (undocumented)
+    readonly memberId?: string;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly objective?: string;
+    // (undocumented)
+    readonly ok?: boolean;
+    // (undocumented)
+    readonly overBudget?: boolean;
+    // (undocumented)
+    readonly placement?: string;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly spendCapUsd?: number;
+    // (undocumented)
+    readonly spendUsd?: number;
+    // (undocumented)
+    readonly squad?: string;
+    // (undocumented)
+    readonly steerId?: string;
+    // (undocumented)
+    readonly subtaskId?: string;
+    // (undocumented)
+    readonly success?: boolean;
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly taskId?: string;
+    // (undocumented)
+    readonly team?: string;
+    // (undocumented)
+    readonly text?: string;
+    // (undocumented)
+    readonly tokenDelta?: number;
+    // (undocumented)
+    readonly tokens?: number;
+    // (undocumented)
+    readonly tokensDelta?: number;
+    // (undocumented)
+    readonly usd?: number;
+    // (undocumented)
+    readonly usdDelta?: number;
+}
+
+// @public
+export interface SocietyBoardFilter {
+    // (undocumented)
+    readonly needsYou?: boolean;
+    // (undocumented)
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly role?: string | null;
+    // (undocumented)
+    readonly status?: SocietyBoardStatus;
+    // (undocumented)
+    readonly text?: string;
+}
+
+// @public
+export type SocietyBoardFilterInput = string | RegExp | SocietyBoardFilter | ((member: SocietyBoardMember) => boolean);
+
+// @public
+export type SocietyBoardGroupBy = "node" | "status" | "role";
+
+// @public
+export interface SocietyBoardLine {
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly kind: "delegated" | "progress" | "completed" | "approval" | "control";
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
+export interface SocietyBoardMember {
+    // (undocumented)
+    readonly attempt: number | null;
+    // (undocumented)
+    readonly endedAt: string | null;
+    // (undocumented)
+    readonly firstEventAt: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly lastEventAt: string;
+    // (undocumented)
+    readonly lines: readonly SocietyBoardLine[];
+    // (undocumented)
+    readonly needsYouReasons: readonly SocietyBoardNeed[];
+    // (undocumented)
+    readonly nodeId: string;
+    // (undocumented)
+    readonly placement: string | null;
+    // (undocumented)
+    readonly role: string | null;
+    // (undocumented)
+    readonly spend: SocietyBoardSpend;
+    // (undocumented)
+    readonly startedAt: string | null;
+    // (undocumented)
+    readonly status: SocietyBoardStatus;
+    // (undocumented)
+    readonly steerId: string | null;
+    // (undocumented)
+    readonly task: string | null;
+    readonly taskId: string | null;
+}
+
+// @public
+export class SocietyBoardModel {
+    constructor(options?: SocietyBoardModelOptions);
+    // (undocumented)
+    apply(event: SocietyBoardEvent): this;
+    // (undocumented)
+    get approvalGroups(): readonly SocietyBoardApprovalGroup[];
+    // (undocumented)
+    get countsByNodeStatus(): ReadonlyMap<string, number>;
+    // (undocumented)
+    get countsByRoleStatus(): ReadonlyMap<string, number>;
+    ensureMember(id: string, nodeId: string, metadata?: SocietyBoardEventMetadata | null | undefined, at?: string): this;
+    // (undocumented)
+    get members(): ReadonlyMap<string, SocietyBoardMember>;
+    // (undocumented)
+    get needsYou(): ReadonlySet<string>;
+    // (undocumented)
+    restore(snapshot: SocietyBoardSnapshot): this;
+    // (undocumented)
+    static restore(snapshot: SocietyBoardSnapshot, options?: SocietyBoardModelOptions): SocietyBoardModel;
+    // (undocumented)
+    snapshot(): SocietyBoardSnapshot;
+    // (undocumented)
+    get swarmAlarm(): SocietyBoardAlarm | null;
+    // (undocumented)
+    get totals(): SocietyBoardTotals;
+    // (undocumented)
+    updateStalls(now?: number): void;
+    updateWatchdog(now?: number): SocietyBoardAlarm | null;
+    // (undocumented)
+    view(options?: SocietyBoardViewOptions): SocietyBoardView;
+}
+
+// @public
+export interface SocietyBoardModelOptions {
+    readonly autoHoldOnNoProgress?: boolean;
+    // (undocumented)
+    readonly clock?: () => number;
+    // (undocumented)
+    readonly control?: SocietyBoardControl;
+    // (undocumented)
+    readonly lineCap?: number;
+    // (undocumented)
+    readonly noProgressAlarmAfterMs?: number;
+    // (undocumented)
+    readonly now?: () => number;
+    readonly onSwarmAlarm?: (alarm: SocietyBoardAlarm) => void;
+    // (undocumented)
+    readonly spendCapUsd?: number;
+    // (undocumented)
+    readonly stallAfterMs?: number;
+    readonly watchdogClock?: "wall" | "events";
+}
+
+// @public
+export type SocietyBoardNeed = "failed" | "awaiting_approval" | "over_budget" | "stalled";
+
+// @public
+export interface SocietyBoardRollup {
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly statuses: Readonly<Partial<Record<SocietyBoardStatus, number>>>;
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public
+export interface SocietyBoardSnapshot {
+    // (undocumented)
+    readonly approvals?: readonly SocietyBoardApproval[];
+    // (undocumented)
+    readonly lastProgressAt?: string | null;
+    readonly latestEventAt?: string | null;
+    // (undocumented)
+    readonly members: readonly SnapshotMember[];
+    // (undocumented)
+    readonly needsYou: readonly string[];
+    // (undocumented)
+    readonly options: {
+        readonly stallAfterMs: number;
+        readonly noProgressAlarmAfterMs?: number;
+        readonly lineCap: number;
+        readonly spendCapUsd: number | null;
+    };
+    // (undocumented)
+    readonly order: readonly string[];
+    // (undocumented)
+    readonly protocol: typeof SOCIETY_BOARD_PROTOCOL;
+    // (undocumented)
+    readonly sequenceByRun: readonly (readonly [string, number])[];
+    // (undocumented)
+    readonly swarmAlarm?: SocietyBoardAlarm | null;
+    // (undocumented)
+    readonly totals: {
+        readonly startedAt: string | null;
+        readonly tokens: number;
+        readonly usd: number;
+        readonly spendCapUsd: number | null;
+        readonly done: number;
+        readonly failed: number;
+    };
+    // (undocumented)
+    readonly version: 1;
+}
+
+// @public
+export interface SocietyBoardSpend {
+    // (undocumented)
+    readonly tokens: number;
+    // (undocumented)
+    readonly usd: number;
+}
+
+// @public
+export type SocietyBoardStatus = "running" | "paused" | "awaiting_approval" | "over_budget" | "stalled" | "ok" | "failed" | "stopping" | "stopped" | "abandoned";
+
+// @public
+export interface SocietyBoardTotals {
+    // (undocumented)
+    readonly done: number;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly failed: number;
+    // (undocumented)
+    readonly members: number;
+    // (undocumented)
+    readonly spendCapUsd: number | null;
+    // (undocumented)
+    readonly startedAt: string | null;
+    // (undocumented)
+    readonly tokens: number;
+    // (undocumented)
+    readonly usd: number;
+}
+
+// @public
+export interface SocietyBoardView {
+    readonly approvalGroups: readonly SocietyBoardApprovalGroup[];
+    // (undocumented)
+    readonly groupBy: SocietyBoardGroupBy;
+    // (undocumented)
+    readonly hasMore: boolean;
+    // (undocumented)
+    readonly needsYou: readonly string[];
+    readonly needsYouRows: readonly SocietyBoardMember[];
+    // (undocumented)
+    readonly offset: number;
+    // (undocumented)
+    readonly rollups: {
+        readonly byNode: readonly SocietyBoardRollup[];
+        readonly byRole: readonly SocietyBoardRollup[];
+        readonly byStatus: readonly SocietyBoardRollup[];
+    };
+    // (undocumented)
+    readonly rows: readonly SocietyBoardMember[];
+    // (undocumented)
+    readonly swarmAlarm: SocietyBoardAlarm | null;
+    // (undocumented)
+    readonly totalRows: number;
+    // (undocumented)
+    readonly totals: SocietyBoardTotals;
+}
+
+// @public
+export interface SocietyBoardViewOptions {
+    // (undocumented)
+    readonly filter?: SocietyBoardFilterInput;
+    // (undocumented)
+    readonly groupBy?: SocietyBoardGroupBy;
+    readonly needsYouFirst?: boolean;
+    readonly now?: number;
+    // (undocumented)
+    readonly offset?: number;
+    // (undocumented)
+    readonly rows?: number;
+}
 
 // @public
 export function spliceStudioSource(content: string, range: Pick<StudioSourceRange, "start" | "end">, code: string): string;
@@ -2179,6 +2591,15 @@ export const STUDIO_SHARED_RUN_HEADERS: {
 
 // @public
 export const STUDIO_SHARED_RUN_PATH = "/studio/v1/shared/{token}";
+
+// @public
+export const STUDIO_SOCIETY_CONTROL_ACTIONS: readonly ["pause", "resume", "stop", "steer", "hold", "release"];
+
+// @public
+export const STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS = 2000;
+
+// @public
+export const STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS = 500;
 
 // @public (undocumented)
 export const STUDIO_SOCIETY_ENTRY_KIND = "society";
@@ -3428,6 +3849,8 @@ export class StudioClient {
         }) => Promise<StudioRunShareList>;
         revoke: (runId: string) => Promise<StudioRunShareRevoked>;
     };
+    societyControl(runId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult>;
+    societyMemberControl(runId: string, taskId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult>;
     startExperiment(request: StudioExperimentCreateRequest): Promise<StudioExperiment>;
     steer(runId: string, message: string): Promise<StudioRunSteerResult>;
     stopDeployment(input?: StudioDeploymentStopInput): Promise<StudioDeploymentControlled>;
@@ -6492,7 +6915,7 @@ export interface StudioReceipt {
 }
 
 // @public
-export type StudioReceiptAction = "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve" | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write" | "deployment.stop" | "deployment.resume" | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause" | "run.steer";
+export type StudioReceiptAction = "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve" | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write" | "deployment.stop" | "deployment.resume" | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause" | "run.steer" | "society.control";
 
 // @public
 export interface StudioReceiptBreak {
@@ -7811,6 +8234,34 @@ export interface StudioSocietyBidFrame extends FrameBase {
 // @public (undocumented)
 export type StudioSocietyBidOutcome = "bid" | "abstained" | "failed";
 
+// @public
+export type StudioSocietyControlAction = (typeof STUDIO_SOCIETY_CONTROL_ACTIONS)[number];
+
+// @public
+export interface StudioSocietyControlRequest {
+    // (undocumented)
+    readonly action: StudioSocietyControlAction;
+    readonly note?: string;
+    readonly society?: string;
+}
+
+// @public
+export interface StudioSocietyControlResult extends JsonObject {
+    // (undocumented)
+    readonly action: StudioSocietyControlAction;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly scope: "member" | "swarm";
+    // (undocumented)
+    readonly status: StudioSocietyControlStatus;
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+export type StudioSocietyControlStatus = "delivered" | "queued" | "not_running";
+
 // @public (undocumented)
 export interface StudioSocietyEndFrame extends FrameBase {
     readonly events: number;
@@ -7875,6 +8326,23 @@ export interface StudioSocietyFold {
     readonly society: string | null;
     // (undocumented)
     readonly succeeded: boolean | null;
+}
+
+// @public
+export class StudioSocietyFoldModel {
+    constructor(options?: StudioSocietyFoldModelOptions);
+    // (undocumented)
+    at(position: number): StudioSocietyFold;
+    // (undocumented)
+    setItems(items: readonly StudioSocietyFrame[]): this;
+    // (undocumented)
+    get size(): number;
+}
+
+// @public
+export interface StudioSocietyFoldModelOptions {
+    readonly maxSnapshots?: number;
+    readonly snapshotEvery?: number;
 }
 
 // @public

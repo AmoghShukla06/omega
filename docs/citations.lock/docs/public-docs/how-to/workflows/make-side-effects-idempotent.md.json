@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/workflows/make-side-effects-idempotent.md": {
       "packages/cli/src/durable-task-command.ts:30-41": [{ "text": "if (!command || command === \"help\" || command === \"--help\") {", "sha": "1de6c50e9ee7" }],
       "packages/core/src/durable-task-journal-store.ts:150-170": [{ "text": "return next;", "sha": "5d0bc160221e" }],
-      "packages/core/src/durable-task-journal-store.ts:447-454": [{ "text": "// Multi-line legacy pretty-printed JSON starts with \"{\" alone on line 1", "sha": "e4f17daf2e33" }],
+      "packages/core/src/durable-task-journal-store.ts:775-782": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
       "packages/core/src/durable-task.ts:1077-1131": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
       "packages/core/src/durable-task.ts:1378-1407": [{ "text": "/**", "sha": "a6be4f0ec07f" }],
       "packages/core/src/durable-task.ts:2208-2290": [{ "text": "/**", "sha": "3e365f38a098" }],
@@ -14,9 +14,9 @@
       "packages/core/src/durable-task.ts:862-1068": [{ "text": "export async function runOmegaDurableTaskEpoch(", "sha": "337c7060f521" }],
       "packages/core/src/durable-task.ts:883": [{ "text": "const idempotencyKey = optionalText(step.idempotencyKey) ?? await omegaDurableTaskEpochStepKey(input, step, { taskId, epochId, stepId });", "sha": "ce3858830182" }],
       "packages/core/src/durable-task.ts:890-896": [{ "text": "if (existing?.status === \"succeeded\" && (stepKind === \"activity\" || stepKind === \"memory_write\")) {", "sha": "9c0a0a45c6b3" }],
-      "packages/core/src/runs.ts:1633-1677": [{ "text": "this.resolveRun = options.resolveRun;", "sha": "9e946179251a" }],
-      "packages/core/src/runs.ts:2203-2205": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
-      "packages/core/src/sqlite.ts:1739-1747": [{ "text": "}", "sha": "8385562772c3" }]
+      "packages/core/src/runs.ts:1645-1689": [{ "text": "this.resolveRun = options.resolveRun;", "sha": "9e946179251a" }],
+      "packages/core/src/runs.ts:2215-2217": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
+      "packages/core/src/sqlite.ts:1745-1753": [{ "text": "}", "sha": "8385562772c3" }]
     }
   }
 }

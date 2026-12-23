@@ -1,7 +1,7 @@
 # Web search
 <!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/core import=@omega/core applies-to=sdk -->
 
-Give an agent a `web_search` tool backed by ten search providers. `createDefaultWebSearchTool` picks the provider from your environment key and falls back to keyless DuckDuckGo when no key is set.
+Give an agent a `web_search` tool backed by eleven search providers. `createDefaultWebSearchTool` picks the provider from your environment key and falls back to keyless DuckDuckGo when no key is set.
 
 ## When to use
 
@@ -17,7 +17,7 @@ Give an agent a `web_search` tool backed by ten search providers. `createDefault
 - **The answer is in your documents:** [Answer questions over documents](../../tutorials/document-qa.md).
 - **The page needs a login, clicks or typing:** use the [Browser](browser.md).
 - **Many searches a minute with no key:** DuckDuckGo and the engines behind SearXNG may answer with a challenge; use a keyed provider ([At a glance](#at-a-glance)).
-- **A new project on Google Programmable Search:** [closed to new customers](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
+- **Google Programmable Search:** [closed to new customers, and Google ends it on 2027-01-01](#google-programmable-search); pick another provider ([At a glance](#at-a-glance)).
 
 ## At a glance
 
@@ -30,12 +30,13 @@ Give an agent a `web_search` tool backed by ten search providers. `createDefault
 | Exa (`exa`) | a key | yes, fourth | yes | no | 1 to 20 |
 | Firecrawl (`firecrawl`) | a key | yes, fifth | no | no | 1 to 20 |
 | You.com (`you`) | a key | yes, sixth | no | no | 1 to 20 |
-| Perplexity (`perplexity`) | a key | yes, seventh | no | no | 1 to 20 |
-| Google Programmable Search (`google`) | a key and an engine id | no: Google says the Custom Search JSON API is [closed to new customers](https://developers.google.com/custom-search/v1/overview), and existing customers can use it before 2027-01-01. Omega does not pick it from a key; select it with `OMEGA_SEARCH_PROVIDER=google` | no | no | 1 to 10 |
+| Context.dev (`context`) | a key | yes, seventh | no | no | 1 to 100 |
+| Perplexity (`perplexity`) | a key | yes, eighth | no | no | 1 to 20 |
+| Google Programmable Search (`google`) | a key and an engine id | no: Google [ends the Custom Search JSON API](https://developers.google.com/custom-search/v1/overview) for everyone on 2027-01-01, and it is already closed to new customers. Omega does not pick it from a key; select it with `OMEGA_SEARCH_PROVIDER=google` | no | no | 1 to 10 |
 | SearXNG (`searxng`) | your server's URL | no: only when named, by `preferred` or `OMEGA_SEARCH_PROVIDER=searxng` | no | no | 1 to 20 |
 | DuckDuckGo (`duckduckgo`) | nothing | the fallback when no key is set | no | no | 1 to 20 |
-| Serper (`serper`) | a key | yes, eighth | yes | yes (sent as `tbs`) | 1 to 20 |
-| SerpApi (`serpapi`) | a key | yes, ninth | yes | yes (sent as `tbs`) | 1 to 20 |
+| Serper (`serper`) | a key | yes, ninth | yes | yes (sent as `tbs`) | 1 to 20 |
+| SerpApi (`serpapi`) | a key | yes, tenth | yes | yes (sent as `tbs`) | 1 to 20 |
 
 | Provider | Environment variables, checked in this order |
 | --- | --- |
@@ -45,6 +46,7 @@ Give an agent a `web_search` tool backed by ten search providers. `createDefault
 | Exa | `EXA_API_KEY`, `OMEGA_EXA_API_KEY` |
 | Firecrawl | `FIRECRAWL_API_KEY`, `OMEGA_FIRECRAWL_API_KEY` |
 | You.com | `YOUCOM_API_KEY`, `YOU_API_KEY`, `OMEGA_YOU_API_KEY` |
+| Context.dev | `CONTEXT_DEV_API_KEY`, `OMEGA_CONTEXT_API_KEY` |
 | Perplexity | `PERPLEXITY_API_KEY` |
 | Google | `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, both required; name it with `OMEGA_SEARCH_PROVIDER=google` or `preferred` |
 | SearXNG | `SEARXNG_URL`; name it with `OMEGA_SEARCH_PROVIDER=searxng` or `preferred` |
@@ -59,7 +61,7 @@ Give an agent a `web_search` tool backed by ten search providers. `createDefault
 
 <details><summary>Source</summary>
 
-The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:518-655`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:664`). The `count` bounds are in each port: `packages/core/src/web-research.ts:189`, `packages/core/src/web-research.ts:240`, `packages/core/src/web-search-providers.ts:215` and, for Google, `packages/core/src/web-search-providers.ts:288-289`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:191`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:983-994`.
+The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:519-667`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:676`). The `count` bounds are in each port: `packages/core/src/web-research.ts:254`, `packages/core/src/web-research.ts:305`, `packages/core/src/web-search-providers.ts:216` and, for Google, `packages/core/src/web-search-providers.ts:289-290`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:256`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:1171-1182`.
 
 </details>
 
@@ -78,12 +80,12 @@ export BRAVE_API_KEY="<your Brave Search API key>"
 
 ### Pin the provider only to override the order
 
-The key alone selects its provider. With keys for several providers set, the tool takes the first in this order: Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity. Set `OMEGA_SEARCH_PROVIDER=<id>` to use a provider later in that order, or Google or SearXNG, which the tool does not pick from their variables alone. [How the provider is chosen](#how-the-provider-is-chosen) shows the whole chain.
+The key alone selects its provider. With keys for several providers set, the tool takes the first in this order: Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity. Set `OMEGA_SEARCH_PROVIDER=<id>` to use a provider later in that order, or Google or SearXNG, which the tool does not pick from their variables alone. [How the provider is chosen](#how-the-provider-is-chosen) shows the whole chain.
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-The provider is `preferred`, else `OMEGA_SEARCH_PROVIDER`, else the first provider in `SEARCH_PROVIDER_AUTO_ORDER` whose key is set, else Brave, which falls back to DuckDuckGo without its key (`packages/core/src/web-search-providers.ts:728-742`). `firstKeyedSearchProvider` walks the order (`packages/core/src/web-search-providers.ts:682-695`).
+The provider is `preferred`, else `OMEGA_SEARCH_PROVIDER`, else the first provider in `SEARCH_PROVIDER_AUTO_ORDER` whose key is set, else Brave, which falls back to DuckDuckGo without its key (`packages/core/src/web-search-providers.ts:740-754`). `firstKeyedSearchProvider` walks the order (`packages/core/src/web-search-providers.ts:694-707`).
 
 </details>
 
@@ -191,7 +193,7 @@ A failed search is also a result, not an exception: `{ "ok": false, "error": "we
 
 <details><summary>Source</summary>
 
-The description, the input schema and the result shape are `createWebSearchTool` (`packages/core/src/web-research.ts:926-1026`).
+The description, the input schema and the result shape are `createWebSearchTool` (`packages/core/src/web-research.ts:1114-1214`).
 
 </details>
 
@@ -201,7 +203,7 @@ The description, the input schema and the result shape are `createWebSearchTool`
 
 1. the `preferred` option;
 2. `OMEGA_SEARCH_PROVIDER`;
-3. the first provider whose key is set, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi (`SEARCH_PROVIDER_AUTO_ORDER`);
+3. the first provider whose key is set, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi (`SEARCH_PROVIDER_AUTO_ORDER`);
 4. Brave, which with no key set means DuckDuckGo.
 
 Google Programmable Search and SearXNG are not in that order: the tool uses them only when you name them. If the chosen provider cannot be built, because its key is missing or the id is unknown, the tool uses DuckDuckGo instead. It does not throw, and it does not move on to another provider whose key is set. The script below resolves fourteen environments with `resolveSearchProvider`, the function the tool calls:
@@ -260,7 +262,7 @@ The `note` says what happened: a provider picked from its key names the variable
 
 <details><summary>Source</summary>
 
-`resolveSearchProvider` (`packages/core/src/web-search-providers.ts:722-780`) and `createDefaultWebSearchTool` (`packages/core/src/web-search-providers.ts:804-815`).
+`resolveSearchProvider` (`packages/core/src/web-search-providers.ts:734-792`) and `createDefaultWebSearchTool` (`packages/core/src/web-search-providers.ts:816-827`).
 
 </details>
 
@@ -303,7 +305,7 @@ The Instant Answer API had nothing for this question, so the results came from D
 
 <details><summary>Source</summary>
 
-The recorder and the replay (`examples/docs/integrations/tools/it2/web-search/live/recording.ts:37-65`); the DuckDuckGo port's two endpoints (`packages/core/src/web-search-providers.ts:189-257`); the SearXNG port (`packages/core/src/web-search-providers.ts:362-389`).
+The recorder and the replay (`examples/docs/integrations/tools/it2/web-search/live/recording.ts:37-65`); the DuckDuckGo port's two endpoints (`packages/core/src/web-search-providers.ts:190-258`); the SearXNG port (`packages/core/src/web-search-providers.ts:363-390`).
 
 **Run the live tests.** The replays run in CI. The live runs need the network, and SearXNG needs the server from [Run your own SearXNG](#run-your-own-searxng):
 
@@ -384,7 +386,7 @@ fetchImpl saw: api.search.brave.com
 
 <details><summary>Source</summary>
 
-The three options and the fallback (`packages/core/src/web-search-providers.ts:722-829`); keys are trimmed and an empty one is skipped (`packages/core/src/web-search-providers.ts:510-516`).
+The three options and the fallback (`packages/core/src/web-search-providers.ts:734-841`); keys are trimmed and an empty one is skipped (`packages/core/src/web-search-providers.ts:511-517`).
 
 </details>
 
@@ -474,13 +476,13 @@ web_search -> {"ok":false,"error":"web_search failed: web_search timed out after
 
 <details><summary>Source</summary>
 
-`WebSearchPort` (`packages/core/src/web-research.ts:98-101`); the deadline and the request timeout (`packages/core/src/web-research.ts:130-152`); how the tool passes `count` and wraps errors (`packages/core/src/web-research.ts:995-1024`).
+`WebSearchPort` (`packages/core/src/web-research.ts:163-166`); the deadline and the request timeout (`packages/core/src/web-research.ts:195-217`); how the tool passes `count` and wraps errors (`packages/core/src/web-research.ts:1183-1212`).
 
 </details>
 
 ### The providers
 
-Each provider is a port factory you can also call yourself. `SEARCH_PROVIDERS` lists all twelve, and `SEARCH_PROVIDER_AUTO_ORDER` lists the ids a key alone selects, first to last. Each entry's `createPort({ env, fetchImpl })` builds the port from the environment, or returns `null` when its key is missing. The script below builds all twelve from placeholder keys, answers each request from a recorded response in that vendor's format, and prints what each one sends:
+Each provider is a port factory you can also call yourself. `SEARCH_PROVIDERS` lists all thirteen, and `SEARCH_PROVIDER_AUTO_ORDER` lists the ids a key alone selects, first to last. Each entry's `createPort({ env, fetchImpl })` builds the port from the environment, or returns `null` when its key is missing. The script below builds all thirteen from placeholder keys, answers each request from a recorded response in that vendor's format, and prints what each one sends:
 
 <!-- include: examples/docs/integrations/tools/it2/web-search/options/providers/requests.ts#L21-L42 -->
 ```ts
@@ -559,6 +561,10 @@ serper (serper-search)
 serpapi (serpapi-search)
   GET https://serpapi.com/search.json?engine=google&q=node+test+runner&num=3&api_key=<key>&tbs=qdr:w
   2 results; first: Test runner | Node.js Documentation
+context (context)
+  POST https://api.context.dev/v1/search  [authorization]
+    body {"query":"node test runner","index":{"id":"web"},"limit":3}
+  2 results; first: Test runner | Node.js Documentation
 duckduckgo (duckduckgo-instant-answer)
   GET https://api.duckduckgo.com/?q=node+test+runner&format=json&no_html=1&no_redirect=1&t=omega
   POST https://html.duckduckgo.com/html/
@@ -574,7 +580,7 @@ Set `PARALLEL_API_KEY` or `OMEGA_PARALLEL_API_KEY`. A Parallel key comes first i
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:520-530`; `packages/core/src/web-research.ts:223-270`.
+`packages/core/src/web-search-providers.ts:521-531`; `packages/core/src/web-research.ts:288-335`.
 
 </details>
 
@@ -584,7 +590,7 @@ Set `OMEGA_BRAVE_API_KEY` or `BRAVE_API_KEY`. The key alone selects Brave when n
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:531-541`; `packages/core/src/web-research.ts:171-212`.
+`packages/core/src/web-search-providers.ts:532-542`; `packages/core/src/web-research.ts:236-277`.
 
 </details>
 
@@ -594,7 +600,7 @@ Set `FIRECRAWL_API_KEY` or `OMEGA_FIRECRAWL_API_KEY`. The key alone selects Fire
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:542-552`; `packages/core/src/web-research.ts:277-309`.
+`packages/core/src/web-search-providers.ts:543-553`; `packages/core/src/web-research.ts:342-374`.
 
 </details>
 
@@ -604,7 +610,7 @@ Set `EXA_API_KEY` or `OMEGA_EXA_API_KEY`. The key alone selects Exa when no Para
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:553-563`; `packages/core/src/web-research.ts:316-352`.
+`packages/core/src/web-search-providers.ts:554-564`; `packages/core/src/web-research.ts:381-417`.
 
 </details>
 
@@ -614,19 +620,21 @@ Set `YOUCOM_API_KEY`, `YOU_API_KEY` or `OMEGA_YOU_API_KEY`. The key alone select
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:564-574`; `packages/core/src/web-research.ts:359-393`.
+`packages/core/src/web-search-providers.ts:565-575`; `packages/core/src/web-research.ts:424-458`.
 
 </details>
 
 #### Google Programmable Search
 
-Google says the Custom Search JSON API is [closed to new customers](https://developers.google.com/custom-search/v1/overview), and existing customers can use it before 2027-01-01. Omega does not pick Google from a key. Set `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, the search engine's id, and select it with `OMEGA_SEARCH_PROVIDER=google`.
+Google [ends the Custom Search JSON API](https://developers.google.com/custom-search/v1/overview) for everyone on 2027-01-01, and it is already closed to new customers. Choose another provider: set its key and name it, for example `TAVILY_API_KEY` with `OMEGA_SEARCH_PROVIDER=tavily`.
 
-The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are.
+Omega does not pick Google from a key. Set `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, the search engine's id, and select it with `OMEGA_SEARCH_PROVIDER=google`.
+
+The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The key is in the URL, so a proxy that logs URLs logs the key. It asks for at most 10 results, the most that API returns in one call. Each result's title, link and snippet are kept as they are. When Google refuses the key or the project, or the address is gone, the error says Google is ending this API and how to choose another provider.
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:575-588`; `packages/core/src/web-search-providers.ts:272-303`.
+`packages/core/src/web-search-providers.ts:576-589`; `packages/core/src/web-search-providers.ts:273-304`.
 
 </details>
 
@@ -636,7 +644,7 @@ Set `TAVILY_API_KEY`. The key alone selects Tavily when no Parallel or Brave key
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:613-623`; `packages/core/src/web-search-providers.ts:317-349`.
+`packages/core/src/web-search-providers.ts:614-624`; `packages/core/src/web-search-providers.ts:318-350`.
 
 </details>
 
@@ -646,7 +654,7 @@ Set `SEARXNG_URL` to your instance, and `OMEGA_SEARCH_PROVIDER=searxng`; there i
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:600-612`; `packages/core/src/web-search-providers.ts:362-389`.
+`packages/core/src/web-search-providers.ts:601-613`; `packages/core/src/web-search-providers.ts:363-390`.
 
 </details>
 
@@ -658,13 +666,13 @@ The port asks a Perplexity model, `sonar` by default, the query as one chat mess
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:613-623`; `packages/core/src/web-search-providers.ts:416-493`.
+`packages/core/src/web-search-providers.ts:614-624`; `packages/core/src/web-search-providers.ts:417-494`.
 
 </details>
 
 #### Serper
 
-Set `SERPER_API_KEY` or `OMEGA_SERPER_API_KEY`. The key alone selects Serper, eighth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serper`. The port POSTs `{ q, num }` to `https://google.serper.dev/search`, with the key in the `X-API-KEY` header. See [SerpAPI and Serper](serpapi-and-serper.md).
+Set `SERPER_API_KEY` or `OMEGA_SERPER_API_KEY`. The key alone selects Serper, ninth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serper`. The port POSTs `{ q, num }` to `https://google.serper.dev/search`, with the key in the `X-API-KEY` header. See [SerpAPI and Serper](serpapi-and-serper.md).
 
 <details><summary>Source</summary>
 
@@ -674,7 +682,7 @@ Set `SERPER_API_KEY` or `OMEGA_SERPER_API_KEY`. The key alone selects Serper, ei
 
 #### SerpApi
 
-Set `SERPAPI_API_KEY` or `OMEGA_SERPAPI_API_KEY`. The key alone selects SerpApi, ninth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serpapi`. The port GETs `https://serpapi.com/search.json` with `engine=google`, the query, `num` and the key as `api_key`. See [SerpAPI and Serper](serpapi-and-serper.md).
+Set `SERPAPI_API_KEY` or `OMEGA_SERPAPI_API_KEY`. The key alone selects SerpApi, tenth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serpapi`. The port GETs `https://serpapi.com/search.json` with `engine=google`, the query, `num` and the key as `api_key`. See [SerpAPI and Serper](serpapi-and-serper.md).
 
 <details><summary>Source</summary>
 
@@ -688,7 +696,7 @@ DuckDuckGo needs nothing, and is the fallback when no key in the order is set an
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:646-654`; `packages/core/src/web-search-providers.ts:189-257`.
+`packages/core/src/web-search-providers.ts:658-666`; `packages/core/src/web-search-providers.ts:190-258`.
 
 </details>
 
@@ -792,7 +800,7 @@ No request was sent twice: a port does not retry, so the Brave port gave up at i
 
 <details><summary>Source</summary>
 
-The Parallel, Brave, Firecrawl, Exa and You.com ports (`packages/core/src/web-research.ts:171-393`); the DuckDuckGo, Google, Tavily, SearXNG and Perplexity ports (`packages/core/src/web-search-providers.ts:189-493`). DuckDuckGo can recover from one endpoint's failure using the other; with no results, it requires a recognized HTML results or no-results page. The other ports throw on a response that is not 2xx. The tool turns a thrown error into a failed result (`packages/core/src/web-research.ts:1001-1023`).
+The Parallel, Brave, Firecrawl, Exa and You.com ports (`packages/core/src/web-research.ts:236-458`); the DuckDuckGo, Google, Tavily, SearXNG and Perplexity ports (`packages/core/src/web-search-providers.ts:190-494`). DuckDuckGo can recover from one endpoint's failure using the other; with no results, it requires a recognized HTML results or no-results page. The other ports throw on a response that is not 2xx. The tool turns a thrown error into a failed result (`packages/core/src/web-research.ts:1189-1211`).
 
 </details>
 
@@ -861,7 +869,7 @@ The note says which provider answered; it is not a fallback, because you named S
 > [!WARNING]
 > **Limits.**
 > - A missing or misspelled key does not fail: the tool falls back to DuckDuckGo, and says so only in the `note` on its results. Unless you named the provider, only the first result carries it. A provider you named without its key falls back to DuckDuckGo even when another provider's key is set.
-> - Google says the Custom Search JSON API is closed to new customers, and existing customers can use it before 2027-01-01; Omega does not pick Google from a key, so select it with `OMEGA_SEARCH_PROVIDER=google`.
+> - Google ends the Custom Search JSON API (the `google` provider) for everyone on 2027-01-01, and it is already closed to new customers. Until then, select it with `OMEGA_SEARCH_PROVIDER=google`; Omega does not pick it from a key.
 > - With keys for several providers set, the first in the order wins; set `OMEGA_SEARCH_PROVIDER` to use another.
 > - The DuckDuckGo fallback reads a public HTML page, not an API: its results can change shape or be rate-limited without notice.
 > - A search carries only `query` and `count`. No port takes another search parameter, such as a date range, a domain filter or safe search. `freshness` reaches only Brave, Serper and SerpApi, via a direct port call; the model cannot set it.

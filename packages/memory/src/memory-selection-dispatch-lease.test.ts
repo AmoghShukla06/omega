@@ -16,16 +16,18 @@ import type { MemoryRecord } from "./types.js";
 const hooks = vi.hoisted(() => ({
   path: "",
   read: undefined as undefined | ((bytes: string) => Promise<void>),
-  contended: undefined as undefined | (() => void)
+  contended: undefined as undefined | (() => void),
+  leased: undefined as undefined | (() => Promise<void>)
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const handlePaths = new WeakMap<object, string>();
   return {
     ...actual,
     async open(...args: Parameters<typeof actual.open>) {
       const handle = await actual.open(...args);
-      handlePaths.set(handle, String(args[0]));
+      handlePaths.set(handle, storePathOf(args[0]));
       return handle;
     },
     async readFile(...args: Parameters<typeof actual.readFile>) {
@@ -38,7 +40,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       return bytes;
     },
     async symlink(...args: Parameters<typeof actual.symlink>) {
-      try { return await actual.symlink(...args); }
+      try {
+        await actual.symlink(...args);
+        const leased = String(args[1]).endsWith(".selection-dispatch.lock") ? hooks.leased : undefined;
+        if (leased !== undefined) {
+          hooks.leased = undefined;
+          await leased();
+        }
+      }
       catch (error) {
         if (String(args[1]).endsWith(".selection-dispatch.lock")
           && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
@@ -293,6 +302,29 @@ describe("file read-to-dispatch lease", () => {
     }
   });
 
+  it.each(["gone", "taken by another process"] as const)("a finished delete is reported as done when its lease is %s by then", async (state) => {
+    const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-release-"));
+    try {
+      const file = join(directory, "memory.json");
+      const writer = new FileMemoryStore(file, { selector: null, embedder: null, encryption: false });
+      const records = await seed(writer);
+      const lock = `${await realpath(file)}.selection-dispatch.lock`;
+      let taken = "";
+      hooks.leased = async () => {
+        taken = await readlink(lock);
+        await rm(lock);
+        if (state !== "gone") await symlink("another process", lock);
+      };
+      expect(await writer.delete(records[0]!.id)).toBe(true);
+      expect(taken).toMatch(/^omega-memory-dispatch-v1-/);
+      expect((await writer.list()).some((record) => record.id === records[0]!.id)).toBe(false);
+      if (state === "gone") await expect(lstat(lock)).rejects.toMatchObject({ code: "ENOENT" });
+      else expect(await readlink(lock)).toBe("another process");
+    } finally {
+      hooks.leased = undefined;
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
   it("never steals an ancient live-process token", async () => {
     const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-live-"));
     try {

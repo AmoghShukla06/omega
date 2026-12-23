@@ -13,11 +13,12 @@
  * under `<omega home>/gateway/` (outside the working directory, 0700), and messages that start with `/` are answered with a refusal, not run. `--allow-all` stays refused: every
  * admitted turn runs the chat agent's tools in this working directory, so each user is named.
  */
-import { buildSessionKey, createGatewayRunner, createTelegramPoller, type GatewayBrain } from "@omega/gateway";
+import { randomUUID } from "node:crypto";
+import { buildSessionKey, createFsGatewayDedupeStore, createGatewayRunner, createTelegramPoller, type GatewayBrain } from "@omega/gateway";
 import { parseGatewayConfig, gatewayIsAllowed, type GatewayConfig } from "./gateway-config.js";
 import { createChatTurnRunner } from "./chat-turn.js";
 import { GATEWAY_MAX_TURN_TIMEOUT_SEC, GATEWAY_TURN_TIMEOUT_MS, createGatewaySessionBrain, isDirectMessage } from "./gateway-sessions.js";
-import { GATEWAY_SLASH_REFUSAL, ensureGatewaySenderDir, gatewaySenderArgs, gatewaySenderDir, gatewaySenderProjectId, gatewaySessionId, gatewayStoreRootInside } from "./gateway-turn-policy.js";
+import { GATEWAY_SLASH_REFUSAL, ensureGatewaySenderDir, gatewayFreshSessionId, gatewaySenderArgs, gatewaySenderDir, gatewaySenderProjectId, gatewaySessionId, gatewayStoreRootInside } from "./gateway-turn-policy.js";
 import { connectHomeDir } from "../connect/store.js";
 import { resolveProjectId } from "../chat/agent-runtime.js";
 import { valueAfter, writeOut } from "../chat/utils.js";
@@ -115,6 +116,8 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const operator = allowed.length === 1 ? allowed[0] : undefined;
   const project = resolveProjectId(args, workspaceRoot);
   const turnTimeout = valueAfter(args, "--turn-timeout");
+  // Fresh conversations need a new durable id once per gateway process, not once per runner build.
+  const freshRunNonce = args.includes("--new-session") ? randomUUID() : undefined;
   const sessions = createGatewaySessionBrain({
     turnTimeoutMs: turnTimeout !== undefined ? Number(turnTimeout) * 1000 : GATEWAY_TURN_TIMEOUT_MS,
     createRunner: (sessionId, source) => createChatTurnRunner({
@@ -130,6 +133,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
       io,
       workspaceRoot,
       sessionId,
+      ...(freshRunNonce === undefined ? {} : { freshSessionId: gatewayFreshSessionId(sessionId, freshRunNonce) }),
       onFailedTurn: (text) => { writeOut(io, `  ✗ turn failed: ${text.replace(/\n/g, "\n    ")}\n`); }
     }),
     // With more than one user, no slash command runs: they read and change state beyond one conversation.
@@ -140,12 +144,16 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const first = allowed[0] ?? "operator";
   const cliRunner = await sessions.open(gatewaySessionId(config.platform, first),
     { platform: config.platform, chatId: first, userId: first, chatType: "dm" });
-  const brain: GatewayBrain = sessions.brain;
+  const stopping = createGatewayStop(sessions), brain: GatewayBrain = stopping.brain;
 
   // The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.
+  const botToken = config.token!;
   let received = 0;
   const runner = createGatewayRunner({
     brain,
+    // Telegram sends an unconfirmed message again after a restart, or to a second copy of the bot: do not run it
+    // twice. Message ids are per bot, so claims are scoped by the bot id: the token's public part before the colon.
+    dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(":")))}` }),
     authorize: gatewayIsAllowed(config),
     // A key per message, so the runner does not hold a session's next message until the turn before it ends:
     // the brain sees every waiting message (and bounds each sender's), and its one queue keeps each session in order.
@@ -153,25 +161,27 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
     onEvent: (e) => {
       if (e.kind === "denied") { writeOut(io, `  · ignored a message from non-allowlisted user ${e.source.userId}\n`); }
       else if (e.kind === "replied") { writeOut(io, `  ↳ replied to ${e.source.userId}\n`); }
+      else if (e.kind === "duplicate") { writeOut(io, `  · skipped a message from ${e.source.userId} that was already handled\n`); }
       else if (e.kind === "error") { writeOut(io, `  ✗ turn error: ${maskEchoedValue(String(e.error))}\n`); }
     }
   });
   // Each message's delivery starts without waiting for the one before it, so the brain sees every queued
   // message and can bound each sender's queue; the poller still confirms an update only once it settled.
-  const poller = createTelegramPoller({ botToken: config.token!, runner, concurrentDispatch: true });
+  const poller = createTelegramPoller({ botToken, runner, concurrentDispatch: true });
 
   const connected = await poller.start();
   if (!connected) {
     writeOut(io, "  ✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).\n");
-    sessions.stop();
+    void sessions.stop();
     return 1;
   }
-  writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
+  // The stop handlers go in before the live line: whoever runs the bot may signal it as soon as that line shows.
 
   await new Promise<void>((resolve) => {
-    const onStop = (): void => { poller.stop(); sessions.stop(); resolve(); };
-    process.once("SIGINT", onStop);
-    process.once("SIGTERM", onStop);
+    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); void stopping.stop(poller, (line) => writeOut(io, line)).finally(resolve); };
+    process.on("SIGINT", onStop);
+    process.on("SIGTERM", onStop);
+    writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
   });
   writeOut(io, "\nomega gateway — stopped.\n");
   return 0;
@@ -179,3 +189,4 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedValue } from "../environment-variable-name.js";
+import { createGatewayStop } from "./gateway-stop.js";

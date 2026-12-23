@@ -21,9 +21,9 @@
  * omission — which is precisely what could not happen before.
  *
  * Not here on purpose: commands the public CLI withholds from both surfaces. `omega personal start`,
- * `supervise` and `service` are hosted-product commands, absent from `printPersonalHelp` and stripped from the
- * reference by `fullHelpText()`; adding them here would advertise a capability this build does not
- * ship.
+ * `supervise`, and service planning/installation are hosted-product commands, absent from `printPersonalHelp`
+ * and stripped from the reference by `fullHelpText()`; adding them here would advertise a capability this build
+ * does not ship. Service uninstall is public and appears in the personal inventory.
  */
 
 import { renderUsageLine } from "./cli-option-table.js";
@@ -266,11 +266,13 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     // help prints the `provider` spelling, so the reference does too.
     family: "provider",
     lines: [
-      "omega provider <list|catalog|add|remove|default|capabilities|check>",
+      "omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>",
+      "omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place",
+      "omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key",
       "omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)",
       "omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover] [--project] [--json]   a custom endpoint in ~/.omega/models.json",
       "omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json",
-      "omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored"
+      "omega provider remove <custom id> [--project] [--json]   remove a custom provider and its models, and without --project the key --key-stdin stored"
     ]
   },
   {
@@ -299,6 +301,10 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       'omega account run "..."',
       "omega account watch <conversationId>",
       "omega account usage",
+      "omega account org members [list]",
+      "omega account org members invite EMAIL [--role owner|admin|member]",
+      "omega account org members role ACCOUNT_ID ROLE --yes",
+      "omega account org members remove ACCOUNT_ID --yes",
       "omega account logout"
     ]
   }

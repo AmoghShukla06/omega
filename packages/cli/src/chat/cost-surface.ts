@@ -1,6 +1,7 @@
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
+import { chatCacheStatus, type ChatCacheStatus, type ChatCostChild, type ChatSessionCost } from "./turn-cost.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -8,6 +9,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatRequestLedgerRow } from "./request-ledger.js";
 
 const COST_PROTOCOL = "omega-chat-cost/v0";
 
@@ -21,6 +23,15 @@ export interface ChatCostSnapshot {
   readonly unpricedTurns?: number;
   /** Why they had none, each reason once (`billed by your plan, not per token`, ...). */
   readonly unpricedReasons?: readonly string[];
+  /** Physical model requests from the most recently settled turn, in provider order. */
+  readonly requests?: readonly ChatRequestLedgerRow[];
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheWrite1hInputTokens?: number;
+  readonly cacheSavingsUsd?: number;
+  readonly lastCacheTurn?: ChatCacheStatus["lastTurn"];
+  readonly cacheMissNotice?: string;
+  readonly children?: readonly ChatCostChild[];
 }
 
 export interface CostSlashCommandInput {
@@ -67,6 +78,9 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
         ...(cost.priced ? { usd: Number(cost.usd.toFixed(4)) } : {}),
         ...(unpricedTurns > 0 ? { unpricedTurns } : {}),
         ...(reason !== undefined ? { reason } : {}),
+        ...(cost.requests !== undefined && cost.requests.length > 0 ? { requests: cost.requests } : {}),
+        ...(chatCacheStatus(cost as ChatSessionCost) !== undefined ? { cache: chatCacheStatus(cost as ChatSessionCost) } : {}),
+        ...(cost.children !== undefined && cost.children.length > 0 ? { children: cost.children } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         modelTurn: false
       }
@@ -75,10 +89,36 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
   const dollars = cost.priced
     ? ` \u00b7 ${approximateChatCostUsd(cost.usd)}${unpricedTurns > 0 ? ` (${unpricedTurns} ${unpricedTurns === 1 ? "turn" : "turns"} unpriced)` : ""}`
     : ` \u00b7 (${reason ?? "price unknown for this model"})`;
+  const requests = cost.requests === undefined || cost.requests.length === 0
+    ? ""
+    : `\n  last turn: ${cost.requests.length} physical ${cost.requests.length === 1 ? "request" : "requests"}\n${cost.requests.map(formatRequestLedgerLine).join("\n")}`;
+  const cache = chatCacheStatus(cost as ChatSessionCost);
+  const cacheLine = cache === undefined ? "" :
+    `\n  cache: ${cache.cacheReadInputTokens} read \u00b7 ${cache.cacheWriteInputTokens} write` +
+    `${cache.hitRate !== undefined ? ` \u00b7 ${(cache.hitRate * 100).toFixed(1)}% hit` : ""}` +
+    `${cache.estimatedSavingsUsd !== undefined ? ` \u00b7 ${approximateChatCostUsd(cache.estimatedSavingsUsd)} saved` : ""}` +
+    `${cache.lastTurn !== undefined ? `\n  last turn cache: ${cache.lastTurn.cacheReadInputTokens} read \u00b7 ${cache.lastTurn.cacheWriteInputTokens} write` +
+      `${cache.lastTurn.hitRate !== undefined ? ` \u00b7 ${(cache.lastTurn.hitRate * 100).toFixed(1)}% hit` : ""}` +
+      `${cache.lastTurn.estimatedSavingsUsd !== undefined ? ` \u00b7 ${approximateChatCostUsd(cache.lastTurn.estimatedSavingsUsd)} saved` : ""}` : ""}` +
+    `${cache.cacheMissNotice !== undefined ? `\n  notice: ${cache.cacheMissNotice}` : ""}`;
+  const children = cost.children?.filter((child) => child.inputTokens > 0 || child.outputTokens > 0) ?? [];
+  const childLines = children.length === 0 ? "" : `\n${children.map((child) =>
+    `  child ${child.id}: ${child.inputTokens} tok in \u00b7 ${child.outputTokens} out \u00b7 ${child.priced ? approximateChatCostUsd(child.usd) : `(${child.unpricedReasons?.[0] ?? "price unknown"})`} \u00b7 ${child.model}`
+  ).join("\n")}`;
   return "\n" +
     (cost.outcomes ? `  ${outcomeLine(cost.outcomes)}\n` : "") +
     `  session: ${cost.inputTokens} tok in \u00b7 ${cost.outputTokens} out${dollars}` +
+    `${requests}` +
+    cacheLine +
+    childLines +
     `${workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : ""}\n`;
+}
+
+function formatRequestLedgerLine(request: ChatRequestLedgerRow, index: number): string {
+  const provider = request.provider === undefined ? "" : ` · ${request.provider}`;
+  const cost = request.costUsd === undefined ? "" : ` · ${approximateChatCostUsd(request.costUsd)}`;
+  const extra = request.reasoningTokens === undefined ? "" : ` · ${request.reasoningTokens} reasoning`;
+  return `    ${index + 1}. ${request.kind} · ${request.model}${provider} · ${request.inputTokens} tok in · ${request.outputTokens} out${extra}${cost}${request.completed === false ? " · not completed" : ""}`;
 }
 
 /** Dollars as the `/cost` line prints them: `~$0.0139` below $1, `<$0.0001` below $0.00005 (not zero), `~$1.27` from $1. */

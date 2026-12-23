@@ -124,7 +124,7 @@ export function checkout(order: Order, journal: OmegaDurableTaskJournalStore, ta
 
 <details><summary>Source</summary>
 
-The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1739-1747`.
+The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1745-1753`.
 
 </details>
 
@@ -181,7 +181,7 @@ export function undo(order: Order, journal: OmegaDurableTaskJournalStore) {
 
 <details><summary>Source</summary>
 
-Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:447-454`.
+Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:775-782`.
 
 </details>
 
@@ -216,7 +216,7 @@ The bank saw one charge for 1042 although the checkout ran twice. The carrier sa
 
 <details><summary>Source</summary>
 
-The scheduler submits one durable run per recovery action, skips an action it already submitted, and pauses a review run by default: `packages/core/src/runs.ts:1633-1677`, `packages/core/src/runs.ts:2203-2205`.
+The scheduler submits one durable run per recovery action, skips an action it already submitted, and pauses a review run by default: `packages/core/src/runs.ts:1645-1689`, `packages/core/src/runs.ts:2215-2217`.
 
 </details>
 

@@ -3,6 +3,7 @@ import { memo, useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
@@ -43,6 +44,34 @@ export function fmtCost(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
+
+/**
+ * Warn only when the current route's prompt-cache lifetime has elapsed. The warning is deliberately
+ * derived from the last request and the context estimate, so it disappears while a new request is
+ * running and never claims a cold-cache cost when the route does not declare a TTL.
+ */
+export function cacheExpiryWarning(
+  status: Pick<TuiStatus, "busy" | "cacheWriteTtl" | "cacheWriteTracking" | "lastRequestAtMs" | "contextUsed">,
+  nowMs = Date.now(),
+): string | undefined {
+  if (
+    status.busy ||
+    status.cacheWriteTracking === false ||
+    status.cacheWriteTtl === undefined ||
+    status.lastRequestAtMs === undefined ||
+    status.lastRequestAtMs < 0 ||
+    !Number.isFinite(status.lastRequestAtMs) ||
+    status.contextUsed === undefined ||
+    !Number.isFinite(status.contextUsed) ||
+    status.contextUsed <= 0
+  ) {
+    return undefined;
+  }
+  const expiresAt = status.lastRequestAtMs + CACHE_TTL_MS[status.cacheWriteTtl];
+  if (nowMs < expiresAt) return undefined;
+  return `⚠ next turn will re-send ~${fmtTokens(status.contextUsed)} uncached tokens; /compact first?`;
+}
+
 /**
  * Compact model label: drop the `claude-` prefix. The `@providerId` suffix is operator plumbing
  * (it made the model read as a machine id, e.g. `gemini-3.5-flash@vertex`) — it now lives only in
@@ -51,6 +80,33 @@ export function fmtCost(usd: number): string {
 function modelLabel(model: string): string {
   const bare = model.includes("/") ? model.slice(model.indexOf("/") + 1) : model;
   return bare.replace(/^claude[-_]/, "");
+}
+
+/** Keep workspace identity readable without letting an absolute home path consume the HUD. */
+export function shortWorkspacePath(workspacePath: string, home = process.env.HOME): string {
+  const normalized = workspacePath.replaceAll("\\", "/").replace(/\/+$/, "") || "/";
+  const shortened = home !== undefined && home.length > 0 && (normalized === home || normalized.startsWith(`${home}/`))
+    ? `~${normalized.slice(home.length)}`
+    : normalized;
+  return shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`;
+}
+
+/** Columns kept free after the workspace identity and the model: separators, context, full-access tag, settled summary. */
+const WORKSPACE_TAIL_RESERVE = 36;
+
+/** The compact workspace/worktree identity shown before the model in the always-on HUD. */
+export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "branch" | "backgroundWorktrees">): string | undefined {
+  if (status.workspacePath === undefined && status.branch === undefined && (status.backgroundWorktrees ?? 0) === 0) return undefined;
+  const workspace = status.workspacePath === undefined ? undefined : `⌂ ${shortWorkspacePath(status.workspacePath)}`;
+  const branch = status.branch === undefined ? undefined : `⑂ ${status.branch}`;
+  const worktree = status.branch?.startsWith("omega/worktree/") === true
+    ? `wt:${status.branch.slice("omega/worktree/".length)}`
+    : undefined;
+  const identity = [workspace, branch, worktree].filter((part): part is string => part !== undefined).join(" ");
+  const elsewhere = (status.backgroundWorktrees ?? 0) > 0
+    ? `+${status.backgroundWorktrees} lane${status.backgroundWorktrees === 1 ? "" : "s"} elsewhere`
+    : undefined;
+  return [identity, elsewhere].filter((part): part is string => part !== undefined).join(" · ");
 }
 
 /**
@@ -94,9 +150,9 @@ function Sep({ color, backgroundColor }: { color: string; backgroundColor?: stri
 
 /**
  * The bottom status row for the chat TUI — ONE dim line, essential-only (CALM DEFAULT, 2026-07-05):
- * (spinner + label while busy) · model · (⚠ full access when on) · context%. Everything else —
- * effort, agents, branch, background, sandbox, token totals, cost, route internals, provider ids —
- * lives behind `/status` and `/overview`, which carry the full truth. The ONE posture kept always-on
+ * workspace identity · model · (⚠ full access when on) · context%. Everything else — effort, agents,
+ * sandbox, token totals, cost, route internals, provider ids — lives behind `/status` and `/overview`,
+ * which carry the full truth. The ONE posture kept always-on
  * is the full-access danger tag: it silently auto-approves irreversible actions, so it must scream.
  *
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
@@ -112,12 +168,17 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
+  const cacheClockMs = useCacheExpiryClock(status);
+  const cacheWarning = cacheExpiryWarning(status, cacheClockMs);
 
   if (status.statusline === false) {
-    if (status.mode !== "full-access") return null;
+    if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
+    const label = status.temporaryPermissionMode === undefined
+      ? permissionModeChipLabel("full-access")
+      : `⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`;
     return (
       <Box width={statusWidth}>
-        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
+        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{label}</Text>
       </Box>
     );
   }
@@ -135,6 +196,13 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
+  // The workspace identity gives way first: on a narrow terminal it would push the model, the context
+  // figure and the settled summary off the clipped line, so it shows only when they still fit after it.
+  const workspaceLabel = workspaceStatusLabel(status);
+  const workspace = workspaceLabel !== undefined
+    && workspaceLabel.length + model.length + WORKSPACE_TAIL_RESERVE <= effectiveColumns
+    ? workspaceLabel
+    : undefined;
 
   const hasContext =
     status.keylessFallback !== true &&
@@ -142,6 +210,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
     status.contextMax > 0 &&
     status.contextUsed !== undefined;
   const pct = hasContext ? Math.round((status.contextUsed! / status.contextMax!) * 100) : 0;
+  // The ledger starts with a chars/4 estimate and flips this flag after provider usage anchors it.
+  // Keep the marker explicit: a bare percentage invites users to treat an estimate as exact.
+  const contextPctLabel = hasContext ? `${status.contextSegments?.estimated === true ? "~" : ""}${pct}%` : "";
 
   // ONE clipped line: a fixed-width Box + a single `truncate-end` Text wrapping every (Text-only) segment. This
   // GUARANTEES the HUD never wraps mid-word onto a second row. The line is essential-only, so truncation is
@@ -182,12 +253,26 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
+      {/* Workspace identity stays visible after launch: path + branch, with a count when lanes edit elsewhere. */}
+      {workspace !== undefined ? (
+        <>
+          <Text color={footerTextColor} {...bgProps}>{workspace}</Text>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+        </>
+      ) : null}
+
       {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
         <Text color={theme.warn}>{"offline echo — /login to connect a model"}</Text>
       ) : (
         <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}
+      {cacheWarning !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.warn} bold {...bgProps}>{cacheWarning}</Text>
+        </>
+      ) : null}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
       {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
@@ -230,9 +315,14 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Full-access danger tag — the only always-on posture signal. Silent auto-approve of irreversible
-          actions must be impossible to miss; every other permission mode lives in `/status`. */}
-      {status.mode === "full-access" ? (
+      {/* A task-scoped computer-use elevation is temporary, so keep both the danger and the restore target
+          visible while it runs. */}
+      {status.temporaryPermissionMode !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.danger} bold {...bgProps}>{`⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`}</Text>
+        </>
+      ) : status.mode === "full-access" ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
@@ -257,11 +347,20 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
           number read as "5%" of nothing on a first run; every comparable CLI names this figure
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
+      {(status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0 ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>
+            {`cache ${fmtTokens(status.cacheReadInputTokens ?? 0)}r/${fmtTokens(status.cacheWriteInputTokens ?? 0)}w${status.cacheHitRate === undefined ? "" : ` · ${Math.round(status.cacheHitRate * 100)}% hit`}${status.cacheMissNotice === undefined ? "" : " · ⚠ drop"}`}
+          </Text>
+        </>
+      ) : null}
+
       {hasContext ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
-          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${pct}%`}</Text>
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{contextPctLabel}</Text>
           {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
               what a narrow terminal truncates first. */}
           <Text color={footerTextColor} {...bgProps}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>

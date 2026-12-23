@@ -124,7 +124,7 @@ The lead is an ordinary agent on a `createOmega` app. Whether it delegates is it
 
 <details><summary>Source</summary>
 
-The tool, its defaults and its bounds (`packages/core/src/delegate-society-tool.ts:484-560`): the default depth of 2 (`packages/core/src/delegate-society-tool.ts:190`), the depth bound of 3 (`packages/core/src/delegate-society-tool.ts:124`) and the concurrency bound of 32 (`packages/core/src/fan-out-limits.ts:48`). Its description (`packages/core/src/delegate-society-tool.ts:585-588`), and the society it builds from the options (`packages/core/src/delegate-society-tool.ts:784-842`). Without a `decompositionProvider` the worker model plans (`packages/core/src/society-runtime.ts:3046-3050`); without a usable plan, the fallback lanes (`packages/core/src/society-runtime.ts:3343-3396`). `executionSucceeded` (`packages/core/src/delegate-society-tool.ts:978-985`).
+The tool, its defaults and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`): the default depth of 2 (`packages/core/src/delegate-society-tool.ts:189`), the depth bound of 3 (`packages/core/src/delegate-society-tool.ts:123`) and the concurrency bound of 32 (`packages/core/src/fan-out-limits.ts:48`). Its description (`packages/core/src/delegate-society-tool.ts:584-587`), and the society it builds from the options (`packages/core/src/delegate-society-tool.ts:784-842`). Without a `decompositionProvider` the worker model plans (`packages/core/src/society-runtime.ts:3134-3138`); without a usable plan, the fallback lanes (`packages/core/src/society-runtime.ts:3431-3484`). `executionSucceeded` (`packages/core/src/delegate-society-tool.ts:978-985`).
 
 </details>
 
@@ -154,7 +154,7 @@ When a lane's model call fails, the tool still returns: `executionSucceeded` is 
 
 <details><summary>Source</summary>
 
-The `answerConstraint` (`packages/core/src/delegate-society-tool.ts:1000-1041`). The notice (`packages/core/src/society-answer-qualification.ts:389-391`), prepended to the final answer (`packages/core/src/runtime.ts:9743-9745`).
+The `answerConstraint` (`packages/core/src/delegate-society-tool.ts:1000-1041`). The notice (`packages/core/src/society-answer-qualification.ts:389-391`), prepended to the final answer (`packages/core/src/runtime.ts:9796-9798`).
 
 </details>
 
@@ -184,7 +184,7 @@ The test sends four proposals through a lead: a `single` lane and an uncheckable
 
 <details><summary>Source</summary>
 
-The fan-out input (`packages/core/src/delegate-society-tool.ts:1186-1255`). Admission: a single lane (`packages/core/src/delegate-society-tool.ts:1382-1392`), an uncheckable criterion (`packages/core/src/delegate-society-tool.ts:1417-1424`), and the one-delegation limit (`packages/core/src/delegate-society-tool.ts:659-666`). `memberWorkspaceIsolation` (`packages/core/src/delegate-society-tool.ts:298-311`).
+The fan-out input (`packages/core/src/delegate-society-tool.ts:1186-1257`). Admission: a single lane (`packages/core/src/delegate-society-tool.ts:1385-1395`), an uncheckable criterion (`packages/core/src/delegate-society-tool.ts:1420-1427`), and the one-delegation limit (`packages/core/src/delegate-society-tool.ts:658-665`). `memberWorkspaceIsolation` (`packages/core/src/delegate-society-tool.ts:297-310`).
 
 </details>
 
@@ -212,7 +212,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/let-a-model-delegate.ts
 ## If something goes wrong
 
 - [Societies and subagents](../../help/troubleshooting/societies-and-subagents.md): a delegation fails or does not start.
-- [DelegateSocietyOptions](../../orchestration/society-options.md#delegatesocietyoptions): the tool throws a `TypeError` when it is built with a `defaultDepth` outside 0 to 3 or a `maxConcurrentSubtasks` outside 1 to 32.
+- [DelegateSocietyOptions](../../orchestration/society-options.md#delegatesocietyoptions): the tool throws a `TypeError` when it is built with a `defaultDepth` outside 0 to 3 or a `maxConcurrentSubtasks` below 1 or fractional.
 
 ## Related
 

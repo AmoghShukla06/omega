@@ -207,7 +207,7 @@ describe("frozen 2: omega memory search and list take --user and --project", () 
           code: "MEMORY_SELECTOR_CONFLICT",
           cause: `${field} is given 2 different values. Nothing was read.`,
           next: "Give each selector once, such as --user <id> --project <id>.",
-          docs: "docs/public-docs/memory/cli-options.md",
+          docs: "https://docs.futureagi.com/docs/omega/memory/cli-options",
           retryable: false,
         },
       });

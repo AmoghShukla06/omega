@@ -4083,7 +4083,7 @@ function compactChatConfig(input: {
     setup?: ChatSetupConfig;
   } = {
     backend: input.backend,
-    model: input.model,
+    ...(input.model !== CHAT_MODEL_PLACEHOLDER ? { model: input.model } : {}),
     maxRetries: input.maxRetries,
     plain: input.plain,
     learning: input.learning,
@@ -4218,3 +4218,4 @@ function indentSubsequentLines(value: string, indent: string): string {
     .map((line, index) => (index === 0 ? line : `${indent}${line}`))
     .join("\n");
 }
+import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves

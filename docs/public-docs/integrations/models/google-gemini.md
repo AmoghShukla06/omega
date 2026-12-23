@@ -150,7 +150,7 @@ A tool name may hold only letters, digits, `_` and `-` on this API. The provider
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6947-6948`, `packages/core/src/models.ts:7199-7200`. The request body and `stream_options`: `packages/core/src/models.ts:1629-1685`. Captured signatures, and sent back: `packages/core/src/models.ts:1325-1327`, `packages/core/src/models.ts:9097-9099`, `packages/core/src/models.ts:8128-8137`. Tool names: `packages/core/src/models.ts:8189-8209`.
+The route and its key variable: `packages/core/src/models.ts:6999-7000`, `packages/core/src/models.ts:7251-7252`. The request body and `stream_options`: `packages/core/src/models.ts:1654-1722`. Captured signatures, and sent back: `packages/core/src/models.ts:1345-1347`, `packages/core/src/models.ts:9149-9151`, `packages/core/src/models.ts:8180-8189`. Tool names: `packages/core/src/models.ts:8241-8261`.
 
 </details>
 
@@ -162,7 +162,7 @@ When a request fails for a missing signature, build the provider with `chatCompl
 
 <details><summary>Source</summary>
 
-Which calls carry a signature, and the fallback: `packages/core/src/models.ts:873-883`. The prefix route sets no fallback: `packages/core/src/models.ts:7221-7237`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
+Which calls carry a signature, and the fallback: `packages/core/src/models.ts:883-893`. The prefix route sets no fallback: `packages/core/src/models.ts:7273-7289`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
 
 </details>
 
@@ -218,6 +218,8 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+
 `CreateProviderFromModelOptions.reasoningEffort` is unset by default. Set it (for example to `"low"`) to send `reasoning_effort` on every request of this provider, for a model that reasons; an agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `CreateProviderFromModelOptions.reasoningModel` applies to `openai:` only, and this prefix ignores it. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
 `providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
@@ -226,7 +228,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7246-7269`, `packages/core/src/models.ts:7275-7280`, `packages/core/src/models.ts:7225-7231`.
+`packages/core/src/models.ts:7298-7321`, `packages/core/src/models.ts:7327-7332`, `packages/core/src/models.ts:7277-7283`.
 
 </details>
 
@@ -285,7 +287,7 @@ The prefix sets none of these. Build the provider with `chatCompletionsModel({ b
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7183-7200`. The Chat Completions options: `packages/core/src/models.ts:696-949`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10182-10228`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7235-7252`. The Chat Completions options: `packages/core/src/models.ts:696-959`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10234-10280`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -300,7 +302,7 @@ The prefix route and where the key is read: `packages/core/src/models.ts:7183-72
 
 <details><summary>Source</summary>
 
-What the provider accepts: `packages/core/src/models.ts:917-922`. The tool-result bridge: `packages/core/src/models.ts:923-930`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
+What the provider accepts: `packages/core/src/models.ts:927-932`. The tool-result bridge: `packages/core/src/models.ts:933-940`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
 
 </details>
 

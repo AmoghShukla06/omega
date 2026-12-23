@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -44,6 +44,20 @@ describe("chatPromptArgument", () => {
       lines.push(line);
     }
     expect(lines).toEqual(["hello"]);
+  });
+});
+
+describe("chatAttachmentArguments", () => {
+  it("extracts repeatable image and file flags without changing their order", () => {
+    expect(chatAttachmentArguments(["--json", "--image", "one.png", "look", "--attach=notes.pdf", "--image", "two.webp"]))
+      .toEqual({
+        rest: ["--json", "look"],
+        attachments: [
+          { kind: "image", path: "one.png" },
+          { kind: "file", path: "notes.pdf" },
+          { kind: "image", path: "two.webp" },
+        ],
+      });
   });
 });
 
@@ -160,6 +174,16 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
       expect(result.stdout.length, model).toBeLessThan(2_000);
     }
   }, 300_000);
+
+  it("--backend bedrock with no --model says to pass one, not to run `omega setup` and the same command again", () => {
+    const human = run(["chat", "--backend", "bedrock", "hello"]);
+    expect(human.status).toBe(1);
+    expect(human.stdout).toMatch(/next +omega chat --backend bedrock --model <id>/u);
+    const json = run(["chat", "--json", "--backend", "bedrock", "hello"]);
+    expect(records(json.stdout)[0]!.setupRequired).toMatchObject({ backend: "bedrock", model: "<id>" });
+    expect(records(json.stdout).at(-1)).toMatchObject({ recovery: { fix: "next: omega chat --backend bedrock --model <id>", next: [] } });
+    expect(`${human.stdout}${json.stdout}`).not.toMatch(/omega setup|--model bedrock/u);
+  }, 150_000);
 
   it("--model <vendor>/<model> with no key names that vendor, never echo, and a command that stores its key", () => {
     const json = run(["chat", "--json", "--model", "openai/gpt-4o-mini", "hello"]);

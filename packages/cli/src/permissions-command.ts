@@ -283,7 +283,7 @@ function printPermissionRequestQueue(input: {
     `Requests: ${input.permissions.length}`,
     ...input.permissions.map(
       (permission) =>
-        `- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}\n  ${permission.reason}\n  permissions=${permission.permissions.map((item) => item.id).join(",") || "tool-approval"}` +
+        `- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}\n  ${storedTextLine(permission.reason)}\n  permissions=${permission.permissions.map((item) => item.id).join(",") || "tool-approval"}` +
         // Later calls folded into this request: approving it grants each of them too.
         (permission.callers ?? []).map((caller) => `\n  also for ${describeCaller(caller)}`).join("")
     )
@@ -334,7 +334,7 @@ function printPermissionDecision(input: {
     `Status: ${input.result.request.status}`,
     `Tool: ${input.result.request.toolName}`,
     ...(input.result.request.callers ?? []).map((caller) => `Also for: ${describeCaller(caller)}`),
-    `Reason: ${input.result.request.decisionReason ?? input.result.request.reason}`,
+    `Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`,
     // Printed only for an approval that changes what the grant does, so a plain approval reads as before.
     ...grantArgumentLines(input.result.grants),
     `Grants: ${input.result.grants.length}`,
@@ -471,7 +471,7 @@ async function decideWatchedPermissionPrompt(
     return;
   }
   const approved = answer === "y" || answer === "yes";
-  const response = await postServerJson(serverUrl, `/tool-permissions/${encodeURIComponent(permissionId)}/decision`, {
+  const response = await postServerJson(serverUrl, `/tool-permissions/${pathSegment(permissionId)}/decision`, {
     approved,
     reviewerId: "omega-permissions-watch",
     reason: approved ? "Approved from omega permissions watch." : "Rejected from omega permissions watch.",
@@ -596,6 +596,7 @@ function matchPatternsFlag(args: string[]): { readonly given: boolean; readonly 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { environmentVariableNameForMessage } from "./environment-variable-name.js";
 import type { PermissionMatchPatterns } from "@omega/core";
+import { pathSegment } from "./path-segment.js";
 
 /**
  * The `omega permissions` entry the CLI dispatches to: {@link permissionsCommand}, plus `trust-directory status`, the
@@ -608,3 +609,12 @@ export async function permissionsCliCommand(args: string[]): Promise<number> {
   }
   return permissionsCommand(args);
 }
+
+/**
+ * A reason read back from the permission store, as one printable line: it can carry text a tool's server chose, and the
+ * terminal must show it as text (no escape sequences, no extra lines that read like another request's fields).
+ */
+function storedTextLine(value: string): string {
+  return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(value)).replace(/\s+/gu, " ").trim();
+}
+import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";

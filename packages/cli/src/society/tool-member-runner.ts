@@ -1,6 +1,7 @@
 import type {
   AgentSpec,
   ContentPart,
+  ModelProvider,
   JsonObject,
   Message,
   RunInput,
@@ -33,13 +34,16 @@ export interface ToolCapableMemberRuntime {
         calls: readonly ToolCall[],
         context: MemberToolPlanContext,
       ) => Promise<void> | void;
-      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<void> | void;
+      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<readonly Message[] | void> | readonly Message[] | void;
       readonly toolCallBudget?: RuntimeToolCallBudget;
       readonly strictToolAllowlist?: boolean;
       readonly suppressEmbodimentEpisodeWrites?: boolean;
       readonly suppressAdaptiveToolObservations?: boolean;
       /** Called after each of the run's model responses (the society usage ledger counts the member's calls). */
-      readonly onModelResponse?: (response: { readonly usage?: RunOutput["usage"] }) => Promise<void> | void;
+      readonly onModelResponse?: (
+        response: { readonly usage?: RunOutput["usage"] },
+        context: { readonly providerId: string; readonly model: string; readonly route?: ModelProvider["route"] }
+      ) => Promise<void> | void;
     }
   ): Promise<RunOutput>;
 }
@@ -109,7 +113,7 @@ export interface FixedSocietyMemberRunnerInput {
     };
     readonly dependencyContext: string;
     readonly recalledMemory: string;
-    readonly adoptedCapabilities: string; /** Core's work directory for this member: its own copy while its wave isolates (`workDirectoryIsCopy`), else the work directory. */ readonly workDirectory?: string; readonly workDirectoryIsCopy?: true;
+    readonly adoptedCapabilities: string; /** Core's work directory for this member: its own copy while its wave isolates (`workDirectoryIsCopy`), else the work directory. */ readonly workDirectory?: string; readonly workDirectoryIsCopy?: true; /** The steers queued for this member, each a wrapped user message for the model call numbered `step` (core's `SocietyWorkerExecutorContext.takeSteers`). */ readonly takeSteers?: (step: number) => readonly string[];
   };
   /**
    * DEFECT B — the engine supplies a per-member AbortSignal (society-runtime.ts, `signal: memberSignal`)
@@ -121,7 +125,10 @@ export interface FixedSocietyMemberRunnerInput {
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
   readonly signal?: AbortSignal;
   /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
-  readonly onUsage?: (usage: RunOutput["usage"]) => void;
+  readonly onUsage?: (
+    usage: RunOutput["usage"],
+    attribution?: { readonly providerId: string; readonly model?: string; readonly route?: ModelProvider["route"] }
+  ) => void;
 }
 
 export type FixedSocietyMemberRunner = (input: FixedSocietyMemberRunnerInput) => Promise<string>;
@@ -297,7 +304,7 @@ function memberRuntimePrompt(input: ElasticMemberRunnerInput): string {
     `Overall request:\n${input.question}`,
     input.priorKnowledge !== undefined ? `Shared brain context:\n${input.priorKnowledge}` : undefined,
     `Assigned independent sub-task:\n${input.unit.subtask}`,
-    laneRole === "primary"
+    input.ownsPart === true ? "You own this part of the request: do all of it yourself, completely, and return your result for it. Other members own the other parts." : laneRole === "primary"
       ? "You are the primary end-to-end executor. Own acquisition through deterministic computation and return one evidence-linked candidate. For a finite collection, use a bounded batch-fetch tool when available instead of one model/tool round trip per item."
       : "You are a bounded corroborator. Verify one distinct ambiguity or source; do not repeat the primary executor's full collection or stateful browser sequence.",
     statefulToolOwner
@@ -349,7 +356,7 @@ function fixedSocietyMemberRuntimePrompt(input: FixedSocietyMemberRunnerInput): 
 export function createToolCapableElasticMemberRunner(
   options: CreateToolCapableElasticMemberRunnerOptions
 ): ElasticMemberRunner {
-  const scopedTools = memberSafeTools(options.tools);
+  const scopedTools = [...memberSafeTools(options.tools), ...memberNestingTools(options.nesting)];
 
   return async (input) => {
     const statefulToolOwner = input.statefulToolOwner ?? true;
@@ -389,7 +396,11 @@ export function createToolCapableElasticMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Raw member arguments are subtask-local orchestration data, not reusable global recipes.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response, context) => input.onUsage?.(response.usage, {
+        providerId: context.providerId,
+        model: context.model,
+        ...(context.route !== undefined ? { route: context.route } : {})
+      }),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         for (const call of calls) {
@@ -418,7 +429,7 @@ export function createToolCapableElasticMemberRunner(
 export function createToolCapableSocietyMemberRunner(
   options: CreateToolCapableSocietyMemberRunnerOptions
 ): FixedSocietyMemberRunner {
-  const scopedTools = memberSafeTools(options.tools);
+  const scopedTools = [...memberSafeTools(options.tools), ...memberNestingTools(options.nesting)];
   const memberAgent = buildToolCapableSocietyMemberAgent({
     baseAgent: options.baseAgent,
     tools: scopedTools,
@@ -463,7 +474,11 @@ export function createToolCapableSocietyMemberRunner(
       suppressEmbodimentEpisodeWrites: true,
       // Preserve existing adaptive recall without teaching global organs provisional member args.
       suppressAdaptiveToolObservations: true,
-      onModelResponse: (response) => input.onUsage?.(response.usage),
+      onModelResponse: (response, context) => input.onUsage?.(response.usage, {
+        providerId: context.providerId,
+        model: context.model,
+        ...(context.route !== undefined ? { route: context.route } : {})
+      }),
       onToolPlan: async (calls, context) => {
         identities.plan(calls, context);
         const plannedAtMs = Date.now();
@@ -497,6 +512,8 @@ export function createToolCapableSocietyMemberRunner(
           result: observedResult,
           ...(identity !== undefined ? { identity } : {}),
         });
+        // A steer queued for this member reaches its next model call, after this turn's tool results.
+        return input.context.takeSteers?.((context?.turn ?? 0) + 2).map((content): Message => ({ role: "user", content }));
       },
     }));
     return contentToText(run.content);
@@ -546,9 +563,9 @@ export const SOCIETY_MEMBER_COPY_TOOL_NAMES: readonly string[] = Object.freeze([
 ]);
 
 /** The member's directory when it is inside the workspace's `.omega/society-copies`, else undefined. */
-function memberCopyDirectory(workspaceRoot: string, workDirectory: unknown): string | undefined {
+function memberCopyDirectory(workspaceRoot: string, workDirectory: unknown, copiesDirectory?: string): string | undefined {
   if (typeof workDirectory !== "string" || workDirectory.length === 0) return undefined;
-  const copies = path.resolve(workspaceRoot, SOCIETY_COPIES_DIRECTORY);
+  const copies = path.resolve(copiesDirectory ?? path.join(workspaceRoot, SOCIETY_COPIES_DIRECTORY));
   const directory = path.resolve(workDirectory);
   const relative = path.relative(copies, directory);
   return relative.length > 0 && !relative.startsWith("..") && !path.isAbsolute(relative) ? directory : undefined;
@@ -564,7 +581,7 @@ function memberCopyScope(
   context: FixedSocietyMemberRunnerInput["context"],
 ): { readonly root: string; readonly tools: readonly ToolDefinition[]; readonly note: string } | undefined {
   if (memberCopies === undefined) return undefined;
-  const root = memberCopyDirectory(memberCopies.workspaceRoot, context.workDirectory);
+  const root = memberCopyDirectory(memberCopies.workspaceRoot, context.workDirectory, memberCopies.copiesDirectory);
   if (root === undefined) return undefined;
   const tools = memberCopies.tools
     .filter((tool) => SOCIETY_MEMBER_COPY_TOOL_NAMES.includes(tool.name))
@@ -594,3 +611,38 @@ function memberCopyScope(
 import path from "node:path";
 import type { Sandbox } from "@omega/core";
 import { SOCIETY_COPIES_DIRECTORY } from "./member-copies.js";
+
+/**
+ * Nesting: a member that may start a society of its own. Members are sent `memberSafeTools` only, which never includes
+ * a tool that starts a society; a host that lets the run nest passes those tools here, as it built them (never picked
+ * from `tools` by name, so no other tool can pass as one). A member gets them only while the run has a level left
+ * below it (`depth` above 1). The society such a tool starts takes its turns from the run's member limit (core
+ * society-run-limiter.ts): the member gives its turn back while it runs, and the run's budgets stop its admission.
+ */
+export interface MemberNestingOptions {
+  /** The tools that start a society, such as `delegate_to_society`, built by the host for this run's members. */
+  readonly tools: readonly ToolDefinition[];
+  /** The run's depth at this member: any whole number, or Infinity. Above 1, the member gets `tools`. */
+  readonly depth: number;
+}
+
+/** Nesting, merged into the `CreateToolCapableElasticMemberRunnerOptions` declared above (declared here so the lines above do not move). */
+export interface CreateToolCapableElasticMemberRunnerOptions {
+  readonly nesting?: MemberNestingOptions;
+}
+
+/** Nesting, merged into the `CreateToolCapableSocietyMemberRunnerOptions` declared above (declared here so the lines above do not move). */
+export interface CreateToolCapableSocietyMemberRunnerOptions {
+  readonly nesting?: MemberNestingOptions;
+}
+
+/** The tools that let a member start a society: the host's, while the run's depth leaves a level below the member. */
+export function memberNestingTools(nesting: MemberNestingOptions | undefined): readonly ToolDefinition[] {
+  return nesting !== undefined && nesting.depth > 1 ? nesting.tools : [];
+}
+
+/** Where the copies are, merged into the `SocietyMemberCopyTools` declared above (declared here so the lines above do not move). */
+export interface SocietyMemberCopyTools {
+  /** The folder the run's copies are made under (`--copies-dir`). Default `.omega/society-copies` in the workspace. */
+  readonly copiesDirectory?: string;
+}

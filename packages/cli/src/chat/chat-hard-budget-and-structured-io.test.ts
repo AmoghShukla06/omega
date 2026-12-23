@@ -182,6 +182,28 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(controller.isExceeded()).toBe(true);
   });
 
+  it("gives a new error for every refusal, so usage written on one is not carried into the next", () => {
+    const controller = createChatHardBudgetController({
+      budgetUsd: 0.001,
+      getContext: () => ({ providerId: "fixture", model: "gemini-3.5-flash" }),
+    });
+    controller.recordUsage({ inputTokens: 1_000_000, outputTokens: 0 });
+    const refuse = (): Error => {
+      try {
+        controller.assertCanSpend();
+      } catch (error) {
+        return error as Error;
+      }
+      throw new Error("the cap refused nothing");
+    };
+    const first = refuse();
+    Object.assign(first, { usage: { inputTokens: 1_000_000 } });
+    const second = refuse();
+    expect(second).not.toBe(first);
+    expect(second).not.toHaveProperty("usage");
+    expect(second.message).toBe(first.message);
+  });
+
   it("refuses a call after a switch to an unpriced model, and stops after a completed call that reports no usage", async () => {
     let context = { providerId: "gpt-4o", model: "gpt-4o" };
     const controller = createChatHardBudgetController({ budgetUsd: 1, getContext: () => context });
@@ -647,5 +669,77 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     );
     expect(proseCode).toBe(2);
     expect(proseOut.text()).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
+  }, 15_000);
+
+  it("uses native structured output metadata and repairs one invalid answer", async () => {
+    const dir = makeTempDir();
+    const schemaPath = path.join(dir, "answer.schema.json");
+    const schema = {
+      type: "object",
+      required: ["status", "count"],
+      additionalProperties: false,
+      properties: {
+        status: { type: "string", enum: ["ok", "fail"] },
+        count: { type: "integer", minimum: 0 },
+      },
+    };
+    writeFileSync(schemaPath, JSON.stringify(schema), "utf8");
+
+    let calls = 0;
+    const responseFormats: ModelRequest["responseFormat"][] = [];
+    const provider: ModelProvider = {
+      id: "schema-repair-mock",
+      supports: ["text"],
+      async generate(request: ModelRequest): Promise<ModelResponse> {
+        calls += 1;
+        responseFormats.push(request.responseFormat);
+        return {
+          content: JSON.stringify(calls === 1
+            ? { status: "ok", count: "not-an-int" }
+            : { status: "ok", count: 7 }),
+          usage: calls === 1
+            ? { inputTokens: 100, outputTokens: 10, totalTokens: 110 }
+            : { inputTokens: 200, outputTokens: 20, totalTokens: 220 },
+        };
+      },
+    };
+    const out = captureOutput();
+    const code = await chatCommand(
+      [
+        "--model",
+        "schema-repair-mock",
+        "--output-schema",
+        schemaPath,
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--events",
+        "--workspace",
+        dir,
+        "--no-learning",
+        "return status",
+      ],
+      {
+        stdout: out.stdout,
+        provider,
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(calls).toBe(2);
+    expect(responseFormats).toHaveLength(2);
+    expect(responseFormats[0]).toMatchObject({
+      type: "json_schema",
+      schema,
+    });
+    expect(responseFormats[1]).toMatchObject({
+      type: "json_schema",
+      schema,
+    });
+    expect(out.text()).toContain('"structured_output":{"mode":"native","repairs":1}');
+    // The repair attempt adds to the first run's spend; it never replaces it.
+    expect(out.text()).toContain('"type":"turn.completed"');
+    expect(out.text()).toContain('"usage":{"inputTokens":300,"outputTokens":30,"totalTokens":330}');
   }, 15_000);
 });

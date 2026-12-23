@@ -11,6 +11,7 @@ import {
 import { OmegaAccountStore, type AccountSession } from "./account/session-store.js";
 import { fetchUsage, runAttached, watchRun, type AttachedRun, type UsageReport } from "./account/run-client.js";
 import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
+import { resolveChatInitiator } from "./chat/run-initiator.js";
 
 /**
  * `omega account` — sign the PERSON in to an Omega deployment and show what they are attached to.
@@ -25,7 +26,7 @@ import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
  *   models  — the org's effective model roster with published rates
  *   run     — run a turn ON THE SERVER under this attachment, then print what it cost
  *   watch   — pick a running turn back up by conversation id
- *   usage   — this period's spend on the ledger this attachment bills to, by model
+ *   usage   — this period's spend on the ledger this attachment bills to, by model; `org members` manages org membership
  *   logout  — forget the session ON THIS MACHINE
  *   whoami  — one line: who you are and which org layer you are on
  *   (none)  — print the help; `omega account status` is the explicit status probe
@@ -39,7 +40,7 @@ import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
  * run lands in the org's memory layer, on the org's ledger, at the org's model rates, under the same
  * server-side authorization as every other surface.
  *
- * WHAT THIS COMMAND WILL NOT DO. It will not print a token. It will not display a scope it computed
+ * WHAT THIS COMMAND WILL NOT DO. It will not print a session token. It will not display a scope it computed
  * locally — every subcommand re-asks the server, so a stale file shows as a failed attach rather than a
  * confident wrong answer. It will not compute a price: every number it prints was produced by the
  * server that charged it. And it renders the server's `notices` verbatim, because those are the places
@@ -75,8 +76,8 @@ export async function accountCommand(argv: readonly string[], io: AccountCommand
       return await runAttachedTurn(argv.slice(1), io);
     case "watch":
       return await runWatch(argv.slice(1), io);
-    case "usage":
-      return await runUsage(io);
+    case "usage": return await runUsage(io);
+    case "org": return await runOrg(argv.slice(1), io);
     case "logout":
       return await runLogout(io);
     case "--help":
@@ -243,6 +244,7 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
   try {
     const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
     const agentId = valueAfter(args, "--agent");
+    const initiator = resolveChatInitiator(args, io.env ?? process.env);
 
     write(io, `Running on ${session.serverUrl} as ${attachment.account.email}`);
     write(io, attachment.org !== undefined ? ` (${attachment.org.name}).\n` : ".\n");
@@ -254,7 +256,7 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
     const run = await runAttached(
       session.serverUrl,
       session.token,
-      { prompt, ...(agentId !== undefined ? { agentId } : {}) },
+      { prompt, ...(agentId !== undefined ? { agentId } : {}), ...(initiator !== undefined ? { initiator } : {}) },
       fetchImpl,
       { onPhase: (phase) => write(io, `  … ${phase}\n`) }
     );
@@ -306,6 +308,194 @@ async function runUsage(io: AccountCommandIo): Promise<number> {
   } catch (error) {
     return reportFailure(io, error, { url: session.serverUrl });
   }
+}
+
+type OrganizationMemberRole = "owner" | "admin" | "member";
+
+/** `omega account org members` — administer the attached org through its server-owned routes. */
+async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<number> {
+  const [resource, operation = "list", ...operationArgs] = args;
+  if (resource !== "members") {
+    writeErr(io, "Usage: `omega account org members [list|invite|role|remove] ...`.\n");
+    return 2;
+  }
+
+  const store = io.store ?? new OmegaAccountStore({ ...(io.env !== undefined ? { env: io.env } : {}) });
+  const session = await store.load();
+  if (session === undefined) {
+    write(io, "Not signed in. Run `omega account login`.\n");
+    return 1;
+  }
+
+  let parsed: { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole; readonly yes?: boolean };
+  try {
+    parsed = parseOrganizationMembersOperation(operation, operationArgs);
+  } catch (error) {
+    writeErr(io, `${(error as Error).message}\n`);
+    return 2;
+  }
+
+  const fetchImpl = io.fetch ?? (globalThis.fetch as FetchLike);
+  let managed: typeof import("@omega/managed-client") | undefined;
+  try {
+    // The attachment is the server's current org decision. The CLI never trusts the stored org hint or
+    // lets the caller nominate an arbitrary org id, and authorization remains entirely server-owned.
+    const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
+    if (attachment.org === undefined) {
+      writeErr(io, "This account is not attached to an organization.\n");
+      return 1;
+    }
+
+    // Keep the existing governance routes in one typed client. The bearer is only handed to the client;
+    // no operation below prints the session bearer; the invite token is deliberately revealed once.
+    managed = await import("@omega/managed-client");
+    const client = new managed.OmegaClient({
+      baseUrl: session.serverUrl,
+      bearer: session.token.reveal(),
+      fetch: fetchImpl as typeof fetch
+    });
+    let result: unknown;
+    switch (parsed.operation) {
+      case "list":
+        result = await client.organizations.listMembers(attachment.org.id);
+        break;
+      case "invite":
+        result = await client.organizations.createInvite(attachment.org.id, {
+          email: parsed.email!,
+          role: parsed.role!,
+          manualDelivery: true
+        });
+        if (!isIssuedInvite(result)) {
+          throw new Error("The server created an invitation without returning its one-time token; nothing was printed.");
+        }
+        write(io, "Invitation created. Share this one-time invite token privately; it is shown once:\n");
+        write(io, `Invite token: ${result.token}\n`);
+        break;
+      case "role":
+        if (!parsed.yes) {
+          writeErr(
+            io,
+            `Refused: changing role of ${parsed.accountId!} to ${parsed.role!} in ${attachment.org.name} (${attachment.org.id}) revokes role-incompatible organization keys and requires --yes; nothing was sent.\n`
+          );
+          return 2;
+        }
+        result = await client.organizations.updateMemberRole(attachment.org.id, parsed.accountId!, { role: parsed.role! });
+        break;
+      case "remove":
+        if (!parsed.yes) {
+          writeErr(
+            io,
+            `Refused: removing ${parsed.accountId!} from ${attachment.org.name} (${attachment.org.id}) revokes their organization keys and requires --yes; nothing was sent.\n`
+          );
+          return 2;
+        }
+        result = await client.organizations.removeMember(attachment.org.id, parsed.accountId!);
+        break;
+    }
+    write(io, renderGovernanceResult(result));
+    return 0;
+  } catch (error) {
+    if (error instanceof AccountAuthError || (error instanceof TypeError && (error as { readonly cause?: unknown }).cause !== undefined)) {
+      return reportFailure(io, error, { url: session.serverUrl });
+    }
+    const message = governanceErrorMessage(error);
+    writeErr(io, `${maskCaughtErrorText(error, message)}\n`);
+    return managed !== undefined && managed.isOmegaApiError(error) && error.status === 401 ? 1 : 2;
+  }
+}
+
+function isIssuedInvite(value: unknown): value is { readonly token: string } {
+  return value !== null && typeof value === "object" && Object.hasOwn(value, "token") &&
+    typeof (value as { readonly token?: unknown }).token === "string" &&
+    (value as { readonly token: string }).token.length > 0;
+}
+
+function governanceErrorMessage(error: unknown): string {
+  if (error !== null && typeof error === "object") {
+    const body = (error as { readonly body?: unknown }).body;
+    if (body !== null && typeof body === "object") {
+      const message = (body as { readonly message?: unknown }).message;
+      if (typeof message === "string") return message;
+      const nested = (body as { readonly error?: unknown }).error;
+      if (nested !== null && typeof nested === "object" && typeof (nested as { readonly message?: unknown }).message === "string") {
+        return (nested as { readonly message: string }).message;
+      }
+    }
+    if (error instanceof Error) return error.message;
+  }
+  return String(error);
+}
+
+function parseOrganizationMembersOperation(
+  operation: string,
+  args: readonly string[]
+): { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole; readonly yes?: boolean } {
+  let roleFlag: string | undefined;
+  let yes = false;
+  const positionals: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const value = args[index]!;
+    if (value === "--yes") {
+      yes = true;
+      continue;
+    }
+    if (value === "--role") {
+      if (roleFlag !== undefined) throw new Error("`--role` may only be specified once.");
+      index += 1;
+      if (args[index] === undefined || args[index]!.startsWith("--")) throw new Error("A value is required after `--role`.");
+      roleFlag = args[index]!;
+      continue;
+    }
+    if (value.startsWith("--")) throw new Error(`Unknown option: ${value}.`);
+    positionals.push(value);
+  }
+
+  const role = roleFlag === undefined ? undefined : parseOrganizationMemberRole(roleFlag);
+  switch (operation) {
+    case "list":
+      if (positionals.length !== 0 || role !== undefined || yes) throw new Error("Usage: `omega account org members list`.");
+      return { operation };
+    case "invite": {
+      const email = positionals[0]?.trim() ?? "";
+      if (positionals.length !== 1 || email.length === 0 || yes) throw new Error("Usage: `omega account org members invite EMAIL [--role owner|admin|member]`.");
+      return { operation, email, role: role ?? "member" };
+    }
+    case "role": {
+      const accountId = positionals[0]?.trim() ?? "";
+      if (positionals.length !== 2 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE --yes`.");
+      if (accountId === "." || accountId === "..") throw new Error("Invalid account id: `.` and `..` are not allowed.");
+      return { operation, accountId, role: parseOrganizationMemberRole(positionals[1]!), yes };
+    }
+    case "remove": {
+      const accountId = positionals[0]?.trim() ?? "";
+      if (positionals.length !== 1 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID --yes`.");
+      if (accountId === "." || accountId === "..") throw new Error("Invalid account id: `.` and `..` are not allowed.");
+      return { operation, accountId, yes };
+    }
+    default:
+      throw new Error(`Unknown members operation: ${operation}. Use list, invite, role, or remove.`);
+  }
+}
+
+function parseOrganizationMemberRole(value: string): OrganizationMemberRole {
+  if (value === "owner" || value === "admin" || value === "member") return value;
+  throw new Error(`Invalid role: ${value}. Use owner, admin, or member.`);
+}
+
+function renderGovernanceResult(value: unknown): string {
+  const safe = redactGovernanceSecrets(value);
+  return `${JSON.stringify(safe, null, 2) ?? "null"}\n`;
+}
+
+function redactGovernanceSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((entry) => redactGovernanceSecrets(entry));
+  if (value === null || typeof value !== "object") return value;
+  const safe: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (/token|secret|password|credential/i.test(key)) continue;
+    safe[key] = redactGovernanceSecrets(entry);
+  }
+  return safe;
 }
 
 async function runLogout(io: AccountCommandIo): Promise<number> {
@@ -572,6 +762,10 @@ function helpText(): string {
     "  omega account run \"...\"   run a turn ON THE SERVER: your org's memory, models and ledger",
     "  omega account watch ID   pick a run already in flight back up",
     "  omega account usage      this period's spend on the ledger you bill to, by model",
+    "  omega account org members [list]",
+    "  omega account org members invite EMAIL [--role owner|admin|member]",
+    "  omega account org members role ACCOUNT_ID ROLE --yes",
+    "  omega account org members remove ACCOUNT_ID --yes",
     "  omega account logout     forget the stored session; environment sessions remain active",
     "OMEGA_ACCOUNT_TOKEN + OMEGA_SERVER_URL use an existing session without a session-file write; bare login verifies it. Explicit --email/--code/--password credentials authenticate and replace the stored session; the environment session still takes precedence for other commands until you unset OMEGA_ACCOUNT_TOKEN. Logout cannot unset the parent environment.",
     "`omega login` is a different command: it connects a MODEL VENDOR (e.g. your Anthropic key).",

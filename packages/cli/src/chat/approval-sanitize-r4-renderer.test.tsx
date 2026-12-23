@@ -159,7 +159,8 @@ for (const sample of samples) {
     // what layoutDetailRows returned for its positional full-view review ledger.
     const plans = vi.spyOn(layout, "planApprovalCard");
     const ledger = vi.spyOn(text, "layoutDetailRows");
-    const roomy = mount(request, 120, 80);
+    // Four rows a line: a character with a variation selector is laid out in four cells.
+    const roomy = mount(request, 120, 100);
     try {
       await pause();
       const planned = plans.mock.results.at(-1);
@@ -169,7 +170,7 @@ for (const sample of samples) {
       `${id}: observed the real render plan and review ledger`).toBe(true);
       const plan = planned!.value as layout.ApprovalCardPlan;
       const rows = laidOut!.value as text.ApprovalDetailRow[];
-      const screen = await paint(roomy.lastFrame() ?? "", 120, 78);
+      const screen = await paint(roomy.lastFrame() ?? "", 120, 98);
       const physical = screen.lines.filter((line) => line.includes(marker)).length;
       const plannedRows = plan.detail.filter((row) => row.tone === "add").length;
       const ledgerRows = rows.filter((row) => row.tone === "add").length;

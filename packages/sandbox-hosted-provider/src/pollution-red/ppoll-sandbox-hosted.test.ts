@@ -109,6 +109,8 @@ function remotePolicyCases(service: "e2b" | "daytona"): Record<string, FieldCase
     commandAllowlist: { poison: () => ["ppoll-nothing-allowed"] },
     commandDenylist: { poison: () => ["ppoll-hosted-probe"] },
     containerWorkspaceRoot: { poison: () => "/ppoll-inherited-workspace" },
+    dockerNetwork: { poison: () => "ppoll-inherited-network" },
+    dockerSocket: { poison: () => "host" },
     // The caller asks for egress and names no allow-list: refused, never served by an inherited one.
     egressAllowlist: { poison: () => [INHERITED_HOST], setup: { policy: { ...remote, network: "egress" } } },
     env: { poison: () => ({ PPOLL_INHERITED_ENV: "inherited" }) },
@@ -119,7 +121,8 @@ function remotePolicyCases(service: "e2b" | "daytona"): Record<string, FieldCase
     provider: { poison: () => (service === "e2b" ? "daytona" : "e2b") },
     root: { poison: () => "/ppoll-inherited-root" },
     secretEnv: { poison: () => [HOST_ONLY] },
-    timeoutMs: { poison: () => 1 }
+    timeoutMs: { poison: () => 1 },
+    trustedCommandLines: { poison: () => ["ppoll-hosted-probe"] }
   };
 }
 

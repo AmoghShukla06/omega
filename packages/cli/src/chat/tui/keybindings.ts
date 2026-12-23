@@ -23,10 +23,10 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   {
     title: "composer",
     bindings: [
-      { keys: "⏎", action: "send (queues while a turn is running)" },
+      { keys: "⏎", action: "send (queues while a turn is running)", rebind: "submit" },
       { keys: "⌃S", action: "steer now while a turn is running" },
       // ⇧⏎ only where the terminal reports it (kitty/CSI-u); elsewhere it is a plain ⏎ and SENDS.
-      { keys: "⌃J · ⌥⏎ · \\⏎", action: "newline (⇧⏎ too, on terminals that report it)" },
+      { keys: "⌃J · ⌥⏎ · \\⏎", action: "newline (⇧⏎ too, on terminals that report it)", rebind: "newline" },
       { keys: "⇥", action: "complete / apply slash item" },
       { keys: "↑ ↓", action: "history (or move in the slash menu)" },
       // W1-03 pop-to-edit (finding 34): the App's global handler claims alt+↑ while items are queued.
@@ -38,7 +38,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃U", action: "delete to start of line" },
       // W4-06 — Emacs kill ring + composer undo/redo (real handled composer keys).
       { keys: "⌃Y", action: "yank the last ⌃K/⌃U/⌃W cut (survives submit)" },
-      { keys: "⌃Z · ⌃_", action: "undo · redo the draft (up to 200 steps)" },
+      { keys: "⌃⇧Z · ⌃_", action: "undo · redo the draft (up to 200 steps)" },
       { keys: "⌃R", action: "reverse history search", rebind: "history-search" },
       { keys: "⌃V", action: "paste clipboard (text · image attaches as @file)", rebind: "clipboard-paste" },
       { keys: "⌃G", action: "edit draft in $EDITOR", rebind: "editor" }
@@ -47,6 +47,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   {
     title: "global",
     bindings: [
+      { keys: "⌃Z", action: "suspend to the shell; `fg` resumes the TUI" },
       { keys: "⌃C", action: "interrupt the turn · clear the draft · exit when idle (press twice)" },
       { keys: "⌃P", action: "command palette", rebind: "palette" },
       // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).
@@ -55,7 +56,8 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       // CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.
       { keys: "⌃A", action: "watch the society — per-member activity (while a society runs)" },
       // W2-18 — the App's global handler steps reasoning effort down/up (routes through /effort).
-      { keys: "⌥, · ⌥.", action: "reasoning effort — lower · deeper" }
+      { keys: "⌃,", action: "reasoning effort — lower (⌥, also)", rebind: "effort-down" },
+      { keys: "⌃.", action: "reasoning effort — deeper (⌥. also)", rebind: "effort-up" }
     ]
   },
   {
@@ -81,9 +83,10 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   }
 ];
 
-/** A chord in the card's glyph style: `ctrl+o` → `⌃O`, `meta+h` → `⌥H`. */
+/** A chord in the card's glyph style: `ctrl+o` → `⌃O`, `meta+h` → `⌥H`, `enter` → `⏎`. */
 export function keyBindingGlyph(binding: KeyBindingSpec): string {
-  return `${binding.ctrl ? "⌃" : ""}${binding.meta ? "⌥" : ""}${binding.input.toUpperCase()}`;
+  const input = binding.input === "enter" ? "⏎" : binding.input.toUpperCase();
+  return `${binding.shift ? "⇧" : ""}${binding.ctrl ? "⌃" : ""}${binding.meta ? "⌥" : ""}${input}`;
 }
 
 /**
@@ -94,7 +97,14 @@ export function keyBindingGlyph(binding: KeyBindingSpec): string {
 export function renderKeybindings(keymap?: TuiKeymap): string {
   const keysOf = (b: KeyBinding): string => {
     const active = b.rebind !== undefined ? keymap?.get(b.rebind) : undefined;
-    return active !== undefined ? keyBindingGlyph(active) : b.keys;
+    if (active === undefined) return b.keys;
+    const activeGlyph = keyBindingGlyph(active);
+    // Newline has several deliberately retained terminal-safe aliases. Keep those visible while
+    // showing a custom primary chord; the other rebindable rows have one chord and stay compact.
+    if (b.rebind === "newline" || b.rebind === "submit") {
+      return b.keys.includes(activeGlyph) ? b.keys : `${activeGlyph} · ${b.keys}`;
+    }
+    return activeGlyph;
   };
   const width = Math.max(
     ...KEYBINDINGS.flatMap((g) => g.bindings.map((b) => keysOf(b).length))

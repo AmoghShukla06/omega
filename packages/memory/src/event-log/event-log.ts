@@ -4,7 +4,7 @@
  * delegated to `./persistence.js` and `./hash-chain.js`; this file assembles them into the log.
  */
 
-import { existsSync } from "node:fs"; import { StoreFileRefusedError } from "../store-file-write.js"; // r10 item 4: a refusal passes value-free
+import { existsSync } from "node:fs"; import { StoreFileRefusedError, type StoreDirectoryPin } from "../store-file-write.js"; // r10 item 4: a refusal passes value-free
 
 import { anchorFor, readAnchorFile, verifyAgainstAnchor, writeAnchorFile, type MemoryEventLogAnchor } from "./anchor.js";
 
@@ -258,7 +258,7 @@ class MemoryEventLogImpl implements MemoryEventLog {
     if (this.filePath !== undefined && this.eventStore !== undefined) {
       fail("MEV_INVALID_PERSISTENCE", "MemoryEventLog cannot use both filePath and eventStore persistence.");
     }
-    this.vectorCache = resolveMemoryVectorCache(options.vectorCache, this.filePath);
+    const own = this.filePath === undefined ? undefined : pinEventLogDirectory(this.filePath); if (own !== undefined) logPins.set(this, own); this.vectorCache = resolveMemoryVectorCache(options.vectorCache, this.filePath, own); // r8 P1-a: the log directory is pinned once, here; every read and write of this log and of its cache stays inside it
     if (this.eventStore !== undefined) {
       const loaded = this.eventStore.load(options.strictLoad ?? false);
       for (const event of loaded.events) {
@@ -270,13 +270,13 @@ class MemoryEventLogImpl implements MemoryEventLog {
         this.unverified = this.report.verified === false && !this.acknowledged;
       }
     } else if (this.filePath !== undefined) {
-      const filePath = this.filePath; pinEventLogDirectory(filePath); // r8 P1-a: the log directory is pinned once, here; the cut and the append open inside it
+      const filePath = this.filePath;
       if (existsSync(filePath)) {
         this.report = hydrateMemoryLog(
           filePath,
           options.strictLoad ?? false,
           (event) => this.commit(event),
-          () => this.events.length // opening never writes: a torn tail is repaired on the first append
+          () => this.events.length, true, own // opening never writes: a torn tail is repaired on the first append
         );
         this.tornTailPending = this.report.tornTail === true && !this.readOnly;
       } else if (this.useAnchor && verifyOnLoad && readAnchorFile(filePath) !== undefined) {
@@ -308,7 +308,7 @@ class MemoryEventLogImpl implements MemoryEventLog {
       if (this.tornTailPending) {
         this.repairTail(this.filePath);
       }
-      persistEvent(this.filePath, event, this.doFsync, () => unrestoredLogs.add(this)); // a failed rollback fails closed
+      persistEvent(this.filePath, event, this.doFsync, () => unrestoredLogs.add(this), logPins.get(this)); // a failed rollback fails closed
     }
     this.commit(event); // persist, THEN commit: a store or file that throws leaves this log exactly as it was
     this.writeAnchor(event);
@@ -406,7 +406,7 @@ class MemoryEventLogImpl implements MemoryEventLog {
 
   /** The append path's tail recovery: cut the torn fragment, record it, and show it in the load report. */
   private repairTail(filePath: string): void {
-    const repair = repairTornTail(filePath, this.now());
+    const repair = repairTornTail(filePath, this.now(), logPins.get(this));
     this.tornTailPending = false;
     if (repair === undefined || this.report === undefined) {
       return;
@@ -423,7 +423,7 @@ class MemoryEventLogImpl implements MemoryEventLog {
     const anchor = anchorFor(event, this.now());
     try {
       if (this.filePath !== undefined) {
-        try { writeAnchorFile(this.filePath, anchor, this.doFsync); } catch (error) { if (strict) throw eraseAnchorUnconfirmed(error); throw error; }
+        try { writeAnchorFile(this.filePath, anchor, this.doFsync, logPins.get(this)); } catch (error) { if (strict) throw eraseAnchorUnconfirmed(error); throw error; }
       } else {
         this.eventStore?.writeAnchor?.(anchor);
       }
@@ -491,8 +491,8 @@ class MemoryEventLogImpl implements MemoryEventLog {
       const changed = new Map(rechained.slice(at).map((event) => [event.id, event] as const));
       const filePath = this.filePath;
       const head = ordered.at(-1);
-      const beforeCommit = !this.useAnchor || head === undefined ? undefined : () => { try { writeAnchorFile(filePath, { ...anchorFor(anchor, this.now()), previous: { seq: head.seq, hash: head.eventHash } }, this.doFsync); } catch (error) { throw valueFreeAnchorError(error); } }; // r10 item 4: an anchor errno names no path
-      rewriteMemoryLogFile(filePath, changed, [anchor], this.doFsync, beforeCommit, () => this.rebuild([...rechained, anchor])); // r9 P1-3: pinned; a replace the path cannot confirm rebuilds to the committed log, then fails closed
+      const beforeCommit = !this.useAnchor || head === undefined ? undefined : () => { try { writeAnchorFile(filePath, { ...anchorFor(anchor, this.now()), previous: { seq: head.seq, hash: head.eventHash } }, this.doFsync, logPins.get(this)); } catch (error) { throw valueFreeAnchorError(error); } }; // r10 item 4: an anchor errno names no path
+      rewriteMemoryLogFile(filePath, changed, [anchor], this.doFsync, beforeCommit, () => this.rebuild([...rechained, anchor]), logPins.get(this)); // r9 P1-3: pinned; a replace the path cannot confirm rebuilds to the committed log, then fails closed
     }
     this.rebuild([...rechained, anchor]);
     this.writeAnchor(anchor, true); // drops `previous` from the stored anchor; both states verify, but a replace that fails or lands outside the pinned directory fails the erase value-free (r10 item 4)
@@ -694,7 +694,7 @@ export function createMemoryEventLog(options: MemoryEventLogOptions = {}): Memor
  * class rather than as a field so the docs' line citations into the class stay put; a WeakSet, so a dropped
  * log is not retained.
  */
-const unrestoredLogs = new WeakSet<MemoryEventLog>();
+const unrestoredLogs = new WeakSet<MemoryEventLog>(); /** The directory each file log was opened in: its own, whatever a later open of the same path finds there. */ const logPins = new WeakMap<MemoryEventLog, StoreDirectoryPin>();
 
 /** `append`'s refusal for a log in {@link unrestoredLogs}, run before `buildEvent`; returns `input` unchanged. */
 function requireAppendable(log: MemoryEventLog, filePath: string | undefined, input: MemoryEventInput): MemoryEventInput {

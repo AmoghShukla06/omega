@@ -98,6 +98,8 @@ import { StudioRunStatus } from '@omega/studio-protocol';
 import { StudioRunStreamOptions } from '@omega/studio-protocol';
 import { StudioRunWebhook } from '@omega/studio-protocol';
 import { StudioSkippedConfig } from '@omega/studio-protocol';
+import { StudioSocietyControlAction } from '@omega/studio-protocol';
+import { StudioSocietyControlResult } from '@omega/studio-protocol';
 import type { StudioThreadTtl } from '@omega/studio-protocol';
 import { StudioToolApproval } from '@omega/studio-protocol';
 import { StudioToolTag } from '@omega/studio-protocol';
@@ -2352,6 +2354,7 @@ export interface StudioDevControl {
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
     readonly project: StudioProject;
     recentEvents(): readonly StudioDevEventRecord[];
+    societyControl?(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
     steerRun?(request: {
         readonly runId: string;
         readonly message: string;
@@ -3825,6 +3828,7 @@ export interface StudioServerOptions {
     readonly serveTokenSource?: StudioUiServeTokenSource;
     readonly sessionKeys?: StudioSessionKeys;
     readonly sharedMasks?: StudioSharedMasks;
+    readonly societyApprovers?: readonly string[];
     // (undocumented)
     readonly startStopped?: boolean;
     readonly store?: WorkflowRunStore;
@@ -3881,6 +3885,27 @@ export interface StudioSharedMasks {
 
 // @public
 export function studioSharedMaskScope(key: Buffer, deployment: string): string;
+
+// @public
+export interface StudioSocietyControlCall {
+    // (undocumented)
+    readonly action: StudioSocietyControlAction;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly scope: "member" | "swarm";
+    readonly society?: string;
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+export type StudioSocietyControlOutcome = StudioSocietyControlResult | {
+    readonly status: "ambiguous";
+    readonly societies: readonly string[];
+};
 
 // @public (undocumented)
 interface StudioStopCancellation {
@@ -4255,6 +4280,7 @@ export class StudioWorkerHost implements StudioDevControl {
     reload(files: readonly string[]): Promise<void>;
     // (undocumented)
     get reloadMode(): StudioReloadMode;
+    societyControl(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
     static start(options: StudioWorkerHostOptions): Promise<StudioWorkerHost>;
     steerRun(request: {
         readonly runId: string;

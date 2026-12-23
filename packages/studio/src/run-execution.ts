@@ -542,6 +542,12 @@ function withoutLangGraphAnswers(input: AgentWorkflowRunInput): AgentWorkflowRun
   return { ...input, metadata };
 }
 
+/**
+ * Per resume request, a check that refuses a selected approval its caller may not decide (step approvers: the run's resume
+ * route sets it). resumeRun runs it on the gates the resume selected, before execution, so a refusal releases the claim.
+ */
+export const resumeApprovalChecks = new WeakMap<StudioResumeRequest, (record: WorkflowRunRecord, approval: StudioSelectedApproval) => void>();
+
 async function resumeRun(
   ctx: StudioExecutionContext, runId: string, request: StudioResumeRequest, owner: StudioRunOwner, execute: Execute, events: JsonObject[],
   batch?: readonly StudioResumeRequest[], onApproval?: (approval: StudioSelectedApproval) => void
@@ -571,6 +577,8 @@ async function resumeRun(
     if (!sameStudioContinuationWorkflow(claim.record.workflow, ctx.fixture.workflow)) throw new StudioProtocolError("invalid_run", "Workflow changed since this run; load its original workflow before resuming", 409);
     const selected: StudioSelectedApproval[] = [];
     const resumed = batch === undefined ? studioResumeInput(claim.record, request, selected) : studioResumeInputs(claim.record, batch, selected);
+    const checkApproval = resumeApprovalChecks.get(request);
+    selected.forEach((approval) => checkApproval?.(claim.record, approval));
     // The LangGraph interrupts this resume answers: the attempt sends only those answers, and the run records them so a
     // Continue that recovers this attempt at the same checkpoint sends them again.
     const { answers, input } = studioLangGraphAnswers(claim.record, batch ?? [request], resumed);
@@ -596,7 +604,7 @@ async function resumeRun(
     const run = await execute({ attempt, input: executionInput, from, base: claim.record, history, ...breakpoints });
     return await saveClaimedWorkflowRun(completionStore(ctx, owner) ?? store, continueWorkflowRunRecord({
       record: claim.record, workflow: ctx.fixture.workflow, input, run, streamEvents: events,
-      checkpointId: checkpoint.id, source: "omega-studio"
+      checkpointId: checkpoint.id, source: "omega-studio", metadata: boundApprovalReceipts(claim.record, input)
     }), claim.claimId);
   } catch (error) {
     // After execution, a failed save has an unknown commit outcome and side effects may exist.
@@ -697,3 +705,6 @@ function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
   if (code === undefined) return undefined;
   return new StudioProtocolError("invalid_run", new WorkflowGraphChangedError(code, "", undefined, undefined).message, 409, { refusal: code });
 }
+
+// Declared last so the line numbers above are unchanged (the docs cite this file by line number).
+import { boundApprovalReceipts } from "./interrupts/bound-approvals.js";

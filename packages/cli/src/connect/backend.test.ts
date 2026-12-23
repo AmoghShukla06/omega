@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +18,8 @@ import {
   vendorForBackend
 } from "./backend.js";
 import { OmegaConnectStore } from "./store.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { inspectFastAuthStatus } from "../startup-fast-path.js";
 import { RedactedSecret } from "./redacted-secret.js";
 
 const agent: AgentSpec = {
@@ -215,6 +217,235 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     if (!result.ok) return;
     await result.provider.generate({ agent: { ...agent, model: result.model }, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"] });
     expect(rec.url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  });
+
+  it("refreshes an expired providers-v2 OAuth credential before its first request", async () => {
+    const accountId = "acct_xai_subscription";
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [{
+        id: accountId,
+        providerId: "xai",
+        label: "xAI subscription",
+        authMethod: "oauth",
+        scope: "local",
+        createdAt: new Date(0).toISOString(),
+        status: "active",
+        provenance: "providers-v2"
+      }],
+      defaults: { xai: accountId },
+      secrets: {
+        [accountId]: {
+          kind: "oauth",
+          access: "expired-xai-access",
+          refresh: "xai-refresh",
+          expiresAt: Date.now() - 10_000
+        }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    let refreshCalls = 0;
+    let chatAuthorization = "";
+    const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+      const address = String(url);
+      if (address.includes("oauth") && address.includes("token")) {
+        refreshCalls += 1;
+        return new Response(JSON.stringify({ access_token: "fresh-xai-access", refresh_token: "rotated-xai-refresh", expires_in: 3600 }), {
+          headers: { "content-type": "application/json" }
+        });
+      }
+      chatAuthorization = new Headers(init?.headers).get("authorization") ?? "";
+      return new Response(JSON.stringify({ id: "xai-refresh-test", choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "xai", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "refresh this" }],
+      tools: [],
+      modalities: ["text"]
+    });
+
+    expect(refreshCalls).toBe(1);
+    expect(chatAuthorization).toBe("Bearer fresh-xai-access");
+    // The rotated tokens are written back, so the next launch does not spend the rotated refresh token again.
+    const saved = JSON.parse(readFileSync(path.join(home, "providers.json"), "utf8")) as {
+      secrets: Record<string, { access?: string; refresh?: string }>;
+    };
+    expect(saved.secrets[accountId]).toMatchObject({ access: "fresh-xai-access", refresh: "rotated-xai-refresh" });
+  });
+
+  it("keeps a cooling-down plan sign-in on the plan instead of moving to a ready metered key", async () => {
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [
+        { id: "acct_xai_plan", providerId: "xai", label: "xAI subscription", authMethod: "oauth", scope: "local", createdAt: new Date(0).toISOString(), status: "active", quotaExhaustedUntil: Date.now() + 3_600_000, provenance: "providers-v2" },
+        { id: "acct_xai_key", providerId: "xai", label: "xAI key", authMethod: "api-key", scope: "local", createdAt: new Date(1).toISOString(), status: "active", provenance: "providers-v2" }
+      ],
+      defaults: { xai: "acct_xai_plan" },
+      secrets: {
+        acct_xai_plan: { kind: "oauth", access: "plan-access", refresh: "plan-refresh", expiresAt: Date.now() + 3_600_000 },
+        acct_xai_key: { kind: "api-key", secret: "xai-metered-key" }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const authorizations: string[] = [];
+    const fakeFetch = (async (_url: string | URL, init?: RequestInit) => {
+      authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response(JSON.stringify({ id: "plan-test", choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "xai", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.authMode).toBe("oauth");
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(authorizations).toEqual(["Bearer plan-access"]);
+  });
+
+  it("never rotates a plan sign-in that ran out onto a metered key", async () => {
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [
+        { id: "acct_xai_plan", providerId: "xai", label: "xAI subscription", authMethod: "oauth", scope: "local", createdAt: new Date(0).toISOString(), status: "active", provenance: "providers-v2" },
+        { id: "acct_xai_key", providerId: "xai", label: "xAI key", authMethod: "api-key", scope: "local", createdAt: new Date(1).toISOString(), status: "active", provenance: "providers-v2" }
+      ],
+      defaults: { xai: "acct_xai_plan" },
+      secrets: {
+        acct_xai_plan: { kind: "oauth", access: "plan-access", refresh: "plan-refresh", expiresAt: Date.now() + 3_600_000 },
+        acct_xai_key: { kind: "api-key", secret: "xai-metered-key" }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const authorizations: string[] = [];
+    const fakeFetch = (async (_url: string | URL, init?: RequestInit) => {
+      authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response(JSON.stringify({ error: { message: "insufficient_quota: plan usage exhausted", type: "insufficient_quota" } }), {
+        status: 429,
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "xai", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.authMode).toBe("oauth");
+    await expect(result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"]
+    })).rejects.toThrow();
+    expect(authorizations.length).toBeGreaterThan(0);
+    expect(authorizations).not.toContain("Bearer xai-metered-key");
+  });
+
+  it("uses an Anthropic subscription sign-in stored in providers.json", async () => {
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [
+        { id: "acct_anthropic_plan", providerId: "anthropic", label: "Claude subscription", authMethod: "oauth", scope: "local", createdAt: new Date(0).toISOString(), status: "active", provenance: "providers-v2" }
+      ],
+      defaults: { anthropic: "acct_anthropic_plan" },
+      secrets: {
+        acct_anthropic_plan: { kind: "oauth", access: "anthropic-plan-access", refresh: "anthropic-plan-refresh", expiresAt: Date.now() + 3_600_000 }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const authorizations: string[] = [];
+    const fakeFetch = (async (_url: string | URL, init?: RequestInit) => {
+      authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.authMode).toBe("oauth");
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"]
+    }).catch(() => undefined);
+    expect(authorizations[0]).toBe("Bearer anthropic-plan-access");
+  });
+
+  it("refreshes an expired auth.json OAuth credential before its first request", async () => {
+    writeFileSync(path.join(home, "auth.json"), JSON.stringify({
+      schemaVersion: 2,
+      activeProvider: "google",
+      providers: {
+        google: {
+          provider: "google",
+          label: "Google subscription",
+          authMethod: "oauth_device",
+          accessToken: "expired-google-access",
+          refreshToken: "google-refresh",
+          expiresAt: new Date(Date.now() - 10_000).toISOString(),
+          clientId: "test-google-client",
+          connectedAt: new Date(0).toISOString(),
+          updatedAt: new Date(0).toISOString()
+        }
+      }
+    }));
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    let refreshCalls = 0;
+    let chatAuthorization = "";
+    const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+      const address = String(url);
+      if (address.includes("oauth") && address.includes("token")) {
+        refreshCalls += 1;
+        return new Response(JSON.stringify({ access_token: "fresh-google-access", refresh_token: "rotated-google-refresh", expires_in: 3600 }), {
+          headers: { "content-type": "application/json" }
+        });
+      }
+      chatAuthorization = new Headers(init?.headers).get("authorization") ?? "";
+      return new Response(JSON.stringify({ id: "google-refresh-test", choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({
+      vendor: "google",
+      store,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      fetch: fakeFetch
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "refresh this" }],
+      tools: [],
+      modalities: ["text"]
+    });
+
+    expect(refreshCalls).toBe(1);
+    expect(chatAuthorization).toBe("Bearer fresh-google-access");
+    const saved = JSON.parse(readFileSync(path.join(home, "auth.json"), "utf8")) as {
+      providers: Record<string, { accessToken?: string; refreshToken?: string; clientId?: string }>;
+    };
+    expect(saved.providers.google).toMatchObject({
+      accessToken: "fresh-google-access",
+      refreshToken: "rotated-google-refresh",
+      clientId: "test-google-client"
+    });
   });
 
   it("bridges image tool results for a route-proven bare Gemini backend", async () => {
@@ -1742,7 +1973,8 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
 
     const failure = await rejectionOf(res.provider.generate(request));
     expect(transports).toEqual(["pooled"]);
-    expect(failure).toMatchObject({
+    expect(failure).toMatchObject({ code: "MODEL_STREAM_INTERRUPTED", transportCut: true, eventsReceived: 1 });
+    expect((failure as Error).cause).toMatchObject({
       code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
       phase: "stream",
       attempts: 1,
@@ -1953,9 +2185,13 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       modalities: ["text"]
     }));
     expect(calls).toBe(1);
-    expect(failure).toBeInstanceOf(CodexTransportError);
-    if (!isCodexTransportError(failure)) return;
-    expect(failure).toMatchObject({
+    // The run sees the provider-neutral interruption; the transport's own error, with its replay facts, is the cause.
+    expect(failure).toMatchObject({ code: "MODEL_STREAM_INTERRUPTED", transportCut: true, eventsReceived: 1 });
+    expect((failure as Error).message).not.toContain("private-stream-secret");
+    const transport = (failure as Error).cause;
+    expect(transport).toBeInstanceOf(CodexTransportError);
+    if (!isCodexTransportError(transport)) return;
+    expect(transport).toMatchObject({
       code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
       phase: "stream",
       attempts: 1,
@@ -1963,11 +2199,11 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       retryable: false,
       causeCode: "UND_ERR_SOCKET"
     });
-    expect(failure.cause).toBe(streamFailure);
-    expect(failure.message).toContain("after response headers");
-    expect(failure.message).toMatch(/body_bytes=\d+ input_items=1 tools=0 instructions_chars=\d+/);
-    expect(failure.message).toContain("socket terminated");
-    expect(failure.message).not.toContain("private-stream-secret");
+    expect(transport.cause).toBe(streamFailure);
+    expect(transport.message).toContain("after response headers");
+    expect(transport.message).toMatch(/body_bytes=\d+ input_items=1 tools=0 instructions_chars=\d+/);
+    expect(transport.message).toContain("socket terminated");
+    expect(transport.message).not.toContain("private-stream-secret");
   });
 
   it("aborts a Codex pre-header retry wait without another fetch", async () => {
@@ -2271,6 +2507,34 @@ describe("zero-setup provider key files (<omega home>/<vendor>.key)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.source).toBe("store");
+  });
+
+  it("sends the login key, and reports it in status, when the vendor also has a stored provider account", async () => {
+    const accountKey = "gsk-fixture-provider-account-0001";
+    const loginKey = "gsk-fixture-login-credential-0002";
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const send = async (): Promise<string | null> => {
+      const rec = { url: "", authorization: null as string | null };
+      const result = await resolveConnectBackend({ vendor: "groq", env, fetch: recordingAuthFetch(rec) });
+      expect(result).toMatchObject({ ok: true, source: "store", authMode: "apiKey" });
+      if (result.ok) await result.provider.generate({ ...turn, agent: { ...agent, model: result.model } });
+      return rec.authorization;
+    };
+    const status = () => inspectFastAuthStatus(env).vendors.find((entry) => entry.vendor === "groq");
+
+    await new OmegaProviderStore({ env }).addAccount({
+      providerId: "groq", label: "work", authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(accountKey, "groq-api-key") }
+    });
+    expect(await send()).toBe(`Bearer ${accountKey}`);
+    expect(status()).toMatchObject({ configured: true, credentialSource: "providers-v2" });
+
+    await new OmegaConnectStore({ env }).setCredential({
+      vendor: "groq", authMode: "apiKey", secret: new RedactedSecret(loginKey, "groq-apiKey"), source: "manual"
+    });
+    expect(await send()).toBe(`Bearer ${loginKey}`);
+    expect(status()).toMatchObject({ configured: true, credentialSource: "manual" });
+    expect(status()?.preview).toContain(loginKey.slice(-4));
   });
 
   it("a stored OAuth credential keeps top precedence over env and key file", async () => {

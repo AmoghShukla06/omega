@@ -6,7 +6,7 @@
  * byte-identical and nothing is created outside the store directory.
  * Synthetic fixtures (Ana, Bo, Cy); canaries ERASURE_CANARY_<n>; no network.
  */
-import { constants, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { constants, existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,7 +14,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Every create, rename and link call on a path, recorded while `calls.on` holds (the wrappers pass every call through to the real function). */
 const calls = vi.hoisted(() => ({ on: false, log: [] as Array<{ fn: string; path: string; to?: string; flags?: unknown }> }));
-const asPath = (value: unknown): string | undefined => (typeof value === "string" ? value : value instanceof URL ? value.pathname : undefined);
+/** A name in a held directory (`/proc/self/fd/<fd>/<name>`) as the path it stands for when the call is made: the directory that descriptor holds. */
+const inHeld = (value: string): string => value.replace(/^\/proc\/self\/fd\/\d+(?=\/)/, (held) => readlinkSync(held)).replace(/\/\.$/, "");
+const asPath = (value: unknown): string | undefined => (typeof value === "string" ? inHeld(value) : value instanceof URL ? value.pathname : undefined);
 const note = (fn: string, file: unknown, flags?: unknown, to?: unknown): void => {
   const p = asPath(file);
   if (calls.on && p !== undefined) calls.log.push({ fn, path: p, ...(flags === undefined ? {} : { flags }), ...(asPath(to) === undefined ? {} : { to: asPath(to) }) });
@@ -118,7 +120,12 @@ function publishProblems(dir: string, target: string, expectDirectoryFlush = tru
   if (publishes.length === 0) return [`no rename or link onto ${path.basename(target)} was observed`];
   for (const publish of publishes) {
     const temp = path.basename(publish.path);
-    const opens = calls.log.filter((call) => call.fn === "open" && call.path === publish.path);
+    const opens = calls.log.filter(
+      (call) =>
+        call.fn === "open" &&
+        (call.path === publish.path ||
+          (/^\/proc\/self\/fd\/\d+\//.test(call.path) && path.basename(call.path) === temp))
+    );
     const flagged = opens.some((open) => typeof open.flags === "number" && (open.flags & constants.O_CREAT) !== 0 && (open.flags & constants.O_EXCL) !== 0 && (open.flags & constants.O_NOFOLLOW) !== 0);
     if (!flagged) problems.push(`temp ${temp} was opened with flags ${JSON.stringify(opens.map((open) => open.flags))}, not numeric O_CREAT|O_EXCL|O_NOFOLLOW`);
     const suffix = temp.startsWith(path.basename(target)) ? temp.slice(path.basename(target).length) : temp;
@@ -126,7 +133,9 @@ function publishProblems(dir: string, target: string, expectDirectoryFlush = tru
     if (path.dirname(publish.path) !== dir) problems.push(`temp ${temp} is not inside the store dir`);
     if (expectDirectoryFlush) {
       const at = calls.log.indexOf(publish);
-      const flushed = calls.log.slice(at + 1).some((call) => call.fn === "open" && call.path === dir);
+      const flushed = calls.log.slice(at + 1).some(
+        (call) => call.fn === "open" && (call.path === dir || /^\/proc\/self\/fd\/\d+\/\.$/.test(call.path))
+      );
       if (!flushed) problems.push(`the store dir was not opened for a flush after the publish of ${temp}`);
     }
   }

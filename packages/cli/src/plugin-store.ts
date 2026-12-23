@@ -19,6 +19,7 @@ import {
   EMPTY_OMEGA_PLUGIN_REGISTRY,
   OMEGA_PLUGIN_MANIFEST_FILE,
   OMEGA_PLUGIN_REGISTRY_FILE,
+  OMEGA_PLUGIN_REGISTRY_PROTOCOL,
   omegaPluginIntegrity,
   parseOmegaPluginManifest,
   parseOmegaPluginRegistry,
@@ -455,25 +456,51 @@ export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginI
     return { status: "unreadable", detail: maskCaughtErrorText(err, err instanceof Error ? err.message : String(err)) };
   }
   if (!recomputed.ok) return { status: "unreadable", detail: recomputed.errors.join("; ") };
-  if (recomputed.integrity.fingerprint !== plugin.integrity.fingerprint) {
+  if (recomputed.integrity.fingerprint !== plugin.integrity.fingerprint && !matchesEarlierManifestForm(plugin, recomputed)) {
     return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
   }
   return { status: "ok" };
 }
 
 /** Read the installed-plugin registry. A missing/corrupt file reads as EMPTY, never as a throw. */
-export function readPluginRegistry(env: NodeJS.ProcessEnv = process.env): OmegaPluginRegistry {
+export function readPluginRegistry(
+  env: NodeJS.ProcessEnv = process.env,
+  onFailure?: (reason: string) => void
+): OmegaPluginRegistry {
   const file = pluginRegistryPath(env);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
+  } catch (error) {
+    // A missing registry is the normal no-plugins state. Other read or parse failures must remain
+    // fail-soft for startup, but callers that show an extension report need to know that the file
+    // was present and unusable rather than treating it as an empty install.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      onFailure?.(error instanceof SyntaxError ? "it is not valid JSON" : `it could not be read (${(error as NodeJS.ErrnoException).code ?? "unexpected error"})`);
+    }
     return EMPTY_OMEGA_PLUGIN_REGISTRY;
   }
-  return parseOmegaPluginRegistry(raw, (value) => {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    onFailure?.("it is not a registry object");
+    return EMPTY_OMEGA_PLUGIN_REGISTRY;
+  }
+  const record = raw as Record<string, unknown>;
+  if (record["protocol"] !== OMEGA_PLUGIN_REGISTRY_PROTOCOL) {
+    onFailure?.("it uses an unsupported registry protocol");
+    return EMPTY_OMEGA_PLUGIN_REGISTRY;
+  }
+  if (!Array.isArray(record["plugins"])) {
+    onFailure?.("its plugins field is not an array");
+    return EMPTY_OMEGA_PLUGIN_REGISTRY;
+  }
+  const registry = parseOmegaPluginRegistry(raw, (value) => {
     const parsed = parseOmegaPluginManifest(value);
     return parsed.ok ? parsed.manifest : undefined;
   });
+  if (registry.plugins.length < record["plugins"].length) {
+    onFailure?.(`${record["plugins"].length - registry.plugins.length} of ${record["plugins"].length} entries are invalid`);
+  }
+  return registry;
 }
 
 /**
@@ -565,3 +592,24 @@ export function installedPluginRecord(options: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+
+/**
+ * Whether the record was made from this same tree by a build that wrote the manifest's `commands` another way: an
+ * empty list was hashed, or the key was only noted as declared and not loaded. Every form is hashed together with the
+ * digest of `omega.plugin.json` itself, so a changed manifest or file matches none of them. Prompt commands start from
+ * the recorded manifest, so commands that were not loaded at approval stay unloaded until the plugin is added again.
+ */
+function matchesEarlierManifestForm(plugin: InstalledOmegaPlugin, current: Extract<PluginLoadResult, { ok: true }>): boolean {
+  const { manifest, integrity } = current;
+  const dependencies = Object.hasOwn(integrity, "dependencies") ? integrity.dependencies : undefined;
+  const options = { legacyDigest: isLegacyManifestDigest(plugin), ...(dependencies === undefined ? {} : { dependencies }) };
+  const notLoaded: OmegaPluginManifest = {
+    ...manifest,
+    contributes: { ...manifest.contributes, commands: [] },
+    unsupportedContributions: [...new Set([...manifest.unsupportedContributions, "commands"])].sort()
+  };
+  return [
+    omegaPluginIntegrity(manifest, integrity.files, { ...options, emptyCommands: true }),
+    omegaPluginIntegrity(notLoaded, integrity.files, options)
+  ].some((form) => form.fingerprint === plugin.integrity.fingerprint);
+}

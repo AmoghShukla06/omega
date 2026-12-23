@@ -19,7 +19,7 @@ const QUEUE_SURFACE_PROTOCOL = "omega-chat-queue-surface/v0";
 
 export const QUEUE_ALIASES = ["/queued", "/turn-queue"] as const;
 const QUEUE_INSPECT_COMMANDS = ["/queue --json", "/now --json", "/actions --json", "/status --json", "/activity --json"] as const;
-const QUEUE_MANAGE_COMMANDS = ["/queue remove <id>", "/queue edit <id> <text>", "/queue clear"] as const;
+const QUEUE_MANAGE_COMMANDS = ["/queue remove <id>", "/queue edit <id> <text>", "/queue move <id> <position>", "/queue clear"] as const;
 const QUEUE_STOP_COMMANDS = ["/stop", "/cancel"] as const;
 const QUEUE_NEXT_SAFE_ACTIONS = [
   { command: "/queue --json", detail: "inspect local queue" },
@@ -58,6 +58,7 @@ export interface QueueSlashCommandInput {
   readonly getSnapshot?: () => ChatActiveTurnQueueSnapshot;
   readonly removeItem?: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly editItem?: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
+  readonly moveItem?: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clearItems?: () => ChatActiveTurnQueueMutationReceipt;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
@@ -126,7 +127,7 @@ export function createQueueSlashCommand<Ctx>(
   return {
     name: "/queue",
     aliases: QUEUE_ALIASES,
-    summary: "show or manage active-turn queued commands and next-turn input — /queue [remove <id>|edit <id> <text>|clear] [--json]",
+    summary: "show or manage active-turn queued commands and next-turn input — /queue [remove <id>|edit <id> <text>|move <id> <position>|clear] [--json]",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => {
@@ -145,6 +146,11 @@ export function createQueueSlashCommand<Ctx>(
       }
       if (parsed.action === "edit") {
         const receipt = input.editItem?.(parsed.id, parsed.text) ?? unavailableMutationReceipt("edit", parsed.id);
+        writeOut(input.io, formatQueueMutationReceipt(receipt, parsed.json, workflow));
+        return;
+      }
+      if (parsed.action === "move") {
+        const receipt = input.moveItem?.(parsed.id, parsed.position) ?? unavailableMutationReceipt("move", parsed.id);
         writeOut(input.io, formatQueueMutationReceipt(receipt, parsed.json, workflow));
         return;
       }
@@ -173,7 +179,7 @@ export function formatQueueSnapshot(
       "",
       "  active-turn queue:",
       "    status  idle (nothing queued)",
-      "    manage  /queue remove <id> | /queue edit <id> <text> | /queue clear · /queue --json",
+      "    manage  /queue remove <id> | /queue edit <id> <text> | /queue move <id> <position> | /queue clear · /queue --json",
       ""
     ].join("\n");
   }
@@ -202,7 +208,7 @@ export function formatQueueSnapshot(
     `    card    ${formatRecoveryCard(receipt.recoveryCard)}`,
     `    recover ${receipt.guidance.recovery}`,
     `    drain   ${receipt.drainPolicy.commandOnlySlash}; ${receipt.drainPolicy.nextTurnInput}`,
-    "    manage  /queue remove <id> | /queue edit <id> <text> | /queue clear",
+    "    manage  /queue remove <id> | /queue edit <id> <text> | /queue move <id> <position> | /queue clear",
     `    stops   ${receipt.drainPolicy.stopCancel}`,
     `    inspect ${QUEUE_INSPECT_COMMANDS.join(" | ")}`,
     "    safety  command-only receipt; no shell, network, writes, secrets, or model turn",
@@ -232,6 +238,13 @@ export function formatQueueMutationReceipt(
       : (receipt.edited ?? []).map((item) =>
           `    edited #${item.id} ${item.kind.padEnd(19)} ${item.drain.padEnd(17)} ${item.preview}`
         );
+  const moved = receipt.action !== "move"
+    ? []
+    : (receipt.edited ?? []).length === 0
+      ? ["    moved none"]
+      : (receipt.edited ?? []).map((item) =>
+          `    moved  #${item.id} ${item.kind.padEnd(19)} ${item.drain.padEnd(17)} ${item.preview}`
+        );
   const blocked = receipt.blocked.length === 0
     ? []
     : receipt.blocked.flatMap((item) => [
@@ -250,6 +263,7 @@ export function formatQueueMutationReceipt(
     `    state   ${queueMutationStateLine(receipt)}`,
     ...removed,
     ...edited,
+    ...moved,
     ...blocked,
     ...(receipt.blocked.length > 0 ? ["    blocked-hint inspect with /queue --json, /now --json, or /status --json before trying again"] : []),
     `    next    ${formatNextSafeActions(surface.nextSafeActions)}`,
@@ -268,6 +282,7 @@ function parseQueueArgs(
   | { readonly ok: true; readonly action: "show"; readonly json: boolean }
   | { readonly ok: true; readonly action: "remove"; readonly id: number; readonly json: boolean }
   | { readonly ok: true; readonly action: "edit"; readonly id: number; readonly text: string; readonly json: boolean }
+  | { readonly ok: true; readonly action: "move"; readonly id: number; readonly position: number; readonly json: boolean }
   | { readonly ok: true; readonly action: "clear"; readonly json: boolean }
   | { readonly ok: false; readonly json: boolean; readonly args: string }
 ) {
@@ -296,10 +311,17 @@ function parseQueueArgs(
       return { ok: true, action: "edit", id, text, json };
     }
   }
+  if (action === "move" || action === "mv") {
+    const id = Number(idText);
+    const position = Number(rest[0]);
+    if (rest.length === 1 && Number.isInteger(id) && id > 0 && Number.isInteger(position) && position > 0) {
+      return { ok: true, action: "move", id, position, json };
+    }
+  }
   return { ok: false, json, args: args.join(" ") };
 }
 
-function sliceEditText(line: string, idText: string): string {
+export function sliceEditText(line: string, idText: string): string {
   const trimmed = line.trim();
   // Locate the id token after the `edit` keyword, then take everything after it verbatim.
   const editMatch = /^\S+\s+edit\s+/u.exec(trimmed);
@@ -538,6 +560,10 @@ function queueMutationStateLine(receipt: ChatActiveTurnQueueMutationReceipt): st
       return "removed: selected queue entry was removed from local queue";
     case "edited":
       return "edited: selected queue entry text was rewritten in place";
+    case "moved":
+      return "moved: selected queue entry was reordered in the local queue";
+    case "invalid-position":
+      return `invalid-position: queue position must be between 1 and ${receipt.totals.before.queued}`;
     case "cleared":
       return "cleared: local queued follow-ups were removed";
     case "empty":
@@ -613,7 +639,7 @@ function formatQueueArgumentError(line: string, args: string, json: boolean): st
     token: slashToken(line) || "/queue",
     reason: "unexpected-arguments",
     args,
-    valid: ["--json", "remove <id>", "edit <id> <text>", "clear"],
+    valid: ["--json", "remove <id>", "edit <id> <text>", "move <id> <position>", "clear"],
     examples: ["/queue", "/queue --json", "/queue remove 1", "/queue edit 1 /status --json", "/queue clear --json", "/queued --json"],
     next: {
       queue: "/queue --json",
@@ -629,7 +655,7 @@ function formatQueueArgumentError(line: string, args: string, json: boolean): st
   }
   return [
     "",
-    "  Command not run: /queue accepts inspect, remove <id>, edit <id> <text>, or clear.",
+    "  Command not run: /queue accepts inspect, remove <id>, edit <id> <text>, move <id> <position>, or clear.",
     `  Extra arguments: ${args}`,
     "  Try: /queue --json | /queue remove 1 | /queue edit 1 /status --json | /queue clear",
     "  Inspect: /now --json | /actions --json | /status --json | /retry --json",

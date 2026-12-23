@@ -2,9 +2,12 @@
 // one concern. The server serves whatever project the host loaded last, reports the worker in `info`,
 // streams its events, and records which graph each new run started on.
 
-import { STUDIO_WORKER_EXIT_PREFIX, StudioProtocolError, type StudioDevEvent, type StudioWorkerInfo } from "@omega/studio-protocol";
+import {
+  STUDIO_WORKER_EXIT_PREFIX, StudioProtocolError, type StudioDevEvent, type StudioWorkerInfo
+} from "@omega/studio-protocol";
 import type { RunSteerOutcome } from "@omega/core";
 import type { StudioProject } from "../project/types.js";
+import type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "../society/watch.js";
 import type { StudioRemoteRunStarted } from "./attempts.js";
 
 /** A dev event with the id the dev stream sends it under. */
@@ -46,6 +49,8 @@ export interface StudioDevControl {
   bridgeLifecycle?(action: "stop" | "allow"): Promise<number>;
   /** Steer a run the worker executes (core steerRun). Absent: the runs are in this process. */
   steerRun?(request: { readonly runId: string; readonly message: string; readonly from?: string }): Promise<RunSteerOutcome>;
+  /** Control a society owned by the worker. Absent: society runs are in this process. */
+  societyControl?(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
 }
 
 /**

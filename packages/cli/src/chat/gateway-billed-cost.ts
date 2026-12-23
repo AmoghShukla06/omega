@@ -53,6 +53,7 @@ import {
   type ModelProvider
 } from "@omega/core";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
+import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js";
 
 /** The response header the gateway puts its billed cost of a reply that is not streamed in, in US dollars. */
 export const GATEWAY_COST_HEADER = "x-agentcc-cost";
@@ -229,6 +230,8 @@ interface GatewayCallCost {
 /** One run's answered gateway calls, in the order they were answered. */
 interface GatewayRunTally {
   readonly calls: GatewayCallCost[];
+  /** The run a single model call was sent in: its cost counts there too. */
+  readonly run?: GatewayRunTally | undefined;
 }
 
 const runTallies = new AsyncLocalStorage<GatewayRunTally>();
@@ -241,10 +244,57 @@ const tallyByRunUsage = new WeakMap<object, GatewayRunTally>();
  */
 export async function withGatewayRunBilling<T>(run: () => Promise<T>): Promise<T> {
   const tally: GatewayRunTally = { calls: [] };
-  const output = await runTallies.run(tally, run);
+  let output: T;
+  try {
+    output = await runTallies.run(tally, run);
+  } catch (error) {
+    // A failed run's answered calls were still billed: key them by the error, for mergeGatewayRunTallies.
+    if (error !== null && typeof error === "object") tallyByRunUsage.set(error, tally);
+    throw error;
+  }
   const usage = (output as { readonly usage?: unknown } | undefined)?.usage;
   if (usage !== null && typeof usage === "object") tallyByRunUsage.set(usage, tally);
   return output;
+}
+
+/**
+ * One model call's own tally: the gateway costs answered inside {@link run} are kept for that call (and still counted in
+ * its run). `attach` keys them by the call's usage object, so {@link gatewayTurnCost} can price the call by itself.
+ */
+export function openGatewayCallBilling(): {
+  readonly run: <T>(work: () => T) => T;
+  readonly billed: () => boolean;
+  readonly attach: (usage: object) => void;
+} {
+  const tally: GatewayRunTally = { calls: [], run: runTallies.getStore() };
+  return {
+    run: (work) => runTallies.run(tally, work),
+    billed: () => tally.calls.length > 0,
+    attach: (usage) => { if (tally.calls.length > 0) tallyByRunUsage.set(usage, tally); },
+  };
+}
+
+function countGatewayCall(tally: GatewayRunTally | undefined, call: GatewayCallCost): void {
+  for (let scope = tally; scope !== undefined; scope = scope.run) scope.calls.push(call);
+}
+
+/**
+ * Key `target`, a usage built by merging several runs' usages (a recovered turn's passes) or kept from a failed run,
+ * by the gateway calls of every source: a run's `usage`, or the error a failed run threw (or its cause).
+ */
+export function mergeGatewayRunTallies(target: object, ...sources: readonly unknown[]): void {
+  const calls = sources.flatMap((source) => gatewayRunTallyOf(source)?.calls ?? []);
+  if (calls.length > 0) tallyByRunUsage.set(target, { calls });
+}
+
+function gatewayRunTallyOf(source: unknown): GatewayRunTally | undefined {
+  let entry = source;
+  for (let depth = 0; depth < 4 && entry !== null && typeof entry === "object"; depth += 1) {
+    const tally = tallyByRunUsage.get(entry);
+    if (tally !== undefined) return tally;
+    entry = (entry as { readonly cause?: unknown }).cause;
+  }
+  return undefined;
 }
 
 /**
@@ -270,7 +320,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
       if (code === "insufficient_credits") {
         const balanceUsd = Number(errObj?.["balanceUsd"] ?? parsed?.["balanceUsd"] ?? parseGatewayCost(response.headers.get(GATEWAY_FI_CREDITS_REMAINING_HEADER)) ?? 0);
         const requiredUsd = Number(errObj?.["requiredUsd"] ?? parsed?.["requiredUsd"] ?? 0);
-        const topUpUrl = String(errObj?.["topUpUrl"] ?? parsed?.["topUpUrl"] ?? "https://app.futureagi.com/billing/credits");
+        const topUpUrl = String(errObj?.["topUpUrl"] ?? parsed?.["topUpUrl"] ?? FUTURE_AGI_TOPUP_URL);
         const message = String(
           errObj?.["message"] ??
             parsed?.["message"] ??
@@ -295,9 +345,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
     const headerCreditsRemaining = parseGatewayCost(response.headers.get(GATEWAY_FI_CREDITS_REMAINING_HEADER));
 
     if (!isEventStream(response)) {
-      if (tally !== undefined) {
-        tally.calls.push({ usd: headerCost });
-      }
+      countGatewayCall(tally, { usd: headerCost });
       if (headerCost !== undefined || headerCreditsRemaining !== undefined) {
         recordGatewayBillingObservation({
           ...(headerCost !== undefined ? { costUsd: headerCost } : {}),
@@ -312,7 +360,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
     }
     if (tally === undefined) return response;
     const call: GatewayCallCost = { usd: undefined };
-    tally.calls.push(call);
+    countGatewayCall(tally, call);
     if (response.body === null) return response;
     return new Response(readingFinalChunkCost(response.body, call), {
       status: response.status,
@@ -546,7 +594,7 @@ export function createGatewayChatProvider(
       env: gatewayEnv,
       model: modelId,
       apiMode,
-      keepsTurnHints: true,
+      keepsTurnHints: true, ...modelRetryOption(options?.maxRetries, env), // this layer's count holds: the one added below never resends a failure this one ruled final
       fetch: recordingFetch,
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
@@ -595,3 +643,6 @@ export function createGatewayChatProvider(
     })
   );
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelRetryOption } from "./retry-policy.js";

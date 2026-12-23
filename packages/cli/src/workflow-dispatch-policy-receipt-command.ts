@@ -524,7 +524,7 @@ function jsonObjectArg(args: string[], flag: string): JsonObject | undefined {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return (await import("./run-spec-file.js")).readJsonInput(filePath, "omega workflow");
 }
 
 function writeJson(value: unknown): void {

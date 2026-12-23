@@ -73,7 +73,7 @@ export interface AgentMailboxParticipant {
   readonly metadata?: JsonObject;
 }
 
-export interface AgentMailboxPeerEdge {
+/** A directed route a session's `allowedPeerEdges` admits, from one participant to another. */ export interface AgentMailboxPeerEdge {
   /** The participant that may send on this edge. */
   readonly fromId: string;
   /** The participant that may receive on this edge. */
@@ -227,7 +227,7 @@ export interface AgentMailboxDeliveryFilter {
   readonly limit?: number;
 }
 
-export interface AgentMailboxDeliveryOptions {
+/** Who is sending a delivery, for a session that checks callers. */ export interface AgentMailboxDeliveryOptions {
   /** Identity supplied by the transport or adapter, never inferred from the message envelope. */
   readonly caller?: AgentReference | AgentEndpoint;
 }

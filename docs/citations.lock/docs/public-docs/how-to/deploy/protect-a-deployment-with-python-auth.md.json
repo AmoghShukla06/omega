@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/protect-a-deployment-with-python-auth.md": {
-      "packages/agent-server/src/serve/auth/actions.ts:592-597": [{ "text": "* Run analytics' second decision (getRunAnalytics as runs:read) asks the `getRunAnalytics` key first; its runs:search decision does not.", "sha": "66c8fc78a93d" }],
+      "packages/agent-server/src/serve/auth/actions.ts:594-599": [{ "text": "* Run analytics' second decision (getRunAnalytics as runs:read) asks the `getRunAnalytics` key first; its runs:search decision does not.", "sha": "66c8fc78a93d" }],
       "packages/agent-server/src/serve/auth/project-auth.ts:41-45": [{ "text": "/**", "sha": "90f87fcc5c51" }],
       "packages/agent-server/src/serve/auth/project-auth.ts:67-74": [{ "text": "const [module, name] = declaration.path.split(\":\") as [string, string];", "sha": "ea752e9e9846" }],
       "packages/agent-server/src/serve/auth/project-auth.ts:86": [{ "text": "const worker = await startPythonAuth(root, file, name, { ...(layoutH === undefined ? {} : { layoutH }), ...(handOff === undefined ? {} : { handOff }),", "sha": "2e0eb7557810" }],
@@ -16,11 +16,11 @@
       "packages/agent-server/src/serve/auth/python-auth.ts:328-341": [{ "text": "const decide = (reply: Reply): ServeAuthDecision => {", "sha": "6aff29bdd264" }],
       "packages/agent-server/src/serve/auth/python-auth.ts:55-66": [{ "text": "const REFUSED_WORKER_PREFIXES: readonly string[] = [\"OMEGA_\", \"FI_\", \"LD_\", \"DYLD_\", \"PYTHON\", \"MALLOC_\", \"GIT_\", \"OPENSSL_\", \"AGENTCC_\"];", "sha": "2cb025f61473" }],
       "packages/agent-server/src/serve/auth/python-auth.ts:96-110": [{ "text": "/**", "sha": "cbd9c2b78956" }],
-      "packages/agent-server/src/serve/front-server.ts:1501-1512": [{ "text": "async function authenticateRequest(authenticate: ServeAuthenticate, request: Parameters<ServeAuthenticate>[0]): Promise<ServeUserPrincipal | undefined> {", "sha": "e69fef52459a" }],
+      "packages/agent-server/src/serve/front-server.ts:1507-1518": [{ "text": "async function authenticateRequest(authenticate: ServeAuthenticate, request: Parameters<ServeAuthenticate>[0]): Promise<ServeUserPrincipal | undefined> {", "sha": "e69fef52459a" }],
       "packages/agent-server/src/serve/front-server.ts:252-253": [{ "text": "const tokenDigest = Object.hasOwn(options, \"tokenDigest\") ? options.tokenDigest : \"\";", "sha": "c01f57c589a4" }],
       "packages/agent-server/src/serve/front-server.ts:256-263": [{ "text": "// createDeploymentTokenCheck validated the digest; the MCP continuation key is derived from it.", "sha": "bb4865e086d6" }],
-      "packages/agent-server/src/serve/front-server.ts:513-516": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "dfac592953ac" }],
-      "packages/agent-server/src/serve/front-server.ts:590-594": [{ "text": "if (refusal !== undefined) {", "sha": "bfc531d48987" }],
+      "packages/agent-server/src/serve/front-server.ts:519-522": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "dfac592953ac" }],
+      "packages/agent-server/src/serve/front-server.ts:596-600": [{ "text": "if (refusal !== undefined) {", "sha": "bfc531d48987" }],
       "packages/studio-protocol/src/manifest.ts:141": [{ "text": "// `bridge` names a process Studio starts, whose entries it lists (studioManifestBridgeOf, below).", "sha": "62922584c7c3" }],
       "sdks/python/omega_client/src/omega_client/auth.py:38-74": [{ "text": "class _On:", "sha": "d8e718e53876" }],
       "sdks/python/omega_client/src/omega_client/auth.py:8-29": [{ "text": "RESOURCES = (\"server\", \"entries\", \"assistants\", \"threads\", \"runs\", \"receipts\", \"datasets\", \"experiments\",", "sha": "757f7fe8230c" }],

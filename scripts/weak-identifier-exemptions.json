@@ -109,6 +109,12 @@
       "reason": "The name the live install is renamed to, beside it, for the moment of one synchronous rollback before it is renamed again; the process id separates processes, and renameSync cannot move a directory onto a non-empty one, so a name a stranded copy already holds fails the rename and the rollback refuses with nothing moved."
     },
     {
+      "file": "packages/cli/src/update/package-manager-update.ts",
+      "site": "`${new Date().toISOString()} omega ${text}\\n`",
+      "category": "log-line",
+      "reason": "Human-readable line in auto-update.log saying how a background update ended. The time tells the reader when; nothing looks the line up by it."
+    },
+    {
       "file": "packages/core/src/agent-orchestration-scheduler.ts",
       "site": "`sched-decision-${input.plan.planId}-${decidedAt.replace(/[^0-9T]/g, \"\")}`",
       "category": "deterministic-contract",

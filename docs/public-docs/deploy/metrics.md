@@ -34,7 +34,7 @@ Handler lookup is `metrics:read`, then `metrics`, then `*`; no match allows the 
 
 <details><summary>Source</summary>
 
-Action callback and admission: `packages/agent-server/src/serve/front-server.ts:438-442`, `packages/agent-server/src/serve/front-server.ts:493-518`; request contract and policy selection: `packages/agent-server/src/serve/auth/actions.ts:303-313`, `packages/agent-server/src/serve/auth/actions.ts:592-597`, `packages/agent-server/src/serve/auth/actions.ts:650-657`; mount contract: `packages/agent-server/src/serve/mounts/types.ts:93`, `packages/agent-server/src/serve/mounts/types.ts:111-120`; metrics authorization: `packages/agent-server/src/serve/mounts/metrics.ts:127-131`.
+Action callback and admission: `packages/agent-server/src/serve/front-server.ts:444-448`, `packages/agent-server/src/serve/front-server.ts:499-524`; request contract and policy selection: `packages/agent-server/src/serve/auth/actions.ts:305-315`, `packages/agent-server/src/serve/auth/actions.ts:594-599`, `packages/agent-server/src/serve/auth/actions.ts:652-659`; mount contract: `packages/agent-server/src/serve/mounts/types.ts:93`, `packages/agent-server/src/serve/mounts/types.ts:111-120`; metrics authorization: `packages/agent-server/src/serve/mounts/metrics.ts:127-131`.
 
 </details>
 
@@ -91,7 +91,7 @@ JSON uses `Content-Type: application/json; charset=utf-8`. Its eight keys are `o
 
 <details><summary>Source</summary>
 
-Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:95-113`; `packages/agent-server/src/serve/mounts/metrics.ts:132-160`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1524-1531`.
+Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:95-113`; `packages/agent-server/src/serve/mounts/metrics.ts:132-160`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1530-1537`.
 
 </details>
 
@@ -616,7 +616,7 @@ Studio reads per-run totals newest first, eight runs at a time, and starts no fu
 
 <details><summary>Source</summary>
 
-Route: `packages/studio/src/routes/runs.ts:192-197`. Both decisions and the filter intersection: `packages/agent-server/src/serve/auth/actions.ts:239-270`; `packages/agent-server/src/serve/front-server.ts:1403-1418`; filter bounds: `packages/agent-server/src/serve/auth/actions.ts:402-412`; the `getRunAnalytics` key, which tables hold a handler, and the refusal without a filter: `packages/agent-server/src/serve/auth/actions.ts:520-528`; `packages/agent-server/src/serve/auth/actions.ts:583-643`; `packages/agent-server/src/serve/front-server.ts:1556-1572`. Query parsing and the bound format: `packages/studio-protocol/src/run-analytics.ts:105-175`; `packages/studio-protocol/src/run-analytics.ts:200-212`. Read cut, concurrency, time budget and abort: `packages/studio/src/runs/run-stats.ts:27-66`. Slices, group keys, buckets and the cut: `packages/studio-protocol/src/run-analytics-aggregate.ts:72-112`; `packages/studio-protocol/src/run-analytics-aggregate.ts:114-141`; `packages/studio-protocol/src/run-analytics-aggregate.ts:143-168`. Per-model shares: `packages/studio/src/summary/run-totals.ts:146-152`; `packages/studio/src/summary/run-totals.ts:195`.
+Route: `packages/studio/src/routes/runs.ts:192-197`. Both decisions and the filter intersection: `packages/agent-server/src/serve/auth/actions.ts:241-272`; `packages/agent-server/src/serve/front-server.ts:1409-1424`; filter bounds: `packages/agent-server/src/serve/auth/actions.ts:404-414`; the `getRunAnalytics` key, which tables hold a handler, and the refusal without a filter: `packages/agent-server/src/serve/auth/actions.ts:522-530`; `packages/agent-server/src/serve/auth/actions.ts:585-645`; `packages/agent-server/src/serve/front-server.ts:1562-1578`. Query parsing and the bound format: `packages/studio-protocol/src/run-analytics.ts:105-175`; `packages/studio-protocol/src/run-analytics.ts:200-212`. Read cut, concurrency, time budget and abort: `packages/studio/src/runs/run-stats.ts:27-66`. Slices, group keys, buckets and the cut: `packages/studio-protocol/src/run-analytics-aggregate.ts:72-112`; `packages/studio-protocol/src/run-analytics-aggregate.ts:114-141`; `packages/studio-protocol/src/run-analytics-aggregate.ts:143-168`. Per-model shares: `packages/studio/src/summary/run-totals.ts:146-152`; `packages/studio/src/summary/run-totals.ts:195`.
 
 </details>
 
@@ -658,7 +658,7 @@ A scrape does not prove a particular run finished; use [runtime operations](conn
 
 <details><summary>Source</summary>
 
-Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:119-164`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:493-518`; error envelope: `packages/agent-server/src/serve/front-server.ts:1533-1535`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:194-227`.
+Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:119-164`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:499-524`; error envelope: `packages/agent-server/src/serve/front-server.ts:1539-1541`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:194-227`.
 
 </details>
 

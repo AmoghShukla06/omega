@@ -9,6 +9,7 @@ import type {
 } from "@omega/core";
 import type { StudioEntryLoadError, StudioRunMemory, StudioSkippedConfig, StudioTypeScriptLoader } from "@omega/studio-protocol";
 import type { StudioEntryDisplayMetadata, StudioGraphSchemas, StudioPresetDeclarations, StudioToolDeclaration } from "../project/types.js";
+import type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "../society/watch.js";
 import type { StudioToolAnswer, StudioToolAsk } from "../tool-approvals/attempt-scope.js";
 import type { StudioTryModelReply, StudioTryModelRequest } from "../call-try/try-model.js";
 import type { BridgeHistoryResult, BridgePendingInterruptsResult, BridgeSubgraphStateResult, BridgeSubgraphCheckpointsResult, BridgeSeedResult, BridgeSeedSuperstep, BridgeStoreOpRequest, BridgeStoreOpResult, BridgeThreadCopyResult, BridgeThreadStatesOptions, BridgeThreadStatesResult } from "@omega/studio-adapter-bridge";
@@ -174,6 +175,8 @@ export interface StudioParentCalls {
   tryCall: [StudioTryModelRequest, StudioTryModelReply];
   /** Steer a run executing in the worker (core steerRun): resolves when the message is folded in at the run's next tool boundary or the run settles first. */
   steer: [{ readonly runId: string; readonly message: string; readonly from?: string }, RunSteerOutcome];
+  /** Apply a society control to the society registry in the worker process. */
+  societyControl: [StudioSocietyControlCall, StudioSocietyControlOutcome];
   forgetBridgeThread: [{ readonly entryId: string; readonly threadId: string }, boolean | "ambiguous"];
   /** Deployment data erase: `stop` stops every live bridge child in the worker and refuses new starts; `allow` lifts the refusal. */
   bridgeLifecycle: [{ readonly action: "stop" | "allow" }, { readonly stopped: number }];

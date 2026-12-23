@@ -1,11 +1,17 @@
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
+  resolveShellForTarget,
+  zshCommandLineDivergence,
+  shellExecutableForSandbox,
+  shellResolutionTarget,
+  splitWindowsCommandLine,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
 } from "@omega/core";
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
+import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
 import {
@@ -254,7 +260,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // runs as `bash -lc <line>` — the SAME planner and spawn shape, in the same governed sandbox. It
   // used to split on whitespace and spawn the first word, so `! ls && git status` ran `ls` with `&&`
   // as a file name.
-  const spawn = quickShellSpawn(cmd);
+  let spawn: { readonly argv: readonly string[]; readonly shell: boolean };
+  try {
+    spawn = quickShellSpawn(cmd, input.sandbox);
+  } catch (error) {
+    writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    return;
+  }
   const program = spawn.argv[0];
   if (program === undefined) {
     return;
@@ -284,6 +296,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const escalation = autoApprovable
     ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
+      // A zsh line outside the subset both shells read the same way is asked about even when the
+      // sandbox has no line guard to report it.
+      ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
     : undefined;
   if (!autoApprovable || escalation !== undefined) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
@@ -330,7 +345,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     });
     activity.stop();
     if (json) {
-      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut })}\n`);
+      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
@@ -342,7 +357,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     if (err.length > 0) {
       writeOut(input.io, `  \u2502 ${err.split("\n").join("\n  \u2502 ")}\n`);
     }
-    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${result.timedOut ? " (timed out)" : ""}\n  \u2514\u2500\n`);
+    const ended = shellTerminationLabel(result);
+    const termination = ended === undefined ? "" : ` (${ended})`;
+    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
   } catch (error) {
     activity.stop();
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
@@ -422,12 +439,12 @@ function parseLeadingJson(command: string, sessionJson: boolean): { readonly com
 }
 
 function parseLineRange(rel: string): { readonly path: string; readonly range?: { readonly start: number; readonly end: number } } {
-  const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(rel);
+  const match = /^(.*?)(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/i.exec(rel);
   if (match === null) {
     return { path: rel };
   }
-  const start = Number(match[2]);
-  const end = match[3] !== undefined ? Number(match[3]) : start;
+  const start = Number(match[2] ?? match[4]);
+  const end = Number(match[3] ?? match[5] ?? start);
   if (start < 1 || end < start) {
     return { path: rel };
   }
@@ -450,25 +467,24 @@ function isExplicitPathMention(value: string): boolean {
 /**
  * What a `!` line spawns. POSIX hosts use `terminal_exec`'s own planner and spawn shape
  * (`planTerminalExecCommand` + `terminalExecSpawnArgv`), so a quick-shell line and the same line sent
- * by the model reach the sandbox as the same process. Windows has no `bash -lc` and the planner does
- * no word splitting there, so it keeps the quick shell's original quote-aware split (no shell).
+ * by the model reach the sandbox as the same process. Windows has no `bash -lc`; it uses the same
+ * native command-line splitter as `terminal_exec` (no shell).
  */
-function quickShellSpawn(line: string): { readonly argv: readonly string[]; readonly shell: boolean } {
+function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: readonly string[]; readonly shell: boolean } {
   if (process.platform === "win32") {
-    return { argv: tokenizeCommand(line), shell: false };
+    return { argv: splitWindowsCommandLine(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
-  return { argv: terminalExecSpawnArgv(plan), shell: plan.kind === "shell" };
-}
-
-function tokenizeCommand(line: string): string[] {
-  const tokens: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(line)) !== null) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
-  }
-  return tokens;
+  const shell = plan.kind === "shell"
+    ? shellExecutableForSandbox(
+      resolveShellForTarget({}, shellResolutionTarget(sandbox)),
+      shellResolutionTarget(sandbox)
+    )
+    : undefined;
+  return {
+    argv: terminalExecSpawnArgv(plan, shell),
+    shell: plan.kind === "shell"
+  };
 }
 
 function errorDetail(error: unknown): string {

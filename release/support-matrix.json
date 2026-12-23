@@ -49,19 +49,28 @@
       "ci": [
         { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22" }
       ],
-      "note": "One required job runs the core and CLI subagent suites plus a setup-and-one-shell smoke. The rest of Omega is not tested on Windows."
+      "note": "One required job runs the core and CLI subagent suites plus a setup-and-one-shell smoke. The native platform smoke (TUI, shell, path containment, encoding, MCP stdio, update message, standalone install) runs on every pull request but reports without gating until it has passed there."
     },
     {
       "os": "macOS",
       "arch": "arm64",
-      "status": "not tested",
-      "note": "No CI job runs on macOS."
+      "status": "partial",
+      "ci": [
+        { "workflow": ".github/workflows/ci.yml", "job": "platform-macos", "runsOn": "macos-latest", "nodeVersion": "22", "continueOnError": true }
+      ],
+      "note": "The native platform smoke (TUI, shell, path containment, encoding, MCP stdio, update message, standalone install) runs on every pull request but does not gate merges until it has passed there."
     },
     {
       "os": "Linux",
       "arch": "arm64",
       "status": "not tested",
       "note": "No CI job runs on arm64."
+    },
+    {
+      "os": "Android/Termux",
+      "arch": "arm64",
+      "status": "not tested",
+      "note": "The npm install path is documented, but no CI job runs on Android or Termux; local sandbox confinement is unavailable there."
     }
   ],
   "docker": {

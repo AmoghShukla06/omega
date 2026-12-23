@@ -246,6 +246,9 @@ if pid == 0:
     os.environ["HOME"] = home
     os.environ["OMEGA_HOME"] = os.path.join(home, ".omega")
     os.environ["TERM"] = "xterm-256color"
+    # On a CI runner Ink draws nothing until it ends, so the card would never show
+    os.environ.pop("CI", None)
+    os.environ.pop("CONTINUOUS_INTEGRATION", None)
     os.execv(node_bin, [node_bin, cli_bin, "chat", "--backend", "echo"])
 
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
@@ -264,21 +267,35 @@ def drain(duration):
             except OSError:
                 break
 
-# Wait until launch trust card renders (raw mode is active)
-t0 = time.time()
-while time.time() - t0 < 12.0:
-    drain(0.1)
-    if b"trust this directory" in buf or b"run reduced" in buf:
-        break
+# A start can take long on a busy machine, so wait for what the screen shows, not for a fixed time.
+def wait_for(texts, since, missing):
+    end = time.time() + 40.0
+    while time.time() < end:
+        drain(0.1)
+        if any(text in buf[since:] for text in texts):
+            return
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            print(missing + " (the process ended)")
+            sys.exit(98)
+    os.kill(pid, signal.SIGKILL)
+    os.waitpid(pid, 0)
+    print(missing)
+    sys.exit(98)
+
+# The launch trust card: raw mode is active
+wait_for([b"trust this directory", b"run reduced"], 0, "TRUST_QUESTION_NOT_SHOWN")
 
 if mode == "ctrlc2":
+    # The second press comes when the screen asks for it, so a busy process cannot read both as one key
+    asked = len(buf)
     os.write(fd, b"\\x03")
-    drain(0.35)
+    wait_for([b"press Ctrl-C again"], asked, "SECOND_PRESS_HINT_NOT_SHOWN")
     os.write(fd, b"\\x03")
 else:
     # Dismiss launch trust card with Esc, wait for idle composer, then send Ctrl+D
+    asked = len(buf)
     os.write(fd, b"\\x1b")
-    drain(1.0)
+    wait_for([b"type a task"], asked, "IDLE_COMPOSER_NOT_SHOWN")
     os.write(fd, b"\\x04")
 
 deadline = time.time() + 6.0
@@ -304,7 +321,7 @@ sys.exit(0 if rc == 0 else rc)
 `;
       return spawnSync("python3", ["-c", pyScript, mode, process.execPath, cliBin, ws, home], {
         encoding: "utf8",
-        timeout: 25_000
+        timeout: 100_000
       });
     };
 
@@ -315,5 +332,5 @@ sys.exit(0 if rc == 0 else rc)
     const resCtrlD = runPtyCase("ctrld", ws2, home2);
     expect(resCtrlD.stdout.trim(), `Ctrl+D PTY output: stdout=${resCtrlD.stdout} stderr=${resCtrlD.stderr}`).toBe("EXITED_RC=0");
     expect(resCtrlD.status).toBe(0);
-  }, 45_000);
+  }, 210_000);
 });

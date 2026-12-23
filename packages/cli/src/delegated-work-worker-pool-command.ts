@@ -140,7 +140,7 @@ export interface DelegatedWorkWorkerPoolCommandDeps {
   readonly executeDelegatedWorkLaneJob: (job: {
     readonly runArgs: readonly string[];
     readonly executor: DelegatedWorkLaneExecutor;
-  }) => Promise<number>;
+  }, onDeliveryFailed: (failure: { readonly stops: boolean; readonly lasts: boolean }) => void) => Promise<number>;
 }
 
 export async function delegatedWorkWorkerPoolCommand(
@@ -243,7 +243,7 @@ export async function delegatedWorkWorkerPoolCommand(
     activeDeliveryIdsByWorker.set(worker.workerId, deliveryIds);
   }
   const retryDeliveryIds: string[] = [];
-  const workerRuns: JsonObject[] = [];
+  const workerRuns: JsonObject[] = [], lastingFailures = new Set<string>();
   let activeWorkers = workers;
   for (let attempt = 1; activeWorkers.length > 0 && attempt <= maxRetries + 1; attempt += 1) {
     const jobs = activeWorkers.map((worker) => {
@@ -273,7 +273,7 @@ export async function delegatedWorkWorkerPoolCommand(
       continueOnFailure,
       executeJob: executeDelegatedWorkLaneJob
     });
-    workerRuns.push(...runResult.workerRuns);
+    workerRuns.push(...runResult.workerRuns); for (const workerId of runResult.lastingFailures) lastingFailures.add(workerId);
     if (!runResult.failure || attempt > maxRetries) {
       break;
     }
@@ -316,7 +316,7 @@ export async function delegatedWorkWorkerPoolCommand(
   const finalRunByWorker = new Map<string, JsonObject>();
   for (const workerRun of workerRuns) {
     const workerId = typeof workerRun.workerId === "string" ? workerRun.workerId : "agent:worker";
-    finalRunByWorker.set(workerId, workerRun);
+    finalRunByWorker.set(workerId, workerRun.exitCode === 0 && lastingFailures.has(workerId) ? { ...workerRun, exitCode: 1 } : workerRun);
   }
   const failure = [...finalRunByWorker.values()].some((workerRun) => typeof workerRun.exitCode === "number" && workerRun.exitCode !== 0);
   const endedAt = new Date().toISOString();

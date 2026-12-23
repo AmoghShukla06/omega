@@ -15,8 +15,8 @@
  * This module decides, from the arguments alone, which of two things the call is:
  *
  * - `argv` — a plain word list (quotes and backslash escapes allowed, no shell syntax). It is split
- *   the way a POSIX shell splits words and spawned directly: the same program with the same
- *   arguments, and still no shell.
+ *   with POSIX shell rules on POSIX hosts and Windows command-line rules on Windows, then spawned
+ *   directly: the same program with the same arguments, and still no shell.
  * - `shell` — the line uses syntax only a shell can give meaning to: pipes, `&&`, `;`, redirects,
  *   globs, `$VARS`, `$(…)`, backticks, `~`, a leading `VAR=value`, an unbalanced quote.
  *
@@ -138,40 +138,111 @@ function scanShellWords(line: string): ScannedWords {
 }
 
 /**
- * Decide what a `terminal_exec` call runs. `platform` is a test seam: on Windows no POSIX word
- * splitting is attempted (a backslash there is a path separator, not an escape), so the call is
- * spawned exactly as given, as it always was.
+ * Split a Windows command line using native double-quote rules plus PowerShell's single-quote
+ * delimiter. Backslashes are path characters unless they precede a double quote; in that case pairs
+ * produce literal backslashes and an odd final backslash escapes the quote. This keeps paths such as
+ * `"C:\\Program Files\\x\\y.exe"` intact while making `git status` two argv entries.
+ */
+export function splitWindowsCommandLine(line: string): readonly string[] {
+  const words: string[] = [];
+  let word = "";
+  let wordStarted = false;
+  let quote: '"' | "'" | undefined;
+  const endWord = (): void => {
+    if (wordStarted) words.push(word);
+    word = "";
+    wordStarted = false;
+  };
+
+  for (let index = 0; index < line.length;) {
+    const char = line[index]!;
+    if (quote === "'") {
+      if (char === "'") quote = undefined;
+      else word += char;
+      index += 1;
+      continue;
+    }
+    if ((char === " " || char === "\t") && quote === undefined) {
+      endWord();
+      index += 1;
+      continue;
+    }
+    if (char === "\\") {
+      let slashCount = 0;
+      while (line[index + slashCount] === "\\") slashCount += 1;
+      if (line[index + slashCount] === '"') {
+        word += "\\".repeat(Math.floor(slashCount / 2));
+        if (slashCount % 2 === 0) {
+          quote = quote === undefined ? '"' : undefined;
+        } else {
+          word += '"';
+        }
+        wordStarted = true;
+        index += slashCount + 1;
+        continue;
+      }
+      word += "\\".repeat(slashCount);
+      wordStarted = true;
+      index += slashCount;
+      continue;
+    }
+    if (char === '"') {
+      quote = quote === undefined ? '"' : undefined;
+      wordStarted = true;
+      index += 1;
+      continue;
+    }
+    // An apostrophe inside a double-quoted word ("it's") is a literal character, not a quote.
+    if (char === "'" && quote === undefined) {
+      quote = "'";
+      wordStarted = true;
+      index += 1;
+      continue;
+    }
+    word += char;
+    wordStarted = true;
+    index += 1;
+  }
+  endWord();
+  return words;
+}
+
+/**
+ * Decide what a `terminal_exec` call runs. `platform` is a test seam: Windows uses native command
+ * line quoting (a backslash remains a path separator), while POSIX uses the shell-word scanner.
  */
 export function planTerminalExecCommand(
   command: string,
   args: readonly string[] = [],
   platform: NodeJS.Platform = process.platform
 ): TerminalExecCommandPlan {
-  if (args.length > 0 || platform === "win32") {
+  if (args.length > 0) {
     return { kind: "argv", argv: [command, ...args], split: false };
   }
-  const scanned = scanShellWords(command);
-  if (scanned.construct !== undefined) {
+  const scanned = platform === "win32" ? undefined : scanShellWords(command);
+  const words = scanned?.words ?? splitWindowsCommandLine(command);
+  if (scanned?.construct !== undefined) {
     return { kind: "shell", line: command, construct: scanned.construct };
   }
-  if (scanned.words.length === 0) {
+  if (words.length === 0) {
     return { kind: "argv", argv: [command], split: false };
   }
   return {
     kind: "argv",
-    argv: scanned.words,
-    split: scanned.words.length !== 1 || scanned.words[0] !== command
+    argv: words,
+    split: words.length !== 1 || words[0] !== command
   };
 }
 
 /**
  * What a plan spawns: a word list runs as its own argv (no shell); a shell line runs exactly the way
- * the `shell` tool runs it, `bash -lc <line>`. The one place that decides, shared by `terminal_exec`
+ * the `shell` tool runs it, `<shell> -lc <line>`. The one place that decides, shared by `terminal_exec`
  * and the operator's `!` quick shell (F32), so a line typed after `!` and the same line sent by the
- * model reach the sandbox as the same process.
+ * model reach the sandbox as the same process. Callers resolve the shell once for their surface; the
+ * default keeps this pure helper backwards-compatible for non-chat consumers.
  */
-export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan): readonly string[] {
-  return plan.kind === "shell" ? ["bash", "-lc", plan.line] : plan.argv;
+export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan, shellExecutable = "bash"): readonly string[] {
+  return plan.kind === "shell" ? [shellExecutable, "-lc", plan.line] : plan.argv;
 }
 
 /**

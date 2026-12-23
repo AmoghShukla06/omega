@@ -1,15 +1,15 @@
 # JavaScript deployment client
 <!-- page: type=reference status=ready applies-to=sdk -->
 
-`DeploymentClient` manages project deployments through a control plane that speaks `omega-deploy/1`. **Available in the SDK source; npm publication pending.** At the cited revision, both `@omega/sdk` and `@omega/agent-server` have `private: true`. The imports below describe the source package surface, not a package-installation procedure.[^exports]
+`DeploymentClient` manages project deployments through a control plane that speaks `omega-deploy/1`. Install `@future-agi/omega-sdk` from npm to import it in your application (in a workspace checkout, the source package name is `@omega/sdk`; do not install `@omega/*` from public npm).[^exports]
 
 This client creates and inspects deployments, reads revision history, requests rollbacks and streams deployment logs. It is separate from `connect(url, { token })` and `asTool`, which call the deployed agent's runtime. For threads and runs, use [Call a deployed agent from code](../../deploy/connect-to-a-deployment.md), not the control-plane client.[^runtime]
 
 ## Prerequisites and constructor
 
-Use an existing compatible control plane, its base URL and its control-plane bearer token. The deployed project's runtime access token is a different credential. The SDK package declares Node.js `>=22.13`.[^connection]
+Use an existing compatible control plane, its base URL and its control-plane bearer token. The deployed project's runtime access token is a different credential. The SDK package declares Node.js `>=22.18.0`.[^connection]
 
-Import `DeploymentClient`, `DeploymentClientError` and the `DeploymentCreateInput` type from `@omega/sdk`. Construct `client` with `new DeploymentClient(options: DeploymentClientOptions)`, supplying your control plane's `baseUrl` and `token` through your application's credential handling. These instructions describe source behavior, not an executed example.[^connection]
+Import `DeploymentClient`, `DeploymentClientError` and the `DeploymentCreateInput` type from `@future-agi/omega-sdk`. Construct `client` with `new DeploymentClient(options: DeploymentClientOptions)`, supplying your control plane's `baseUrl` and `token` through your application's credential handling. These instructions describe source behavior, not an executed example.[^connection]
 
 | Option | Type | Meaning |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ These are the method signatures in the implementation. `logs` returns an async i
 | `rollback(id: string, revision: number, options: DeploymentRollbackOptions): Promise<DeploymentDetail>` | One change request. Returns the response detail without polling for rollback completion. |
 | `logs(id: string, options: DeploymentLogOptions): AsyncIterable<DeploymentLogEvent>` | Reads SSE log events. Reconnection is opt-in through `follow: true`. |
 
-`DeploymentView` is the implementation's return-type name; it is not a named type export of `@omega/sdk` at this revision. Use inference or `Awaited<ReturnType<DeploymentClient["create"]>>` in consumer code. The other types named in this table are SDK type exports.[^exports]
+`DeploymentView` is the implementation's return-type name; it is not a named type export of `@future-agi/omega-sdk` at this revision. Use inference or `Awaited<ReturnType<DeploymentClient["create"]>>` in consumer code. The other types named in this table are SDK type exports.[^exports]
 
 ## Create from a prepared project bundle
 
@@ -135,7 +135,7 @@ Catch errors around an awaited management request such as `client.get(id)`. Narr
 
 HTTP `400`, `401`, `403`, `404`, `409`, `429` and `503` map respectively to `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `rate_limited` and `unavailable`. Other 5xx responses map to `server_error`; other refusals map to `refused`. Local validation and response parsing also use `invalid_request` and `invalid_response`. Log termination can use `stream_closed`; the exported code union additionally includes `ambiguous` for the client's name-lookup method.[^errors]
 
-**Create has a different error path.** It delegates to `deployToControlPlane`, which can reject with `ControlPlaneError`, `DeployProtocolError` or a callback error rather than `DeploymentClientError`. Invalid constructor input also uses `DeployProtocolError`. Those two implementation error classes are not named exports of `@omega/sdk` in the cited facade. Do not assume that every failure has a `.code` or passes `instanceof DeploymentClientError`.[^create-errors]
+**Create has a different error path.** It delegates to `deployToControlPlane`, which can reject with `ControlPlaneError`, `DeployProtocolError` or a callback error rather than `DeploymentClientError`. Invalid constructor input also uses `DeployProtocolError`. Those two implementation error classes are not named exports of `@future-agi/omega-sdk` in the cited facade. Do not assume that every failure has a `.code` or passes `instanceof DeploymentClientError`.[^create-errors]
 
 The constructor timeout applies separately to the create upload and each status request; the create input timeout covers the overall wait. For create, `failed` and deadline expiry reject instead of returning a successful completion result. A timeout does not establish whether the server accepted or completed a change, and this client-side deadline does not issue a server cancellation. `list`, `get`, `revisions` and `rollback` do not automatically retry failed requests; log-follow reconnection is the specific exception described above.[^create-wait][^transport][^log-control]
 
@@ -153,7 +153,7 @@ All implementation citations below refer to the current release source tree. The
 
 [^runtime]: Source: `packages/sdk/src/index.ts:97-100`; `packages/sdk/src/index.ts:351-352`; `docs/public-docs/deploy/connect-to-a-deployment.md:22-38`; `docs/public-docs/deploy/connect-to-a-deployment.md:111-133`.
 
-[^connection]: Source: `packages/agent-server/src/deploy/client.ts:74-85`; `packages/agent-server/src/deploy/client.ts:911-928`; `packages/agent-server/src/deploy/client.ts:1278-1280`; `packages/agent-server/src/deploy/client.ts:3402-3410`; `packages/agent-server/src/deploy/protocol.ts:342-370`; `packages/agent-server/src/deploy/control-plane.ts:26`; `packages/sdk/package.json:64-66`; `docs/public-docs/deploy/deployments-api.md:8-12`.
+[^connection]: Source: `packages/agent-server/src/deploy/client.ts:74-85`; `packages/agent-server/src/deploy/client.ts:911-928`; `packages/agent-server/src/deploy/client.ts:1278-1280`; `packages/agent-server/src/deploy/client.ts:3402-3410`; `packages/agent-server/src/deploy/protocol.ts:345-373`; `packages/agent-server/src/deploy/control-plane.ts:26`; `packages/sdk/package.json:64-66`; `docs/public-docs/deploy/deployments-api.md:8-12`.
 
 [^transport]: Source: `packages/agent-server/src/deploy/client.ts:901-908`; `packages/agent-server/src/deploy/client.ts:1690-1757`; `packages/agent-server/src/deploy/client.ts:1678-1683`; `packages/agent-server/src/deploy/client.ts:1835-1843`; `packages/agent-server/src/deploy/client.ts:3155-3169`.
 
@@ -163,7 +163,7 @@ All implementation citations below refer to the current release source tree. The
 
 [^bundle]: Source: `packages/agent-server/src/deploy/protocol.ts:16-41`; `packages/agent-server/src/deploy/control-plane.ts:65-83`.
 
-[^create-token]: Source: `packages/agent-server/src/deploy/control-plane.ts:50-54`; `packages/agent-server/src/deploy/control-plane.ts:352-369`; `packages/agent-server/src/deploy/control-plane.ts:593-610`; `packages/agent-server/src/deploy/protocol.ts:163-205`; `docs/public-docs/deploy/deployments-api.md:8-10`; `docs/public-docs/deploy/deployments-api.md:84`.
+[^create-token]: Source: `packages/agent-server/src/deploy/control-plane.ts:50-54`; `packages/agent-server/src/deploy/control-plane.ts:352-369`; `packages/agent-server/src/deploy/control-plane.ts:593-610`; `packages/agent-server/src/deploy/protocol.ts:163-208`; `docs/public-docs/deploy/deployments-api.md:8-10`; `docs/public-docs/deploy/deployments-api.md:84`.
 
 [^create-wait]: Source: `packages/agent-server/src/deploy/control-plane.ts:28-55`; `packages/agent-server/src/deploy/control-plane.ts:326-433`; `packages/agent-server/src/deploy/client.ts:901-908`.
 
@@ -171,7 +171,7 @@ All implementation citations below refer to the current release source tree. The
 
 [^ids]: Source: `packages/agent-server/src/deploy/client.ts:1271-1276`; `packages/agent-server/src/deploy/client.ts:3361-3369`.
 
-[^responses]: Source: `packages/agent-server/src/deploy/protocol.ts:13-14`; `packages/agent-server/src/deploy/protocol.ts:43-66`; `packages/agent-server/src/deploy/protocol.ts:256-284`; `packages/agent-server/src/deploy/client.ts:100-148`; `packages/agent-server/src/deploy/client.ts:1981-2230`.
+[^responses]: Source: `packages/agent-server/src/deploy/protocol.ts:13-14`; `packages/agent-server/src/deploy/protocol.ts:43-66`; `packages/agent-server/src/deploy/protocol.ts:259-287`; `packages/agent-server/src/deploy/client.ts:100-148`; `packages/agent-server/src/deploy/client.ts:1981-2230`.
 
 [^rollback]: Source: `packages/agent-server/src/deploy/client.ts:394-403`; `packages/agent-server/src/deploy/client.ts:1949-1956`; `packages/agent-server/src/deploy/client.ts:1241-1261`; `packages/agent-server/src/deploy/client.ts:1916-1925`; `packages/sdk/src/deployments.test.ts:116-127`; `packages/sdk/src/deployments.test.ts:146-151` (synthetic transport assertions, not a live rollback).
 

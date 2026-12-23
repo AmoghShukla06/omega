@@ -22,9 +22,11 @@
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -1113,7 +1115,35 @@ export function checkManagedLoginPolicy(
   return { allowed: true };
 }
 
-/** Enforce managed model allowlist and denylist. */
+/** `together/model` also as `together:model`; the settings guide writes its rules with a colon. */
+function modelRuleForms(id: string): readonly string[] {
+  return id.includes("/") ? [id, id.replace("/", ":")] : [id];
+}
+
+/** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
+function sameProvider(name: string, providerId: string): boolean {
+  const [a, b] = [name, providerId].map((id) => {
+    const key = id.trim().toLowerCase();
+    return (chatProviderCatalogEntryForBackend(key) ?? chatProviderCatalogEntryForBackend(key.replaceAll("-", "")))?.backend ?? key;
+  });
+  return a === b;
+}
+/** `id` without the name of `providerId` in front (`together/meta-llama/x` on together is `meta-llama/x`). */
+function withoutProviderName(id: string, providerId: string): string {
+  // The name starts with a character that is not a space, so a long run of spaces is read once.
+  const named = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(id);
+  return named !== null && sameProvider(named[1]!, providerId) ? id.slice(named[0].length) : id;
+}
+/** A rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
+function ruleForProvider(rule: string, providerId: string): string {
+  const bare = withoutProviderName(rule, providerId);
+  return bare === rule ? rule : `${providerId}/${bare}`;
+}
+
+/**
+ * Enforce managed model allowlist and denylist. With `providerId`, a rule can also name the model as
+ * `provider/model` or `provider:model`, whatever the model id holds: `together/*` covers `meta-llama/Llama-3.3-70B`.
+ */
 export function checkManagedModelPolicy(
   settings: ManagedSettings,
   modelId: string,
@@ -1121,31 +1151,80 @@ export function checkManagedModelPolicy(
 ): ManagedCheckResult {
   const models = settings.models;
   if (models === undefined) return { allowed: true };
-  const candidates =
-    providerId !== undefined && providerId.length > 0 && !modelId.includes("/")
-      ? [modelId, `${providerId}/${modelId}`]
-      : [modelId];
-  if (
-    models.denylist !== undefined &&
-    models.denylist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)))
-  ) {
+  if (providerId !== undefined && sameProvider(providerId, "claude-code")) {
+    // Claude Code runs Anthropic's models, by their ids or its own short names: both names and both ids must be permitted.
+    const asClaudeCode = checkModelRules(models, modelId, providerId);
+    return asClaudeCode.allowed ? checkModelRules(models, canonicalizeModelAlias("anthropic", modelId), "anthropic") : asClaudeCode;
+  }
+  return checkModelRules(models, modelId, providerId);
+}
+function checkModelRules(
+  models: NonNullable<ManagedSettings["models"]>,
+  modelId: string,
+  providerId: string | undefined,
+): ManagedCheckResult {
+  const candidates = [...modelRuleForms(modelId)];
+  if (providerId !== undefined && providerId.length > 0) {
+    const bareId = withoutProviderName(modelId, providerId);
+    candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
+  }
+  const matches = (rule: string): boolean => {
+    const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
+    return candidates.some((candidate) => matchesPolicyPattern(named, candidate));
+  };
+  if (models.denylist?.some(matches) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined) {
-    const matched = models.allowlist.some((pat) =>
-      candidates.some((c) => matchesPolicyPattern(pat, c)),
-    );
-    if (!matched) {
-      return {
-        allowed: false,
-        reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
-      };
-    }
+  if (models.allowlist !== undefined && !models.allowlist.some(matches)) {
+    return {
+      allowed: false,
+      reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
+    };
   }
   return { allowed: true };
+}
+
+/** {@link checkLoadedModelPolicy} against the settings on disk now. */
+export function checkCurrentModelPolicy(
+  env: NodeJS.ProcessEnv,
+  modelId: string,
+  providerId?: string,
+  action?: string,
+): ManagedCheckResult {
+  return checkLoadedModelPolicy(loadManagedSettings(env), modelId, providerId, action);
+}
+/**
+ * {@link checkManagedModelPolicy} for settings as they loaded: settings that failed closed refuse every model.
+ * `action` is what that refusal says is blocked (the model itself by default).
+ */
+export function checkLoadedModelPolicy(
+  managed: LoadedManagedSettings,
+  modelId: string,
+  providerId?: string,
+  action = `Model "${modelId}"`,
+): ManagedCheckResult {
+  return managed.failClosed
+    ? {
+        allowed: false,
+        reason: `${action} is blocked because managed settings failed closed.`,
+      }
+    : checkManagedModelPolicy(managed.settings, modelId, providerId);
+}
+
+/** A resolved backend, or the policy's refusal when its model is not permitted. */
+export function permittedBackend<
+  T extends { readonly ok: true; readonly model: string } | { readonly ok: false },
+>(
+  resolution: T,
+  env: NodeJS.ProcessEnv,
+  providerId: string,
+): T | { readonly ok: false; readonly reason: string } {
+  if (!resolution.ok) return resolution;
+  const check = checkCurrentModelPolicy(env, resolution.model, providerId);
+  return check.allowed ? resolution : { ok: false, reason: check.reason };
 }
 
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */
@@ -1180,4 +1259,27 @@ export function checkManagedModePolicy(
     };
   }
   return { allowed: true };
+}
+
+/**
+ * What to do about a refusal by the managed settings, read from its words, or undefined when `message` is not one.
+ * A connection advice would send the user to check something that works.
+ */
+export function managedRefusalAdvice(message: string): string | undefined {
+  if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
+  return /by managed (?:policy|settings)\b/u.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+}
+
+/**
+ * Why the managed policy refuses this resolved model/vendor pair, or undefined when it may be used. Reads the policy
+ * afresh and refuses every model when it failed closed. Every path that binds or calls another model asks this.
+ */
+export function managedModelRefusal(
+  env: NodeJS.ProcessEnv,
+  modelId: string,
+  providerId?: string,
+  action?: string,
+): string | undefined {
+  const check = checkCurrentModelPolicy(env, modelId, providerId, action);
+  return check.allowed ? undefined : check.reason;
 }

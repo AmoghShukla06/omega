@@ -813,7 +813,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   const requested = ownField(options, "lockTimeoutMs") ?? MEMORY_FILE_LOCK_TIMEOUT_MS;
   const timeoutMs = Number.isFinite(requested) ? Math.max(0, requested) : MEMORY_FILE_LOCK_TIMEOUT_MS;
   const deadline = performance.now() + timeoutMs;
-  const lock = `${await resolveStoreTarget(filePath)}.selection-dispatch.lock`;
+  const target = await resolveStoreTarget(filePath), held = HeldStoreDirectory.openSync(path.dirname(target)), lock = held.entry(`${path.basename(target)}.selection-dispatch.lock`); try { // the lease is taken, reaped and released in the directory held here, whatever its path names later
   const domain = await memoryDispatchDomain();
   const owner = `omega-memory-dispatch-v1-${domain ?? "unknown"}-${process.pid}-${randomUUID()}`;
   let delayMs = 1;
@@ -834,7 +834,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
     }
   }
   try { if (signal?.aborted) throw aborted(); return await call(Math.max(0, deadline - performance.now())); }
-  finally { await unlink(lock); }
+  finally { await releaseMemoryDispatchTurn(lock, owner); } } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); } // only this call's own lease is released
 }
 
 function memorySelectionLiveCheck(
@@ -3261,7 +3261,7 @@ export * from "./memory-operation-chain.js";
 export * from "./memory-read-log.js";
 export type { MemoryFileDocumentList, MemoryFileLoadReport, MemoryFileUnreadableEntry } from "./memory-file-document.js";
 
-/** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */
+/** The key the dreaming engine finds the store's rollback hook under. */
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
 
 interface DreamRollbackStorePatch {
@@ -3298,7 +3298,7 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
   for (const record of patch.restorePurged) memoryCallId(record.id, "applyDreamRollback", "record id");
 }
 
-export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+/** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
   readonly perSearchSelector = true as const;
   /** `restoreSnapshot` compares `expectedStateFingerprint` after its last await; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;
@@ -5398,7 +5398,7 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
   private loaded = false;
   private receipts = new Map<string, MemoryConsolidationReceipt>();
 
-  constructor(private readonly filePath: string) {}
+  private readonly file: PinnedStoreFile; constructor(filePath: string) { this.file = new PinnedStoreFile(filePath); } // read and written only in the directory it was opened in
 
   /**
    * Saves one receipt. Saves on one instance run one at a time, and a read never replaces what a save is about
@@ -5459,7 +5459,7 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = JSON.parse(await this.file.readText()) as unknown;
       const receipts = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.memoryConsolidationReceipts)
@@ -5482,22 +5482,22 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
    * exclusive lock, and re-reads what is on disk inside it so a concurrent writer's receipts survive.
    */
   private async flush(): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-    await writeFileExclusively(this.filePath, async () => {
+    await mkdir(this.file.directory.directory, { recursive: true, mode: 0o700 });
+    await writeFileExclusively(this.file.path, async () => {
       await this.mergeExternalReceipts();
       const payload = {
         version: 1,
         memoryConsolidationReceipts: sortedMemoryConsolidationReceipts(Array.from(this.receipts.values())).map(memoryConsolidationReceiptToJson)
       };
       return `${JSON.stringify(payload, null, 2)}\n`;
-    });
+    }, this.file.directory.writeOptions());
   }
 
   /** Adopt receipts another writer added since this instance loaded. Receipts are append-only. */
   private async mergeExternalReceipts(): Promise<void> {
     let raw: unknown;
     try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      raw = JSON.parse(await this.file.readText()) as unknown;
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -5544,7 +5544,7 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
   private loaded = false;
   private results = new Map<string, MemoryConsolidationRollbackApplyResult>();
 
-  constructor(private readonly filePath: string) {}
+  private readonly file: PinnedStoreFile; constructor(filePath: string) { this.file = new PinnedStoreFile(filePath); } // read and written only in the directory it was opened in
 
   /** Saves one result as {@link FileMemoryConsolidationReceiptStore.save} saves a receipt: one at a time, and a read returns what is on disk. */
   async save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult> {
@@ -5601,7 +5601,7 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = JSON.parse(await this.file.readText()) as unknown;
       const results = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.memoryConsolidationRollbackApplications)
@@ -5618,8 +5618,8 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
 
   /** D3 RESIDUAL (closed 2026-07-28) — see {@link FileMemoryConsolidationReceiptStore.flush}. */
   private async flush(): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-    await writeFileExclusively(this.filePath, async () => {
+    await mkdir(this.file.directory.directory, { recursive: true, mode: 0o700 });
+    await writeFileExclusively(this.file.path, async () => {
       await this.mergeExternalResults();
       const payload = {
         version: 1,
@@ -5627,14 +5627,14 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
           .map(memoryConsolidationRollbackApplyResultToJson)
       };
       return `${JSON.stringify(payload, null, 2)}\n`;
-    });
+    }, this.file.directory.writeOptions());
   }
 
   /** Adopt rollback applications another writer added since this instance loaded. Append-only. */
   private async mergeExternalResults(): Promise<void> {
     let raw: unknown;
     try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      raw = JSON.parse(await this.file.readText()) as unknown;
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -19460,4 +19460,10 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
     return undefined;
   }
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
+}
+import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js";
+/** Release the dispatch lease `owner` took. One that is gone, or that another process holds now, is left as it is: a finished save is not reported as failed for it. */
+async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<void> {
+  try { if (await readlink(lock) === owner) await unlink(lock); }
+  catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
 }

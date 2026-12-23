@@ -35,7 +35,12 @@ vi.mock("./verify-gate.js", async (importOriginal) => {
   };
 });
 beforeEach(() => { discovery.reads.length = 0; discovery.built = 0; });
+// The shell tool runs, and its evidence names, the shell OMEGA_SHELL or SHELL resolves; the default keeps the baseline host-independent.
+beforeEach(() => { vi.stubEnv("OMEGA_SHELL", ""); vi.stubEnv("SHELL", ""); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
+// Since re-pinned for file_write's append mode, the only change: its longer description, the `mode` property
+// (overwrite | append) and `idempotent: false` in each recorded request.
 const BASELINE = resolve(import.meta.dirname, "verify-gate-off-baseline.fixture.json");
 const roots: string[] = [];
 function workspace(files: Record<string, string> = { "package.json": JSON.stringify({ name: "p", scripts: { test: "node t.js" } }) }): string {

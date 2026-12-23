@@ -52,7 +52,7 @@ Each cell below is backed by a wire-format test ([how the matrix is built](index
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:399-417`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4354-4383`. The provider class: `packages/core/src/models.ts:1065-1117`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:399-417`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4354-4383`. The provider class: `packages/core/src/models.ts:1084-1136`.
 
 </details>
 
@@ -142,7 +142,7 @@ When the server is not running, the run fails with `fetch failed`. When it answe
 
 <details><summary>Source</summary>
 
-The request, its headers and errors: `packages/core/src/models.ts:1242-1288`. The body and `stream_options`: `packages/core/src/models.ts:1589-1695`. Tool names: `packages/core/src/models.ts:8189-8209`.
+The request, its headers and errors: `packages/core/src/models.ts:1261-1308`. The body and `stream_options`: `packages/core/src/models.ts:1610-1732`. Tool names: `packages/core/src/models.ts:8241-8261`.
 
 </details>
 
@@ -408,7 +408,7 @@ The tests on this page check three of them against the local server: no `apiKey`
 
 <details><summary>Source</summary>
 
-The Chat Completions provider's only output-token cap option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:949-954`; none in `packages/core/src/chat-completions-vendor-options.ts:15-30`), and a spend budget's default allowance comes from `limits` (`packages/core/src/models.ts:937-948`); `max_tokens` comes from the request's `maxOutputTokens`, else `defaultMaxOutputTokens`, at `packages/core/src/models.ts:1679-1682`, and the runtime sets that from its spend plan, `modelSettings.maxOutputTokens` or `pidBudgetController` at `packages/core/src/runtime.ts:5402-5409`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`).
+The Chat Completions provider's only output-token cap option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:959-964`; none in `packages/core/src/chat-completions-vendor-options.ts:15-30`), and a spend budget's default allowance comes from `limits` (`packages/core/src/models.ts:947-958`); `max_tokens` comes from the request's `maxOutputTokens`, else `defaultMaxOutputTokens`, at `packages/core/src/models.ts:1714-1719`, and the runtime sets that from its spend plan, `modelSettings.maxOutputTokens` or `pidBudgetController` at `packages/core/src/runtime.ts:5439-5446`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`).
 
 </details>
 

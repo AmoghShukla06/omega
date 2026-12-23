@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/release-gates.md": {
-      "packages/cli/src/cli-main.ts:1767-1963": [{ "text": "process.exitCode = interruptCode = code;", "sha": "85ba3bf012b3" }],
+      "packages/cli/src/cli-main.ts:1801-1997": [{ "text": "process.exitCode = interruptCode = code;", "sha": "619e0a0f6a9f" }],
       "packages/cli/src/framework-command.ts:557-587": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "5beddf5b771f" }],
       "packages/cli/src/proof-command.ts:202": [{ "text": "const ok = summary.integrity !== \"mismatch\" && (!requirePassed || summary.passed) && proofIntegrityRequirementMet(args, summary);", "sha": "07b9c87c33cf" }],
       "packages/cli/src/proof-command.ts:376-392": [{ "text": "function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: readonly string[]): string {", "sha": "1f8fb8934a05" }],
@@ -28,7 +28,7 @@
       "packages/cli/src/release-command.ts:4856-4874": [{ "text": "function listedResultCounts(raw: JsonObject, keys: readonly string[]): { readonly passed: number; readonly failed: number } | undefined {", "sha": "eefe6f57a6ca" }],
       "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
       "packages/cli/src/release-command.ts:718-730": [{ "text": "async function releaseList(args: string[], io: ReleaseCommandIo): Promise<void> {", "sha": "4fb2934af4dc" }],
-      "packages/core/src/agent-contract.ts:261-303": [{ "text": "export const OMEGA_AGENT_CONTRACT_POLICIES = {", "sha": "f22fa9ae699a" }],
+      "packages/core/src/agent-contract.ts:262-304": [{ "text": "export const OMEGA_AGENT_CONTRACT_POLICIES = {", "sha": "f22fa9ae699a" }],
       "packages/core/src/evidence-integrity.ts:59-61": [{ "text": "export function omegaEvidenceDigest(value: unknown): string {", "sha": "ff2be35e278a" }],
       "packages/core/src/evidence-integrity.ts:70-80": [{ "text": "export function withOmegaEvidenceIntegrity<T>(value: T): T {", "sha": "a8cec696942a" }],
       "packages/core/src/evidence-integrity.ts:88-109": [{ "text": "export function verifyOmegaEvidenceIntegrity(value: unknown): OmegaEvidenceIntegrityCheck {", "sha": "47fe6369202c" }],
@@ -101,7 +101,7 @@
       "packages/core/src/releases.ts:7207-7209": [{ "text": "function defaultReleasePolicyName(environment: AgentReleaseEnvironment | undefined): keyof typeof OMEGA_AGENT_RELEASE_POLICIES {", "sha": "203347a845e4" }],
       "packages/core/src/releases.ts:789-881": [{ "text": "/**", "sha": "d1271c3ceca2" }],
       "packages/core/src/sqlite.ts:1247-1249": [{ "text": "async createRelease(input: AgentReleaseCreateInput): Promise<AgentReleaseRecord> {", "sha": "5e60581ae6d6" }],
-      "packages/core/src/sqlite.ts:3907-3913": [{ "text": "function refuseEditedSqliteProofReceipt<T extends OmegaProofReceiptRecordCreateInput | OmegaProofReceiptRecord>(input: T): T {", "sha": "e2825b05159c" }],
+      "packages/core/src/sqlite.ts:3918-3924": [{ "text": "function refuseEditedSqliteProofReceipt<T extends OmegaProofReceiptRecordCreateInput | OmegaProofReceiptRecord>(input: T): T {", "sha": "e2825b05159c" }],
       "packages/memory/src/contracts.ts:1044-1054": [{ "text": "/**", "sha": "5428b7fa41ce" }],
       "packages/memory/src/contracts.ts:1071-1094": [{ "text": "/** Validate a subject's declared risk tier when present. Throws on any unrecognized value. */", "sha": "307ad544edb2" }],
       "packages/memory/src/contracts.ts:882-957": [{ "text": "export type PromotionBlastRadiusScope = \"process\" | \"tenant\" | \"org\" | \"global\";", "sha": "3491538abaa3" }],

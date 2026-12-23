@@ -116,17 +116,28 @@ describe("RemoteSandbox.inspectCommand parity with run", () => {
       refusal: /^Sandbox command-approval requires_approval \(risk [a-z]+\): /
     },
     {
-      // run's line checks match commandAllowlist on the program name only and never walk the line for it, so neither does
-      // inspectCommand: with commandAllowlist alone, run sends this line.
-      name: "a line under commandAllowlist alone, matched on the program name only (no line walk), which run sends",
+      // run's line checks walk the line for commandAllowlist alone, as Docker does: every program it starts must be listed.
+      name: "a line under commandAllowlist alone, walked by run's line checks",
       policy: { commandAllowlist: ["sh"] },
       command: { command: "sh", args: ["-c", "curl x"] },
+      refusal: /^Sandbox command is not in commandAllowlist: curl/
+    },
+    {
+      name: "a line under commandDenylist alone, walked by run's line checks",
+      policy: { commandDenylist: ["rm"] },
+      command: { command: "sh", args: ["-c", "rm -rf project"] },
+      refusal: "Sandbox command is denied by policy: rm"
+    },
+    {
+      name: "a listed line under commandAllowlist alone, which run sends",
+      policy: { commandAllowlist: ["sh", "echo"] },
+      command: { command: "sh", args: ["-c", "echo hi"] },
       refusal: undefined
     },
     {
       // With commandApproval set, run's line checks walk the line and grade every program it starts.
       name: "a line under commandAllowlist and commandApproval, walked by run's line checks",
-      policy: { commandAllowlist: ["sh"], commandApproval: { deny: ["curl"] } },
+      policy: { commandAllowlist: ["sh", "curl"], commandApproval: { deny: ["curl"] } },
       command: { command: "sh", args: ["-c", "curl x"] },
       refusal: /^Sandbox command-approval denied \(risk [a-z]+\): /
     },

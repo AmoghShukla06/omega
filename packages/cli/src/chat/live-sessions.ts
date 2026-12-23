@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { resolveGitRoot } from "./directory-trust.js";
 import { ownField } from "../own-fields.js";
 
 export const LIVE_SESSION_PROTOCOL = "omega-live-session/v1";
@@ -29,6 +30,8 @@ export interface LiveSessionEntry {
   readonly costUsd: number;
   readonly costPriced: boolean;
   readonly pendingApprovals: number;
+  /** A 0600 local socket for automation to submit prompts without typing into the composer. */
+  readonly controlSocket?: string;
   readonly model?: string;
   /** Set when the chat runs in a worktree it was started with (`omega chat --worktree <name>`). */
   readonly worktree?: string;
@@ -65,6 +68,7 @@ export interface RegisterLiveSessionInput {
   readonly pid?: number;
   readonly now?: () => Date;
   readonly model?: string;
+  readonly controlSocket?: string;
   readonly worktree?: string;
   readonly approvalsTracked?: boolean;
 }
@@ -93,6 +97,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     costUsd: 0,
     costPriced: false,
     pendingApprovals: 0,
+    ...(input.controlSocket !== undefined ? { controlSocket: input.controlSocket } : {}),
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(input.approvalsTracked === false ? { approvalsTracked: false as const } : {})
@@ -190,6 +195,36 @@ export function listLiveSessions(options: {
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
+/**
+ * Find live chats in the same checkout, excluding the process asking the question. Worktrees have
+ * different absolute workspace paths, so they do not trigger the shared-checkout warning.
+ */
+export function listConcurrentLiveSessions(
+  workspace: string,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly pid?: number;
+    readonly isAlive?: (pid: number) => boolean;
+    readonly prune?: boolean;
+  } = {}
+): LiveSessionEntry[] {
+  const { pid = process.pid, ...listOptions } = options;
+  const resolvedWorkspace = path.resolve(workspace);
+  if (isNamedOmegaWorktree(resolvedWorkspace)) return [];
+  const workspaceKey = checkoutKey(resolvedWorkspace);
+  return listLiveSessions(listOptions).filter((entry) =>
+    entry.pid !== pid && entry.worktree === undefined && checkoutKey(entry.workspace) === workspaceKey
+  );
+}
+
+function isNamedOmegaWorktree(workspace: string): boolean {
+  return /[\\/]\.omega[\\/]worktrees[\\/][^\\/]+$/u.test(workspace);
+}
+
+function checkoutKey(workspace: string): string {
+  return path.resolve(resolveGitRoot(workspace) ?? workspace);
+}
+
 function readEntry(file: string): LiveSessionEntry | undefined {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -211,6 +246,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       costUsd: typeof parsed.costUsd === "number" && Number.isFinite(parsed.costUsd) ? parsed.costUsd : 0,
       costPriced: parsed.costPriced === true,
       pendingApprovals: typeof parsed.pendingApprovals === "number" && parsed.pendingApprovals > 0 ? Math.floor(parsed.pendingApprovals) : 0,
+      ...(typeof parsed.controlSocket === "string" ? { controlSocket: parsed.controlSocket } : {}),
       ...(typeof parsed.model === "string" ? { model: parsed.model } : {}),
       ...(typeof parsed.worktree === "string" ? { worktree: parsed.worktree } : {}),
       ...(parsed.approvalsTracked === false ? { approvalsTracked: false as const } : {})

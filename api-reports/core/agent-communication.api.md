@@ -43,6 +43,26 @@ export function agentCommitmentToJson(commitment: AgentCommitment): JsonObject;
 // @public (undocumented)
 export type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
+// @public
+export interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+export interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
 // @public (undocumented)
 export interface AgentDeliberationContribution {
     // (undocumented)
@@ -121,6 +141,8 @@ export interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -143,7 +165,7 @@ export interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-export type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+export type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 export function agentInteractionEventToJson(event: AgentInteractionEvent): JsonObject;
@@ -387,7 +409,7 @@ export interface AgentTask {
     // (undocumented)
     readonly parentTaskId?: string;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly status: AgentTaskStatus;
     // (undocumented)
@@ -664,6 +686,8 @@ interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -675,6 +699,7 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public

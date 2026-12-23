@@ -1,4 +1,5 @@
 import path from "node:path";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import {
   FilePermissionStore,
   createId,
@@ -73,6 +74,8 @@ export interface RawElicitationRequest {
   readonly requestedSchema?: unknown;
   /** Optional explicit id (else one is minted); lets the producer correlate its call. */
   readonly id?: string;
+  /** Cancels the pending form when the MCP tool call is interrupted or the client closes. */
+  readonly signal?: AbortSignal;
 }
 
 export type ElicitationContentValue = string | number | boolean;
@@ -216,13 +219,13 @@ export const acceptElicitation = (content: ElicitationContent): ElicitationResul
 export const declineElicitation = (): ElicitationResult => ({ action: "decline" });
 export const cancelElicitation = (): ElicitationResult => ({ action: "cancel" });
 /** The security kernel's queue file for `workspaceRoot` (same path `omega permissions` uses by default). */
-export function elicitationStorePath(workspaceRoot: string): string {
-  return path.join(workspaceRoot, ".omega", "tool-permissions.json");
+export function elicitationStorePath(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "tool-permissions.json");
 }
 
 /** A `FilePermissionStore` bound to the queue file for `workspaceRoot`. */
-export function openElicitationQueue(workspaceRoot: string): PermissionStore {
-  return new FilePermissionStore(elicitationStorePath(workspaceRoot));
+export function openElicitationQueue(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): PermissionStore {
+  return new FilePermissionStore(elicitationStorePath(workspaceRoot, env));
 }
 
 /** The schema (never values) recorded in the queue so a watcher can see what was asked. */
@@ -352,9 +355,26 @@ export function createTuiElicitationController(deps: ElicitationControllerDeps):
         await settle(entry, declineElicitation(), false);
         return declineElicitation();
       }
-      const answered = new Promise<ElicitationResult>((resolve) => pending.set(request.id, { request, recordId, resolve }));
-      surface(request);
-      return answered;
+      let abort: (() => void) | undefined;
+      const answered = new Promise<ElicitationResult>((resolve) => {
+        pending.set(request.id, { request, recordId, resolve });
+        if (raw.signal !== undefined) {
+          const onAbort = (): void => {
+            raw.signal?.removeEventListener("abort", onAbort);
+            abort = undefined;
+            void settle({ request, recordId, resolve }, cancelElicitation(), false);
+          };
+          if (raw.signal.aborted) onAbort();
+          else {
+            raw.signal.addEventListener("abort", onAbort, { once: true });
+            abort = () => raw.signal?.removeEventListener("abort", onAbort);
+          }
+        }
+      });
+      if (pending.has(request.id)) surface(request);
+      const result = await answered;
+      abort?.();
+      return result;
     },
     onElicitation(next) {
       surface = next;

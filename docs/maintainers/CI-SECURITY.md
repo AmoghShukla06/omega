@@ -7,9 +7,10 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 
 | Workflow | Job | What it proves |
 | --- | --- | --- |
-| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `workspace-tests`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
+| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `workspace-tests`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate, the blocking Windows subagent suites (`platform-macos` and the Windows smoke steps report without gating until they have passed once), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
+| `confinement.yml` | `confinement-macos`, `confinement-linux` | the live sandbox tests ran on macOS and Linux and none was skipped (`scripts/confinement-tests.mjs`); runs on changes to confinement code and on every push to `develop` |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
 | `security-gitleaks.yml` | `gitleaks` | plain gitleaks over the working tree with `.gitleaks.toml`, inline allow comments ignored |
 | `security.yml` | `workflow-policy` | every workflow, and every local action a workflow uses, passes the workflow policy, actionlint and zizmor |
@@ -346,6 +347,16 @@ These are settings and registrations only the owner can make. Until each is done
    provisioned in the `github-release` environment and its SPKI public key (`scripts/release/release-signing-public.pem`,
    SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. Repository variable
    `REQUIRE_RELEASE_SIGNING=true` will be flipped only after the next release dry run signs and verifies cleanly.
+10. Publish the VS Code extension (optional). `publish.yml`'s `publish-vscode` job runs only when dispatched by hand
+    with `publish_vscode`. Create the environment `vscode-publish`, set up as in step 3, with the secret `VSCE_PAT`: a
+    VS Code Marketplace token for the publisher `future-agi`. Without it the job refuses. The job also publishes the
+    same `.vsix` to Open VSX, and skips that step until both of these exist:
+    - The secret `OVSX_PAT` in the same environment: an open-vsx.org access token whose account owns the
+      `future-agi` namespace (create it once with `npx ovsx@0.10.2 create-namespace future-agi`). Without it the
+      step prints a notice and passes.
+    - The repository variable `OVSX_PUBLISH_ENABLED` set to `true`.
+    After the first publish succeeds, update `docs/public-docs/get-started/editor-extension.md`, which says that the
+    extension is not on either marketplace yet.
 
 The npm trusted publisher is bound to the file name `publish.yml` and the `npm-publish` environment:
 renaming any of them breaks publishing until the registrations are updated.

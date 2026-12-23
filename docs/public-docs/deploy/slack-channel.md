@@ -14,12 +14,14 @@ Connect one deployed entry to Slack through an operator-configured channel that 
 1. In the host's `startAgentServer` call, set `slack` with `deploymentId`, `entryId`, `teamId`, `appId`, `botUserId`, `allowedChannels`, `allowedUsers`, `signingSecretRef: { env: "SLACK_SIGNING_SECRET" }`, and `botTokenRef: { env: "SLACK_BOT_TOKEN" }`.
 2. Point the app's Events API request URL at your server's `/channels/slack/<entryId>` endpoint and subscribe to the relevant Events API events for user messages and `app_mention`.
    Slack sends events with `POST`, and the endpoint verifies the Slack v0 signature instead of requiring a deployment bearer token.
-3. Send a message or mention the app from an allowed user in an allowed channel.
+3. In an allowed channel, the bot requires an explicit mention by default. Set `requireMention: false` to answer every allowed message, or `requireMention: true` to require a mention in DMs too. DMs default to not requiring a mention.
+4. Set `threadMentionOnly: true` with the default mention policy to activate a thread after its first mention. Later unmentioned messages in that same Slack thread are answered, while unrelated channel messages remain ignored. This activation survives a serve restart when a durable channel inbox is configured.
+5. Send a message or mention the app from an allowed user in an allowed channel.
    The message starts or continues an entry-bound Studio thread keyed by the Slack channel and root message timestamp.
    Other allowed users can continue the same thread, and the final answer returns in that Slack thread after a successful run finishes.
-4. To admit DMs from allowed users, set `allowDirectMessages: true`.
+6. To admit DMs from allowed users, set `allowDirectMessages: true`.
    DM channels do not need an `allowedChannels` entry when this option is enabled.
-5. In host code (`startAgentServer`), set `directMessages: "flat"` with `allowDirectMessages: true` to answer top-level DMs without a Slack thread.
+7. In host code (`startAgentServer`), set `directMessages: "flat"` with `allowDirectMessages: true` to answer top-level DMs without a Slack thread.
    Consecutive top-level DMs from that DM channel then continue one Studio thread, and replies and approval prompts post without `thread_ts`.
 
 ## Run it with omega serve
@@ -46,7 +48,7 @@ Instead of configuring the mount in host code, use `omega serve --channels-confi
 }
 ```
 
-`approvers` is optional, as in host code, and so is `allowedBots`: exact, non-empty Slack bot ids whose posts thread context may quote, empty by default. Set the variables the file names (each at least 16 characters), and the deployment's token, then start the server:
+`approvers` is optional, as in host code, and so is `allowedBots`: exact, non-empty Slack bot ids whose posts thread context may quote, empty by default. `requireMention` and `threadMentionOnly` take the host-code defaults: a channel message runs only when it mentions the bot, so set `requireMention: false` to answer every message in an allowed channel. Set the variables the file names (each at least 16 characters), and the deployment's token, then start the server:
 
 <!-- verified-by: examples/docs/integrations/channels/serve-channels-config.test.ts -->
 ```bash
@@ -98,7 +100,7 @@ When a run returns a list of content parts or an object whose `content` holds th
 - **Delivery progress:** The channel stores files with the reply before sending. The progress count tracks either one captioned reply or the separate text chunks and files.
 - **Studio inspection:** On the completed channel turn, look below the answer text for the file name, decoded size and `Sent by <agent> in this turn`. Choose **Open** for a supported type or **Download** to save it. If the row is missing, use **⋯ → Export turn** and inspect `output` (or `output.content`) in the saved JSON. See [Studio file rows](studio-thread.md#open-or-download-a-file-an-agent-sent) for supported types. The run has no Slack destination or delivery receipt; check the original Slack thread for the attachment or a `Not attached:` notice. When the serve would hold a file back (over 20 MB, an 11th file, or past 25 MB in one reply), the row reads `Not sent to the chat: too large (21.0 MB; the limit is 20 MB). Ask Desk for a smaller copy, or download it here.`, `Not sent to the chat: too many files (the limit is 10 in one reply). Ask Desk for the rest in another message.` or `Not sent to the chat: over the 25 MB limit for one reply. Ask Desk to send it in a separate message.`, with **Download** still on the row. Studio works this out from the same caps; it does not report a Slack-side upload failure. See [Studio file rows](studio-thread.md#open-or-download-a-file-an-agent-sent).
 - **After a restart:** The channel skips a recorded one-post reply even if the reply format changes. A separate reply records its format before the first part goes out, and a restart sends the unsent chunks in that format. A reply whose progress predates format recording resumes in the configured format with its stored text.
-- **Other output:** Any other output keeps its text or JSON reply.
+- **Other output:** When the output is an agent step's record, which holds the run's ids beside the answer, the reply is the answer alone. When parallel agent steps join into one output, the reply is each agent's answer under its agent's id, in the order of the join. An answer cut at a length limit ends with a line such as `Cut at the model's output limit.` Any other output keeps its text or JSON reply.
 
 ## Run-control posts
 
@@ -237,9 +239,9 @@ Notices, held replies and the cancel text: `packages/agent-server/src/serve/moun
 
 <details><summary>Source</summary>
 
-Slack preview settings: `packages/agent-server/src/channels/slack-handler.ts:76`, `packages/agent-server/src/channels/slack-handler.ts:624-626`, `packages/cli/src/serve-channels-config.ts:80-85` and `packages/cli/src/serve-channels-config.ts:184-191`. The post-decision run join omits progress (`packages/agent-server/src/channels/slack-handler.ts:999-1009`). Studio shows and performs the export in `packages/studio-ui/src/story/TurnMenu.tsx:145-146` and `packages/studio-ui/src/story/TurnMenu.tsx:160-162`. An earlier turn keeps its **⋯** in sight: `packages/studio-ui/src/story/story.css:219-221`. The held note: `packages/studio-ui/src/story/HeldNote.tsx:16-28`, from `packages/agent-server/src/serve/mounts/channels-slack.ts:116-122`. The turn's agents: `packages/studio-ui/src/team/turn-team.tsx:21-52`, recorded as `studio.agent_run` events by `packages/studio/src/runs/agent-run-tap.ts:26-37`.
+Slack preview settings: `packages/agent-server/src/channels/slack-handler.ts:80`, `packages/agent-server/src/channels/slack-handler.ts:641-643`, `packages/cli/src/serve-channels-config.ts:80-85` and `packages/cli/src/serve-channels-config.ts:184-191`. The post-decision run join omits progress (`packages/agent-server/src/channels/slack-handler.ts:1016-1026`). Studio shows and performs the export in `packages/studio-ui/src/story/TurnMenu.tsx:145-146` and `packages/studio-ui/src/story/TurnMenu.tsx:160-162`. An earlier turn keeps its **⋯** in sight: `packages/studio-ui/src/story/story.css:219-221`. The held note: `packages/studio-ui/src/story/HeldNote.tsx:16-28`, from `packages/agent-server/src/serve/mounts/channels-slack.ts:116-122`. The turn's agents: `packages/studio-ui/src/team/turn-team.tsx:21-52`, recorded as `studio.agent_run` events by `packages/studio/src/runs/agent-run-tap.ts:26-37`.
 
-The final-chunk retry policy is in `packages/agent-server/src/serve/mounts/channel-send.ts:358` and `packages/gateway/src/send-retry.ts:45-58`. The server creates the inbox in `packages/agent-server/src/serve/agent-server.ts:469`; the duplicate check and pruning are in `packages/agent-server/src/serve/mounts/channel-inbox.ts:215-229` and `packages/agent-server/src/serve/mounts/channel-inbox.ts:502-512`.
+The final-chunk retry policy is in `packages/agent-server/src/serve/mounts/channel-send.ts:338` and `packages/gateway/src/send-retry.ts:45-58`. The server creates the inbox in `packages/agent-server/src/serve/agent-server.ts:469`; the duplicate check and pruning are in `packages/agent-server/src/serve/mounts/channel-inbox.ts:215-229` and `packages/agent-server/src/serve/mounts/channel-inbox.ts:502-512`.
 
 </details>
 

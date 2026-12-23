@@ -804,9 +804,35 @@ describe("session lifecycle slash commands", () => {
     });
   });
 
+  it("forks from a requested turn without copying later turns", async () => {
+    const h = await createHarness(true);
+    h.history.push(
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "second answer" },
+      { role: "user", content: "third request" },
+      { role: "assistant", content: "third answer" }
+    );
+
+    await h.run("/fork branch-at-two 2 --json");
+
+    const forked = (await h.store.list()).find((record) => record.metadata?.chatSessionId === "branch-at-two");
+    expect(forked?.metadata?.transcript).toEqual([
+      { role: "user", content: "first persistent turn" },
+      { role: "assistant", content: "first reply" },
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "second answer" }
+    ]);
+    expect(h.history.map((message) => message.content)).toEqual([
+      "first persistent turn", "first reply", "second request", "second answer"
+    ]);
+    expect(jsonLines(h.output())[0]).toMatchObject({
+      fork: { ok: true, sessionId: "branch-at-two", turns: 2, switched: true }
+    });
+  });
+
   it("emits typed JSON command errors for malformed lifecycle arguments before mutating", async () => {
     for (const line of [
-      "/fork a b --json",
+      "/fork a b c --json",
       "/delete confirm extra --json",
       "/delete extra",
       "/resume a b"
@@ -1543,25 +1569,37 @@ describe("/offload — session handoff to the personal service", () => {
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
   });
 
-  it("/offload review says no runner is armed and recommends real shipped runner commands (f0004)", async () => {
+  it("/offload says that this version has no runner, that the task stays queued, and how to run it now (f0004)", async () => {
     // / f0004: with no runner armed, /offload must never tell users to start the
-    // non-shipped `omega personal` daemon; it marks handoffs record-only and points to real commands.
+    // non-shipped `omega personal` daemon, or name `omega worker`, which drains another queue.
     const store = await offloadStore();
     const h = await createHarness({ handoffStore: store, runnerArmed: () => false });
+    const plain = "This version of Omega has no runner for this queue: the task stays queued and nothing runs it.";
+    const runNow = 'omega run --spec <file> --input "<task>"';
+    for (const line of ["/offload finish migrating the scheduler tests", "/cloud finish migrating the scheduler tests", "/offload confirm"]) {
+      const reply = await createHarness({ handoffStore: await offloadStore(), runnerArmed: () => false });
+      await reply.run(line);
+      expect(reply.output(), line).toContain("queued, not started: ");
+      expect(reply.output(), line).toContain(plain);
+      expect(reply.output(), line).toContain(runNow);
+      expect(reply.output(), line).not.toMatch(/armed|omega worker/u);
+    }
+    const preview = await createHarness({ handoffStore: await offloadStore(), runnerArmed: () => false });
+    await preview.run("/offload");
+    expect(preview.output()).toContain("This version of Omega has no runner for this queue: the task would stay queued");
+
     await h.run("/offload finish migrating the scheduler tests");
     await h.run("/offload review");
     const text = h.output();
     expect(text).not.toContain("still running");
     expect(text).not.toContain("omega personal");
-    expect(text).toContain("record-only");
-    expect(text).toContain("omega worker --watch");
-    expect(text).toContain("omega run --spec");
-    expect(text).toMatch(/pending: not started — no runner is armed, so this handoff is record-only and nothing is running it\./);
+    expect(text).not.toContain("omega worker");
+    expect(text).toContain(`pending: not started. ${plain}`);
     await h.run("/offload list");
     const listOut = h.output();
     expect(listOut).not.toContain("omega personal");
-    expect(listOut).toContain("runner: not armed — pending handoffs are record-only until a runner drains them");
-    expect(listOut).toContain("omega worker --watch");
+    expect(listOut).toContain("runner: none. This version of Omega has no runner for this queue: pending tasks stay queued");
+    expect(listOut).not.toContain("omega worker");
 
     const json = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await json.run("/offload another task --json");
@@ -1569,7 +1607,8 @@ describe("/offload — session handoff to the personal service", () => {
     expect(pushReceipt.offload.runner).toBe("not-armed");
     expect(pushReceipt.offload.recordOnly).toBe(true);
     expect(pushReceipt.offload.next).not.toContain("omega personal");
-    expect(pushReceipt.offload.next).toContain("omega worker --watch");
+    expect(pushReceipt.offload.next).toContain(runNow);
+    expect(pushReceipt.offload.next).not.toContain("omega worker --watch");
 
     await json.run("/offload review --json");
     expect(jsonLines(json.output())[1]).toMatchObject({ offloadReview: { ok: true, status: "pending", runner: "not-armed" } });
@@ -1597,5 +1636,36 @@ describe("/offload — session handoff to the personal service", () => {
     const settled = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await settled.run("/offload review");
     expect(settled.output()).toContain("completed (run run-9), with no artifact to review");
+  });
+
+  it("/offload list and review show a waiting retry, and warn when a failed run may have started", async () => {
+    const store = await offloadStore();
+    const h = await createHarness({ handoffStore: store, runnerArmed: () => true });
+    await h.run("/offload fix the parser");
+    await drainPendingSessionHandoffs({
+      store,
+      now: T0,
+      fire: async () => ({ status: "failed", attemptState: "not-started", detail: "worker unreachable" })
+    });
+    const retryAt = new Date(T0 + 1_000).toISOString();
+    await h.run("/offload list");
+    expect(h.output()).toContain(`did not start, retrying after ${retryAt}: worker unreachable`);
+    await h.run("/offload review");
+    expect(h.output()).toContain("pending: attempt 1 did not start: worker unreachable");
+    expect(h.output()).toContain(`the runner tries it again after ${retryAt}.`);
+    const unarmed = await createHarness({ handoffStore: store, runnerArmed: () => false });
+    await unarmed.run("/offload review");
+    expect(unarmed.output()).toContain("This version of Omega has no runner for this queue, so nothing retries it. To run it now: omega run --spec");
+    await unarmed.run("/offload review --json");
+    expect(jsonLines(unarmed.output()).at(-1)).toMatchObject({
+      offloadReview: { status: "pending", attempt: { count: 1, state: "not-started", retryAt, detail: "worker unreachable" } }
+    });
+
+    await drainPendingSessionHandoffs({ store, now: T0 + 1_000, fire: async () => { throw new Error("connection dropped"); } });
+    const unknown = await createHarness({ handoffStore: store, runnerArmed: () => true });
+    await unknown.run("/offload list");
+    expect(unknown.output()).toContain("failed (may have started): connection dropped");
+    await unknown.run("/offload review");
+    expect(unknown.output()).toContain("it may have started, so it was not retried — check for work it left behind before you re-run: /offload fix the parser");
   });
 });

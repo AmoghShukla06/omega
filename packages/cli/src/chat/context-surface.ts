@@ -1,4 +1,6 @@
-import type { LocalSandbox, MemoryBlock } from "@omega/core";
+import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { LocalSandbox, MemoryBlock, MemoryStore } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { offeredCommandLine } from "./command-retirement.js";
 import { buildMessagingHandoffPath } from "./connection-surface.js";
@@ -34,8 +36,13 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInputCostPreview } from "./input-cost-preview.js";
 import type { ChatCommandIo } from "./types.js";
+import { importAutoMemory, inspectAutoMemorySources, type AutoMemoryImportResult, type AutoMemoryPlatform, type AutoMemoryStatus } from "./memory-import-surface.js";
 import { writeOut } from "./utils.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { extractChatShareWorkflow, isChatShareHtml } from "./share-surface.js";
+import { isSavedWorkflowName, parseSavedWorkflowValue } from "./saved-workflows.js";
 
 interface ContextTurnContext {
   pendingTurnInput: string | undefined;
@@ -92,6 +99,7 @@ interface ChatImportStatusReceipt {
     readonly fileImportPreserved: true;
   };
   readonly rows: readonly ChatImportStatusRow[];
+  readonly autoMemory?: AutoMemoryStatus;
   readonly next: readonly string[];
   readonly safety: {
     readonly commandOnly: true;
@@ -133,6 +141,10 @@ export interface ContextSlashCommandsInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly sandbox: LocalSandbox;
+  /** The repo root and governed memory store used by `/import <provider> memory`; `/import <share.html>` checks trust for the same root. */
+  readonly workspaceRoot?: string;
+  readonly projectId?: string;
+  readonly memory?: MemoryStore;
   readonly pinnedContexts: ChatPinnedContext[];
   readonly persistPinnedContexts?: () => Promise<void>;
   readonly getSnapshot: () => ChatContextSnapshot;
@@ -146,6 +158,7 @@ export interface ContextSlashCommandsInput {
   readonly listMemoryBlocks?: () => Promise<readonly MemoryBlock[] | undefined>;
   /** whether each turn sends the project blocks to the model, and the per-turn cap; absent reads as not sent. */
   readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting;
+  readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
 }
 
 interface ChatContextNextReceipt {
@@ -290,6 +303,133 @@ interface ChatContextRemediationCommandPlan {
     | "model-workflow";
   readonly reason: string;
   readonly execution: "not-run";
+}
+
+interface SharedPageImportArgs {
+  readonly path: string;
+  readonly force: boolean;
+  readonly json: boolean;
+}
+
+function parseSharedPageImportArgs(line: string, globalJson: boolean): SharedPageImportArgs | undefined {
+  const parsed = parseContextArgs(line);
+  if (parsed.token !== "/import") return undefined;
+  const args = [...parsed.args];
+  let force = false;
+  for (let index = args.length - 1; index >= 0; index -= 1) {
+    if (args[index] === "--force") {
+      force = true;
+      args.splice(index, 1);
+    }
+  }
+  if (args.length !== 1 || !args[0]?.toLowerCase().endsWith(".html")) return undefined;
+  return { path: args[0], force, json: globalJson || parsed.json };
+}
+
+async function writeImportedWorkflow(workspaceRoot: string, destination: string, content: string, force: boolean): Promise<void> {
+  const target = path.resolve(workspaceRoot, destination);
+  const omegaDir = path.dirname(path.dirname(target));
+  const workflowDir = path.dirname(target);
+  for (const directory of [omegaDir, workflowDir]) {
+    try {
+      const stat = await lstat(directory);
+      if (stat.isSymbolicLink()) throw new Error(`${directory} is a symlink`);
+      if (!stat.isDirectory()) throw new Error(`${directory} is not a directory`);
+    } catch (error) {
+      if (error instanceof Error && !/ENOENT/u.test(error.message)) throw error;
+    }
+  }
+  await mkdir(workflowDir, { recursive: true });
+  try {
+    const stat = await lstat(target);
+    if (stat.isSymbolicLink()) throw new Error(`${destination} is a symlink`);
+    if (!stat.isFile()) throw new Error(`${destination} is not a regular file`);
+    if (!force) throw new Error(`${destination} already exists`);
+  } catch (error) {
+    if (error instanceof Error && !/ENOENT/u.test(error.message)) throw error;
+  }
+  const temporary = `${target}.${process.pid}.tmp`;
+  try {
+    await writeFile(temporary, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    await rename(temporary, target);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function importSharedWorkflow(input: ContextSlashCommandsInput, args: SharedPageImportArgs): Promise<boolean> {
+  let html: string;
+  try {
+    html = await input.sandbox.readFile(args.path);
+  } catch {
+    return false;
+  }
+  if (!isChatShareHtml(html)) return false;
+  const writeReceipt = (payload: Record<string, unknown>, human: string): void => {
+    writeOut(input.io, args.json ? `${JSON.stringify({ importWorkflow: payload })}\n` : human);
+  };
+  const rawWorkflow = extractChatShareWorkflow(html);
+  if (rawWorkflow === undefined) {
+    writeReceipt({ ok: false, reason: "no_workflow", path: args.path }, `\n  This share has no workflow to import: ${args.path}.\n`);
+    return true;
+  }
+  const loaded = parseSavedWorkflowValue(rawWorkflow);
+  if (!loaded.ok) {
+    writeReceipt({ ok: false, reason: loaded.reason, path: args.path, error: loaded.detail }, `\n  Workflow not imported: ${loaded.detail}\n`);
+    return true;
+  }
+  const workflowName = typeof loaded.workflow.name === "string"
+    ? loaded.workflow.name
+    : typeof loaded.workflow.id === "string" ? loaded.workflow.id : "";
+  if (!isSavedWorkflowName(workflowName)) {
+    writeReceipt({ ok: false, reason: "invalid_name", path: args.path, name: workflowName }, `\n  Workflow not imported: its name must be lower-case letters, digits and dashes, starting with a letter (at most 48).\n`);
+    return true;
+  }
+  const workspaceRoot = input.workspaceRoot ?? input.io.workspace ?? process.cwd();
+  const env = input.io.env ?? process.env;
+  if (!directoryTrustAllowsRelaxations({ workspaceRoot, env })) {
+    writeReceipt({ ok: false, reason: "directory_reduced", path: args.path, name: workflowName }, `\n  Workflow not imported: this directory is not trusted. Run /trust, then import the page again.\n`);
+    return true;
+  }
+  const destination = `.omega/workflows/${workflowName}.workflow.json`;
+  const destinationPath = path.join(workspaceRoot, destination);
+  let existing = false;
+  try {
+    const stat = await lstat(destinationPath);
+    existing = stat.isFile() || stat.isSymbolicLink();
+  } catch (error) {
+    if (!(error instanceof Error && /ENOENT/u.test(error.message))) throw error;
+  }
+  if (existing && !args.force) {
+    writeReceipt({ ok: false, reason: "file_exists", path: args.path, destination }, `\n  Workflow not imported: ${destination} already exists. Use /import ${args.path} --force to replace it.\n`);
+    return true;
+  }
+  if (input.io.confirm === undefined) {
+    writeReceipt({ ok: false, reason: "confirmation_required", path: args.path, destination }, `\n  Workflow found as /${workflowName}. Run this import in an interactive chat to approve writing ${destination}.\n`);
+    return true;
+  }
+  const approved = await input.io.confirm({
+    command: `install /${workflowName} to ${destination}`,
+    risk: "high",
+    factor: "workflow_import",
+    kind: "file_edit",
+    detail: `Install the validated workflow from ${args.path} as /${workflowName}.`,
+    grants: [],
+    workspaceContained: true
+  });
+  if (!approved) {
+    writeReceipt({ ok: false, reason: "declined", path: args.path, destination }, `\n  Workflow not imported: installation was declined.\n`);
+    return true;
+  }
+  try {
+    await writeImportedWorkflow(workspaceRoot, destination, `${JSON.stringify(loaded.workflow, null, 2)}\n`, args.force);
+    writeReceipt({ ok: true, path: args.path, destination, command: `/${workflowName}` }, `\n  Imported /${workflowName} to ${destination}. Restart chat to load the saved workflow command.\n`);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    writeReceipt({ ok: false, reason: "write_failed", path: args.path, destination, error: detail }, `\n  Workflow not imported: could not write ${destination} (${detail}).\n`);
+  }
+  return true;
 }
 
 export function createContextSlashCommands<Ctx extends ContextTurnContext>(
@@ -542,12 +682,19 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
       acceptsArgs: true,
       source: "builtin",
       run: async (line, ctx) => {
+        const memoryMode = parseImportMemoryMode(line);
+        if (memoryMode !== undefined) {
+          await runAutoMemoryImport(input, memoryMode.platform, memoryMode.json);
+          return;
+        }
         const statusMode = parseImportStatusMode(line);
         if (statusMode !== undefined) {
-          const receipt = await buildChatImportStatusReceipt(input.sandbox, statusMode.mode, statusMode.invokedAs);
+          const receipt = await buildChatImportStatusReceipt(input.sandbox, statusMode.mode, statusMode.invokedAs, input.workspaceRoot, input.io.env);
           writeOut(input.io, formatChatImportStatusReceipt(receipt, input.json || statusMode.json));
           return;
         }
+        const sharedPage = parseSharedPageImportArgs(line, input.json);
+        if (sharedPage !== undefined && await importSharedWorkflow(input, sharedPage)) return;
         await loadPromptIntoTurn(input, line, "/import", "import", ctx);
       }
     }
@@ -569,7 +716,9 @@ function contextWorkflow(input: ContextSlashCommandsInput): ChatWorkflowCockpitS
 async function buildChatImportStatusReceipt(
   sandbox: LocalSandbox,
   mode: ChatImportScanMode,
-  invokedAs: string
+  invokedAs: string,
+  workspaceRoot?: string,
+  env?: NodeJS.ProcessEnv
 ): Promise<ChatImportStatusReceipt> {
   const root = await listKnownImportDirectory(sandbox, ".");
   const claude = await listKnownImportDirectory(sandbox, ".claude");
@@ -584,6 +733,9 @@ async function buildChatImportStatusReceipt(
     childFileImportRow("codex-agents", "codex", ".codex/AGENTS.md", codex, "/import .codex/AGENTS.md")
   ];
   const rows = mode === "status" ? allRows : allRows.filter((row) => row.platform === mode);
+  const autoMemory = workspaceRoot === undefined
+    ? undefined
+    : await inspectAutoMemorySources(workspaceRoot, env ?? process.env);
   return {
     protocol: "omega-chat-import-status/v0",
     command: "/import status --json",
@@ -598,7 +750,8 @@ async function buildChatImportStatusReceipt(
       fileImportPreserved: true
     },
     rows,
-    next: buildImportStatusNext(rows),
+    ...(autoMemory !== undefined && (mode === "status" || mode === "claude" || mode === "codex") ? { autoMemory } : {}),
+    next: buildImportStatusNext(rows, autoMemory),
     safety: {
       commandOnly: true,
       modelTurn: false,
@@ -623,6 +776,11 @@ function formatChatImportStatusReceipt(receipt: ChatImportStatusReceipt, json: b
     const command = row.importCommand !== undefined ? ` -> ${row.importCommand}` : "";
     return `      ${row.platform.padEnd(7)} ${row.status.padEnd(10)} ${row.path}${suffix}${command}`;
   });
+  const autoMemoryRows = receipt.autoMemory === undefined ? [] : [
+    "    auto-memory:",
+    ...formatAutoMemoryStatusRow(receipt.autoMemory.claude),
+    ...formatAutoMemoryStatusRow(receipt.autoMemory.codex)
+  ];
   return [
     "",
     "  import status",
@@ -630,11 +788,60 @@ function formatChatImportStatusReceipt(receipt: ChatImportStatusReceipt, json: b
     `    present     : ${receipt.summary.present}/${receipt.summary.scanned}; missing=${receipt.summary.missing}; unreadable=${receipt.summary.unreadable}`,
     "    sources     :",
     ...rows,
+    ...autoMemoryRows,
     `    next        : ${receipt.next.join(" | ")}`,
     "    safety      : metadata-only | no file contents | do not supply credentials | no writes | no shell | no network | no model",
     "    note        : /import <path> still loads a workspace file as the next prompt",
     ""
   ].join("\n");
+}
+
+function parseImportMemoryMode(line: string): { readonly platform: AutoMemoryPlatform; readonly json: boolean } | undefined {
+  const parsed = parseContextArgs(line);
+  if (parsed.token !== "/import" || parsed.args.length !== 2 || parsed.args[1]?.toLowerCase() !== "memory") return undefined;
+  const platform = parsed.args[0]?.toLowerCase();
+  return platform === "claude" || platform === "codex" ? { platform, json: parsed.json } : undefined;
+}
+
+async function runAutoMemoryImport(
+  input: ContextSlashCommandsInput,
+  platform: AutoMemoryPlatform,
+  json: boolean
+): Promise<void> {
+  const workspaceRoot = input.workspaceRoot;
+  const workspaceId = input.projectId;
+  if (workspaceRoot === undefined || workspaceId === undefined || input.memory === undefined) {
+    writeOut(input.io, formatAutoMemoryUnavailable(platform, json || input.json));
+    return;
+  }
+  const result = await importAutoMemory(platform, workspaceRoot, workspaceId, input.memory, input.io.env ?? process.env);
+  writeOut(input.io, formatAutoMemoryImport(result, json || input.json));
+}
+
+function formatAutoMemoryImport(result: AutoMemoryImportResult, json: boolean): string {
+  if (json) return `${JSON.stringify({ importMemory: result })}\n`;
+  const skipped = result.skipped.length === 0
+    ? "none"
+    : result.skipped.map((item) => `${item.reason}=${item.sourceFile}#${item.entry}`).join(", ");
+  return [
+    "",
+    `  imported ${result.imported}/${result.scannedEntries} ${result.platform} memory entr${result.scannedEntries === 1 ? "y" : "ies"}`,
+    `    read back    : ${result.readBack}`,
+    `    skipped     : ${result.skipped.length} (${skipped})`,
+    "    status      : active learned conventions; inspect with /learned, undo one with /rollback <id>",
+    "    safety      : local-only | write-gated | no secrets printed | no model | no network",
+    ""
+  ].join("\n");
+}
+
+function formatAutoMemoryUnavailable(platform: AutoMemoryPlatform, json: boolean): string {
+  const result = { platform, imported: 0, skipped: 0, reason: "memory store is unavailable on this command surface", modelTurn: false };
+  return json ? `${JSON.stringify({ importMemory: result })}\n` : `\n  Could not import ${platform} memory: ${result.reason}.\n\n`;
+}
+
+function formatAutoMemoryStatusRow(source: AutoMemoryStatus[AutoMemoryPlatform]): readonly string[] {
+  const command = source.fileCount > 0 ? ` -> /import ${source.platform} memory` : "";
+  return [`      ${source.platform.padEnd(7)} ${source.status.padEnd(10)} ${source.directory} (${source.fileCount} file${source.fileCount === 1 ? "" : "s"})${command}`];
 }
 
 function parseImportStatusMode(line: string): { readonly mode: ChatImportScanMode; readonly json: boolean; readonly invokedAs: string } | undefined {
@@ -715,13 +922,15 @@ function directoryImportRow(
   return { id, platform, path: dirPath, kind: "directory", status: "present", entries: dir.entries.length };
 }
 
-function buildImportStatusNext(rows: readonly ChatImportStatusRow[]): readonly string[] {
+function buildImportStatusNext(rows: readonly ChatImportStatusRow[], autoMemory?: AutoMemoryStatus): readonly string[] {
   const importCommands = rows
     .filter((row) => row.status === "present")
     .map((row) => row.importCommand)
     .filter((command): command is string => command !== undefined);
   return [...new Set([
     ...importCommands,
+    ...((autoMemory?.claude.fileCount ?? 0) > 0 ? ["/import claude memory"] : []),
+    ...((autoMemory?.codex.fileCount ?? 0) > 0 ? ["/import codex memory"] : []),
     "/import <path>",
     "/load <path>",
     "/context --json",
@@ -1178,23 +1387,28 @@ async function loadPromptIntoTurn<Ctx extends ContextTurnContext>(
     return;
   }
   ctx.pendingTurnInput = loaded.prompt;
-  if (workflow !== undefined) {
-    const payload = {
-      ok: true,
-      path: rel,
-      chars: loaded.chars,
-      lines: loaded.lines,
-      target: "next_prompt",
-      pendingTurnQueued: true,
-      modelTurn: false,
-      workflow
-    };
+  const preview = input.previewInputCost !== undefined
+    ? await input.previewInputCost(`${command} ${rel}`)
+    : undefined;
+  const payload = {
+    ok: true,
+    path: rel,
+    chars: loaded.chars,
+    lines: loaded.lines,
+    target: "next_prompt",
+    pendingTurnQueued: true,
+    modelTurn: false,
+    ...(preview !== undefined ? { preview } : {}),
+    ...(workflow !== undefined ? { workflow } : {})
+  };
+  if (preview !== undefined || workflow !== undefined) {
     writeOut(input.io, parsed.json
       ? `${JSON.stringify({ [receiptKey]: payload })}\n`
       : [
           "",
           `  Loaded ${rel} into the next prompt (${loaded.chars} chars, ${loaded.lines} lines).`,
-          `  Workflow: ${formatWorkflowCockpitSummary(workflow)}`,
+          ...(preview !== undefined ? [`  Estimate: ~${preview.tokens.toLocaleString("en-US")} tokens${preview.costUsd !== undefined ? ` · ~$${preview.costUsd.toFixed(4)} input` : " · cost unavailable"}.`] : []),
+          ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
           ""
         ].join("\n"));
   }

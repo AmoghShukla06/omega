@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InMemoryMemoryStore, createProvenanceStampingMemoryStore, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent } from "@omega/core";
+import { InMemoryMemoryStore, createProvenanceStampingMemoryStore, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type OmegaSpeechProvider } from "@omega/core";
 import * as core from "@omega/core";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, Server as HttpServer } from "node:http";
+import * as https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { buildTurnInput, createWebChatServer, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
+import { buildTurnInput, createWebChatServer, WEB_ECHO_NOTICE, WEB_ECHO_TERMINAL_NOTE, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
+
+vi.mock("node:https", async () => {
+  const actual = await vi.importActual<typeof import("node:https")>("node:https");
+  return { ...actual, createServer: vi.fn(actual.createServer) };
+});
 
 /**
  * A vision-capable fixture provider that records the content parts of the last user message.
@@ -56,6 +62,53 @@ describe("omega web — dependency-free web chat GUI", () => {
     handle = undefined;
   });
 
+  it("says plainly when the page runs on the echo test model, and how to connect a real one", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    expect(handle.model).toBe("echo");
+    const echoHtml = await (await fetch(`${handle.url}/`)).text();
+    expect(echoHtml).toContain('id="echo-banner"');
+    expect(echoHtml).toContain(WEB_ECHO_NOTICE);
+    expect(echoHtml).toContain("<code>omega web --backend anthropic</code>");
+    expect(echoHtml).toContain("<code>omega web --backend claude-code --model sonnet</code>");
+    expect(WEB_ECHO_TERMINAL_NOTE).toContain(WEB_ECHO_NOTICE);
+    await handle.close();
+    handle = await createWebChatServer({ provider: new VisionCaptureProvider() });
+    expect(handle.model).toBe("vision-fixture");
+    const realHtml = await (await fetch(`${handle.url}/`)).text();
+    expect(realHtml).not.toContain('id="echo-banner"');
+  });
+
+  it("shows a microphone control and the browser recording path", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    const html = await (await fetch(`${handle.url}/`)).text();
+    expect(html).toContain('id="voice"');
+    expect(html).toContain("getUserMedia");
+    expect(html).toContain("/api/speech/transcribe");
+    expect(html).toContain("Voice input is not configured");
+  });
+
+  it("transcribes a recorded data URL for review in the composer", async () => {
+    const transcribe = vi.fn(async (input: { audio: Uint8Array; mimeType?: string; filename?: string }) => {
+      expect(input.audio).toEqual(new Uint8Array([1, 2, 3]));
+      return { text: "  transcribed prompt  " };
+    });
+    const speech = {
+      id: "speech-fixture",
+      supports: ["audio", "text"] as const,
+      transcribe,
+      synthesize: async () => ({ audio: new Uint8Array(), format: "wav", contentType: "audio/wav" })
+    } satisfies OmegaSpeechProvider;
+    handle = await createWebChatServer({ backend: "echo", speechProvider: speech });
+    const response = await apiFetch(handle, "/api/speech/transcribe", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ audio: "data:audio/webm;codecs=opus;base64,AQID", mimeType: "audio/webm;codecs=opus" })
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ text: "transcribed prompt" });
+    expect(transcribe).toHaveBeenCalledWith(expect.objectContaining({ mimeType: "audio/webm;codecs=opus", filename: "voice.webm" }));
+  });
+
   it("serves a self-contained HTML page (no build step / framework) on GET /", async () => {
     handle = await createWebChatServer({ backend: "echo" });
     const resp = await fetch(`${handle.url}/`);
@@ -64,6 +117,10 @@ describe("omega web — dependency-free web chat GUI", () => {
     const html = await resp.text();
     expect(html).toContain("<title>Omega Chat</title>");
     expect(html).toContain("/api/chat"); // the client posts here
+    expect(html).toContain('rel="manifest"'); // installable app metadata
+    expect(html).toContain("navigator.clipboard"); // copy responses on mobile
+    expect(html).toContain("Notification"); // completion notifications
+    expect(html).toContain("serviceWorker.register"); // offline shell registration
     expect(html).toContain("Omega Chat"); // header
     expect(html).toContain('id="tab-memory"'); // the Memory tab (native-memory differentiator)
     expect(html).toContain('id="tab-tools"'); // the Tools tab (governed-capability surface)
@@ -80,6 +137,33 @@ describe("omega web — dependency-free web chat GUI", () => {
     expect(html).not.toContain('id="tab-build"'); // agent creation belongs to managed Workforce
     // It is dependency-free: no script src / CDN / framework import.
     expect(html).not.toMatch(/<script\s+src=/i);
+  });
+
+  it("uses direct HTTPS and keeps the one-time launch URL on HTTPS when certificate paths are supplied", async () => {
+    const cert = path.join(tmpdir(), `omega-web-cert-${Date.now()}.pem`);
+    const key = path.join(tmpdir(), `omega-web-key-${Date.now()}.pem`);
+    writeFileSync(cert, "fixture certificate");
+    writeFileSync(key, "fixture key");
+    const secureServer = vi.spyOn(https, "createServer").mockImplementation(((options: unknown, listener: unknown) => {
+      expect(options).toMatchObject({ cert: expect.any(Buffer), key: expect.any(Buffer) });
+      return new HttpServer(listener as never) as never;
+    }) as never);
+    try {
+      handle = await createWebChatServer({ backend: "echo", tlsCert: cert, tlsKey: key });
+      expect(handle.url).toMatch(/^https:\/\//);
+      expect(handle.launchUrl).toMatch(/^https:\/\//);
+      expect(secureServer).toHaveBeenCalledTimes(1);
+    } finally {
+      await handle?.close();
+      handle = undefined;
+      secureServer.mockRestore();
+      rmSync(cert, { force: true });
+      rmSync(key, { force: true });
+    }
+  });
+
+  it("rejects a partial direct HTTPS configuration before binding", async () => {
+    await expect(createWebChatServer({ backend: "echo", tlsCert: "/tmp/omega-web-cert.pem" })).rejects.toThrow("must be provided together");
   });
 
   it("serves a browser <script> that actually PARSES (regression: template-literal escaping)", async () => {
@@ -491,7 +575,7 @@ describe("omega web — dependency-free web chat GUI", () => {
       contextManager: true,
       curiosity: true,
       toolSkill: true,
-      toolForge: true,
+      toolForge: false,
       pressure: true,
       embodiment: true,
       rotDetector: true
@@ -634,7 +718,11 @@ describe("omega web — refuses cross-origin and DNS-rebinding requests", () => 
   it("a non-loopback bind (--host 0.0.0.0) keeps the Origin check but cannot pin the Host", () => {
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", origin: "http://192.168.1.5:8919" })).toBeUndefined();
+    expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", scheme: "https", origin: "https://192.168.1.5:8919" })).toBeUndefined();
+    expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", scheme: "https", origin: "http://192.168.1.5:8919" })).toMatch(/cross-origin/);
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", origin: "https://evil.example" })).toMatch(/cross-origin/);
+    // Plain HTTP behind a TLS-terminating proxy: the page, and so its Origin, is https://<host>.
+    expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "chat.example.com", origin: "https://chat.example.com" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "127.0.0.1@evil.example:8919" })).toMatch(/Host/);
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "[::1]:8919", origin: "http://[::1]:8919" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "localhost:8919", origin: "null" })).toMatch(/cross-origin/);

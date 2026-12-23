@@ -4,6 +4,7 @@
 
 ```ts
 
+import { ContentPart } from '@omega/core';
 import { ModelProvider } from '@omega/core';
 import { Readable } from 'node:stream';
 import { Writable } from 'node:stream';
@@ -26,6 +27,9 @@ export const ACP_MAX_FRAME_BYTES: number;
 
 // @public (undocumented)
 export const ACP_PROTOCOL_VERSION = 1;
+
+// @public
+export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES: readonly ["file_list", "file_read", "grep", "find_files"];
 
 // @public (undocumented)
 export interface AcpAgentBackend {
@@ -167,6 +171,7 @@ export interface AcpSessionRecord {
     readonly history: Array<{
         readonly role: "user" | "assistant";
         readonly text: string;
+        readonly content?: string | ContentPart[];
         readonly timestamp: string;
     }>;
     // (undocumented)
@@ -302,6 +307,9 @@ export interface OmegaAcpBackendOptions {
     // (undocumented)
     readonly systemPrompt?: string;
 }
+
+// @public
+export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string | ContentPart[];
 
 // @public
 export function resolveOmegaAcpProvider(options?: OmegaAcpBackendOptions): ModelProvider;

@@ -150,13 +150,33 @@ const sortTools = (tools: readonly string[]): string[] =>
   [...tools].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 
 /**
- * Compact config shape for a confirmed checklist. All rows on → `{}` (no restriction — a tool the
- * server adds later bridges by default); otherwise the UNCHECKED rows become `disabledTools`, so
- * config stays a readable diff of what the user turned off.
+ * Config shape for a confirmed checklist, in the mode the server already uses. An allowlist stays an
+ * allowlist (`enabledTools` = checked rows), so a tool the server adds later still stays off. Otherwise
+ * all rows on → `{}` (no restriction) and the UNCHECKED rows become `disabledTools`, a readable diff of
+ * what the user turned off. Configured names the probe did not report are kept either way.
  */
-export function selectionFromMcpChecklist(items: readonly McpToolChecklistItem[]): McpToolSelectionConfig {
-  const off = items.filter((item) => !item.checked).map((item) => item.tool);
+export function selectionFromMcpChecklist(
+  items: readonly McpToolChecklistItem[],
+  existing: McpToolSelectionConfig = {}
+): McpToolSelectionConfig {
+  const listed = new Set(items.map((item) => item.tool));
+  const unlisted = (tools: readonly string[] | undefined): string[] => (tools ?? []).filter((tool) => !listed.has(tool));
+  if (existing.enabledTools !== undefined) {
+    const on = items.filter((item) => item.checked).map((item) => item.tool);
+    return { enabledTools: sortTools([...on, ...unlisted(existing.enabledTools)]) };
+  }
+  const off = [...items.filter((item) => !item.checked).map((item) => item.tool), ...unlisted(existing.disabledTools)];
   return off.length === 0 ? {} : { disabledTools: sortTools(off) };
+}
+
+/** True when two selections bridge the same tools in the same mode (list order aside). */
+export function sameMcpToolSelection(a: McpToolSelectionConfig, b: McpToolSelectionConfig): boolean {
+  const same = (x: readonly string[] | undefined, y: readonly string[] | undefined): boolean => {
+    if (x === undefined || y === undefined) return x === y;
+    const left = sortTools(x), right = sortTools(y);
+    return left.length === right.length && left.every((tool, index) => tool === right[index]);
+  };
+  return same(a.enabledTools, b.enabledTools) && same(a.disabledTools, b.disabledTools);
 }
 
 /** A parsed `server:tool` reference (`notion:create-page`). */
@@ -447,4 +467,25 @@ export function computeMcpSmartRoutingPlan(input: {
       ? `auto-enabled (${totalMcpTools} MCP tools > ${threshold} threshold)`
       : "enabled by server deferLoading: true"
   );
+}
+
+/**
+ * Select the operator-enabled tools that should stay on the default chat surface. MCP routing
+ * already supplies its explicit eager set; persisted forged tools join that same budget and are
+ * withheld when the combined external catalog is larger than the smart-routing threshold.
+ */
+export function chatSurfaceOperatorToolNames(input: {
+  readonly mcpToolNames: readonly string[];
+  readonly forgedToolNames: readonly string[];
+  readonly smartRouting?: Pick<McpSmartRoutingPlan, "active" | "eagerToolNames">;
+  readonly threshold?: number;
+}): string[] {
+  const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
+  const externalCount = input.mcpToolNames.length + input.forgedToolNames.length;
+  const largeCatalog = externalCount > threshold;
+  const mcpToolNames = input.smartRouting?.active === true
+    ? input.smartRouting.eagerToolNames
+    : input.mcpToolNames;
+  const forgedToolNames = largeCatalog ? [] : input.forgedToolNames;
+  return [...mcpToolNames, ...forgedToolNames];
 }

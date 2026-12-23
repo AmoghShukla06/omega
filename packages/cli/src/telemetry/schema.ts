@@ -6,6 +6,7 @@
  * raw URLs, environment values, API keys/tokens, MCP URLs, emails, or usernames.
  */
 import { ownField, regExpTest } from "../own-fields.js";
+import { isUserAgentSpecRefusal } from "./agent-spec-refusal.js";
 
 export type TelemetryEventName =
   | "cli_invoked"
@@ -381,15 +382,16 @@ const EXPECTED_CLI_USER_ERROR_PATTERNS: readonly RegExp[] = [
   /\b(?:Invalid|Missing|Unknown)\s+(?:flag|option|argument|subcommand|provider|model|backend)\b/iu,
   // code-worker's missing provider key refusal (code-worker-refusal-names.ts): "Missing NAME. Set it, pass --api-key-env, ..."
   /^Missing (?:[A-Z_][A-Z0-9_]*|the environment variable --api-key-env names\b[^.]*)\. Set it, pass --api-key-env\b/u,
+  /^A2A public origin must be an absolute HTTPS origin\b/u, // omega serve's invalid A2A public origin refusal (front-server.ts)
 ];
 
 /**
- * Returns true when a thrown CLI error is an expected user, usage, filesystem,
- * or operational/provider refusal rather than an unhandled software crash.
- * Genuine runtime bugs (TypeError, ReferenceError, RangeError, etc.) always
- * return false so they continue to emit `cli_crash` telemetry.
+ * Returns true when a thrown CLI error is an expected user, usage, filesystem, or operational/provider
+ * refusal rather than an unhandled software crash. Genuine runtime bugs (TypeError, ReferenceError,
+ * RangeError, etc.) always return false so they continue to emit `cli_crash` telemetry.
+ * `command` is the first word after `omega`: it decides whether a refused agent spec was the user's.
  */
-export function isExpectedCliUserError(error: unknown): boolean {
+export function isExpectedCliUserError(error: unknown, command?: string): boolean {
   if (error === null || error === undefined) return false;
   const errObj = typeof error === "object" ? (error as Record<string, unknown>) : undefined;
   const rawName =
@@ -401,6 +403,8 @@ export function isExpectedCliUserError(error: unknown): boolean {
   if (rawName !== undefined && RUNTIME_CRASH_ERROR_NAMES.has(rawName)) {
     return false;
   }
+  const specRefusal = isUserAgentSpecRefusal(error, command);
+  if (specRefusal !== undefined) return specRefusal;
 
   const rawCode = errObj !== undefined ? ownField(errObj, "code") : undefined;
   if (typeof rawCode === "string") {

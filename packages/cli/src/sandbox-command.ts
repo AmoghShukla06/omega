@@ -19,6 +19,7 @@ import {
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 import { cutForDisplay } from "./display-cut.js";
 import { runSandboxShell, SandboxShellError, type SignalEventSource, type TerminalResizeSource } from "./sandbox-shell.js";
+import { isPathSegment } from "./path-segment.js";
 
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
@@ -95,6 +96,11 @@ function safeUrl(raw: string, loopbackAllowed: boolean): URL {
 function safeWorkspacePath(raw: string): string {
   requireUsage(raw.length <= 1024 && !raw.includes("\0") && !raw.includes("..") && !regExpTest(/[\r\n]/u, raw), "Invalid sandbox file path.");
   return regExpReplace(raw, /^\/+/, "");
+}
+
+/** Whether a workspace path names something below the workspace root: one made only of "" and "." parts is the root itself. */
+function namesFile(rel: string): boolean {
+  return rel.split("/").some((part) => part !== "" && part !== ".");
 }
 
 interface Config {
@@ -497,7 +503,7 @@ async function tunnel(config: Config, id: string, port: number, keys: readonly s
         for (const entry of services) {
           if (field(entry, "port") === port) {
             const sid = field(entry, "id") ?? field(entry, "serviceId");
-            if (typeof sid === "string" && sid.length > 0) {
+            if (typeof sid === "string" && isPathSegment(sid)) {
               serviceTarget = sid;
               break;
             }
@@ -954,6 +960,8 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       const idleTtlRaw = options.get("--idle-ttl");
       if (size !== undefined) requireUsage(["small", "medium", "large", "xl"].includes(size), "Size must be small, medium, large, or xl.");
       if (network !== undefined) requireUsage(["none", "egress", "open"].includes(network), "Network must be none, egress, or open.");
+      // Only the Omega service is sent `egress` (and refuses what it cannot enforce); the other create calls have no allow-list field.
+      requireUsage(network !== "egress" || config.provider === "omega", `--network egress is not supported for ${config.provider}: its create request cannot carry an allow-list. Use --network none or --network open.`);
       let idleTtlSeconds: number | undefined;
       if (idleTtlRaw !== undefined) {
         idleTtlSeconds = Number(idleTtlRaw);
@@ -1139,6 +1147,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
         requireUsage(Number.isInteger(count) && count >= 1 && count <= 10, "Fork --count must be an integer from 1 to 10.");
       }
       const snapshotId = options.get("--snapshot");
+      requireUsage(snapshotId === undefined || isPathSegment(snapshotId), "Fork --snapshot requires a valid snapshotId.");
       const name = options.get("--name");
       const ids: string[] = [];
       if (snapshotId !== undefined) {
@@ -1232,7 +1241,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       if (sub === "upload") {
         const localPath = positional[2] ?? "";
         const remoteRel = safeWorkspacePath(positional[3] ?? "");
-        requireUsage(localPath.length > 0 && remoteRel.length > 0, "Files upload requires <sandboxId> <localPath> <remotePath>.");
+        requireUsage(localPath.length > 0 && namesFile(remoteRel), "Files upload requires <sandboxId> <localPath> <remotePath>.");
         const encodedRemote = remoteRel.split("/").map(encodeURIComponent).join("/");
         let localBytes: Buffer;
         try { localBytes = readFileSync(localPath); } catch { throw new UsageError(`Could not read local file: ${localPath}`); }
@@ -1246,7 +1255,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       if (sub === "download") {
         const remoteRel = safeWorkspacePath(positional[2] ?? "");
         const localPath = positional[3] ?? "";
-        requireUsage(remoteRel.length > 0 && localPath.length > 0, "Files download requires <sandboxId> <remotePath> <localPath>.");
+        requireUsage(namesFile(remoteRel) && localPath.length > 0, "Files download requires <sandboxId> <remotePath> <localPath>.");
         const encodedRemote = remoteRel.split("/").map(encodeURIComponent).join("/");
         const { body } = await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/files/${encodedRemote}`);
         const f = field(body, "file") ?? body;
@@ -1271,7 +1280,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
         out(jsonOut ? `${JSON.stringify(names)}\n` : names.length ? `${names.join("\n")}\n` : "(empty)\n");
         return 0;
       }
-      requireUsage(rel.length > 0, `Files ${sub} requires a file path.`);
+      requireUsage(namesFile(rel), `Files ${sub} requires a file path.`);
       const encodedRel = rel.split("/").map(encodeURIComponent).join("/");
       if (sub === "read") {
         const { body } = await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/files/${encodedRel}`);

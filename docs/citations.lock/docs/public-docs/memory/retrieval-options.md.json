@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/retrieval-options.md": {
       "packages/core/src/sqlite-memory-legs.ts:44-45": [{ "text": "/** The candidate bound a store opened without `recallCandidateLimit` uses. */", "sha": "12995cf810c2" }],
-      "packages/core/src/sqlite.ts:2797": [{ "text": "CREATE VIRTUAL TABLE IF NOT EXISTS omega_memory_fts USING fts5(content, tags_json, content='omega_memory', content_rowid='rowid');", "sha": "c28b365188b7" }],
-      "packages/core/src/sqlite.ts:3376-3403": [{ "text": "/**", "sha": "709e9a4b4ec9" }],
+      "packages/core/src/sqlite.ts:2803": [{ "text": "CREATE VIRTUAL TABLE IF NOT EXISTS omega_memory_fts USING fts5(content, tags_json, content='omega_memory', content_rowid='rowid');", "sha": "c28b365188b7" }],
+      "packages/core/src/sqlite.ts:3387-3414": [{ "text": "/**", "sha": "709e9a4b4ec9" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/event-log/vector-store.ts:71-90": [{ "text": "/**", "sha": "4dbee7464487" }],
       "packages/memory/src/extract/conversation-facts.ts:203-236": [{ "text": "/** No guessed predicates, event times or store clocks, and participant aliases are not guessed: only an exact id, the conversation's own participant triple, or a unique canonical participant name in the same conversation resolves. Also used for lazy legacy comparison. */", "sha": "e2ad3be59ee2" }],
@@ -44,7 +44,7 @@
       "packages/memory/src/memory-selection-model.ts:269-304": [{ "text": "export function createModelMemorySelector(options: ModelMemorySelectorOptions): MemorySelector {", "sha": "7c74dd91b7c4" }],
       "packages/memory/src/memory-selection-model.ts:269-364": [{ "text": "export function createModelMemorySelector(options: ModelMemorySelectorOptions): MemorySelector {", "sha": "06d57c2a3c70" }],
       "packages/memory/src/memory-selection-model.ts:309-361": [{ "text": "const text = await withMemorySelectionDeadline(async (signal) => {", "sha": "0e7482855462" }],
-      "packages/memory/src/memory-selection-model.ts:99-132": [{ "text": "/** Allowlisted categories and counts only: no prompt, label, record, route or provider error text. */", "sha": "cfac5f3285d6" }],
+      "packages/memory/src/memory-selection-model.ts:99-132": [{ "text": "/** Allowlisted categories and counts only: no prompt, label, record, route or provider error text. */", "sha": "a03a3e841dc9" }],
       "packages/memory/src/memory-selection-rerank.ts:332-350": [{ "text": "export function memorySelectionRerankFeatures(", "sha": "3fcf4aa54a16" }],
       "packages/memory/src/memory-selection-rerank.ts:445-476": [{ "text": "} catch (error) {", "sha": "02800f7bf10d" }],
       "packages/memory/src/memory-selection-window.ts:1-44": [{ "text": "/** Internal, synchronous view only. No cache, source mutation or new provider call. */", "sha": "64e913435078" }],

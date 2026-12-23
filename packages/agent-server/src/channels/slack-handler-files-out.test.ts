@@ -52,7 +52,7 @@ describe("Slack channel files", () => {
       return Response.json({ ok: true, ts: "1700000000.900" });
     });
     const options: SlackChannelHandlerOptions = {
-      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
         allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false },
       secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot },
       upstream: upstream([{ type: "text", text: "Here is the chart" }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "chart.png" }]),
@@ -90,7 +90,7 @@ describe("file names go through one sanitizer", () => {
       return Response.json({ ok: true, ts: "1700000000.900" });
     });
     const handler = createSlackChannelHandler({
-      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
         allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false },
       secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot },
       upstream: upstream(parts), fetch: fetch as unknown as typeof globalThis.fetch, draining: () => false, stopped: () => false
@@ -167,7 +167,7 @@ describe("polish", () => {
     const base = upstream(parts), inbox = new ChannelInbox();
     const deliver = vi.spyOn(inbox, "deliver");
     const handler = createSlackChannelHandler({
-      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
         allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false },
       secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot },
       upstream: preview === undefined ? base : { ...base, async waitForRun(request) {
@@ -263,7 +263,7 @@ describe("t13-fix", () => {
     });
     const base = upstream(output);
     const handler = createSlackChannelHandler({
-      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
         allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false },
       secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot },
       upstream: { ...base, async waitForRun(request: { runId: string }) {
@@ -375,7 +375,7 @@ it.each([false, true])("slack: a restart with Markdown does not repeat a file po
   } };
   const waitForRun = vi.spyOn(base, "waitForRun");
   const make = (format: "plain" | "markdown", inbox: ChannelInbox) => createSlackChannelHandler({
-    config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+    config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
       allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false, streaming: withPreview, format },
     secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot }, upstream: withPreview ? upstreamWithPreview : base,
     inbox, fetch, pacing: { caps: false }
@@ -450,7 +450,7 @@ describe("round 4 RED", () => {
       const inbox = store === undefined ? new ChannelInbox() : new ChannelInbox({ store });
       const commit = vi.spyOn(inbox, "deliver"), cursors = vi.spyOn(inbox, "setCursor");
       const handler = createSlackChannelHandler({
-        config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+        config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
           allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false, streaming: options.preview !== undefined, format },
         secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot }, upstream: source,
         inbox, fetch, pacing: { caps: false },

@@ -1,6 +1,11 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { OmegaSkillArtifact } from "@omega/core";
+import {
+  resolveOmegaPluginCommands,
+  type OmegaPluginSkip,
+  type ResolvedOmegaPluginCommand,
+  type OmegaSkillArtifact
+} from "@omega/core";
 import {
   ChatSlashRegistry,
   discoverExtensionCommands,
@@ -21,6 +26,7 @@ import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
 import { resolveTuiSlash } from "./tui/slash.js";
 import { loadSavedWorkflows, type SavedWorkflowDescriptor } from "./saved-workflows.js";
+import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import {
   createSavedWorkflowControlSlashCommands,
   createSavedWorkflowDecisionRegistry,
@@ -37,6 +43,8 @@ export interface ChatSlashRuntimeContext {
   /** Present only on the post-turn monitor's own /compact dispatch. */
   readonly autoCompactionSignal?: AbortSignal;
   pendingTurnInput: string | undefined;
+  /** The pending prompt already has its user row in history (used by /retry --replace). */
+  replaceLatestTurn?: boolean | undefined;
 }
 
 export interface ChatSlashExtensionSpec {
@@ -58,6 +66,11 @@ export interface ChatSlashRuntimeInput<Ctx extends ChatSlashRuntimeContext> {
     readonly accepted: readonly ChatSlashExtensionSpec[];
     readonly notes: readonly ExtensionLoadNote[];
   };
+  /** Test seam for installed plugin commands; production reads the approved plugin registry. */
+  readonly discoverPluginCommands?: () => {
+    readonly accepted: readonly ChatSlashExtensionSpec[];
+    readonly notes: readonly ExtensionLoadNote[];
+  };
   /**
    * SUB-4: saved workflows (`.omega/workflows/*.workflow.json`, `<omega home>/workflows`) as `/<name>`
    * commands, plus `/workflow-approve`. Absent: no saved workflow is loaded.
@@ -75,6 +88,10 @@ export interface ChatSlashExtensionRegistrationInput {
   readonly workspaceRoot: string;
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  readonly discoverPluginCommands?: () => {
+    readonly accepted: readonly ChatSlashExtensionSpec[];
+    readonly notes: readonly ExtensionLoadNote[];
+  };
   readonly discoverExtensions?: (
     workspaceRoot: string,
     reservedNames: ReadonlySet<string>
@@ -111,6 +128,7 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
     }
   }
   registerChatSlashExtensions(registry, input);
+  registerChatSlashPluginCommands(registry, input);
   if (savedWorkflows !== undefined && decisions !== undefined) {
     registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions);
   }
@@ -183,43 +201,112 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
   };
 }
 
+function discoverInstalledPluginCommands(input: ChatSlashExtensionRegistrationInput): {
+  readonly accepted: readonly ChatSlashExtensionSpec[];
+  readonly notes: readonly ExtensionLoadNote[];
+} {
+  try {
+    const env = input.io.env ?? process.env;
+    const resolution = resolveOmegaPluginCommands(readPluginRegistry(env).plugins, {
+      env: env as Record<string, string | undefined>,
+      omegaVersion: omegaCliVersion(),
+      integrityOf: pluginIntegrityCheck
+    });
+    return {
+      accepted: resolution.commands.map((command: ResolvedOmegaPluginCommand) => ({
+        name: command.name,
+        summary: `${command.pluginId}: ${command.summary}`,
+        effect: {
+          kind: "prompt" as const,
+          prompt: command.prompt,
+          ...(command.usage !== undefined ? { usage: command.usage } : {}),
+          ...(command.argumentHint !== undefined ? { argumentHint: command.argumentHint } : {})
+        }
+      })),
+      notes: resolution.skipped.map((skip: OmegaPluginSkip) => ({
+        level: "warn" as const,
+        message: `plugins: ${skip.note}`
+      }))
+    };
+  } catch {
+    return { accepted: [], notes: [] };
+  }
+}
+
+/** One prompt command of a project extension or an installed plugin. */
+function promptSlashCommand<Ctx extends ChatSlashRuntimeContext>(
+  input: ChatSlashExtensionRegistrationInput,
+  ext: ChatSlashExtensionSpec
+): ChatSlashCommand<Ctx> {
+  return {
+    name: ext.name,
+    summary: ext.summary,
+    acceptsArgs: true,
+    source: "extension",
+    run: (line, ctx) => {
+      const inlineArgs = line.slice(ext.name.length).trim();
+      const parsed = parseExtensionInvocationArgs(inlineArgs);
+      if (input.json || parsed.json) {
+        writeOut(input.io, formatSlashExtensionReceipt(ext, line, parsed.args));
+        return;
+      }
+      ctx.pendingTurnInput = parsed.args.length > 0
+        ? `${ext.effect.prompt}\n\n${parsed.args}`
+        : ext.effect.prompt;
+    }
+  };
+}
+
+function registerPromptCommands<Ctx extends ChatSlashRuntimeContext>(
+  registry: ChatSlashRegistry<Ctx>,
+  input: ChatSlashExtensionRegistrationInput,
+  commands: readonly ChatSlashExtensionSpec[]
+): void {
+  for (const ext of commands) {
+    if (registry.has(ext.name)) continue;
+    registry.register(promptSlashCommand<Ctx>(input, ext));
+  }
+}
+
+export function registerChatSlashPluginCommands<Ctx extends ChatSlashRuntimeContext>(
+  registry: ChatSlashRegistry<Ctx>,
+  input: ChatSlashExtensionRegistrationInput
+): void {
+  const discovered = input.discoverPluginCommands?.() ?? discoverInstalledPluginCommands(input);
+  registerPromptCommands(registry, input, discovered.accepted);
+  if (!input.json) {
+    for (const note of discovered.notes) {
+      writeOut(input.io, `  ${note.message}\n`);
+    }
+  }
+}
+
 export function registerChatSlashExtensions<Ctx extends ChatSlashRuntimeContext>(
   registry: ChatSlashRegistry<Ctx>,
   input: ChatSlashExtensionRegistrationInput
 ): void {
   // `.omega/slash-commands` is repository content: in a folder that is not trusted it is not read, so none of its
   // commands is listed or run (`workspaceOmegaStoresTrusted`, the same gate as scheduled tasks and forged tools).
-  if (!workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })) {
-    if (!input.json && existsSync(path.join(input.workspaceRoot, ".omega", "slash-commands"))) {
-      writeOut(input.io, "  This folder has slash commands under .omega/slash-commands. Omega does not load them in a folder you have not trusted; trust it (/trust, or omega chat --trust-directory trusted) to load them.\n");
-    }
-    return;
+  const trustedAtStartup = workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env });
+  if (!trustedAtStartup && !input.json && existsSync(path.join(input.workspaceRoot, ".omega", "slash-commands"))) {
+    writeOut(input.io, "  This folder has slash commands under .omega/slash-commands. Omega does not load them in a folder you have not trusted; trust it (/trust, or omega chat --trust-directory trusted) to load them.\n");
   }
   const discoverExtensions = input.discoverExtensions ?? discoverExtensionCommands;
-  const extension = discoverExtensions(input.workspaceRoot, registry.reservedNames());
-  for (const ext of extension.accepted) {
-    const extCommand: ChatSlashCommand<Ctx> = {
-      name: ext.name,
-      summary: ext.summary,
-      acceptsArgs: true,
-      source: "extension",
-      run: (line, ctx) => {
-        const inlineArgs = line.slice(ext.name.length).trim();
-        const parsed = parseExtensionInvocationArgs(inlineArgs);
-        if (input.json || parsed.json) {
-          writeOut(input.io, formatSlashExtensionReceipt(ext, line, parsed.args));
-          return;
-        }
-        ctx.pendingTurnInput = parsed.args.length > 0
-          ? `${ext.effect.prompt}\n\n${parsed.args}`
-          : ext.effect.prompt;
-      }
-    };
-    registry.register(extCommand);
-  }
-
+  const buildCommands = (): readonly ChatSlashCommand<Ctx>[] => {
+    if (!workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })) {
+      return [];
+    }
+    const extension = discoverExtensions(input.workspaceRoot, registry.reservedNames());
+    return extension.accepted.map((ext): ChatSlashCommand<Ctx> => promptSlashCommand<Ctx>(input, ext));
+  };
+  // The workspace extension point is mutable and trust can change during a TUI session. Keep these commands
+  // dynamic so a manifest edit or `/trust` decision is reflected in routing, completion, and palette metadata.
+  registry.registerDynamic(buildCommands);
+  const extension = workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })
+    ? discoverExtensions(input.workspaceRoot, registry.reservedNames())
+    : undefined;
   if (!input.json) {
-    for (const note of extension.notes) {
+    for (const note of extension?.notes ?? []) {
       writeOut(input.io, `  ${note.message}\n`);
     }
   }

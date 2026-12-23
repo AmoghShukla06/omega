@@ -52,7 +52,7 @@ To stream an [A2A](a2a-endpoint.md) task instead, send `message/stream` to `/a2a
 - `packages/studio-protocol/src/history.ts:186-202`
 - `packages/core/src/workflow.ts:503-517`
 - `packages/sdk/src/remote/client.ts:1400-1404`
-- `packages/studio-protocol/src/client/client.ts:604-610`
+- `packages/studio-protocol/src/client/client.ts:617-623`
 - `examples/docs/deploy/serve-agent/stream.test.ts`
 
 </details>

@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createTuiTurnQueue,
+  createTuiTurnQueuePersistence,
   formatQueuePreviewFooter,
   formatTuiTurnQueueAddRefusal,
+  runNextTuiQueueItem,
   TUI_TURN_QUEUE_MAX_ITEMS,
   TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES,
   tuiTurnQueueOf,
-  type TuiTurnQueueAddResult
+  type TuiTurnQueueAddResult,
+  type TuiTurnQueuePersistedState
 } from "./turn-queue.js";
 
 function queuedItem(result: TuiTurnQueueAddResult) {
@@ -129,6 +132,40 @@ describe("createTuiTurnQueue — one queue in the line-mode active-turn snapshot
     expect(queue.size()).toBe(0);
   });
 
+  it("moves a queued item to a one-based position without changing its id", () => {
+    const queue = createTuiTurnQueue();
+    const first = queuedItem(queue.add("first"));
+    const second = queuedItem(queue.add("second"));
+    const third = queuedItem(queue.add("third"));
+    expect(queue.move(third.id, 1).status).toBe("moved");
+    expect(queue.snapshot().items.map((item) => item.input)).toEqual(["third", "first", "second"]);
+    expect(queue.snapshot().items[0]?.id).toBe(third.id);
+    expect(queue.move(first.id, 0).status).toBe("invalid-position");
+    expect(queue.move(99, 1).status).toBe("not-found");
+    expect(second.id).toBe(2);
+  });
+
+  it("round-trips persisted queue state and keeps restored work held until /queue move or edit", () => {
+    const source = createTuiTurnQueue();
+    const first = queuedItem(source.add("first", "first display"));
+    const second = queuedItem(source.add("second", undefined, { echoOnDrain: false }));
+    const target = createTuiTurnQueue();
+    expect(target.restore(source.persistedState())).toBe(2);
+    expect(target.snapshot().items.map((item) => item.input)).toEqual(["first", "second"]);
+    expect(target.shiftNext()).toBeUndefined();
+    expect(target.size()).toBe(2);
+    const fresh = queuedItem(target.add("after"));
+    expect(fresh.id).toBe(first.id + 2);
+    expect(target.shiftNext()).toEqual({ payload: "after", display: "after" });
+    expect(target.shiftNext()).toBeUndefined();
+    expect(target.move(second.id, 1).status).toBe("moved");
+    expect(target.shiftNext()).toEqual({ payload: "second", display: "second", echoOnDrain: false });
+    expect(target.shiftNext()).toBeUndefined();
+    expect(target.edit(first.id, "first, revised").status).toBe("edited");
+    expect(target.shiftNext()).toEqual({ payload: "first, revised", display: "first, revised" });
+    expect(target.size()).toBe(0);
+  });
+
   it("W1-13 — an item queued with a display line drains {payload, display}: the expanded paste runs, the short token echoes", () => {
     const queue = createTuiTurnQueue();
     const payload = `summarize this\n${"log line\n".repeat(300)}`;
@@ -240,6 +277,131 @@ describe("createTuiTurnQueue — one queue in the line-mode active-turn snapshot
     queue.edit(7, "text");
     queue.clear(); // empty → no change
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("a session that opens after something was queued", () => {
+  const inputs = (queue: ReturnType<typeof createTuiTurnQueue>): string[] => queue.snapshot().items.map((item) => item.input);
+  const saved = (...prompts: string[]): TuiTurnQueuePersistedState => {
+    const source = createTuiTurnQueue();
+    for (const prompt of prompts) { source.add(prompt); }
+    return source.persistedState();
+  };
+
+  it("restore with keepWaiting puts the saved items first and keeps the new ones as they were", () => {
+    const queue = createTuiTurnQueue();
+    const typed = queuedItem(queue.add("typed payload", "typed display"));
+    queue.add("/tools", "/tools", { echoOnDrain: false, run: "slash" });
+    expect(queue.restore(saved("saved one", "saved two"), { keepWaiting: true })).toBe(2);
+    expect(inputs(queue)).toEqual(["saved one", "saved two", "typed payload", "/tools"]);
+    expect(new Set(queue.snapshot().items.map((item) => item.id)).size).toBe(4);
+    expect(queue.snapshot().items[2]?.id).toBe(typed.id); // the number on screen does not change
+    expect(queue.shiftNext()).toEqual({ payload: "typed payload", display: "typed display" });
+    expect(queue.shiftNext()).toEqual({ payload: "/tools", display: "/tools", echoOnDrain: false, run: "slash" });
+    expect(queue.shiftNext()).toBeUndefined(); // the saved ones are held
+    expect(queuedItem(queue.add("later")).id).toBeGreaterThan(4);
+  });
+
+  it("keeps the new items when the session has no saved queue or an unreadable one", () => {
+    for (const value of [undefined, { protocol: "something else" }]) {
+      const queue = createTuiTurnQueue();
+      queue.add("typed");
+      expect(queue.restore(value, { keepWaiting: true })).toBe(0);
+      expect(queue.shiftNext()).toEqual({ payload: "typed", display: "typed" });
+    }
+  });
+
+  it("keeps a new item over the limit, and saves a record that can be read again", () => {
+    const queue = createTuiTurnQueue();
+    queue.add("typed");
+    const full = saved(...Array.from({ length: TUI_TURN_QUEUE_MAX_ITEMS }, (_, index) => `saved ${index}`));
+    expect(queue.restore(full, { keepWaiting: true })).toBe(TUI_TURN_QUEUE_MAX_ITEMS);
+    expect(queue.size()).toBe(TUI_TURN_QUEUE_MAX_ITEMS + 1);
+    expect(createTuiTurnQueue().restore(queue.persistedState())).toBe(TUI_TURN_QUEUE_MAX_ITEMS);
+    expect(queue.shiftNext()?.payload).toBe("typed");
+  });
+
+  it("takeWaiting takes what was sent now and leaves the held items", () => {
+    const queue = createTuiTurnQueue();
+    queue.add("one");
+    queue.add("!ls", "!ls", { run: "shell" });
+    queue.restore(saved("saved"), { keepWaiting: true });
+    expect(queue.takeWaiting()).toEqual([{ input: "one" }, { input: "!ls", run: "shell" }]);
+    expect(inputs(queue)).toEqual(["saved"]);
+    expect(queue.takeWaiting()).toEqual([]);
+  });
+
+  it("saves with the live session: what waits moves along, what is held stays with its own record", async () => {
+    const records = new Map<string, readonly string[]>();
+    let live = "a";
+    const queue = createTuiTurnQueue();
+    const persistence = createTuiTurnQueuePersistence<object>(queue, {
+      liveRecordId: () => live,
+      save: async (_store, id, state) => { records.set(id, state.items.map((item) => item.input)); }
+    });
+    queue.add("sent while it opened");
+    expect(persistence.begin({}, "a", saved("held in a"))).toBe(1);
+    expect(records.get("a")).toEqual(["held in a", "sent while it opened"]);
+    expect(persistence.switchTo(saved("an older copy"))).toBe(1); // the same session: nothing is replaced
+    expect(inputs(queue)).toEqual(["held in a", "sent while it opened"]);
+
+    live = "b";
+    expect(persistence.switchTo(saved("held in b"))).toBe(1);
+    await persistence.written();
+    expect(records.get("a")).toEqual(["held in a"]);
+    expect(records.get("b")).toEqual(["held in b", "sent while it opened"]);
+
+    live = "c"; // `/new`: no saved queue to restore, the queue on screen goes along
+    queue.add("sent after the switch");
+    await persistence.written();
+    expect(records.get("b")).toEqual([]);
+    expect(records.get("c")).toEqual(["held in b", "sent while it opened", "sent after the switch"]);
+  });
+});
+
+describe("queued commands", () => {
+  const runner = (busyAfter: readonly string[]) => {
+    const ran: string[] = [];
+    let busy = false;
+    const run = (kind: string) => (text: string): void => { ran.push(`${kind} ${text}`); busy = busyAfter.includes(text); };
+    return { ran, runner: { isBusy: () => busy, echo: (text: string) => { ran.push(`echo ${text}`); }, submit: run("submit"), slash: run("slash"), shell: run("shell") } };
+  };
+
+  it("run as commands, in order, and stop at the first one that is still working", () => {
+    const queue = createTuiTurnQueue();
+    queue.add("/instant", "/instant", { echoOnDrain: false, run: "slash" });
+    queue.add("! make test", "!make test", { echoOnDrain: false, run: "shell" });
+    queue.add("a message");
+    const first = runner(["make test"]);
+    runNextTuiQueueItem(queue, first.runner);
+    expect(first.ran).toEqual(["slash /instant", "shell make test"]);
+    const second = runner([]);
+    queue.add("another message");
+    runNextTuiQueueItem(queue, second.runner);
+    expect(second.ran).toEqual(["echo a message", "submit a message"]);
+    expect(queue.size()).toBe(1);
+  });
+
+  it("are never saved, and become text when edited into text", () => {
+    const queue = createTuiTurnQueue();
+    queue.add("/tools", "/tools", { run: "slash" });
+    queue.add("!ls", "!ls", { run: "shell" });
+    expect(queue.persistedState().items).toEqual([]);
+    const [slash, shell] = queue.snapshot().items;
+    expect([queue.commandOf(slash!.id), queue.commandOf(shell!.id)]).toEqual(["slash", "shell"]);
+    queue.edit(slash!.id, "/tools all");
+    queue.edit(shell!.id, "list the files");
+    expect(queue.shiftNext()).toEqual({ payload: "/tools all", display: "/tools all", run: "slash" });
+    expect(queue.shiftNext()).toEqual({ payload: "list the files", display: "list the files" });
+  });
+
+  it("popLast can pass over them: a command cannot steer a turn", () => {
+    const queue = createTuiTurnQueue();
+    queue.add("a message");
+    queue.add("/tools", "/tools", { run: "slash" });
+    expect(queue.popLast({ messagesOnly: true })).toBe("a message");
+    expect(queue.popLast({ messagesOnly: true })).toBeUndefined();
+    expect(queue.popLast()).toBe("/tools");
   });
 });
 

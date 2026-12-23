@@ -34,8 +34,8 @@ test("one command per public omega family, 7 in-scope binaries, every shard vali
   ]);
   for (const shard of run.shards) assertValid(shard);
   const excluded = omega.diagnostics.filter((d) => d.code === "excluded-binary").map((d) => d.message.split(" ")[0]).sort();
-  // @omega/bench is maintainer tooling (binaries.mjs EXCLUDED); omega-orchestration-overhead is its newest bin.
-  assert.deepEqual(excluded, ["omega-memory-eval", "omega-orchestration-overhead", "omega-terminal-bench-official-campaign", "omega-tui-corpus"]);
+  // @omega/bench is maintainer tooling (binaries.mjs EXCLUDED); omega-lightspeed-stub-provider is its newest bin.
+  assert.deepEqual(excluded, ["omega-lightspeed-stub-provider", "omega-memory-eval", "omega-orchestration-overhead", "omega-terminal-bench-official-campaign", "omega-tui-corpus"]);
 });
 
 test("the family list equals the public families the cli.md generator reports; no internal family is published", { skip }, () => {
@@ -75,7 +75,7 @@ function flatten(list) {
   return list.flatMap((c) => [c, ...flatten(c.subcommands ?? [])]);
 }
 
-test("EE and experimental badges equal the data files; omega web carries its 14 routes", { skip }, () => {
+test("EE and experimental badges equal the data files; omega web carries its 17 routes", { skip }, () => {
   const ee = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-ee-families.json"), "utf8"));
   const exp = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-experimental-families.json"), "utf8"));
   const omega = run.shards.find((s) => s.package.slug === "omega");
@@ -89,7 +89,7 @@ test("EE and experimental badges equal the data files; omega web carries its 14 
   const eeSubs = Object.entries(ee.subcommands).filter(([name]) => published(name));
   assert.ok(eeSubs.length > 0, "a public family with hosted-only subcommands");
   for (const [name, subs] of eeSubs) for (const sub of Object.keys(subs)) assert.ok(sym(name).doc.markdown.includes(`omega ${name} ${sub}`), `${name} ${sub}`);
-  assert.equal(sym("web").cli.localEndpoints.length, 14);
+  assert.equal(sym("web").cli.localEndpoints.length, 17);
   assert.equal(sym("mcp").cli.subcommands.find((s) => s.path === "omega mcp serve").flags.some((f) => f.name === "--http"), true);
 });
 
@@ -240,7 +240,8 @@ test("the front-door commands: no stray values, no parent usage on subcommands, 
   assert.ok(values.every((v) => /[A-Za-z<]/.test(v)), `punctuation-only flag value on omega login: ${values.join(", ")}`);
   assert.match(login.cli.flags.find((f) => f.name === "--reuse").doc.summary, /Claude Code/);
   assert.ok(!/^Reuse the login/m.test(login.doc.markdown), "a flag's note is not the command's description");
-  for (const vendor of ["claude", "openai"]) assert.ok(login.cli.subcommands.some((s) => s.path === `omega login ${vendor}`), vendor);
+  assert.ok(login.cli.subcommands.some((s) => s.path === "omega login claude"), "claude");
+  assert.ok(login.cli.arguments.some((a) => a.name === "vendor"), "vendor");
   for (const slug of ["auth", "completions", "provider", "gateway"]) {
     const family = cmd(slug);
     for (const sub of family.cli.subcommands ?? []) {

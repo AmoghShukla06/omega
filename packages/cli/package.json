@@ -53,6 +53,7 @@
     "@omega/model-provider-adapter": "workspace:*",
     "@omega/sandbox-hosted-provider": "workspace:*",
     "@omega/studio": "workspace:*",
+    "@omega/studio-protocol": "workspace:*",
     "ink": "^6.8.0",
     "react": "^19.2.7",
     "string-width": "8.2.1",

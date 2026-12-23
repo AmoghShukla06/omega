@@ -355,10 +355,10 @@ export class MemoryReadLogSidecar {
     const owner = file === this.sidecarPath ? this : undefined;
     let temp: FileIdentity | undefined, dir: FileIdentity | undefined;
     await writeStoreFile(await inRealDirectory(file), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""), {
-      mode: 0o600,
+      mode: 0o600, directory: readLogPins.get(this)?.dir, // every spelling of the log lies in the directory this store pinned
       beforeCommit: () => { refuseLinkedReadLog(file, owner); dir = lstatIdentity(path.dirname(file)); }, // refuses a link at the name, as seen before the rename
       afterCommit: (stats) => { temp = identityOf(stats); } // the temp's identity, taken on its descriptor before the rename
-    }); // a random exclusive no-follow temp, fsync, rename, fsync of the directory
+    }).catch((error: unknown) => { if (error instanceof StoreFileRefusedError && error.operation === "replace") unadoptedPublishes.add(error); throw error; }); // a random exclusive no-follow temp, fsync, rename, fsync of the directory; a rename that did not land here is not adopted either: the ids stay pending
     await refuseUnadoptedReadLogPublish(file, temp, dir, owner); // R6 R5-2: the name holds the temp this rewrite renamed, or the publish is not adopted
     if (owner !== undefined && temp !== undefined) { this.lines = entries.length; adoptReadLogFile(this, file, temp); }
   }
@@ -498,17 +498,24 @@ function refuseLinkedReadLog(file: string, owner?: object): void {
   if (isLinkedReadLog(file, owner)) throw readLogLinkedError();
 }
 
-/** Append `line` to the read log at `file` through a descriptor checked with `fstat` (one regular file with one name) before a byte is written. */
+/** Append `line` to the read log at `file`. Its directory is held from the check to the write, so a directory that takes its place meanwhile gets neither a file nor a line. */
 async function appendReadLog(file: string, line: string, owner?: object): Promise<void> {
   refuseLinkedStorePath(file); // a link at the name or at its directory
-  if (owner !== undefined && !heldReadLogDirectory(owner, file, true)) throw readLogMovedError();
+  const held = HeldStoreDirectory.openSync(path.dirname(file));
+  try { await appendInHeldDirectory(held, file, line, owner); } finally { held.closeSync(); }
+}
+/** The append itself, through a descriptor checked with `fstat` (one regular file with one name, in the held directory) before a byte is written. */
+async function appendInHeldDirectory(held: HeldStoreDirectory, file: string, line: string, owner?: object): Promise<void> {
+  if (owner !== undefined && !heldReadLogDirectory(owner, file, true, held.identity)) throw readLogMovedError();
+  const name = path.basename(file);
   let handle: Awaited<ReturnType<typeof open>>, created = true;
-  try { handle = await open(file, READ_LOG_CREATE_FLAGS, 0o600); } catch (error) {
+  try { handle = await open(held.entry(name), READ_LOG_CREATE_FLAGS, 0o600); } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     created = false;
-    handle = await open(file, READ_LOG_APPEND_FLAGS);
+    handle = await open(held.entry(name), READ_LOG_APPEND_FLAGS);
   }
   try {
+    held.verifyOpenedSync(handle.fd, name);
     const seen = await handle.stat();
     if (!seen.isFile() || seen.nlink > 1) throw readLogLinkedError();
     if (owner !== undefined) {
@@ -553,11 +560,10 @@ function pinReadLogAtOpen(owner: object, file: string): void {
   readLogPins.set(owner, pin);
 }
 
-/** Whether the read log's directory is the one `owner` pinned; with `take`, a directory not pinned yet is pinned here. */
-function heldReadLogDirectory(owner: object, file: string, take: boolean): boolean {
+/** Whether the read log's directory (`seen`: the one its path names, or the one the caller holds) is the one `owner` pinned; with `take`, a directory not pinned yet is pinned here. */
+function heldReadLogDirectory(owner: object, file: string, take: boolean, seen = lstatIdentity(path.dirname(file))): boolean {
   const pin = readLogPins.get(owner);
   if (pin === undefined) return true;
-  const seen = lstatIdentity(path.dirname(file));
   if (seen === undefined) return pin.dir === undefined;
   if (pin.dir === undefined) { if (take) pin.dir = seen; return true; }
   return sameIdentity(pin.dir, seen);
@@ -611,7 +617,7 @@ function readLogMovedError(): Error {
 import { readStoreFileDescriptor } from "../store-file-read.js";
 // ---- R6 R5-P3-b: the spelling scan names no read log outside the store root ----
 import { realpathSync } from "node:fs";
-import { StoreFileRefusedError } from "../store-file-write.js";
+import { HeldStoreDirectory, StoreFileRefusedError } from "../store-file-write.js";
 
 /**
  * Throw (value-free) when the document's resolved path `real` lies outside the store root, the directory of `documentPath` (resolved, as

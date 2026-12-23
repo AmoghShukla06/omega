@@ -14,8 +14,9 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   checkpointDurableRunRecord,
   createDurableRunRecord,
@@ -31,7 +32,8 @@ import {
   type JsonObject
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
-import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { ownField } from "../own-fields.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
@@ -102,6 +104,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private ready = false;
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
+  /** Masked forms kept between writes, so a write scans the new strings, not the whole chat. The index has its own: the two alternate. */
+  private readonly recordMemo = createRedactionMemo();
+  private readonly indexMemo = createRedactionMemo();
+  /** The record file this store wrote last: its masked text and the values it was masked with (see {@link holdsMetadata}). */
+  private lastRecordWrite: { readonly filePath: string; readonly text: string; readonly values: readonly string[] } | undefined;
 
   constructor(storePath: string, options: ChatSessionStoreV2Options = {}) {
     this.legacyPath = path.resolve(storePath);
@@ -142,6 +149,25 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
     return this.mutateRecord(id, (current) => patchDurableRunRecord(current, patch));
+  }
+
+  /**
+   * Whether a write of `metadata` would change nothing but `updatedAt`: the file on disk is the one this store wrote last,
+   * masked with every credential known now, and holds exactly these values. False once another window wrote the record or
+   * a credential was learned, because that write masks the whole record again.
+   */
+  async holdsMetadata(id: string, metadata: JsonObject): Promise<boolean> {
+    const filePath = path.join(this.recordsDir, chatSessionRecordFileName(id));
+    const last = this.lastRecordWrite;
+    if (last === undefined || last.filePath !== filePath || !sameSecretValues(last.values, await this.currentSecretValues())) {
+      return false;
+    }
+    const text = await readFile(filePath, "utf8").catch(() => undefined);
+    if (text !== last.text) {
+      return false;
+    }
+    const held = (JSON.parse(text) as DurableRunRecord).metadata ?? {};
+    return Object.entries(metadata).every(([key, value]) => isDeepStrictEqual(ownField(held, key), value));
   }
 
   async checkpoint(id: string, checkpoint: Omit<DurableRunCheckpoint, "id" | "createdAt">): Promise<DurableRunRecord> {
@@ -202,9 +228,18 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   private async ensureDirsLocked(): Promise<void> {
     await mkdir(this.recordsDir, { recursive: true, mode: 0o700 });
+    // A store folder that is a symbolic link (a checked-in `.omega` can carry one) would read, quarantine (rename) and
+    // chmod files elsewhere: refused before anything is touched.
+    for (const dir of [this.root, this.recordsDir]) {
+      if ((await lstat(dir)).isSymbolicLink()) {
+        // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
+        throw new Error(`chat session store folder ${path.relative(path.dirname(this.root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+      }
+    }
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).
     for (const dir of [path.dirname(this.root), this.root, this.recordsDir]) {
-      await chmod(dir, 0o700).catch(() => undefined);
+      // Never through a link: chmod would change the folder it points at.
+      if (!(await lstat(dir).then((info) => info.isSymbolicLink(), () => true))) await chmod(dir, 0o700).catch(() => undefined);
     }
     // Transcripts are the first thing chat writes into `<workspace>/.omega/` (even a launch-and-quit
     // creates this store), so this is where the self-ignoring `.omega/.gitignore` lands.
@@ -288,8 +323,14 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return record;
   }
 
-  /** Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. */
+  /**
+   * Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. Only a plain
+   * record file name inside `records/` is read: a name from the index that leads elsewhere is a miss, never opened.
+   */
   private async readRecordFile(file: string): Promise<DurableRunRecord | undefined> {
+    if (!isRecordFileName(file)) {
+      return undefined;
+    }
     const filePath = path.join(this.recordsDir, file);
     try {
       const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
@@ -383,22 +424,31 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return index;
   }
 
+  /** Every credential value known now, and every one this store has masked before. */
+  private currentSecretValues(): Promise<string[]> {
+    // Reconnect/rotation can resolve credentials after this store's first write.
+    // Keep the old snapshot as well: refreshing must never remove protection.
+    this.secretValues = Promise.all([this.secretValues ?? Promise.resolve([]), knownSecretValues()])
+      .then(([previous, current]) => [...new Set([...previous, ...current])]);
+    return this.secretValues;
+  }
+
   /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
   private async writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     // A key typed into a prompt or printed by a tool must not outlive the turn in a plaintext file: each string is
     // masked by shape and by the values of the keys this process holds (env and connect store).
-    // Reconnect/rotation can resolve credentials after this store's first write.
-    // Keep the old snapshot as well: refreshing must never remove protection.
-    this.secretValues = Promise.all([this.secretValues ?? Promise.resolve([]), knownSecretValues()])
-      .then(([previous, current]) => [...new Set([...previous, ...current])]);
-    const values = await this.secretValues;
+    const values = await this.currentSecretValues();
     assertHeldSecretAdmission();
-    const text = `${stringifyRedacted(value, values, 2)}\n`;
+    const memo = filePath === this.indexPath ? this.indexMemo : this.recordMemo;
+    const text = `${stringifyRedacted(value, values, 2, memo)}\n`;
     assertHeldSecretAdmission();
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await chmod(tmpPath, 0o600).catch(() => undefined);
     await rename(tmpPath, filePath);
+    if (memo === this.recordMemo) {
+      this.lastRecordWrite = { filePath, text, values };
+    }
   }
 }
 
@@ -410,7 +460,13 @@ function isIndexFile(value: unknown): value is ChatSessionIndexFile {
     return false;
   }
   return obj.entries.every((row) => row !== null && typeof row === "object" && !Array.isArray(row) &&
-    ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string"));
+    ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string") &&
+    isRecordFileName((row as Record<string, unknown>)["file"] as string));
+}
+
+/** A record file name as `records/` holds it: one plain `.json` name, no folder part, so it cannot name a file elsewhere. */
+function isRecordFileName(file: string): boolean {
+  return /^[^/\\\0]+\.json$/.test(file);
 }
 
 async function quarantineFile(filePath: string): Promise<string | undefined> {

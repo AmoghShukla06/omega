@@ -7,7 +7,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { estimateRequestTokens, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ModelUsage } from "@omega/core";
 import { priceChatTurn } from "./chat/turn-cost.js";
 import { societyCommand } from "./society-command.js";
@@ -279,6 +279,9 @@ async function outcome(route: Route, mode: Mode, row: Row, kind: Kind, zero = fa
     }
   } finally { f.clean(); }
 }
+
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 
 describe("independent ruling 524 R1-R9 outcomes", () => {
   for (const route of routes) for (const mode of modes) {

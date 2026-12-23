@@ -3,28 +3,44 @@ import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 
 /**
- * K1 — user-rebindable keymap. The rebindable set is CURATED to the chorded control keys the app
- * actually dispatches (rebinding plain letters would break typing; layout keys like ⏎/⇥/arrows stay
- * fixed). `/keymap set <action> <key>` persists to `~/.omega/tui-keymap.json`, takes effect live,
- * and rejects conflicts — two actions can never share a chord. `/keymap reset [action]` restores
- * defaults. The reference card (`/keys`) renders the ACTIVE bindings, not the defaults.
+ * K1 — user-rebindable keymap. The rebindable set is CURATED to the keys the app actually dispatches
+ * (rebinding plain letters would break typing; layout keys like ⇥/arrows stay fixed). `/keymap set
+ * <action> <key>` persists to `~/.omega/tui-keymap.json`, takes effect live, and rejects conflicts —
+ * two actions can never share a chord. `/keymap reset [action]` restores defaults. The reference card
+ * (`/keys`) renders the ACTIVE bindings, not the defaults. The effort
+ * fallback chords deliberately use Ctrl punctuation so they work when macOS Option is not Meta.
  */
 
 export interface KeyBindingSpec {
   readonly ctrl: boolean;
   readonly meta: boolean;
-  /** The single character the chord carries (lowercase). */
+  /** Shift is only accepted for named keys such as `shift+enter`, never printable letters. */
+  readonly shift?: boolean;
+  /** A single character (lowercase), or the named `enter` key. */
   readonly input: string;
 }
 
-export type TuiKeymapAction = "palette" | "sessions" | "editor" | "history-search" | "clipboard-paste";
+export type TuiKeymapAction =
+  | "palette"
+  | "sessions"
+  | "editor"
+  | "history-search"
+  | "clipboard-paste"
+  | "effort-down"
+  | "effort-up"
+  | "newline"
+  | "submit";
 
 export const TUI_KEYMAP_ACTIONS: readonly { readonly action: TuiKeymapAction; readonly label: string; readonly defaultKey: string }[] = [
   { action: "palette", label: "open the command palette", defaultKey: "ctrl+p" },
   { action: "sessions", label: "switch session (resume picker)", defaultKey: "ctrl+x" },
   { action: "editor", label: "edit draft in $EDITOR", defaultKey: "ctrl+g" },
   { action: "history-search", label: "reverse history search", defaultKey: "ctrl+r" },
-  { action: "clipboard-paste", label: "paste clipboard (text/image)", defaultKey: "ctrl+v" }
+  { action: "clipboard-paste", label: "paste clipboard (text/image)", defaultKey: "ctrl+v" },
+  { action: "effort-down", label: "lower reasoning effort", defaultKey: "ctrl+," },
+  { action: "effort-up", label: "raise reasoning effort", defaultKey: "ctrl+." },
+  { action: "newline", label: "insert a newline", defaultKey: "ctrl+j" },
+  { action: "submit", label: "send the draft", defaultKey: "enter" }
 ];
 
 const ACTION_SET = new Set<string>(TUI_KEYMAP_ACTIONS.map((a) => a.action));
@@ -38,14 +54,13 @@ const RESERVED_CHORDS: Readonly<Record<string, string>> = {
   "ctrl+c": "interrupt/exit",
   "ctrl+t": "transcript pager",
   "ctrl+s": "steer the running turn",
-  "ctrl+j": "composer newline",
   "ctrl+a": "composer line editing",
   "ctrl+e": "composer line editing",
   "ctrl+w": "composer line editing",
   "ctrl+k": "composer line editing",
   "ctrl+u": "composer line editing",
   "ctrl+y": "composer yank",
-  "ctrl+z": "composer undo",
+  "ctrl+z": "suspend to the shell",
   "meta+b": "composer word motion",
   "meta+f": "composer word motion"
 };
@@ -55,21 +70,28 @@ export function isTuiKeymapAction(value: string): value is TuiKeymapAction {
   return ACTION_SET.has(value);
 }
 
-/** Parses `ctrl+p` / `meta+k` (order-insensitive, case-insensitive). Plain keys are rejected. */
+/** Parses `ctrl+p`, `shift+enter`, or `enter` (order-insensitive, case-insensitive). */
 export function parseBindingSpec(spec: string): { readonly ok: true; readonly binding: KeyBindingSpec } | { readonly ok: false; readonly reason: string } {
   const parts = spec.trim().toLowerCase().split("+").map((p) => p.trim()).filter((p) => p.length > 0);
   const mods = new Set(parts.slice(0, -1));
-  const input = parts[parts.length - 1] ?? "";
-  if (parts.length < 2 || input.length !== 1 || !/[a-z0-9]/.test(input)) {
-    return { ok: false, reason: "binding must be ctrl+<char> or meta+<char> (e.g. ctrl+p)" };
+  const rawInput = parts[parts.length - 1] ?? "";
+  const input = rawInput === "return" ? "enter" : rawInput;
+  const namedKey = input === "enter";
+  if (parts.length === 0 || (!namedKey && (parts.length < 2 || input.length !== 1 || !/[a-z0-9,.]/.test(input)))) {
+    return { ok: false, reason: "binding must be ctrl+<char>, meta+<char>, or enter (e.g. ctrl+p, ctrl+, or ctrl+enter)" };
   }
   for (const mod of mods) {
-    if (mod !== "ctrl" && mod !== "meta" && mod !== "cmd" && mod !== "alt") {
-      return { ok: false, reason: `unknown modifier "${mod}" (use ctrl or meta)` };
+    if (mod !== "ctrl" && mod !== "meta" && mod !== "cmd" && mod !== "alt" && mod !== "shift") {
+      return { ok: false, reason: `unknown modifier "${mod}" (use ctrl, meta, or shift)` };
     }
   }
-  const binding: KeyBindingSpec = { ctrl: mods.has("ctrl"), meta: mods.has("meta") || mods.has("cmd") || mods.has("alt"), input };
-  if (!binding.ctrl && !binding.meta) {
+  const binding: KeyBindingSpec = {
+    ctrl: mods.has("ctrl"),
+    meta: mods.has("meta") || mods.has("cmd") || mods.has("alt"),
+    ...(mods.has("shift") ? { shift: true } : {}),
+    input
+  };
+  if (!namedKey && !binding.ctrl && !binding.meta) {
     return { ok: false, reason: "a modifier is required (plain keys would break typing)" };
   }
   if (RESERVED.has(formatBinding(binding))) {
@@ -83,15 +105,38 @@ function describeReserved(chord: string): string {
 }
 
 export function formatBinding(binding: KeyBindingSpec): string {
-  return `${binding.ctrl ? "ctrl+" : ""}${binding.meta ? "meta+" : ""}${binding.input}`;
+  return `${binding.ctrl ? "ctrl+" : ""}${binding.meta ? "meta+" : ""}${binding.shift ? "shift+" : ""}${binding.input}`;
 }
 
 /** True when a `useInput` (input, key) event matches the binding. */
-export function bindingMatches(binding: KeyBindingSpec, input: string, key: { readonly ctrl: boolean; readonly meta: boolean }): boolean {
-  return key.ctrl === binding.ctrl && key.meta === binding.meta && input === binding.input;
+export function bindingMatches(
+  binding: KeyBindingSpec,
+  input: string,
+  key: { readonly ctrl: boolean; readonly meta: boolean; readonly shift?: boolean; readonly return?: boolean }
+): boolean {
+  const inputMatches = binding.input === "enter" ? key.return === true : input === binding.input;
+  return key.ctrl === binding.ctrl
+    && key.meta === binding.meta
+    && (key.shift === true) === (binding.shift === true)
+    && inputMatches;
 }
 
 export type TuiKeymap = ReadonlyMap<TuiKeymapAction, KeyBindingSpec>;
+export type EffortKeymapDirection = "down" | "up";
+
+/** Resolves the portable Ctrl punctuation bindings, while retaining the legacy Alt aliases. */
+export function effortDirectionForKeymap(
+  keymap: TuiKeymap,
+  input: string,
+  key: { readonly ctrl: boolean; readonly meta: boolean }
+): EffortKeymapDirection | undefined {
+  const down = keymap.get("effort-down");
+  if (down !== undefined && bindingMatches(down, input, key)) return "down";
+  const up = keymap.get("effort-up");
+  if (up !== undefined && bindingMatches(up, input, key)) return "up";
+  if (key.meta && (input === "," || input === ".")) return input === "." ? "up" : "down";
+  return undefined;
+}
 
 /** Resolves defaults + overrides into the active keymap; rejects any chord claimed twice. */
 export function resolveTuiKeymap(
@@ -125,7 +170,11 @@ export function describeTuiKeymap(keymap: TuiKeymap): string {
     const chord = binding !== undefined ? formatBinding(binding) : entry.defaultKey;
     return `  ${chord.padEnd(12)} ${entry.action.padEnd(16)} ${entry.label}`;
   });
-  return ["keymap (rebind: /keymap set <action> <key> · /keymap reset [action])", ...lines].join("\n");
+  return [
+    "keymap (rebind: /keymap set <action> <key> · /keymap reset [action])",
+    "tip: Ctrl+, and Ctrl+. change effort even when Option is not sent as Meta.",
+    ...lines
+  ].join("\n");
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMcpServerConfig } from "./config.js";
-import { createChatMcpClient, loadChatMcpTools, resetMcpLiveGateForTests } from "./mcp-bridge.js";
+import { clearMcpScopeChallenge, createChatMcpClient, loadChatMcpTools, mcpSignInScopes, resetMcpLiveGateForTests } from "./mcp-bridge.js";
 import { classifyMcpReauth, loginMcpServer, logoutMcpServer, McpOAuthError, resolveMcpOAuthProvider, type McpServerOAuthConfig } from "./mcp-oauth.js";
 import { getMcpToken, loadMcpOAuthReceipts } from "./mcp-token-store.js";
 
@@ -107,6 +107,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   afterEach(async () => {
     vi.unstubAllGlobals();
     resetMcpLiveGateForTests();
+    clearMcpScopeChallenge("notes");
     await rm(home, { recursive: true, force: true });
   });
 
@@ -119,7 +120,7 @@ describe("MCP OAuth refresh through the bridge", () => {
     const result = await loadChatMcpTools([server], { env });
 
     expect(result.diagnostics[0]?.status).toBe("imported");
-    expect(result.tools).toHaveLength(1);
+    expect(result.tools.filter((tool) => !/mcp_(resources|prompts)$/u.test(tool.name))).toHaveLength(1);
     expect(network.token).toHaveLength(1);
     expect(network.token[0]?.get("grant_type")).toBe("refresh_token");
     expect(network.token[0]?.get("refresh_token")).toBe(needle("refresh", "login"));
@@ -179,6 +180,97 @@ describe("MCP OAuth refresh through the bridge", () => {
       [`Bearer ${needle("access", "login")}`, `Bearer ${needle("access", "r1")}`]
     );
     expectNoCredential(call);
+  });
+
+  it("a repeating 403 insufficient_scope asks for re-auth each time and never starts a sign-in itself", async () => {
+    const server = oauthServer();
+    await login(server, env, { expiresInSeconds: 3600, refresh: true });
+    const network = stubNetwork(() => refreshed("r1"));
+    network.accepted.add(needle("access", "login"));
+    // The sign-in was granted without the scope a tool needs: the server answers every tool call with 403.
+    const granted = globalThis.fetch;
+    let denied = 0;
+    vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { method?: string } : {};
+      if (body.method !== "tools/call") return await granted(input, init);
+      denied += 1;
+      return new Response("forbidden", {
+        status: 403,
+        headers: { "www-authenticate": 'Bearer error="insufficient_scope", scope="notes:write"' }
+      });
+    }) as typeof fetch);
+    const loaded = await loadChatMcpTools([server], { env });
+    const find = loaded.tools[0]!;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = await find.execute({}, {} as never);
+      // Headless callers get the scope and the exact sign-in that grants it.
+      expect(result).toMatchObject({
+        status: "needs_reauth",
+        server: "notes",
+        action: "omega mcp login notes --oauth-scope notes:write",
+        message: expect.stringContaining("notes:write")
+      });
+      expectNoCredential(result);
+    }
+    expect(denied).toBeGreaterThanOrEqual(2);
+    expect(network.token).toHaveLength(0);
+    // The re-auth the person starts asks for the scope the server challenged with.
+    expect(mcpSignInScopes(server.name, env, [])).toContain("notes:write");
+  });
+
+  it("prints only plain scope tokens from a challenge into the sign-in command", async () => {
+    const server = oauthServer();
+    await login(server, env, { expiresInSeconds: 3600, refresh: true });
+    const network = stubNetwork(() => refreshed("r1"));
+    network.accepted.add(needle("access", "login"));
+    const granted = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { method?: string } : {};
+      if (body.method !== "tools/call") return await granted(input, init);
+      return new Response("forbidden", {
+        status: 403,
+        headers: { "www-authenticate": 'Bearer error="insufficient_scope", scope="--paste notes:write $(id) -x"' }
+      });
+    }) as typeof fetch);
+    const loaded = await loadChatMcpTools([server], { env });
+    const result = await loaded.tools[0]!.execute({}, {} as never);
+    expect(result).toMatchObject({ status: "needs_reauth", action: "omega mcp login notes --oauth-scope notes:write" });
+  });
+
+  it("after a scope challenge, a later tool error that mentions 403 surfaces as that tool error", async () => {
+    const server = oauthServer();
+    await login(server, env, { expiresInSeconds: 3600, refresh: true });
+    const network = stubNetwork(() => refreshed("r1"));
+    network.accepted.add(needle("access", "login"));
+    const granted = globalThis.fetch;
+    const replies: ((id: number) => Response)[] = [
+      () => new Response("forbidden", {
+        status: 403,
+        headers: { "www-authenticate": 'Bearer error="insufficient_scope", scope="notes:write"' }
+      }),
+      (id) => new Response(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "upstream returned 403 for issue #403" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }),
+      () => new Response("forbidden by the upstream permission check", { status: 403 })
+    ];
+    vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { id?: number; method?: string } : {};
+      if (body.method !== "tools/call") return await granted(input, init);
+      return replies.shift()!(body.id ?? 0);
+    }) as typeof fetch);
+    const loaded = await loadChatMcpTools([server], { env });
+    const find = loaded.tools[0]!;
+
+    expect(await find.execute({}, {} as never)).toMatchObject({ status: "needs_reauth", server: "notes" });
+    const upstream = await Promise.resolve(find.execute({}, {} as never)).then((value) => value, (error: unknown) => error);
+    expect(upstream).toBeInstanceOf(Error);
+    expect((upstream as Error).message).toContain("upstream returned 403 for issue #403");
+    const plain = await Promise.resolve(find.execute({}, {} as never)).then((value) => value, (error: unknown) => error);
+    expect(plain).toBeInstanceOf(Error);
+    expect((plain as Error).message).toContain("403");
+    expect(replies).toHaveLength(0);
   });
 
   it("a failed refresh (invalid_grant) gives the existing re-login signal", async () => {

@@ -40,6 +40,8 @@ export interface TranscriptEntry {
   readonly title: string;
   /** The exact copy source: durable record content where matched, else the live text/output. */
   readonly rawText: string;
+  /** 1-based conversation turn for user entries; absent for replies, tools and system rows. */
+  readonly turn?: number;
   /** "record" when the durable session record supplied the raw source; "live" otherwise. */
   readonly source: "record" | "live";
 }
@@ -117,11 +119,22 @@ export function buildTranscriptEntries(
   const older = durableRows.slice(0, firstAligned);
   const olderHasSummary = older.some((message) => message.compactionSummary !== undefined);
   const entries: TranscriptEntry[] = [];
+  let turn = 0;
+  const turnFor = (role: TuiRole, text: string): number | undefined => {
+    if (role !== "user" || text.startsWith("/") || text.startsWith("!")) {
+      return undefined;
+    }
+    turn += 1;
+    return turn;
+  };
   for (const message of older) {
     const summary = message.compactionSummary;
+    const rawText = summary !== undefined ? summary.text : message.text;
+    const role = summary !== undefined ? "system" : message.role;
+    const selectedTurn = turnFor(role, rawText);
     entries.push(summary !== undefined
-      ? { n: entries.length + 1, role: "system", title: summary.label, rawText: summary.text, source: "record" }
-      : { n: entries.length + 1, role: message.role, title: message.role, rawText: message.text, source: "record" });
+      ? { n: entries.length + 1, role: "system", title: summary.label, rawText, source: "record" }
+      : { n: entries.length + 1, role: message.role, title: message.role, rawText, ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}), source: "record" });
   }
   for (let i = 0; i < live.length; i += 1) {
     const message = live[i]!;
@@ -150,11 +163,14 @@ export function buildTranscriptEntries(
       continue;
     }
     const raw = rawByLiveIdx.get(i);
+    const rawText = raw ?? message.text;
+    const selectedTurn = turnFor(message.role, rawText);
     entries.push({
       n: entries.length + 1,
       role: message.role,
       title: message.role,
-      rawText: raw ?? message.text,
+      rawText,
+      ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}),
       source: raw !== undefined ? "record" : "live"
     });
   }
@@ -175,6 +191,90 @@ export interface PagerLine {
   readonly kind: PagerLineKind;
   /** The entry this line belongs to (headers + bodies) — separators have none. */
   readonly entryN?: number;
+}
+
+/** One row in the pager's optional two-column unified-diff view. */
+export interface SideBySideRow {
+  /** A non-diff line that should span the viewport instead of becoming two cells. */
+  readonly full?: string;
+  readonly left?: string;
+  readonly right?: string;
+  readonly leftChange?: "removed" | "context";
+  readonly rightChange?: "added" | "context";
+  readonly text: string;
+  readonly kind: PagerLineKind;
+  readonly entryN?: number;
+  readonly hunk?: boolean;
+}
+
+export function isDiffHunk(text: string): boolean {
+  return /^@@\s-\d/.test(text);
+}
+
+function isDiffRemoval(text: string): boolean {
+  return text.startsWith("-");
+}
+
+function isDiffAddition(text: string): boolean {
+  return text.startsWith("+");
+}
+
+function isDiffBoundary(text: string): boolean {
+  return text.length === 0 || text.startsWith("── ") || text.startsWith("@@");
+}
+
+/**
+ * Pair the old and new rows in unified-diff hunks. Context stays aligned in both columns; a run of
+ * removals and additions is zipped so an inserted line never shifts every row below it. Lines outside
+ * a hunk span both columns unchanged, which keeps normal transcript prose and tool output intact.
+ */
+export function sideBySideRows(lines: readonly PagerLine[]): readonly SideBySideRow[] {
+  const rows: SideBySideRow[] = [];
+  let i = 0;
+  let foundHunk = false;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (!isDiffHunk(line.text)) {
+      rows.push({ full: line.text, text: line.text, kind: line.kind, ...(line.entryN === undefined ? {} : { entryN: line.entryN }) });
+      i += 1;
+      continue;
+    }
+    foundHunk = true;
+    rows.push({ full: line.text, text: line.text, kind: "heading", hunk: true, ...(line.entryN === undefined ? {} : { entryN: line.entryN }) });
+    i += 1;
+    while (i < lines.length && !isDiffBoundary(lines[i]!.text)) {
+      const current = lines[i]!;
+      if (isDiffRemoval(current.text) || isDiffAddition(current.text)) {
+        const removals: PagerLine[] = [];
+        const additions: PagerLine[] = [];
+        while (i < lines.length && isDiffRemoval(lines[i]!.text)) removals.push(lines[i++]!);
+        while (i < lines.length && isDiffAddition(lines[i]!.text)) additions.push(lines[i++]!);
+        const count = Math.max(removals.length, additions.length);
+        for (let offset = 0; offset < count; offset += 1) {
+          const left = removals[offset];
+          const right = additions[offset];
+          const leftText = left === undefined ? "" : left.text.slice(1);
+          const rightText = right === undefined ? "" : right.text.slice(1);
+          rows.push({
+            left: leftText,
+            right: rightText,
+            ...(left === undefined ? {} : { leftChange: "removed" as const }),
+            ...(right === undefined ? {} : { rightChange: "added" as const }),
+            text: `${leftText} │ ${rightText}`,
+            kind: left !== undefined ? "code" : "bullet",
+            ...(left?.entryN !== undefined || right?.entryN !== undefined
+              ? { entryN: left?.entryN ?? right?.entryN } as { readonly entryN: number }
+              : {})
+          });
+        }
+        continue;
+      }
+      const text = current.text.startsWith(" ") ? current.text.slice(1) : current.text;
+      rows.push({ left: text, right: text, leftChange: "context", rightChange: "context", text: `${text} │ ${text}`, kind: current.kind, ...(current.entryN === undefined ? {} : { entryN: current.entryN }) });
+      i += 1;
+    }
+  }
+  return foundHunk ? rows : [];
 }
 
 /** Classify one markdown line for tone (default mode only — raw mode skips classification). */
@@ -466,17 +566,36 @@ export function codeBlockReceiptJson(target: CodeBlockCopyTarget, delivery: Copy
 }
 
 /**
- * The largest text the OSC-52 escape carries reliably (~75k base64 chars is the common
- * terminal/tmux sequence cap); larger copies rely on the OS clipboard bridge alone.
+ * The default OSC-52 payload limit. Terminals and tmux installations vary, so launches can
+ * override it with OMEGA_OSC52_MAX_TEXT_BYTES when a larger or smaller payload is appropriate.
  */
 export const OSC52_MAX_TEXT_BYTES = 56000;
 
-/** The OSC-52 set-clipboard escape (SSH/tmux-safe), or undefined when the text is over the cap. */
-export function osc52Sequence(text: string): string | undefined {
-  if (Buffer.byteLength(text, "utf8") > OSC52_MAX_TEXT_BYTES) {
+export interface Osc52Options {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly maxBytes?: number;
+  readonly tmux?: boolean;
+}
+
+function osc52MaxTextBytes(options: Osc52Options): number {
+  if (options.maxBytes !== undefined && Number.isFinite(options.maxBytes) && options.maxBytes > 0) {
+    return Math.floor(options.maxBytes);
+  }
+  const configured = Number.parseInt(options.env?.OMEGA_OSC52_MAX_TEXT_BYTES ?? "", 10);
+  return Number.isFinite(configured) && configured > 0 ? configured : OSC52_MAX_TEXT_BYTES;
+}
+
+/** The OSC-52 set-clipboard escape, or undefined when the text is over the configured cap. */
+export function osc52Sequence(text: string, options: Osc52Options = {}): string | undefined {
+  if (Buffer.byteLength(text, "utf8") > osc52MaxTextBytes(options)) {
     return undefined;
   }
-  return `\u001b]52;c;${Buffer.from(text, "utf8").toString("base64")}\u0007`;
+  const sequence = `\u001b]52;c;${Buffer.from(text, "utf8").toString("base64")}\u0007`;
+  if (options.tmux === true || (options.tmux === undefined && options.env?.TMUX !== undefined && options.env.TMUX !== "")) {
+    // tmux consumes DCS passthrough only when the inner escape's ESC is doubled.
+    return `\u001bPtmux;\u001b${sequence}\u001b\\`;
+  }
+  return sequence;
 }
 
 export interface ClipboardWriteCommand {
@@ -602,5 +721,5 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
 }
 
 export function pagerFooterHint(): string {
-  return "j/k scroll · g/G ends · / search · n/N matches · r raw · /copy <n> copies · q close";
+  return "j/k · g/G · / search · n/N · e edit · r raw · /copy <n> · q close";
 }

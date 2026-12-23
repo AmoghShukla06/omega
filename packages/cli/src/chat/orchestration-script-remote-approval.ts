@@ -4,10 +4,11 @@
  * there (`POST /studio/v1/script-approvals`) so the Console can show and decide it. The first decision settles it:
  * the terminal card and the server race, and the server keeps one winner through its compare-and-set.
  *
- * What the server receives: the session id, a per-approval nonce, the script's sha256, a time to live, and a subject
- * (the card's head line, byte and line counts, and the script text when it can be shown masked). Environment values
- * and the token never travel in a body; the token is only the bearer header. The server records decisions; this
- * process runs the script.
+ * What the server receives: the session id, a per-approval nonce, the sha256 of the text registered, a time to live,
+ * and a subject (a head line, byte and line counts, and that text when it can be shown masked). The chat gate registers
+ * the terminal card's whole body (the script with its args, limits and run target), so a Console approver decides on
+ * what the terminal shows and the decision is bound to all of it. Environment values and the token never travel in a
+ * body; the token is only the bearer header. The server records decisions; this process runs the script.
  *
  * The CLI package does not depend on @omega/studio-protocol, so the route names and field names are mirrored here.
  */
@@ -15,6 +16,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { serverUrl } from "../runs-remote.js";
 import { safeTuiText } from "./tui/error-safety.js";
+import { isPathSegment } from "../path-segment.js";
 
 export const SCRIPT_APPROVAL_TEXT_LIMIT = 16384;
 export const SCRIPT_APPROVAL_DEFAULT_TTL_MS = 600_000;
@@ -233,7 +235,7 @@ export function createOrchestrationScriptRemoteApprovals(input: CreateOrchestrat
         ...(request.threadId !== undefined ? { threadId: request.threadId } : {})
       }, REGISTER_TIMEOUT_MS);
       const id = answer !== undefined && answer.status === 201 ? own(own(answer.body, "approval"), "id") : undefined;
-      if (typeof id !== "string" || id.length === 0) {
+      if (typeof id !== "string" || !isPathSegment(id)) {
         if (!told) {
           told = true;
           notice(`Studio at ${server} did not take the script approval${answer === undefined ? "" : ` (HTTP ${answer.status})`}; the terminal card decides alone.`);

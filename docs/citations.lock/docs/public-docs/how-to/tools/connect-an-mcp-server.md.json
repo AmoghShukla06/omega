@@ -8,10 +8,10 @@
       "packages/core/src/mcp-registry.ts:244-252": [{ "text": "export async function connectAndRegisterMcpServer(", "sha": "1c156beec111" }],
       "packages/core/src/mcp-registry.ts:262-268": [{ "text": "const importOptions: ImportMcpToolsOptions = {", "sha": "d6774d009f8e" }],
       "packages/core/src/mcp-registry.ts:298-321": [{ "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "c2e5ac325121" }],
-      "packages/core/src/mcp.ts:1031-1056": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83371fed1d66" }],
-      "packages/core/src/mcp.ts:1587-1595": [{ "text": "async close(): Promise<void> {", "sha": "bd4e23b45f0f" }],
-      "packages/core/src/mcp.ts:4417-4425": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
-      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
+      "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "2b5d10a57740" }],
+      "packages/core/src/mcp.ts:1612-1620": [{ "text": "async close(): Promise<void> {", "sha": "bd4e23b45f0f" }],
+      "packages/core/src/mcp.ts:4519-4527": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
+      "packages/core/src/runtime.ts:11016-11032": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
     }
   }
 }

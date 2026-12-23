@@ -271,6 +271,10 @@ async function doctorSandbox(
 }
 
 describe("line mode: the launch's sandbox line, only when it matters", () => {
+  it("names a shell whose kernel write confinement is unavailable even without a Linux mount report", () => {
+    expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so every command asks first. Details: omega doctor sandbox");
+  });
+
   it("restricted host, nothing in the session asks for a network-none sandbox: no sandbox line at all", async () => {
     const transcript = await lineModeLaunch("none", ubuntu(DOCKER_ABSENT));
     expect(sandboxHostLines(transcript)).toEqual([]);
@@ -443,8 +447,9 @@ describe("omega doctor sandbox: the full detail", () => {
     expect(report.protocol).toBe("omega-doctor-sandbox/v1");
     expect(report.networkNone).toMatchObject({ enforceable: false, backend: "refused" });
     expect(report.project).toEqual({ file: path.join(root, "omega.agent.json"), mode: "local", network: "none" });
-    // chatShellAvailability is an additive field of the v1 document: whether chat's shell can start on this host now.
-    expect(Object.keys(report)).toEqual(["protocol", "networkNone", "project", "chatShellMountNamespace", "chatShellAvailability", "line"]);
+    // chatShellAvailability and shell are additive fields of the v1 document: whether chat's shell can start on this host
+    // now, and the POSIX shell chat's shell lines run in.
+    expect(Object.keys(report)).toEqual(["protocol", "networkNone", "project", "chatShellMountNamespace", "chatShellAvailability", "shell", "line"]);
     expect(report.line).toBe(LINE_REFUSED);
   });
 

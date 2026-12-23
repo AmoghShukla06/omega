@@ -4,9 +4,9 @@
   "docs": {
     "examples/cookbook/42-payment-saga/README.md": {
       "packages/core/src/durable-task-journal-store.ts:155-167": [{ "text": "}", "sha": "28dff9958aaa" }],
-      "packages/core/src/durable-task-journal-store.ts:372-414": [{ "text": "private async syncUnlocked(): Promise<void> {", "sha": "cd3354703558" }],
-      "packages/core/src/durable-task-journal-store.ts:447-454": [{ "text": "// Multi-line legacy pretty-printed JSON starts with \"{\" alone on line 1", "sha": "e4f17daf2e33" }],
-      "packages/core/src/durable-task-journal-store.ts:456-472": [{ "text": "const ok = this.applyLine(lines[i]!, true);", "sha": "705c97793feb" }],
+      "packages/core/src/durable-task-journal-store.ts:670-725": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "936e6750fa14" }],
+      "packages/core/src/durable-task-journal-store.ts:744-767": [{ "text": "function isStepClaimTakeover(current: OmegaDurableTaskJournalRecord, next: OmegaDurableTaskJournalRecord): boolean {", "sha": "1a7b3758dbe7" }],
+      "packages/core/src/durable-task-journal-store.ts:775-782": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
       "packages/core/src/durable-task.ts:1046-1055": [{ "text": "} catch (journalError) {", "sha": "6248050d7dfe" }],
       "packages/core/src/durable-task.ts:1360-1376": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "137bef1fb3e3" }],
       "packages/core/src/durable-task.ts:1388-1499": [{ "text": "export function createOmegaDurableTaskRecoveryPlan(", "sha": "565d5474af6a" }],
@@ -21,9 +21,9 @@
       "packages/core/src/durable-task.ts:862-1068": [{ "text": "export async function runOmegaDurableTaskEpoch(", "sha": "337c7060f521" }],
       "packages/core/src/durable-task.ts:869-872": [{ "text": "// Journal timestamps: a caller-pinned `at` stamps every save (deterministic tests); otherwise each save", "sha": "9afb855d615a" }],
       "packages/core/src/durable-task.ts:890-897": [{ "text": "if (existing?.status === \"succeeded\" && (stepKind === \"activity\" || stepKind === \"memory_write\")) {", "sha": "851eeaabb151" }],
-      "packages/core/src/runs.ts:1623-1685": [{ "text": "* The durable run metadata carries the recovery action key so memory/file/SQLite", "sha": "e46330e45903" }],
-      "packages/core/src/runs.ts:2203-2205": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
-      "packages/core/src/sqlite.ts:1739-1744": [{ "text": "}", "sha": "4957422358a3" }]
+      "packages/core/src/runs.ts:1635-1697": [{ "text": "* The durable run metadata carries the recovery action key so memory/file/SQLite", "sha": "e46330e45903" }],
+      "packages/core/src/runs.ts:2215-2217": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
+      "packages/core/src/sqlite.ts:1745-1750": [{ "text": "}", "sha": "4957422358a3" }]
     }
   }
 }

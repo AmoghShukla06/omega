@@ -20,8 +20,8 @@ export interface FutureAgiPlanSpec {
   readonly highlight?: boolean;
 }
 
-export const FUTURE_AGI_SUBSCRIBE_URL = "https://app.futureagi.com/billing/subscribe";
-export const FUTURE_AGI_TOPUP_URL = "https://app.futureagi.com/billing/credits";
+export const FUTURE_AGI_SUBSCRIBE_URL = "https://app.futureagi.com/dashboard/settings/pricing";
+export const FUTURE_AGI_TOPUP_URL = "https://app.futureagi.com/dashboard/settings/billing";
 
 export const CANONICAL_COMPUTE_PRICING = {
   modelMarkupPct: 0,

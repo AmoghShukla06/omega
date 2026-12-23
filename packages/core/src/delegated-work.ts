@@ -315,7 +315,7 @@ export interface DelegatedWorkSession {
   readonly contextLeaseIds: readonly string[];
   readonly worktreeLeaseIds: readonly string[];
   readonly allowedTools: readonly ToolName[];
-  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
   readonly budget?: AgentTaskBudget;
   readonly successCriteria: readonly string[];
   readonly expectedEvidence: readonly string[];
@@ -349,7 +349,7 @@ export interface CreateDelegatedWorkSessionInput {
   readonly worktreeLeaseIds?: readonly string[];
   readonly contextLeaseIds?: readonly string[];
   readonly allowedTools?: readonly ToolName[];
-  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
   readonly budget?: AgentTaskBudget;
   readonly successCriteria?: readonly string[];
   readonly expectedEvidence?: readonly string[];

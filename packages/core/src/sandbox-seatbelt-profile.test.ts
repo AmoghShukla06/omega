@@ -25,7 +25,9 @@ import {
   buildMacosSeatbeltProfile,
   classifyProtectedPath,
   deriveSandboxKernelRules,
+  resolveSandboxNetworkConfinement,
   resolveSandboxShellConfinement,
+  seatbeltNetworkOnlyProfile,
   type LocalSandboxPolicy,
   type SandboxShellConfinement
 } from "./index.js";
@@ -132,7 +134,8 @@ describe("buildMacosSeatbeltProfile with kernel rules", () => {
   const at = (needle: string): number => profile.indexOf(needle);
 
   it("keeps the write sandbox and device rules, then adds the kernel rules AFTER the allowance (last match wins)", () => {
-    expect(profile.startsWith("(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write*")).toBe(true);
+    expect(profile.startsWith("(version 1)\n(allow default)\n(deny lsopen appleevent-send)\n(deny mach-lookup ")).toBe(true);
+    expect(profile).toContain("\n(deny file-write*)\n(allow file-write*");
     expect(profile).toContain('(literal "/dev/null")');
     expect(profile).toContain('(regex #"^/dev/ttys[0-9]*$")');
     const allow = at("(allow file-write*");
@@ -253,6 +256,12 @@ describe.skipIf(!seatbeltHost)("seatbelt enforcement on this host (real sandbox-
     // The profile the kernel test spawns is the one LocalSandbox enforces (same policy inputs).
     expect(sandbox.describeConfinement().shell.writeConfinement).toBe("enforced");
     gitHeadBefore = git("rev-parse", "HEAD").stdout.trim();
+    // Apple's git and python3 look the real program up through xcrun, which with Xcode installed takes about a second and
+    // saves its answer in the per-user temp directory. The profile rightly refuses that write (programs outside the sandbox
+    // trust the file), so until something outside has saved it every confined call pays again. Here it is saved first, as on
+    // a machine in use: the tests below check what confined commands may do, with one time limit for several commands.
+    const warmed = spawnSync("bash", ["-lc", "git --version && python3 --version"], { cwd: root, env, encoding: "utf8" });
+    expect(warmed.status, warmed.stderr).toBe(0);
   }, 60_000);
 
   afterAll(async () => {
@@ -393,4 +402,27 @@ describe.skipIf(!seatbeltHost)("seatbelt enforcement on this host (real sandbox-
     expect(npm.exitCode, npm.stderr).toBe(0);
     expect(existsSync(path.join(root, "dist"))).toBe(false);
   }, 90_000);
+});
+
+describe("no work handed to a process outside the profile (LaunchServices, Apple Events)", () => {
+  const LAUNCH_DENIES = [
+    "(deny lsopen appleevent-send)",
+    '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.coreservices.appleevents"))'
+  ];
+  const rules = deriveSandboxKernelRules({ root: "/private/tmp/ws", protectedPaths: PROTECTED, commandDenylist: DENYLIST });
+  const plan = resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "darwin", hasExecutable: () => true, protectedPaths: PROTECTED });
+  const network = resolveSandboxNetworkConfinement({ network: "none", platform: "darwin", hasExecutable: () => true });
+  const profiles = {
+    "the bare write sandbox": buildMacosSeatbeltProfile(["/private/tmp/ws"]),
+    "the profile with kernel rules": buildMacosSeatbeltProfile(["/private/tmp/ws"], rules),
+    "the profile a confined command is wrapped in": applySandboxShellConfinement(plan, "sh", ["-c", "true"]).args[1]!,
+    "the network-only profile": seatbeltNetworkOnlyProfile(network)
+  };
+  for (const [name, profile] of Object.entries(profiles)) {
+    it(`${name} denies them right after (allow default), and no later rule allows them`, () => {
+      const lines = profile.split("\n");
+      expect(lines.slice(1, 4)).toEqual(["(allow default)", ...LAUNCH_DENIES]);
+      expect(profile).not.toMatch(/\(allow[^)\n]*(lsopen|appleevent-send|mach-lookup)/);
+    });
+  }
 });

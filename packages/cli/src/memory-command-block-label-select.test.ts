@@ -104,7 +104,7 @@ describe("memory block update by label, and the short block id", () => {
     expect(error.refusal).toMatchObject({
       kind: "input",
       code: "MEMORY_BLOCK_LABEL_AMBIGUOUS",
-      docs: "docs/public-docs/memory/cli-options.md",
+      docs: "https://docs.futureagi.com/docs/omega/memory/cli-options",
     });
     expect(String(error.refusal?.["next"])).toContain("--workspace-id");
     expect(error.message.split("\n")).toHaveLength(2);

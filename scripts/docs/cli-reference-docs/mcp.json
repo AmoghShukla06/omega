@@ -22,11 +22,19 @@
     "--oauth-scope": "An OAuth scope to request. Repeat it for more.",
     "--paste": "Log in by pasting the authorization code, for a machine without a browser.",
     "--http": "Serve over HTTP instead of standard input and output.",
-    "--port": "The HTTP port, with `--http`."
+    "--port": "The HTTP port, with `--http`.",
+    "--cwd": "The working directory a local (stdio) server starts in. Not for `--url` servers.",
+    "--set": "A field to change, as `key=value`. Repeat it to change more than one.",
+    "--enable": "Tools of the server to turn on, comma-separated.",
+    "--disable": "Tools of the server to turn off, comma-separated."
   },
   "arguments": {
     "name": "The name the server is recorded under.",
     "command": "The command that starts the server, for a local (stdio) server.",
     "args…": "Arguments passed to the server command."
+  },
+  "subcommands": {
+    "edit": "Change fields of a recorded server in place.",
+    "tools": "List a server's tools and turn single tools on or off."
   }
 }

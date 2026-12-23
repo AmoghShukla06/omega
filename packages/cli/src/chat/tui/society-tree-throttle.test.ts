@@ -67,4 +67,17 @@ describe("society tree throttle — rate-limited, never lossy", () => {
     advance(500);
     expect(forwarded).toEqual([1]);
   });
+
+  it("snapshots a mutable fold only when it forwards", () => {
+    const { throttle, forwarded, advance } = harness();
+    let snapshots = 0;
+    const fold = { snapshot: () => { snapshots += 1; return tree(7); } };
+    throttle.push(fold);
+    expect(snapshots).toBe(1);
+    throttle.push(fold);
+    expect(snapshots).toBe(1);
+    advance(120);
+    expect(snapshots).toBe(2);
+    expect(forwarded).toEqual([7, 7]);
+  });
 });

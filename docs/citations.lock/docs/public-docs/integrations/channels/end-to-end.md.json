@@ -9,7 +9,7 @@
       "examples/docs/integrations/channels/serve-slack-loopback.ts:118-134": [{ "text": "const preload = new URL(\"./serve-slack-loopback.transport.ts\", import.meta.url);", "sha": "492b8e968b87" }],
       "examples/docs/integrations/channels/serve-slack-loopback.ts:278": [{ "text": "await writeFile(heldRelease, \"release\\n\");", "sha": "743adf42a203" }],
       "examples/docs/integrations/channels/serve-slack-loopback.ts:310-314": [{ "text": "} finally {", "sha": "a7a4da14b905" }],
-      "examples/docs/integrations/channels/serve-slack-loopback.ts:337-353": [{ "text": "export async function postEvent({ base, signingSecret, n, text, extra = {}, mark = \"\" }: PostEventOptions) {", "sha": "9d53d8b4f6b6" }],
+      "examples/docs/integrations/channels/serve-slack-loopback.ts:337-353": [{ "text": "export async function postEvent({ base, signingSecret, n, text, extra = {}, mark = \"\" }: PostEventOptions) {", "sha": "6dd95983355b" }],
       "examples/docs/integrations/channels/serve-slack-loopback.ts:375-411": [{ "text": "export async function postFromArgs(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {", "sha": "013ce961095a" }],
       "examples/docs/integrations/channels/serve-slack-loopback.ts:414-428": [{ "text": "async function standAlone() {", "sha": "519f4821301f" }],
       "examples/docs/integrations/channels/serve-slack-loopback.ts:431-448": [{ "text": "const args = process.argv.slice(2);", "sha": "f44202c980af" }],
@@ -32,8 +32,8 @@
       "packages/studio/src/runs/agent-run-tap.ts:26-37": [{ "text": "/** Wraps `trace.record` so the agent runs tool steps start are stored in their Studio run's log through `emit`. */", "sha": "7e440249ef73" }],
       "packages/studio/src/worker/launch-policy.ts:100-104": [{ "text": "const EXECUTABLE: ReadonlySet<string> = new Set([", "sha": "92a31605db74" }],
       "packages/studio/src/worker/launch-policy.ts:325-367": [{ "text": "/**", "sha": "66e5911e4f13" }],
-      "packages/studio/src/worker/spawn.ts:238-253": [{ "text": "const filtered = options.startupMode === \"serve\" ?", "sha": "2edc94c316fa" }],
-      "packages/studio/src/worker/spawn.ts:277-279": [{ "text": "generationId: options.generationId, sessionRevision: options.sessionRevision, execArgv, env,", "sha": "5758cfc522c7" }]
+      "packages/studio/src/worker/spawn.ts:249-264": [{ "text": "const filtered = options.startupMode === \"serve\" ?", "sha": "2edc94c316fa" }],
+      "packages/studio/src/worker/spawn.ts:288-290": [{ "text": "generationId: options.generationId, sessionRevision: options.sessionRevision, execArgv, env,", "sha": "5758cfc522c7" }]
     }
   }
 }

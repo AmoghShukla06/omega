@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentStepRecord, joinedRecords } from "../../../fixtures/agent-step-record.js";
 import { startFrontServer } from "../front-server.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import { SERVE_MOUNTS } from "./index.js";
@@ -43,7 +44,7 @@ async function serve(options: { dm?: boolean; approval?: boolean; indicators?: b
   const runs: Array<{ id: string; entryId: string; threadId: string; status: string; output: unknown }> = [];
   const interrupts: Array<Record<string, unknown>> = [];
   const held: Array<() => void> = [], streams: ServerResponse[] = [], backlog: string[] = [], calls: Call[] = [];
-  const state = { hold: true, output: "Plan A costs less than plan B.", startError: options.startError };
+  const state = { hold: true, output: "Plan A costs less than plan B." as unknown, startError: options.startError };
   const port = await listen(createServer((req, res) => {
     void (async () => {
       let raw = ""; for await (const chunk of req) raw += String(chunk);
@@ -103,7 +104,7 @@ async function serve(options: { dm?: boolean; approval?: boolean; indicators?: b
   }));
   const chat = options.dm ? "D-fixture" : "C-fixture";
   const mount: Mount = module!.createSlackChannelMount({ deploymentId: "fixture-deployment", entryId: "greet", teamId: "T0FIXTURE", appId: "A-fixture",
-    botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"], indicators: options.indicators === true,
+    botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"], indicators: options.indicators === true,
     ...(options.dm ? { allowDirectMessages: true } : {}), ...(options.streaming === undefined ? {} : { streaming: options.streaming }),
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }, apiBaseUrl: `http://127.0.0.1:${slackPort}/api/` },
     { env: { FIXTURE_SLACK_SIGNING_SECRET: signingSecret, FIXTURE_SLACK_BOT_TOKEN: botToken }, upstream: { host: "127.0.0.1", port, token: upstreamToken }, draining: () => false,
@@ -156,6 +157,27 @@ describe("Slack streamed replies", () => {
     expect(f.of("chat.stopStream")[0]?.body).toEqual({ channel: "D-fixture", ts: STREAM_TS, markdown_text: " than plan B." });
     expect(f.of("chat.update")).toHaveLength(0);
     expect(f.of("chat.postMessage")).toHaveLength(0);
+  });
+  it("an agent step's record ends the stream with the rest of its answer, and the shown text is not rewritten", async () => {
+    const f = await serve({ dm: true }); f.state.output = agentStepRecord("Plan A costs less than plan B."); await f.post(); await f.connected();
+    await f.emit({ text: "Plan A costs" }); await f.advance(1500);
+    f.release(); await f.settle();
+    expect(f.calls).toEqual([{ method: "chat.startStream", body: { channel: "D-fixture", thread_ts: ROOT, markdown_text: "Plan A" } },
+      { method: "chat.stopStream", body: { channel: "D-fixture", ts: STREAM_TS, markdown_text: " costs less than plan B." } }]);
+  });
+  it("a cut answer ends the stream with the line that says it was cut, and the shown text is not rewritten", async () => {
+    const f = await serve({ dm: true }); f.state.output = agentStepRecord("Plan A costs less", "greeter", { outputTruncation: { reason: "output_limit", providerStopReason: "max_tokens" } });
+    await f.post(); await f.connected(); await f.emit({ text: "Plan A costs" }); await f.advance(1500);
+    f.release(); await f.settle();
+    expect(f.of("chat.stopStream").map(call => call.body)).toEqual([{ channel: "D-fixture", ts: STREAM_TS, markdown_text: " costs less\n\nCut at the model's output limit." }]);
+    expect(f.of("chat.update")).toHaveLength(0);
+  });
+  it("joined agent answers replace the streamed draft, which names no agent, in the same message", async () => {
+    const f = await serve({ dm: true }); f.state.output = joinedRecords();
+    await f.post(); await f.connected(); await f.emit({ text: "Plan A costs" }); await f.advance(1500);
+    f.release(); await f.settle();
+    expect(f.calls.map(call => call.method)).toEqual(["chat.startStream", "chat.stopStream", "chat.update"]);
+    expect(f.of("chat.update")[0]?.body).toMatchObject({ ts: STREAM_TS, text: "*price_check*\n\nPlan A costs\n\nCut at the model's output limit.\n\n*legal*\n\nBoth are legal." });
   });
   it("passes recipient_user_id and recipient_team_id when streaming in a channel thread", async () => {
     const f = await serve(); await f.post(); await f.connected();

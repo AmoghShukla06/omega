@@ -30,13 +30,14 @@ const io = vi.hoisted(() => ({
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   return {
     ...actual,
     openSync: (...args: Parameters<typeof actual.openSync>) => {
       const fd = actual.openSync(...args);
       // The numeric flags are the ruling: O_RDWR|O_APPEND|O_CREAT|O_NOFOLLOW (readable) or O_WRONLY|... (append-only), mode 0600.
       const noFollowAppend = actual.constants.O_APPEND | actual.constants.O_CREAT | actual.constants.O_NOFOLLOW;
-      if (String(args[0]) === io.target && args[2] === 0o600 &&
+      if (storePathOf(args[0]) === io.target && args[2] === 0o600 &&
         (args[1] === (actual.constants.O_WRONLY | noFollowAppend) || args[1] === (actual.constants.O_RDWR | noFollowAppend))) {
         io.opened.add(fd);
         io.opens += 1;

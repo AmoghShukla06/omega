@@ -92,7 +92,7 @@ export interface AgentTask {
   readonly status: AgentTaskStatus;
   readonly successCriteria?: readonly string[];
   readonly allowedTools?: readonly ToolName[];
-  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
   readonly budget?: AgentTaskBudget;
   readonly deadline?: string;
   readonly approvalRequirements?: readonly string[];
@@ -240,8 +240,26 @@ export interface CommunicationPolicy {
   readonly metadata?: JsonObject;
 }
 
+/** What a steer receipt keeps of the note: its length and hash, never its text. */
+export interface AgentControlReceipt {
+  /** The number of characters in the steer note; the note itself is never persisted. */
+  readonly noteLength: number;
+  /** SHA-256 of the steer note, for audit correlation without retaining its text. */
+  readonly noteSha256: string;
+}
+
+/** A host control applied to one society member (a delivered steer), with its redacted receipt. */
+export interface AgentControl {
+  readonly action: "steered";
+  readonly actor: string;
+  readonly taskId?: string;
+  readonly scope: "member";
+  readonly receipt: AgentControlReceipt;
+}
+
 export type AgentInteractionEventKind =
   | "agent.message.sent"
+  | "agent.control"
   | "agent.task.delegated"
   | "agent.task.completed"
   | "agent.commitment.updated"
@@ -255,6 +273,7 @@ export interface AgentInteractionEvent {
   readonly id: string;
   readonly kind: AgentInteractionEventKind;
   readonly timestamp: string;
+  readonly control?: AgentControl;
   readonly message?: AgentMessage;
   readonly task?: AgentTask;
   readonly commitment?: AgentCommitment;
@@ -500,6 +519,7 @@ export function createAgentInteractionEvent(
     id: input.id ?? createId("interaction_evt"),
     kind,
     timestamp: input.timestamp ?? nowIso(),
+    control: input.control,
     message: input.message,
     task: input.task,
     commitment: input.commitment,
@@ -591,15 +611,16 @@ function agentSocietyDecisionVote(input: AgentSocietyDecisionVote): AgentSociety
 }
 
 function sandboxSummary(
-  sandbox: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">
-): Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist"> {
+  sandbox: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">
+): Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist"> {
   return cleanObject({
     mode: sandbox.mode,
     network: sandbox.network,
     root: sandbox.root,
     commandAllowlist: sandbox.commandAllowlist !== undefined ? [...sandbox.commandAllowlist] : undefined,
+    trustedCommandLines: sandbox.trustedCommandLines !== undefined ? [...sandbox.trustedCommandLines] : undefined,
     commandDenylist: sandbox.commandDenylist !== undefined ? [...sandbox.commandDenylist] : undefined
-  }) as Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+  }) as Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
 }
 
 function contentToText(content: string | JsonValue | readonly ContentPart[]): string {

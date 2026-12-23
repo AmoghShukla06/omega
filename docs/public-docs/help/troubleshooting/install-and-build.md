@@ -51,7 +51,23 @@ npm install -g pnpm@10.12.1
 
 <details><summary>Source</summary>
 
-`install.sh:47-48`, `package.json:143`.
+`install.sh:47-48`, `package.json:144`.
+
+</details>
+
+## `npm error code ENOTEMPTY` from `npm i -g @future-agi/omega`
+
+**What you see.** `npm i -g @future-agi/omega` stops with `npm error code ENOTEMPTY` and `npm error syscall rename`, each time you run it.
+
+**Why.** An earlier `npm i -g` failed part way, for example on a full disk. It left the old copy beside the package, in a folder named `.omega-` and eight characters, and npm cannot move the installed copy to that name again. `omega update` works with the folder there and removes it once it is an hour old. It leaves a newer one, because an npm that is still running may own it.
+
+**Fix.** Check that no npm is running, then remove the folders with `rm -rf "$(npm root -g)"/@future-agi/.omega-*` and install again.
+
+**Related:** [Upgrading](../upgrading.md)
+
+<details><summary>Source</summary>
+
+`npmRetiredPath` and `clearLeftovers` in `packages/cli/src/update/staged-install.ts`.
 
 </details>
 
@@ -69,7 +85,7 @@ A current checkout should not print `WARN Failed to create bin at … ENOENT` on
 
 <details><summary>Source</summary>
 
-`packages/cli/package.json:27-29`, `packages/cli/bin/omega.mjs:1-20`.
+`packages/cli/package.json:27-29`, `packages/cli/bin/omega.mjs:1-21`.
 
 </details>
 
@@ -121,7 +137,7 @@ runAgent: function
 
 <details><summary>Source</summary>
 
-`package.json:122`, `package.json:142-149`.
+`package.json:122`, `package.json:143-150`.
 
 </details>
 
@@ -157,6 +173,20 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 <details><summary>Source</summary>
 
 `packages/cli/src/init-command.ts:1288-1291,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+
+</details>
+
+## Plain npm global install exits 9 on a missing --env-file
+
+**What you see:** running `omega --env-file missing.env ...` from a plain `npm i -g @future-agi/omega` install exits `9` with Node's own error instead of Omega's exit `1` message.
+
+**Why.** The npm bin keeps `#!/usr/bin/env node` so the same launcher works with Windows `cmd-shim` and Alpine/BusyBox (`env` lacks `-S`). On Node 22+, Node's CLI parser reads `--env-file` before the launcher runs.
+
+**Fix.** Check the path, or create the file. To get Omega's own message for a missing file, install via Homebrew (`brew install future-agi/tap/omega`), `scripts/install-remote.sh`, or `./install.sh`, which invoke `node -- <launcher>` so Omega handles `--env-file` directly.
+
+<details><summary>Source</summary>
+
+`packages/cli/scripts/launcher-env-file.mjs:8-15`.
 
 </details>
 

@@ -1,12 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox } from "@omega/core";
+import { InMemoryMemoryStore, LocalSandbox } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { flushWorkspaceInventories, LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
 import { createContextSlashCommands } from "./context-surface.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { renderChatShareHtml } from "./share-surface.js";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
+import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatContextSnapshot } from "./status-formatters.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -33,6 +37,11 @@ function contextSurface(root: string, options: {
   readonly copyText?: boolean;
   readonly snapshot?: ChatContextSnapshot;
   readonly workflow?: ChatWorkflowTurnReceipt;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly confirm?: () => Promise<boolean>;
+  readonly preview?: boolean;
+  readonly home?: string;
+  readonly memory?: InMemoryMemoryStore;
 } = {}) {
   const out = capture();
   const copied: string[] = [];
@@ -45,17 +54,23 @@ function contextSurface(root: string, options: {
         copied.push(text);
       };
   const io = copyText === undefined
-    ? { stdout: out.stdout }
-    : { stdout: out.stdout, copyText };
+    ? { stdout: out.stdout, ...(options.env !== undefined || options.home !== undefined ? { env: { ...options.env, ...(options.home !== undefined ? { HOME: options.home } : {}) } } : {}), ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) }
+    : { stdout: out.stdout, copyText, ...(options.env !== undefined || options.home !== undefined ? { env: { ...options.env, ...(options.home !== undefined ? { HOME: options.home } : {}) } } : {}), ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) };
   const commands = createContextSlashCommands<TestContext>({
     io,
     json: options.json ?? false,
     sandbox,
+    workspaceRoot: root,
+    ...(options.home !== undefined ? { projectId: fixtureContextSnapshot(root).projectId } : {}),
+    ...(options.memory !== undefined ? { memory: options.memory } : {}),
     pinnedContexts,
     persistPinnedContexts: async () => { persisted += 1; },
     getSnapshot: () => options.snapshot ?? fixtureContextSnapshot(root),
     getLatestAssistantMessage: () => "assistant reply",
-    ...(options.workflow !== undefined ? { getLastWorkflowReceipt: () => options.workflow } : {})
+    ...(options.workflow !== undefined ? { getLastWorkflowReceipt: () => options.workflow } : {}),
+    ...(options.preview === true ? {
+      previewInputCost: async () => ({ chars: 8, tokens: 2, costUsd: 0.000002 })
+    } : {})
   });
   const registry = new ChatSlashRegistry<TestContext>().registerAll(commands);
   const ctx: TestContext = { pendingTurnInput: undefined };
@@ -860,6 +875,33 @@ describe("context chat surface", () => {
     }
   });
 
+  it("installs a workflow from a portable share only after trust and confirmation", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-share-import-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const env = { OMEGA_HOME: path.join(root, "omega") };
+    recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "share-import-test", env });
+    const workflow = {
+      id: "handoff",
+      name: "handoff",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output", config: { inputFrom: "input" } }
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }]
+    };
+    const page = renderChatShareHtml({ sessionId: "s", workspace: root, createdAt: "2026-12-20T00:00:00.000Z", messages: [], workflow });
+    writeFileSync(path.join(root, "share.html"), page.html);
+    const surface = contextSurface(root, { env, confirm: async () => true });
+    await expect(surface.registry.dispatch("/import share.html --json", surface.ctx)).resolves.toBe(true);
+    expect(parseJsonLine(surface.out.text())).toEqual({
+      importWorkflow: expect.objectContaining({ ok: true, destination: ".omega/workflows/handoff.workflow.json", command: "/handoff" })
+    });
+    expect(readFileSync(path.join(root, ".omega/workflows/handoff.workflow.json"), "utf8")).toContain('"id": "handoff"');
+    expect(surface.ctx.pendingTurnInput).toBeUndefined();
+  });
+
   it("/context next answers from the bounded cold map without waiting for the full inventory scan", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-context-next-cold-"));
     let releaseScan: () => void = () => undefined;
@@ -916,6 +958,148 @@ describe("context chat surface", () => {
       expect(imported.out.text()).toBe("");
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prints the token and cost estimate when /load queues a prompt", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-load-preview-"));
+    try {
+      writeFileSync(path.join(root, "prompt.txt"), "LOAD_PROMPT\n");
+      const load = contextSurface(root, { preview: true });
+      await expect(load.registry.dispatch("/load prompt.txt", load.ctx)).resolves.toBe(true);
+      expect(load.ctx.pendingTurnInput).toBe("LOAD_PROMPT\n");
+      expect(load.out.text()).toContain("Estimate: ~2 tokens · ~$0.0000 input.");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("lists and imports Claude/Codex auto-memory through the governed memory store", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-home-"));
+    try {
+      const encoded = root.replaceAll(path.sep, "-");
+      const claudeMemory = path.join(home, ".claude", "projects", encoded, "memory");
+      mkdirSync(claudeMemory, { recursive: true });
+      writeFileSync(path.join(claudeMemory, "MEMORY.md"), [
+        "- Prefer the smallest safe patch.",
+        "- Run the targeted check before handoff.",
+        ""
+      ].join("\n"));
+      const codexMemory = path.join(home, ".codex", "memories");
+      mkdirSync(codexMemory, { recursive: true });
+      writeFileSync(path.join(codexMemory, "MEMORY.md"), "- Keep local memory private.\n");
+      const memory = new InMemoryMemoryStore();
+      const status = contextSurface(root, { home, memory });
+      await expect(status.registry.dispatch("/import status --json", status.ctx)).resolves.toBe(true);
+      const statusReceipt = parseJsonLine(status.out.text()) as {
+        importStatus: { autoMemory: { claude: { fileCount: number; files: Array<{ path: string }> }; codex: { fileCount: number } } }
+      };
+      expect(statusReceipt.importStatus.autoMemory.claude.fileCount).toBe(1);
+      expect(statusReceipt.importStatus.autoMemory.claude.files[0]?.path).toContain("MEMORY.md");
+      expect(statusReceipt.importStatus.autoMemory.codex.fileCount).toBe(1);
+
+      const imported = contextSurface(root, { home, memory });
+      await expect(imported.registry.dispatch("/import claude memory --json", imported.ctx)).resolves.toBe(true);
+      const result = parseJsonLine(imported.out.text()) as {
+        importMemory: { imported: number; readBack: number; skipped: unknown[]; safety: { writeGate: boolean } }
+      };
+      expect(result.importMemory).toMatchObject({ imported: 2, readBack: 2, skipped: [], safety: { writeGate: true } });
+      const records = await memory.list();
+      expect(records).toHaveLength(2);
+      expect(records.every((record) => (record.metadata?.import as { status?: string } | undefined)?.status === "active")).toBe(true);
+      expect(records.every((record) => typeof (record.metadata?.import as { sourceFile?: unknown } | undefined)?.sourceFile === "string")).toBe(true);
+
+      // Active learned conventions: /learned lists them and /rollback <id> removes one.
+      const transparencyOut: string[] = [];
+      const transparency = new ChatSlashRegistry<void>().register(createMemoryTransparencySlashCommand<void>({
+        memory, projectId: fixtureContextSnapshot(root).projectId, sessionId: "session-1", agentId: CHAT_AGENT_ID, json: false,
+        io: { stdout: { write: (text: string) => { transparencyOut.push(text); return true; } } }
+      }));
+      await expect(transparency.dispatch("/learned --json", undefined)).resolves.toBe(true);
+      for (const record of records) expect(transparencyOut.join("")).toContain(record.id);
+      transparencyOut.length = 0;
+      await expect(transparency.dispatch(`/rollback ${records[0]!.id}`, undefined)).resolves.toBe(true);
+      expect(transparencyOut.join("")).not.toContain("cannot roll back");
+      expect((await memory.list()).map((record) => record.id)).toEqual([records[1]!.id]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("imports whole rules from auto-memory and reports every block it drops", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-whole-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-whole-home-"));
+    try {
+      const claudeMemory = path.join(home, ".claude", "projects", root.replaceAll(path.sep, "-"), "memory");
+      mkdirSync(claudeMemory, { recursive: true });
+      writeFileSync(path.join(claudeMemory, "MEMORY.md"), [
+        "---",
+        "name: staging",
+        "---",
+        "Use pnpm in this repository.",
+        "",
+        "- Delete the staging bucket only",
+        "after the export job is green.",
+        "",
+        "1. Drop a table only",
+        "   after a backup.",
+        "",
+        "## Nothing here",
+        ""
+      ].join("\n"));
+      const memory = new InMemoryMemoryStore();
+      const imported = contextSurface(root, { home, memory });
+      await expect(imported.registry.dispatch("/import claude memory --json", imported.ctx)).resolves.toBe(true);
+      const result = parseJsonLine(imported.out.text()) as {
+        importMemory: { imported: number; scannedEntries: number; skipped: Array<{ reason: string; entry: number }> }
+      };
+      expect((await memory.list()).map((record) => record.content).sort()).toEqual([
+        "Delete the staging bucket only after the export job is green.",
+        "Drop a table only after a backup.",
+        "Use pnpm in this repository."
+      ]);
+      expect(result.importMemory).toMatchObject({ imported: 3, scannedEntries: 5 });
+      expect(result.importMemory.skipped.map(({ reason, entry }) => [reason, entry])).toEqual([["frontmatter", 1], ["heading_only", 5]]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("screens imported auto-memory with the write gate even when the store does not", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-gate-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-gate-home-"));
+    // Token-shaped, built at run time so no literal key sits in the source.
+    const token = ["ghp", "_", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"].join("");
+    try {
+      const encoded = root.replaceAll(path.sep, "-");
+      const claudeMemory = path.join(home, ".claude", "projects", encoded, "memory");
+      mkdirSync(claudeMemory, { recursive: true });
+      writeFileSync(path.join(claudeMemory, "MEMORY.md"), [
+        "- Prefer the smallest safe patch.",
+        `- The deploy bot token is ${token} for the staging repo.`,
+        ""
+      ].join("\n"));
+      // A store with its own gate off, as a third-party connector or an ungated store would be.
+      const memory = new InMemoryMemoryStore({ writeGate: false });
+      const imported = contextSurface(root, { home, memory });
+      await expect(imported.registry.dispatch("/import claude memory --json", imported.ctx)).resolves.toBe(true);
+      const text = imported.out.text();
+      expect(text).not.toContain(token);
+      const result = parseJsonLine(text) as {
+        importMemory: { imported: number; skipped: Array<{ reason: string; entry: number }>; safety: { writeGate: boolean } }
+      };
+      expect(result.importMemory.imported).toBe(1);
+      expect(result.importMemory.skipped).toEqual([expect.objectContaining({ reason: "write_blocked", entry: 2 })]);
+      expect(result.importMemory.safety.writeGate).toBe(true);
+      const records = await memory.list();
+      expect(records.map((record) => record.content)).toEqual(["Prefer the smallest safe patch."]);
+      expect(JSON.stringify(records)).not.toContain(token);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
     }
   });
 

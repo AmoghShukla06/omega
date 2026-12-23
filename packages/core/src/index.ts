@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./user-message-sanitizer.js";
 export * from "./agent-team-builder.js";
 export * from "./crew-tasks.js";
 export * from "./swarm-session.js";
@@ -130,6 +131,7 @@ export * from "./benchmark-learning-bridge.js";
 export * from "./tool-dispatch.js";
 export * from "./tool-contract.js";
 export * from "./web-research.js";
+export { assertPublicHttpUrl, redirectTargetOf, PUBLIC_URL_MAX_REDIRECTS } from "./public-url-guard.js";
 export * from "./research-grounding.js";
 export * from "./tool-repetition.js";
 export * from "./computed-result-fidelity.js";
@@ -216,7 +218,7 @@ export {
   type VersionGateReceipt,
   type VersionGateReceiptKind
 } from "./version-evaluation-gate.js";
-export { withFileLock, type FileLockOptions } from "./file-lock.js";
+export { withFileLock, withFileLockSync, type FileLockOptions } from "./file-lock.js";
 export * from "./capability-pack-journal-anchor.js";
 export * from "./audit-chain-anchor-offsite-witness.js";
 export * from "./capability-packs.js";
@@ -440,6 +442,8 @@ export * from "./sandbox-command-risk.js";
 // GATE-CT-018 — what a command line would WRITE, and the decline that outlives one tool call.
 export * from "./shell-file-writes.js";
 export * from "./terminal-exec-command.js";
+export * from "./shell-resolution.js";
+export { zshCommandLineDivergence } from "./shell-line-zsh.js";
 export { guardShellCommand, type ShellLineGuardPolicy, type ShellLineUnresolved, type ShellLineUnresolvedFactor, type ShellLineVerdict } from "./shell-line-guard.js";
 export * from "./declined-write-ledger.js";
 export * from "./main-worker-negotiation.js";
@@ -477,7 +481,9 @@ export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
 export * from "./sandbox.js";
+export * from "./path-containment.js";
 export * from "./sandbox-remote.js";
+export * from "./wsl.js";
 export * from "./sandbox-shell-confinement.js";
 export * from "./sandbox-kernel-rules.js";
 export * from "./sandbox-kernel-receipt.js";
@@ -1155,7 +1161,7 @@ export { GOOGLE_CALENDAR_TOOL_NAMES, GoogleCalendarError, createGoogleCalendarTo
 export { createVoyageReranker, createJinaReranker, createPineconeReranker, HostedRerankError, type VoyageRerankerOptions, type JinaRerankerOptions, type PineconeRerankerOptions, type HostedRerankErrorCode, type HostedRerankProvider } from "./hosted-rerankers.js";
 export { createRetrievalChatEngine, RetrievalChatEngineError, type RetrievalChatMode, type RetrievalChatEngineErrorCode, type RetrievalChatEngineOptions, type RetrievalChatCallOptions, type RetrievalChatSource, type RetrievalChatTurn, type RetrievalChatStreamEvent, type RetrievalChatEngine } from "./retrieval-chat-engine.js";
 export { DynamoDbThreadStore, DynamoDbWorkflowRunStore, DynamoDbStoreError, type DynamoDbCommand, type DynamoDbDocumentClient, type DynamoDbStoreErrorCode } from "./dynamodb-stores.js";
-export { createConfluenceTools, loadConfluencePages, ConfluenceToolError, CONFLUENCE_DEFAULT_TIMEOUT_MS, CONFLUENCE_MAX_RESULTS, type ConfluenceToolErrorCode, type ConfluenceToolName, type ConfluenceFetch, type ConfluenceFetchResponse, type ConfluenceToolsOptions, type ConfluenceLoaderOptions } from "./connectors/confluence.js";
+export { createConfluenceTools, loadConfluencePages, syncConfluencePages, ConfluenceToolError, CONFLUENCE_DEFAULT_TIMEOUT_MS, CONFLUENCE_MAX_RESULTS, type ConfluenceToolErrorCode, type ConfluenceToolName, type ConfluenceFetch, type ConfluenceFetchResponse, type ConfluenceToolsOptions, type ConfluenceLoaderOptions, type ConfluenceDocument, type ConfluenceSyncState, type ConfluenceSyncTarget, type ConfluenceSyncOptions, type ConfluenceSyncResult } from "./connectors/confluence.js";
 export { createHubSpotTools, HubSpotToolError, HUBSPOT_DEFAULT_TIMEOUT_MS, HUBSPOT_MAX_RESULTS, type HubSpotToolName, type HubSpotToolsOptions, type HubSpotFetch, type HubSpotToolErrorCode } from "./connectors/hubspot.js";
 export { createAirtableTools, loadAirtableRecords, AirtableToolError, AIRTABLE_API_BASE_URL, AIRTABLE_DEFAULT_TIMEOUT_MS, AIRTABLE_DEFAULT_MAX_RESULTS, AIRTABLE_MAX_RECORDS, type AirtableFetch, type AirtableLoaderOptions, type AirtableToolErrorCode, type AirtableToolName, type AirtableToolsOptions } from "./connectors/airtable.js";
 export { createAsanaTools, AsanaToolError, ASANA_DEFAULT_TIMEOUT_MS, ASANA_MAX_RESULTS, type AsanaToolName, type AsanaFetch, type AsanaToolsOptions, type AsanaToolErrorCode } from "./connectors/asana.js";
@@ -1284,6 +1290,7 @@ export { RECURSIVE_RETRIEVER_LIMITS, RecursiveRetrieverError, createIndexNode, c
 export { RETRIEVER_METRIC_NAMES, RetrieverEvaluationError, computeRetrieverMetrics, createRetrieverEvaluator, evaluateRetriever, type RetrieverMetricName, type RetrieverMetricScores, type RetrieverEvaluationErrorCode, type ComputeRetrieverMetricsOptions, type RetrieverEvalQuery, type RetrieverEvaluatorOptions, type RetrieverEvalRow, type RetrieverEvaluationReport, type RetrieverEvalCallOptions, type RetrieverEvaluator, type EvaluateRetrieverOptions } from "./retriever-evaluation.js";
 export { loadGitHubFiles, loadNotionPages, loadGoogleDriveFiles, loadMicrosoft365Files, SaasDocumentLoaderError, type SaasDocumentLoaderErrorCode, type SaasDocumentSkip, type SaasLoaderCommonOptions, type GitHubLoaderOptions, type NotionLoaderOptions, type GoogleDriveLoaderOptions, type Microsoft365LoaderOptions } from "./saas-document-loaders.js";
 export { createSerpApiSearchPort, createSerperSearchPort, SerpSearchError, type SerpSearchErrorCode } from "./serp-search-providers.js";
+export { createDefaultWebFetchPort, resolveWebFetchProvider, webFetchProviderById, WEB_FETCH_PROVIDERS, type ResolvedWebFetchProvider, type WebFetchProviderEntry, type WebFetchProviderFetch } from "./web-fetch-providers.js";
 export { generateSyntheticQaDataset, syntheticQaToRetrievalPairs, syntheticQaToJsonl, SyntheticQaError, SYNTHETIC_QA_PROMPTS, type SyntheticQaErrorCode, type SyntheticQaStage, type SyntheticQuestionType, type SyntheticQaExample, type SyntheticQaFailure, type GenerateSyntheticQaOptions, type SyntheticQaStats, type SyntheticQaDataset, type SyntheticQaRetrievalPairs } from "./synthetic-qa-dataset.js";
 export { readSqlTableSchemas, createSqlTableIndex, createSqlTableRetrieverQueryEngine, sqlTableRetrievalTool, SqlTableRetrievalError, type SqlTableSchema, type SqlTableRetrievalErrorCode, type SqlTableRetrievalStage, type ReadSqlTableSchemasOptions, type SqlTableMatch, type SqlTableIndexOptions, type SqlTableRetrieveOptions, type SqlTableIndex, type SqlTableRetrieverQueryEngineOptions, type SqlTableRetrievalAnswer, type SqlTableRetrieverQueryEngine, type SqlTableRetrievalToolOptions } from "./sql-table-retrieval.js";
 export { loadSitemapUrls, loadSitemap, loadFirecrawl, createFirecrawlClient, WebSiteLoaderError, type WebSiteLoaderErrorCode, type WebSiteLoaderName, type SitemapEntry, type SitemapLoaderOptions, type FirecrawlPage, type FirecrawlLink, type FirecrawlClient, type FirecrawlFetch, type FirecrawlClientOptions, type FirecrawlLoaderOptions } from "./web-site-loaders.js";
@@ -1337,7 +1344,7 @@ export { runOutputFiles, runOutputFileListing, runOutputFileBytes, type RunOutpu
 // A provider of your own records the no-send evidence Core's HTTP providers record by wrapping its `fetch` (model-no-send.ts).
 export { trackModelFetch } from "./model-no-send.js";
 // Background shell jobs: `shell` with `background`, `shell_output` and `shell_kill`, one job table per run (shell-background-jobs.ts).
-export { RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
+export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
 export { currentModelStreamForward, forwardedModelStreamNamespace, withModelStreamForward, type ModelStreamForward, type ModelStreamForwardSource } from "./model-stream-forward.js";
 // Members' own copies of a work directory: snapshot, copy, merge and remove, for a host that stages a team's work
 // outside the user's tree and applies it after approval (the CLI's opt-in member copies).
@@ -1508,3 +1515,4 @@ export {
   withSpendBudgetLedger,
   type ScopedSpendBudgetProviderOptions
 } from "./spend-budget.js";
+export { createSocietyRunLimiter, currentSocietyRunLimiter, withoutSocietyRunTurn, type SocietyRunLimiter } from "./society-run-limiter.js";

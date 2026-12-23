@@ -15,7 +15,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provid
 import { globalModelFetch } from "./model-http-fetch.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
-import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { readAwsEventStream } from "./aws-event-stream.js";
 import { resolveAwsCredentials, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
 import type { AwsCredentials } from "@omega/memory/backends";
@@ -245,7 +245,7 @@ export class BedrockConverseProvider implements ModelProvider {
       yield* this.answerInOnePiece(providerRequest);
       return;
     }
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined) ?? "") });
     const signal = call.signal;
     const names = bedrockToolNameMaps(providerRequest.tools, this.id, true);
     const response = await this.send("converse-stream", this.body(providerRequest, true, names), call);
@@ -309,7 +309,7 @@ export class BedrockConverseProvider implements ModelProvider {
     const base = ((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
       ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`)
       .replace(/\/+$/, "");
-    const url = `${base}/model/${encodeURIComponent(this.options.model)}/${operation}`;
+    const url = `${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}`;
     const payload = JSON.stringify(body);
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -522,6 +522,7 @@ function withPromptCacheNotes(
 // Imported last as well, for the same reason.
 import { promptCacheBreakpoints, requestPromptCache } from "./prompt-cache.js";
 import { ownField } from "./own-fields.js";
+import { pathSegment } from "./path-segment.js";
 
 /** The named points Nova does not place where they were named: a tools point, and a message point its newest message cannot take. */
 function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {

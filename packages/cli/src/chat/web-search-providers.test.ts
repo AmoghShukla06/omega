@@ -62,6 +62,7 @@ describe("SEARCH_PROVIDERS registry", () => {
       "perplexity",
       "serper",
       "serpapi",
+      "context",
       "duckduckgo"
     ]);
     expect(DEFAULT_SEARCH_PROVIDER_ID).toBe("brave");
@@ -551,7 +552,7 @@ describe("resolveSearchProvider", () => {
       expect(resolved.providerId).toBe(providerId);
       expect(resolved.port?.id).toBe(portId);
     }
-    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"]);
+    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"]);
   });
 
   it("never picks google or searxng from their variables alone", () => {

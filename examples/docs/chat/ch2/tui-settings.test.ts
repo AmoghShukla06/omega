@@ -35,10 +35,10 @@ test("the names, and what /keymap set does with a free, a reserved and a held ch
   ]);
 });
 
-test("the page names the five rebindable actions", async () => {
+test("the page names the nine rebindable actions", async () => {
   const { keymap } = await modules();
   const page = readFileSync(PAGE, "utf8");
-  const listed = page.match(/rebinds one of five actions \(([^)]*)\)/)?.[1] ?? "";
+  const listed = page.match(/rebinds one of nine actions \(([^)]*)\)/)?.[1] ?? "";
   assert.deepEqual([...listed.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]), keymap.TUI_KEYMAP_ACTIONS.map((entry) => entry.action));
 });
 

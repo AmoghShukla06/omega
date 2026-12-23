@@ -1,10 +1,12 @@
 import path from "node:path";
 import {
+  MemoryIngestError,
   pdfConnector,
   PDF_DOCUMENT_MAX_SOURCE_BYTES,
   type MemoryConnectorParse,
 } from "@omega/memory/ingest";
 import { defineTool, ToolRegistry } from "./tools.js";
+import { DocumentParseError, visionOcrParser } from "./document-parsers.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
@@ -14,10 +16,11 @@ import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileConten
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
   XLSX_DEFAULT_ROW_LIMIT,
@@ -38,7 +41,8 @@ import type {
   ToolPermissionGrant,
   ToolPermissionRequirement,
   ToolPermissionSurface,
-  ToolRiskLevel
+  ToolRiskLevel,
+  ModelProvider
 } from "./types.js";
 
 export type BuiltInPersonalToolStatus = "ready" | "adapter-required" | "planned";
@@ -85,6 +89,8 @@ export interface CorePersonalToolOptions {
   readonly maxContentChars?: number;
   readonly maxListEntries?: number;
   readonly defaultTimeoutMs?: number;
+  /** Internal seam for callers that already resolved the POSIX shell. */
+  readonly shell?: ResolvedShell;
   readonly terminalApproval?: ToolApprovalPolicy;
   readonly fileWriteApproval?: ToolApprovalPolicy;
   readonly fileDeleteApproval?: ToolApprovalPolicy;
@@ -92,6 +98,8 @@ export interface CorePersonalToolOptions {
   readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
   /** Register `view_image` only when the active model transport preserves image-bearing tool results. */
   readonly enableViewImage?: boolean;
+  /** Vision model used to OCR image-only PDF pages. It must accept `file` input. */
+  readonly pdfVisionModel?: ModelProvider;
   /**
    * What `terminal_exec` does when `command` is a whole shell line with no `args`
    * (`npm test 2>&1 | tail`, `a && b`). A plain word list such as
@@ -99,7 +107,7 @@ export interface CorePersonalToolOptions {
    *
    * - `refuse` (default): throw an error that tells the model how to call the tool instead. Right
    *   for any surface whose approval gate grades `terminal_exec` as a structured argv call.
-   * - `shell`: run the line exactly as the `shell` tool would (`bash -lc <line>`). Only for a
+   * - `shell`: run the line exactly as the `shell` tool would (`<shell> -lc <line>`). Only for a
    *   surface whose gate grades such a call as a shell line (`terminalExecArgumentsNeedShell`) —
    *   the chat gate does — so remembered command prefixes never authorize a shell-evaluated line.
    */
@@ -454,10 +462,13 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const maxContentChars = options.maxContentChars ?? DEFAULT_CONTENT_CHARS;
   const maxListEntries = boundedMaxEntries(options.maxListEntries, 200);
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const configuredShell = options.shell;
+  const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const terminalExecShellLines = options.terminalExecShellLines ?? "refuse";
   const readToolName = options.fileReadToolName ?? "file_read";
   const maxBinaryWriteBytes = resolveBinaryWriteMaxBytes(options.maxBinaryWriteBytes);
   const localPdfConnector = pdfConnector({ maxSourceBytes: EXTRACT_PDF_MAX_BYTES });
+  const pdfVisionModel = options.pdfVisionModel;
 
   const tools = [
     defineTool({
@@ -777,7 +788,68 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           mediaType: "application/pdf",
           bytes
         };
-        const parsed = localPdfConnector.parse(source);
+        let parsed: MemoryConnectorParse;
+        let ocrModel: ModelProvider | undefined;
+        let ocrUsage: JsonValue | undefined;
+        const ocr = async (model: ModelProvider): Promise<{ readonly parsed: MemoryConnectorParse; readonly usage: JsonValue | undefined }> => {
+          const docs = await visionOcrParser({ model }).parse({
+            bytes,
+            mimeType: "application/pdf",
+            filename: path.basename(filePath),
+            source: filePath
+          }, context.signal === undefined ? undefined : { signal: context.signal });
+          return {
+            parsed: visionOcrParse(docs),
+            usage: docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined
+          };
+        };
+        try {
+          parsed = localPdfConnector.parse(source);
+          const imagePages = new Set(parsed.dropped.flatMap((drop) => {
+            const page = pdfPageOrdinalFromDrop(drop.sample);
+            return page === undefined ? [] : [page];
+          }));
+          if (parsed.segments.length === 0) {
+            if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
+            ({ parsed, usage: ocrUsage } = await ocr(pdfVisionModel));
+            ocrModel = pdfVisionModel;
+          } else if (imagePages.size > 0) {
+            // A mixed PDF keeps its text-layer pages whatever happens: OCR only fills the image-only
+            // pages, and when it cannot (no vision model, unsupported, too large, failed) those pages
+            // say they need OCR instead of the whole document failing.
+            let unavailable = "configure pdfVisionModel with a vision-capable model that accepts PDF files";
+            if (pdfVisionModel !== undefined) {
+              try {
+                const read = await ocr(pdfVisionModel);
+                parsed = fillPdfPagesFromOcr(parsed, read.parsed, imagePages);
+                ocrModel = pdfVisionModel;
+                ocrUsage = read.usage;
+              } catch (error) {
+                if (context.signal?.aborted === true) throw error;
+                unavailable = error instanceof DocumentParseError && error.code === "model_unsupported"
+                  ? "the active model cannot accept PDF files for OCR"
+                  : `OCR failed: ${error instanceof Error ? error.message : String(error)}`;
+              }
+            }
+            parsed = markPdfPagesNeedOcr(parsed, unavailable);
+          }
+        } catch (error) {
+          const errorCode = error instanceof MemoryIngestError
+            ? error.code
+            : error !== null && typeof error === "object"
+              ? Object.getOwnPropertyDescriptor(error, "code")?.value
+              : undefined;
+          const errorMessage = error instanceof Error ? error.message : "";
+          if (errorCode === "MEMING_EMPTY_SOURCE" || /no extractable text on any of them/iu.test(errorMessage)) {
+            if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
+            ({ parsed, usage: ocrUsage } = await ocr(pdfVisionModel));
+            ocrModel = pdfVisionModel;
+          } else if (error instanceof DocumentParseError && error.code === "model_unsupported") {
+            return scannedPdfOcrUnavailable(filePath, "The active model cannot accept PDF files for OCR.");
+          } else {
+            throw error;
+          }
+        }
         return extractPdfWindow(parsed, {
           path: filePath,
           sourceBytes: bytes.byteLength,
@@ -794,7 +866,12 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             "maxChars",
             maxContentChars,
             FILE_READ_HARD_CHAR_CAP
-          )
+          ),
+          ...(ocrModel === undefined ? {} : {
+            parser: "vision-ocr",
+            ocrModel: ocrModel.id,
+            ...(ocrUsage === undefined ? {} : { usage: ocrUsage })
+          })
         });
       }
     }),
@@ -998,7 +1075,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       description:
         "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file " +
         "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
-        `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded).`,
+        `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded). ` +
+        "For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) " +
+        "for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1008,6 +1087,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             type: "string",
             enum: ["utf8", "base64"],
             description: "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+          },
+          mode: {
+            type: "string",
+            enum: ["overwrite", "append"],
+            description: "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
           }
         },
         required: ["path", "content"],
@@ -1016,7 +1100,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       annotations: annotationsForTool("file_write", {
         title: "Write file",
         destructive: true,
-        idempotent: true,
+        idempotent: false,
         approval: options.fileWriteApproval ?? { mode: "on-risk", reason: "Writing files changes workspace state." }
       }),
       async execute(input, context) {
@@ -1027,6 +1111,13 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const encoding = declaredField(input, "encoding") ?? "utf8";
         if (encoding !== "utf8" && encoding !== "base64") {
           throw new Error('file_write: encoding must be "utf8" or "base64".');
+        }
+        const mode = declaredField(input, "mode") ?? "overwrite";
+        if (mode !== "overwrite" && mode !== "append") {
+          throw new Error('file_write: mode must be "overwrite" or "append".');
+        }
+        if (mode === "append" && encoding !== "utf8") {
+          throw new Error('file_write: mode "append" requires encoding "utf8".');
         }
         if (encoding === "base64") {
           const decoded = decodeBase64FileContent(content, maxBinaryWriteBytes);
@@ -1070,15 +1161,21 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.
           const before = await readBeforeWrite(context.sandbox, filePath);
-          await context.sandbox.writeFile(filePath, content);
+          const refusal = mode === "append" ? appendRefusal(filePath, before) : undefined;
+          if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
+          const nextContent = mode === "append" && before.state === "read"
+            ? before.text + content
+            : content;
+          await context.sandbox.writeFile(filePath, nextContent);
           const diff = before.state === "unreadable"
             ? ""
-            : unifiedDiff(filePath, before.state === "read" ? before.text : "", content);
+            : unifiedDiff(filePath, before.state === "read" ? before.text : "", nextContent);
           return {
             path: filePath,
             bytes: Buffer.byteLength(content, "utf8"),
+            ...(mode === "append" ? { mode, totalBytes: Buffer.byteLength(nextContent, "utf8") } : {}),
             // From the bytes read before the write, not the diff, which is "" for a file pair too large to diff.
-            ...replacedFields(before, content),
+            ...replacedFields(before, nextContent),
             evidence: {
               path: filePath,
               contentPreview: truncate(content, 2_000),
@@ -1210,7 +1307,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // saved-file paths are in their notices.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stderrPreview", "stdoutFile", "stderrFile"]),
       description: terminalExecShellLines === "shell"
-        ? "Run a program with an argument list (command + args) inside the active sandbox. A whole command line in `command` with no `args` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through bash like the shell tool."
+        ? "Run a program with an argument list (command + args) inside the active sandbox. A whole command line in `command` with no `args` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through the selected shell like the shell tool."
         : "Run a structured command (program in `command`, arguments in `args`) inside the active sandbox without shell string evaluation.",
       inputSchema: {
         type: "object",
@@ -1239,7 +1336,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // F7: never hand a whole command line to spawn as ONE argv entry — under seatbelt that is
         // `sandbox-exec: execvp() of 'npm test' failed`. Split words run directly; a shell line runs
         // the way the `shell` tool runs it.
-        const argv = terminalExecSpawnArgv(plan);
+        const target = shellResolutionTarget(context.sandbox);
+        const shellExecutable = plan.kind === "shell"
+          ? shellExecutableForSandbox(resolveConfiguredShell(target), target)
+          : undefined;
+        const argv = terminalExecSpawnArgv(plan, shellExecutable);
         const command = argv[0] ?? requested;
         const args = argv.slice(1);
         const stdin = optionalString(input, "stdin");
@@ -1276,6 +1377,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         return {
           exitCode: result.exitCode,
           timedOut: result.timedOut,
+          ...(result.signal !== undefined ? { signal: result.signal } : {}),
+          ...(result.cancelled === true ? { cancelled: true } : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
@@ -1511,6 +1614,9 @@ interface ExtractPdfWindowRequest {
   readonly pageOffset: number;
   readonly maxPages: number;
   readonly maxChars: number;
+  readonly parser?: string;
+  readonly ocrModel?: string;
+  readonly usage?: JsonValue;
 }
 
 function pdfPageOrdinalFromDrop(sample: string): number | undefined {
@@ -1518,6 +1624,55 @@ function pdfPageOrdinalFromDrop(sample: string): number | undefined {
   if (match === null) return undefined;
   const ordinal = Number(match[1]);
   return Number.isSafeInteger(ordinal) && ordinal > 0 ? ordinal : undefined;
+}
+
+function scannedPdfOcrUnavailable(path: string, detail = "Configure pdfVisionModel with a vision-capable model that accepts PDF files, then retry."): JsonObject {
+  return cleanJsonObject({
+    path,
+    ok: false,
+    ocrRequired: true,
+    error: `extract_pdf: this PDF has image-only pages and needs OCR. ${detail}`,
+    evidence: { path, ocrRequired: true }
+  });
+}
+
+type VisionOcrDocument = { readonly pageContent: string; readonly metadata: Record<string, unknown> };
+
+/** The text-layer parse with OCR text added for its image-only pages only; text-layer pages are never replaced. */
+function fillPdfPagesFromOcr(text: MemoryConnectorParse, ocr: MemoryConnectorParse, imagePages: ReadonlySet<number>): MemoryConnectorParse {
+  const filled = ocr.segments.filter((segment) => segment.unit.type === "page" && imagePages.has(segment.unit.ordinal));
+  const filledPages = new Set(filled.map((segment) => segment.unit.ordinal));
+  return {
+    ...text,
+    segments: [...text.segments, ...filled],
+    dropped: text.dropped.filter((drop) => !filledPages.has(pdfPageOrdinalFromDrop(drop.sample) ?? 0))
+  };
+}
+
+/** Image-only pages still missing text say why and how to read them. */
+function markPdfPagesNeedOcr(parsed: MemoryConnectorParse, unavailable: string): MemoryConnectorParse {
+  return {
+    ...parsed,
+    dropped: parsed.dropped.map((drop) => pdfPageOrdinalFromDrop(drop.sample) === undefined
+      ? drop
+      : { ...drop, reason: `image-only page needs OCR: ${unavailable}` })
+  };
+}
+
+function visionOcrParse(docs: readonly VisionOcrDocument[]): MemoryConnectorParse {
+  const segments = docs.flatMap((doc) => {
+    const page = doc.metadata.page;
+    return typeof page === "number" && Number.isSafeInteger(page) && page > 0
+      ? [{ text: doc.pageContent, unit: { type: "page" as const, ordinal: page } }]
+      : [];
+  });
+  return {
+    connectorId: "vision-ocr",
+    sourceFormat: "application/pdf",
+    segments,
+    dropped: [],
+    warnings: []
+  };
 }
 
 /**
@@ -1540,6 +1695,9 @@ function extractPdfWindow(parsed: MemoryConnectorParse, request: ExtractPdfWindo
     return cleanJsonObject({
       path: request.path,
       title: parsed.title,
+      ...(request.parser === undefined ? {} : { parser: request.parser }),
+      ...(request.ocrModel === undefined ? {} : { ocrModel: request.ocrModel }),
+      ...(request.usage === undefined ? {} : { usage: request.usage }),
       pages: [],
       startPage: request.page,
       endPage: request.page - 1,
@@ -1618,6 +1776,9 @@ function extractPdfWindow(parsed: MemoryConnectorParse, request: ExtractPdfWindo
   return cleanJsonObject({
     path: request.path,
     title: parsed.title,
+    ...(request.parser === undefined ? {} : { parser: request.parser }),
+    ...(request.ocrModel === undefined ? {} : { ocrModel: request.ocrModel }),
+    ...(request.usage === undefined ? {} : { usage: request.usage }),
     pages,
     startPage: request.page,
     startPageOffset: request.pageOffset,

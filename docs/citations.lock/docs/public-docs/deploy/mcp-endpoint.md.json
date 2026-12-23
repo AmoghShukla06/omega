@@ -11,12 +11,12 @@
       "packages/agent-server/src/serve/auth/actions.ts:160-167": [{ "text": "joinRun: { resource: \"runs\", action: \"read\" },", "sha": "a05838ee9ac4" }],
       "packages/agent-server/src/serve/auth/actions.ts:167": [{ "text": "cancelRun: { resource: \"runs\", action: \"cancel\" },", "sha": "a3f178b5a4bd" }],
       "packages/agent-server/src/serve/auth/actions.ts:66-69": [{ "text": "listEntries: { resource: \"entries\", action: \"search\" },", "sha": "56bf134b6e0b" }],
-      "packages/agent-server/src/serve/front-server.ts:1269-1288": [{ "text": "async function authRefusal(", "sha": "a58e16c6c93d" }],
-      "packages/agent-server/src/serve/front-server.ts:1484-1512": [{ "text": "async function projectPrincipal(", "sha": "43ae2d8eb480" }],
-      "packages/agent-server/src/serve/front-server.ts:1533-1535": [{ "text": "function sendError(res: ServerResponse, status: number, code: string, message: string, headers: Record<string, string> = {}, details?: { readonly decision: string }): void {", "sha": "90b4933b109b" }],
+      "packages/agent-server/src/serve/front-server.ts:1275-1294": [{ "text": "async function authRefusal(", "sha": "a58e16c6c93d" }],
+      "packages/agent-server/src/serve/front-server.ts:1490-1518": [{ "text": "async function projectPrincipal(", "sha": "43ae2d8eb480" }],
+      "packages/agent-server/src/serve/front-server.ts:1539-1541": [{ "text": "function sendError(res: ServerResponse, status: number, code: string, message: string, headers: Record<string, string> = {}, details?: { readonly decision: string }): void {", "sha": "90b4933b109b" }],
       "packages/agent-server/src/serve/front-server.ts:394-398": [{ "text": "const sendAdmissionError = (status: number, code: string, message: string, headers: Record<string, string> = {}, details?: { readonly decision: string }) => {", "sha": "235ebb9aacbd" }],
-      "packages/agent-server/src/serve/front-server.ts:426-437": [{ "text": "authorizeScoped: async (verb, path) => {", "sha": "b09eb4e58936" }, { "text": "authorizeScoped: async (verb, path) => {", "sha": "b09eb4e58936" }],
-      "packages/agent-server/src/serve/front-server.ts:493-518": [{ "text": "const decision = options.origins.decide(req);", "sha": "ebed3a4f2d6c" }, { "text": "const decision = options.origins.decide(req);", "sha": "ebed3a4f2d6c" }],
+      "packages/agent-server/src/serve/front-server.ts:432-443": [{ "text": "authorizeScoped: async (verb, path) => {", "sha": "b09eb4e58936" }, { "text": "authorizeScoped: async (verb, path) => {", "sha": "b09eb4e58936" }],
+      "packages/agent-server/src/serve/front-server.ts:499-524": [{ "text": "const decision = options.origins.decide(req);", "sha": "ebed3a4f2d6c" }, { "text": "const decision = options.origins.decide(req);", "sha": "ebed3a4f2d6c" }],
       "packages/agent-server/src/serve/mounts/index.ts:15-17": [{ "text": "export const SERVE_MOUNTS: readonly ServeMount[] = [", "sha": "80f922d211c2" }],
       "packages/agent-server/src/serve/mounts/mcp-assistants.ts:15-29": [{ "text": "export async function listPresets(client: StudioClient, refused: (error: unknown) => boolean) {", "sha": "4e22c144047f" }],
       "packages/agent-server/src/serve/mounts/mcp-cancel.test.ts:365-377": [{ "text": "it.each(failures)(\"latches cancel outcome: $name, without confirmation-as-recovery or retry\", async ({ reply }) => {", "sha": "40c5a96a1ad9" }, { "text": "it.each(failures)(\"latches cancel outcome: $name, without confirmation-as-recovery or retry\", async ({ reply }) => {", "sha": "40c5a96a1ad9" }],
@@ -68,8 +68,8 @@
       "packages/agent-server/src/serve/mounts/types.ts:82-83": [{ "text": "/** Authorize a private Studio operation; unknown paths fail closed. No refusal details leave the front. */", "sha": "c3dc83b9086e" }],
       "packages/agent-server/src/serve/mounts/types.ts:98-99": [{ "text": "/** Authorize like `authorize`, also returning the list scope a policy filter carries (absent: unscoped). */", "sha": "4d5af6abda97" }],
       "packages/agent-server/src/serve/revision-control.ts:9-16": [{ "text": "export function createDeploymentTokenCheck(tokenDigest: string): (header: string | undefined) => boolean {", "sha": "b2de57f2e3c9" }],
-      "packages/studio-protocol/src/client/client.ts:271-274": [{ "text": "/** A stateless run: no thread is created or kept. */", "sha": "4590382b9de9" }],
-      "packages/studio-protocol/src/client/client.ts:894-900": [{ "text": "", "sha": "fb92f3abfa05" }],
+      "packages/studio-protocol/src/client/client.ts:272-275": [{ "text": "/** A stateless run: no thread is created or kept. */", "sha": "4590382b9de9" }],
+      "packages/studio-protocol/src/client/client.ts:908-914": [{ "text": "", "sha": "fb92f3abfa05" }],
       "packages/studio/src/threads/run-model.ts:111-132": [{ "text": "/** Thread writes and run admission share the loaded entry's configured-model check. Null clears a thread. */", "sha": "16588684837f" }]
     }
   }

@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/approvals-and-hitl-options.md": {
-      "packages/cli/src/permissions-command.ts:315-386": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "6284cc99615f" }],
+      "packages/cli/src/permissions-command.ts:315-386": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "4a3881c03de8" }],
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
-      "packages/core/src/models.ts:2745-2755": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
+      "packages/core/src/models.ts:2791-2801": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
       "packages/core/src/permissions.ts:1059-1063": [{ "text": "argumentScope,", "sha": "7da9d8d43647" }],
       "packages/core/src/permissions.ts:1166-1196": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
       "packages/core/src/permissions.ts:117-153": [{ "text": "/**", "sha": "93878875c0f6" }],
@@ -28,19 +28,19 @@
       "packages/core/src/permissions.ts:784": [{ "text": "...(approvedArgumentsOf(grant) !== undefined ? { arguments: cloneJsonObject(approvedArgumentsOf(grant) as JsonObject) } : {}) // as stored, never Object.prototype's (PPOLL-GRANTS-b)", "sha": "578666283f41" }],
       "packages/core/src/permissions.ts:875-932": [{ "text": "/**", "sha": "833fda1ad218" }],
       "packages/core/src/permissions.ts:892-902": [{ "text": "if (grant) {", "sha": "06061e2a9a70" }],
-      "packages/core/src/runtime.ts:10845-10980": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "1c6d0718229b" }],
-      "packages/core/src/runtime.ts:10885-10893": [{ "text": "const request: ToolApprovalRequest = {", "sha": "124be98a79c1" }],
-      "packages/core/src/runtime.ts:10924-10940": [{ "text": "// approveTool's `shareReasonWithModel: false` keeps its reason for the denial list and the trace only.", "sha": "73ef9e856509" }],
-      "packages/core/src/runtime.ts:10995-10997": [{ "text": "const settled = settleApprovalDecision(tool, call.arguments, decision);", "sha": "08c0d39d14eb" }],
-      "packages/core/src/runtime.ts:11779-11789": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
-      "packages/core/src/runtime.ts:11829-11861": [{ "text": "function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObject | undefined {", "sha": "9ce035671e33" }],
-      "packages/core/src/runtime.ts:2454": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7603-7690": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "19ab9703370a" }],
-      "packages/core/src/runtime.ts:7694-7731": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
-      "packages/core/src/runtime.ts:8686-8707": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
-      "packages/core/src/runtime.ts:8704": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
-      "packages/core/src/types.ts:2141-2150": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
-      "packages/core/src/types.ts:2165-2171": [{ "text": "/**", "sha": "785b55eaad61" }]
+      "packages/core/src/runtime.ts:10898-11033": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "1c6d0718229b" }],
+      "packages/core/src/runtime.ts:10938-10946": [{ "text": "const request: ToolApprovalRequest = {", "sha": "124be98a79c1" }],
+      "packages/core/src/runtime.ts:10977-10993": [{ "text": "// approveTool's `shareReasonWithModel: false` keeps its reason for the denial list and the trace only.", "sha": "73ef9e856509" }],
+      "packages/core/src/runtime.ts:11048-11050": [{ "text": "const settled = settleApprovalDecision(tool, call.arguments, decision);", "sha": "08c0d39d14eb" }],
+      "packages/core/src/runtime.ts:11832-11842": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
+      "packages/core/src/runtime.ts:11882-11914": [{ "text": "function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObject | undefined {", "sha": "9ce035671e33" }],
+      "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
+      "packages/core/src/runtime.ts:7656-7743": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "19ab9703370a" }],
+      "packages/core/src/runtime.ts:7747-7784": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
+      "packages/core/src/runtime.ts:8739-8760": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:8757": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
+      "packages/core/src/types.ts:2159-2168": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
+      "packages/core/src/types.ts:2183-2189": [{ "text": "/**", "sha": "785b55eaad61" }]
     }
   }
 }

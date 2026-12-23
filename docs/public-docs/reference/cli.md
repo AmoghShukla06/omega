@@ -132,8 +132,7 @@ Getting started:
 
 Build & run agents:
   omega init [dir]                       scaffold an agent project (spec, workflow, eval)
-  omega project export <archive> [--json]  export local chat state as a portable snapshot
-  omega project import <archive> [--json]  import a snapshot into the current workspace
+  omega project export|import <archive> [--json]  move local chat state as a portable snapshot
   omega export --definition <omega-agent.json> --out <dir> [--json]  export an archive as a runnable project
   omega run --spec <file> --input "..."  run an agent spec
   omega validate --spec <file>           validate an agent spec
@@ -257,12 +256,14 @@ Source: `omega help --all`.
 Aliases: `omega providers`.
 
 ```text
-omega provider <list|catalog|add|remove|default|capabilities|check>
+omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
+omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place
+omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key
 omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
     [--project] [--json]  a custom endpoint in ~/.omega/models.json
 omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json
-omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored
+omega provider remove <custom id> [--project] [--json]   remove a custom provider and its models, and without --project the key --key-stdin stored
 ```
 
 Source: `omega help --all`.
@@ -275,6 +276,7 @@ Source: `omega help --all`.
 omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
 omega chat [options]
 omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
+omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
 ```
 
 Source: `omega help --all`.
@@ -918,7 +920,7 @@ Source: `omega help --all`.
 ### `omega society`
 
 ```text
-omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]
+omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 ```
@@ -1155,11 +1157,11 @@ Aliases: `omega mailbox`, `omega mailboxes`, `omega agent-bus`.
 omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]
 omega agent-mailbox get <sessionId> [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--caller agent:main] [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox deliveries [--session-id id] [--to agent:worker] [--status queued] [--available] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox delivery <deliveryId> [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--caller agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox ack <deliveryId> --by agent:worker [--caller agent:worker] [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox close <sessionId> [--status closed|archived|paused|open] [--store .omega/agent-mailboxes.json] [--json]
 ```
 
@@ -1371,7 +1373,7 @@ omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-t
 omega memory doctor [--store .omega/memory.json] [--fix] [--json]
 omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
 omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
-omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
 omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
 omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 omega memory put --content "..." --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note "..."] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]
@@ -1394,7 +1396,8 @@ omega eval runs compare <runA> <runB> [--eval-store <path>] [--json] [--fail-on-
 omega eval suites list [--eval-store <path>] [--json]
 omega eval suites get <recordId|suiteId> [--eval-store <path>] [--json]
   --provider defaults to echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal
-      to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). --base-url and --model fall back to OMEGA_MODEL_BASE_URL and
+      to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). Repeat --base-url to load-balance one model across multiple
+      OpenAI-compatible endpoints; OMEGA_MODEL_BASE_URLS accepts a comma-separated equivalent. --base-url and --model fall back to OMEGA_MODEL_BASE_URL and
       OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest
       kinds or, when none is close, every kind; nothing runs.
   --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and
@@ -1420,7 +1423,7 @@ Source: `omega help --all`.
 
 ```text
 omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
-omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
+omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
 ```
 
 Source: `omega help --all`.
@@ -1699,7 +1702,7 @@ Source: `omega help --all`.
 ```text
 omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
 omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
+omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]
 omega mcp test <name> [--scope user|project] [--json]
@@ -1715,7 +1718,8 @@ Source: `omega help --all`.
 Aliases: `omega plugin`.
 
 ```text
-omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
+omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
+omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
 omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
 ```
 
@@ -1863,6 +1867,10 @@ omega account models
 omega account run "..."
 omega account watch <conversationId>
 omega account usage
+omega account org members [list]
+omega account org members invite EMAIL [--role owner|admin|member]
+omega account org members role ACCOUNT_ID ROLE --yes
+omega account org members remove ACCOUNT_ID --yes
 omega account logout
 ```
 
@@ -1895,13 +1903,14 @@ Source: `omega help --all`.
 
 ### `omega personal`
 
-Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
+Checks and stops a personal Omega process, and removes a service artifact left by hosted personal-service use. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
 
 ```text
 omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--fail-on-degraded] [--json]
-omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
+omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]
 omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
 omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
+omega personal service uninstall [--platform launchd|systemd|windows-task] [--name omega-personal] [--label <label>] [--service-dir <path>] [--activate] [--dry-run] [--json]
 ```
 
 Source: `omega help --all`.

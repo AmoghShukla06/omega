@@ -77,6 +77,8 @@ const FLAGS = [
 
 let root: string;
 const timers = new Set<ReturnType<typeof setTimeout>>();
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "omega-society-budget-"));
 });
@@ -330,7 +332,10 @@ describe("controls", () => {
       expect(plain.code, `${route}: ${plain.err}`).toBe(0);
       expect(budgeted.code, `${route}: ${budgeted.err}`).toBe(0);
       const [a, b] = [JSON.parse(plain.out) as RunReport, JSON.parse(budgeted.out) as RunReport];
-      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "unverified", "usage", "verification", "verified"] : ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "usage"]);
+      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "unverified", "usage", "verification", "verified"]
+        // An elastic run also reports its plan: how many members it started, of how many allowed, and why.
+        : route === "elastic" ? ["deliverable", "goal", "members", "model", "plan", "result", "roles", "route", "terminatedBy", "usage"]
+        : ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "usage"]);
       expect(b).toMatchObject({ route, deliverable: true, terminatedBy: null });
       expect({ ...b, members: b.members.length }).toEqual({ ...a, members: a.members.length });
     }
@@ -646,7 +651,7 @@ describe("SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat pri
       // The Gemini API lists no price for gemini-3.5-flash, though Vertex AI does.
       { spec: "google:gemini-3.5-flash", route: { providerId: "google", endpointId: "generate-content", modelId: "gemini-3.5-flash" }, reason: CHAT_NO_LIST_PRICE_REASON },
       // A model on Ollama is not priced as OpenRouter's, whatever its name.
-      { spec: "ollama:google/gemini-3.5-flash", route: { providerId: "ollama", endpointId: "chat-completions", modelId: "google/gemini-3.5-flash" }, reason: CHAT_NO_LIST_PRICE_REASON },
+      { spec: "ollama:google/gemini-3.5-flash", route: { providerId: "ollama", endpointId: "chat-completions", modelId: "google/gemini-3.5-flash" }, reason: "local usage · unpriced" },
       // A ChatGPT-account login is billed by the plan, by its endpoint, even for a model the list prices.
       { spec: "openai:gpt-4o", route: { providerId: "openai", endpointId: "codex", modelId: "gpt-4o" }, reason: CHAT_PLAN_BILLED_REASON },
       // The gateway bills each call itself, and a society call carries no record of what it billed.

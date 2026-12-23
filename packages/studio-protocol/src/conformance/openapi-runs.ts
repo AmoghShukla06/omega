@@ -311,6 +311,27 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
     }
   },
   {
+    operationId: "controlSocietyMember", method: "post", path: "/studio/v1/runs/{runId}/society/members/{taskId}/control", tag: "Runs",
+    parameters: [runId, { name: "taskId", in: "path", description: "The society member task id.", schema: { type: "string", minLength: 1 } }],
+    requestBody: "StudioSocietyControlRequest",
+    summary: "Pause, resume, stop or steer one society member. The caller must be a named society approver.",
+    responses: {
+      200: { description: "The control was delivered or queued, with one chained society.control receipt.", body: "StudioSocietyControlResult" },
+      400: error("The body is not a valid society control or the action is not valid for a member."), ...guarded, 404: noRun,
+      409: error("run_not_steerable: the society run has already ended (details.settled is true), or the task id belongs to several running societies of the run and the body names none (details.societies lists them); nothing was done."),
+    }
+  },
+  {
+    operationId: "controlSociety", method: "post", path: "/studio/v1/runs/{runId}/society/control", tag: "Runs", parameters: [runId],
+    requestBody: "StudioSocietyControlRequest",
+    summary: "Hold or release new society admissions. The caller must be a named society approver.",
+    responses: {
+      200: { description: "The control was delivered or queued, with one chained society.control receipt.", body: "StudioSocietyControlResult" },
+      400: error("The body is not a valid society control or the action is not valid for a swarm."), ...guarded, 404: noRun,
+      409: error("run_not_steerable: the society run has already ended (details.settled is true)."),
+    }
+  },
+  {
     operationId: "pauseRun", method: "post", path: "/studio/v1/runs/{runId}/pause", tag: "Runs", parameters: [runId],
     requestBody: "StudioRunControlRequest", requestBodyOptional: true,
     summary: "Pause a run at its next step boundary: the step in flight finishes, its checkpoint is kept, and the run waits `paused` for a resume (POST /studio/v1/runs/{runId}/resume with {} or { reason }) or a Continue. A queued run parks before its first step once it starts. The answer carries the pause's run-control record under `control`.",

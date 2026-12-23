@@ -279,7 +279,7 @@ A tool that declares no permissions is allowed without a check, and leaves no en
 
 <details><summary>Source</summary>
 
-The order of the checks and the refusal shape (`packages/core/src/runtime.ts:7647-7896`); one decision per grant, recorded before use (`packages/core/src/harness-os/syscall/table.ts:82-173`); the declaration boundary (`packages/core/src/harness-os/syscall/table.ts:1-28`).
+The order of the checks and the refusal shape (`packages/core/src/runtime.ts:7700-7949`); one decision per grant, recorded before use (`packages/core/src/harness-os/syscall/table.ts:82-173`); the declaration boundary (`packages/core/src/harness-os/syscall/table.ts:1-28`).
 
 </details>
 
@@ -313,7 +313,7 @@ Use `capabilitySet` for agents: it is the only builder that grants less than the
 
 <details><summary>Source</summary>
 
-The surfaces and grants (`packages/core/src/types.ts:1865-1896`); the builders (`packages/core/src/harness-os/syscall/capabilities.ts:18-50`); a full set maps to `*` on `*` (`packages/core/src/harness-os/syscall/table.ts:187-196`).
+The surfaces and grants (`packages/core/src/types.ts:1883-1914`); the builders (`packages/core/src/harness-os/syscall/capabilities.ts:18-50`); a full set maps to `*` on `*` (`packages/core/src/harness-os/syscall/table.ts:187-196`).
 
 </details>
 
@@ -481,7 +481,7 @@ webhook posts: 0
 
 <details><summary>Source</summary>
 
-The table awaits `record` before deciding (`packages/core/src/harness-os/syscall/table.ts:125-132`); the runtime awaits the table with no guard (`packages/core/src/runtime.ts:7848-7858`); a keyed entry without a key (`packages/core/src/audit-chain-verify.ts:95-98`).
+The table awaits `record` before deciding (`packages/core/src/harness-os/syscall/table.ts:125-132`); the runtime awaits the table with no guard (`packages/core/src/runtime.ts:7901-7911`); a keyed entry without a key (`packages/core/src/audit-chain-verify.ts:95-98`).
 
 </details>
 

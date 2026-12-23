@@ -237,6 +237,7 @@ A search runs every record through the query's admission check, scores each one 
 > - A log keeps its chain head on the same machine, in `<filePath>.anchor.json` beside a file log or in an anchor table of a SQLite or Postgres store, and checks it on load; for a head outside the log's host, pass `anchorSink` or copy the anchor off the machine. [Event log](../memory/event-log-integrity.md#the-anchor)
 > - No memory file shrinks.
 > - The store root may be a symlink: the store resolves it once when it opens, and the file lock is taken inside the resolved root. A symlink at the document name or at the lock name is refused. The lock does not follow bind mounts: processes that reach one store through different bind mounts do not share it.
+> - If a memory store's or an event log's directory is moved or replaced, also by a restored backup, while a process has it open, that process's reads and writes are refused (`MEM_STORE_FILE_REFUSED`) until it opens the store or log again. A process holds at most 64 directories of each kind open; past that limit a replacement [may go unnoticed](../help/known-issues.md#a-process-with-many-stores-open-may-not-notice-a-replaced-directory). On Linux, writes go through a handle on the directory, so a swap mid-write cannot redirect them. macOS, Windows and Linux without `/proc/self/fd` have none: another store's directory swapped in mid-rename can still lose its file. The write then fails, but that file comes back only from a backup, so do not swap store directories under a running process.
 
 ## Related
 

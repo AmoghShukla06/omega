@@ -3,15 +3,23 @@ import { hasFlag, writeOut } from "../chat/utils.js";
 import { chatHelpText } from "../chat/help-text.js";
 import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProblems, workspaceLaunchTransport } from "../chat/workspace-launch-flags.js";
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
+import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
+import { workspaceRootLaunchError } from "../chat/workspace-root.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
   io: ChatCommandIo,
   stdinIsTty = process.stdin.isTTY === true,
 ): boolean {
+  // Launch attachments are implemented by the line/headless path. Do not silently open the TUI and
+  // drop a user's explicit file flags; --tui remains an explicit opt-in only when no launch files exist.
+  const hasLaunchAttachment = args.some((arg) =>
+    arg === "--image" || arg.startsWith("--image=") || arg === "--attach" || arg.startsWith("--attach=")
+  );
+  if (hasLaunchAttachment) return false;
   if (hasFlag(args, "--tui")) {
     return true;
   }
@@ -40,10 +48,10 @@ export function shouldRouteToChatTui(
  * here: it is refused with a line naming the command that reads it (`launch-flag-redirects.ts`).
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
-  "--backend", "--model", "--session", "--continue",
+  "--backend", "--model", "--session", "--continue", "--image", "--attach", "--timeout",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
-  "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
-  "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
+  "--worktree", "--from", "--branch", // chat/chat-worktree.ts consumes these together and turns the worktree into --workspace
+  "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
@@ -61,7 +69,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // fail-closed launch validator aligned with the resolver it fronts.
   "--organs", "--context-repair-policy-record-store", "--context-store", // the last two: run-context-repair-policies.ts
   // the chat's user inside the project (chat/chat-user-id.ts).
-  ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
+  ...CHAT_USER_FLAGS, ...CHAT_INITIATOR_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
   "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
 ];
@@ -70,13 +78,13 @@ const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts"
 
 /** Boolean flags the chat launch accepts; `chat/help-text.test.ts` checks each is in `omega chat --help`. */
 export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
-  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen",
+  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen", "--shared",
   "--onboarding", "--getstarted", "--no-onboarding", "--local", "--in-process",
   "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--plain", "--preaction-deny",
   "--workspace-remote", "--managed-agent-tui",
-  "--society-auto", "--no-society-auto", "--no-society-roster-seed", "--no-sleep-inhibitor", "--browser-approve",
+  "--society-auto", "--no-society-auto", "--no-society-roster-seed", "--no-sleep-inhibitor", "--browser-approve", "--allow-metered-failover",
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
@@ -194,7 +202,7 @@ export async function maybeRunChatTui(
     return undefined;
   }
   // Validate BEFORE mounting Ink: the failure must read as a plain CLI error, not a flashing UI.
-  const refusal = chatLaunchError(args, io.env ?? process.env);
+  const refusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
   if (refusal !== undefined) {
     // The exit-2 usage error goes to stderr and leaves stdout empty; the exit-1 refusals print to stdout.
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
@@ -218,16 +226,23 @@ export function chatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessE
 
 export function chatLaunchError(
   args: readonly string[],
-  env?: NodeJS.ProcessEnv
+  env?: NodeJS.ProcessEnv,
+  workspace?: string,
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
   const json = hasFlag(args, "--json");
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }
-  // a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
+  // A bare, empty or malformed --user/--initiator is a usage refusal (exit 2), checked before the missing-value usage.
   const userRefusal = unknownChatTuiFlags(args, env).length === 0 ? chatUserIdLaunchRefusal(args) : undefined;
   if (userRefusal !== undefined) {
     return { message: formatChatRefusal(userRefusal, json), exitCode: 2, refusal: userRefusal, ...(json ? { stdout: true as const } : {}) };
+  }
+  if (unknownChatTuiFlags(args, env).length === 0) {
+    const initiatorRefusal = chatInitiatorLaunchRefusal(args);
+    if (initiatorRefusal !== undefined) {
+      return { message: json ? `${JSON.stringify({ ok: false, error: initiatorRefusal.trim() })}\n` : initiatorRefusal, exitCode: 2, ...(json ? { stdout: true as const } : {}) };
+    }
   }
   const message = otherChatLaunchRefusal(args, env);
   if (message !== undefined) {
@@ -239,6 +254,17 @@ export function chatLaunchError(
       };
     }
     return { message, exitCode: 1 };
+  }
+  const workspaceError = workspaceRootLaunchError(args, workspace);
+  if (workspaceError !== undefined) {
+    if (json) {
+      return {
+        message: `${JSON.stringify({ ok: false, error: workspaceError.trim() })}\n`,
+        exitCode: 2,
+        stdout: true
+      };
+    }
+    return { message: workspaceError, exitCode: 2 };
   }
   if (hasEmptyChatPromptArgument(args)) {
     const msg = "omega chat did not start: prompt must not be empty.";

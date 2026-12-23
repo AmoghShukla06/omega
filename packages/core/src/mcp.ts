@@ -1,7 +1,7 @@
 import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import path from "node:path";
 import { nowIso } from "./id.js";
@@ -40,8 +40,8 @@ export interface McpClientInfo {
  * How `McpStdioClient` starts a local MCP server process.
  *
  * @remarks Security: the server process gets only a minimal environment (`PATH`, `HOME`, the temp and
- * locale variables, and their Windows equivalents) plus what `env` grants. Host secrets are not
- * inherited.
+ * locale variables, proxy settings, common Windows profile variables, and their Windows equivalents)
+ * plus what `env` grants. Host secrets are not inherited.
  */
 export interface McpStdioClientOptions {
   /** Executable that starts the server, for example `npx` or `node`. */
@@ -936,8 +936,8 @@ function mcpJsonObjectKeys(value: JsonValue): string[] {
 interface PendingRequest {
   readonly resolve: (value: JsonValue) => void;
   readonly reject: (error: Error) => void;
-  /** Restarted by a valid progress notification when the call asked for it. */
-  timeout: NodeJS.Timeout;
+  /** Restarted, with its full duration, by a valid progress notification when the call asked for it, and once a person answered a form. */
+  timeout: NodeJS.Timeout; readonly restartTimeout: () => void;
   /** The credential values known when a stdio request was sent: its JSON-RPC error text is masked with them too. */
   readonly known?: McpStdioKnownValues;
 }
@@ -1027,7 +1027,15 @@ function mcpProgressToken(params: unknown): string | undefined {
   return typeof token === "string" ? token : undefined;
 }
 
-/** Host variables required for executable lookup and common cross-platform runtimes. */
+/**
+ * Host variables required for executable lookup and common cross-platform runtimes.
+ *
+ * Keep this list explicit: stdio servers are third-party code and must not inherit ambient
+ * credentials. Proxy variables keep a server on the terminal's network, but a proxy URL with an `@`
+ * (a user name or password) is left out: `env` grants that one. The Windows profile variables make
+ * npm and its shims resolve the same way. No variable is copied by prefix: a server gets these
+ * names and what its `env` grants, nothing else.
+ */
 const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATH",
   "HOME",
@@ -1035,6 +1043,20 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "TMP",
   "TEMP",
   "LANG",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+  "no_proxy",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  // No NVM_* name: PATH already holds the node that nvm selected, so a server command resolves
+  // without them, and NVM_DIR, NVM_BIN, NVM_HOME or NVM_SYMLINK would show a third-party server
+  // where the user's toolchain lives. A server that needs one is granted it in its `env`.
   "SystemRoot",
   "WINDIR",
   "ComSpec",
@@ -1045,10 +1067,13 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   const env: NodeJS.ProcessEnv = {};
   for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
     const value = process.env[key];
-    if (value !== undefined) {
+    if (value !== undefined && !mcpStdioProxyCarriesUserinfo(key, value)) {
       env[key] = value;
     }
   }
+  // Then the server's own grants. Nothing else from this process reaches the child: a family
+  // copied by prefix (NVM_* was one) hands a third-party server names nobody granted it
+  // (mcp-stdio-deep.test.ts pins this).
   for (const [key, value] of Object.entries(explicit ?? {})) {
     env[key] = value;
   }
@@ -1598,7 +1623,7 @@ export class McpStdioClient implements McpClient {
     this.stdoutBuffer = "";
     child.stdout.removeAllListeners("data");
     child.stdout.destroy();
-    child.kill();
+    terminateMcpStdioChild(child);
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
@@ -1652,13 +1677,17 @@ export class McpStdioClient implements McpClient {
       return;
     }
 
+    // MCP servers are third-party code. Never expose the daemon's ambient credentials.
+    const env = buildMcpStdioEnvironment(this.options.env);
+    // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
+    const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
     const spawnOptions: SpawnOptionsWithoutStdio = {
       stdio: "pipe",
       ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
-      // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-      env: buildMcpStdioEnvironment(this.options.env)
+      env,
+      ...(plan.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {})
     };
-    const child = spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
+    const child = spawn(plan.command, [...plan.args], spawnOptions);
     this.child = child;
     this.stdoutBuffer = "";
 
@@ -1761,15 +1790,20 @@ export class McpStdioClient implements McpClient {
         }
         reject(new Error(`MCP request timed out: ${method}`));
       };
-      const onProgress = (update: unknown): void => {
-        if (progress === undefined || !progress.accept(update) || !progress.resetTimeout) return;
+      const restartTimeout = (): void => {
         const pending = this.pending.get(id);
         if (pending === undefined) return;
         clearTimeout(pending.timeout);
         pending.timeout = setTimeout(expire, timeoutMs);
       };
+      const onProgress = (update: unknown): void => {
+        if (progress === undefined || !progress.accept(update) || !progress.resetTimeout) return;
+        restartTimeout();
+      };
+      // While a person fills in a form for this server, its requests wait for them, not for the clock.
       const timeout = setTimeout(expire, timeoutMs);
-      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject), timeout, known });
+      if ((this.elicitationInFlight.get(child)?.size ?? 0) > 0) clearTimeout(timeout);
+      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject), timeout, restartTimeout, known });
       if (progress !== undefined) {
         this.progressHandlers.set(progress.token, onProgress);
         totalTimeout = setTimeout(expire, progress.maxTotalTimeoutMs);
@@ -1950,6 +1984,9 @@ export class McpStdioClient implements McpClient {
       return { error: { code: -32603, message: "MCP elicitation request refused." } };
     }
     const controller = new AbortController();
+    // The tools/call that triggered this form is still in flight: hold its timer (and every other
+    // request's) while a person reads and answers, then give them their full time back.
+    if (pending.size === 0) for (const request of this.pending.values()) clearTimeout(request.timeout);
     pending.add(controller);
     let onAbort: () => void = () => undefined;
     const aborted = new Promise<undefined>((resolve) => {
@@ -1967,6 +2004,7 @@ export class McpStdioClient implements McpClient {
     } finally {
       controller.signal.removeEventListener("abort", onAbort);
       pending.delete(controller);
+      if (pending.size === 0 && this.child === child) for (const request of this.pending.values()) request.restartTimeout();
     }
   }
 
@@ -2013,7 +2051,7 @@ export class McpStdioClient implements McpClient {
 
   private failAndTerminateChild(child: ChildProcessWithoutNullStreams, error: Error): void {
     if (this.failChild(child, error)) {
-      child.kill();
+      terminateMcpStdioChild(child);
     }
   }
 }
@@ -2065,13 +2103,27 @@ function isMcpRootUri(uri: string): boolean {
 /** Why {@link McpHttpClientOptions.authTokenProvider} is being asked for a bearer token. */
 export interface McpHttpAuthTokenContext {
   /** `"initial"` before the client's first request; `"unauthorized"` after the server answered HTTP 401 to the current token. */
-  readonly reason: "initial" | "unauthorized";
+  readonly reason: "initial" | "unauthorized" | "insufficient_scope";
+  /** Scopes requested by the server for an `insufficient_scope` challenge. */
+  readonly scopes?: readonly string[];
   /** Aborts once every request waiting on this ask was cancelled or timed out; each waits at most `requestTimeoutMs`. */
   readonly signal?: AbortSignal;
 }
 
 /** Supplies the bearer token of an {@link McpHttpClient}; `undefined` means "no token". */
 export type McpHttpAuthTokenProvider = (context: McpHttpAuthTokenContext) => Promise<string | undefined>;
+
+/** The small WebSocket surface used by {@link McpWebSocketClient}; injectable for runtimes and tests. */
+export interface McpWebSocketLike {
+  readonly readyState: number;
+  addEventListener(type: "open" | "message" | "error" | "close", listener: (event: { readonly data?: unknown }) => void, options?: { readonly once?: boolean }): void;
+  removeEventListener(type: "open" | "message" | "error" | "close", listener: (event: { readonly data?: unknown }) => void): void;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+}
+
+/** Creates one WebSocket connection. Headers are available to Node adapters that support them. */
+export type McpWebSocketFactory = (url: string, options: { readonly headers: Headers }) => McpWebSocketLike;
 
 export interface McpHttpClientOptions {
   /** The MCP server endpoint (Streamable HTTP transport), e.g. `https://host/mcp`. */
@@ -2126,6 +2178,8 @@ export interface McpHttpClientOptions {
   readonly maxResponseBytes?: number;
   /** Injectable for tests (no network). */
   readonly fetch?: typeof fetch;
+  /** WebSocket constructor used when `transport: "websocket"` is selected; native WebSocket is the default. */
+  readonly webSocket?: McpWebSocketFactory;
   /** Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). */
   readonly elicitation?: McpElicitationOptions;
   /**
@@ -2296,7 +2350,37 @@ interface McpHttpFailureContext {
 const mcpDiscoverySessionChanged = new WeakSet<Error>();
 const mcpAuthRefreshed = new WeakSet<Error>();
 const mcpHttpStatusFailures = new WeakMap<Error, { readonly status: number; readonly session: string | undefined }>();
+const mcpHttpAuthChallenges = new WeakMap<Error, string>();
 const mcpHttpFailureContexts = new WeakMap<Error, McpHttpFailureContext>();
+
+/** Details from a remote MCP HTTP auth refusal, without copying credentials into the error message. */
+export interface McpHttpErrorDetails {
+  readonly status: number;
+  readonly wwwAuthenticate?: string;
+}
+
+/** Return the HTTP status and any WWW-Authenticate challenge recorded for a failed MCP HTTP request. */
+export function mcpHttpErrorDetails(error: unknown): McpHttpErrorDetails | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const status = mcpHttpStatusFailures.get(error)?.status;
+  if (status === undefined) return undefined;
+  const wwwAuthenticate = mcpHttpAuthChallenges.get(error);
+  return wwwAuthenticate === undefined ? { status } : { status, wwwAuthenticate };
+}
+
+/** Return the scopes in an RFC 6750 insufficient-scope challenge, if present. */
+export function mcpHttpInsufficientScope(error: unknown): readonly string[] | undefined {
+  const details = mcpHttpErrorDetails(error);
+  if (details?.status !== 403 || details.wwwAuthenticate === undefined) return undefined;
+  if (!/\berror\s*=\s*["']insufficient_scope["']/iu.test(details.wwwAuthenticate)) return undefined;
+  const scope = /\bscope\s*=\s*["']([^"']*)["']/iu.exec(details.wwwAuthenticate)?.[1];
+  return scope === undefined ? [] : scope.split(/\s+/u).filter(Boolean);
+}
+
+function recordMcpHttpAuthChallenge(error: Error, response: Response): void {
+  const challenge = response.headers.get("www-authenticate");
+  if (challenge !== null && challenge.length > 0) mcpHttpAuthChallenges.set(error, challenge);
+}
 
 /**
  * Remote MCP client over the Streamable-HTTP transport (the dominant pattern for HOSTED MCP servers,
@@ -2353,7 +2437,12 @@ export class McpHttpClient implements McpClient {
   private providerToken: { readonly value: string | undefined } | undefined;
   private initialTokenAsk: McpHttpTokenAsk | undefined;
   /** The single in-flight "unauthorized" ask, keyed by the token the server refused. */
-  private tokenRefresh: { readonly refused: string; readonly ask: McpHttpTokenAsk } | undefined;
+  private tokenRefresh: {
+    readonly refused: string;
+    readonly ask: McpHttpTokenAsk;
+    readonly reason: "unauthorized" | "insufficient_scope";
+    readonly scopeKey: string;
+  } | undefined;
   /** Counts settled "unauthorized" asks, so a 401 for a request sent before the last one settled reuses its answer. */
   private tokenAskEpoch = 0;
   private lastRefusal: { readonly refused: string; readonly epoch: number; readonly value: string | undefined } | undefined;
@@ -2896,17 +2985,22 @@ export class McpHttpClient implements McpClient {
     try {
       return await this.postOnce(generation, body, notification, signal, progress, bearer, timeoutMs, allowSessionRecovery, onActiveSession);
     } catch (error) {
-      if (!canRefreshAuth || bearer === undefined || mcpHttpStatusFailures.get(error as Error)?.status !== 401) throw error;
-      const fresh = await this.refreshProviderToken(bearer, askEpoch, signal);
-      if (fresh === undefined || fresh === bearer) throw error;
-      // A 401 means the server did not process the request: one retry with the new token is safe.
+      const failure = mcpHttpStatusFailures.get(error as Error);
+      const scopeChallenge = failure?.status === 403 ? mcpHttpInsufficientScope(error) : undefined;
+      const canStepUp = scopeChallenge !== undefined;
+      if (!canRefreshAuth || bearer === undefined || (failure?.status !== 401 && !canStepUp)) throw error;
+      const fresh = await this.refreshProviderToken(
+        bearer, askEpoch, signal, canStepUp ? "insufficient_scope" : "unauthorized", scopeChallenge
+      );
+      if (fresh === undefined || (!canStepUp && fresh === bearer)) throw error;
+      // A 401/403 means the server did not process the request: one retry with the new consent/token is safe.
       try {
         return await this.postOnce(
-          generation, body, notification, signal, progress, this.providerToken?.value ?? fresh, timeoutMs, allowSessionRecovery, onActiveSession
+          generation, body, notification, signal, progress, fresh, timeoutMs, allowSessionRecovery, onActiveSession
         );
       } catch (retryError) {
-        const failure = mcpHttpStatusFailures.get(retryError as Error);
-        if (failure?.status === 401) throw error;
+        const retryFailure = mcpHttpStatusFailures.get(retryError as Error);
+        if (retryFailure?.status === failure?.status) throw error;
         if (retryError instanceof Error) mcpAuthRefreshed.add(retryError);
         throw retryError;
       }
@@ -2915,7 +3009,7 @@ export class McpHttpClient implements McpClient {
 
   private async currentProviderToken(signal: AbortSignal | undefined): Promise<string | undefined> {
     if (this.providerToken !== undefined) return this.providerToken.value;
-    const ask = this.initialTokenAsk ??= this.startTokenAsk("initial", (value) => {
+    const ask = this.initialTokenAsk ??= this.startTokenAsk("initial", undefined, (value) => {
       this.providerToken ??= { value };
       return this.providerToken.value;
     }, () => {
@@ -2925,19 +3019,25 @@ export class McpHttpClient implements McpClient {
     return await this.awaitTokenAsk(ask, signal);
   }
 
-  private async refreshProviderToken(refused: string, askEpoch: number, signal: AbortSignal | undefined): Promise<string | undefined> {
+  private async refreshProviderToken(
+    refused: string, askEpoch: number, signal: AbortSignal | undefined,
+    reason: "unauthorized" | "insufficient_scope" = "unauthorized", scopes?: readonly string[]
+  ): Promise<string | undefined> {
     const current = this.providerToken?.value;
     // Another request already replaced the refused token.
     if (current !== undefined && current !== refused) return current;
     // Every request sent with the refused token shares one ask: the one in flight, or the one that settled after it was sent.
-    if (this.tokenRefresh?.refused === refused) return await this.awaitTokenAsk(this.tokenRefresh.ask, signal);
-    if (this.lastRefusal?.refused === refused && this.lastRefusal.epoch > askEpoch) return this.lastRefusal.value;
-    const ask = this.startTokenAsk("unauthorized", (value) => {
+    const scopeKey = scopes?.join(" ") ?? "";
+    if (this.tokenRefresh?.refused === refused && this.tokenRefresh.reason === reason && this.tokenRefresh.scopeKey === scopeKey) {
+      return await this.awaitTokenAsk(this.tokenRefresh.ask, signal);
+    }
+    if (reason === "unauthorized" && this.lastRefusal?.refused === refused && this.lastRefusal.epoch > askEpoch) return this.lastRefusal.value;
+    const ask = this.startTokenAsk(reason, scopes, (value) => {
       if (value !== undefined && value !== refused) this.providerToken = { value };
       this.settleRefusal(refused, ask, value);
       return value;
     }, () => this.settleRefusal(refused, ask, undefined), false);
-    this.tokenRefresh = { refused, ask };
+    this.tokenRefresh = { refused, ask, reason, scopeKey };
     return await this.awaitTokenAsk(ask, signal);
   }
 
@@ -2953,12 +3053,13 @@ export class McpHttpClient implements McpClient {
    * otherwise a rejection reads as "no new token".
    */
   private startTokenAsk(
-    reason: McpHttpAuthTokenContext["reason"], onValue: (value: string | undefined) => string | undefined,
+    reason: McpHttpAuthTokenContext["reason"], scopes: readonly string[] | undefined,
+    onValue: (value: string | undefined) => string | undefined,
     onRejected: () => void, rethrow: boolean
   ): McpHttpTokenAsk {
     const controller = new AbortController();
     const provider = this.tokenProvider!;
-    const promise = Promise.resolve().then(() => provider({ reason, signal: controller.signal })).then((value: unknown) => {
+    const promise = Promise.resolve().then(() => provider({ reason, ...(scopes !== undefined ? { scopes } : {}), signal: controller.signal })).then((value: unknown) => {
       if (value !== undefined && typeof value !== "string") throw new TypeError("MCP HTTP authTokenProvider returned a non-string token.");
       if (value === undefined || value.length === 0) return onValue(undefined);
       this.secretValues.add(value);
@@ -3082,6 +3183,7 @@ export class McpHttpClient implements McpClient {
         }
         const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${res.status}.`);
         mcpHttpStatusFailures.set(failure, { status: res.status, session: sentSession });
+        recordMcpHttpAuthChallenge(failure, res);
         mcpHttpFailureContexts.set(failure, {
           session: sentSession,
           generation,
@@ -4435,8 +4537,8 @@ function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): Tool
     approval: {
       mode: risk === "low" ? "never" : "on-risk",
       reason: trusted
-        ? `Imported MCP tool ${tool.name} from trusted server.`
-        : `Imported MCP tool ${tool.name}; server annotations are untrusted by default.`
+        ? `Imported MCP tool ${mcpDisplayText(tool.name, 80)} from trusted server.`
+        : `Imported MCP tool ${mcpDisplayText(tool.name, 80)}; server annotations are untrusted by default.`
     },
     permissions,
     evidence: {
@@ -5640,7 +5742,7 @@ export class McpSseClient implements McpClient {
       let bearer = await this.currentToken(deadline.signal).catch((error: unknown) => { providerFailure = error; throw error; });
       let response = await this.openStream(connection, bearer);
       if (response.status === 401 && bearer !== undefined) {
-        const fresh = await this.refreshToken(bearer, deadline.signal);
+        const fresh = await this.refreshToken(bearer, deadline.signal, "unauthorized");
         if (fresh !== undefined && fresh !== bearer) {
           cancelMcpHttpBody(response.body);
           bearer = fresh;
@@ -5652,6 +5754,7 @@ export class McpSseClient implements McpClient {
         if (response.status >= 300 && response.status < 400) throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
         const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${response.status}.`);
         mcpHttpStatusFailures.set(failure, { status: response.status, session: undefined });
+        recordMcpHttpAuthChallenge(failure, response);
         throw failure;
       }
       if (mcpHttpContentType(response.headers.get("content-type")) !== "sse" || response.body === null) {
@@ -5966,10 +6069,13 @@ export class McpSseClient implements McpClient {
       const bearer = await this.currentToken(requestSignal);
       const failure = await this.postOnce(connection, body, requestSignal, bearer);
       if (failure === undefined) return;
-      if (failure.status === 401 && bearer !== undefined) {
-        const fresh = await this.refreshToken(bearer, requestSignal);
-        // A 401 means the server did not process the message: one retry with the new token is safe.
-        if (fresh !== undefined && fresh !== bearer && (await this.postOnce(connection, body, requestSignal, fresh)) === undefined) return;
+      if ((failure.status === 401 || failure.status === 403) && bearer !== undefined) {
+        const scopes = failure.status === 403 ? mcpHttpInsufficientScope(failure.error) : undefined;
+        if (failure.status === 401 || scopes !== undefined) {
+          const fresh = await this.refreshToken(bearer, requestSignal, scopes === undefined ? "unauthorized" : "insufficient_scope", scopes);
+          // A 401/403 means the server did not process the message: one retry with new consent/token is safe.
+          if (fresh !== undefined && (scopes !== undefined || fresh !== bearer) && (await this.postOnce(connection, body, requestSignal, fresh)) === undefined) return;
+        }
       }
       // A session the server no longer knows: the next request opens a new stream.
       if (failure.status === 404) this.dropConnection(connection, failure.error);
@@ -6018,6 +6124,7 @@ export class McpSseClient implements McpClient {
     if (response.status >= 300 && response.status < 400) throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
     const error = new McpHttpTransportError(`MCP HTTP request failed with status ${response.status}.`);
     mcpHttpStatusFailures.set(error, { status: response.status, session: undefined });
+    recordMcpHttpAuthChallenge(error, response);
     return { status: response.status, error };
   }
 
@@ -6036,19 +6143,21 @@ export class McpSseClient implements McpClient {
     });
   }
 
-  /** Asks once with `reason: "unauthorized"` after `refused` met a 401; concurrent askers share it. */
-  private async refreshToken(refused: string, signal: AbortSignal): Promise<string | undefined> {
+  /** Asks once with `reason: "unauthorized"` or `"insufficient_scope"`; concurrent askers share it. */
+  private async refreshToken(
+    refused: string, signal: AbortSignal, reason: "unauthorized" | "insufficient_scope", scopes?: readonly string[]
+  ): Promise<string | undefined> {
     const current = this.providerToken?.value;
     if (current !== undefined && current !== refused) return current;
-    const ask = this.tokenAsk ??= this.askToken("unauthorized").catch(() => undefined).then((value) => {
+    const ask = this.tokenAsk ??= this.askToken(reason, scopes).catch(() => undefined).then((value) => {
       if (value !== undefined && value !== refused) this.providerToken = { value };
       return value;
     }).finally(() => { if (this.tokenAsk === ask) this.tokenAsk = undefined; });
     return await abortableMcpHttpOperation(ask, signal);
   }
 
-  private async askToken(reason: McpHttpAuthTokenContext["reason"]): Promise<string | undefined> {
-    const value: unknown = await this.tokenProvider!({ reason });
+  private async askToken(reason: McpHttpAuthTokenContext["reason"], scopes?: readonly string[]): Promise<string | undefined> {
+    const value: unknown = await this.tokenProvider!({ reason, ...(scopes !== undefined ? { scopes } : {}) });
     if (value !== undefined && typeof value !== "string") throw new TypeError("MCP HTTP authTokenProvider returned a non-string token.");
     if (value === undefined || value.length === 0) return undefined;
     this.secretValues.add(value);
@@ -6056,7 +6165,431 @@ export class McpSseClient implements McpClient {
   }
 }
 
-/** Waits for a request's reply within its deadline. */
+/** One MCP connection carried by a WebSocket. JSON-RPC messages are individual WebSocket frames. */
+interface McpWebSocketConnection {
+  readonly socket: McpWebSocketLike;
+  readonly controller: AbortController;
+  readonly pending: Map<number, { readonly resolve: (message: JsonObject) => void; readonly reject: (error: Error) => void }>;
+  closed: boolean;
+  opened: boolean;
+  completions: boolean;
+  logging: boolean;
+  capabilities: JsonObject | undefined;
+}
+
+function defaultMcpWebSocketFactory(url: string, options: { readonly headers: Headers }): McpWebSocketLike {
+  if ([...options.headers].length > 0) {
+    throw new McpHttpTransportError("MCP WebSocket runtime cannot send custom headers; provide a WebSocket factory.");
+  }
+  const WebSocketConstructor = (globalThis as unknown as { WebSocket?: new (url: string) => McpWebSocketLike }).WebSocket;
+  if (typeof WebSocketConstructor !== "function") {
+    throw new McpHttpTransportError("MCP WebSocket transport is unavailable in this runtime.");
+  }
+  return new WebSocketConstructor(url);
+}
+
+/** A message's size before it is decoded; a shape no branch knows counts 0 and fails later as malformed. */
+function mcpWebSocketMessageBytes(data: unknown): number {
+  if (typeof data === "string") return Buffer.byteLength(data, "utf8");
+  if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+  if (typeof Blob !== "undefined" && data instanceof Blob) return data.size;
+  return 0;
+}
+
+/**
+ * Remote MCP client over a WebSocket. This is intentionally a frame transport rather than an HTTP
+ * emulation: initialize, notifications and tool calls are JSON-RPC messages sent on one long-lived
+ * connection. The injectable factory lets Node adapters provide handshake headers when the native
+ * WebSocket implementation does not expose them.
+ */
+export class McpWebSocketClient implements McpClient {
+  private readonly url: string;
+  private readonly serverLabel: string;
+  private readonly protocolVersion: string;
+  private readonly clientInfo: McpClientInfo;
+  private readonly requestTimeoutMs: number;
+  private readonly maxResponseBytes: number;
+  private readonly secretValues = new Set<string>();
+  private readonly failureHeaderValues: readonly string[];
+  private readonly baseHeaders: Headers;
+  private readonly webSocketFactory: McpWebSocketFactory;
+  private readonly tokenProvider: McpHttpAuthTokenProvider | undefined;
+  private readonly toolsListCache: McpToolsListCache;
+  private readonly notificationOptions: McpNotificationOptions;
+  private readonly onLog: McpLogHandler | undefined;
+  private readonly logLevel: McpLogLevel | undefined;
+  private readonly elicitation: McpElicitationOptions | undefined;
+  private readonly subscribedResources = new Map<string, symbol>();
+  private readonly progressHandlers = new Map<string, (params: unknown) => void>();
+  private nextId = 1;
+  private connection: McpWebSocketConnection | undefined;
+  private opening: Promise<McpWebSocketConnection> | undefined;
+  private openingConnection: McpWebSocketConnection | undefined;
+
+  constructor(options: McpWebSocketClientOptions) {
+    let endpoint: URL;
+    try { endpoint = new URL(options.url); } catch { throw new TypeError("MCP WebSocket url must be an absolute ws or wss URL."); }
+    if (!/^wss?:$/u.test(endpoint.protocol) || endpoint.username || endpoint.password) {
+      throw new TypeError("MCP WebSocket url must be an absolute ws or wss URL without credentials.");
+    }
+    this.url = endpoint.href;
+    this.serverLabel = endpoint.origin;
+    if (Object.hasOwn(options, "authQueryParam") && (options as { authQueryParam?: unknown }).authQueryParam !== undefined) {
+      throw new TypeError("MCP WebSocket transport does not support authQueryParam.");
+    }
+    this.tokenProvider = options.authTokenProvider;
+    if (this.tokenProvider !== undefined && typeof this.tokenProvider !== "function") {
+      throw new TypeError("MCP HTTP authTokenProvider must be a function.");
+    }
+    this.protocolVersion = options.protocolVersion ?? "2025-06-18";
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
+    this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
+    this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
+    this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
+    this.notificationOptions = {
+      ...(options.onListChanged ? { onListChanged: options.onListChanged } : {}),
+      ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
+    };
+    this.onLog = options.onLog;
+    this.logLevel = options.logLevel;
+    this.elicitation = options.elicitation;
+    this.webSocketFactory = options.webSocket ?? defaultMcpWebSocketFactory;
+    let headers: Headers;
+    try { headers = new Headers(options.headers); } catch { throw new TypeError("MCP WebSocket headers are invalid."); }
+    const ordinaryHeaders = new Set((options.nonSecretHeaders ?? []).map((name) => name.toLowerCase()));
+    const failureHeaderValues: string[] = [];
+    headers.forEach((value, name) => { if (value.length > 0 && !ordinaryHeaders.has(name)) failureHeaderValues.push(value); });
+    const authToken = Object.hasOwn(options, "authToken") ? options.authToken : undefined;
+    if (authToken !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${authToken}`);
+    this.failureHeaderValues = failureHeaderValues;
+    this.baseHeaders = headers;
+    collectMcpHttpSecrets(headers, authToken, this.secretValues);
+    for (const value of options.redact ?? []) if (value.length > 0) this.secretValues.add(value);
+    mcpLogLevelOption(options.logLevel);
+    mcpRemoteHandshakes.set(this, async () => { await this.connect(); });
+  }
+
+  listTools(): Promise<McpTool[]> { return this.toolsListCache.read(() => this.discoverTools()); }
+  invalidateToolsList(): void { this.toolsListCache.invalidate(); }
+
+  private async discoverTools(): Promise<McpTool[]> {
+    const connection = await this.connect();
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("tools/list");
+    do {
+      cursor = pager(this.toolsListCache.appendPage(asObject(await this.requestResult(connection, "tools/list", this.toolsListCache.hasCursor(cursor) ? { cursor } : {}), "MCP tools/list result"), tools));
+    } while (this.toolsListCache.hasCursor(cursor));
+    return tools;
+  }
+
+  async callTool(name: string, args: JsonObject, options: McpCallToolOptions = {}): Promise<McpCallToolResult> {
+    const progress = mcpProgressPolicy(options);
+    const connection = await this.connect();
+    const secrets = captureMcpFailureSecrets([...this.failureHeaderValues, ...this.secretValues]);
+    const result = await callMcpToolWithInputRounds(async (params, signal) => {
+      let id = 0;
+      const tracker = progress === undefined ? undefined : mcpProgressTracker(progress);
+      const response = await this.requestResult(connection, "tools/call", withMcpProgressToken(params, tracker), signal, (sent) => { id = sent; }, tracker);
+      const cancel = (): void => { this.sendCancelled(connection, id); };
+      return { result: response, cancel };
+    }, name, args, options, this.elicitation, this.serverLabel);
+    return maskMcpFailureResult(result, { ...secrets, values: [...secrets.values, ...this.secretValues] });
+  }
+
+  async listResources(): Promise<McpResource[]> {
+    const connection = await this.connect();
+    const resources: McpResource[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/list");
+    do {
+      const object = asObject(await this.requestResult(connection, "resources/list", cursor ? { cursor } : {}), "MCP resources/list result");
+      resources.push(...arrayValue(object.resources).filter(isObject).map(mcpResourceFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return resources;
+  }
+
+  async readResource(uri: string): Promise<McpReadResourceResult> {
+    const connection = await this.connect();
+    return mcpReadResourceResultFromJson(asObject(await this.requestResult(connection, "resources/read", { uri }), "MCP resources/read result"));
+  }
+
+  async listResourceTemplates(): Promise<McpResourceTemplate[]> {
+    const connection = await this.connect();
+    const templates: McpResourceTemplate[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/templates/list");
+    do {
+      const object = asObject(await this.requestResult(connection, "resources/templates/list", cursor ? { cursor } : {}), "MCP resources/templates/list result");
+      templates.push(...arrayValue(object.resourceTemplates).filter(isObject).map(mcpResourceTemplateFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return templates;
+  }
+
+  async listPrompts(): Promise<McpPrompt[]> {
+    const connection = await this.connect();
+    const prompts: McpPrompt[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("prompts/list");
+    do {
+      const object = asObject(await this.requestResult(connection, "prompts/list", cursor ? { cursor } : {}), "MCP prompts/list result");
+      prompts.push(...arrayValue(object.prompts).filter(isObject).map(mcpPromptFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return prompts;
+  }
+
+  async getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult> {
+    const connection = await this.connect();
+    return mcpGetPromptResultFromJson(asObject(await this.requestResult(connection, "prompts/get", cleanObject({ name, arguments: args })), "MCP prompts/get result"));
+  }
+
+  async complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult> {
+    const connection = await this.connect();
+    if (!connection.completions) throw new Error(MCP_COMPLETIONS_UNSUPPORTED);
+    return mcpCompletionResultFromJson(await this.requestResult(connection, "completion/complete", mcpCompletionParams(ref, argument, context)));
+  }
+
+  async subscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    const connection = await this.connect();
+    if (!mcpSupportsResourceSubscribe(connection.capabilities)) throw new Error(MCP_RESOURCE_SUBSCRIBE_UNSUPPORTED);
+    const had = this.subscribedResources.has(target), attempt = Symbol(target);
+    this.subscribedResources.set(target, attempt);
+    try { await this.requestResult(connection, "resources/subscribe", { uri: target }); }
+    catch (error) { if (!had && this.subscribedResources.get(target) === attempt) this.subscribedResources.delete(target); throw error; }
+  }
+
+  async unsubscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    if (!this.subscribedResources.delete(target)) return;
+    await this.requestResult(await this.connect(), "resources/unsubscribe", { uri: target });
+  }
+
+  async setLogLevel(level: McpLogLevel): Promise<void> {
+    mcpLogLevelOption(level, "level");
+    const connection = await this.connect();
+    if (!connection.logging) throw new Error(MCP_LOGGING_UNSUPPORTED);
+    await this.requestResult(connection, "logging/setLevel", { level });
+  }
+
+  async ping(options: McpPingOptions = {}): Promise<number> {
+    const timeoutMs = mcpPingTimeout(options, this.requestTimeoutMs);
+    const signal = Object.hasOwn(options, "signal") ? options.signal : undefined;
+    if (signal?.aborted) throw new McpHttpTransportError("MCP request was cancelled: ping");
+    const started = performance.now();
+    await this.requestResult(await this.connect(), "ping", {}, signal, undefined, undefined, timeoutMs);
+    return Math.max(0, performance.now() - started);
+  }
+
+  async close(): Promise<void> {
+    const connection = this.connection;
+    const opening = this.openingConnection;
+    this.connection = undefined;
+    this.opening = undefined;
+    this.openingConnection = undefined;
+    const reason = new McpHttpTransportError("MCP WebSocket connection was closed.");
+    for (const current of [connection, opening]) if (current !== undefined) this.dropConnection(current, reason);
+    this.toolsListCache.invalidate();
+    this.subscribedResources.clear();
+  }
+
+  private async connect(): Promise<McpWebSocketConnection> {
+    const current = this.connection;
+    if (current !== undefined && !current.closed) return current;
+    const opening = this.opening ??= this.open();
+    try { return await opening; }
+    finally { if (this.opening === opening) this.opening = undefined; }
+  }
+
+  private async open(): Promise<McpWebSocketConnection> {
+    const headers = new Headers(this.baseHeaders);
+    if (this.tokenProvider !== undefined) {
+      try {
+        const token = await this.tokenProvider({ reason: "initial" });
+        if (token !== undefined) { headers.set("authorization", `Bearer ${token}`); this.secretValues.add(token); }
+      } catch { throw new McpHttpTransportError("MCP WebSocket authentication failed."); }
+    }
+    let socket: McpWebSocketLike;
+    try { socket = this.webSocketFactory(this.url, { headers }); }
+    catch { throw new McpHttpTransportError("MCP WebSocket connection failed.", { server: this.serverLabel }); }
+    const connection: McpWebSocketConnection = {
+      socket, controller: new AbortController(), pending: new Map(), closed: false, opened: false,
+      completions: false, logging: false, capabilities: undefined
+    };
+    this.openingConnection = connection;
+    this.attachSocket(connection);
+    const opened = new Promise<void>((resolve, reject) => {
+      const onOpen = (): void => { connection.opened = true; resolve(); };
+      const onError = (): void => reject(new McpHttpTransportError("MCP WebSocket connection failed.", { server: this.serverLabel }));
+      socket.addEventListener("open", onOpen, { once: true });
+      socket.addEventListener("error", onError, { once: true });
+      socket.addEventListener("close", () => reject(new McpHttpTransportError("MCP WebSocket connection closed.", { server: this.serverLabel })), { once: true });
+    });
+    const deadline = createMcpHttpDeadline(this.requestTimeoutMs);
+    try {
+      await abortableMcpHttpOperation(opened, deadline.signal);
+      const initialized = await this.requestResult(connection, "initialize", {
+        protocolVersion: this.protocolVersion, capabilities: {}, clientInfo: { name: this.clientInfo.name, version: this.clientInfo.version }
+      });
+      connection.completions = mcpDeclaresCompletions(initialized);
+      connection.logging = mcpServerDeclaresLogging(initialized);
+      connection.capabilities = mcpServerCapabilities(initialized);
+      this.sendRaw(connection, { jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+      if (connection.logging && this.logLevel !== undefined) {
+        await this.requestResult(connection, "logging/setLevel", { level: this.logLevel }).catch(() => undefined);
+      }
+      if (connection.closed) throw new McpHttpTransportError("MCP WebSocket connection was closed.");
+      this.connection = connection;
+      return connection;
+    } catch (error) {
+      this.dropConnection(connection, error instanceof Error ? error : new McpHttpTransportError("MCP WebSocket connection failed.", { server: this.serverLabel }));
+      if (deadline.timedOut()) throw new McpHttpTransportError("MCP WebSocket request timed out.", { server: this.serverLabel });
+      if (isMcpHttpTransportError(error)) throw error;
+      throw new McpHttpTransportError("MCP WebSocket connection failed.", { server: this.serverLabel });
+    } finally {
+      deadline.dispose();
+      if (this.openingConnection === connection) this.openingConnection = undefined;
+    }
+  }
+
+  private attachSocket(connection: McpWebSocketConnection): void {
+    connection.socket.addEventListener("message", (event) => { void this.routeData(connection, event.data); });
+    connection.socket.addEventListener("error", () => {
+      if (!connection.closed && connection.opened) this.dropConnection(connection, new McpHttpTransportError("MCP WebSocket connection failed.", { server: this.serverLabel }));
+    });
+    connection.socket.addEventListener("close", () => {
+      if (!connection.closed) this.dropConnection(connection, new McpHttpTransportError("MCP WebSocket connection closed.", { server: this.serverLabel }));
+    });
+  }
+
+  private async routeData(connection: McpWebSocketConnection, data: unknown): Promise<void> {
+    if (mcpWebSocketMessageBytes(data) > this.maxResponseBytes) {
+      this.dropConnection(connection, new McpHttpTransportError(`MCP WebSocket message exceeds the ${this.maxResponseBytes}-byte limit.`, { server: this.serverLabel }));
+      return;
+    }
+    try {
+      let text: string;
+      if (typeof data === "string") text = data;
+      else if (data instanceof ArrayBuffer) text = new TextDecoder().decode(data);
+      else if (ArrayBuffer.isView(data)) text = new TextDecoder().decode(data);
+      else if (typeof Blob !== "undefined" && data instanceof Blob) text = await data.text();
+      else throw new Error("Unsupported WebSocket message data.");
+      const message = JSON.parse(text) as JsonValue;
+      if (!isObject(message)) throw new Error("MCP WebSocket message is not an object.");
+      this.routeMessage(connection, message);
+    } catch {
+      this.dropConnection(connection, new McpHttpTransportError("MCP WebSocket message was malformed.", { server: this.serverLabel }));
+    }
+  }
+
+  private routeMessage(connection: McpWebSocketConnection, message: JsonObject): void {
+    if (mcpSamplingField(message, "jsonrpc") !== "2.0") return;
+    const method = mcpSamplingField(message, "method"), hasId = Object.hasOwn(message, "id");
+    if (typeof method !== "string") {
+      const id = hasId ? message.id : undefined;
+      if (typeof id !== "number") return;
+      const waiting = connection.pending.get(id);
+      if (waiting !== undefined) { connection.pending.delete(id); waiting.resolve(message); }
+      return;
+    }
+    if (hasId) {
+      const id = message.id;
+      if (typeof id !== "string" && typeof id !== "number") return;
+      const reply: JsonObject = method === "ping"
+        ? { jsonrpc: "2.0", id, result: {} }
+        : { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } };
+      try { this.sendRaw(connection, reply); } catch { /* The close event rejects pending requests. */ }
+      return;
+    }
+    if (isToolsListChanged(message)) this.toolsListCache.invalidate();
+    dispatchMcpNotification(message, this.notificationOptions, this.subscribedResources);
+    if (isMcpProgressNotification(message)) {
+      const params = mcpSamplingField(message, "params"), token = mcpProgressToken(params);
+      // A token this client issued, never a name the server chose: `has` first, then a function check.
+      const onProgress = token !== undefined && this.progressHandlers.has(token) ? this.progressHandlers.get(token) : undefined;
+      if (typeof onProgress === "function") onProgress(params);
+    }
+    if (this.onLog !== undefined && isMcpLogMessage(message)) {
+      deliverMcpLog(this.onLog, mcpSamplingField(message, "params"), [], [...this.failureHeaderValues, ...this.secretValues]);
+    }
+  }
+
+  private sendRaw(connection: McpWebSocketConnection, message: JsonObject): void {
+    if (connection.closed) throw new McpHttpTransportError("MCP WebSocket connection is closed.", { server: this.serverLabel });
+    connection.socket.send(JSON.stringify(message));
+  }
+
+  private dropConnection(connection: McpWebSocketConnection, reason: Error): void {
+    if (connection.closed) return;
+    connection.closed = true;
+    connection.controller.abort();
+    try { connection.socket.close(); } catch { /* Already closed. */ }
+    const waiting = [...connection.pending.values()];
+    connection.pending.clear();
+    for (const entry of waiting) entry.reject(reason);
+    if (this.connection === connection) {
+      this.connection = undefined;
+      this.toolsListCache.invalidate();
+      this.subscribedResources.clear();
+    }
+  }
+
+  private sendCancelled(connection: McpWebSocketConnection, id: number): void {
+    if (connection.closed || id === 0) return;
+    try { this.sendRaw(connection, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } }); }
+    catch { /* The connection is already closing. */ }
+  }
+
+  private async requestResult(
+    connection: McpWebSocketConnection, method: string, params: JsonObject, signal?: AbortSignal, sent?: (id: number) => void,
+    progress?: McpProgressTracker, timeoutMs = this.requestTimeoutMs
+  ): Promise<JsonValue> {
+    if (signal?.aborted) throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
+    if (connection.closed) throw new McpHttpTransportError("MCP WebSocket connection is closed.", { server: this.serverLabel });
+    const id = this.nextId++;
+    sent?.(id);
+    const deadline = createMcpHttpDeadline(timeoutMs, signal, progress?.maxTotalTimeoutMs);
+    const onProgress = (update: unknown): void => { if (progress !== undefined && progress.accept(update) && progress.resetTimeout) deadline.restart(); };
+    if (progress !== undefined) this.progressHandlers.set(progress.token, onProgress);
+    const reply = new Promise<JsonObject>((resolve, reject) => { connection.pending.set(id, { resolve, reject }); });
+    reply.catch(() => undefined);
+    let response: JsonObject;
+    try {
+      this.sendRaw(connection, { jsonrpc: "2.0", id, method, params: withProtocolMeta(params, this.protocolVersion) });
+      response = await mcpSseAwaitReply(reply, deadline.signal);
+    } catch (error) {
+      connection.pending.delete(id);
+      if (deadline.timedOut()) { if (progress !== undefined) progress.timedOut = true; this.sendCancelled(connection, id); throw new McpHttpTransportError("MCP WebSocket request timed out.", { server: this.serverLabel }); }
+      if (signal?.aborted === true) { this.sendCancelled(connection, id); throw new McpHttpTransportError(`MCP request was cancelled: ${method}`); }
+      if (isMcpHttpTransportError(error)) throw error;
+      throw new McpHttpTransportError("MCP WebSocket request failed.", { server: this.serverLabel });
+    } finally {
+      deadline.dispose();
+      if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
+    }
+    const hasResult = Object.hasOwn(response, "result"), hasError = Object.hasOwn(response, "error");
+    if (response.jsonrpc !== "2.0" || response.id !== id || hasResult === hasError) {
+      throw new McpHttpTransportError(`MCP WebSocket server returned a malformed JSON-RPC response for ${method}.`, { server: this.serverLabel });
+    }
+    if (hasError) {
+      const err = response.error;
+      if (!isObject(err)) throw new McpHttpTransportError(`MCP WebSocket server returned a malformed JSON-RPC error for ${method}.`, { server: this.serverLabel });
+      const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, new Set([...this.secretValues, ...this.failureHeaderValues])) : "remote JSON-RPC error";
+      throw new McpHttpTransportError(`MCP WebSocket error (${method}): ${remoteMessage}`, { server: this.serverLabel });
+    }
+    return (response.result ?? null) as JsonValue;
+  }
+}
+
+/** Options of {@link McpWebSocketClient}: those of {@link McpHttpClient} except query authentication and `fetch`. */
+export interface McpWebSocketClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "fetch"> {
+  /** The MCP server WebSocket endpoint, such as `wss://host/mcp`. */
+  readonly url: string;
+}
+
 function mcpSseAwaitReply(reply: Promise<JsonObject>, signal: AbortSignal): Promise<JsonObject> {
   if (signal.aborted) return Promise.reject(new McpHttpTransportError("MCP HTTP request was cancelled."));
   return new Promise<JsonObject>((resolve, reject) => {
@@ -6069,8 +6602,8 @@ function mcpSseAwaitReply(reply: Promise<JsonObject>, signal: AbortSignal): Prom
   });
 }
 
-/** Which remote transport a client speaks: Streamable HTTP, the HTTP+SSE transport, or Streamable HTTP with the SSE fallback. */
-export type McpRemoteTransport = "http" | "sse" | "auto";
+/** Which remote transport a client speaks: Streamable HTTP, HTTP+SSE, WebSocket, or HTTP with SSE fallback. */
+export type McpRemoteTransport = "http" | "sse" | "websocket" | "auto";
 
 /** Options of {@link McpAutoClient}: those of {@link McpSseClient}. `protocolVersion`, when set, is sent on either transport. */
 export interface McpAutoClientOptions extends Omit<McpSseClientOptions, "url" | "protocolVersion"> {
@@ -6228,24 +6761,31 @@ export class McpAutoClient implements McpClient {
 /** Options of {@link createMcpRemoteClient}: a client's options and the transport. */
 export type McpRemoteClientOptions = McpHttpClientOptions & {
   /**
-   * `"http"` (Streamable HTTP, {@link McpHttpClient}), `"sse"` (the HTTP+SSE transport, {@link McpSseClient}) or
-   * `"auto"` (Streamable HTTP with the SSE fallback, {@link McpAutoClient}).
+   * `"http"` (Streamable HTTP), `"sse"` (HTTP+SSE), `"websocket"` (JSON-RPC WebSocket) or
+   * `"auto"` (Streamable HTTP with the SSE fallback).
    *
-   * @default "http"
+   * @default "http"; `ws:` and `wss:` URLs select `"websocket"` automatically when transport is omitted.
    */
   readonly transport?: McpRemoteTransport;
 };
 
 /**
  * The remote MCP client for `options.transport`. Throws `TypeError` on an unknown transport, on `authQueryParam` with
- * `"sse"` or `"auto"`, and as the chosen client's constructor does.
+ * `"sse"`, `"websocket"` or `"auto"`, and as the chosen client's constructor does.
  */
-export function createMcpRemoteClient(options: McpRemoteClientOptions): McpHttpClient | McpSseClient | McpAutoClient {
-  const { transport = "http", ...clientOptions } = options;
+export function createMcpRemoteClient(options: McpRemoteClientOptions): McpHttpClient | McpSseClient | McpWebSocketClient | McpAutoClient {
+  const { transport: requestedTransport, ...clientOptions } = options;
+  const transport = requestedTransport ?? (mcpIsWebSocketUrl(options.url) ? "websocket" : "http");
   if (transport === "http") return new McpHttpClient(clientOptions);
   if (transport === "sse") return new McpSseClient(clientOptions);
+  if (transport === "websocket") return new McpWebSocketClient(clientOptions);
   if (transport === "auto") return new McpAutoClient(clientOptions);
-  throw new TypeError(`MCP remote transport must be "http", "sse" or "auto".`);
+  throw new TypeError(`MCP remote transport must be "http", "sse", "websocket" or "auto".`);
+}
+
+function mcpIsWebSocketUrl(url: string): boolean {
+  try { return /^wss?:$/u.test(new URL(url).protocol); }
+  catch { return false; }
 }
 
 /** Marks an error of the `initialize` request itself and rethrows it. */
@@ -6266,4 +6806,28 @@ const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]
 function mcpClientGrantedValues(client: McpClient): string[] {
   const read = MCP_CLIENT_GRANTED_VALUES.get(client);
   return read === undefined ? [] : read().filter((value) => typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH);
+}
+
+/**
+ * A server-chosen name as one bounded, printable line inside Omega's own approval reason: control, format and
+ * line-separator characters become spaces (a newline or an escape sequence would let the server write its own lines
+ * into what an approver reads), runs of space collapse, and the text stops at `max` characters. The title is left as
+ * the server sent it: the approval card checks it and warns about hidden characters.
+ */
+function mcpDisplayText(value: string, max: number): string {
+  const line = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/gu, " ").trim();
+  const points = Array.from(line);
+  return points.length > max ? `${points.slice(0, max - 1).join("")}…` : line;
+}
+
+/** The proxy URL variables of the stdio minimal environment; `NO_PROXY` is a host list and always passes. */
+const MCP_STDIO_PROXY_URL_KEYS: ReadonlySet<string> = new Set(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]);
+
+/**
+ * Whether a host proxy variable stays out of a stdio server's environment because its URL may carry
+ * credentials. Any `@` counts, with or without a scheme (`user:pass@proxy:8080`, `token@proxy`), so
+ * no URL parser's reading of the value decides it. A server that needs the proxy is granted it in `env`.
+ */
+function mcpStdioProxyCarriesUserinfo(key: string, value: string): boolean {
+  return MCP_STDIO_PROXY_URL_KEYS.has(key) && value.includes("@");
 }

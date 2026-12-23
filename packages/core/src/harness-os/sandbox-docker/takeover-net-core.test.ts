@@ -440,3 +440,34 @@ describe.skipIf(process.platform === "win32")("CORE-TAKEOVER-NET-R1 workspace ex
     expect(flagValues(run!.argv, "--network")).toEqual(["none"]);
   }, 30_000);
 });
+
+describe.skipIf(process.platform === "win32")("browser take-over container isolation", () => {
+  it("drops every capability but the SETUID and SETGID the entrypoint's privilege drop needs", () => {
+    const argv = buildBrowserContainerRunArgs({ ...BUILDER_PARAMS } as never);
+    expect(flagValues(argv, "--cap-drop")).toEqual(["ALL"]);
+    expect(flagValues(argv, "--cap-add")).toEqual(["SETUID", "SETGID"]);
+    expect(flagValues(argv, "--security-opt")).toEqual(["no-new-privileges"]);
+  });
+
+  it.each(["unconfined", "a b", "x,y=z"])("refuses a seccomp or AppArmor profile it cannot pass safely (%s)", (profile) => {
+    expect(thrownBy(() => buildBrowserContainerRunArgs({ ...BUILDER_PARAMS, seccompProfile: profile } as never))).toMatchObject({ code: "invalid_config" });
+    expect(thrownBy(() => buildBrowserContainerRunArgs({ ...BUILDER_PARAMS, apparmorProfile: profile } as never))).toMatchObject({ code: "invalid_config" });
+  });
+
+  it("launches with the provider's seccomp and AppArmor profiles", async () => {
+    const scratch = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-takeover-profiles-")));
+    scratches.push(scratch);
+    const fake = fakeTakeoverRuntime(scratch, "accept");
+    const provider = createContainerSandboxProvider({
+      baseDir: path.join(scratch, "private-base"), binaryPath: fake.runtime,
+      seccompProfile: "/etc/omega/seccomp-strict.json", apparmorProfile: "omega-sandbox-strict"
+    });
+    const handle = await provider.startBrowserSession({ sessionId: "profiles", image: IMAGE });
+    const run = recordedCalls(fake.callsPath).find((call) => isCall(call, "run"));
+    expect(run, "the runtime was invoked").toBeDefined();
+    expect(flagValues(run!.argv, "--security-opt")).toEqual(["no-new-privileges", "seccomp=/etc/omega/seccomp-strict.json", "apparmor=omega-sandbox-strict"]);
+    expect(flagValues(run!.argv, "--cap-drop")).toEqual(["ALL"]);
+    expect(flagValues(run!.argv, "--cap-add")).toEqual(["SETUID", "SETGID"]);
+    await provider.stopBrowserSession(handle);
+  }, 30_000);
+});

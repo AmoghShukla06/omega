@@ -1,4 +1,5 @@
 import {
+  defineTool,
   describeMcpError,
   importMcpTools,
   isSensitiveSecretFieldName,
@@ -7,8 +8,11 @@ import {
   McpHttpClient,
   createMcpRemoteClient,
   McpStdioClient,
+  mcpHttpInsufficientScope,
+  type JsonObject,
   type JsonValue,
   type McpClient,
+  type McpElicitationOptions,
   type ToolDefinition
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -31,7 +35,7 @@ import {
   isMcpToolSelected,
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
-import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
+import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 
@@ -194,6 +198,7 @@ export function resetMcpLiveGateForTests(): void {
   mcpRuntimeFailureSink = undefined;
   mcpServerStateReader = undefined;
   mcpReauthNotified.clear();
+  challengedMcpScopes.clear();
   mcpReauthListener = undefined;
 }
 
@@ -261,11 +266,15 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
 function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition {
   const inner = tool.execute.bind(tool);
   const onError = (error: unknown): JsonValue => {
-    if (!classifyMcpReauth(error)) {
+    const challenged = mcpScopeChallenge(error);
+    if (!classifyMcpReauth(error) && challenged === undefined) {
       throw error;
     }
     notifyMcpReauthOnce(serverName);
-    return buildMcpNeedsReauthResult(serverName, error instanceof Error ? error.message : String(error)) as JsonValue;
+    const detail = error instanceof Error ? error.message : String(error);
+    return (challenged === undefined
+      ? buildMcpNeedsReauthResult(serverName, detail)
+      : buildMcpScopeSignInResult(serverName, [...challenged, ...(challengedMcpScopes.get(serverName.toLowerCase()) ?? [])], detail)) as JsonValue;
   };
   return {
     ...tool,
@@ -279,6 +288,148 @@ function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition
       return result instanceof Promise ? result.catch(onError) : result;
     }
   };
+}
+
+const MCP_CONTEXT_RESOURCE_TOOL_SUFFIX = "mcp_resources";
+const MCP_CONTEXT_PROMPT_TOOL_SUFFIX = "mcp_prompts";
+
+function uniqueMcpContextToolName(base: string, usedNames: ReadonlySet<string>): string {
+  if (!usedNames.has(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base}_${suffix}`;
+    if (!usedNames.has(candidate)) return candidate;
+  }
+}
+
+function mcpContextObjectArg(input: JsonObject, key: string): JsonObject | undefined {
+  const value = input[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(`MCP ${key} must be an object when provided.`);
+  }
+  return value as JsonObject;
+}
+
+function mcpContextStringArg(input: JsonObject, key: string): string {
+  const value = input[key];
+  if (typeof value !== "string" || value.length === 0) throw new TypeError(`MCP ${key} must be a non-empty string.`);
+  return value;
+}
+
+/**
+ * Give chat's model a live, read-only MCP context surface. Lists are deliberately fetched on every call:
+ * servers may change resources or prompts after initialization, and the model should never need a slash
+ * command just to discover the current list. The returned content is still screened by the normal tool
+ * result path, like every other MCP response.
+ */
+function createMcpContextTools(
+  serverName: string,
+  client: McpClient,
+  usedNames: ReadonlySet<string>,
+  trusted: boolean,
+  selected: (rawToolName: string) => boolean
+): ToolDefinition[] {
+  const prefix = mcpServerToolPrefix(serverName);
+  const tools: ToolDefinition[] = [];
+  const subscribedResourceUris = new Set<string>();
+  // Graded like the server's own tools: a URI or prompt argument goes to the server, so only a trusted
+  // server's reads run without asking; an untrusted server's are high risk and ask first.
+  const annotations = (operationId: string) => ({
+    title: `MCP ${operationId}`,
+    ...(trusted
+      ? { readOnly: true, destructive: false, idempotent: true, openWorld: true, risk: "low" as const,
+        approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." } }
+      : { readOnly: false, destructive: true, idempotent: false, openWorld: true, risk: "high" as const }),
+    provenance: { kind: "mcp" as const, source: serverName, operationId }
+  });
+
+  if (selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
+    const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_RESOURCE_TOOL_SUFFIX}`, usedNames);
+    tools.push(defineTool({
+      name,
+      description: `List or read live resources exposed by the MCP server '${serverName}'. Use list first when you need a resource URI.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "read"], description: "List resources or read one resource." },
+          uri: { type: "string", description: "Resource URI, required for read." }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      annotations: annotations("resources"),
+      async execute(input) {
+        const action = input.action;
+        if (action === "list") {
+          if (typeof client.listResources !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/list.`);
+          const resources = await client.listResources();
+          const resourceTemplates = typeof client.listResourceTemplates === "function"
+            ? await client.listResourceTemplates()
+            : [];
+          return { resources, resourceTemplates } as unknown as JsonValue;
+        }
+        if (action === "read") {
+          if (typeof client.readResource !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/read.`);
+          const uri = mcpContextStringArg(input, "uri");
+          const result = await client.readResource(uri);
+          // A read is the model's explicit interest in this URI. Subscribe when the server supports it so
+          // later resources/updated notifications can reach the chat bridge without a second slash command.
+          if (client.subscribeResource !== undefined && !subscribedResourceUris.has(uri)) {
+            try {
+              await client.subscribeResource(uri);
+              subscribedResourceUris.add(uri);
+            } catch {
+              // Subscription is optional in MCP; the read remains useful when the server declines it.
+            }
+          }
+          return result as unknown as JsonValue;
+        }
+        throw new TypeError("MCP resources action must be 'list' or 'read'.");
+      }
+    }));
+  }
+
+  if (selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
+    const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_PROMPT_TOOL_SUFFIX}`, new Set([...usedNames, ...tools.map((tool) => tool.name)]));
+    tools.push(defineTool({
+      name,
+      description: `List or render live prompts exposed by the MCP server '${serverName}'. Use list first when you need a prompt name.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "get"], description: "List prompts or render one prompt." },
+          name: { type: "string", description: "Prompt name, required for get." },
+          arguments: { type: "object", description: "Optional prompt arguments." }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      annotations: annotations("prompts"),
+      async execute(input) {
+        const action = input.action;
+        if (action === "list") {
+          if (typeof client.listPrompts !== "function") throw new Error(`MCP server '${serverName}' does not expose prompts/list.`);
+          return { prompts: await client.listPrompts() } as unknown as JsonValue;
+        }
+        if (action === "get") {
+          if (typeof client.getPrompt !== "function") throw new Error(`MCP server '${serverName}' does not expose prompts/get.`);
+          const args = mcpContextObjectArg(input, "arguments");
+          return await client.getPrompt(mcpContextStringArg(input, "name"), args) as unknown as JsonValue;
+        }
+        throw new TypeError("MCP prompts action must be 'list' or 'get'.");
+      }
+    }));
+  }
+
+  return tools;
+}
+
+/** Notification hooks wired through to the core MCP transport. */
+export interface ChatMcpClientCallbacks {
+  readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
+  readonly onResourceUpdated?: (uri: string) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
 }
 
 /** Bridge-time options beyond the io seam (which surface prints the failure hints). */
@@ -297,6 +448,11 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
+  readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
+  readonly onResourceUpdated?: (serverName: string, uri: string) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
@@ -346,6 +502,8 @@ const MCP_BRIDGE_STARTUP_BUDGET_MS = 30_000;
 
 interface ChatMcpServerBridgeImported {
   readonly kind: "imported";
+  readonly serverName: string;
+  readonly client: McpClient;
   readonly tools: readonly ToolDefinition[];
   readonly note: string;
   readonly diagnostic: ChatMcpBridgeDiagnostic;
@@ -428,7 +586,17 @@ async function bridgeChatMcpServer(
   }
   try {
     options.supervisor?.observeAttempt(server.name);
-    const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+    const clientCallbacks: ChatMcpClientCallbacks = {
+      ...(options.onListChanged !== undefined
+        ? { onListChanged: (kind) => options.onListChanged!(server.name, kind) }
+        : {}),
+      ...(options.onResourceUpdated !== undefined
+        ? { onResourceUpdated: (uri) => options.onResourceUpdated!(server.name, uri) }
+        : {}),
+      ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
+    };
+    const client: McpClient = io.mcpClientFactory?.(server)
+      ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
     openedClients.push(client);
     options.onClient?.(client);
     const imported = await importMcpToolsWithStartupBudget(
@@ -460,6 +628,8 @@ async function bridgeChatMcpServer(
     options.supervisor?.observeReady(server.name, selected.length);
     return {
       kind: "imported",
+      serverName: server.name,
+      client,
       tools: bridgedTools,
       note,
       diagnostic: {
@@ -581,7 +751,19 @@ export async function loadChatMcpTools(
     if (result.status !== "fulfilled") continue;
     const outcome = result.value;
     notes.push(outcome.note);
-    if (outcome.kind === "imported") tools.push(...outcome.tools);
+    if (outcome.kind === "imported") {
+      tools.push(...outcome.tools);
+      // Context tools are named after the bridge finishes so their names avoid every tool bridged so far.
+      const contextTools = createMcpContextTools(
+        outcome.serverName,
+        outcome.client,
+        new Set(tools.map((tool) => tool.name)),
+        outcome.diagnostic.trusted,
+        // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
+        (rawToolName) => isMcpToolSelected(serverByName.get(outcome.serverName) ?? {}, rawToolName)
+      ).map((tool) => guardBridgedMcpTool(outcome.serverName, wrapMcpReauth(outcome.serverName, tool)));
+      tools.push(...contextTools);
+    }
     if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
   }
   const smartRouting = computeMcpSmartRoutingPlan({
@@ -610,7 +792,17 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   }
 }
 
-export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): McpClient {
+export function createChatMcpClient(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  callbacks: ChatMcpClientCallbacks = {}
+): McpClient {
+  // Core names a stdio server by its command (`npx`); a form must carry the configured name, the
+  // only label that tells two servers launched the same way apart.
+  const elicitation = callbacks.elicitation;
+  if (elicitation !== undefined) {
+    callbacks = { ...callbacks, elicitation: { ask: (request, context) => elicitation.ask(request, { ...context, server: server.name }) } };
+  }
   if (!isValidMcpQueryAuth(server)) throw new TypeError("MCP HTTP query authentication is invalid.");
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
@@ -632,7 +824,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
       return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
-        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}) });
+        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}), ...callbacks });
     }
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
     if (server.authHeader !== undefined) {
@@ -648,7 +840,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
-    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}) });
+    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
   }
   // Phase MCP slice 3a — make the "set the env var" auth path work for stdio servers. The spawn gives the server only
   // a minimal host env (PATH, HOME, TMPDIR, LANG, …) plus `server.env` (core mcp.ts `buildMcpStdioEnvironment`), so a
@@ -658,7 +850,9 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    ...callbacks
   });
 }
 
@@ -682,6 +876,17 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
   return { ...direct, ...(match.oauth !== undefined ? { oauth: match.oauth } : {}) };
 }
 
+/** A credential-store read failed before the server could be authenticated. */
+export class McpCredentialStoreError extends Error {
+  readonly path: string;
+
+  constructor(file: string) {
+    super(`MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
+    this.name = "McpCredentialStoreError";
+    this.path = file;
+  }
+}
+
 /** OAuth disclosure is always bound; an explicitly configured environment bearer is a separate path. */
 export function resolveMcpHttpAuthToken(
   server: ChatMcpServerConfig,
@@ -692,17 +897,20 @@ export function resolveMcpHttpAuthToken(
   const binding = resolveMcpServerBinding(entry);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
   if (oauthToken !== undefined && oauthToken.length > 0) return oauthToken;
-  let requiresReauth = entry.oauth !== undefined;
+  let storedTokenPresent = false;
   try {
     // A decoded record without a usable bound bearer requires re-login, not fallback.
     // This includes legacy records; their presence is not evidence of a valid login.
-    requiresReauth ||= getMcpToken(server.name, env) !== undefined;
+    storedTokenPresent = getMcpToken(server.name, env) !== undefined;
   } catch (error) {
-    // The Windows reader refuses before checking for a store. That typed refusal
-    // proves no stored login; preserve explicit non-OAuth env/public transports.
-    // Other unreadable stores still fail closed, as do all configured OAuth entries.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) requiresReauth = true;
+    // Windows has no supported private credential store yet; preserve the explicit
+    // env/public transport fallback there. Every other read failure needs a useful
+    // repair instruction instead of being misreported as a remote 401.
+    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) {
+      throw new McpCredentialStoreError(mcpTokenStorePath(env));
+    }
   }
+  const requiresReauth = entry.oauth !== undefined || storedTokenPresent;
   if (requiresReauth) {
     // Reuse the existing transport authorization-required signal, without a new copy surface.
     throw new McpOAuthError("Unauthorized", 401);
@@ -793,15 +1001,75 @@ function mcpHttpBearerAuth(
  * `McpOAuthError("Unauthorized", 401)`; its own text, which may echo the token endpoint, is dropped.
  */
 function mcpOAuthTokenProvider(server: string, env: NodeJS.ProcessEnv, binding: McpTokenBinding): McpHttpAuthTokenProvider {
-  let sent: string | undefined; // The token this client last handed out, i.e. the one a 401 refused.
-  return async ({ reason, signal }) => {
+  let sent: string | undefined; // The token this client last handed out, i.e. the one a 401/403 refused.
+  return async ({ reason, scopes, signal }) => {
     if (reason === "initial") {
       const bearer = usableBoundMcpBearer(server, env, binding);
       if (bearer !== undefined) return (sent = bearer);
       sent = getMcpBearerToken(server, env, binding);
     }
+    if (reason === "insufficient_scope") {
+      // A sign-in opens a browser, so it waits for the person (Alt+R or `/mcp reauth`); here the server is only
+      // marked as needing one, with the scopes it asked for remembered for that sign-in.
+      rememberMcpScopeChallenge(server, scopes ?? []);
+      throw new McpOAuthError("insufficient_scope: sign in again to grant the scopes this server requires", 403);
+    }
     return (sent = await refreshBoundMcpBearer(server, env, binding, sent, signal));
   };
+}
+
+const challengedMcpScopes = new Map<string, readonly string[]>();
+
+function rememberMcpScopeChallenge(server: string, scopes: readonly string[]): void {
+  const key = server.toLowerCase();
+  challengedMcpScopes.set(key, [...new Set([...(challengedMcpScopes.get(key) ?? []), ...scopes])]);
+}
+
+/**
+ * The scopes of an RFC 6750 `insufficient_scope` challenge carried by this error or one of its causes (`[]` when the
+ * challenge names none), else `undefined`. Read from the refused response itself, never from the message text, so a
+ * tool's own "403" error is not taken for a missing scope.
+ */
+function mcpScopeChallenge(error: unknown): readonly string[] | undefined {
+  const seen = new Set<object>();
+  let entry: unknown = error;
+  for (let depth = 0; depth < 8 && entry !== null && typeof entry === "object" && !seen.has(entry); depth += 1) {
+    seen.add(entry);
+    const scopes = mcpHttpInsufficientScope(entry);
+    if (scopes !== undefined) return scopes;
+    if (entry instanceof McpOAuthError && ownField(entry, "status") === 403 && entry.message.startsWith("insufficient_scope")) return [];
+    entry = (entry as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+// Scope tokens printed into a command line: RFC 6749 scope characters without quotes, backslashes or shell syntax,
+// starting with a letter or digit so a server-sent token can never read as another flag.
+const PRINTABLE_MCP_SCOPE = /^[A-Za-z0-9][A-Za-z0-9._:/+=@,~-]{0,199}$/u;
+
+/** The `needs_reauth` result for a call refused for a missing scope: names the scopes and the sign-in that grants them. */
+function buildMcpScopeSignInResult(server: string, scopes: readonly string[], detail: string): ReturnType<typeof buildMcpNeedsReauthResult> {
+  const base = buildMcpNeedsReauthResult(server, detail);
+  const printable = [...new Set(scopes)].filter((scope) => regExpTest(PRINTABLE_MCP_SCOPE, scope));
+  if (printable.length === 0) {
+    return { ...base, message: `MCP server "${server}" needs a sign-in that grants more access. Do NOT retry; the operator must sign in again.` };
+  }
+  return {
+    ...base,
+    message: `MCP server "${server}" needs a sign-in that grants the scope${printable.length === 1 ? "" : "s"} ${printable.join(", ")}. Do NOT retry; the operator must sign in again.`,
+    action: `omega mcp login ${server} ${printable.map((scope) => `--oauth-scope ${scope}`).join(" ")}`
+  };
+}
+
+/** A sign-in to `server` was granted: its earlier scope challenge is settled. */
+export function clearMcpScopeChallenge(server: string): void {
+  challengedMcpScopes.delete(server.toLowerCase());
+}
+
+/** The scopes a sign-in to `server` requests: its configured ones, those it holds now, and any a 403 challenge asked for. */
+export function mcpSignInScopes(server: string, env: NodeJS.ProcessEnv, configured: readonly string[]): string[] {
+  const stored = getMcpToken(server, env)?.scopes ?? [];
+  return [...new Set([...stored, ...configured, ...(challengedMcpScopes.get(server.toLowerCase()) ?? [])])];
 }
 
 /** The stored bearer bound to this server's current OAuth config, while valid for at least 60 more seconds. */
@@ -841,4 +1109,4 @@ function heldMcpBearer(bearer: string): string {
 }
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";

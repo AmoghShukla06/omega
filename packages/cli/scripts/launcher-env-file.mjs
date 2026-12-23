@@ -21,6 +21,9 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const util = require('node:util');
 process.title = 'omega'; // ps and terminal tabs read omega, not node
+// Commands the agent runs, MCP servers and Studio workers run as this user: SIGUSR1 would open Node's inspector here
+// and let them run code in this process, so it takes the signal instead. Windows has no SIGUSR1.
+if (process.platform !== 'win32') process.on('SIGUSR1', () => {});
 const REQUIRED_MAJOR = ${minNodeMajor};
 const REQUIRED_MINOR = ${minNodeMinor};
 const REQUIRED_VERSION = '${minNodeVersion}';
@@ -44,9 +47,22 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
 // one is fail-soft because the updater also checks the process table.
 const sessionDir = path.join(__dirname, '.omega-sessions');
 const sessionMarker = path.join(sessionDir, String(process.pid));
+let sessionMarkerMade = false;
 try {
-  fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+  // As open as the package itself: accounts that share this install must see that it is in use, and those that may
+  // write it leave their own markers. The names are process ids, nothing more.
+  if (fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 }) !== undefined) {
+    const { uid, gid, mode } = fs.statSync(__dirname);
+    // After \`sudo omega\` the folder must not be root's: the package's owner could leave no marker in it.
+    if (process.getuid && process.getuid() === 0) fs.lchownSync(sessionDir, uid, gid);
+    fs.chmodSync(sessionDir, mode & 0o777);
+  }
+  // A marker already here is not ours: a killed process that had this pid left it, or another container that shares
+  // this folder made it. Remove it, then create a new one ('wx'), so that a link at this path is never followed.
+  // An empty marker counts as a running session, so taking another container's place only makes an update wait.
+  fs.rmSync(sessionMarker, { force: true });
   fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
+  sessionMarkerMade = true;
 } catch {}
 const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
 process.once('exit', cleanupSession);
@@ -151,10 +167,16 @@ const proxyVersionSupported = major >= 24 || (major === 22 && minor >= 21);
 const proxyConfigured = PROXY_VARIABLES.some((name) => typeof process.env[name] === 'string' && process.env[name].trim() !== '');
 const proxyAlreadyEnabled = process.env.NODE_USE_ENV_PROXY === '1' || process.execArgv.includes('--use-env-proxy') || /(?:^|\\s)--use-env-proxy(?:\\s|$)/u.test(process.env.NODE_OPTIONS || '');
 if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
+  // From here this process only waits for the Omega it starts. Its own name keeps a command from taking it for an Omega
+  // that ran the command as a tool; the Omega below it is still named omega.
+  process.title = 'omega-launcher';
   const child = spawn(process.argv[0], [...process.execArgv.filter((arg) => arg !== '--use-env-proxy'), ...process.argv.slice(1)], {
     env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
     stdio: 'inherit',
   });
+  // This process now only waits, and the Omega it started writes a marker of its own. Naming the process that started
+  // this one tells the updater so (src/update/package-manager-update.ts).
+  try { if (sessionMarkerMade) fs.writeFileSync(sessionMarker, String(process.ppid)); } catch {}
   const handlers = new Map();
   for (const signal of ['SIGTERM', 'SIGHUP']) {
     const handler = () => child.kill(signal);

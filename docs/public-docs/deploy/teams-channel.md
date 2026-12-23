@@ -63,7 +63,7 @@ If the notice is for a single file refused for its type, it names the file, expl
 - **File names:** For attachments, `Not attached:` notices and link labels, the server removes invisible and bidirectional characters, folds lookalike characters (NFKC) and drops markup characters. It masks known credential values before and after markup removal, so a name such as `invoice` + U+202E + `fdp.exe` reads as written.
 - **After a restart:** The server stores files with the reply before sending and counts progress through the text chunks and then the files. After a restart it sends only the files the platform has not taken.
 
-Any other output keeps its text or JSON reply.
+When the output is an agent step's record, which holds the run's ids beside the answer, the reply is the answer alone. When parallel agent steps join into one output, the reply is each agent's answer under its agent's id, in the order of the join. An answer cut at a length limit ends with a line such as `Cut at the model's output limit.` Any other output keeps its text or JSON reply.
 
 ## Run-control posts
 

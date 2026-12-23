@@ -6,7 +6,7 @@ import {
 } from "../command-discovery-metadata.js";
 import { buildSlashCommandPreview, slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { formatRetiredChatCommandLine } from "../command-retirement.js";
-import { allSlashCommandEntries, allSlashCommandNames, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
+import { allSlashCommandEntries, allSlashCommandNames, projectSlashCommandEntriesFromSpecs, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
 
 describe("resolveTuiSlash", () => {
   it("maps native commands (and aliases) to actions", () => {
@@ -33,6 +33,8 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash(":q").kind).toBe("exit");
     expect(resolveTuiSlash("/stop").kind).toBe("interrupt");
     expect(resolveTuiSlash("/cancel").kind).toBe("interrupt");
+    expect(resolveTuiSlash("/manage")).toEqual({ kind: "manage" });
+    expect(resolveTuiSlash("/manage schedules").kind).toBe("usage");
   });
 
   it("passes a plain task through verbatim", () => {
@@ -64,6 +66,16 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/access OFF")).toEqual({ kind: "access", on: false });
     expect(resolveTuiSlash("/access disable")).toEqual({ kind: "access", on: false });
     expect(resolveTuiSlash("/accessibility off")).toEqual({ kind: "access", on: false });
+  });
+
+  it("maps /ime to the independent hardware cursor switch", () => {
+    expect(resolveTuiSlash("/ime")).toEqual({ kind: "hardwareCursor", mode: "toggle" });
+    expect(resolveTuiSlash("/ime on")).toEqual({ kind: "hardwareCursor", mode: "on" });
+    expect(resolveTuiSlash("/ime off")).toEqual({ kind: "hardwareCursor", mode: "off" });
+    expect(resolveTuiSlash("/ime status")).toEqual({ kind: "hardwareCursor", mode: "status" });
+    expect(resolveTuiSlash("/config hardwareCursor=on")).toEqual({ kind: "hardwareCursor", mode: "on" });
+    expect(resolveTuiSlash("/settings ime=off")).toEqual({ kind: "hardwareCursor", mode: "off" });
+    expect(routeChatSubmit("/ime on", { ...spyHandlers(), hardwareCursor: () => {} })).toBe("hardwareCursor");
   });
 
   it("maps /society-mode to the societyMode toggle (on|off|toggle)", () => {
@@ -136,9 +148,14 @@ describe("resolveTuiSlash", () => {
     // `/mcp key <ENV_VAR>` opens the masked secret overlay (3b)
     expect(resolveTuiSlash("/mcp key NOTION_TOKEN")).toEqual({ kind: "mcpKey", envVar: "NOTION_TOKEN" });
     expect(resolveTuiSlash("/mcp key")).toEqual({ kind: "passthrough", text: "/mcp key" }); // no var → passthrough
+    expect(resolveTuiSlash("/secret DEPLOY_TOKEN")).toEqual({ kind: "secret", envVar: "DEPLOY_TOKEN" });
+    expect(resolveTuiSlash("/secret")).toEqual({ kind: "usage", command: "/secret", text: "/secret needs a variable name — usage: /secret <ENV_VAR>" });
     // `/mcp reconnect [name]` is now TUI-native (MCP.4 real in-session re-bridge), not receipt-only passthrough
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded
+    // Per-tool selection opens the interactive checklist; JSON stays a backend receipt.
+    expect(resolveTuiSlash("/mcp tools notion")).toEqual({ kind: "mcpTools", target: "notion" });
+    expect(resolveTuiSlash("/mcp tools notion --json")).toEqual({ kind: "passthrough", text: "/mcp tools notion --json" });
     // read/inspect/control stay on the receipt-only backend surface
     expect(resolveTuiSlash("/mcp list")).toEqual({ kind: "passthrough", text: "/mcp list" });
     expect(resolveTuiSlash("/mcp")).toEqual({ kind: "passthrough", text: "/mcp" });
@@ -156,6 +173,9 @@ describe("resolveTuiSlash", () => {
   it("routes `/import [tool]` to the import preview", () => {
     expect(resolveTuiSlash("/import hermes")).toEqual({ kind: "import", tool: "hermes" });
     expect(resolveTuiSlash("/import")).toEqual({ kind: "import" });
+    for (const line of ["/import claude memory", "/import codex memory --json"]) {
+      expect(resolveTuiSlash(line)).toEqual({ kind: "passthrough", text: line }); // the auto-memory import, not a tool
+    }
   });
 
   it("routes `/diff [args]` to the working-tree diff view (UI-G4)", () => {
@@ -269,6 +289,25 @@ describe("resolveTuiSlash", () => {
   it("resolves `/overview` and `/glance` to the session overview (R18)", () => {
     expect(resolveTuiSlash("/overview")).toEqual({ kind: "overview" });
     expect(resolveTuiSlash("/glance")).toEqual({ kind: "overview" });
+  });
+
+  it("surfaces trusted project commands in the picker metadata and /help", () => {
+    const [project] = projectSlashCommandEntriesFromSpecs([{
+      name: "/user:deploy",
+      summary: "deploy the current service",
+      effect: { kind: "prompt", prompt: "Deploy the current service", usage: "/user:deploy [environment]" },
+    }]);
+    expect(project).toMatchObject({
+      name: "/user:deploy",
+      summary: "deploy the current service",
+      source: "project",
+      category: "extension",
+      acceptsArgs: true,
+    });
+    const help = renderTuiHelp([project!]);
+    expect(help).toContain("Project commands");
+    expect(help).toContain("/user:deploy");
+    expect(help).toContain("[project] deploy the current service");
   });
 
   it("renderTuiHelp is a one-screen plain-language card (≤22 lines) with a layered escape hatch", () => {

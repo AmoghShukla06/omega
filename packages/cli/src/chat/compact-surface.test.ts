@@ -7,6 +7,7 @@ import {
   formatCompactStaleHistoryError,
   landCompactionOnLiveHistory,
   parseCompactArgs,
+  splitCompactionTurns,
   type ChatCompactArgs,
   type ChatCompactReceipt
 } from "./compact-surface.js";
@@ -108,6 +109,33 @@ describe("instruction file compaction focus", () => {
   it("prefers explicit focus and preserves the baseline prompt when no section applies", () => {
     expect(buildCompactPrompt("Track approvals", sources)).toBe(buildCompactPrompt("Track approvals"));
     expect(buildCompactPrompt("", [{ included: true, content: "# Compact instructions\n\n# Unrelated\nAlder" }])).toBe(buildCompactPrompt(""));
+  });
+});
+
+describe("compaction chunking", () => {
+  it("splits only at user turns and keeps a whole tool turn together", () => {
+    const messages: Message[] = [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read", arguments: {} }] },
+      { role: "tool", toolCallId: "call-1", content: "first result" },
+      { role: "user", content: "second" },
+      { role: "assistant", content: "second answer" },
+      { role: "user", content: "third" }
+    ];
+    const chunks = splitCompactionTurns(messages, (candidate) => !candidate.some((message) => message.content === "second answer"));
+    expect(chunks).toHaveLength(3);
+    expect(chunks[0]).toEqual(messages.slice(0, 3));
+    expect(chunks[1]).toEqual(messages.slice(3, 5));
+    expect(chunks[2]).toEqual(messages.slice(5));
+  });
+
+  it("does not split a single oversized turn into an orphaned tool result", () => {
+    const messages: Message[] = [
+      { role: "user", content: "task" },
+      { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read", arguments: {} }] },
+      { role: "tool", toolCallId: "call-1", content: "large result" }
+    ];
+    expect(splitCompactionTurns(messages, () => false)).toEqual([messages]);
   });
 });
 
@@ -520,6 +548,16 @@ describe("W2-01 folded turn range in the compact receipt", () => {
       totalMessages: 1
     });
     expect(receipt.folded).toBeUndefined();
+  });
+
+  it("shows the summary model and priced helper cost on a real fold", () => {
+    const base = receiptFor("compacted");
+    const receipt: ChatCompactReceipt = {
+      ...base,
+      summaryUsage: { inputTokens: 10, outputTokens: 5, costUsd: 0.0012 },
+      runtime: { ...base.runtime, summaryModel: "gpt-4o-mini" }
+    };
+    expect(formatCompactReceipt(receipt, false)).toContain("Summary model: gpt-4o-mini · $0.0012");
   });
 
   it("renders the range: forecast wording on a dry-run, anti-stale framing on a real fold", () => {

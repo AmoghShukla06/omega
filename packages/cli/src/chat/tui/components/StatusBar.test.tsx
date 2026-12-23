@@ -10,7 +10,7 @@ const savedForceColor = vi.hoisted(() => {
 
 import { render } from "ink-testing-library";
 import { DESIGNER_TUI_THEMES } from "../themes.js";
-import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
+import { StatusBar, cacheExpiryWarning, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel, shortWorkspacePath, workspaceStatusLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
@@ -43,6 +43,33 @@ function baseStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
     ...overrides
   };
 }
+
+describe("prompt-cache expiry warning", () => {
+  const requestAt = 1_000;
+
+  it("warns after the route TTL with an estimate and compact-first action", () => {
+    expect(cacheExpiryWarning({
+      busy: false,
+      cacheWriteTtl: "5m",
+      cacheWriteTracking: true,
+      lastRequestAtMs: requestAt,
+      contextUsed: 42_000,
+    }, requestAt + 5 * 60_000 - 1)).toBeUndefined();
+    expect(cacheExpiryWarning({
+      busy: false,
+      cacheWriteTtl: "5m",
+      cacheWriteTracking: true,
+      lastRequestAtMs: requestAt,
+      contextUsed: 42_000,
+    }, requestAt + 5 * 60_000)).toBe("⚠ next turn will re-send ~42k uncached tokens; /compact first?");
+  });
+
+  it("does not warn while a request is running or when the route has no cache TTL", () => {
+    const expired = { cacheWriteTtl: "1h" as const, cacheWriteTracking: true, lastRequestAtMs: requestAt, contextUsed: 8_000 };
+    expect(cacheExpiryWarning({ ...expired, busy: true }, requestAt + 60 * 60_000)).toBeUndefined();
+    expect(cacheExpiryWarning({ ...expired, busy: false, cacheWriteTracking: false }, requestAt + 60 * 60_000)).toBeUndefined();
+  });
+});
 
 describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
   it("idle renders `<model> · <pct>%` and NOTHING of the retired segments", () => {
@@ -168,6 +195,17 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     expect(on).not.toContain("sandbox");
   });
 
+  it("shows the temporary task posture and its restore target", () => {
+    const { lastFrame } = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({
+        mode: "full-access",
+        temporaryPermissionMode: { mode: "full-access", restoreTo: "plan" }
+      })} columns={120} />
+    );
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).toContain("full access · this task → plan");
+  });
+
   it("keeps the FULL-ACCESS danger tag always-on — it screams with ⚠ + plain words", () => {
     const { lastFrame } = render(
       <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode: "full-access" })} columns={120} />
@@ -205,6 +243,51 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
   });
 });
 
+describe("StatusBar — workspace identity", () => {
+  it("keeps the short path and branch visible after launch", () => {
+    const home = process.env.HOME ?? "/Users/alice";
+    const frame = plain(render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        status={baseStatus({ workspacePath: `${home}/projects/omega`, branch: "feature/login" })}
+        columns={120}
+      />
+    ).lastFrame() ?? "");
+    expect(shortWorkspacePath(`${home}/projects/omega`, home)).toBe("~/projects/omega");
+    expect(frame).toContain("⌂ ~/projects/omega");
+    expect(frame).toContain("⑂ feature/login");
+    expect(frame).toContain("opus-4-8");
+  });
+
+  it("marks running lanes that are editing isolated worktrees elsewhere", () => {
+    expect(workspaceStatusLabel({ workspacePath: "/work/omega", branch: "main", backgroundWorktrees: 2 }))
+      .toBe("⌂ /work/omega ⑂ main · +2 lanes elsewhere");
+    const frame = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ workspacePath: "/work/omega", branch: "main", backgroundWorktrees: 1 })} columns={120} />
+    ).lastFrame() ?? "");
+    expect(frame).toContain("+1 lane elsewhere");
+  });
+
+  it("drops the workspace identity on a narrow terminal so the model and settled summary stay on the line", () => {
+    const status = baseStatus({ workspacePath: "/tmp/omega-run/machine-0b1sb7/work", branch: "main" });
+    const settle = { text: "✓ done in 2s", outcome: "done" } as const;
+    const narrow = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={60} settle={settle} />).lastFrame() ?? "");
+    expect(narrow).not.toContain("⌂");
+    expect(narrow).toContain("opus-4-8");
+    expect(narrow).toContain("✓ done in 2s");
+    const wide = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={120} settle={settle} />).lastFrame() ?? "");
+    expect(wide).toContain("⌂ …ega-run/machine-0b1sb7/work ⑂ main");
+    expect(wide).toContain("✓ done in 2s");
+  });
+
+  it("names a managed worktree without leaking the absolute home directory", () => {
+    const home = process.env.HOME ?? "/Users/alice";
+    expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
+      .toBe("⌂ ~/.omega/worktrees/fix-auth ⑂ omega/worktree/fix-auth wt:fix-auth");
+    expect(shortWorkspacePath("/Users/alice/a-very-long-project-name-that-needs-clipping", "/Users/alice")).toBe("…ct-name-that-needs-clipping");
+  });
+});
+
 describe("StatusBar — pure helpers still exported for /overview", () => {
   it("fmtTokens/fmtCost humanize the HUD metrics (premium, not debug-style)", () => {
     expect(fmtTokens(840)).toBe("840");
@@ -238,6 +321,35 @@ describe("StatusBar — single clipped line (never wraps mid-word)", () => {
 });
 
 describe("context figure labelling (WOW-4)", () => {
+  it("marks the HUD percentage as estimated until provider usage confirms it", () => {
+    const estimated = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({
+          contextUsed: 42000,
+          contextMax: 100000,
+          contextSegments: { system: 1000, pins: 0, history: 40000, toolSchemas: 1000, estimated: true },
+        })}
+      />
+    );
+    expect(plain(estimated.lastFrame() ?? "")).toContain("ctx ~42%");
+
+    const confirmed = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({
+          contextUsed: 42000,
+          contextMax: 100000,
+          contextSegments: { system: 1000, pins: 0, history: 40000, toolSchemas: 1000, estimated: false },
+        })}
+      />
+    );
+    expect(plain(confirmed.lastFrame() ?? "")).toContain("ctx 42%");
+    expect(plain(confirmed.lastFrame() ?? "")).not.toContain("ctx ~42%");
+  });
+
   it("labels the percentage `ctx N%` so a first-time reader knows what it measures", () => {
     const { lastFrame } = render(
       <StatusBar
@@ -438,5 +550,16 @@ describe("StatusBar — light-theme background canvas on dark terminals", () => 
       expect(plain(keysRaw)).toContain("Enter confirm · Esc cancel");
       expect(keysRaw).toContain(expectedBgSgr[themeId]);
     }
+  });
+
+  it("shows cache effectiveness when the provider reports cache usage", () => {
+    const frame = plain(render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        status={baseStatus({ cacheReadInputTokens: 1_500, cacheWriteInputTokens: 500, cacheHitRate: 0.75 })}
+        columns={120}
+      />
+    ).lastFrame() ?? "");
+    expect(frame).toContain("cache 1.5kr/500w · 75% hit");
   });
 });

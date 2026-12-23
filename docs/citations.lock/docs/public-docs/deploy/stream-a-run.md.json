@@ -6,7 +6,7 @@
       "packages/agent-server/src/serve/mounts/studio.ts:1-5": [{ "text": "// The Studio mount: everything no other mount answers goes to the Studio protocol server on its private", "sha": "ab3c34f6f7ef" }],
       "packages/core/src/workflow.ts:503-517": [{ "text": "export type AgentWorkflowStreamEventKind =", "sha": "bdb464b0b7fc" }],
       "packages/sdk/src/remote/client.ts:1400-1404": [{ "text": "}", "sha": "8be73a1f85f7" }],
-      "packages/studio-protocol/src/client/client.ts:604-610": [{ "text": "* LangGraph's update_state: write `values` as `asNode`'s output at a checkpoint of the thread. The result is a NEW run on the", "sha": "649919266efe" }],
+      "packages/studio-protocol/src/client/client.ts:617-623": [{ "text": "* LangGraph's update_state: write `values` as `asNode`'s output at a checkpoint of the thread. The result is a NEW run on the", "sha": "649919266efe" }],
       "packages/studio-protocol/src/history.ts:186-202": [{ "text": "/** `Last-Event-ID` of a thread stream: the run and seq of the last event a client received. */", "sha": "802f9bc37d57" }],
       "packages/studio/src/routes/runs.ts:473-474": [{ "text": "{ method: \"POST\", path: \"/studio/v1/runs/stream\", group: \"api\", operationId: \"createRunStream\", handle: startRun(\"stateless\", true) },", "sha": "e667cc5a5fbd" }],
       "packages/studio/src/routes/stream.ts:14-18": [{ "text": "method: \"GET\", path: \"/studio/v1/runs/{runId}/stream\", group: \"api\", operationId: \"streamRun\",", "sha": "d6c7aafa2d1e" }],

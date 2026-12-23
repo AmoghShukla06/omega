@@ -1,19 +1,21 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
+  SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   SANDBOX_SHELL_READS_UNCONFINED_WARNING,
   SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING,
   SANDBOX_SHELL_WRITES_UNCONFINED_WARNING,
   applySandboxShellConfinement,
   buildMacosSeatbeltProfile,
   describeSandboxConfinement,
-  resolveSandboxShellConfinement
+  resolveSandboxShellConfinement,
+  type SandboxShellConfinement
 } from "./index.js";
 
 const createdRoots: string[] = [];
@@ -171,6 +173,34 @@ describe("applySandboxShellConfinement", () => {
     const twice = applySandboxShellConfinement(confinement, wrapped.command, wrapped.args);
     expect(twice.command).toBe(MACOS_SEATBELT_EXECUTABLE);
     expect(twice.args).toEqual(wrapped.args);
+  });
+
+  it("wraps the seatbelt driver itself when it carries any other profile, so the policy's profile always applies", () => {
+    const confinement = resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "darwin", hasExecutable: () => true });
+    for (const args of [
+      ["-p", "(version 1)(allow default)", "/bin/sh", "-c", "id"],
+      ["-f", "/tmp/ws/own.sb", "/bin/sh", "-c", "id"],
+      ["-p", `${confinement.profile!}\n(allow default)`, "/bin/sh", "-c", "id"],
+      ["-n", "no-network", "/bin/sh"],
+      // The policy's own profile first, then a second profile, a profile file or a parameter that sandbox-exec would also read.
+      ["-p", confinement.profile!, "-p", "(version 1)(allow default)", "/bin/sh"],
+      ["-p", confinement.profile!, "-f", "/tmp/ws/own.sb", "/bin/sh"],
+      ["-p", confinement.profile!, "-D", "HOME=/", "/bin/sh"],
+      ["-p", confinement.profile!, "--", "/bin/sh"],
+      ["-p", confinement.profile!]
+    ]) {
+      const wrapped = applySandboxShellConfinement(confinement, MACOS_SEATBELT_EXECUTABLE, args);
+      expect(wrapped.command).toBe(MACOS_SEATBELT_EXECUTABLE);
+      expect(wrapped.args).toEqual(["-p", confinement.profile, MACOS_SEATBELT_EXECUTABLE, ...args]);
+    }
+  });
+
+  it("refuses an active plan it cannot apply instead of running the command unconfined", () => {
+    const confinement = resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "darwin", hasExecutable: () => true });
+    const unknown = { ...confinement, mechanism: "future-mechanism" } as unknown as SandboxShellConfinement;
+    expect(() => applySandboxShellConfinement(unknown, "bash", ["-lc", "echo hi"])).toThrow("cannot be applied");
+    const noProfile = { ...confinement, profile: undefined } as SandboxShellConfinement;
+    expect(() => applySandboxShellConfinement(noProfile, MACOS_SEATBELT_EXECUTABLE, ["-p"])).toThrow("cannot be applied");
   });
 });
 
@@ -371,10 +401,17 @@ describe.skipIf(!seatbeltHost)("LocalSandbox shell confinement on a seatbelt hos
     const report = sandbox.describeConfinement();
     expect(report.shell.policyEnforcement).toBe("kernel-and-text-guard");
     // Before its first command the sandbox has no private temp directory, so no scratch space is writable.
-    expect(report.shell.kernelRules).toEqual(resolveSandboxShellConfinement({ root, mode: "auto", ...policy, scratchDirectories: [] }).kernelRules);
+    const resolved = resolveSandboxShellConfinement({ root, mode: "auto", ...policy, scratchDirectories: [] }).kernelRules!;
+    expect(report.shell.kernelRules).toEqual(resolved);
+    // Beside the workspace's own `.ssh`, the rules name the credential stores of this machine's home, every one of them.
+    const roots = [root, realpathSync(root)];
+    const stores = resolved.secretPaths.filter((entry) => !roots.some((base) => entry === path.join(base, ".ssh")));
+    for (const home of [homedir(), userInfo().homedir]) {
+      expect(stores).toEqual(expect.arrayContaining(SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((store) => path.join(home, store))));
+    }
     // The fixture lives under tmpdir(), which is no longer writable scratch space: the only anchor is the root.
     expect(report.summary).toContain(
-      "no read or write: .ssh; no write: .env, .git; no move or delete: the workspace root; no exec: sudo; left to the text guard: rm"
+      `no read or write: ${[".ssh", ...stores].sort().join(", ")}; no write: .env, .git; no move or delete: the workspace root; no exec: sudo; left to the text guard: rm`
     );
   });
 

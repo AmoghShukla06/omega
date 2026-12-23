@@ -132,7 +132,7 @@ Tokens include input, visible output and reasoning; cached input is not counted 
 
 A provider must declare a hard input estimator and enforce `maxOutputTokens`. Paid routes need known prices even for token-only budgets. `priceTable` gives exact physical-model rates per million tokens: `inputPerMillionUsd`, `outputPerMillionUsd`, optional `cacheReadPerMillionUsd` and `cacheWritePerMillionUsd`. Input/output rates must be finite and positive; optional cache rates finite and non-negative. Invalid rates are rejected at factory creation. Missing entries do not fall back in any case. Without a custom table core uses its built-in table. Unknown pricing or missing capabilities refuse dispatch. Only a provider object you implement may declare itself free.
 
-Before dispatch, every estimated input token is reserved at the highest input/cache tariff. The remaining allowance determines the output cap, and concurrent calls see the same hold. Complete reports settle at actual rates and release unused reservations. Partial reports retain reported cache components at their own rates; unclassified tokens use the highest applicable tariff. Missing usage, failed calls and unsettled reservations are charged conservatively, not as zero in any case, so accounting can exceed the eventual provider bill.
+Before dispatch, every estimated input token is reserved at the highest input/cache tariff, except on an OpenRouter Gemini request that Omega builds with no cache marker, which is reserved at the input rate. The remaining allowance determines the output cap, and concurrent calls see the same hold. Complete reports settle at actual rates and release unused reservations: cache writes a reply reports are charged at the cache-write rate, also when the request was reserved without it. Partial reports retain reported cache components at their own rates; unclassified tokens use the highest applicable tariff. Missing usage, failed calls and unsettled reservations are charged conservatively, not as zero in any case, so accounting can exceed the eventual provider bill.
 
 `result.spend` reports charged totals. A provider violating its declared bound may already have overspent: the runtime records the actual charge, refuses further calls and does not execute tools from that response. These are provider-contract ceilings, not protection against a dishonest injected provider.
 
@@ -198,7 +198,7 @@ Pass `browser: true` or leave it out for the defaults. Without `allowedOrigins`,
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7571-7581`, `packages/browser-tools-provider/src/index.ts:7899-7924`, `packages/browser-tools-provider/src/index.ts:7583-7596`.
+`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7732-7742`, `packages/browser-tools-provider/src/index.ts:8060-8085`, `packages/browser-tools-provider/src/index.ts:7744-7757`.
 
 </details>
 
@@ -281,7 +281,7 @@ In `result.traceEvents`, a fold after a turn appears as a trace event with `kind
 
 <details><summary>Source</summary>
 
-The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:304-316`, `packages/core/src/runtime-context-manager.ts:1449`, `packages/core/src/runtime-context-manager.ts:1465-1469`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9317-9325`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
+The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:305-317`, `packages/core/src/runtime-context-manager.ts:1453`, `packages/core/src/runtime-context-manager.ts:1469-1473`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9370-9378`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
 
 </details>
 
@@ -332,7 +332,7 @@ The `memory` field: one named scope of this workspace.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:339-356`, `packages/agent-harness/src/agents/create.ts:60-93`.
+`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:209-222`, `packages/agent-harness/src/agents/memory.ts:353-370`, `packages/agent-harness/src/agents/create.ts:60-93`.
 
 </details>
 
@@ -446,7 +446,7 @@ Use `deferLoading` when the provider supports tool search and should load tool d
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4278-4294`, `packages/core/src/models.ts:3126-3127`, `packages/core/src/models.ts:5222-5227`.
+`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4380-4396`, `packages/core/src/models.ts:3172-3173`, `packages/core/src/models.ts:5273-5278`.
 
 </details>
 

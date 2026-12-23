@@ -92,13 +92,51 @@ const defaultGitRunner: GitRunner = (args, cwd) =>
     timeoutMs: 5_000,
     // A real working-tree diff can be many MB; a 1 MB cap would wrongly trip the fail-soft fallback
     // (caught in dogfood: a 132k-line diff fell back to freeform).
-    maxBufferBytes: 64 * 1024 * 1024
+    maxBufferBytes: 64 * 1024 * 1024,
+    // `git diff --no-index` returns 1 when it finds differences, but stdout is still the diff we need.
+    ...(args.includes("--no-index") ? { allowedExitCodes: [1] } : {})
   });
+
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+function uncommittedGitArgs(): readonly string[] {
+  return ["diff", "HEAD"];
+}
+
+function untrackedDiffArgs(path: string): readonly string[] {
+  return ["diff", "--no-index", "--no-ext-diff", "--", "/dev/null", path];
+}
+
+/** Add the files Git has not tracked yet to a working-tree diff; `pathspec` leaves out the same paths as in that diff. */
+async function includeUntrackedDiffs(
+  workspaceRoot: string,
+  trackedDiff: string,
+  run: GitRunner,
+  pathspec: readonly string[]
+): Promise<string> {
+  let rawPaths: string;
+  try {
+    rawPaths = await run(["ls-files", "--others", "--exclude-standard", "-z", ...pathspec], workspaceRoot);
+  } catch {
+    return trackedDiff;
+  }
+  if (!rawPaths.includes("\0")) return trackedDiff;
+  const paths = rawPaths.split("\0").filter((path) => path.length > 0);
+  if (paths.length === 0) return trackedDiff;
+  const untrackedDiffs = await Promise.all(paths.map(async (path) => {
+    try {
+      return await run(untrackedDiffArgs(path), workspaceRoot);
+    } catch {
+      return "";
+    }
+  }));
+  return [trackedDiff, ...untrackedDiffs].filter((diff) => diff.length > 0).join(trackedDiff.length > 0 ? "\n" : "");
+}
 
 function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
   switch (scope.mode) {
     case "uncommitted":
-      return ["diff", "HEAD"];
+      return uncommittedGitArgs();
     case "staged":
       return ["diff", "--cached"];
     case "base":
@@ -114,12 +152,14 @@ function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
 
 /**
  * Compute the diff for a preset scope. `base` mode with no ref resolves the repo's default branch
- * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`.
+ * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `exclusions` are git pathspecs to
+ * leave out; a diff for a model prompt passes chat's protected paths.
  */
 export async function computeReviewDiff(
   workspaceRoot: string,
   scope: ReviewScope,
-  run: GitRunner = defaultGitRunner
+  run: GitRunner = defaultGitRunner,
+  exclusions: readonly string[] = []
 ): Promise<ReviewDiffResult> {
   if (scope.mode === "freeform") {
     return { ok: false, cause: "no-scope", reason: "no diff scope" };
@@ -132,12 +172,15 @@ export async function computeReviewDiff(
     }
     effectiveScope = { ...scope, ref: base };
   }
-  const args = gitArgsForScope(effectiveScope);
+  const scopeArgs = gitArgsForScope(effectiveScope), pathspec = exclusions.length > 0 ? ["--", ...exclusions] : [], args = scopeArgs && [...scopeArgs, ...pathspec];
   if (args === undefined) {
     return { ok: false, cause: "missing-ref", reason: `scope '${scope.mode}' needs a ref` };
   }
   try {
-    const diff = await run(args, workspaceRoot);
+    let diff = await run(args, workspaceRoot);
+    if (effectiveScope.mode === "uncommitted") {
+      diff = await includeUntrackedDiffs(workspaceRoot, diff, run, pathspec);
+    }
     const stat = computeStat(diff);
     return { ok: true, command: `git ${args.join(" ")}`, diff, stat };
   } catch {
@@ -153,8 +196,8 @@ export async function computeReviewDiff(
       if (!hasHead) {
         try {
           await run(["rev-parse", "--is-inside-work-tree"], workspaceRoot);
-          const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-          const diff = await run(["diff", EMPTY_TREE], workspaceRoot);
+          let diff = await run(["diff", EMPTY_TREE, ...pathspec], workspaceRoot);
+          diff = await includeUntrackedDiffs(workspaceRoot, diff, run, pathspec);
           const stat = computeStat(diff);
           return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat };
         } catch {

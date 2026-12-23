@@ -3,6 +3,7 @@
  * every store/verify call is given an `env` with `OMEGA_HOME` pointed at a per-test tmp dir so the
  * machine-local HMAC key never touches the real Omega home.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,7 +14,9 @@ import {
   drainPendingSessionHandoffs,
   fileSessionHandoffStore,
   memorySessionHandoffStore,
+  resolveSessionHandoffRepository,
   resolveSessionHandoffStorePath,
+  SESSION_HANDOFF_RETRY_DELAYS_MS,
   sessionHandoffKeyPath,
   sessionHandoffReturnReview,
   verifySessionHandoffChain,
@@ -60,6 +63,21 @@ function completedFire(runId: string, mergeReceiptId?: string): (record: Session
     artifact: { runId, ...(mergeReceiptId !== undefined ? { mergeReceiptId, mergeReceiptStatus: "applied" as const } : {}) }
   });
 }
+
+describe("session handoff repository — checkout metadata", () => {
+  it("seals the remote URL without its user, password, query or fragment", async () => {
+    const repo = tmpDir("omega-handoff-repo-");
+    const git = (...args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("-c", "user.email=fixture@example.test", "-c", "user.name=fixture", "commit", "-q", "--allow-empty", "-m", "init");
+    git("remote", "add", "origin", "https://user:pass-word@git.example.test:8443/team/app.git?private_token=query-word&ref=main#fragment-word");
+
+    expect(await resolveSessionHandoffRepository(repo)).toEqual({
+      repositoryUrl: "https://git.example.test:8443/team/app.git",
+      commitSha: git("rev-parse", "HEAD")
+    });
+  });
+});
 
 describe("session handoff store — seal + keyed chain", () => {
   it("seals a pending, artifact-only record and chains the next append from its hash", () => {
@@ -195,6 +213,182 @@ describe("drainPendingSessionHandoffs", () => {
     expect(summary).toMatchObject({ completed: 0, failed: 1 });
     expect(summary.records[0]).toMatchObject({ status: "failed", detail: "runtime exploded" });
     expect(store.load().records[0]!.status).toBe("failed");
+  });
+
+  /** Drains with a runner that knows the run never started; returns how often it was fired. */
+  async function drainNotStarted(store: SessionHandoffStore, now: number): Promise<number> {
+    let fired = 0;
+    await drainPendingSessionHandoffs({
+      store,
+      now,
+      fire: async () => { fired += 1; return { status: "failed", attemptState: "not-started", detail: "worker unreachable" }; }
+    });
+    return fired;
+  }
+
+  it("retries a run known not to have started once its wait is over, and keeps nothing of the failed attempt", async () => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    store.append({ ...APPEND, instruction: "transient" });
+    const first = await drainPendingSessionHandoffs({
+      store,
+      now: T0,
+      fire: async () => ({ status: "failed", attemptState: "not-started", detail: "worker unreachable" })
+    });
+    expect(first).toMatchObject({ drained: 1, completed: 0, failed: 0, retrying: 1 });
+    const retryAt = new Date(T0 + 1_000).toISOString();
+    expect(store.load().records[0]).toMatchObject({
+      status: "pending",
+      attempt: { count: 1, state: "not-started", retryAt, detail: "worker unreachable" }
+    });
+
+    // Still waiting: counted as pending, not fired.
+    const early = await drainPendingSessionHandoffs({ store, now: T0 + 999, fire: completedFire("too-early") });
+    expect(early).toMatchObject({ pending: 1, drained: 0 });
+
+    const second = await drainPendingSessionHandoffs({ store, now: T0 + 1_000, fire: completedFire("run-2") });
+    expect(second).toMatchObject({ drained: 1, completed: 1, retrying: 0 });
+    const settled = store.load().records[0]!;
+    expect(settled).toMatchObject({ status: "completed", runId: "run-2" });
+    expect(settled.attempt).toEqual({ count: 2, state: "started" });
+    expect(settled.detail).toBeUndefined();
+  });
+
+  it.each([null, 42, { reason: "unreachable" }])("keeps and retries a handoff whose runner reports a detail that is not text: %j", async (detail) => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    for (const instruction of ["first", "second", "third"]) store.append({ ...APPEND, instruction });
+    const fire = async (record: SessionHandoffRecord): Promise<SessionHandoffFireOutcome> =>
+      record.instruction === "first"
+        ? { status: "failed", attemptState: "not-started", detail: detail as unknown as string }
+        : { status: "completed" };
+    expect(await drainPendingSessionHandoffs({ store, now: T0, limit: 2, fire })).toMatchObject({ completed: 1, retrying: 1 });
+    expect(store.load()).toMatchObject({ chainOk: true, records: [{ status: "pending" }, { status: "completed" }, { status: "pending" }] });
+    expect(store.load().records[0]!.attempt).not.toHaveProperty("detail");
+    expect(await drainPendingSessionHandoffs({ store, now: T0 + 1_000, fire: completedFire("run-2") })).toMatchObject({ chainOk: true, completed: 2 });
+  });
+
+  it("settles a failed handoff without a detail that is not text", async () => {
+    const store = memorySessionHandoffStore(scope());
+    store.append({ ...APPEND, instruction: "task" });
+    const fire = async (): Promise<SessionHandoffFireOutcome> => ({ status: "failed", detail: null as unknown as string });
+    const { records } = await drainPendingSessionHandoffs({ store, now: T0, fire });
+    expect(records[0]).not.toHaveProperty("detail");
+    expect(store.load().records[0]).toMatchObject({ status: "failed" });
+    expect(store.load().records[0]).not.toHaveProperty("detail");
+  });
+
+  it("gives up after a bounded number of retries", async () => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    store.append({ ...APPEND, instruction: "never starts" });
+    let fired = 0;
+    for (let tick = 0; tick < 10; tick += 1) fired += await drainNotStarted(store, T0 + tick * 60_000);
+    expect(fired).toBe(SESSION_HANDOFF_RETRY_DELAYS_MS.length + 1);
+    expect(store.load().records[0]).toMatchObject({
+      status: "failed", detail: "worker unreachable", attempt: { count: 3, state: "not-started" }
+    });
+  });
+
+  it.each<[string, () => Promise<SessionHandoffFireOutcome>, string]>([
+    ["throws", async () => { throw new Error("connection dropped"); }, "unknown"],
+    ["throws an error that carries an attemptState", async () => { throw Object.assign(new Error("relayed"), { attemptState: "not-started" }); }, "unknown"],
+    ["fails without saying whether it started", async () => ({ status: "failed" }), "unknown"],
+    ["fails after it started", async () => ({ status: "failed", attemptState: "started" }), "started"],
+    ["says not-started but names a run", async () => ({ status: "failed", attemptState: "not-started", runId: "run-1" }), "started"],
+    ["says not-started but left an artifact", async () => ({ status: "failed", attemptState: "not-started", artifact: { runId: "run-1" } }), "started"]
+  ])("never fires a handoff again when its run %s", async (_name, fire, state) => {
+    const store = memorySessionHandoffStore(scope());
+    store.append({ ...APPEND, instruction: "side effects" });
+    const summary = await drainPendingSessionHandoffs({ store, now: T0, fire });
+    expect(summary).toMatchObject({ failed: 1, retrying: 0 });
+    expect(store.load().records[0]).toMatchObject({ status: "failed", attempt: { count: 1, state } });
+    expect(await drainNotStarted(store, T0 + 60_000)).toBe(0);
+  });
+
+  it("does not retry on an attemptState the outcome only inherits from Object.prototype", async () => {
+    const store = memorySessionHandoffStore(scope());
+    store.append({ ...APPEND, instruction: "side effects" });
+    const proto = Object.prototype as { attemptState?: string };
+    proto.attemptState = "not-started";
+    try {
+      await drainPendingSessionHandoffs({ store, now: T0, fire: async () => ({ status: "failed" }) });
+    } finally {
+      delete proto.attemptState;
+    }
+    expect(store.load().records[0]).toMatchObject({ status: "failed", attempt: { state: "unknown" } });
+  });
+
+  it("a retry cut off by a crash is left as claimed with its start unknown, not as the earlier not-started", async () => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    store.append({ ...APPEND, instruction: "crash" });
+    await drainNotStarted(store, T0);
+    let duringFire: SessionHandoffRecord | undefined;
+    await drainPendingSessionHandoffs({
+      store,
+      now: T0 + 1_000,
+      fire: async () => { duringFire = store.load().records[0]; return { status: "completed" }; }
+    });
+    expect(duringFire).toMatchObject({ status: "dispatched", dispatchedAt: new Date(T0 + 1_000).toISOString() });
+    expect(duringFire!.attempt).toEqual({ count: 2, state: "unknown" });
+  });
+
+  /** Rewrites the saved queue's first record in place, as another Omega version or a hand edit would. */
+  function editSaved(workspaceRoot: string, change: (record: Record<string, unknown>) => void): void {
+    const file = resolveSessionHandoffStorePath(workspaceRoot);
+    const doc = JSON.parse(readFileSync(file, "utf8")) as { records: Record<string, unknown>[] };
+    change(doc.records[0]!);
+    writeFileSync(file, JSON.stringify(doc), "utf8");
+  }
+
+  it("loads records saved before attempts were counted, and never fires an old failed one", async () => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    store.append({ ...APPEND, instruction: "old failed" });
+    store.append({ ...APPEND, instruction: "old pending" });
+    editSaved(s.workspaceRoot, (record) => { record.status = "failed"; record.detail = "runtime exploded"; });
+    expect(store.load()).toMatchObject({ chainOk: true, records: [{ status: "failed" }, { status: "pending" }] });
+    expect(store.load().records.every((record) => record.attempt === undefined)).toBe(true);
+    const fired: string[] = [];
+    await drainPendingSessionHandoffs({
+      store,
+      now: T0,
+      fire: async (record) => { fired.push(record.instruction); return { status: "completed" }; }
+    });
+    expect(fired).toEqual(["old pending"]);
+  });
+
+  it("saves a waiting retry with a status every earlier version accepts", async () => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    store.append({ ...APPEND, instruction: "retry" });
+    store.append({ ...APPEND, instruction: "unknown" });
+    await drainPendingSessionHandoffs({
+      store,
+      now: T0,
+      fire: async (record) => {
+        if (record.instruction === "unknown") throw new Error("connection dropped");
+        return { status: "failed", attemptState: "not-started" };
+      }
+    });
+    expect(store.load().records.map((record) => record.status)).toEqual(["pending", "failed"]);
+  });
+
+  it.each([
+    { count: -100, state: "not-started" },
+    { count: 0.5, state: "not-started" },
+    { count: "1", state: "not-started" },
+    { count: 1, state: "retry-me" },
+    { count: 1, state: "not-started", retryAt: "soon" },
+    null
+  ])("runs nothing from a queue whose attempt is malformed: %j", async (attempt) => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    store.append({ ...APPEND, instruction: "task" });
+    editSaved(s.workspaceRoot, (record) => { record.attempt = attempt; });
+    expect(store.load().chainOk).toBe(false);
+    expect(await drainNotStarted(store, T0)).toBe(0);
   });
 
   it("honors a drain limit, leaving the rest pending for the next tick", async () => {

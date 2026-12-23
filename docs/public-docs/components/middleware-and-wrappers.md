@@ -57,7 +57,7 @@ export function maskEmails(inner: ModelProvider): ModelProvider {
     supports: inner.supports,
     ...modelProviderDeclaration(inner), // (2)
     ...(inner.toolResultMedia ? { toolResultMedia: inner.toolResultMedia } : {}),
-    ...(inner.honorsMaxOutputTokens ? { honorsMaxOutputTokens: true } : {}), // (3)
+    ...(inner.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: inner.honorsMaxOutputTokens } : {}), // (3)
     ...(inner.hardBudget ? { hardBudget: inner.hardBudget } : {}),
     ...(inner.billing ? { billing: inner.billing } : {}),
     generate: (request) =>
@@ -123,7 +123,7 @@ A wrapper you write implements the same interface as what it wraps:
 
 <details><summary>Source</summary>
 
-A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:471-485`). The two symbols (`packages/core/src/types.ts:827-835`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3200-3224`, `packages/core/src/spend-budget.ts:1050-1055`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1061-1078`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1057-1072`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3329-3338`).
+A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:471-485`). The two symbols (`packages/core/src/types.ts:827-835`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3206-3230`, `packages/core/src/spend-budget.ts:1050-1055`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1061-1078`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1057-1072`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3329-3338`).
 
 </details>
 
@@ -146,6 +146,7 @@ Each entry of the runtime option `middleware` is an object with a name and any o
 | `wrapToolExecution` | `(call, next, context) => …` | No | — | Wraps each execution of the tool body, innermost: inside every `wrapToolCall` hook, whatever the middleware order, and after core's checks of arguments a `wrapToolCall` changed, so `call.arguments` are the arguments the tool runs with (without `callId`). `next` runs the tool and resolves with its result; it takes no edit. Return that result, a changed one, or one built without calling `next` (the tool does not run). It runs for every execution: each `next` of a `wrapToolCall`, each attempt of the run's `toolRetry`, an `afterTool` retry, a call another tool makes in the run (a composite's step), and a workflow tool node. Each execution runs with its own copy of the arguments, so a change one makes to its input does not reach the next, and a run aborted while a hook holds `next` does not run the tool. The first middleware is outermost. |
 | `beforeTool` | `(call, context) => …` | No | — | Called with each tool call the model asks for, before its arguments are validated and before approval and authorization. Return `{ arguments }` to run the call with those arguments instead; they are validated against the tool's input schema, and approval sees them. Calls refused first (by `maxToolCalls`, `toolCallBudget`, the agent's tool list or the provider's tool-result media) and the runtime's own tools (the handoff tool, `omega_subgoal`, `omega_expand`) skip it. |
 | `afterTool` | `(result, context) => …` | No | — | Called with the result of each tool call whose tool ran, before the result is journaled, screened and shown to the model. Return a replacement `ToolResult`; its `id` and `name` are kept from the original, and its `media` takes the call's place in the run's `toolMediaBudget`. A call whose tool did not run skips it: one refused, failing validation, answered by its repeat policy or replayed from a journal. |
+| `editsArguments` | `boolean` \| `(call, context) => …` | No | — | Whether `beforeTool` or `wrapToolCall` may edit this call's arguments, refuse it, supply its result, or needs calls one at a time. Read only when the runtime sets `approvalRequired`: a call then runs beside other read-only calls only when every middleware with one of these hooks answers `false`. Left out, `true`, or a predicate that throws keeps the call alone, in order. A call that ran beside others is refused if a hook edits it after answering `false`; the tool does not run. |
 
 <!-- /fields -->
 
@@ -175,7 +176,7 @@ Every hook may be async, and returns nothing to leave its subject as it is. Its 
 
 <details><summary>Source</summary>
 
-The hooks and their context (`packages/core/src/runtime-middleware.ts:8-250`). The runtime checks the list when it is built (`packages/core/src/runtime-middleware.ts:361-382`), and a hook that returns the wrong shape raises a `TypeError` that names the middleware (`packages/core/src/runtime-middleware.ts:534-536`).
+The hooks and their context (`packages/core/src/runtime-middleware.ts:8-257`). The runtime checks the list when it is built (`packages/core/src/runtime-middleware.ts:368-389`), and a hook that returns the wrong shape raises a `TypeError` that names the middleware (`packages/core/src/runtime-middleware.ts:541-543`).
 
 </details>
 
@@ -439,7 +440,7 @@ Edited arguments go through every check the model's would:
 
 - They are validated against the tool's input schema. A call that fails reaches the model as a failed result, `Invalid input for <tool>: …`, and the tool does not run.
 - The approval handler and the pre-action authorizer see the edited arguments, so a person approves the call that will run.
-- An edit can change whether a call needs approval. So when the runtime sets `approvalRequired` as well, every call of a turn runs alone, read-only ones included, and two approval prompts do not overlap.
+- An edit can change whether a call needs approval. So when the runtime sets `approvalRequired` as well, every call of a turn runs alone, read-only ones included, and two approval prompts do not overlap. To let read-only calls run together, set `editsArguments` to `false`, or to a predicate that returns `false` for calls the hooks leave alone, on every middleware with a `beforeTool` or `wrapToolCall` hook. A call that needs approval still runs alone, in order.
 - `beforeTool` is skipped for calls refused before validation (by the agent's tool list, `maxToolCalls`, `toolCallBudget` or the provider's tool-result media), and for the runtime's own tools: the handoff tool, `omega_subgoal` and `omega_expand`.
 
 A replaced result is journaled as is, so a resumed run replays it without calling `afterTool` again. Its media takes the call's place in the run's [tool-media budget](tools-options.md#media-that-later-results-replace-resultmediaretention), left out, as the tool's own, when it cannot fit. `redactToolResultSecrets` and the tool's `projectResultForModel` still apply to it first. `afterTool` is not called for a call whose tool did not run: one that was refused, failed validation, was answered by the tool's [repeat policy](tools-runtime-controls.md#repeat-policy) or was replayed from a journal.
@@ -450,7 +451,7 @@ The configured tool-call journal keys each call by the model's arguments, so a r
 
 <details><summary>Source</summary>
 
-The runtime option (`packages/core/src/runtime-middleware.ts:283-294`). One state map per run (`packages/core/src/runtime.ts:3151`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5321-5323`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5961-5966`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7209-7223`), so approval gets the edited call (`packages/core/src/runtime.ts:7210`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8434-8494`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8690-8692`). The journal records name the middleware (`packages/core/src/runtime.ts:7324-7333`, `packages/core/src/runtime.ts:8495-8497`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7452-7453`, `packages/core/src/runtime-middleware.ts:882-895`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:8220`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
+The runtime option (`packages/core/src/runtime-middleware.ts:290-301`). One state map per run (`packages/core/src/runtime.ts:3157`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5358-5360`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:6000-6005`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7255-7269`), so approval gets the edited call (`packages/core/src/runtime.ts:7256`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8487-8547`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, a call is serial unless every such middleware declares it leaves the call alone (`packages/core/src/runtime.ts:9131-9133`). The journal records name the middleware (`packages/core/src/runtime.ts:7370-7379`, `packages/core/src/runtime.ts:8548-8550`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7498-7499`, `packages/core/src/runtime-middleware.ts:889-902`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:8273`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
 
 </details>
 
@@ -497,7 +498,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-589`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3934-3948`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-589`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3972-3986`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
 
 </details>
 
@@ -560,7 +561,7 @@ The run's transcript keeps the agent's own instructions; only the request that l
 
 <details><summary>Source</summary>
 
-The run's `metadata` reaches each model request (`packages/core/src/runtime.ts:2871`, `packages/core/src/runtime.ts:2891-2893`, `packages/core/src/types.ts:461-465`), and the system message is the first request message (`packages/core/src/runtime.ts:11157-11161`).
+The run's `metadata` reaches each model request (`packages/core/src/runtime.ts:2877`, `packages/core/src/runtime.ts:2897-2899`, `packages/core/src/types.ts:461-465`), and the system message is the first request message (`packages/core/src/runtime.ts:11210-11214`).
 
 </details>
 
@@ -791,7 +792,7 @@ LangChain's custom middleware hooks map to these seams:
 
 <details><summary>Source</summary>
 
-A thrown tool error becomes a failed result (`packages/core/src/types.ts:2124-2128`). The `shell`, `grep` and `find_files` tools (`packages/core/src/baseline-bash-tools.ts:211`, `packages/core/src/baseline-bash-tools.ts:295`, `packages/core/src/baseline-bash-tools.ts:376`); the Anthropic caching flag (`packages/core/src/models.ts:3498-3505`). The system message is the first request message (`packages/core/src/runtime.ts:11157-11161`). The router's routes and policy (`packages/core/src/framework.ts:1530-1601`), and the `finalize` directive (`packages/core/src/runtime.ts:1245-1254`). A pre-action decision carries no arguments to change, and an approval decision carries edited arguments only for the approval gate to check and run (`packages/core/src/pre-action-authorization.ts:40-47`, `packages/core/src/types.ts:2798-2805`, `packages/core/src/types.ts:2797-2805`). `searchTools` (`packages/core/src/tool-search.ts:89-92`) and the toolkit's `tool_search` (`packages/core/src/agent-toolkit.ts:271`). The prebuilt middleware: `toolRetryMiddleware` (`packages/core/src/prebuilt-retry.ts:17`), `piiRedactionMiddleware` (`packages/core/src/prebuilt-middleware.ts:591`), `toolSelectionMiddleware` (`packages/core/src/tool-selection-middleware.ts:61`), `emulateTools` (`packages/core/src/tool-emulator.ts:52`) and `todoListMiddleware` (`packages/core/src/todo-list-middleware.ts:183`). The run limits (`packages/core/src/runtime.ts:1701`, `packages/core/src/runtime.ts:1693-1708`, `packages/core/src/runtime-middleware.ts:256-282`), and the middleware hooks with their per-run `state` (`packages/core/src/runtime-middleware.ts:11-20`, `packages/core/src/runtime-middleware.ts:125-250`).
+A thrown tool error becomes a failed result (`packages/core/src/types.ts:2142-2146`). The `shell`, `grep` and `find_files` tools (`packages/core/src/baseline-bash-tools.ts:218`, `packages/core/src/baseline-bash-tools.ts:309`, `packages/core/src/baseline-bash-tools.ts:399`); the Anthropic caching flag (`packages/core/src/models.ts:3548-3555`). The system message is the first request message (`packages/core/src/runtime.ts:11210-11214`). The router's routes and policy (`packages/core/src/framework.ts:1530-1601`), and the `finalize` directive (`packages/core/src/runtime.ts:1249-1258`). A pre-action decision carries no arguments to change, and an approval decision carries edited arguments only for the approval gate to check and run (`packages/core/src/pre-action-authorization.ts:40-47`, `packages/core/src/types.ts:2819-2826`, `packages/core/src/types.ts:2818-2826`). `searchTools` (`packages/core/src/tool-search.ts:89-92`) and the toolkit's `tool_search` (`packages/core/src/agent-toolkit.ts:271`). The prebuilt middleware: `toolRetryMiddleware` (`packages/core/src/prebuilt-retry.ts:17`), `piiRedactionMiddleware` (`packages/core/src/prebuilt-middleware.ts:591`), `toolSelectionMiddleware` (`packages/core/src/tool-selection-middleware.ts:61`), `emulateTools` (`packages/core/src/tool-emulator.ts:52`) and `todoListMiddleware` (`packages/core/src/todo-list-middleware.ts:183`). The run limits (`packages/core/src/runtime.ts:1707`, `packages/core/src/runtime.ts:1699-1714`, `packages/core/src/runtime-middleware.ts:263-289`), and the middleware hooks with their per-run `state` (`packages/core/src/runtime-middleware.ts:11-20`, `packages/core/src/runtime-middleware.ts:125-257`).
 
 </details>
 

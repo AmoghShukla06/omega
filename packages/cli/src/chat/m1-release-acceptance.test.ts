@@ -2912,3 +2912,13 @@ function writeNoSecretSetupFixture(workspace: string, model: string): void {
     "utf8"
   );
 }
+
+describe("m1 release artifact paths", () => {
+  it("names a segment with a long run of separators in linear time, trimmed and bounded as before", () => {
+    // The old `/^-+|-+$/g` restarted its scan at every one of these hyphens: quadratic, seconds at this length.
+    const started = performance.now();
+    const relative = chatM1ReleaseRunArtifactRelativePath(`--p${"-".repeat(200_000)}q--`, " !!session/a!! ");
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(path.basename(relative)).toBe(`p${"-".repeat(79)}--session-a.json`);
+  });
+});

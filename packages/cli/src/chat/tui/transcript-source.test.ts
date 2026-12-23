@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTranscriptEntries,
+  sideBySideRows,
   centerOn,
   clampTop,
   clipboardWriteCommands,
@@ -70,6 +71,16 @@ describe("buildTranscriptEntries — durable record + live view merge", () => {
       rawText: "file_read src/a.ts · 12 lines\nweb_search · 3 results\nfile_read src/b.ts",
       source: "live"
     });
+  });
+
+  it("numbers editable user turns while leaving slash commands unnumbered", () => {
+    const source = buildTranscriptEntries([
+      msg("user", "first question"),
+      msg("assistant", "first answer"),
+      msg("user", "/status"),
+      msg("user", "second question")
+    ], undefined);
+    expect(source.entries.map((entry) => entry.turn)).toEqual([1, undefined, undefined, 2]);
   });
 
   it("overlays the durable record's EXPANDED payload onto a collapsed paste echo", () => {
@@ -357,6 +368,13 @@ describe("copy delivery — OSC-52, bridges, TRUE receipts", () => {
     expect(clipboardWriteCommands("linux").map((c) => c.cmd)).toEqual(["wl-copy", "xclip", "xsel"]);
   });
 
+  it("wraps OSC-52 for tmux and honors a configured payload cap", () => {
+    const plain = osc52Sequence("hello");
+    const tmux = osc52Sequence("hello", { env: { TMUX: "/tmp/tmux" } });
+    expect(tmux).toBe(`\u001bPtmux;\u001b${plain}\u001b\\`);
+    expect(osc52Sequence("hello", { env: { OMEGA_OSC52_MAX_TEXT_BYTES: "4" } })).toBeUndefined();
+  });
+
   it("receipts claim exactly what landed", () => {
     const entry: TranscriptEntry = { n: 4, role: "assistant", title: "assistant", rawText: "abc", source: "record" };
     expect(copyReceiptLine(entry, "clipboard")).toContain("✓ copied entry 4");
@@ -397,6 +415,22 @@ describe("pager chrome copy", () => {
   });
 });
 
+
+describe("sideBySideRows", () => {
+  it("keeps context aligned and pairs removed/added lines", () => {
+    const lines = pagerLines([{ n: 1, role: "assistant", title: "assistant", source: "live", rawText: [
+      "@@ -1,4 +1,4 @@", " keep", "-old", "+new", " tail"
+    ].join("\n") }], true);
+    const rows = sideBySideRows(lines);
+    expect(rows.map((row) => [row.left, row.right])).toContainEqual(["old", "new"]);
+    expect(rows.map((row) => [row.left, row.right])).toContainEqual(["keep", "keep"]);
+    expect(rows.map((row) => [row.left, row.right])).toContainEqual(["tail", "tail"]);
+  });
+
+  it("returns no split rows for ordinary transcript text", () => {
+    expect(sideBySideRows(pagerLines([{ n: 1, role: "assistant", title: "assistant", source: "live", rawText: "hello" }], true))).toEqual([]);
+  });
+});
 
 describe("DX8-CORE-05 group inspection", () => {
   it("includes each member body in the pager and numbered copy target", () => {

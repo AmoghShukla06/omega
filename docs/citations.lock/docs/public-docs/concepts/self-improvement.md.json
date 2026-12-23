@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/self-improvement.md": {
-      "packages/cli/src/cli-main.ts:2211": [{ "text": "function agentWorkflowShapeIssues(value: unknown): AgentWorkflowIssue[] {", "sha": "831d1d3fb62f" }],
-      "packages/cli/src/cli-main.ts:2227": [{ "text": "return [...issues, ...workflowElementShapeIssues(value, 0)];", "sha": "d785300e4f4d" }],
+      "packages/cli/src/cli-main.ts:2245": [{ "text": "function agentWorkflowShapeIssues(value: unknown): AgentWorkflowIssue[] {", "sha": "831d1d3fb62f" }],
+      "packages/cli/src/cli-main.ts:2261": [{ "text": "return [...issues, ...workflowElementShapeIssues(value, 0)];", "sha": "d785300e4f4d" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
       "packages/cli/src/learning-command.ts:255-263": [{ "text": "const { evalRun, workflowEvalRun } = await withEvalRegistry(evalStorePath, async (evals) => {", "sha": "80a1fa28b3f3" }],
       "packages/cli/src/learning-command.ts:89-137": [{ "text": "if (command === \"artifact-plan\" || command === \"artifacts\") {", "sha": "d8871a7d8067" }],
@@ -22,9 +22,9 @@
       "packages/core/src/learning.ts:3679-3682": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "d60c33b49aae" }],
       "packages/core/src/learning.ts:3713-3716": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "d60c33b49aae" }],
       "packages/core/src/learning.ts:3753-3761": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "498df1616768" }],
-      "packages/core/src/learning.ts:4430-4588": [{ "text": "export async function applyLearningArtifactReview(", "sha": "158a7d03834f" }],
-      "packages/core/src/learning.ts:4528-4530": [{ "text": "}", "sha": "c9ae9116aae5" }],
-      "packages/core/src/learning.ts:7549-7550": [{ "text": "// Same rule as ContinualLearningEngine.promote: only agent and global records can be bound without a tenant id.", "sha": "120a53f202e8" }],
+      "packages/core/src/learning.ts:4432-4590": [{ "text": "export async function applyLearningArtifactReview(", "sha": "158a7d03834f" }],
+      "packages/core/src/learning.ts:4530-4532": [{ "text": "}", "sha": "c9ae9116aae5" }],
+      "packages/core/src/learning.ts:7552-7553": [{ "text": "// Same rule as ContinualLearningEngine.promote: only agent and global records can be bound without a tenant id.", "sha": "120a53f202e8" }],
       "packages/core/src/types.ts:1265-1275": [{ "text": "/**", "sha": "e9eabda60c01" }],
       "packages/core/src/types.ts:1329-1341": [{ "text": "export interface LearningItem {", "sha": "ffb392aab1bf" }]
     }

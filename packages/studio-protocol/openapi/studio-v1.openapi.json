@@ -3828,6 +3828,202 @@
         }
       }
     },
+    "/studio/v1/runs/{runId}/society/members/{taskId}/control": {
+      "post": {
+        "operationId": "controlSocietyMember",
+        "summary": "Pause, resume, stop or steer one society member. The caller must be a named society approver.",
+        "tags": [
+          "Runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSocietyControlRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "description": "The society member task id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The control was delivered or queued, with one chained society.control receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSocietyControlResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid society control or the action is not valid for a member.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "run_not_steerable: the society run has already ended (details.settled is true), or the task id belongs to several running societies of the run and the body names none (details.societies lists them); nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/runs/{runId}/society/control": {
+      "post": {
+        "operationId": "controlSociety",
+        "summary": "Hold or release new society admissions. The caller must be a named society approver.",
+        "tags": [
+          "Runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSocietyControlRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The control was delivered or queued, with one chained society.control receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSocietyControlResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid society control or the action is not valid for a swarm.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "run_not_steerable: the society run has already ended (details.settled is true).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio/v1/runs/{runId}/pause": {
       "post": {
         "operationId": "pauseRun",
@@ -20906,6 +21102,79 @@
           }
         ]
       },
+      "StudioSocietyControlRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": [
+              "pause",
+              "resume",
+              "stop",
+              "steer",
+              "hold",
+              "release"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "\\S"
+          },
+          "society": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "StudioSocietyControlResult": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "enum": [
+              "member",
+              "swarm"
+            ]
+          },
+          "action": {
+            "enum": [
+              "pause",
+              "resume",
+              "stop",
+              "steer",
+              "hold",
+              "release"
+            ]
+          },
+          "status": {
+            "enum": [
+              "delivered",
+              "queued",
+              "not_running"
+            ]
+          },
+          "taskId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "runId",
+          "scope",
+          "action",
+          "status"
+        ],
+        "additionalProperties": false
+      },
       "StudioRunSteer": {
         "oneOf": [
           {
@@ -27631,7 +27900,8 @@
               "thread.copy",
               "thread.import",
               "run.pause",
-              "run.steer"
+              "run.steer",
+              "society.control"
             ]
           },
           "operationId": {
@@ -27770,7 +28040,8 @@
               "thread.copy",
               "thread.import",
               "run.pause",
-              "run.steer"
+              "run.steer",
+              "society.control"
             ]
           },
           "operationId": {

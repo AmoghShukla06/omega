@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -26,6 +27,30 @@ afterEach(async () => {
 const make = (extra: Record<string, unknown> = {}): LocalSandbox => new LocalSandbox({ mode: "local", root, ...extra } as never);
 const sh = (line: string) => ({ command: "sh", args: ["-c", line] });
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+describe("ignored path protection", () => {
+  it("protects Git-ignored files and directories when explicitly enabled", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    await writeFile(path.join(root, ".gitignore"), "ignored-dir/\n*.log\n", "utf8");
+    await mkdir(path.join(root, "ignored-dir"), { recursive: true });
+    await writeFile(path.join(root, "ignored-dir", "existing.txt"), "before", "utf8");
+    await writeFile(path.join(root, "existing.log"), "before", "utf8");
+    const sandbox = make({ antiLeak: { protectIgnoredPaths: true } });
+
+    await expect(sandbox.writeFile("ignored-dir/existing.txt", "changed")).rejects.toThrow("read-only path");
+    await expect(sandbox.run(sh("printf changed > ignored-dir/existing.txt"))).rejects.toThrow("read-only path");
+    await expect(sandbox.run(sh("printf changed > new.log"))).rejects.toThrow("read-only path");
+    expect(await readFile(path.join(root, "ignored-dir", "existing.txt"), "utf8")).toBe("before");
+  });
+
+  it("does not protect ignored paths unless the option is enabled", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    await writeFile(path.join(root, ".gitignore"), "*.log\n", "utf8");
+    const sandbox = make();
+    await sandbox.writeFile("new.log", "changed");
+    expect(await readFile(path.join(root, "new.log"), "utf8")).toBe("changed");
+  });
+});
 
 describe("inspectCommand", () => {
   const policy = {
@@ -206,7 +231,9 @@ describe("confineShell", () => {
     const s = make({ confineShell: "required" });
     const report = s.describeConfinement();
     const target = path.join(homeOutside, "req.txt");
-    if (report.shell.writeConfinement === "enforced") {
+    // On Linux, writes confined by Landlock alone are not enough for "required": without the mount namespace it refuses.
+    const mountUnavailable = report.shell.mountNamespace !== undefined && !report.shell.mountNamespace.enforced;
+    if (report.shell.writeConfinement === "enforced" && !mountUnavailable) {
       const r = await s.run(sh(`echo x > ${target}; echo status=$?`));
       expect(existsSync(target)).toBe(false);
       expect(r.stdout + r.stderr).toMatch(/status=[1-9]|denied|not permitted|Operation not permitted/i);

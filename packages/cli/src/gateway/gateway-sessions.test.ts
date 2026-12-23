@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createGatewayRunner } from "@omega/gateway";
+import { createFsGatewayDedupeStore, createGatewayRunner } from "@omega/gateway";
 import type { MessageSource } from "@omega/gateway";
 import type { ChatTurnRunner } from "./chat-turn.js";
 
@@ -249,7 +249,188 @@ describe("gateway turn deadline and queue bound", { timeout: 4_000 }, () => {
   });
 });
 
+describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("evicts an idle runner, stops it, and rebuilds the same durable session", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createGatewaySessionBrain } = await sessionsModule();
+      const created: string[] = [];
+      const stopped: string[] = [];
+      const histories = new Map<string, string[]>();
+      const createRunner = async (id: string): Promise<ChatTurnRunner> => {
+        created.push(id);
+        const history = histories.get(id) ?? [];
+        histories.set(id, history);
+        return {
+          model: "m",
+          stop: () => { stopped.push(id); },
+          runTurn: async ({ text }) => { history.push(text); return history.join(" | "); }
+        };
+      };
+      const { brain, sessions: resident, stop } = createGatewaySessionBrain({
+        createRunner,
+        idleTimeoutMs: 100,
+        maxResidentRunners: 0
+      });
+      const source = dm("42");
+      await expect(brain.runTurn({ sessionKey: "a", source, text: "one" })).resolves.toBe("one");
+      expect(resident()).toEqual(["gateway-telegram-42"]);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(stopped).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(resident()).toEqual([]);
+      expect(stopped).toEqual(["gateway-telegram-42"]);
+
+      await expect(brain.runTurn({ sessionKey: "b", source, text: "two" })).resolves.toBe("one | two");
+      expect(created).toEqual(["gateway-telegram-42", "gateway-telegram-42"]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("keeps a new-session conversation across an idle runner rebuild", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createGatewaySessionBrain } = await sessionsModule();
+      const args = ["--platform", "telegram", "--allow", "42", "--new-session"];
+      const createdArgs: string[][] = [];
+      const history: string[] = [];
+      const createRunner = async (id: string): Promise<ChatTurnRunner> => {
+        const fresh = policyModule.gatewayFreshSessionId(id, "run-1");
+        createdArgs.push(policyModule.gatewayControllerArgs(args, id, fresh));
+        return {
+          model: "m",
+          stop: () => undefined,
+          runTurn: async ({ text }) => { history.push(text); return history.join(" | "); }
+        };
+      };
+      const { brain, stop } = createGatewaySessionBrain({ createRunner, idleTimeoutMs: 100, maxResidentRunners: 0 });
+      const source = dm("42");
+
+      await expect(brain.runTurn({ sessionKey: "a", source, text: "one" })).resolves.toBe("one");
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(brain.runTurn({ sessionKey: "b", source, text: "two" })).resolves.toBe("one | two");
+
+      const expected = ["--platform", "telegram", "--allow", "42", "--session", "gateway-telegram-42-run-run-1"];
+      expect(createdArgs).toEqual([expected, expected]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("evicts the least recently used cold runner when the resident cap is reached", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createGatewaySessionBrain } = await sessionsModule();
+      const created: string[] = [];
+      const stopped: string[] = [];
+      const createRunner = async (id: string): Promise<ChatTurnRunner> => {
+        created.push(id);
+        return { model: "m", stop: () => { stopped.push(id); }, runTurn: async ({ text }) => text };
+      };
+      const { brain, sessions: resident, stop } = createGatewaySessionBrain({
+        createRunner,
+        idleTimeoutMs: 0,
+        maxResidentRunners: 2
+      });
+      await brain.runTurn({ sessionKey: "a", source: dm("a"), text: "a1" });
+      await vi.advanceTimersByTimeAsync(1);
+      await brain.runTurn({ sessionKey: "b", source: dm("b"), text: "b1" });
+      await vi.advanceTimersByTimeAsync(1);
+      await brain.runTurn({ sessionKey: "a2", source: dm("a"), text: "a2" });
+      await brain.runTurn({ sessionKey: "c", source: dm("c"), text: "c1" });
+
+      expect(resident()).toEqual(["gateway-telegram-a", "gateway-telegram-c"]);
+      expect(created).toEqual(["gateway-telegram-a", "gateway-telegram-b", "gateway-telegram-c"]);
+      expect(stopped).toEqual(["gateway-telegram-b"]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not evict a runner while its turn is active", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createGatewaySessionBrain } = await sessionsModule();
+      const stopped: string[] = [];
+      let resolveTurn: ((reply: string) => void) | undefined;
+      const createRunner = async (id: string): Promise<ChatTurnRunner> => ({
+        model: "m",
+        stop: () => { stopped.push(id); },
+        runTurn: () => new Promise<string>((resolve) => { resolveTurn = resolve; })
+      });
+      const { brain, sessions: resident } = createGatewaySessionBrain({ createRunner, idleTimeoutMs: 50, maxResidentRunners: 0 });
+      const turn = brain.runTurn({ sessionKey: "a", source: dm("42"), text: "hang" });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(resident()).toEqual(["gateway-telegram-42"]);
+      expect(stopped).toEqual([]);
+
+      resolveTurn!("done");
+      await expect(turn).resolves.toBe("done");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(stopped).toEqual(["gateway-telegram-42"]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("protects queued turns from cap eviction and enforces the cap after they settle", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createGatewaySessionBrain } = await sessionsModule();
+      const stopped: string[] = [];
+      let releaseA: ((reply: string) => void) | undefined;
+      const createRunner = async (id: string): Promise<ChatTurnRunner> => ({
+        model: "m",
+        stop: () => { stopped.push(id); },
+        runTurn: ({ text }) => id.endsWith("a") && text === "hang"
+          ? new Promise<string>((resolve) => { releaseA = resolve; })
+          : Promise.resolve(text)
+      });
+      const { brain, sessions: resident, stop } = createGatewaySessionBrain({ createRunner, idleTimeoutMs: 0, maxResidentRunners: 1 });
+      await brain.runTurn({ sessionKey: "warm", source: dm("b"), text: "warm" });
+      const active = brain.runTurn({ sessionKey: "active", source: dm("a"), text: "hang" });
+      const queued = brain.runTurn({ sessionKey: "queued", source: dm("b"), text: "after" });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(stopped).toEqual([]);
+      expect(resident()).toEqual(["gateway-telegram-b", "gateway-telegram-a"]);
+
+      releaseA!("done");
+      await expect(active).resolves.toBe("done");
+      await expect(queued).resolves.toBe("after");
+      expect(resident()).toEqual(["gateway-telegram-b"]);
+      expect(stopped).toEqual(["gateway-telegram-a"]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe("gateway sessions: topics, strangers, sender-less posts and slash gate", { timeout: 30_000 }, () => {
+  it("after a stop, runs the messages still waiting in the queue but not the one whose turn had started", async () => {
+    const { createGatewaySessionBrain } = await sessionsModule();
+    const home = mkdtempSync(join(tmpdir(), "omega-gateway-queue-"));
+    const ran: string[] = [];
+    const bot = (settle: boolean) => {
+      const { brain } = createGatewaySessionBrain({
+        createRunner: async () => ({
+          model: "fake-model", stop: () => undefined,
+          runTurn: ({ text }) => { ran.push(text); return settle ? Promise.resolve(`re: ${text}`) : new Promise(() => undefined); }
+        })
+      });
+      let received = 0;
+      const runner = createGatewayRunner({ brain, authorize: () => true, sessionKey: () => String(received += 1),
+        dedupeStore: createFsGatewayDedupeStore({ OMEGA_HOME: home }) });
+      return (messageId: string) => runner.handle({ source: dm("42"), text: messageId, messageId });
+    };
+    const stopped = bot(false);
+    void stopped("running");
+    void stopped("waiting");
+    await vi.waitFor(() => expect(ran).toEqual(["running"]));
+
+    const restarted = bot(true);
+    const results = await Promise.all([restarted("running"), restarted("waiting")]);
+    expect(results.map((r) => [r.status, r.reply])).toEqual([["duplicate", undefined], ["ok", "re: waiting"]]);
+    expect(ran).toEqual(["running", "waiting"]);
+  });
+
   it("gives two topics of one group by one user two sessions, and a topic and no topic two sessions", async () => {
     const { createGatewaySessionBrain } = await sessionsModule();
     const fake = fakeRunners();

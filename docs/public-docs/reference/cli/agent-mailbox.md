@@ -13,13 +13,14 @@ omega agent-mailbox
       [--store .omega/agent-mailboxes.json] [--json]
   omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]
   omega agent-mailbox get <sessionId> [--store .omega/agent-mailboxes.json] [--json]
-  omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--thread-id work-1]
-      [--store .omega/agent-mailboxes.json] [--json]
+  omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--caller agent:main]
+      [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
   omega agent-mailbox deliveries [--session-id id] [--to agent:worker] [--status queued] [--available] [--store .omega/agent-mailboxes.json] [--json]
   omega agent-mailbox delivery <deliveryId> [--store .omega/agent-mailboxes.json] [--json]
-  omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
-  omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."]
+  omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--caller agent:worker] [--lease-ms 300000]
       [--store .omega/agent-mailboxes.json] [--json]
+  omega agent-mailbox ack <deliveryId> --by agent:worker [--caller agent:worker] [--status handled|blocked|failed] [--summary "..."]
+      [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
   omega agent-mailbox close <sessionId> [--status closed|archived|paused|open] [--store .omega/agent-mailboxes.json] [--json]
 ```
 

@@ -20,6 +20,10 @@ export const CHAT_SAVED_WORKFLOW_PROTOCOL = "omega-chat-saved-workflow/v1";
 export const SAVED_WORKFLOW_MAX_BYTES = 512 * 1024;
 const SAVED_WORKFLOW_NAME = /^[a-z][a-z0-9-]{0,47}$/;
 
+export function isSavedWorkflowName(value: string): boolean {
+  return regExpTest(SAVED_WORKFLOW_NAME, value);
+}
+
 export interface SavedWorkflowDescriptor {
   /** `/<name>` */
   readonly command: string;
@@ -99,7 +103,7 @@ export function loadSavedWorkflows(
       const name = file.slice(0, -SAVED_WORKFLOW_SUFFIX.length);
       const note = (reason: SavedWorkflowLoadNote["reason"], detail: string) =>
         notes.push({ path: full, reason, message: `workflows: skipped ${file} (${scope}): ${detail}` });
-      if (!regExpTest(SAVED_WORKFLOW_NAME, name)) {
+      if (!isSavedWorkflowName(name)) {
         note("invalid_name", "the name must be lower-case letters, digits and dashes, starting with a letter (at most 48).");
         continue;
       }
@@ -135,30 +139,22 @@ export function loadSavedWorkflows(
   return { accepted, notes };
 }
 
-type SavedWorkflowFileResult =
+/** Resolve a saved workflow target at the moment it is scheduled, using the same trust and validation gates as chat. */
+export function resolveSavedWorkflowTarget(
+  workspaceRoot: string,
+  command: string,
+  env: NodeJS.ProcessEnv = process.env,
+  reserved: (token: string) => boolean = () => false
+): SavedWorkflowDescriptor | undefined {
+  return loadSavedWorkflows(workspaceRoot, reserved, { env }).accepted.find((workflow) => workflow.command === command);
+}
+
+export type SavedWorkflowFileResult =
   | { readonly ok: true; readonly workflow: AgentWorkflow }
   | { readonly ok: false; readonly reason: "invalid_json" | "invalid_workflow" | "too_large" | "symlink" | "not_regular_file"; readonly detail: string };
 
-/** Reads one exact path with the same file and definition checks at discovery and approval. */
-export function loadSavedWorkflowFile(file: string, io: Pick<SavedWorkflowIo, "lstat" | "readFile"> = {}): SavedWorkflowFileResult {
-  const tooLarge = { ok: false, reason: "too_large", detail: `larger than ${SAVED_WORKFLOW_MAX_BYTES / 1024} KiB.` } as const;
-  let raw: string;
-  try {
-    const stat = (io.lstat ?? lstatSync)(file);
-    if (stat.isSymbolicLink()) return { ok: false, reason: "symlink", detail: "a symlink is not followed; save the workflow as a regular file." };
-    if (!stat.isFile()) return { ok: false, reason: "not_regular_file", detail: "not a regular file." };
-    if (stat.size > SAVED_WORKFLOW_MAX_BYTES) return tooLarge;
-    raw = (io.readFile ?? readWorkflowFile)(file);
-  } catch (error) {
-    return { ok: false, reason: "invalid_json", detail: `could not be read: ${errorMessage(error)}` };
-  }
-  if (Buffer.byteLength(raw, "utf8") > SAVED_WORKFLOW_MAX_BYTES) return tooLarge;
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch (error) {
-    return { ok: false, reason: "invalid_json", detail: `not valid JSON: ${errorMessage(error)}` };
-  }
+/** Parse and validate one workflow value. Importers use this same schema gate as file discovery. */
+export function parseSavedWorkflowValue(json: unknown): SavedWorkflowFileResult {
   try {
     const workflow = parseAgentWorkflow(json);
     const errors = validateAgentWorkflow(workflow).filter((issue) => issue.severity === "error");
@@ -173,6 +169,36 @@ export function loadSavedWorkflowFile(file: string, io: Pick<SavedWorkflowIo, "l
   } catch (error) {
     return { ok: false, reason: "invalid_workflow", detail: `not a valid workflow: ${errorMessage(error)}` };
   }
+}
+
+/** Parse and validate workflow JSON text without touching the filesystem. */
+export function parseSavedWorkflowText(raw: string): SavedWorkflowFileResult {
+  if (Buffer.byteLength(raw, "utf8") > SAVED_WORKFLOW_MAX_BYTES) {
+    return { ok: false, reason: "too_large", detail: `larger than ${SAVED_WORKFLOW_MAX_BYTES / 1024} KiB.` };
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch (error) {
+    return { ok: false, reason: "invalid_json", detail: `not valid JSON: ${errorMessage(error)}` };
+  }
+  return parseSavedWorkflowValue(json);
+}
+
+/** Reads one exact path with the same file and definition checks at discovery and approval. */
+export function loadSavedWorkflowFile(file: string, io: Pick<SavedWorkflowIo, "lstat" | "readFile"> = {}): SavedWorkflowFileResult {
+  const tooLarge = { ok: false, reason: "too_large", detail: `larger than ${SAVED_WORKFLOW_MAX_BYTES / 1024} KiB.` } as const;
+  let raw: string;
+  try {
+    const stat = (io.lstat ?? lstatSync)(file);
+    if (stat.isSymbolicLink()) return { ok: false, reason: "symlink", detail: "a symlink is not followed; save the workflow as a regular file." };
+    if (!stat.isFile()) return { ok: false, reason: "not_regular_file", detail: "not a regular file." };
+    if (stat.size > SAVED_WORKFLOW_MAX_BYTES) return tooLarge;
+    raw = (io.readFile ?? readWorkflowFile)(file);
+  } catch (error) {
+    return { ok: false, reason: "invalid_json", detail: `could not be read: ${errorMessage(error)}` };
+  }
+  return parseSavedWorkflowText(raw);
 }
 
 /** The workflow input for `/<name> <args>`: a JSON object or array when the args parse as one, else the text. */

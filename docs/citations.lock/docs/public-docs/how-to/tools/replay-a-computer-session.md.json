@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/tools/replay-a-computer-session.md": {
       "packages/computer-use-provider/src/index.ts:31": [{ "text": "export * from \"./session-replay.js\";", "sha": "bf2e2cd92a11" }],
-      "packages/computer-use-provider/src/session-record.ts:263": [{ "text": "case \"screenshot\":", "sha": "1a2550af3638" }],
+      "packages/computer-use-provider/src/session-record.ts:268": [{ "text": "case \"screenshot\":", "sha": "1a2550af3638" }],
       "packages/computer-use-provider/src/session-replay.ts:127-137": [{ "text": "}", "sha": "3447b0294466" }],
       "packages/computer-use-provider/src/session-replay.ts:14-44": [{ "text": "/** Options for {@link renderComputerUseReplayHtml}. */", "sha": "c38cf7946eb8" }],
       "packages/computer-use-provider/src/session-replay.ts:157-173": [{ "text": "remaining: number;", "sha": "882d2b92d51c" }],

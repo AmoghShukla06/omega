@@ -56,7 +56,7 @@ export function createVertexPlannerModel(options: VertexPlannerModelOptions = {}
   if (project === undefined || project.length === 0) {
     throw new Error("createVertexPlannerModel: no GCP project (set project or GOOGLE_CLOUD_PROJECT).");
   }
-  const location = options.location ?? env.GOOGLE_CLOUD_LOCATION ?? "global";
+  const location = options.location ?? (env.GOOGLE_CLOUD_LOCATION?.trim() || "global");
   const model = options.model ?? "gemini-3.5-flash";
   const factory = options.providerFactory ?? ((o) => createVertexGeminiProvider({
     ...o,

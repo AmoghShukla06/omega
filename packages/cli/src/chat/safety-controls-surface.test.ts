@@ -50,7 +50,7 @@ function safetyMetadata(writes: boolean): Record<string, unknown> {
 }
 
 function safetyRisk(
-  target: "command-prefix" | "read-root",
+  target: "command-prefix" | "read-root" | "write-root",
   classification: "low" | "moderate" | "high" | "critical",
   factors: readonly string[],
   warningCodes: readonly string[] = []
@@ -96,7 +96,7 @@ describe("safety controls chat surface", () => {
           ...safetyMetadata(true),
           action: "add",
           command: "git push --force",
-          risk: safetyRisk("command-prefix", "high", ["git_force_push"], ["destructive-looking-prefix"]),
+          risk: safetyRisk("command-prefix", "high", ["git_force_push", "git_push"], ["destructive-looking-prefix"]),
           approvals: 2,
           approvedCommands: ["chmod 777", "git push --force"]
         }
@@ -200,6 +200,28 @@ describe("safety controls chat surface", () => {
       }
     ]);
     expect(surface.state.extraReadDirs).toEqual(["/workspace/project --json notes"]);
+  });
+
+  it("grants an explicit writable root separately from read-only roots", async () => {
+    const surface = safetySurface();
+
+    await expect(surface.registry.dispatch("/add-dir --write ../backend --json", undefined)).resolves.toBe(true);
+
+    expect(parseJsonLines(surface.out.text())).toEqual([
+      {
+        sandboxAddWriteDir: {
+          ...safetyMetadata(true),
+          path: "/backend",
+          activeNow: true,
+          access: "read-list-write",
+          writeAccess: true,
+          risk: safetyRisk("write-root", "moderate", ["outside_workspace"]),
+          note: "active for file read/list/write/delete operations in this process; shell commands remain confined to the primary workspace"
+        }
+      }
+    ]);
+    expect(surface.state.extraWritableDirs).toEqual(["/backend"]);
+    expect(surface.state.extraReadDirs).toEqual([]);
   });
 
   it("reports extra read directories outside the workspace as active read-list roots", async () => {
