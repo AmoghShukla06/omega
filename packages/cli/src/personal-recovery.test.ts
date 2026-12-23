@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -132,14 +132,60 @@ describe("omega personal recover in the public CLI (F-047)", { timeout: 20_000 }
     expect(stdout).not.toContain("command:");
   });
 
-  it("refuses service installation flags without creating an artifact", async () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    try {
-      await runCli(["personal", "recover", "--state", path.join(tmp, "personal-process.json"), "--install-service", "--apply"]);
-      expect(stderr).toHaveBeenCalledWith(expect.stringContaining("omega personal service uninstall"));
-    } finally {
-      stderr.mockRestore();
+  /** `omega personal recover <flags>` on a systemd service folder of its own, with a stand-in `systemctl` that logs its calls. */
+  async function recover(flags: readonly string[], unit?: string) {
+    const serviceDir = path.join(tmp, "services"), bin = path.join(tmp, "bin"), calls = path.join(tmp, "calls");
+    await mkdir(bin, { recursive: true });
+    await writeFile(path.join(bin, "systemctl"), `#!/bin/sh\necho "$*" >> '${calls}'\n`, { mode: 0o755 });
+    if (unit !== undefined) {
+      await mkdir(serviceDir, { recursive: true });
+      await writeFile(path.join(serviceDir, "omega-personal.service"), unit);
     }
+    const stderr: string[] = [];
+    const write = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { stderr.push(String(chunk)); return true; });
+    vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env["PATH"] ?? ""}`);
+    try {
+      const stdout = await runCli(["personal", "recover", "--state", path.join(tmp, "personal-process.json"), "--platform", "systemd", "--service-dir", serviceDir, ...flags]);
+      return {
+        stdout, stderr: stderr.join(""), exitCode: process.exitCode ?? 0,
+        started: await readFile(calls, "utf8").catch(() => ""),
+        written: await access(path.join(serviceDir, "omega-personal.service")).then(() => true, () => false)
+      };
+    } finally {
+      write.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  }
+  const INSTALL = "- AUTOMATIC service.install: Install the missing process-manager artifact";
+  const NOT_APPLIED = /^omega personal recover: service\.\w+ was not applied\. .*hosted Future AGI product.*\n$/u;
+
+  it.each(["--service", "--install-service", "--activate-service", "--install-service --activate-service"])(
+    "prints the service plan and changes nothing with %s", async (flags) => {
+      const result = await recover(flags.split(" "));
+      expect(result.stdout).toContain(INSTALL);
+      expect(result.stdout).toContain("Apply: no");
+      expect(result.stdout.includes("command: systemctl --user enable --now omega-personal.service")).toBe(flags.includes("--activate-service"));
+      expect(result).toMatchObject({ stderr: "", exitCode: 0, started: "", written: false });
+    }
+  );
+
+  it("--apply never installs a service that this CLI could not run, says so in one line and exits 0", async () => {
+    const result = await recover(["--install-service", "--activate-service", "--apply"]);
+    expect(result.stdout).toContain(INSTALL);
+    expect(result.stdout).toContain("nothing applied");
+    expect(result.stderr).toMatch(NOT_APPLIED);
+    expect(result).toMatchObject({ exitCode: 0, started: "", written: false });
+  });
+
+  it.skipIf(process.platform === "win32")("--activate-service --apply starts an installed service, but not one that calls this CLI", async () => {
+    const other = await recover(["--activate-service", "--apply"], "[Service]\nExecStart=/opt/hosted/omega personal supervise\n");
+    expect(other).toMatchObject({ stderr: "", exitCode: 0, started: "--user daemon-reload\n--user enable --now omega-personal.service\n" });
+    expect(other.stdout).toContain("Applied: service.activate");
+
+    await rm(path.join(tmp, "calls"));
+    const own = await recover(["--activate-service", "--apply"], `[Service]\nExecStart="${process.execPath}" "${path.resolve(process.argv[1]!)}" personal supervise\n`);
+    expect(own.stderr).toMatch(NOT_APPLIED);
+    expect(own).toMatchObject({ exitCode: 0, started: "" });
   });
 
   it("removes a previously generated service artifact", async () => {

@@ -452,7 +452,7 @@ export const SECTIONS = [
     cases: [
       { args: ["account"], expect: 0, says: "omega account", note: "Bare `omega account` prints its help." },
       { args: ["os", "serve"], expect: 1, says: "omega os serve is not included in the public CLI", note: "The Omega OS daemon is part of the hosted Future AGI product. The other `omega os` subcommands talk to one over `--url` or `OMEGA_OS_URL`." },
-      { args: ["personal", "start"], expect: 1, says: "omega personal start is not included in the public CLI", note: "`personal supervise`, service installation/planning, and recovery service flags refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI." },
+      { args: ["personal", "start"], expect: 1, says: "omega personal start is not included in the public CLI", note: "`personal supervise`, `personal service plan` and `personal service install` refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI." },
       { args: ["account", "status"], expect: 1, says: "Not signed in", note: "No stored session (`packages/cli/src/account-command.ts:189`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried." }
     ]
   },
