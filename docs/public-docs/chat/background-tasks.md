@@ -89,17 +89,17 @@ In the full-screen chat, running lanes also show in a tray above the status line
 
 In the full-screen chat, the agent can start a command such as a dev server in the background. It keeps running after the turn; later turns can read or stop it. Approval and sandbox apply as usual; the approval card states the time limit.
 
-`/ps` lists each shell with its newest output line; `k` stops it. The tray says how one ended, such as `exit 1`.
+`/ps` lists each shell with its newest output line; `k` stops it. The tray says how one ended: `done`, or for example `exit 1`.
 
 | When you | A background shell |
 | --- | --- |
 | press Esc | keeps running. |
 | close the chat, or it crashes or is killed | is stopped with everything it started. On macOS and Linux this also covers a forced kill, except for containers and `setsid` processes. |
 | use `/new`, `/clear context` or `/resume` | keeps running, but only `/ps` can stop it, not the new conversation. |
-| use `/fork` or edit an earlier message | keeps running for both branches. |
+| use `/fork` or edit an earlier message | keeps running for both branches. After an edit or `/fork <turn>`, the next read starts from the oldest output kept. |
 | use `/rewind` | keeps running; the next read starts from the oldest output kept. |
 
-Each stops after 30 minutes unless the agent asks for up to 4 hours. At most four run at once. In line mode, `omega run` and messaging channels, a background command ends with its turn.
+Each stops after 30 minutes unless the agent asks for up to 4 hours. Each conversation can have four running at once. In line mode, `omega run` and messaging channels, a background command ends with its turn.
 
 ### Find and run a saved workflow
 

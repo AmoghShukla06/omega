@@ -2572,7 +2572,6 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `onToolApprovalPending` | `RuntimeTurnCommittedHandler` | No | — | Persist an assistant tool-call turn before an approval handler suspends it. |
 | `pendingToolTurn` | `RuntimePendingToolTurn` | No | — | Resume one previously persisted tool-call turn without another model dispatch. |
 | `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts. |
-| `shellJobs` | `SessionShellJobs` | No | — | Keeps this run's background shell jobs in a host session's table (`createSessionShellJobs`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. |
 | `signal` | `AbortSignal` | No | — | Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. |
 | `shellJobs` | `RunShellJobs` | No | — | Reuse a host-owned background shell table instead of making one that ends with this run. |
 | `initialToolChoice` | `"auto"` \| `"none"` \| `"required"` \| `{ type: "tool"; name: ToolName }` | No | — | The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request of this invocation only. Later turns, and the first one when it is absent, use the ordinary automatic choice. |
@@ -2646,7 +2645,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 
 `OmegaRuntimeRunOptions.continueOnOutputTruncation` handles a tool-free reply that stops at the provider's output cap. It is off by default, and the partial text is then accepted as the answer. Set it to `true` in a bounded run to keep a visible partial in the conversation and ask the model to continue. Output guardrails check the partial first, and a partial that a guardrail blocks is dropped. Each continuation uses an ordinary turn, so `maxTurns` still bounds the run. It has no effect in an unbounded run.
 
-`OmegaRuntimeRunOptions.shellJobs` keeps this run's background shell jobs in a table the host owns, made with `createSessionShellJobs()`. Without it, a job ends with its run. Set it in a chat or another host whose runs share one sandbox that outlives them: a later run given the same table can read and stop the job. Call `reap()` on the table when the session ends, or its jobs run until they exit, reach their time limit or the process ends. A table that was reaped refuses new background jobs. A run started inside this one keeps its own table.
+`OmegaRuntimeRunOptions.shellJobs` keeps this run's background shell jobs in a table the host owns, made with `createRunShellJobs({ persistent: true })`. Without it, a job ends with its run. Set it in a chat or another host whose runs share one sandbox that outlives them: a later run given the same table can read and stop the job. Call `reap()` on the table when the session ends, or its jobs run until they exit, reach their time limit or the process ends. A table that was reaped refuses new background jobs. A run started inside this one keeps its own table.
 
 `OmegaRuntimeRunOptions.failOnOutputTruncation` ends the run with `OmegaFinalResponseRequiredError("output_truncated")` when a tool-free reply with visible text stops at the output limit. It defaults to `false`. Set it when a cut-off answer is worse than an error. The error is thrown before output checks, `run.finished` and every output callback, so no trace or output sink sees the draft as a final answer. A recovery by `continueOnOutputTruncation` runs first, so this option decides what happens where that does not apply, for example in an unbounded run.
 
@@ -2728,8 +2727,6 @@ Declaration (`packages/core/src/runtime.ts:1369-1370`); dispatch (`packages/core
 Declaration (`packages/core/src/runtime.ts:1371-1372`); response and collection checks (`packages/core/src/runtime.ts:5670-5675`, `packages/core/src/runtime.ts:5360-5371`, `packages/core/src/runtime.ts:5993-5994`); error fields and marked failures (`packages/core/src/model-refusal.ts:1-31`).
 
 </details>
-
-`shellJobs` hands the run a host-owned table of background shell jobs instead of one that ends with the run. A chat session passes one so a later turn can read or stop a job an earlier turn started; the host reaps the table when its session ends, and any job still running is stopped when the process exits. Leave it unset for a single run, which gets its own table.
 
 ### Subagent model
 
