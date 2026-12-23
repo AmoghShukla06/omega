@@ -7,10 +7,12 @@ import { deployCommand } from "./deploy-command.js";
 import * as tokenReader from "./profile-token-file.js";
 
 const root = fileURLToPath(new URL("../../../.omega/deploy-profile-exclusions/", import.meta.url));
-const cronRefusal = "omega deploy cron needs a deployment: --control-plane <url> --name <name>, or --url <served url> --token-file <path>.";
+const targetRefusal = (command: string) =>
+  `omega deploy ${command} needs a deployment: --control-plane <url> --name <name>, or --url <served url> --token-file <path>.`;
+const cronRefusal = targetRefusal("cron");
 
 // Valid invocations, including confirmations, so argument validation can't hide a profile read.
-// Data verbs use cron's target parser. GitHub and previews fall back to the profile now
+// Data verbs use cron's target parser and name themselves in its refusal. GitHub and previews fall back to the profile now
 // (DEPLOY_PROFILE_FALLBACK; deploy-profile-connection.test.ts pins them).
 const cases = [
   { command: "deploy", args: [], refusal: "omega deploy needs a target:", code: 1 },
@@ -23,7 +25,7 @@ const cases = [
   ...[
     ["threads", "list"], ["threads", "get", "t1"], ["threads", "history", "t1"], ["threads", "export"],
     ["runs", "list"], ["runs", "get", "r1"], ["runs", "export"]
-  ].map((args) => ({ command: args.slice(0, 2).join(" "), args, refusal: cronRefusal, code: 1 }))
+  ].map((args) => ({ command: args.slice(0, 2).join(" "), args, refusal: targetRefusal(args.slice(0, 2).join(" ")), code: 1 }))
 ];
 
 let dir: string | undefined;
