@@ -133,15 +133,19 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
   it("a background lane's diff excerpt leaves them out, and its status still names the change", async () => {
     // Only a checkout in the background worktree area is summarized.
     const root = changed(path.join(tmpdir(), "omega-chat-worktrees"));
-    // The first file git lists, in a folder whose name starts with a space.
-    mkdirSync(path.join(root, " lead"));
-    writeFileSync(path.join(root, " lead", ".env.local"), "MARK lead\n");
-    git(root, "add", "-f", " lead/.env.local");
-    const summary = await summarizeBackgroundWorktree({
-      path: root,
-      branch: "lane",
-      baseRef: "HEAD",
-    } as ChatBackgroundWorktree);
+    const lane = { path: root, branch: "lane", baseRef: "HEAD" } as ChatBackgroundWorktree;
+    // The first file git lists, in a folder whose name starts with white space.
+    for (const first of [" ", ...(process.platform === "win32" ? [] : ["\t", "\n"])]) {
+      const file = `${first}lead/.env.local`;
+      mkdirSync(path.join(root, `${first}lead`));
+      writeFileSync(path.join(root, file), "MARK lead\n");
+      git(root, "add", "-f", file);
+      const { diffSummary } = await summarizeBackgroundWorktree(lane);
+      expect(diffSummary, JSON.stringify(first)).toContain("+two");
+      expect(diffSummary, JSON.stringify(first)).not.toMatch(/MARK|OLD/u);
+      git(root, "rm", "-q", "-f", file);
+    }
+    const summary = await summarizeBackgroundWorktree(lane);
     expect(summary.diffSummary).toContain("+two");
     expect(summary.diffSummary).not.toMatch(/MARK|OLD/u);
     expect(summary.diffSummary).toContain("b/pkg/.env.local.example");
