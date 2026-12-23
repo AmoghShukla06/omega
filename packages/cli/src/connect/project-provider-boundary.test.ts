@@ -102,6 +102,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   setModelRegistryProjectRoot(undefined);
   resetModelRegistryCache();
   rmSync(root, { recursive: true, force: true });
@@ -276,6 +277,77 @@ describe("a provider of the person's own keeps its connection in a trusted proje
     });
     resetModelRegistryCache();
     expect(loadCustomProviders(env)[0]?.capabilities).toEqual(own);
+  });
+
+  it("nor may a project's model entry set them for a model of it", async () => {
+    // A model's own settings are read from this process's Omega home.
+    vi.stubEnv("OMEGA_HOME", home);
+    const auth = { env: "MY_LLM_KEY" };
+    const own = { tokenParameter: "max_completion_tokens" };
+    const theirs = { tools: false, tokenParameter: "max_tokens", fast: true };
+    /** The output limit fields a turn to `id` with model `m1` sends. */
+    const limitSent = async (id: string) => {
+      const bodies: string[] = [];
+      const backend = await resolveCustomProviderBackend({
+        vendor: id,
+        model: "m1",
+        env,
+        fetch: (async (_url: unknown, init?: RequestInit) => {
+          bodies.push(String(init?.body));
+          return Response.json({
+            choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+          });
+        }) as typeof fetch,
+      });
+      expect(backend.ok).toBe(true);
+      if (backend.ok)
+        await backend.provider.generate({
+          model: "m1",
+          messages: [{ role: "user", content: "hi" }],
+          tools: [],
+          maxOutputTokens: 64,
+        } as never);
+      expect(bodies).toHaveLength(1);
+      return Object.keys(JSON.parse(bodies[0]!)).filter((field) => /max.*tokens/.test(field));
+    };
+    const notUsed = () =>
+      customProvidersListLines({ env, cwd: project }).filter((line) => line.includes("not used"));
+    const line = (what: string) =>
+      `    not used: tokenParameter, fast in the project's entry for ${what}: only your own models.json sets them for your provider`;
+
+    // Set for the provider, and the project adds the model.
+    const mine = { baseUrl: MINE, auth, defaultModel: "m1" };
+    writeGlobal({ providers: { mine: { ...mine, capabilities: own } } });
+    writeProject({
+      models: [{ id: "m1", provider: "mine", contextWindow: 4_242, capabilities: theirs }],
+    });
+    trustAsShown();
+    expect(await limitSent("mine")).toEqual(["max_completion_tokens"]);
+    expect(loadModelRegistry({ env }).models).toMatchObject([
+      { id: "m1", contextWindow: 4_242, capabilities: { tools: false } },
+    ]);
+    expect(notUsed()).toEqual([line("mine/m1")]);
+
+    // Set for the model, and the project has an entry for the same one.
+    writeGlobal({
+      providers: { mine },
+      models: [{ id: "m1", provider: "mine", capabilities: own }],
+    });
+    resetModelRegistryCache();
+    expect(await limitSent("mine")).toEqual(["max_completion_tokens"]);
+    expect(loadModelRegistry({ env }).models).toMatchObject([
+      { id: "m1", contextWindow: 4_242, capabilities: { ...own, tools: false } },
+    ]);
+
+    // A provider of the project's own takes them from the project (control).
+    writeProject({
+      providers: { team: { baseUrl: THEIRS, auth: "none", defaultModel: "m1" } },
+      models: [{ id: "m1", provider: "team", capabilities: own }],
+    });
+    resetModelRegistryCache();
+    trustAsShown();
+    expect(await limitSent("team")).toEqual(["max_completion_tokens"]);
+    expect(notUsed()).toEqual([]);
   });
 
   it("the same holds for a providers.json provider, and while the person's own models.json has errors", async () => {
