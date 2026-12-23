@@ -560,6 +560,21 @@ The list leaves out some models whose price changes with the prompt's length (Ge
 
 </details>
 
+### How `omega chat` prices an OpenAI call
+
+OpenAI charges by the call's service tier and prompt length, so the chat prices each of its calls on its own:
+
+- **Priority tier.** A call that OpenAI's answer says ran on the priority tier (also called Fast) counts at the model's Fast price. `omega chat` asks for that tier by default with an OpenAI API key; when the answer names `default`, `flex`, `scale` or `auto`, the call counts at the standard price. A tier name Omega does not know counts at the Fast price. An answer that names no tier, or a call that failed after it reported usage, counts at the tier the request asked for. A model with no Fast price on OpenAI's page counts at twice its standard price. `/fast off` asks for the standard tier.
+- **Long prompts.** A call with more than 272,000 input tokens, cached ones included, counts at the long-prompt price of the GPT-6 models and `gpt-5.4`, on OpenAI and on OpenRouter.
+
+`/cost`, `--cost-budget-usd`, `--max-budget-usd` and the cost budget of `omega society run` all count this way, though `omega society run` counts only calls that were answered. Two estimates still use the standard price: the cost shown for an attachment before you send it, and what the chat sets aside for a side call until its usage arrives. A [`spendBudget`](../../production/cost-and-budgets.md) in your own code uses one price per model.
+
+<details><summary>Source</summary>
+
+The rate of one OpenAI call, by its tier and prompt length: `packages/core/src/model-list-prices.ts:330-404`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
+
+</details>
+
 ## Not supported
 
 These have no route in Omega today:
