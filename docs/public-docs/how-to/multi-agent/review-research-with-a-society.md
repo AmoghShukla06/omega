@@ -167,7 +167,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/review-research-with-a-s
 
 <details><summary>Source</summary>
 
-The plan is asked of `decompositionProvider`, else `workerProvider` (`packages/core/src/society-runtime.ts:3134-3138`, `packages/core/src/society-runtime.ts:3353-3546`); without a usable plan, the fallback subtasks and their diagnostic (`packages/core/src/society-runtime.ts:3431-3493`). The bidding options (`packages/core/src/society-runtime.ts:1686-1721`), and `workerExecutor` and `workerCriterionVerifier` (`packages/core/src/society-runtime.ts:2023-2052`).
+The plan is asked of `decompositionProvider`, else `workerProvider` (`packages/core/src/society-runtime.ts:3134-3138`, `packages/core/src/society-runtime.ts:3353-3381`); without a usable plan, the fallback subtasks and their diagnostic (`packages/core/src/society-runtime.ts:3431-3493`). The bidding options (`packages/core/src/society-runtime.ts:1686-1721`), and `workerExecutor` and `workerCriterionVerifier` (`packages/core/src/society-runtime.ts:2023-2052`).
 
 </details>
 

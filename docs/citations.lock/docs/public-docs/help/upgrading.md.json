@@ -83,7 +83,7 @@
       "packages/cli/src/provider-name-refusal.ts:73-104": [{ "text": "/** The longest name {@link providerNamePassesWordTest} lets a refusal show. */", "sha": "c697ac573bed" }],
       "packages/cli/src/setup-command.ts:1177": [{ "text": ".filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))", "sha": "e0d1a94c18b7" }],
       "packages/cli/src/setup-command.ts:193-197": [{ "text": "const named = setupProviderFlag(args);", "sha": "489dc45f3dcb" }],
-      "packages/cli/src/setup-command.ts:232-384": [{ "text": "// 1. Already configured?", "sha": "477bffb6ad1e" }],
+      "packages/cli/src/setup-command.ts:232-384": [{ "text": "// 1. Already configured?", "sha": "97ebbdd9d00f" }],
       "packages/cli/src/society/society-turn.ts:310-319": [{ "text": "/**", "sha": "02f76a9bfc16" }],
       "packages/cli/src/subagent-env-policy.ts:9-39": [{ "text": "/**", "sha": "419d6c5cc1e9" }],
       "packages/cli/src/surface-shell-confinement.test.ts:137-147": [{ "text": "it.skipIf(!seatbelt)(\"denies a script's read of the credentials under auto and allows it under off (macOS kernel rule)\", async () => {", "sha": "b41c3c44ba16" }],
