@@ -31,11 +31,11 @@ const CASES: readonly Case[] = [
   },
   {
     name: "xai", main: xai, url: "https://api.x.ai/v1/chat/completions",
-    model: "grok-4", keyVariable: "XAI_API_KEY", body: {}, headers: {}
+    model: "grok-4.3", keyVariable: "XAI_API_KEY", body: {}, headers: {}
   },
   {
     name: "deepseek", main: deepseek, url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-chat", keyVariable: "DEEPSEEK_API_KEY", body: {}, headers: {}
+    model: "deepseek-flash", keyVariable: "DEEPSEEK_API_KEY", body: {}, headers: {}
   },
   {
     name: "mistral", main: mistral, url: "https://api.mistral.ai/v1/chat/completions",

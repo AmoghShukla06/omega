@@ -6,7 +6,7 @@ export async function main(timeoutMs = 60_000) {
   const grok = chatCompletionsModel({
     id: "grok", // (1)
     baseUrl: "https://api.x.ai/v1", // (2)
-    model: "grok-4",
+    model: "grok-4.3",
     apiKey: process.env.XAI_API_KEY ?? "", // (3)
     timeoutMs // (4)
   });

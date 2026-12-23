@@ -51,8 +51,8 @@ The agent's `model` is a `vendor:model` string. `runAgent` builds that vendor's 
 | Google Gemini | `google:gemini-3.5-flash` (also `gemini:`) | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` | OpenAI-compatible Chat Completions |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` | OpenAI-compatible Chat Completions |
-| xAI | `xai:grok-4` (also `grok:`) | `XAI_API_KEY` | OpenAI-compatible Chat Completions |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` | OpenAI-compatible Chat Completions |
+| xAI | `xai:grok-4.3` (also `grok:`) | `XAI_API_KEY` | OpenAI-compatible Chat Completions |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` | OpenAI-compatible Chat Completions |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` | OpenAI-compatible Chat Completions |
 | Azure OpenAI | `azure:my-gpt-4o`, with your deployment's name | `AZURE_OPENAI_API_KEY`, and the endpoint in `AZURE_OPENAI_ENDPOINT` | Chat Completions on your deployment's URL |
 
@@ -219,12 +219,12 @@ node --import tsx examples/docs/get-started/first-real-model.ts openrouter:qwen/
 <!-- tab: xAI -->
 ```text title="Not run by CI: calls xAI"
 export XAI_API_KEY="<your xAI API key>"
-node --import tsx examples/docs/get-started/first-real-model.ts xai:grok-4
+node --import tsx examples/docs/get-started/first-real-model.ts xai:grok-4.3
 ```
 <!-- tab: DeepSeek -->
 ```text title="Not run by CI: calls DeepSeek"
 export DEEPSEEK_API_KEY="<your DeepSeek API key>"
-node --import tsx examples/docs/get-started/first-real-model.ts deepseek:deepseek-chat
+node --import tsx examples/docs/get-started/first-real-model.ts deepseek:deepseek-flash
 ```
 <!-- tab: Mistral -->
 ```text title="Not run by CI: calls Mistral"

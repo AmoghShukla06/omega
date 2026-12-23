@@ -748,7 +748,7 @@ Expected stdout with no model calls:
 subagent_model_invalid subagentModelPolicy subagentModelPolicy.modelIds must list 1 to 100 model ids; it lists 0.
 subagent_model_invalid subagentModelPolicy subagentModelPolicy.modelIds[1] must not contain whitespace.
 model_unknown subagentModelId Unknown subagentModelId "missing-model". Choose a configured model: echo, mistral:mistral-large-latest, google:gemini-3.5-flash.
-subagent_model_not_allowed subagentModelId Subagent model "google:gemini-3.5-flash" is not in the allowed list: openai:gpt-4o-mini, mistral:mistral-large-latest, groq:openai/gpt-oss-120b, openrouter:qwen/qwen3-coder, xai:grok-4 and 1 more.
+subagent_model_not_allowed subagentModelId Subagent model "google:gemini-3.5-flash" is not in the allowed list: openai:gpt-4o-mini, mistral:mistral-large-latest, groq:openai/gpt-oss-120b, openrouter:qwen/qwen3-coder, xai:grok-4.3 and 1 more.
 ```
 
 Fix an invalid policy by replacing the malformed entry or supplying a nonempty list. For `model_unknown`, choose a configured id and register it on the child app too. For `subagent_model_not_allowed`, send a listed id. Retry your run with the corrected fields. The script itself deliberately sends invalid inputs; rerunning it reproduces the refusals.
@@ -804,7 +804,7 @@ export async function main() {
     subagentModelPolicy: {
       mode: "allowed-list",
       modelIds: ["openai:gpt-4o-mini", leadModel.id, "groq:openai/gpt-oss-120b",
-        "openrouter:qwen/qwen3-coder", "xai:grok-4", "deepseek:deepseek-chat"]
+        "openrouter:qwen/qwen3-coder", "xai:grok-4.3", "deepseek:deepseek-flash"]
     },
     subagentModelId: otherModel.id // Registered, but not listed.
   });

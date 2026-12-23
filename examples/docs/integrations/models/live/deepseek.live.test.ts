@@ -7,7 +7,7 @@ import { defineVendorSmoke } from "./vendor-smoke.ts";
 defineVendorSmoke({
   vendor: "DeepSeek",
   file: "deepseek",
-  model: "deepseek:deepseek-chat",
+  model: "deepseek:deepseek-flash",
   needs: ["DEEPSEEK_API_KEY"],
   standIn: {"DEEPSEEK_API_KEY": "stand-in"},
   firstUrl: "https://api.deepseek.com/v1/chat/completions",

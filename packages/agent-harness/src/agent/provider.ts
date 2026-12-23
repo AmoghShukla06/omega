@@ -67,8 +67,8 @@ const KNOWN_MODEL_VENDORS: readonly ModelVendorInfo[] = [
   { vendor: "google", apiKeyEnv: "GEMINI_API_KEY", example: "google:gemini-3.5-flash", requiredEnv: [["GEMINI_API_KEY", "GOOGLE_API_KEY"]] },
   { vendor: "groq", apiKeyEnv: "GROQ_API_KEY", example: "groq:openai/gpt-oss-120b" },
   { vendor: "openrouter", apiKeyEnv: "OPENROUTER_API_KEY", example: "openrouter:meta-llama/llama-3.3-70b-instruct" },
-  { vendor: "xai", apiKeyEnv: "XAI_API_KEY", example: "xai:grok-4" },
-  { vendor: "deepseek", apiKeyEnv: "DEEPSEEK_API_KEY", example: "deepseek:deepseek-chat" },
+  { vendor: "xai", apiKeyEnv: "XAI_API_KEY", example: "xai:grok-4.3" },
+  { vendor: "deepseek", apiKeyEnv: "DEEPSEEK_API_KEY", example: "deepseek:deepseek-flash" },
   { vendor: "mistral", apiKeyEnv: "MISTRAL_API_KEY", example: "mistral:mistral-large-latest" },
   {
     vendor: "azure",

@@ -16,7 +16,7 @@
 //     Give the composed agent one task and print the evidence-backed result (the frontier-harness UX).
 //     --model accepts ANY vendor: "vertex:gemini-3.5-flash" (default), "echo" (offline), or
 //     "openai:gpt-4o-mini" / "anthropic:claude-sonnet-4-6" / "google:gemini-3.5-flash" /
-//     "groq:openai/gpt-oss-120b" / "openrouter:..." / "xai:grok-4" / "deepseek:deepseek-chat" /
+//     "groq:openai/gpt-oss-120b" / "openrouter:..." / "xai:grok-4.3" / "deepseek:deepseek-flash" /
 //     "mistral:mistral-large-latest" — run `agent-harness models` to see which are ready.
 //
 //   agent-harness bench list

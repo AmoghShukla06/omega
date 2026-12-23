@@ -7,7 +7,7 @@ import { defineVendorSmoke } from "./vendor-smoke.ts";
 defineVendorSmoke({
   vendor: "xAI",
   file: "xai",
-  model: "xai:grok-4",
+  model: "xai:grok-4.3",
   needs: ["XAI_API_KEY"],
   standIn: {"XAI_API_KEY": "stand-in"},
   firstUrl: "https://api.x.ai/v1/chat/completions",

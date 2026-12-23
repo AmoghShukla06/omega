@@ -12,7 +12,7 @@ import { captureWire } from "./vendor-wire.ts";
 
 const XAI: VendorCase = {
   model: MODELS.xai,
-  sentModel: "grok-4",
+  sentModel: "grok-4.3",
   endpoint: "https://api.x.ai/v1/chat/completions",
   keyVariable: "XAI_API_KEY",
   example: main
@@ -26,7 +26,7 @@ test("the output block prints the endpoint, the headers and the body fields", as
 
 test("grok: is an alias of xai: the same endpoint, key variable and model name", async () => {
   const provider = createProviderFromModel(MODELS.grok);
-  assert.equal(provider.id, "grok:grok-4", "the provider's id is the whole string");
+  assert.equal(provider.id, "grok:grok-4.3", "the provider's id is the whole string");
   const { requests } = await captureWire(
     [replyExchange(MODELS.grok, { text: "Sunny." })],
     { XAI_API_KEY: "placeholder-key" },
@@ -34,5 +34,5 @@ test("grok: is an alias of xai: the same endpoint, key variable and model name",
   );
   assert.equal(requests[0]!.url, XAI.endpoint);
   assert.equal(requests[0]!.headers.authorization, "Bearer placeholder-key");
-  assert.equal(requests[0]!.recorded.body.model, "grok-4");
+  assert.equal(requests[0]!.recorded.body.model, "grok-4.3");
 });

@@ -132,8 +132,8 @@ Only the key variable changes:
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` (not `GOOGLE_API_KEY`) |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 
 Azure OpenAI, Cohere and models.dev vendors work too: [`describeModelRoute`](../../reference/core/testing.md#describemodelroute) names their variables.

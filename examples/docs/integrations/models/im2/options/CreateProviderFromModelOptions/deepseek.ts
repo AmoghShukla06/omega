@@ -3,7 +3,7 @@
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const deepseek = createProviderFromModel("deepseek:deepseek-chat", {
+  const deepseek = createProviderFromModel("deepseek:deepseek-flash", {
     apiKey: keyFromYourVault, // (1)
     fetch: fetchThroughProxy // (2)
   });
@@ -17,7 +17,7 @@ export async function main(keyFromYourVault: string, fetchThroughProxy: typeof f
 }
 
 export function deepseekForTenant(settings: Record<string, string | undefined>) {
-  return createProviderFromModel("deepseek:deepseek-chat", { env: settings }); // (4)
+  return createProviderFromModel("deepseek:deepseek-flash", { env: settings }); // (4)
 }
 
 if (process.argv[1] === import.meta.filename) await main(process.env.DEEPSEEK_API_KEY ?? "", fetch);

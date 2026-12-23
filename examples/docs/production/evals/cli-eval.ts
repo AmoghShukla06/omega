@@ -36,7 +36,7 @@ async function startChatServer(): Promise<{ server: Server; baseUrl: string; mod
       models.push(parsed.model);
       const question = parsed.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
       const order = /[A-Z]-\d+/.exec(question)?.[0] ?? "unknown";
-      const reply = vendorReply("deepseek:deepseek-chat", { text: `Order ${order} has shipped.` });
+      const reply = vendorReply("deepseek:deepseek-flash", { text: `Order ${order} has shipped.` });
       if (parsed.stream === true) {
         response.writeHead(200, { "content-type": "text/event-stream" });
         for (const event of reply.sse ?? []) {

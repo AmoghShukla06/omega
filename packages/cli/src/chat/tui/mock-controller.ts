@@ -29,7 +29,7 @@ const DEMO_MODELS: readonly TuiModelOption[] = [
   { vendor: "groq", label: "Groq", defaultModel: "llama-3.3-70b", configured: false, via: "none" },
   { vendor: "openrouter", label: "OpenRouter", defaultModel: "auto", configured: false, via: "none" },
   { vendor: "xai", label: "xAI (Grok)", defaultModel: "grok-4", configured: false, via: "none" },
-  { vendor: "deepseek", label: "DeepSeek", defaultModel: "deepseek-chat", configured: false, via: "none" },
+  { vendor: "deepseek", label: "DeepSeek", defaultModel: "deepseek-flash", configured: false, via: "none" },
   { vendor: "mistral", label: "Mistral", defaultModel: "mistral-large", configured: false, via: "none" }
 ];
 
