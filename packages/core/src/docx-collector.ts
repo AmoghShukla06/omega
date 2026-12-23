@@ -243,7 +243,7 @@ export class WordTextCollector {
         const cell = this.#pop("cell");
         const row = this.#containers.at(-1);
         if (cell !== undefined && row?.kind === "row") {
-          row.cells.push(cell.parts.join(" ").replace(/\s*\n\s*/gu, " ").replace(/\|/gu, "\\|").trim());
+          row.cells.push(cell.parts.join(" ").replace(/\s+/gu, (space) => (space.includes("\n") ? " " : space)).replace(/\|/gu, "\\|").trim());
         }
         return;
       }

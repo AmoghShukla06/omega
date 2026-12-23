@@ -295,7 +295,7 @@ export function parseUnderstanding(text: string): TaskUnderstanding {
   const raw = (text ?? "").trim();
 
   // 1. JSON path: grab the first {...} block and parse with synonym-matched keys.
-  const match = raw.match(/\{[\s\S]*\}/);
+  const match = raw.match(/\{(?<!\{[\s\S]*?\{)[\s\S]*\}/);
   if (match) {
     try {
       const parsed: unknown = JSON.parse(match[0]);

@@ -247,7 +247,7 @@ export function parseContractVerificationVerdict(rawText: string): {
   }
   if (counterexamples.length === 0) {
     // Require concrete evidence to send the solver back; without a concrete flaw, abstain rather than nag.
-    const flawMatch = /^\s*(?:[-*]\s*)?(?:FLAW|DEFECT|FAILURE|ISSUE)\s*:\s*(.+)$/imu.exec(text);
+    const flawMatch = /(?:FLAW|DEFECT|FAILURE|ISSUE)(?<=^\s*(?:[-*]\s*)?(?:FLAW|DEFECT|FAILURE|ISSUE))\s*:\s*(.+)$/imu.exec(text);
     if (flawMatch !== null && flawMatch[1]!.trim().length > 0) {
       counterexamples.push(flawMatch[1]!.trim());
     } else {

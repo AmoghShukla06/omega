@@ -28,7 +28,7 @@ export function chatPlanFileDir(workspaceRoot: string): string {
 }
 
 export function chatPlanFilePath(sessionId: string, workspaceRoot: string): string {
-  const safe = sessionId.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 96) || "session";
+  const safe = sessionId.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|(?<!-)-+$/g, "").slice(0, 96) || "session";
   return path.join(chatPlanFileDir(workspaceRoot), `${safe}.md`);
 }
 

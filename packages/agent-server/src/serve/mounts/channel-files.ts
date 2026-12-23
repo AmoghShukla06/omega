@@ -34,7 +34,7 @@ export function plainFilename(name: string, maskValues: (text: string) => string
     if (length + size > WITHHELD_NAME_MAX_LENGTH - 1) break;
     kept += segment; length += size;
   }
-  return `${kept.replace(/\u200b+$/u, "")}…`;
+  return `${kept.replace(/(?<!\u200b)\u200b+$/u, "")}…`;
 }
 
 /**
@@ -61,7 +61,7 @@ export function withheldSummary(output: unknown, maskValues: (text: string) => s
 }
 
 /** A fence line as the gateway's Markdown formatters read one: up to three spaces, then three or more backticks or tildes. */
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,}(?!~))([^`]*)$/;
 
 /**
  * The line that closes a fenced code block `text` leaves open at its end, read by the gateway formatters' rule (a closing line

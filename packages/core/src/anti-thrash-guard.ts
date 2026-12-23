@@ -125,7 +125,7 @@ export function failureSignature(text: string): Set<string> {
   const normalized = String(text)
     .toLowerCase()
     // drop path-like tokens entirely (any token containing a slash) — paths are incidental, not the failure.
-    .replace(/\S*[/\\]\S*/g, " ")
+    .replace(/\S+/g, (token) => (/[/\\]/.test(token) ? " " : token))
     // drop digit runs (line numbers, offsets, ids, hex) — "at line 42" vs "at line 99" is the SAME failure.
     .replace(/[0-9]+/g, " ")
     // collapse remaining punctuation to spaces.

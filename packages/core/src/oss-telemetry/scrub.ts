@@ -16,7 +16,7 @@ const MAX_STACK_LINES = 25;
 // Build secret detection patterns cleanly without embedding literal secret fixtures.
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
-  [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
+  [/\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
   [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
   [/\b(?:phc|phx)_[A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
   [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{12,}\b/g, "<redacted-token>"],
@@ -45,7 +45,7 @@ const SAFE_TYPE_RE = /[^A-Za-z0-9_.$:-]/g;
 const PACKAGE_ANCHOR_RE = /(?:^|[\\/])((?:packages|sdks|integrations|node_modules)[\\/][^\s):"'']+)/;
 const FILE_URL_RE = /file:\/\/\/?[^\s)'"]+/gi;
 const URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|rediss?|mongodb(?:\+srv)?|amqps?|ftps?|mysql):\/\/[^\s)'"<>]+/gi;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/g; // a run without an address is read once and kept
 const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
 const UNIX_HOME_RE = /(?:\/Users|\/home)\/[^/\s:)'"]+/g;
 const UNIX_ROOT_HOME_RE = /\/root(?=\/|$)/g;
@@ -108,7 +108,7 @@ export function scrubTelemetryString(input: string, options: OssTelemetryScrubOp
     out = regExpReplace(out, pattern, replacement);
   }
 
-  out = regExpReplace(out, EMAIL_RE, "<email>");
+  out = regExpReplace(out, EMAIL_RE, (run) => (run.includes("@") ? "<email>" : run));
   out = regExpReplace(out, IPV4_RE, "<ip>");
   out = regExpReplace(out, UNIX_HOME_RE, "<home>");
   out = regExpReplace(out, UNIX_ROOT_HOME_RE, "<home>");

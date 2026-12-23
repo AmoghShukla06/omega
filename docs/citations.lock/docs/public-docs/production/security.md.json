@@ -84,7 +84,7 @@
       "packages/memory/src/guards/gate.ts:245-267": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "4c1cf6a18baf" }],
       "packages/memory/src/guards/gate.ts:324-344": [{ "text": "const blockedBy = Array.from(", "sha": "16a9b00d1b37" }],
       "packages/memory/src/guards/poison-heuristics.ts:143-157": [{ "text": "/**", "sha": "11321874d1e6" }],
-      "packages/memory/src/guards/secret-scan.ts:486-523": [{ "text": "/**", "sha": "7e47e1aca382" }],
+      "packages/memory/src/guards/secret-scan.ts:486-523": [{ "text": "/**", "sha": "3745618cdcea" }],
       "packages/memory/src/memory-deletion.ts:120-129": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "98f37900e31c" }, { "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "98f37900e31c" }],
       "packages/memory/src/memory-explain.ts:195": [{ "text": "export async function explainMemoryRecall(", "sha": "b06280036923" }],
       "packages/memory/src/memory-portability.ts:220-465": [{ "text": "/** Seal a record set into a portable bundle. Pure. */", "sha": "73d6e2132ce2" }],

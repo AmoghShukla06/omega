@@ -175,8 +175,8 @@ function collapseLineBreaksForSecretScan(text: string): { readonly collapsed: st
   return { collapsed: chars.join(""), origin };
 }
 
-/** Build a detector from a regex whose every match is a finding. */
-function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): GuardDetector {
+/** Build a detector from a regex whose every match is a finding, or every match that holds `mark`. */
+function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp, mark = ""): GuardDetector {
   return {
     id,
     class: klass,
@@ -186,7 +186,7 @@ function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): Gu
       // regExpMatchAll matches on its own copy of the pattern, made through the getters captured at load.
       for (const match of regExpMatchAll(clean, pattern)) {
         const value = match[0];
-        if (match.index === undefined || value.length === 0) {
+        if (match.index === undefined || value.length === 0 || !value.includes(mark)) {
           continue;
         }
         findings.push({
@@ -201,8 +201,8 @@ function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): Gu
   };
 }
 
-const JWT_COMPACT_PATTERN = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g;
-const JWT_SPACED_DOT_PATTERN = /\beyJ[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}\b/g;
+const JWT_COMPACT_PATTERN = /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g;
+const JWT_SPACED_DOT_PATTERN = /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}\b/g;
 
 /**
  * JWT detector: catches standard JWTs, JWTs padded with zero-width/invisible characters, JWTs with
@@ -513,8 +513,8 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`), including line-wrapped or zero-width-padded forms.
   jwtDetector,
   // Credentials embedded in URLs: scheme://user:password@host...
-  regexDetector("secret.basic-auth-url", "secret", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
-  regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g),
+  regexDetector("secret.basic-auth-url", "secret", /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
+  regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/g, "@"), // a run without an address is read once
   // Compact E.164 phone numbers (+ country code, 8-15 digits total).
   regexDetector("pii.phone-e164", "pii", /\+[1-9]\d{7,14}\b/g),
   creditCardDetector,

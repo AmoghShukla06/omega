@@ -132,7 +132,7 @@ function extractText(response: ModelResponse): string {
 }
 
 function extractJsonObject(text: string): unknown | undefined {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/.exec(text);
   const body = (fenced?.[1] ?? text).trim();
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");

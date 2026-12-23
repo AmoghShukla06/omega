@@ -72,7 +72,7 @@ export function extractCrawlLinks(html: string, baseUrl: string): string[] {
   // stores its menu.
   const out: string[] = [];
   const seen = new Set<string>();
-  const anchor = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>/gi;
+  const anchor = /<a\b(?<!<a\b[^>]*?<a)(?=[^>]*>)[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>/gi;
   for (let match = anchor.exec(html); match !== null; match = anchor.exec(html)) {
     const href = match[1] ?? match[2] ?? match[3] ?? "";
     if (href.length === 0) {

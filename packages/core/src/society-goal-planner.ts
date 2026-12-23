@@ -328,7 +328,7 @@ function textOf(response: ModelResponse): string {
 
 /** The JSON object in a planner reply, or undefined when there is none that parses. */
 function replyObject(text: string): Record<string, unknown> | undefined {
-  const match = /\{[\s\S]*\}/.exec(text);
+  const match = /\{(?<!\{[\s\S]*?\{)[\s\S]*\}/.exec(text);
   if (match === null) return undefined;
   try {
     const parsed: unknown = JSON.parse(match[0]);
