@@ -6,6 +6,7 @@ import { createFailedTurnRecord, failedTurnMessage } from "./turn-checkpoint.js"
 import {
   cleanSessionSaveFixtures,
   openWindow,
+  printed,
   runLineChat,
   savedTranscripts,
   ScriptedModel,
@@ -57,9 +58,10 @@ describe("a failed turn in the conversation", () => {
         ),
       ).toHaveLength(1),
     );
-    expect(resumed.seen.messages.map((message) => message.text).join("\n")).not.toContain(
-      "MARKER-1",
-    );
+    // The card itself may quote the provider's short reason; the raw response is never shown, and no answer row holds it.
+    expect(printed(resumed.seen)).not.toContain('{"error"');
+    const answers = resumed.seen.messages.filter((message) => message.role === "assistant");
+    expect(answers.map((message) => message.text).join("\n")).not.toContain("MARKER-1");
   });
 
   it("editing a later message keeps the failure card, not the note a model reads", async () => {
