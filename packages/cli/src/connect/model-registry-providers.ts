@@ -13,6 +13,7 @@
 import type { CustomProviderCapabilities, CustomProviderDef } from "../chat/custom-providers/types.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
+import { stopStartupProgress } from "../startup-progress.js";
 import type { ModelLimits } from "@omega/core";
 import {
   findOverlayModel,
@@ -24,9 +25,9 @@ import {
 } from "./model-registry-overlay.js";
 import {
   isProjectProviderConfirmed,
-  PROJECT_PROVIDER_UNCONFIRMED,
-  projectProviderConflict,
-  projectProviderDigest,
+  keepProvidersOfEarlierRelease,
+  projectProviderEntry,
+  projectProviderUnconfirmed,
 } from "./project-provider-boundary.js";
 
 /** Why no request may go to an overlay provider, or undefined when one may. Everything that sends to one asks this. */
@@ -38,12 +39,18 @@ export function overlayProviderRefusal(
   if (provider.layer !== "project") return undefined;
   if (!directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env }))
     return "defined in this project's .omega/models.json, and this folder is not trusted (/trust)";
-  const digest = projectProviderDigest(provider.id, provider);
+  const kept = keepProvidersOfEarlierRelease(registry.projectRoot, env);
+  if (kept !== undefined) {
+    // The start's elapsed time stands on the line this one is to have.
+    stopStartupProgress();
+    process.stderr.write(`omega: ${kept}\n`);
+  }
+  const entry = projectProviderEntry(provider.id, provider, registry, env);
   const why =
-    projectProviderConflict(provider.id, provider, registry, env) ??
-    (isProjectProviderConfirmed(registry.projectRoot, provider.id, digest, env)
+    entry.conflict ??
+    (isProjectProviderConfirmed(registry.projectRoot, entry, env)
       ? undefined
-      : PROJECT_PROVIDER_UNCONFIRMED);
+      : projectProviderUnconfirmed(entry));
   return why !== undefined ? `defined in this project's .omega/models.json: ${why}` : undefined;
 }
 
@@ -92,7 +99,7 @@ export function waitingOverlayProviders(
     .filter(
       (provider) =>
         overlayProviderRefusal(provider, registry, env) !== undefined &&
-        projectProviderConflict(provider.id, provider, registry, env) === undefined,
+        projectProviderEntry(provider.id, provider, registry, env).conflict === undefined,
     )
     .map(({ id, defaultModel }) => ({
       id,

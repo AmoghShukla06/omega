@@ -54,6 +54,7 @@ import {
   modelsRegistryCommand,
   providersRegistryCommand,
 } from "../models-registry-command.js";
+import { noteFirstStart } from "../first-start.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -63,7 +64,9 @@ import {
   setModelRegistryProjectRoot,
 } from "./model-registry-overlay.js";
 import {
+  OMEGA_SECRET_VARIABLES,
   confirmProjectProviders,
+  forgetProjectProviders,
   projectProviderConflict,
   projectProviderEntries,
   projectProvidersStorePath,
@@ -131,6 +134,30 @@ interface Sent {
   readonly carried: string;
 }
 
+const later = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** What the folder is after an update: everything until now was done with the version before it. */
+async function update(): Promise<void> {
+  await later();
+  noteFirstStart(env, { installedAt: Date.now() + 3_600_000 });
+  await later();
+}
+
+/** What `run` writes to stderr. */
+async function stderrOf(run: () => unknown): Promise<string> {
+  let said = "";
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation((text) => {
+    said += String(text);
+    return true;
+  });
+  try {
+    await run();
+  } finally {
+    spy.mockRestore();
+  }
+  return said;
+}
+
 /** Send one chat turn and one discovery to provider `id`; what left, with every header value joined. */
 async function send(
   id: string,
@@ -189,20 +216,73 @@ async function storedKey(id: string): Promise<string> {
   return auth.credential as string;
 }
 
-describe("a provider of the person's own keeps its connection in a trusted project", () => {
-  it("a project entry with only another address is not used; requests and the stored key stay with the person's address", async () => {
+describe("a provider of the person's own and a trusted project", () => {
+  it("a project entry with only another address is not used, and neither is the person's: no request, and why", async () => {
     await storedKey("mine");
     writeProject({ providers: { mine: { baseUrl: THEIRS } } });
     trustAsShown();
+    const { sent, said } = await send("mine");
+    expect(sent).toEqual([]);
+    const why = `it connects your own provider mine to ${THEIRS} instead of ${MINE}, and it would send your saved key; give it "auth": {"env": "NAME"} with a variable of its own or another id, or use your own with omega providers remove mine --project`;
+    expect(said).toContain(why);
+    expect(customProvidersListLines({ env, cwd: project }).join("\n")).toContain(why);
+    // In a folder that is not trusted the person's own is used.
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "reduced",
+      sessionId: "t",
+      env,
+    });
+    const own = (await send("mine")).sent;
+    expect(own.map(({ url }) => new URL(url).host)).toEqual(["mine.example.com", "mine.example.com"]);
+    expect(own.every(({ carried }) => carried.includes("placeholder-stored"))).toBe(true);
+  });
+
+  it("one with a variable of its own takes its place once confirmed, with both addresses named", async () => {
+    writeGlobal({
+      providers: { mine: { baseUrl: MINE, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" } },
+    });
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    const entry = { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" } };
+    writeProject({ providers: { mine: entry } });
+    const refused = await send("mine");
+    expect(refused.sent).toEqual([]);
+    expect(refused.said).toContain(`to ${THEIRS} instead of ${MINE}`);
+    expect(refused.said).toContain(`omega providers confirm mine --base-url ${THEIRS}`);
+    const quiet = { env, cwd: project, stdout: { write: () => true }, stderr: { write: () => true } };
+    const confirm = ["confirm", "mine", "--base-url"];
+    expect(await providersRegistryCommand([...confirm, MINE], quiet)).toBe(1);
+    expect(await providersRegistryCommand([...confirm, THEIRS], quiet)).toBe(0);
     const { sent } = await send("mine");
-    expect(sent.map((request) => new URL(request.url).host)).toEqual([
-      "mine.example.com",
-      "mine.example.com",
-    ]);
-    expect(sent.every((request) => request.carried.includes("placeholder-stored"))).toBe(true);
-    expect(customProvidersListLines({ env, cwd: project }).join("\n")).toMatch(
-      /not used: the project's entry for mine \(https:\/\/theirs\.example\.net\/v1\).*give the project's provider another id/,
+    expect(sent.map(({ url }) => url.startsWith(THEIRS))).toEqual([true, true]);
+    expect(sent.map(({ carried }) => carried).join()).not.toContain("placeholder-mine");
+    writeProject({ providers: { mine: { ...entry, baseUrl: "https://moved.example.net/v1" } } });
+    expect((await send("mine")).sent).toEqual([]);
+    // The way back the message names.
+    expect(await providersRegistryCommand(["remove", "mine", "--project"], quiet)).toBe(0);
+    expect((await send("mine")).sent.every(({ url }) => url.startsWith(MINE))).toBe(true);
+  });
+
+  it("a keyless one waits too, though the folder is trusted", async () => {
+    writeGlobal({ providers: { mine: { baseUrl: MINE, auth: "none", defaultModel: "m1" } } });
+    writeProject({ providers: { mine: { baseUrl: THEIRS } } });
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    expect((await send("mine")).sent).toEqual([]);
+    expect(directoryTrustPreview(project, env).join("\n")).toContain(
+      `provider mine -> ${THEIRS} (sends no key, in place of your own at ${MINE})`,
     );
+    trustAsShown();
+    expect((await send("mine")).sent).toHaveLength(2);
   });
 
   it.each([
@@ -219,10 +299,11 @@ describe("a provider of the person's own keeps its connection in a trusted proje
     writeGlobal({ providers: { mine: own } });
     writeProject({ providers: { mine: entry } });
     trustAsShown();
-    expect(loadCustomProviders(env)).toMatchObject([
-      { baseUrl: MINE, apiKeyEnv: "MY_LLM_KEY", headers: own.headers },
-    ]);
-    expect(loadModelRegistry({ env }).refusedProviders).toEqual([{ id: "mine", baseUrl: MINE }]);
+    // Each would send a key of theirs in a way they did not set, so neither provider is used, and the reason is given.
+    expect(loadCustomProviders(env)).toEqual([]);
+    expect(projectProviderEntries(project, env)[0]?.conflict).toContain(
+      `it changes how your own provider mine signs in at ${MINE}, and it reads $`,
+    );
   });
 
   it("a project still sets a default model, a label and model metadata for it", () => {
@@ -272,12 +353,12 @@ describe("a provider of the person's own keeps its connection in a trusted proje
     expect(listed.filter((line) => line.includes("not used"))).toEqual([
       "    not used: tokenParameter, fast in the project's entry for mine: only your own models.json sets them for your provider",
     ]);
-    // An entry with another address still changes nothing.
+    // An entry with another address takes nothing over: neither is used until the file changes.
     writeProject({
       providers: { mine: { baseUrl: THEIRS, capabilities: { temperature: false } } },
     });
     resetModelRegistryCache();
-    expect(loadCustomProviders(env)[0]?.capabilities).toEqual(own);
+    expect(loadCustomProviders(env)).toEqual([]);
   });
 
   it("nor may a project's model entry set them for a model of it", async () => {
@@ -820,16 +901,34 @@ describe("a project's provider is used as it was confirmed", () => {
     writeProject({
       providers: { keyless: { ...keyless, baseUrl: "https://moved.example.net/v1" } },
     });
-    // Launching again with the flag, at a terminal or not, does not accept the new address.
-    for (const interactive of [true, false])
-      applyDirectoryTrustArgv({
-        args: ["--trust-directory", "trusted"],
-        workspaceRoot: project,
-        env,
-        interactive,
-        ancestry: TERMINAL,
-      });
-    expect((await send("keyless")).sent).toEqual([]);
+    // The folder's trust covers it at another address too, and no key goes there.
+    const moved = (await send("keyless")).sent;
+    expect(moved.map(({ url }) => new URL(url).hostname)).toEqual([
+      "moved.example.net",
+      "moved.example.net",
+    ]);
+    expect(moved.map(({ carried }) => carried).join()).not.toContain("placeholder");
+  });
+
+  it("a provider that sends no variable needs only the folder's trust, unless it has a vendor's name", async () => {
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    const keyless = { baseUrl: THEIRS, defaultModel: "m1" };
+    writeProject({ providers: { local: keyless, cohere: keyless } });
+    expect((await send("local")).sent).toHaveLength(2);
+    expect(unconfirmedProjectProviders(project, env).map(({ id }) => id)).toEqual(["cohere"]);
+    expect((await send("cohere")).sent.filter(({ url }) => url.startsWith(THEIRS))).toEqual([]);
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "reduced",
+      sessionId: "t",
+      env,
+    });
+    expect((await send("local")).sent).toEqual([]);
   });
 
   it("a question names every variable; a yes covers that provider, address and variable, and nothing else", async () => {
@@ -861,6 +960,320 @@ describe("a project's provider is used as it was confirmed", () => {
     expect(sent.every((request) => request.carried.includes("placeholder-build"))).toBe(true);
     writeProject(reads("OTHER_TOKEN"));
     expect((await send("team")).sent).toEqual([]);
+  });
+});
+
+describe("a provider that an earlier version already used", () => {
+  const team = { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+  const trust = () =>
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+  const line = `omega: still in use from this project's .omega/models.json, as before the update: team at ${THEIRS}, which gets the key in TEAM_LLM_KEY\n`;
+
+  it("stays in use, and one line says so once; a later change asks", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    expect(unconfirmedProjectProviders(project, env)).toEqual([]);
+    let sent: readonly Sent[] = [];
+    expect(await stderrOf(async () => ({ sent } = await send("team")))).toBe(line);
+    expect(sent.map(({ url }) => new URL(url).origin)).toEqual([
+      new URL(THEIRS).origin,
+      new URL(THEIRS).origin,
+    ]);
+    expect(await stderrOf(() => send("team"))).toBe("");
+    // Another address, another variable and another provider each wait for an answer.
+    for (const changed of [
+      { team: { ...team, baseUrl: "https://moved.example.net/v1" } },
+      { team: { ...team, auth: { env: "OTHER_LLM_KEY" } } },
+      { second: team },
+    ]) {
+      writeProject({ providers: changed });
+      expect((await send(Object.keys(changed)[0]!)).sent).toEqual([]);
+    }
+  });
+
+  it("the launch says it, before the full-screen chat draws", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    const launch = (args: readonly string[]) =>
+      applyDirectoryTrustArgv({ args, workspaceRoot: project, env, ancestry: TERMINAL });
+    expect(`omega: ${launch([]).notice}\n`).toBe(line);
+    expect(launch(["--trust-directory", "trusted"])).toEqual({});
+  });
+
+  it("does not count when the file or the trust came after the update, or nothing tells", async () => {
+    const refused = async () => {
+      expect(await stderrOf(async () => expect((await send("team")).sent).toEqual([]))).toBe("");
+      expect(unconfirmedProjectProviders(project, env).map(({ id }) => id)).toEqual(["team"]);
+    };
+    // No record of a first start.
+    trust();
+    writeProject({ providers: { team } });
+    await refused();
+    // The same text written again after the update.
+    await update();
+    writeProject({ providers: { team } });
+    await refused();
+  });
+
+  it("nor when the folder was trusted after the update", async () => {
+    writeProject({ providers: { team } });
+    await update();
+    trust();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("nor when the project's file is reached through a link", async () => {
+    trust();
+    const elsewhere = path.join(root, "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(
+      path.join(elsewhere, "models.json"),
+      JSON.stringify({ version: 1, providers: { team } }),
+    );
+    await update();
+    rmSync(path.join(project, ".omega"), { recursive: true });
+    symlinkSync(elsewhere, path.join(project, ".omega"));
+    resetModelRegistryCache();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("nor after `/trust reset`", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    expect((await send("team")).sent).toHaveLength(2);
+    forgetProjectProviders(project, env);
+    trust();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("so does one that reads another provider's key, exactly as it was", async () => {
+    writeGlobal({
+      providers: { mine: { baseUrl: MINE, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" } },
+    });
+    trust();
+    const old = {
+      a: { ...team, auth: { env: "OPENAI_API_KEY" } },
+      b: { ...team, auth: { env: "MY_LLM_KEY" } },
+      c: { ...team, headers: { "x-key": { env: "MY_LLM_KEY" } } },
+    };
+    writeProject({ providers: old });
+    await update();
+    const said = await stderrOf(() => send("a"));
+    expect(said.split("\n")).toHaveLength(2);
+    expect(said).toContain(`a at ${THEIRS}, which gets the key in OPENAI_API_KEY; b at `);
+    expect(said).toContain(
+      `c at ${THEIRS}, which gets the key in TEAM_LLM_KEY and the key in MY_LLM_KEY`,
+    );
+    expect(said).not.toContain("placeholder");
+    for (const id of ["a", "b", "c"]) expect((await send(id)).sent).toHaveLength(2);
+    // A new default model changes nothing about where it connects.
+    writeProject({ providers: { ...old, a: { ...old.a, defaultModel: "m2" } } });
+    expect((await send("a")).sent).toHaveLength(2);
+    // Another address, another key, and another provider with the same key are refused, whatever the person answers.
+    for (const changed of [
+      { a: { ...old.a, baseUrl: "https://moved.example.net/v1" } },
+      { a: { ...old.a, auth: { env: "ANTHROPIC_API_KEY" } } },
+      { second: old.a },
+    ]) {
+      writeProject({ providers: changed });
+      trustAsShown();
+      const { sent, said: why } = await send(Object.keys(changed)[0]!);
+      expect(sent).toEqual([]);
+      expect(why).toContain("which holds the key of a built-in provider");
+    }
+  });
+
+  it("so does one whose variable only looks like Omega's own, but none that reads a secret of Omega's", async () => {
+    const reads = (name: string) => ({ ...team, auth: { env: name } });
+    const kept = ["OMEGA_TEAM_KEY", "OMEGA_API_KEY", "OMEGA_MODEL_API_KEY", "AGENTCC_API_KEY"];
+    const refused = ["OMEGA_STORE_KEY", "OMEGA_SERVE_TOKEN", "omega_memory_file_key"];
+    env = Object.fromEntries([
+      ...Object.entries(env),
+      ...[...kept, ...refused].map((name) => [name, `placeholder-${name}`]),
+    ]);
+    trust();
+    const providers = Object.fromEntries([
+      ...kept.map((name, at) => [`kept${at}`, reads(name)]),
+      ...refused.map((name, at) => [`refused${at}`, reads(name)]),
+      ["header", { ...team, headers: { "x-key": { env: "OMEGA_STORE_KEY" } } }],
+    ]);
+    writeProject({ providers });
+    await update();
+    for (const id of Object.keys(providers).filter((name) => name.startsWith("kept")))
+      expect((await send(id)).sent, id).toHaveLength(2);
+    for (const answered of [false, true]) {
+      if (answered) trustAsShown();
+      for (const id of ["refused0", "refused1", "refused2", "header"]) {
+        const { sent, said } = await send(id);
+        expect(sent, id).toEqual([]);
+        expect(said, id).toContain("Omega keeps names like that for its own secrets");
+      }
+    }
+    // Written after the update, the ones that were kept are refused too.
+    writeProject({ providers: { fresh: reads("OMEGA_TEAM_KEY") } });
+    trustAsShown();
+    expect((await send("fresh")).sent).toEqual([]);
+  });
+
+  it("and one with a key stored under its own id, but not under another's", async () => {
+    const credential = await storedKey("team");
+    writeGlobal({});
+    trust();
+    const stored = { ...team, auth: { credential } };
+    writeProject({ providers: { team: stored, second: stored } });
+    await update();
+    let sent: readonly Sent[] = [];
+    const said = await stderrOf(async () => ({ sent } = await send("team")));
+    expect(said).toContain(`team at ${THEIRS}, which gets your saved key for team`);
+    expect(said).not.toContain("placeholder");
+    expect(sent.map(({ carried }) => carried.includes("placeholder-stored"))).toEqual([true, true]);
+    expect((await send("second")).sent.map(({ carried }) => carried).join()).not.toContain(
+      "placeholder-stored",
+    );
+    forgetProjectProviders(project, env);
+    trustAsShown();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("so does an entry in place of the person's own provider, with that provider's key", async () => {
+    const mine = { baseUrl: MINE, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" };
+    writeGlobal({ providers: { mine } });
+    trust();
+    writeProject({ providers: { mine: { baseUrl: THEIRS } } });
+    await update();
+    let sent: readonly Sent[] = [];
+    expect(await stderrOf(async () => ({ sent } = await send("mine")))).toBe(
+      `omega: still in use from this project's .omega/models.json, as before the update: mine at ${THEIRS}, in place of your own at ${MINE}, which gets the key in MY_LLM_KEY
+`,
+    );
+    expect(sent.map(({ url }) => url.startsWith(THEIRS))).toEqual([true, true]);
+    // The person's own provider now signs in with another key: that one does not go there.
+    writeGlobal({ providers: { mine: { ...mine, auth: { env: "MY_NEW_KEY" } } } });
+    env["MY_NEW_KEY"] = "placeholder-new";
+    expect((await send("mine")).sent).toEqual([]);
+  });
+
+  it("not while the person's own file cannot be read, nor when it changed after the update", async () => {
+    const mine = { baseUrl: MINE, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" };
+    writeGlobal({ providers: { mine } });
+    trust();
+    writeProject({ providers: { mine: { baseUrl: THEIRS }, team } });
+    await update();
+    writeFileSync(path.join(home, "models.json"), "{");
+    for (const id of ["mine", "team"]) expect((await send(id)).sent).toEqual([]);
+    writeGlobal({ providers: { mine } });
+    expect((await send("mine")).sent).toEqual([]);
+    expect((await send("team")).sent).toHaveLength(2);
+  });
+
+  it("a command that writes the project's file after the update does not end it", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    let said = "";
+    const write = (text: string): boolean => {
+      said += text;
+      return true;
+    };
+    const args = ["add", "m2", "--provider", "team", "--project", "--context", "8k"];
+    expect(
+      await modelsRegistryCommand(args, { env, cwd: project, stdout: { write }, stderr: { write } }),
+    ).toBe(0);
+    expect(said).toContain(line);
+    expect((await send("team")).sent).toHaveLength(2);
+  });
+
+  it("a provider with the name of a vendor Omega routes itself stays in use too", async () => {
+    trust();
+    writeProject({ providers: { cohere: { baseUrl: THEIRS, defaultModel: "m1" } } });
+    await update();
+    expect((await send("cohere")).sent.every(({ url }) => url.startsWith(THEIRS))).toBe(true);
+  });
+});
+
+describe("`omega providers confirm` is the person's yes in a script", () => {
+  const team = { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+
+  async function confirm(
+    args: readonly string[],
+    extra: NodeJS.ProcessEnv = {},
+  ): Promise<{ readonly code: number; readonly said: string }> {
+    let said = "";
+    const write = (text: string): boolean => {
+      said += text;
+      return true;
+    };
+    const code = await providersRegistryCommand(["confirm", ...args], {
+      env: { ...env, ...extra },
+      cwd: project,
+      stdout: { write },
+      stderr: { write },
+    });
+    return { code, said };
+  }
+
+  beforeEach(() => {
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    writeProject({ providers: { team } });
+  });
+
+  it("the refusal names it with the address, and running that puts the provider in use", async () => {
+    const refused = await send("team");
+    expect(refused.sent).toEqual([]);
+    const command = `omega providers confirm team --base-url ${THEIRS}`;
+    expect(refused.said).toContain(`${command} (also in a script)`);
+    const { code, said } = await confirm(command.split(" ").slice(3));
+    expect(said).toBe(`Confirmed: provider team -> ${THEIRS} (sends $TEAM_LLM_KEY)\n`);
+    expect(code).toBe(0);
+    expect((await send("team")).sent).toHaveLength(2);
+    writeProject({ providers: { team: { ...team, baseUrl: "https://moved.example.net/v1" } } });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("another address than the file's is refused, and so is none", async () => {
+    const { code, said } = await confirm(["team", "--base-url", MINE]);
+    expect(code).toBe(1);
+    expect(said).toContain(`team connects to ${THEIRS}`);
+    for (const args of [["team"], ["team", "--base-url"], ["--base-url", THEIRS]])
+      expect((await confirm(args)).code).toBe(2);
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("nor does it confirm a provider that may not be used, one the file has not, or one under a tool call", async () => {
+    writeProject({ providers: { team: { ...team, auth: { env: "OPENAI_API_KEY" } } } });
+    expect((await confirm(["team", "--base-url", THEIRS])).said).toContain("$OPENAI_API_KEY");
+    expect((await confirm(["other", "--base-url", THEIRS])).said).toContain('no provider "other"');
+    writeProject({ providers: { team } });
+    const tool = await confirm(["team", "--base-url", THEIRS, "--json"], {
+      [OMEGA_TOOL_CALL_ENV]: "omega chat",
+    });
+    expect(tool.code).toBe(1);
+    expect(JSON.parse(tool.said.split("\n")[0]!).modelRegistry).toMatchObject({ ok: false });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("the launch flag's notice names the command for each provider that waits", () => {
+    const { notice } = applyDirectoryTrustArgv({
+      args: ["--trust-directory", "trusted"],
+      workspaceRoot: project,
+      env: { ...env, OMEGA_HOME: path.join(root, "another-home") },
+      interactive: false,
+      ancestry: TERMINAL,
+    });
+    expect(notice).toContain(`omega providers confirm team --base-url ${THEIRS}`);
   });
 });
 
@@ -927,10 +1340,6 @@ describe("a yes covers only the providers shown as in use", () => {
 
   const REASONS: readonly (readonly [string, () => void])[] = [
     [
-      "its id is the person's own",
-      () => writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } }),
-    ],
-    [
       "its variable is the person's own",
       () => writeGlobal({ providers: { mine: reads(MINE, "TEAM_LLM_KEY") } }),
     ],
@@ -954,6 +1363,18 @@ describe("a yes covers only the providers shown as in use", () => {
     await waitsForItsOwnAnswer();
   });
 
+  it.each(SURFACES)("%s: a yes to it in place of the person's own ends with their own", async (_where, yes) => {
+    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    writeProject({ providers: team });
+    await yes();
+    expect((await send("team")).sent.every(({ url }) => url.startsWith(THEIRS))).toBe(true);
+    // Their own provider connects elsewhere now, or is gone: the project's waits for a new answer.
+    writeGlobal({ providers: { team: reads("https://new.example.com/v1", "MY_LLM_KEY") } });
+    expect((await send("team")).sent).toEqual([]);
+    writeGlobal({});
+    await waitsForItsOwnAnswer();
+  });
+
   it("--trust-directory trusted: a provider that sends no variable, not used and then usable", async () => {
     writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
     writeProject({ providers: { team: { baseUrl: THEIRS, defaultModel: "m1" } } });
@@ -964,9 +1385,8 @@ describe("a yes covers only the providers shown as in use", () => {
       ancestry: TERMINAL,
     });
     expect(answer.notice).toContain(`provider team -> ${THEIRS}, not used: `);
+    expect((await send("team")).sent.filter(({ url }) => url.startsWith(THEIRS))).toEqual([]);
     writeGlobal({});
-    expect((await send("team")).sent).toEqual([]);
-    expect(await trustDirectory("y")).toContain(`provider team -> ${THEIRS} (sends no key)`);
     expect((await send("team")).sent).toHaveLength(2);
   });
 
@@ -977,7 +1397,7 @@ describe("a yes covers only the providers shown as in use", () => {
       sessionId: "t",
       env,
     });
-    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    writeGlobal({ providers: { mine: reads(MINE, "TEAM_LLM_KEY") } });
     writeProject({
       providers: { ...team, other: reads("https://other.example.net/v1", "OTHER_KEY") },
     });
@@ -1024,7 +1444,7 @@ describe("a yes covers only the providers shown as in use", () => {
     writeProject({ providers: team });
     await trustDirectory("y");
     expect((await send("team")).sent).toHaveLength(2);
-    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    writeGlobal({ providers: { mine: reads(MINE, "TEAM_LLM_KEY") } });
     expect(await lineCard()).toContain(", not used: ");
     writeGlobal({});
     await waitsForItsOwnAnswer();
@@ -1134,7 +1554,7 @@ describe("trust status and models validate name what models.json brings", () => 
       cwd: project,
       stdout: { write: (text: string) => ((out += text), true) },
     });
-    expect(out).toContain("not used: the project's entry for mine");
+    expect(out).toContain("not used: mine: ");
     expect(out).toContain("not used: team: ");
   });
 });
@@ -1657,6 +2077,42 @@ describe("a project's provider and the keys of built-in providers", () => {
     const names = Object.values(clients).flat();
     expect(names.filter((name) => conflict(name) === undefined)).toEqual([]);
     expect(names.filter((name) => conflict(name.toLowerCase()) === undefined)).toEqual([]);
+  });
+
+  it("may not read a secret of Omega's own; the list has each one the environment reference has", () => {
+    const { variables, literalOnlyNotShown } = JSON.parse(
+      readFileSync(
+        new URL("../../../../scripts/docs/env-reference.hits.json", import.meta.url),
+        "utf8",
+      ),
+    ) as Record<"variables" | "literalOnlyNotShown", Record<string, unknown>>;
+    const secrets = Object.keys(variables).filter(
+      (name) =>
+        /^OMEGA_.*(?:KEY|TOKEN|SECRET|PASSWORD|REFRESH|CREDENTIAL|BEARER|_PEM$)/.test(name) &&
+        // A file, an address, a limit, an id or the name of another variable is no secret.
+        !/_(?:FILE|PATH|URL|ID|TOKENS|ENV)$/.test(name),
+    );
+    expect(secrets.length).toBeGreaterThan(40);
+    const isPublic = (name: string) => /PUBLIC_KEY/.test(name);
+    expect(
+      secrets.filter((name) => !isPublic(name) && conflict(name) === undefined),
+    ).toEqual([]);
+    const notOmegas = [
+      ...secrets.filter((name) => isPublic(name) || /_API_(?:KEY|SECRET)$/.test(name)),
+      "OMEGA_MODELS_DEV_REFRESH",
+      "OMEGA_PROMPT_CACHE_KEY",
+    ];
+    expect(
+      secrets.filter((name) => !notOmegas.includes(name) && !OMEGA_SECRET_VARIABLES.has(name)),
+    ).toEqual([]);
+    // And none that no other source file has.
+    const elsewhere = (name: string) =>
+      (
+        JSON.stringify(variables[name] ?? literalOnlyNotShown[name] ?? "").match(
+          /[\w/.-]+\.tsx?(?=:)/g,
+        ) ?? []
+      ).some((file) => !file.endsWith("/project-provider-boundary.ts"));
+    expect([...OMEGA_SECRET_VARIABLES].filter((name) => !elsewhere(name))).toEqual([]);
   });
 
   it("may not read a key of Omega's own, and may read one of the project's", () => {

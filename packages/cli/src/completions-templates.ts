@@ -114,6 +114,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "catalog", summary: "every provider, endpoint and model Omega can route to" },
       { name: "add", summary: "add a provider account (--key-stdin)" },
       { name: "edit", summary: "change an account label or endpoint in place" },
+      { name: "confirm", summary: "use a provider of this project's models.json (--base-url names its address)" },
       { name: "rotate", summary: "check and replace an account's stored API key" },
       { name: "remove", summary: "remove a provider account" },
       { name: "default", summary: "set a provider's default account" },

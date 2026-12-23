@@ -108,6 +108,7 @@ export const ANSWER_CONSUMERS: Readonly<Record<string, string>> = {
  */
 export const NON_GATING_READERS: Readonly<Record<string, string>> = {
   "chat/directory-trust-argv.ts": "--trust-directory compares the decision being asserted with the one recorded (re-decision rules)",
+  "connect/project-provider-boundary.ts": "when the folder was trusted, to tell whether an earlier release already used its providers (connect/model-registry-providers.ts reads the trust itself through the predicate)",
   "chat/directory-trust-command.ts": "omega permissions trust-directory compares the decision being recorded with the one recorded",
   "chat/tui/App.tsx": "the /trust card's current-state line and the note after a choice (wording only)",
   "chat/directory-trust-line-card.ts": "line mode's trust card: which note follows the operator's answer (wording only)",

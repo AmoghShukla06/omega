@@ -10,7 +10,7 @@
       "packages/cli/src/cli-main.ts:1722": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
       "packages/cli/src/cli-main.ts:1944": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:6170": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/cli/src/cli-main.ts:842-856": [{ "text": "", "sha": "74960c9989be" }],
+      "packages/cli/src/cli-main.ts:842-856": [{ "text": "", "sha": "7dff4b984f98" }],
       "packages/cli/src/forge-embedder-consent.ts:53-66": [{ "text": "export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbedder | undefined {", "sha": "642f545a229d" }],
       "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/core/src/agent-contract.ts:283": [{ "text": "allowedSandboxModes: [\"local\", \"docker\"],", "sha": "1c65a29b9856" }],
