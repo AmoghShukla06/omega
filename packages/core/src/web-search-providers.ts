@@ -282,7 +282,7 @@ export function createGoogleSearchPort(options: {
     throw new Error("createGoogleSearchPort: apiKey and cx are both required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? GOOGLE_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch());
   return {
     id: "google-programmable-search",
     async search(query, opts) {
@@ -325,7 +325,7 @@ export function createTavilySearchPort(options: {
     throw new Error("createTavilySearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? TAVILY_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch(), { keyInBody: true });
   return {
     id: "tavily-search",
     async search(query, opts) {
@@ -426,7 +426,7 @@ export function createPerplexitySearchPort(options: {
   }
   const model = options.model ?? "sonar";
   const endpoint = options.endpoint ?? PERPLEXITY_ENDPOINT;
-  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  const fetchImpl: SearchFetch = sameHostFetch(options.fetchImpl ?? defaultFetch());
   return {
     id: "perplexity-search",
     async search(query, opts) {
@@ -875,3 +875,5 @@ async function googleSearchError(res: { readonly status: number; json(): Promise
   if (res.status === 400 ? !answer.includes('"API_KEY_INVALID"') : /"\w*LimitExceeded"/.test(answer)) return new Error(failed);
   return new Error(`${failed}: Google refused the key in GOOGLE_SEARCH_API_KEY or its project. ${GOOGLE_SEARCH_ENDS}`);
 }
+
+import { sameHostFetch } from "./same-host-fetch.js";

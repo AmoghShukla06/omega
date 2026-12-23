@@ -191,7 +191,7 @@ export function createVertexMultimodalEmbedder(options: VertexMultimodalEmbedder
     } catch (error) {
       if (isEmbeddingSendRefusal(error)) throw error;
       await observation.finish(undefined, true);
-      throw error instanceof MultimodalRetrievalError ? error : new MultimodalRetrievalError("embed_failed");
+      throw error instanceof MultimodalRetrievalError ? error : withRedirectReason(new MultimodalRetrievalError("embed_failed"), error);
     }
   }
 
@@ -601,3 +601,4 @@ function textOf(content: unknown): string {
 }
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { vertexPath } from "./path-segment.js";
+import { withRedirectReason } from "./same-host-fetch.js";

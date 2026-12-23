@@ -578,7 +578,7 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
     async moderate(texts, callOptions) {
       const signal = callOptions === undefined ? undefined : (ownField(callOptions, "signal") as AbortSignal | undefined);
       if (isAborted(signal)) throw new ModerationError("aborted");
-      const fetchImpl = (fetchOption as typeof fetch | undefined) ?? globalThis.fetch;
+      const fetchImpl = sameHostFetch((fetchOption as typeof fetch | undefined) ?? globalThis.fetch);
       let body: unknown;
       try {
         body = await withDeadline("moderation", timeoutMs, signal, async (inner) => {
@@ -601,7 +601,7 @@ export function openAIModerationClient(options: OpenAIModerationClientOptions = 
         }, () => new ModerationError("timeout"));
       } catch (error) {
         if (isAborted(signal)) throw new ModerationError("aborted");
-        throw error instanceof ModerationError ? error : new ModerationError("moderation_failed");
+        throw error instanceof ModerationError ? error : withRedirectReason(new ModerationError("moderation_failed"), error);
       }
       const results = typeof body === "object" && body !== null ? ownField(body, "results") : undefined;
       if (!Array.isArray(results) || results.length !== texts.length) throw new ModerationError("invalid_response");
@@ -682,3 +682,4 @@ export function modelModerationClient(options: ModelModerationClientOptions): Mo
     }
   };
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";

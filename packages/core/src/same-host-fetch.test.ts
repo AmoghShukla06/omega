@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isTransientModelError } from "./model-retry.js";
 import {
   markKeepsToHost,
+  mayCarryKey,
   RedirectRefusedError,
   sameHostFetch,
+  sendsAsIs,
   withRedirectReason,
 } from "./same-host-fetch.js";
 import { isTransientSearchError } from "./web-search-retry.js";
@@ -45,6 +47,8 @@ const headersOf = (sent: Sent | undefined): Record<string, string> =>
   Object.fromEntries(new Headers(sent?.init?.headers));
 
 describe("sameHostFetch", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it.each([
     ["the same address", "https://a.example/v1", "https://a.example/v2"],
     ["a relative address", "https://a.example/v1", "/v2"],
@@ -175,6 +179,144 @@ describe("sameHostFetch", () => {
     expect(sent[1]!.url).toBe("https://proxy.example/v2");
   });
 
+  it("reads nothing but the status and the location of an answer that is not a redirect", async () => {
+    const reads: PropertyKey[] = [];
+    const answer = new Proxy(
+      { status: 200 },
+      {
+        get: (target, name) => {
+          if (name !== "then") reads.push(name);
+          return Reflect.get(target, name);
+        },
+      },
+    );
+    const stand = (async () => answer) as unknown as typeof fetch;
+    await sameHostFetch(stand)("https://a.example/v1", post);
+    expect(new Set(reads)).toEqual(new Set(["status"]));
+  });
+
+  /** `stand` in the place of the runtime's own fetch, the only one known to add no key. */
+  const asRuntimeFetch = (stand: typeof fetch): typeof fetch => {
+    vi.stubGlobal("fetch", stand);
+    return sameHostFetch(globalThis.fetch);
+  };
+
+  it("leaves a request without a key and a query to the runtime's own fetch", async () => {
+    for (const init of [
+      undefined,
+      {},
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: "" },
+        body: "{}",
+      },
+      { method: "POST", headers: { Authorization: "Bearer " }, body: "{}" },
+    ] as const) {
+      const { sent, fetch } = answering({ status: 307, location: "https://b.example/" });
+      expect((await asRuntimeFetch(fetch)("https://a.example/v1", init)).status).toBe(307);
+      expect(sent[0]!.init).toBe(init);
+    }
+  });
+
+  it("keeps any other fetch to the host: it may add a key itself", async () => {
+    const { sent, fetch } = answering({ status: 307, location: "https://b.example/" });
+    await expect(sameHostFetch(fetch)("https://a.example/v1")).rejects.toThrow(
+      RedirectRefusedError,
+    );
+    const wrapper: typeof globalThis.fetch = (input, init) => fetch(input, init);
+    await expect(sameHostFetch(sendsAsIs(wrapper, fetch))("https://a.example/v1")).rejects.toThrow(
+      RedirectRefusedError,
+    );
+    expect(sent).toHaveLength(2);
+    vi.stubGlobal("fetch", fetch);
+    const known = sameHostFetch(sendsAsIs(wrapper, globalThis.fetch));
+    expect((await known("https://a.example/v1")).status).toBe(307);
+  });
+
+  it.each([
+    ["the whole query", "?q=hello", "https://b.example/v2?q=hello"],
+    ["a value under another name", "?code=k1", "https://b.example/v2?key=k1"],
+    ["a name without a value", "?k1", "https://b.example/v2?k1"],
+    ["a value in the path", "?code=secret-part", "https://b.example/secret-part/v2"],
+    [
+      "a value in an address in the address",
+      "?code=secret%2Fpart",
+      "https://b.example/?to=https%3A%2F%2Fa.example%2F%3Fcode%3Dsecret%252Fpart",
+    ],
+    [
+      "a value next to text that cannot be decoded",
+      "?code=secret%2Fpart",
+      "https://b.example/%E0%A4%A?to=x-secret%2Fpart",
+    ],
+    ["the query, unencrypted", "?code=k1", "http://a.example/v2?code=k1"],
+  ])("stops when another host's address repeats %s", async (_name, query, location) => {
+    const { sent, fetch } = answering({ status: 302, location });
+    const error = (await asRuntimeFetch(fetch)(`https://a.example/v1${query}`).catch(
+      (caught: unknown) => caught,
+    )) as Error;
+    expect(error).toBeInstanceOf(RedirectRefusedError);
+    expect(error.message).toContain(
+      `https://a.example redirected the request to ${new URL(location).origin} and repeated its query there,`,
+    );
+    expect(error.message).not.toMatch(/secret|k1|hello/);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("follows as Fetch does when the query is not repeated, or repeated on the same host", async () => {
+    for (const location of ["https://b.example/v2?page=2", "https://a.example/v2?code=k1"]) {
+      const { sent, fetch } = answering({ status: 307, location }, { status: 200 });
+      const init = { method: "POST", body: "{}", headers: { "content-type": "application/json" } };
+      expect(await (await asRuntimeFetch(fetch)("https://a.example/v1?code=k1", init)).text()).toBe(
+        "done",
+      );
+      expect(sent[1]).toMatchObject({ url: location, init: { method: "POST", body: "{}" } });
+    }
+    const { sent, fetch } = answering({ status: 302, location: "https://a.example/again" });
+    await expect(asRuntimeFetch(fetch)("https://a.example/v1?q=x")).rejects.toThrow(
+      "more than 20 times",
+    );
+    expect(sent).toHaveLength(21);
+  });
+
+  it("keeps the stricter option when a fetch is wrapped twice", async () => {
+    const init: RequestInit = { method: "POST", body: "{}" };
+    for (const wrap of [
+      (one: typeof fetch) => sameHostFetch(sameHostFetch(one), { keyInBody: true }),
+      (one: typeof fetch) => sameHostFetch(sameHostFetch(one, { keyInBody: true })),
+      (one: typeof fetch) => sameHostFetch(markKeepsToHost(one), { keyInBody: true }),
+    ]) {
+      const { sent, fetch } = answering({ status: 307, location: "https://b.example/" });
+      vi.stubGlobal("fetch", fetch);
+      await expect(wrap(globalThis.fetch)("https://a.example/v1", init)).rejects.toThrow(
+        RedirectRefusedError,
+      );
+      expect(sent).toHaveLength(1);
+    }
+    const told: string[] = [];
+    const { fetch } = answering({ status: 200 });
+    const twice = sameHostFetch(sameHostFetch(fetch, { onFirstSend: () => told.push("inner") }), {
+      keyInBody: true,
+      onFirstSend: () => told.push("outer"),
+    });
+    await twice("https://a.example/v1", init);
+    expect(told).toEqual(["inner", "outer"]);
+  });
+
+  it("sees a key in any header", () => {
+    const at = "https://a.example/v1";
+    for (const name of [
+      "authorization",
+      "api-key",
+      "x-api-key",
+      "x-goog-api-key",
+      "cookie",
+      "x-team",
+    ])
+      expect(mayCarryKey(at, { headers: { [name]: "k" } }), name).toBe(true);
+    expect(mayCarryKey(new Request(at, { headers: { "x-api-key": "k" } }), undefined)).toBe(true);
+    expect(mayCarryKey(at, { headers: { accept: "*/*", traceparent: "t" } })).toBe(false);
+  });
+
   it("sends a Request again with its method, headers and body", async () => {
     const { sent, fetch } = answering({ status: 307, location: "/v2" }, { status: 200 });
     await sameHostFetch(fetch)(
@@ -187,6 +329,40 @@ describe("sameHostFetch", () => {
     expect(sent[1]!.init?.method).toBe("POST");
     expect(headersOf(sent[1])["api-key"]).toBe("k");
     expect(new TextDecoder().decode(sent[1]!.init?.body as ArrayBuffer)).toBe("hello");
+  });
+
+  it("passes a Request's own abort signal on to the next send", async () => {
+    const { sent, fetch } = answering({ status: 307, location: "/v2" }, { status: 200 });
+    const stop = new AbortController();
+    await sameHostFetch(fetch)(
+      new Request("https://a.example/v1", { headers: { "api-key": "k" }, signal: stop.signal }),
+    );
+    const passed = sent[1]!.init?.signal;
+    expect(passed?.aborted).toBe(false);
+    stop.abort();
+    expect(passed?.aborted).toBe(true);
+  });
+
+  it("closes the body of a redirect, followed or not, so its connection is free again", async () => {
+    for (const location of ["/v2", "https://b.example/v2"]) {
+      let closed = 0;
+      const body = new ReadableStream({ cancel: () => void (closed += 1) });
+      const { fetch } = answering(new Response(body, { status: 307, headers: { location } }), {
+        status: 200,
+      });
+      await sameHostFetch(fetch)("https://a.example/v1", post).catch(() => undefined);
+      expect(closed, location).toBe(1);
+    }
+  });
+
+  it("stops at a redirect whose address the runtime hides, as a browser does", async () => {
+    const hidden = { status: 0, type: "opaqueredirect", headers: new Headers(), body: null };
+    let sends = 0;
+    const stand = (async () => ((sends += 1), hidden)) as unknown as typeof fetch;
+    await expect(sameHostFetch(stand)("https://a.example/v1", post)).rejects.toThrow(
+      RedirectRefusedError,
+    );
+    expect(sends).toBe(1);
   });
 
   it("does not send a stream twice", async () => {
@@ -206,12 +382,12 @@ describe("sameHostFetch", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("stops after 5 redirects", async () => {
+  it("stops after 20 redirects", async () => {
     const { sent, fetch } = answering({ status: 302, location: "/again" });
-    await expect(sameHostFetch(fetch)("https://a.example/v1")).rejects.toThrow(
-      "https://a.example redirected the request more than 5 times.",
+    await expect(sameHostFetch(fetch)("https://a.example/v1", post)).rejects.toThrow(
+      "https://a.example redirected the request more than 20 times.",
     );
-    expect(sent).toHaveLength(6);
+    expect(sent).toHaveLength(21);
   });
 
   it("leaves the caller's own redirect rule, an answer without an address and other answers as they are", async () => {

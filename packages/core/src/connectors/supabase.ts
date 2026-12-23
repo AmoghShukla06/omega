@@ -851,7 +851,7 @@ async function supabaseRequest(settings: Settings, tool: string, request: Reques
     ...(request.body === undefined ? {} : { "Content-Type": request.contentType ?? "application/json" }),
     ...request.headers
   };
-  const fetchImpl = settings.fetch ?? (globalThis.fetch as unknown as SupabaseFetch | undefined);
+  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as SupabaseFetch | undefined), { download: { allowed: staysPublic } });
   if (typeof fetchImpl !== "function") throw fail("no fetch is available.", "http_error");
   for (let attempt = 0; ; attempt += 1) {
     let status: number;
@@ -886,7 +886,7 @@ async function supabaseRequest(settings: Settings, tool: string, request: Reques
     } catch (error) {
       if (error instanceof SupabaseToolError) throw error;
       if (signal.aborted) throw stopped();
-      throw fail("the request did not complete.", "http_error");
+      throw withRedirectReason(fail("the request did not complete.", "http_error"), error);
     }
     if (status === 429 && request.method === "GET" && attempt === 0) {
       await pause(retryDelay(retryAfter));
@@ -1011,3 +1011,5 @@ function rpcResult(answer: Answer, max: number): JsonObject {
   if (isRecord(value)) return { result: projectRow(value), truncated: false };
   return { result: cell(value), truncated: false };
 }
+import { sameHostFetch, withRedirectReason } from "../same-host-fetch.js";
+import { staysPublic } from "../public-url-guard.js";
