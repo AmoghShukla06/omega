@@ -2,7 +2,7 @@
  * The saved route and its notice through real added providers: two OpenAI-compatible servers that serve the same
  * model id, resolved from `models.json` the way a launch resolves them. No provider object is injected.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -113,6 +113,36 @@ describe("a session of an added provider", () => {
     const back = await line(["/resume s1", "/exit"], on("fxa"));
     expect(back).toContain("2 turns restored");
     expect(back).not.toContain(LAST_RAN);
+  });
+});
+describe("choosing a provider for the next launch in line mode", () => {
+  /** The provider and model each request went to, as the servers saw them. */
+  const requested = (): string[] =>
+    Object.entries(received).flatMap(([id, bodies]) =>
+      bodies.map((body) => `${id}/${(JSON.parse(body) as { model: string }).model}`),
+    );
+  const savedChoice = (): unknown =>
+    JSON.parse(readFileSync(path.join(workspace, ".omega", "chat.config.json"), "utf8"));
+
+  it.each([
+    ["another provider", "fxb", "o-one"],
+    ["another model of the same provider", "fxa", "m-two"],
+  ])(
+    "%s: the running chat and its saved route stay where the requests go",
+    async (_name, provider, model) => {
+      const out = await line([`/getstarted use ${provider} ${model}`, "hey", "/exit"], on("fxa"));
+      expect(savedChoice()).toMatchObject({ backend: provider, model });
+      expect(new Set(requested())).toEqual(new Set(["fxa/m-one"]));
+      expect(savedRoute()).toEqual({ provider: "fxa", model: "m-one" });
+      expect(out).toContain("This chat stays on m-one");
+      expect(out).toContain("status: turn=1 | status=ready | model=m-one |");
+      expect(await line(["/exit"], on("fxa"))).not.toContain(LAST_RAN);
+    },
+  );
+  it("a refused /model leaves the saved route alone too", async () => {
+    await line(["/model m-two", "hey", "/exit"], on("fxa"));
+    expect(new Set(requested())).toEqual(new Set(["fxa/m-one"]));
+    expect(savedRoute()).toEqual({ provider: "fxa", model: "m-one" });
   });
 });
 describe("the way back in the notice", () => {

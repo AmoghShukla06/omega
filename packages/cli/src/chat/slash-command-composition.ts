@@ -784,9 +784,9 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    currentModel: input.getModel(),
+    get currentModel() { return input.getModel(); },
     ...(io.env !== undefined ? { env: io.env } : {}),
-    switchModel: (target) => { void input.setModel(target); },
+    // `use` saves a choice for the next launch: the running chat's model label and saved route stay where its requests go.
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);

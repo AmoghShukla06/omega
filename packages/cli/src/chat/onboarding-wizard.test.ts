@@ -347,10 +347,9 @@ describe("/getstarted wizard", () => {
   it("'use <provider> <model>' saves that model, not the provider's default", async () => {
     const out = capture();
     const persist = vi.fn();
-    const switchModel = vi.fn();
-    await runOnboarding({ ...base, io: out.io, json: false, persist, switchModel }, "/getstarted use OpenAI gpt-5.6-Terra");
+    await runOnboarding({ ...base, io: out.io, json: false, persist }, "/getstarted use OpenAI gpt-5.6-Terra");
     expect(persist).toHaveBeenCalledWith("/repo", "openai", "gpt-5.6-Terra");
-    expect(switchModel).toHaveBeenCalledWith("gpt-5.6-Terra");
+    expect(out.text()).toContain(`This chat stays on ${base.currentModel}.`);
     expect(out.text()).toContain("(model gpt-5.6-Terra)");
   });
 

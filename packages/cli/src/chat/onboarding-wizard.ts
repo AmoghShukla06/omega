@@ -261,10 +261,9 @@ export interface OnboardingWizardInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly workspaceRoot: string;
+  /** The model this chat's requests go to. A choice made here is for the next launch and does not change it. */
   readonly currentModel: string;
   readonly env?: NodeJS.ProcessEnv;
-  /** Optional live model switch (best-effort); persistence to config is the real apply. */
-  readonly switchModel?: (target: string) => void | Promise<void>;
   /**
    * Injectable persist for tests; defaults to writing provider/model and — ONLY when the provider
    * actually has a credential — `setup.completedAt` (keyless choices stay pending, never "complete").
@@ -501,13 +500,6 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
   const persistence = persist(input.workspaceRoot, match, model);
   // Picking a provider IS the model step — `/getstarted next` continues to "connect tools".
   lastStepByInput.set(input, "model");
-  if (input.switchModel !== undefined) {
-    try {
-      await input.switchModel(model);
-    } catch {
-      // best-effort live switch; the persisted config is the guaranteed apply next session
-    }
-  }
   if (json) {
     writeOut(input.io, `${JSON.stringify({
       onboarding: {
@@ -554,7 +546,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
       "",
       `  ${s.success("✓")} ${s.bold(profileLabel)} selected (model ${s.accent(model)}).`,
       ...missing,
-      `  ${s.muted("Then just type a task — or pick a provider that's already set up: /getstarted 3")}`,
+      `  ${s.muted(`This chat stays on ${input.currentModel}. Then start omega again — or pick a provider that's already set up: /getstarted 3`)}`,
       ""
     ].join("\n"));
     return;
@@ -562,7 +554,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
   writeOut(input.io, [
     "",
     `  ${s.success("✓")} ${s.bold(profileLabel)} set as your provider (model ${s.accent(model)}) — ready to use.`,
-    `  ${s.muted("Saved to this project — your next `omega chat` starts on it.")}`,
+    `  ${s.muted(`Saved to this project — your next \`omega chat\` starts on it. This chat stays on ${input.currentModel}.`)}`,
     `  ${s.muted("Next: type next (connect tools) · or just type a task.")}`,
     ""
   ].join("\n"));
