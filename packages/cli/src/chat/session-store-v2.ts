@@ -702,6 +702,53 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
 const SEARCH_GRAM_LENGTH = 3;
 
+/**
+ * Read-only listing for callers that only look (tab completion, `--continue`, archive export):
+ * the records `list()` would return, without creating, locking, migrating or quarantining
+ * anything. A missing store reads as empty and an unreadable file is skipped; `onUnreadable` is
+ * called once for each. A store not yet migrated also shows its legacy records, the ones its first
+ * real open would copy in.
+ */
+export async function peekChatSessionRecords(storePath: string, onUnreadable?: () => void): Promise<DurableRunRecord[]> {
+  const root = chatSessionStoreV2Root(storePath);
+  const recordsDir = path.join(root, "records");
+  const files = await readdir(recordsDir).then(
+    (names) => names.filter((name) => name.endsWith(".json")),
+    (error: unknown) => { if (isMissingFileError(error)) return []; throw error; }
+  );
+  const records: DurableRunRecord[] = [];
+  for (const file of files) {
+    const record = await peekJson(path.join(recordsDir, file));
+    if (isDurableRunRecord(record)) records.push(record);
+    else if (record !== PEEK_MISSING) onUnreadable?.();
+  }
+  if (!(await fileExists(path.join(root, "migration.json")))) {
+    const legacy = await peekJson(path.resolve(storePath));
+    if (!Array.isArray(legacy) && legacy !== PEEK_MISSING) onUnreadable?.();
+    const present = new Set(files);
+    for (const record of Array.isArray(legacy) ? legacy : []) {
+      if (!isDurableRunRecord(record)) { onUnreadable?.(); continue; }
+      const file = chatSessionRecordFileName(record.id);
+      if (!present.has(file)) {
+        present.add(file);
+        records.push(record);
+      }
+    }
+  }
+  return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+const PEEK_MISSING = Symbol("no file");
+
+/** The file's JSON, {@link PEEK_MISSING} when there is no file, or undefined when it cannot be read or parsed. */
+async function peekJson(filePath: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  } catch (error) {
+    return isMissingFileError(error) ? PEEK_MISSING : undefined;
+  }
+}
+
 function isIndexFile(value: unknown): value is ChatSessionIndexFile {
   const obj = value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>

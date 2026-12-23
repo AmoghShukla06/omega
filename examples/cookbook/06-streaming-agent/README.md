@@ -245,7 +245,7 @@ export async function streamOnce(provider, prompt, onEvent) {
 
 <details><summary>Source</summary>
 
-`streaming: "required"` refuses a provider without `stream()`: `packages/core/src/runtime.ts:10550-10552`. The request-level zero budget: `packages/core/src/vertex-gemini-stream.ts:408-411`. `onModelStreamEvent` follows routed handoffs: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1922-1927`.
+`streaming: "required"` refuses a provider without `stream()`: `packages/core/src/runtime.ts:10565-10567`. The request-level zero budget: `packages/core/src/vertex-gemini-stream.ts:408-411`. `onModelStreamEvent` follows routed handoffs: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1922-1927`.
 
 </details>
 

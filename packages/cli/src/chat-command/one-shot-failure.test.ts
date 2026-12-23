@@ -154,6 +154,8 @@ describe.skipIf(!existsSync(bin))("omega chat with a prompt argument whose turn 
     expect(records[0]).toMatchObject({
       turn: 1,
       input: "hello",
+      sessionId: expect.stringMatching(/^chat-/u),
+      stopReason: "failed",
       recovery: {
         protocol: "omega-chat-one-shot-turn-failure/v0",
         status: "failed",

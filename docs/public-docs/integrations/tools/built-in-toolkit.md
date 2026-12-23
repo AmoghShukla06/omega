@@ -178,7 +178,7 @@ file_read            path*, offset, charOffset, limit, maxChars, lineNumbers
 extract_pdf          path*, page, pageOffset, maxPages, maxChars
 extract_spreadsheet  path*, sheet, sheetIndex, row, rowOffset, maxRows, maxChars
 view_image           path*, detail
-file_write           path*, content*, encoding, mode
+file_write           path*, content*, encoding, overwrite, mode
 file_delete          path*, recursive
 file_move            from*, to*, copy, overwrite
 terminal_exec        command*, args, cwd, timeoutMs, stdin
@@ -193,11 +193,11 @@ compose_tool         name*, description, steps*
 tool_search          query*, limit
 ```
 
-- `file_read` returns a window of lines: `offset` is the first line (1-based) and `limit` the number of lines, 2,000 by default. A cut result gives the `nextOffset` to continue from, and `lineNumbers: true` prefixes each line with its number.
-- `file_write` writes [binary files](#binary-writes-maxbinarywritebytes); `mode: "append"` appends.
-- `terminal_exec` takes the program in `command` and its arguments in `args`. `shell` takes a bash command line in `command`. Both accept a `cwd`, a `timeoutMs` for this call and text to send on `stdin`.
-- `grep` returns matching lines by default; `mode: "files"` returns the paths and `mode: "count"` matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches plain text. Both searches skip paths `file_read` refuses.
-- `edit_file` replaces `oldString` with `newString`, which must match exactly once unless `replaceAll` is set. To change several places in one call, pass `edits`: all of them apply, or none does.
+- `file_read` returns `limit` lines (2,000 by default) from `offset` (1-based); a cut result gives `nextOffset`; `lineNumbers: true` numbers lines. Without `offset`, `limit` or `charOffset`, a too-large source file returns its outline (`outline: true`).
+- `file_write` replaces the whole file, [binary files](#binary-writes-maxbinarywritebytes) too; `overwrite: true` allows a much smaller one, `mode: "append"` adds to the end.
+- `terminal_exec` takes a program in `command` and arguments in `args`. `shell` takes a bash command line in `command`. Both accept `cwd`, `timeoutMs` for this call and text for `stdin`.
+- `grep` returns matching lines by default; `mode: "files"` returns the paths and `mode: "count"` matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches plain text. Searches skip paths `file_read` refuses.
+- `edit_file` replaces `oldString` with `newString`, which must match exactly once unless `replaceAll` is set. To change several places at once, pass `edits`: all apply, or none does.
 - `fetch_url` takes a `url` and `timeoutSec`, 30 by default.
 - `tool_search` returns the 10 best matches unless `limit` is set.
 

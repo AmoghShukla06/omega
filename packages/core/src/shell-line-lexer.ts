@@ -45,6 +45,8 @@ export interface ShellRedirect {
   readonly target?: ShellWord;
   /** Here-document body: text parts when the delimiter was quoted, otherwise parts with expansions. */
   readonly heredoc?: readonly ShellPart[];
+  /** Where the here-document body sits in the line, `[start, end)`: set for a top-level redirect only. */
+  readonly heredocSpan?: readonly [number, number];
 }
 
 export type ShellToken =
@@ -81,7 +83,7 @@ interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
   readonly quoted: boolean;
-  readonly redirect: { readonly target: ShellWord; heredoc?: readonly ShellPart[] };
+  readonly redirect: { readonly target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] };
 }
 
 class Lexer {
@@ -174,7 +176,7 @@ class Lexer {
     const start = this.i;
     const target = this.word();
     this.spans.set(target, [start, this.i]);
-    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[] } = { kind: "redirect", op, target };
+    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
       this.pending.push({
         delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""),
@@ -204,6 +206,7 @@ class Lexer {
         if (lineText === doc.delimiter) { closed = true; break; }
         lines.push(lineText);
       }
+      if (this.depth === 0) doc.redirect.heredocSpan = [start, closed ? end : this.src.length];
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
       this.spans.set(doc.redirect.target, [start, end]);
       const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";

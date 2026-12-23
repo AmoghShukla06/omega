@@ -338,7 +338,7 @@ The other limits:
 
 <details><summary>Source</summary>
 
-The default and the final-response turn (`packages/core/src/runtime.ts:2389`, `packages/core/src/runtime.ts:4559-4568`); the error and its message (`packages/core/src/runtime.ts:908-943`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2772-2775`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6793-6870`, `packages/core/src/runtime.ts:6938-6986`).
+The default and the final-response turn (`packages/core/src/runtime.ts:2389`, `packages/core/src/runtime.ts:4569-4578`); the error and its message (`packages/core/src/runtime.ts:908-943`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2775-2778`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6803-6880`, `packages/core/src/runtime.ts:6948-6996`).
 
 </details>
 

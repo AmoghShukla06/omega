@@ -40969,6 +40969,7 @@
         "graderPathsAbsent",
         "onMutation",
         "testsRan",
+        "readOnlyCall",
         "onRejected",
         {
           "name": "maxNudges",

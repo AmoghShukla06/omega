@@ -126,10 +126,36 @@ describe("omega chat --json event stream", () => {
         { kind: "model.stream.started", metadata: { providerId: "fixture" } },
         { kind: "model.stream.delta", content: { type: "text", length: 5 } },
         { kind: "model.stream.completed", response: { content: { type: "text", length: 5 }, hasToolCalls: false, hasHandoff: false, learningSignals: 0, hasRaw: false } }
-      ], content: "hello", runId: "run_<uuid>", traceId: "trace_<uuid>", toolCalls: [], toolResults: [],
+      ], content: "hello", sessionId: "fixture", runId: "run_<uuid>", traceId: "trace_<uuid>", toolCalls: [], toolResults: [], stopReason: "completed",
       workflow: { protocol: "omega-chat-workflow-turn-receipt/v0", routeMode: "auto", source: "auto",
         classifier: { route: "direct", reason: "0 organism signals below threshold 2; keep the turn direct", signalCount: 0, signals: [] },
         routeControl: false, execution: { modelTurn: true, taskTree: { expected: false, toolCalled: false } } }
     }) + "\n");
+  });
+
+  it("names the session in each turn record and leaves raw provider chunks out of it", async () => {
+    const chatty: ModelProvider = {
+      id: "fixture", supports: ["text"],
+      async generate() { return { content: "hello" }; },
+      async *stream(): AsyncIterable<ModelStreamEvent> {
+        for (let i = 0; i < 50; i += 1) yield { kind: "model.stream.raw", raw: { chunk: i, padding: "x".repeat(200) } };
+        yield { kind: "model.stream.tool_call_delta", toolCallDelta: { index: 0, argumentsDelta: "{" } };
+        yield { kind: "model.stream.delta", content: "hello" };
+        yield { kind: "model.stream.completed", response: { content: "hello" } };
+      }
+    };
+    expect(await invoke(chatty, false)).toBe(0);
+    const [record] = records(stdout);
+    expect(record.sessionId).toBe("fixture");
+    expect(record.events.map((event: { kind: string }) => event.kind)).toEqual([
+      "model.stream.started", "model.stream.delta", "model.stream.completed"
+    ]);
+    expect(stdout).not.toContain("padding");
+  });
+
+  it("names the session in the first --events record, so a script can continue it", async () => {
+    expect(await invoke(scripted(), true)).toBe(0);
+    const [first] = records(stdout);
+    expect(first).toMatchObject({ type: "run.started", session_id: "fixture" });
   });
 });

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { createBaselineBashTools, type BaselineBashToolOptions } from "./baseline-bash-tools.js";
 import { executedCompletionClaimIssue, type ExecutedCompletionToolEvidence } from "./executed-completion-claim.js";
+import { sha256Hex } from "./file-write-replaced.js";
 import { withSandboxFileLock } from "./file-mutation-queue.js";
 import { InMemoryPermissionStore, PermissionController, ToolPermissionRequiredError } from "./permissions.js";
 import type { JsonObject, JsonValue, Sandbox, SandboxCommandResult, SandboxRunCommand, ToolExecutionContext } from "./types.js";
@@ -283,6 +284,7 @@ describe("rank 25 opt-in edit formatting (predictions only)", () => {
             "-const count = 1;",
             "+const count=2;",
           ].join("\n"),
+          previousSha256: sha256Hex(before),
         },
       }));
     } finally {

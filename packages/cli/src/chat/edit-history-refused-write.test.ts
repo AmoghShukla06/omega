@@ -13,8 +13,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   approvedEdit,
   closeEarlierEdits,
-  dropRefusedEdit,
   dropUnwrittenEdits,
+  settleEdit,
 } from "./edit-history-surface.js";
 
 const wrote = {
@@ -45,8 +45,8 @@ describe("the undo entry of a refused or failed file_write", () => {
       const bad = approvedEdit(root, "b.txt", null, "b\n", "call_0");
       const stack = goodFirst ? [good, bad] : [bad, good];
       const results = [
-        () => dropRefusedEdit(stack, wrote, { path: "a.txt", content: "a\n" }),
-        () => dropRefusedEdit(stack, refused, { path: "b.txt", content: "b\n" }),
+        () => settleEdit(stack, [], root, wrote, { path: "a.txt", content: "a\n" }),
+        () => settleEdit(stack, [], root, refused, { path: "b.txt", content: "b\n" }),
       ];
       for (const deliver of goodFirst ? results : results.reverse()) deliver();
       expect(stack).toEqual([good]);
@@ -55,26 +55,28 @@ describe("the undo entry of a refused or failed file_write", () => {
 
   it("is not looked for among edits that already have a result, or that belong to an earlier turn", () => {
     const stack = [approvedEdit(root, "a.txt", null, "a\n", "call_0")];
-    dropRefusedEdit(stack, wrote, { path: "a.txt", content: "a\n" });
+    settleEdit(stack, [], root, wrote, { path: "a.txt", content: "a\n" });
     // The same write again, declined at the approval: it has no entry of its own.
-    dropRefusedEdit(stack, failed, { path: "a.txt", content: "a\n" });
+    settleEdit(stack, [], root, failed, { path: "a.txt", content: "a\n" });
     expect(stack).toHaveLength(1);
     // A turn that was stopped before its result arrived.
     const stopped = [approvedEdit(root, "a.txt", null, "a\n", "call_0")];
     closeEarlierEdits(stopped);
-    dropRefusedEdit(stopped, failed, { path: "a.txt", content: "a\n" });
+    settleEdit(stopped, [], root, failed, { path: "a.txt", content: "a\n" });
     expect(stopped).toHaveLength(1);
   });
 
   it("is not touched by another tool's result, and may have an empty id", () => {
     const stack = [approvedEdit(root, "a.txt", null, "a\n", "")];
-    dropRefusedEdit(
+    settleEdit(
       stack,
+      [],
+      root,
       { id: "", name: "file_read", ok: false, content: null },
       { path: "a.txt" },
     );
     expect(stack).toHaveLength(1);
-    dropRefusedEdit(stack, { ...refused, id: "" }, { path: "a.txt", content: "a\n" });
+    settleEdit(stack, [], root, { ...refused, id: "" }, { path: "a.txt", content: "a\n" });
     expect(stack).toEqual([]);
   });
 
@@ -82,7 +84,7 @@ describe("the undo entry of a refused or failed file_write", () => {
     writeFileSync(at("a.txt"), "one\n");
     const append = { path: "a.txt", content: "two\n", mode: "append" };
     const stack = [approvedEdit(root, "a.txt", "one\n", "one\ntwo\n", "call_0")];
-    dropRefusedEdit(stack, refused, append);
+    settleEdit(stack, [], root, refused, append);
     expect(stack).toEqual([]);
   });
 
@@ -96,7 +98,7 @@ describe("the undo entry of a refused or failed file_write", () => {
     writeFileSync(at("a.txt"), "one\n");
     const stack = [approvedEdit(root, "a.txt", "one\n", "two\n", "call_0")];
     change();
-    dropRefusedEdit(stack, failed, { path: "a.txt", content: "two\n" });
+    settleEdit(stack, [], root, failed, { path: "a.txt", content: "two\n" });
     expect(stack).toMatchObject([{ path: "a.txt", before: "one\n" }]);
   });
 
@@ -108,9 +110,9 @@ describe("the undo entry of a refused or failed file_write", () => {
     const mismatched = approvedEdit(root, "b.txt", "one\n", "rewritten by a hook\n", "call_0");
     const lost = approvedEdit(root, "new.txt", null, "x\n", "call_2");
     const stack = [good, mismatched, lost];
-    dropRefusedEdit(stack, refused, { path: "b.txt", content: "two\n" });
+    settleEdit(stack, [], root, refused, { path: "b.txt", content: "two\n" });
     closeEarlierEdits(stack);
-    dropUnwrittenEdits(stack);
+    dropUnwrittenEdits(stack, []);
     expect(stack).toEqual([good]);
   });
 
@@ -118,9 +120,9 @@ describe("the undo entry of a refused or failed file_write", () => {
     const made = approvedEdit(root, "a.txt", null, "a\n", "call_0");
     writeFileSync(at("a.txt"), "a\n");
     const stack = [made];
-    dropRefusedEdit(stack, wrote, { path: "a.txt", content: "a\n" });
+    settleEdit(stack, [], root, wrote, { path: "a.txt", content: "a\n" });
     rmSync(at("a.txt"));
-    dropUnwrittenEdits(stack);
+    dropUnwrittenEdits(stack, []);
     expect(stack).toEqual([made]);
   });
 

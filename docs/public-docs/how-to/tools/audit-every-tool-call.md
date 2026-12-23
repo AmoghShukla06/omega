@@ -208,7 +208,7 @@ The three capability sets (`packages/core/src/harness-os/syscall/capabilities.ts
 
 <details><summary>Source</summary>
 
-The runtime asks the table after validation, approval and any pre-action authorizer (`packages/core/src/runtime.ts:7835-7892`, `packages/core/src/runtime.ts:7880-7931`); the declaration boundary is stated in `packages/core/src/harness-os/syscall/table.ts:1-15`; the CLI opens the store with the key `--key-env` names, verifies on `verify`, and warns from `list` (`packages/cli/src/audit-command.ts:96-101`, `packages/cli/src/audit-command.ts:104-108`, `packages/cli/src/audit-command.ts:160-174`).
+The runtime asks the table after validation, approval and any pre-action authorizer (`packages/core/src/runtime.ts:7850-7907`, `packages/core/src/runtime.ts:7895-7946`); the declaration boundary is stated in `packages/core/src/harness-os/syscall/table.ts:1-15`; the CLI opens the store with the key `--key-env` names, verifies on `verify`, and warns from `list` (`packages/cli/src/audit-command.ts:96-101`, `packages/cli/src/audit-command.ts:104-108`, `packages/cli/src/audit-command.ts:160-174`).
 
 </details>
 
@@ -221,7 +221,7 @@ The runtime asks the table after validation, approval and any pre-action authori
 
 <details><summary>Source</summary>
 
-The runtime asks the table only with both options set, and awaits it with no guard (`packages/core/src/runtime.ts:7901-7911`); the table writes each decision before it returns one (`packages/core/src/harness-os/syscall/table.ts:129-130`). A keyed entry does not verify without its key (`packages/core/src/audit-chain-verify.ts:96-98`). A `--store` that does not exist exits 2 (`packages/cli/src/audit-command.ts:92-95`).
+The runtime asks the table only with both options set, and awaits it with no guard (`packages/core/src/runtime.ts:7916-7926`); the table writes each decision before it returns one (`packages/core/src/harness-os/syscall/table.ts:129-130`). A keyed entry does not verify without its key (`packages/core/src/audit-chain-verify.ts:96-98`). A `--store` that does not exist exits 2 (`packages/cli/src/audit-command.ts:92-95`).
 
 </details>
 

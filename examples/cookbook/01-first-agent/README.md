@@ -113,7 +113,7 @@ A model provider is any object with an `id`, a `supports` list of modalities and
 
 <details><summary>Source</summary>
 
-The provider interface: `id` and `supports` (`packages/core/src/types.ts:875-882`), `generate` and the optional `stream` (`packages/core/src/types.ts:948-954`). The scripted model and `liveOrScripted`, from `@omega/core/testing`: `packages/core/src/testing/scripted-model.ts:81-168`, `packages/core/src/testing/live-model.ts:185-190`. The live model it builds for each prefix: `packages/core/src/testing/live-model.ts:126-166`.
+The provider interface: `id` and `supports` (`packages/core/src/types.ts:881-888`), `generate` and the optional `stream` (`packages/core/src/types.ts:954-960`). The scripted model and `liveOrScripted`, from `@omega/core/testing`: `packages/core/src/testing/scripted-model.ts:81-168`, `packages/core/src/testing/live-model.ts:185-190`. The live model it builds for each prefix: `packages/core/src/testing/live-model.ts:126-166`.
 
 </details>
 

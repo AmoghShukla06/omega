@@ -439,11 +439,11 @@ $ git status --short
 
 The chat restored the earlier model turns, and the model read them: its answer covers the fix from step 3 and the merge from step 6. It also read the rule from step 4, recalled from project memory. `/history` counts the session's turns, and `/route last` shows the receipt for how the last turn ran: the default `auto` route answered directly and called no task tree.
 
-Nothing was committed. `git status` lists the two files the agent changed. Read them with `git diff`, then commit or discard them yourself. `/sessions` lists saved sessions, `--continue <title>` picks one by title, and `/rewind` drops recent turns from the context ([Sessions and context](../chat/sessions-and-context.md)).
+Nothing was committed. `git status` lists the two files the agent changed. Read them with `git diff`, then commit or discard them yourself. `/sessions` lists saved sessions, `--continue=<title>` picks one by title, and `/rewind` drops recent turns from the context ([Sessions and context](../chat/sessions-and-context.md)).
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:286-291`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:635-659`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:286-291`), and `--continue` resumes it in a fresh process. `--continue[=title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:635-659`).
 
 </details>
 

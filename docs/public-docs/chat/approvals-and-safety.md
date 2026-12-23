@@ -134,7 +134,7 @@ The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-10
 | `default` | High-risk actions ask, except read-only browser steps and approvals you already granted | Every new session |
 | `auto-edit` | File edits in the workspace run; deletes and shell commands still ask | `/mode auto-edit`, ⇧⇥, or allow edits this session on an edit card |
 | `plan` | Read-only: only tools that declare themselves read-only run, and an MCP, forged or team-written tool's own claim does not count, so the agent reads, searches and proposes | `/mode plan`, or ⇧⇥ |
-| `full-access` | Everything runs without a card, except `rm` in a confined shell | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
+| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer; a headless run deletes without asking | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
 
 ⇧⇥ does not land on `full-access`, and `/mode yolo`, `bypass` or `all` are refused rather than read as full access. `/yolo` only explains how to reach it.
 
@@ -150,7 +150,7 @@ A tool call that needs a decision reaches the gate before its code runs.
 
 | Step | Check |
 | --- | --- |
-| 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell, which asks every time. |
+| 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell and someone can answer, which asks every time. A headless run, with nobody to ask, runs it; confinement keeps it inside the workspace. Where a person is at the terminal but chat cannot ask them (a background lane in line mode, or `--json`), it is refused. |
 | 2 | **Read-only browser steps** run under `/browser auto`, the default, outside a reduced directory. The steps that change a page ask. |
 | 3 | **`plan`** refuses every tool that does not declare itself read-only, and every MCP, forged, team-written or composite tool or tool with no known source, whatever it declares. |
 | 4 | **`file_delete`** asks every time. |

@@ -41,7 +41,7 @@ Run agents on Cohere's Command models by writing `cohere:<model>` as the agent's
 
 <details><summary>Source</summary>
 
-The route: `packages/core/src/native-protocol-routes.ts:32-45`, `packages/core/src/cohere-chat.ts:263-282`. What the provider supports and how it bills: `packages/core/src/cohere-chat.ts:127-134`. The request body: `packages/core/src/cohere-chat.ts:217-248`, with `temperature` and `max_tokens` from the request at `packages/core/src/cohere-chat.ts:240-241`; the runtime sets them at `packages/core/src/runtime.ts:5463-5465` and `packages/core/src/runtime.ts:5476-5484`. Messages and images: `packages/core/src/cohere-chat.ts:284-322`. Tool names: `packages/core/src/native-provider-support.ts:40-66`. Usage: `packages/core/src/cohere-chat-stream.ts:43-59`. The matrix is asserted by `packages/core/src/cohere-chat.test.ts` and `examples/docs/integrations/models/im3/cohere.test.ts`.
+The route: `packages/core/src/native-protocol-routes.ts:32-45`, `packages/core/src/cohere-chat.ts:263-282`. What the provider supports and how it bills: `packages/core/src/cohere-chat.ts:127-134`. The request body: `packages/core/src/cohere-chat.ts:217-248`, with `temperature` and `max_tokens` from the request at `packages/core/src/cohere-chat.ts:240-241`; the runtime sets them at `packages/core/src/runtime.ts:5473-5475` and `packages/core/src/runtime.ts:5486-5494`. Messages and images: `packages/core/src/cohere-chat.ts:284-322`. Tool names: `packages/core/src/native-provider-support.ts:40-66`. Usage: `packages/core/src/cohere-chat-stream.ts:43-59`. The matrix is asserted by `packages/core/src/cohere-chat.test.ts` and `examples/docs/integrations/models/im3/cohere.test.ts`.
 
 </details>
 

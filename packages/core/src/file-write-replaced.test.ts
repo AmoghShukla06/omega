@@ -11,6 +11,8 @@ import { InMemoryOmegaAuditLogStore } from "./audit-log-store.js";
 import { createManagedRuntimeSandbox } from "./harness-os/managed/agent-loop/sandbox-adapter.js";
 import type { ManagedTaskExecutionContext } from "./harness-os/managed/types.js";
 import { capabilitySet, createSyscallSandboxBroker, createSyscallTable } from "./harness-os/syscall/index.js";
+import { createBaselineBashTools } from "./baseline-bash-tools.js";
+import { sha256Hex } from "./file-write-replaced.js";
 import { createCorePersonalTools } from "./personal-tools.js";
 import { LocalSandbox, createSandbox, createSandboxAntiLeakViolationCollector } from "./sandbox.js";
 import { registerRemoteSandboxProvider } from "./sandbox-remote.js";
@@ -174,5 +176,96 @@ describe("file_write's read of the old file", () => {
     } finally {
       unregister();
     }
+  });
+});
+
+describe("file_write over a file it would mostly delete", () => {
+  const tests = Array.from({ length: 200 }, (_, index) => `it("case ${index}", () => expect(${index}).toBe(${index}));\n`).join("");
+  const block = 'describe("new block", () => {\n  it("works", () => expect(1).toBe(1));\n});\n';
+  const writeWith = async (sandbox: Sandbox, file: string, content: string, overwrite?: boolean) =>
+    (await fileWrite.execute({ path: file, content, ...(overwrite === undefined ? {} : { overwrite }) }, { sandbox } as ToolExecutionContext)) as JsonObject;
+
+  it("refuses to replace a large file with a fraction of it, and leaves the file as it was", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "input.test.ts"), tests);
+    const result = await writeWith(new LocalSandbox(root), "input.test.ts", block);
+    expect(result).toMatchObject({ path: "input.test.ts", ok: false });
+    expect(String(result.error)).toContain(`has ${Buffer.byteLength(tests)} bytes and this content has ${Buffer.byteLength(block)}`);
+    expect(String(result.error)).toContain("overwrite: true");
+    expect(await readFile(path.join(root, "input.test.ts"), "utf8")).toBe(tests);
+  });
+
+  it("refuses the same shrink when the content is sent as base64, and writes it with overwrite: true", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox(root);
+    await writeFile(path.join(root, "logo.png"), Buffer.alloc(8_192, 7));
+    const write = async (bytes: number, overwrite?: boolean) =>
+      (await fileWrite.execute(
+        { path: "logo.png", content: Buffer.alloc(bytes, 1).toString("base64"), encoding: "base64", ...(overwrite === undefined ? {} : { overwrite }) },
+        { sandbox } as ToolExecutionContext
+      )) as JsonObject;
+    const refused = await write(16);
+    expect(refused).toMatchObject({ path: "logo.png", ok: false });
+    expect(String(refused.error)).toContain("has 8192 bytes and this content has 16");
+    expect(await readFile(path.join(root, "logo.png"))).toEqual(Buffer.alloc(8_192, 7));
+    expect(await write(4_096)).toMatchObject({ bytes: 4_096 });
+    expect(await write(16, true)).toMatchObject({ bytes: 16 });
+    expect(await readFile(path.join(root, "logo.png"))).toEqual(Buffer.alloc(16, 1));
+  });
+
+  it("writes it with overwrite: true, and leaves small files, larger rewrites and new files alone", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox(root);
+    await writeFile(path.join(root, "input.test.ts"), tests);
+    await writeFile(path.join(root, "small.md"), "x".repeat(4_000));
+    await writeFile(path.join(root, "half.ts"), tests);
+    expect(await writeWith(sandbox, "input.test.ts", block, true)).toMatchObject({ replaced: true, previousBytes: Buffer.byteLength(tests) });
+    expect(await readFile(path.join(root, "input.test.ts"), "utf8")).toBe(block);
+    expect(await writeWith(sandbox, "small.md", CONTENT)).toMatchObject({ replaced: true, previousBytes: 4_000 });
+    const half = tests.slice(0, Math.ceil(tests.length / 2));
+    expect(await writeWith(sandbox, "half.ts", half)).toMatchObject({ replaced: true });
+    expect(await writeWith(sandbox, "new.ts", block)).not.toHaveProperty("ok");
+  });
+});
+
+describe("the hash of the old bytes, which a host needs to undo a write from its diff", () => {
+  const evidence = (result: unknown): JsonObject => (result as JsonObject).evidence as JsonObject;
+
+  it("file_write records it, says when the old bytes are not text, and keeps it from the model", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox(root);
+    const latin1 = Buffer.from("caf\u00e9\n", "latin1");
+    await writeFile(path.join(root, "text.md"), "existing notes\n");
+    await writeFile(path.join(root, "latin1.txt"), latin1);
+
+    const text = await write(sandbox, "text.md", CONTENT);
+    expect(evidence(text).previousSha256).toBe(sha256Hex("existing notes\n"));
+    expect(evidence(text)).not.toHaveProperty("previousNotUtf8");
+    const encoded = await write(sandbox, "latin1.txt", CONTENT);
+    expect(evidence(encoded)).toMatchObject({ previousSha256: sha256Hex(latin1), previousNotUtf8: true });
+    expect(evidence(await write(sandbox, "new.md", CONTENT)).previousSha256).toBeNull();
+
+    expect(evidence(fileWrite.projectResultForModel!(encoded))).toEqual({ path: "latin1.txt" });
+  });
+
+  it("file_write records none when it did not see the bytes on disk", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "notes.md"), "existing notes\n");
+    const sandbox = catSandbox(root);
+    expect(evidence(await write(sandbox, "notes.md", CONTENT))).not.toHaveProperty("previousSha256");
+    // cat said "No such file", so the write surely made this one.
+    expect(evidence(await write(sandbox, "new.md", CONTENT)).previousSha256).toBeNull();
+  });
+
+  it("edit_file records it, and keeps it from the model", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "a.txt"), "\ufeffone\r\ntwo\r\n");
+    const edit = createBaselineBashTools().find((tool) => tool.name === "edit_file")!;
+    const result = await edit.execute(
+      { path: "a.txt", oldString: "two", newString: "three" },
+      { sandbox: new LocalSandbox(root) } as ToolExecutionContext
+    );
+    expect(evidence(result).previousSha256).toBe(sha256Hex("\ufeffone\r\ntwo\r\n"));
+    expect(evidence(edit.projectResultForModel!(result))).toEqual({ path: "a.txt", replacements: 1, diff: expect.any(String) });
   });
 });

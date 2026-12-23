@@ -134,7 +134,7 @@ The first two runs end while `build_report` works: the tool stops long before it
 
 <details><summary>Source</summary>
 
-The abort checks before the first request (`packages/core/src/runtime.ts:4013-4016`) and at the start of every turn (`packages/core/src/runtime.ts:4829`).
+The abort checks before the first request (`packages/core/src/runtime.ts:4016-4019`) and at the start of every turn (`packages/core/src/runtime.ts:4839`).
 
 </details>
 
@@ -164,7 +164,7 @@ export async function inASession(signal: AbortSignal) {
 
 <details><summary>Source</summary>
 
-A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2748-2761`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11611-11619`).
+A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2748-2761`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11626-11634`).
 
 </details>
 

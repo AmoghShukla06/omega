@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7185-7194`.
+`packages/core/src/runtime.ts:7195-7204`.
 
 </details>
 
@@ -370,7 +370,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11803-11807`); with no handler, the call is refused (`packages/core/src/runtime.ts:11016-11032`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11818-11822`); with no handler, the call is refused (`packages/core/src/runtime.ts:11031-11047`).
 
 </details>
 

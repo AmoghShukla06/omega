@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import type { ChatEditDelta } from "./types.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -16,6 +19,14 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
+/** A workspace whose files are as Omega left them. The sandboxes below write nothing to it. */
+const root = mkdtempSync(path.join(tmpdir(), "omega-edit-history-"));
+for (const [name, text] of [["src/example.ts", "after"], ["owned-fixture.txt", "after"]] as const) {
+  mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+  writeFileSync(path.join(root, name), text);
+}
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
 describe("edit history surface", () => {
   it("threads workflow cockpit evidence through undo and redo receipts", async () => {
     const out = capture();
@@ -26,6 +37,7 @@ describe("edit history surface", () => {
     ];
     const redoStack: ChatEditDelta[] = [];
     const commands = createEditHistorySlashCommands({
+      workspaceRoot: root,
       io: { stdout: out.stdout },
       json: false,
       sandbox: {
@@ -83,6 +95,7 @@ describe("edit history surface", () => {
   it("emits a protocol receipt (not a bare {undo:nothing}) when there is nothing to undo", async () => {
     const out = capture();
     const [undo] = createEditHistorySlashCommands({
+      workspaceRoot: root,
       io: { stdout: out.stdout },
       json: true,
       sandbox: {
@@ -113,6 +126,7 @@ describe("edit history surface", () => {
   it("threads workflow cockpit evidence through empty undo human output", async () => {
     const out = capture();
     const [undo] = createEditHistorySlashCommands({
+      workspaceRoot: root,
       io: { stdout: out.stdout },
       json: false,
       sandbox: {
@@ -143,6 +157,7 @@ describe("line-mode empty edit-history guidance", () => {
     const redoStack = command === "undo" ? [otherEntry] : [];
     const mutations: string[] = [];
     const commands = createEditHistorySlashCommands({
+      workspaceRoot: root,
       io: { stdout: out.stdout }, json: false, undoStack, redoStack,
       sandbox: {
         writeFile: async () => { mutations.push("write"); },
@@ -175,6 +190,7 @@ describe("line-mode empty edit-history guidance", () => {
   ] as const)("preserves the %s JSON receipt with workflow=%s", async (command, workflow) => {
     const out = capture();
     const commands = createEditHistorySlashCommands({
+      workspaceRoot: root,
       io: { stdout: out.stdout }, json: false, undoStack: [], redoStack: [],
       sandbox: { writeFile: async () => { throw new Error("Unexpected write"); }, deleteFile: async () => { throw new Error("Unexpected delete"); } },
       ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {})
@@ -203,6 +219,7 @@ describe("line-mode empty edit-history guidance", () => {
     const redoStack = command === "redo" ? [entry] : [];
     const mutations: unknown[] = [];
     const commands = createEditHistorySlashCommands({
+      workspaceRoot: root,
       io: { stdout: out.stdout }, json: false, undoStack, redoStack,
       sandbox: {
         writeFile: async (path, content) => { mutations.push({ path, content }); if (fail) throw new Error("fixture refusal"); },

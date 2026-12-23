@@ -185,6 +185,12 @@
       "site": "`${stem}_${process.pid}_${Date.now().toString(36)}`",
       "category": "test-isolation",
       "reason": "A per-run table or keyspace prefix for a live docs test; it must stay a SQL- and CQL-safe identifier (no hyphens), each test takes one per stem, and the process id separates parallel test processes."
+    },
+    {
+      "file": "packages/cli/src/chat/edit-undo-copy.ts",
+      "site": "`${new Date().toISOString().replace(/[:.]/gu, \"-\")}-${path.basename(file)}`",
+      "category": "quarantine-path",
+      "reason": "The copy that `/undo --force` keeps of a file somebody changed, named after the file itself. It is created with the `wx` flag, so a name that is already taken is refused and the file is left alone; the timestamp is what a person reads to find the copy."
     }
   ]
 }

@@ -559,6 +559,14 @@ describe("live chat assembly regressions", () => {
     expect(String(shaped.messages[0]?.content)).toContain("# How you work");
   });
 
+  it("counts the bytes an undo entry keeps toward the size limit of the undo stack", () => {
+    const stack: Parameters<typeof pushBoundedStructuredEdit>[0] = [];
+    const entry = (name: string) => ({ path: name, before: "", after: "", beforeBytes: new Uint8Array(9 * 1024 * 1024) });
+    expect(pushBoundedStructuredEdit(stack, entry("a"))).toBe(0);
+    expect(pushBoundedStructuredEdit(stack, entry("b"))).toBe(1);
+    expect(stack.map((edit) => edit.path)).toEqual(["b"]);
+  });
+
   it("preserves background-merge edit slices after the bounded structured undo stack trims past 100 entries", () => {
     const stack: Array<{ path: string; before: string | null; after: string }> = [];
     let trimmed = 0;

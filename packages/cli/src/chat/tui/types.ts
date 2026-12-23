@@ -640,9 +640,9 @@ export interface ChatTuiController {
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
-  undoEdits?(): void | Promise<void>;
+  undoEdits?(force?: boolean): void;
   /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
-  redoEdits?(): void | Promise<void>;
+  redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a

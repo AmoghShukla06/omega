@@ -3,13 +3,17 @@
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
  * details are withheld except for a short, redacted reason on entitlement failures.
  */
+import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+
+export { isModelUnavailableError };
 
 /** Closed set shared by the decorator, gateway and notification policy. */
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   revoked: "Message failed: this OAuth session was revoked or replaced.",
   auth: "Message failed: the AI provider rejected the current credential.",
   entitlement: "Message failed: your account is not allowed to use this model or route.",
+  model: "Message failed: this model is not available on your account.",
   usage: "Message failed: your provider plan's usage limit has been reached.",
   quota: "Message failed: your provider account is out of credit.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
@@ -105,6 +109,7 @@ export function isQuotaError(message: string): boolean {
 
 /** True when the provider is rate-limiting or overloaded (transient — waiting helps). */
 export function isRateLimitError(message: string): boolean {
+  if (isModelUnavailableError(message)) return false;
   const m = message.toLowerCase();
   return (
     hasStatusCode(m, "429") ||
@@ -653,6 +658,12 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
   }
   if (isTlsCertificateVerificationError(message)) {
     return formatTlsSetupCard("turn");
+  }
+  if (isModelUnavailableError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.model,
+      "Fix: pick another model with /model, or check that your account's plan includes this one."
+    ]);
   }
   if (isUsageLimitError(message)) {
     return withDetails([

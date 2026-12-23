@@ -20,8 +20,10 @@ import {
   defineTool,
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
+  LocalSandbox,
   withBuiltInToolIdentity,
   type AgentSpec,
+  type JsonObject,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -29,6 +31,7 @@ import {
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
@@ -76,14 +79,15 @@ function gitWorkspace(): string {
 class LaneToolProvider implements ModelProvider {
   readonly id = "lane-approval-fixture";
   readonly supports = ["text"] as const;
+  // High risk by default (world-writable chmod): the gate must ask a person.
+  constructor(private readonly command: JsonObject = { command: "chmod", args: ["777", "lane.txt"] }) {}
   async generate(request: ModelRequest): Promise<ModelResponse> {
     if (request.toolChoice === "none" || request.messages.some((message) => message.role === "tool")) {
       return { content: "lane artifact" };
     }
-    // High risk (world-writable chmod): the gate must ask a person.
     return {
       content: "",
-      toolCalls: [{ id: "lane-1", name: "terminal_exec" as ToolCall["name"], arguments: { command: "chmod", args: ["777", "lane.txt"] } }]
+      toolCalls: [{ id: "lane-1", name: "terminal_exec" as ToolCall["name"], arguments: this.command }]
     };
   }
 }
@@ -107,7 +111,7 @@ function rawTerminalIo(): { readonly io: ChatCommandIo; readonly stdinPulls: () 
   };
 }
 
-async function runLane(options: { readonly io: ChatCommandIo; readonly approvalIo?: ChatCommandIo; readonly trusted?: boolean }): Promise<{ readonly ran: string[]; readonly status: string | undefined; readonly error: string | undefined }> {
+async function runLane(options: { readonly io: ChatCommandIo; readonly approvalIo?: ChatCommandIo; readonly trusted?: boolean; readonly fullAccessCommand?: JsonObject; readonly isTty?: boolean }): Promise<{ readonly ran: string[]; readonly status: string | undefined; readonly error: string | undefined }> {
   hermeticOmegaHome();
   const workspaceRoot = gitWorkspace();
   // The operator trusted the session's directory: in an undecided one the lane's gate stops a command nobody can answer.
@@ -129,7 +133,7 @@ async function runLane(options: { readonly io: ChatCommandIo; readonly approvalI
       return { exitCode: 0, stdout: "", stderr: "" };
     }
   });
-  const provider = new LaneToolProvider();
+  const provider = new LaneToolProvider(options.fullAccessCommand);
   const memory = new InMemoryMemoryStore();
   const app = createOmega({ providers: [provider], memory, tools: [tool] });
   const sessionStore = new InMemoryDurableRunStore();
@@ -148,7 +152,8 @@ async function runLane(options: { readonly io: ChatCommandIo; readonly approvalI
     io: options.io,
     ...(options.approvalIo !== undefined ? { approvalIo: options.approvalIo } : {}),
     // The TUI's assembly: an interactive session.
-    isTty: true,
+    isTty: options.isTty ?? true,
+    ...(options.fullAccessCommand !== undefined ? { permissionMode: () => "full-access" as const } : {}),
     json: true,
     sessionStore,
     sessionRecord,
@@ -264,6 +269,17 @@ describe("P0 — a background lane's approval uses the session's channel, never 
     expect(raw.printed()).not.toContain("chmod 777");
     expect(status).toBe("done");
   }, 30_000);
+
+  it("in full access, a lane that cannot ask the person at the terminal does not run rm; with nobody there it does", async (context) => {
+    // Only a shell under kernel confinement treats rm as a delete to ask about; elsewhere the policy refuses rm itself.
+    const rm = { command: "rm", args: ["lane.txt"] };
+    const confined = ((await new LocalSandbox(chatSandboxPolicy(gitWorkspace())).inspectCommand(rm)).unresolved ?? []).some((item) => item.factor === "confined_file_delete");
+    if (!confined) return context.skip();
+    const atTerminal = await runLane({ io: rawTerminalIo().io, fullAccessCommand: rm });
+    expect(atTerminal.ran).toEqual([]);
+    const headless = await runLane({ io: rawTerminalIo().io, fullAccessCommand: rm, isTty: false });
+    expect(headless.ran).toEqual(["rm lane.txt"]);
+  }, 60_000);
 
   it("in an undecided directory with no way to ask, stops the lane at the command without reading stdin", async () => {
     const raw = rawTerminalIo();

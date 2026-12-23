@@ -57,7 +57,8 @@ describe("managed runtime sandbox: binary writes", () => {
     const result = await call("file_write", { path: "out/chart.png", content: bytes.toString("base64"), encoding: "base64" });
     expect(result).toMatchObject({ path: "out/chart.png", bytes: bytes.byteLength });
     expect((await readFile(path.join(root, "out/chart.png"))).equals(bytes)).toBe(true);
-    expect(operations).toEqual(["fs-write:out/chart.png", "fence"]);
+    // It reads the file it would replace first, as a text write does.
+    expect(operations).toEqual(["fs-read:out/chart.png", "fence", "fs-write:out/chart.png", "fence"]);
   });
 
   it("refuses a byte write through traversal or a symlinked directory", async () => {

@@ -423,6 +423,8 @@ export function decideTurnRecovery(input: TurnRecoveryInput): TurnRecovery {
   if (input.failoverProvider !== undefined && (isVendorBrownout(input.error) || isModelFamilyFailure(input.error))) {
     return { kind: "failover", provider: input.failoverProvider, reason: brownoutReason(input.error) };
   }
+  // A model the account cannot use fails the same way on a resend; only another vendor (above) can help.
+  if (isModelUnavailableError(errorText(input.error))) return { kind: "fail" };
   return { kind: "rerequest" };
 }
 
@@ -588,6 +590,7 @@ export function formatFailoverSkippedReceipt(input: {
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import {
   isAuthError,
+  isModelUnavailableError,
   isNetworkError,
   isQuotaError,
   isRevokedOAuthError,

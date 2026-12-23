@@ -299,7 +299,7 @@ A denial is an ordinary failed tool result: the model reads your `reason` as the
 
 <details><summary>Source</summary>
 
-A rejected approval becomes a failed tool result whose `error` is the handler's reason (`packages/core/src/runtime.ts:11523-11544`). The order of the checks on a call, with approval before `execute` and the sandbox: [The order of checks on every call](../components/tools.md#the-order-of-checks-on-every-call).
+A rejected approval becomes a failed tool result whose `error` is the handler's reason (`packages/core/src/runtime.ts:11538-11559`). The order of the checks on a call, with approval before `execute` and the sandbox: [The order of checks on every call](../components/tools.md#the-order-of-checks-on-every-call).
 
 </details>
 

@@ -25,8 +25,8 @@
       "packages/core/src/learning.ts:4432-4590": [{ "text": "export async function applyLearningArtifactReview(", "sha": "158a7d03834f" }],
       "packages/core/src/learning.ts:4530-4532": [{ "text": "}", "sha": "c9ae9116aae5" }],
       "packages/core/src/learning.ts:7552-7553": [{ "text": "// Same rule as ContinualLearningEngine.promote: only agent and global records can be bound without a tenant id.", "sha": "120a53f202e8" }],
-      "packages/core/src/types.ts:1265-1275": [{ "text": "/**", "sha": "e9eabda60c01" }],
-      "packages/core/src/types.ts:1329-1341": [{ "text": "export interface LearningItem {", "sha": "ffb392aab1bf" }]
+      "packages/core/src/types.ts:1271-1281": [{ "text": "/**", "sha": "e9eabda60c01" }],
+      "packages/core/src/types.ts:1335-1347": [{ "text": "export interface LearningItem {", "sha": "ffb392aab1bf" }]
     }
   }
 }

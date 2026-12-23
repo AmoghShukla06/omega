@@ -5007,18 +5007,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         controller.showDiff(argv);
       },
-      undo: () => {
-        dispatch({ type: "localEcho", text: "/undo" });
+      undo: (force = false) => {
+        dispatch({ type: "localEcho", text: force ? "/undo --force" : "/undo" });
         // Reverting files the running turn is still writing races it; stop the turn first.
         if (refuseSessionMutationWhileBusy("/undo")) { return; }
         if (controller.undoEdits === undefined) { dispatch({ type: "system", text: "undo isn't available yet (still starting up)." }); return; }
-        controller.undoEdits();
+        controller.undoEdits(force);
       },
-      redo: () => {
-        dispatch({ type: "localEcho", text: "/redo" });
+      redo: (force = false) => {
+        dispatch({ type: "localEcho", text: force ? "/redo --force" : "/redo" });
         if (refuseSessionMutationWhileBusy("/redo")) { return; }
         if (controller.redoEdits === undefined) { dispatch({ type: "system", text: "redo isn't available yet (still starting up)." }); return; }
-        controller.redoEdits();
+        controller.redoEdits(force);
       },
       backendSlash: (command) => {
         // W1-13 — the backend gets the expanded payload; the echo keeps the short token.

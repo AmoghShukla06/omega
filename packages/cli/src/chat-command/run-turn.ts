@@ -216,7 +216,9 @@ export async function runChatCommandTurnRuntime(
             }
           }
           if (input.json) {
-            if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
+            // Raw provider chunks and partial tool-call arguments repeat what the record already carries
+            // (text deltas, completed calls), and made a long turn's one line megabytes long.
+            if (input.eventStream === undefined && event.kind !== "model.stream.raw" && event.kind !== "model.stream.tool_call_delta") events.push(modelStreamEventToJson(event));
             if (event.kind === "model.stream.delta" && event.content !== undefined) {
               streamed += contentToText(event.content);
             }

@@ -102,7 +102,8 @@ import {
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { BASH_READ_SHELLS, guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, isShellProgram, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
   ALLOWLIST_FREE_BUILTINS,
@@ -7287,7 +7288,10 @@ function isRemoteGitRepositoryUrl(value: string): boolean {
 }
 
 function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boolean> {
-  const values = [command.command, ...(command.args ?? []), ...Object.values(command.env ?? {})];
+  const argv = [command.command, ...(command.args ?? [])];
+  // Only a `-c` line can hold a here-document, and only these shells end it where the lexer does (csh does not).
+  const script = BASH_READ_SHELLS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
+  const values = [...argv.map((value, index) => (index === script ? withoutCopiedHeredocBodies(value) : value)), ...Object.values(command.env ?? {})];
   const candidates = new Map<string, boolean>(); // whether the path was found only inside a longer word
   for (const value of values) {
     for (const part of value.split(/[;&|\n]+/)) { const git = readsGitObjects(part.split(/[\s"'`,()[\]{}]+/)); for (const rawToken of part.split(WORD_BREAK)) {
@@ -7304,6 +7308,45 @@ function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boo
 /** `antiLeak.forbiddenPaths` as a refusal names them. */
 function listedPaths(root: string, forbidden: readonly string[]): string[] {
   return forbidden.filter((entry) => entry).map((entry) => relativeToRoot(root, path.resolve(root, entry)));
+}
+
+/** Programs that only copy a here-document's body to their output. */
+const HEREDOC_COPY_PROGRAMS = new Set(["cat", "tee"]);
+
+/**
+ * `line` without its here-document bodies when the whole line is one bare `cat` or `tee` copying them, as in
+ * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the command
+ * opens. Any other line is scanned whole: a second command, a function, a program named by a path, any
+ * substitution in a word, target or body, a body with a backslash-newline (bash joins it first), a delimiter that is
+ * not a plain name, bare, wholly quoted or after one backslash (`<<E$X`: bash and the lexer can end the body at
+ * different lines), or anything the lexer cannot read. The shell-line guard still judges every path really named.
+ */
+function withoutCopiedHeredocBodies(line: string): string {
+  if (!line.includes("<<")) return line;
+  const { tokens, anomalies } = lexShellLine(line);
+  const end = tokens.findIndex((token) => token.kind !== "word" && token.kind !== "redirect");
+  const command = tokens.slice(0, end < 0 ? tokens.length : end);
+  const first = command.find((token) => token.kind === "word");
+  if (
+    anomalies.length > 0 ||
+    tokens.slice(command.length).some((token) => token.kind !== "op" || token.op !== "\n") ||
+    first?.kind !== "word" ||
+    !HEREDOC_COPY_PROGRAMS.has(plainText(first) ?? "") ||
+    !command.every(onlyCopiesText)
+  ) {
+    return line;
+  }
+  const spans = command.flatMap((token) => (token.kind === "redirect" && token.heredocSpan !== undefined ? [token.heredocSpan] : []));
+  const unread = line.slice(0, Math.min(...spans.map(([start]) => start))).replace(/(?<!<)<<-?[ \t]*(?:'[\w.-]+'|"[\w.-]+"|\\?[\w.-]+)(?=[ \t\n;&|<>()]|$)/gu, "");
+  if (unread.includes("<<") || spans.some(([start, stop]) => line.slice(start, stop).includes("\\\n"))) return line;
+  // From the last body to the first, so an earlier span still points at its own text.
+  return spans.sort((a, b) => b[0] - a[0]).reduce((text, [start, stop]) => `${text.slice(0, start)}${text.slice(stop)}`, line);
+}
+
+/** A word, or a redirect's target and body, made of plain text and `$NAME` only: nothing in it runs a program. */
+function onlyCopiesText(token: ShellToken): boolean {
+  const parts = token.kind === "word" ? token.parts : token.kind === "redirect" ? [...(token.target?.parts ?? []), ...(token.heredoc ?? [])] : [];
+  return parts.every((part) => part.kind === "text" || part.kind === "param");
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {

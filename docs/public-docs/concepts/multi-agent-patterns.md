@@ -286,7 +286,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx examples/docs/pos
 
 <details><summary>Source</summary>
 
-The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4868-4877`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1940-1958`, `packages/core/src/framework.ts:1985-2005`). The delegation tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:113`, `packages/core/src/delegate-society-tool.ts:439-483`. Its `workerExecutor` replaces the text-only member: `packages/core/src/delegate-society-tool.ts:311-319`.
+The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4878-4887`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1940-1958`, `packages/core/src/framework.ts:1985-2005`). The delegation tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:113`, `packages/core/src/delegate-society-tool.ts:439-483`. Its `workerExecutor` replaces the text-only member: `packages/core/src/delegate-society-tool.ts:311-319`.
 
 </details>
 

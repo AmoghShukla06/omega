@@ -8390,7 +8390,7 @@ Fields: `maxContinuations`, `mode`, `classifyCall`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `OmegaRuntimeRunOptions.verifyGate`.
 
-Fields: `invokesEntryPoint`, `entryPointsFound`, `graderPathsAbsent`, `onMutation`, `testsRan`, `onRejected`, `maxNudges (from VerifyGatePolicy)`, `acceptsFallbackCall (from VerifyGatePolicy)`.
+Fields: `invokesEntryPoint`, `entryPointsFound`, `graderPathsAbsent`, `onMutation`, `testsRan`, `readOnlyCall`, `onRejected`, `maxNudges (from VerifyGatePolicy)`, `acceptsFallbackCall (from VerifyGatePolicy)`.
 
 ## VertexEmbedderOptions
 

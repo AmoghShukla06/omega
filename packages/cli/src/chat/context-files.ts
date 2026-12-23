@@ -11,6 +11,7 @@ import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
+import { textAndBytes } from "./utils.js";
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
@@ -1261,7 +1262,7 @@ export async function handleSaveLatestAssistant(
   options: {
     readonly workflow?: ChatWorkflowCockpitSummary;
     readonly force?: boolean;
-    readonly recordUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
+    readonly recordUndo?: (delta: { readonly path: string; readonly before: string | null; readonly beforeBytes?: Uint8Array; readonly after: string }) => void;
   } = {}
 ): Promise<void> {
   const metadata = options.workflow !== undefined ? { workflow: options.workflow } : {};
@@ -1280,9 +1281,9 @@ export async function handleSaveLatestAssistant(
       : `\n  Nothing to save yet (no completed assistant reply).${workflow}\n`);
     return;
   }
-  let previousContent: string | undefined;
+  let previousContent: ReturnType<typeof textAndBytes> | undefined;
   try {
-    previousContent = await sandbox.readFile(rel);
+    previousContent = textAndBytes(await sandbox.readFileBytes(rel));
   } catch {
     previousContent = undefined;
   }
@@ -1295,7 +1296,7 @@ export async function handleSaveLatestAssistant(
   try {
     await sandbox.writeFile(rel, latestAssistantMessage);
     if (previousContent !== undefined) {
-      options.recordUndo?.({ path: rel, before: previousContent, after: latestAssistantMessage });
+      options.recordUndo?.({ path: rel, before: previousContent.text, ...(previousContent.bytes !== undefined ? { beforeBytes: previousContent.bytes } : {}), after: latestAssistantMessage });
     }
     writeOut(io, json
       ? `${JSON.stringify({ save: { ok: true, path: rel, chars: latestAssistantMessage.length, ...(previousContent !== undefined ? { replaced: true, undoAvailable: options.recordUndo !== undefined } : {}), ...metadata } })}\n`

@@ -69,7 +69,7 @@ The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at
 
 <details><summary>Source</summary>
 
-Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6180-6244`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The live guard and early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265`.
+Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6190-6254`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The live guard and early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265`.
 
 </details>
 
@@ -234,7 +234,7 @@ The ledger is `FileOmegaAuditLogStore(file, key)`. Each entry holds the whole au
 
 <details><summary>Source</summary>
 
-The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7731-7735`, `packages/core/src/runtime.ts:7817`, `packages/core/src/runtime.ts:7880-7931`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
+The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7746-7750`, `packages/core/src/runtime.ts:7832`, `packages/core/src/runtime.ts:7895-7946`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
 
 </details>
 

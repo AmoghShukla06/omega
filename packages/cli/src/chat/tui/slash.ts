@@ -90,10 +90,10 @@ export type TuiSlashAction =
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
   | { readonly kind: "import"; readonly tool?: string }
   | { readonly kind: "diff"; readonly argv: readonly string[] }
-  | { readonly kind: "undo" }
+  | { readonly kind: "undo"; readonly force?: true }
   /** TUI-B08 — `/trust` opens the directory trust card; `/trust reset` forgets a saved `trusted`. */
   | { readonly kind: "trust"; readonly reset?: true }
-  | { readonly kind: "redo" }
+  | { readonly kind: "redo"; readonly force?: true }
   /** An argument the command does not take: answered with a one-line usage hint, never a guess. */
   | { readonly kind: "usage"; readonly command: string; readonly text: string }
   | { readonly kind: "passthrough"; readonly text: string };
@@ -287,9 +287,9 @@ export function sessionMutationCommandOf(line: string): string | undefined {
     case "resumeSession":
       return "/resume";
     case "undo":
-      return "/undo";
+      return action.force === true ? "/undo --force" : "/undo";
     case "redo":
-      return "/redo";
+      return action.force === true ? "/redo --force" : "/redo";
     case "transcriptRewrite": {
       const verb = action.text.trim().split(/\s+/, 1)[0]!.toLowerCase();
       return verb === "/delete" ? "/delete confirm" : verb;
@@ -1044,12 +1044,14 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/undo": {
       const words = slashArgWords(trimmed);
       if (words.length === 0) return { kind: "undo" };
+      if (words.every((w) => w === "--force")) return { kind: "undo", force: true };
       if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
       return usageAction("/undo", trimmed);
     }
     case "/redo": {
       const words = slashArgWords(trimmed);
       if (words.length === 0) return { kind: "redo" };
+      if (words.every((w) => w === "--force")) return { kind: "redo", force: true };
       if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
       return usageAction("/redo", trimmed);
     }
@@ -1193,10 +1195,10 @@ export interface TuiSubmitHandlers {
   /** UI-G4 — `/diff [--staged|--base [ref]|--commit <ref>]`: render the working-tree diff into the transcript. */
   readonly diff: (argv: readonly string[]) => void;
   /** UI-G1 — `/undo` / `/redo`: revert / re-apply the last turn's file changes. */
-  readonly undo: () => void;
+  readonly undo: (force?: boolean) => void;
   /** TUI-B08 — `/trust` (open the trust card) and `/trust reset` (forget a saved `trusted`). Absent ⇒ inert. */
   readonly trust?: (reset: boolean) => void;
-  readonly redo: () => void;
+  readonly redo: (force?: boolean) => void;
   /** A backend slash command (starts with "/") → route to the real registry bridge. */
   readonly backendSlash: (command: string) => void;
   /** A plain task → the model. */
@@ -1275,9 +1277,9 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "schedule": handlers.schedule(action.argv); return "schedule";
     case "import": handlers.importConfig(action.tool); return "import";
     case "diff": handlers.diff(action.argv); return "diff";
-    case "undo": handlers.undo(); return "undo";
+    case "undo": handlers.undo(action.force === true); return "undo";
     case "trust": handlers.trust?.(action.reset === true); return "trust";
-    case "redo": handlers.redo(); return "redo";
+    case "redo": handlers.redo(action.force === true); return "redo";
     case "processes": handlers.processes(); return "processes";
     case "memory": handlers.memory(); return "memory";
     case "memorySearch": handlers.memorySearch(action.query); return "memorySearch";

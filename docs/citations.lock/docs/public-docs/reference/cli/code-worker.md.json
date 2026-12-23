@@ -132,12 +132,12 @@
       "packages/core/src/runtime-tool-forge.ts:1015-1026": [{ "text": "if (this.store !== undefined) {", "sha": "2cff3c0c751b" }],
       "packages/core/src/runtime-tool-forge.ts:1076-1079": [{ "text": "/** True when `runHealthPass`, and so `improve_tool`, can repair a tool: `selfHeal` with a `health` ledger and a `store`. The runtime registers `improve_tool` only then. */", "sha": "cc87a7304110" }],
       "packages/core/src/runtime.ts:2496-2511": [{ "text": "this.toolForgeEngine = runtimeGateOption(options, \"toolForgeEngine\");", "sha": "6f99633b8211" }],
-      "packages/core/src/runtime.ts:4560-4562": [{ "text": "// The forge's tools this run offers: every tool it holds (restored, or adopted in an earlier run) joins before the first", "sha": "b490b36550ff" }],
-      "packages/core/src/runtime.ts:4857-4938": [{ "text": "// VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a", "sha": "1104948a3f1e" }],
-      "packages/core/src/runtime.ts:9358-9370": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
+      "packages/core/src/runtime.ts:4570-4572": [{ "text": "// The forge's tools this run offers: every tool it holds (restored, or adopted in an earlier run) joins before the first", "sha": "b490b36550ff" }],
+      "packages/core/src/runtime.ts:4867-4948": [{ "text": "// VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a", "sha": "1104948a3f1e" }],
+      "packages/core/src/runtime.ts:9373-9385": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-515": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "7980db564d49" }],
-      "packages/core/src/sandbox.ts:1056-1059": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "a3bd6f5d9ac4" }],
-      "packages/core/src/sandbox.ts:759-771": [{ "text": "/**", "sha": "9f51f88387e2" }]
+      "packages/core/src/sandbox.ts:1057-1060": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "a3bd6f5d9ac4" }],
+      "packages/core/src/sandbox.ts:760-772": [{ "text": "/**", "sha": "9f51f88387e2" }]
     }
   }
 }

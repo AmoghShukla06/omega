@@ -152,8 +152,9 @@ describe("/cd", () => {
 
 describe("cd relaunch helpers", () => {
   it("replaces --workspace, --worktree, --session and --continue and keeps the rest", () => {
-    expect(cdRelaunchArgs(["--worktree", "fix", "--model", "m", "--continue", "my title", "--fullscreen", "--workspace=/a", "--session", "s1"], "/b", "s2"))
+    expect(cdRelaunchArgs(["--worktree", "fix", "--model", "m", "--continue=my title", "--fullscreen", "--workspace=/a", "--session", "s1"], "/b", "s2"))
       .toEqual(["--model", "m", "--fullscreen", "--workspace", "/b", "--session", "s2"]);
+    expect(cdRelaunchArgs(["--continue", "--model", "m"], "/b", "s2")).toEqual(["--model", "m", "--workspace", "/b", "--session", "s2"]);
     expect(resolveCdTarget("~/x", "/w", "/home/me")).toBe(path.resolve("/home/me/x"));
     expect(resolveCdTarget("../y", "/w/z")).toBe(path.resolve("/w/y"));
   });

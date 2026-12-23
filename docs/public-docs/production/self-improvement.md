@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3866-3901`, `packages/core/src/runtime.ts:9555-9556`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6693-6701`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4452-4454`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3869-3904`, `packages/core/src/runtime.ts:9570-9571`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6693-6701`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4452-4454`).
 
 </details>
 
@@ -370,7 +370,7 @@ promoteAfter 0 in a spec file: $.learning.promoteAfter must be a positive intege
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/types.ts:1269-1307`, `packages/core/src/learning.ts:1881-1889`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1561-1878`). The confidences of tool-result signals (`packages/core/src/learning.ts:1761-1796`). Tags that force review (`packages/core/src/learning.ts:7340-7345`). `promoteAfter` is validated (`packages/core/src/schema.ts:2276-2290`) and copied onto the contract (`packages/core/src/agent-contract.ts:1136-1144`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:429-436`).
+The policy and its defaults (`packages/core/src/types.ts:1275-1313`, `packages/core/src/learning.ts:1881-1889`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1561-1878`). The confidences of tool-result signals (`packages/core/src/learning.ts:1761-1796`). Tags that force review (`packages/core/src/learning.ts:7340-7345`). `promoteAfter` is validated (`packages/core/src/schema.ts:2276-2290`) and copied onto the contract (`packages/core/src/agent-contract.ts:1136-1144`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:429-436`).
 
 </details>
 

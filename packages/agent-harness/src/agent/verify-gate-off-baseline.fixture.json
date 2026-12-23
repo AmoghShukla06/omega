@@ -27,7 +27,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -44,6 +44,10 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
               },
               "mode": {
                 "type": "string",
@@ -143,7 +147,8 @@
                 "description": "Working directory (default the sandbox root)."
               },
               "timeoutMs": {
-                "type": "number"
+                "type": "number",
+                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
               },
               "stdin": {
                 "type": "string"
@@ -260,7 +265,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -277,6 +282,10 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
               },
               "mode": {
                 "type": "string",
@@ -376,7 +385,8 @@
                 "description": "Working directory (default the sandbox root)."
               },
               "timeoutMs": {
-                "type": "number"
+                "type": "number",
+                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
               },
               "stdin": {
                 "type": "string"
@@ -515,7 +525,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -532,6 +542,10 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
               },
               "mode": {
                 "type": "string",
@@ -631,7 +645,8 @@
                 "description": "Working directory (default the sandbox root)."
               },
               "timeoutMs": {
-                "type": "number"
+                "type": "number",
+                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
               },
               "stdin": {
                 "type": "string"

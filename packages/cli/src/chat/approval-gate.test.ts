@@ -52,6 +52,14 @@ function fakeSandbox(files: Record<string, string> = {}, root?: string): LocalSa
         throw new Error(`ENOENT: ${path}`);
       }
       return content;
+    },
+    // Every real sandbox can read bytes, and the approval keeps the old content for /undo from them.
+    async readFileBytes(path: string): Promise<Uint8Array> {
+      const content = files[path];
+      if (content === undefined) {
+        throw new Error(`ENOENT: ${path}`);
+      }
+      return Buffer.from(content);
     }
   } as unknown as LocalSandbox;
 }

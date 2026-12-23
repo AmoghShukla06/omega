@@ -13,7 +13,7 @@
       "packages/cli/src/personal-recovery.ts:30-86": [{ "text": "export function createPersonalRecoveryPlan(input: PersonalRecoveryPlanInput): PersonalRecoveryPlan {", "sha": "4804350bbb7d" }],
       "packages/cli/src/schedule-daemon.ts:262-299": [{ "text": "// Without an injected runner this daemon can only run hosted handoffs; daemon-target records stay", "sha": "c21f2e9232a9" }],
       "packages/core/src/personal-process.ts:141-440": [{ "text": "export interface PersonalAgentProcessStore {", "sha": "a7bd5c1f8683" }],
-      "packages/core/src/personal-tools.ts:152-361": [{ "text": "export const OMEGA_BUILTIN_PERSONAL_TOOLS: readonly BuiltInPersonalToolDefinition[] = Object.freeze([", "sha": "43fc39dba020" }]
+      "packages/core/src/personal-tools.ts:154-363": [{ "text": "export const OMEGA_BUILTIN_PERSONAL_TOOLS: readonly BuiltInPersonalToolDefinition[] = Object.freeze([", "sha": "43fc39dba020" }]
     }
   }
 }

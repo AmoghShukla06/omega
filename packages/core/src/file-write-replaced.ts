@@ -10,21 +10,24 @@
  * bytes, they are read raw, so `previousBytes` and `unchanged` describe the file on disk, not a decoding that
  * replaced invalid bytes or dropped a byte order mark.
  */
+import { createHash } from "node:crypto";
 import type { JsonObject, Sandbox } from "./types.js";
 
 /**
  * The file at a path just before a write. `absent`: no file there, as far as the read shows; a read refused by
- * policy, or a failure that shows nothing, is taken for no file too, and only `proven` says the read found nothing.
+ * policy, or a failure that shows nothing, is taken for no file too (`why` is that failure), and only `proven` says
+ * the read found nothing.
  * `unreadable`: there, but too large for the sandbox's reader, or not readable. `read`: `bytes` as on disk, and
  * `text`, their UTF-8 decoding, the old side of the diff. From a sandbox that reads only text the bytes are that
  * text's (`fromText`), so U+FFFD in it can stand for a byte that was not UTF-8.
  */
 export type FileBeforeWrite =
-  | { readonly state: "absent"; readonly proven: boolean }
+  | { readonly state: "absent"; readonly proven: true }
+  | { readonly state: "absent"; readonly proven: false; readonly why: string }
   | { readonly state: "unreadable" }
   | { readonly state: "read"; readonly bytes: Uint8Array; readonly text: string; readonly fromText?: true };
 
-const ABSENT: FileBeforeWrite = { state: "absent", proven: false };
+const takenAsAbsent = (failure: unknown): FileBeforeWrite => ({ state: "absent", proven: false, why: messageOf(failure) });
 const NOTHING_THERE: FileBeforeWrite = { state: "absent", proven: true };
 const UNREADABLE: FileBeforeWrite = { state: "unreadable" };
 /** RemoteSandbox's error when the machine behind it has no byte reads. */
@@ -56,7 +59,7 @@ export async function readBeforeWrite(sandbox: Sandbox, filePath: string): Promi
         await sandbox.readFileBytes(filePath, 1);
         return UNREADABLE;
       } catch {
-        return ABSENT;
+        return takenAsAbsent(failure);
       }
     }
   }
@@ -65,7 +68,7 @@ export async function readBeforeWrite(sandbox: Sandbox, filePath: string): Promi
     return { state: "read", bytes: Buffer.from(text, "utf8"), text, fromText: true };
   } catch (error) {
     // A failure that shows nothing is taken as a create, so an unexplained error never claims a replaced file.
-    return shownByReadFailure(error) ?? ABSENT;
+    return shownByReadFailure(error) ?? takenAsAbsent(error);
   }
 }
 
@@ -95,10 +98,10 @@ const NOT_READABLE = /\bEACCES\b|\bEPERM\b|\bpermission denied\b/iu;
 function shownByReadFailure(error: unknown): FileBeforeWrite | undefined {
   const code = (error as { readonly code?: unknown } | null | undefined)?.code;
   if (code === "ENOENT") return NOTHING_THERE;
-  if (code === "path_escape" || code === "syscall_denied") return ABSENT;
+  if (code === "path_escape" || code === "syscall_denied") return takenAsAbsent(error);
   if (code === "EACCES" || code === "EPERM") return UNREADABLE;
   const message = messageOf(error);
-  if (REFUSED.test(message)) return ABSENT;
+  if (REFUSED.test(message)) return takenAsAbsent(error);
   if (MISSING.test(message)) return NOTHING_THERE;
   if (NOT_READABLE.test(message)) return UNREADABLE;
   return undefined;
@@ -110,16 +113,35 @@ function messageOf(error: unknown): string {
 
 /**
  * Why text must not be appended to the file, or undefined. An append writes the old text back with the new text after
- * it, so it needs the whole old file, or proof that there is none, and a text that gives the file's bytes back.
+ * it, so it needs the whole old file, or proof that there is none, and a text that gives the file's bytes back. No
+ * refusal names a mode that writes: a model that means to extend the file would replace it.
  */
 export function appendRefusal(filePath: string, before: FileBeforeWrite): string | undefined {
   const cannot = `file_write: cannot append to ${filePath} because`;
-  if (before.state === "unreadable") return `${cannot} its existing contents are unreadable. Use mode "overwrite" or make the file readable first.`;
-  if (before.state === "absent") return before.proven ? undefined : `${cannot} it could not be read first, so what it holds is not known. Nothing was written. Try again; to create a new file, omit mode.`;
-  // Latin-1 and UTF-16 bytes, for example, decode to U+FFFD, which does not encode back to them.
-  const exact = before.fromText === true ? !before.text.includes("\u{fffd}") : Buffer.from(before.text, "utf8").equals(before.bytes);
-  return exact ? undefined : `${cannot} it is not UTF-8 text. The file was not changed. Append with a command or script that writes the file's own encoding.`;
+  if (before.state === "unreadable") return `${cannot} its existing contents could not be read: it is not readable, or it is too large. Nothing was written. Append with a shell command.`;
+  if (before.state === "absent") {
+    if (before.proven) return undefined;
+    const why = before.why.split("\n", 1)[0]!.trim().slice(0, 300).replace(/\.$/u, "");
+    return `${cannot} it could not be read first${why === "" ? "" : `: ${why}`}. Nothing was written.`;
+  }
+  return isUtf8(before) ? undefined : `${cannot} it is not UTF-8 text. The file was not changed. Append with a command or script that writes the file's own encoding.`;
 }
+
+/** Latin-1 and UTF-16 bytes, for example, decode to U+FFFD, which does not encode back to them. */
+const isUtf8 = (before: Extract<FileBeforeWrite, { state: "read" }>): boolean =>
+  before.fromText === true ? !before.text.includes("\u{fffd}") : Buffer.from(before.text, "utf8").equals(before.bytes);
+
+/**
+ * What a host needs to undo a write from its diff: `previousSha256`, the hash of the file's old bytes, or null when no
+ * file was there, and `previousNotUtf8` when the diff, which is text, cannot give those bytes back. Neither when the
+ * read did not show the bytes on disk. For the host only: the model's copy of the result leaves them out.
+ */
+export function previousContentEvidence(before: FileBeforeWrite): JsonObject {
+  if (before.state === "absent") return before.proven ? { previousSha256: null } : {};
+  if (before.state === "unreadable" || before.fromText === true) return {};
+  return { previousSha256: sha256Hex(before.bytes), ...(isUtf8(before) ? {} : { previousNotUtf8: true }) };
+}
+export const sha256Hex = (content: string | Uint8Array): string => createHash("sha256").update(content).digest("hex");
 
 /**
  * The result fields for what the write did to what was there: `replaced`, with `previousBytes` when the old file
@@ -132,4 +154,24 @@ export function replacedFields(before: FileBeforeWrite, content: string): JsonOb
   return Buffer.from(content, "utf8").equals(before.bytes)
     ? { unchanged: true }
     : { replaced: true, previousBytes: before.bytes.byteLength };
+}
+
+/** Files under this many bytes are rewritten freely: losing one costs little, and small files are often rewritten whole. */
+const SHRINK_GUARD_MIN_BYTES = 4_096;
+
+/**
+ * Why a write that would delete most of a file is refused, or undefined to let it run. A model that means to add a
+ * block to a file and sends only the block would replace the whole file with it; `overwrite: true` says the shrink
+ * is meant. Only a file whose bytes were read is judged: a file that could not be read gives no size to compare.
+ */
+export function shrinkRefusal(filePath: string, before: FileBeforeWrite, content: string | Uint8Array): string | undefined {
+  if (before.state !== "read" || before.bytes.byteLength < SHRINK_GUARD_MIN_BYTES) return undefined;
+  const previous = before.bytes.byteLength;
+  const next = Buffer.byteLength(content);
+  if (next * 2 >= previous) return undefined;
+  return (
+    `Not written: ${filePath} has ${previous} bytes and this content has ${next}, so writing it would delete most ` +
+    `of the file. file_write replaces the whole file. To change or add part of it, edit it in place (edit_file). ` +
+    `To replace the whole file on purpose, call file_write again with overwrite: true.`
+  );
 }

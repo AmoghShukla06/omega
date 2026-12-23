@@ -177,7 +177,7 @@ The local servers in the CLI's catalog: `packages/core/src/model-registry/builti
 
 <details><summary>Source</summary>
 
-The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:959-964`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:947-958`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5439-5446`. `billing: "paid"`: `packages/core/src/models.ts:1145`.
+The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:959-964`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:947-958`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5449-5456`. `billing: "paid"`: `packages/core/src/models.ts:1145`.
 
 </details>
 

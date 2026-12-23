@@ -26,9 +26,9 @@
       "packages/core/src/harness-os/sdk/define-skill.ts:70-71": [{ "text": "let verified = false;", "sha": "b106e2695e07" }],
       "packages/core/src/harness-os/sdk/define-skill.ts:82-124": [{ "text": "async admit(): Promise<SkillAdmissionResult> {", "sha": "f029e9ccb52e" }],
       "packages/core/src/pre-action-authorization.ts:101": [{ "text": "return { allowed: false, reason: `default-deny: '${input.toolName}' is not trusted and no allow lease granted it` };", "sha": "a5747b22b4f9" }],
-      "packages/core/src/runtime.ts:11086": [{ "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }, { "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }],
-      "packages/core/src/runtime.ts:11144": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }, { "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
-      "packages/core/src/runtime.ts:7871-7891": [{ "text": "ok: true,", "sha": "7e0db714ca7f" }],
+      "packages/core/src/runtime.ts:11101": [{ "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }, { "text": "const skillInstructions = this.skills.instructions(agent.skills);", "sha": "143ff54cc196" }],
+      "packages/core/src/runtime.ts:11159": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }, { "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
+      "packages/core/src/runtime.ts:7886-7906": [{ "text": "ok: true,", "sha": "7e0db714ca7f" }],
       "packages/core/src/skill-artifact.ts:131-165": [{ "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }],
       "packages/core/src/skill-artifact.ts:195-208": [{ "text": "export function createSkillSetAuthorizer(", "sha": "4bd20fa406d1" }],
       "packages/core/src/skill-capability-gate.ts:62-82": [{ "text": "* A default-deny authorizer over `grants`: a tool runs only if a verified skill lists it, and only", "sha": "a1deb598b5b3" }],
@@ -36,7 +36,7 @@
       "packages/core/src/skill-signing.ts:151-170": [{ "text": "export function createHmacSkillVerifier(", "sha": "fef19f5dba78" }],
       "packages/core/src/skills.ts:27-38": [{ "text": "list(names?: readonly SkillName[]): SkillManifest[] {", "sha": "040df20fa9b9" }],
       "packages/core/src/skills.ts:40-45": [{ "text": "instructions(names?: readonly SkillName[]): string {", "sha": "f1fc8a993a61" }, { "text": "instructions(names?: readonly SkillName[]): string {", "sha": "f1fc8a993a61" }],
-      "packages/core/src/types.ts:1183-1188": [{ "text": "readonly skills?: SkillName[];", "sha": "462d95e24993" }]
+      "packages/core/src/types.ts:1189-1194": [{ "text": "readonly skills?: SkillName[];", "sha": "462d95e24993" }]
     }
   }
 }

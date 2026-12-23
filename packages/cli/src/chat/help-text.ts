@@ -12,7 +12,7 @@ import { chatProviderBackendChoices } from "./provider-catalog-data.js";
  */
 export function chatHelpText(): string {
   return [
-    "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]",
+    "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue[=title]]",
     "           [--image <path>]... [--attach <path>]...",
     "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]",
     "           [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
@@ -47,7 +47,7 @@ export function chatHelpText(): string {
     ...helpOption("--image <path>", "Attach a local PNG, JPEG, GIF or WebP image; repeat for multiple images."),
     ...helpOption("--attach <path>", "Attach a local text or document file; repeat to preserve command-line order. Text files are included directly."),
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
-    ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
+    ...helpOption("--continue[=title]", "Last-active session, or a title match; at a terminal, else a \"<prompt>\"."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--from <ref>", "With --worktree, start from a local or remote git ref; missing remote branches are fetched."),

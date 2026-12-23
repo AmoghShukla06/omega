@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -216,7 +216,25 @@ describe("built-in personal tools", () => {
       const existing = Buffer.from("one\n");
       const { content, bytes } = await append(existing, 0o200);
       expect(content.ok).toBe(false);
+      expect(content.error).not.toContain("overwrite");
       expect(bytes.equals(existing)).toBe(true);
+    });
+
+    it.each([
+      ["a path outside the workspace", "../outside.txt", "escapes"],
+      ["a folder", "sub", "directory"]
+    ])("gives the reason for %s", async (_name, target, reason) => {
+      const root = await mkdtemp(path.join(tmpdir(), "omega-filewrite-append-"));
+      try {
+        await mkdir(path.join(root, "sub"));
+        const { content } = await registerCorePersonalTools().execute("file_write", { path: target, content: "next\n", mode: "append" }, toolContext(new LocalSandbox(root)));
+        const { ok, error } = content as { ok: boolean; error: string };
+        expect(ok).toBe(false);
+        expect(error).toMatch(new RegExp(`^file_write: cannot append to ${target.replaceAll(".", "\\.")} because .*${reason}`, "u"));
+        expect(error).not.toMatch(/omit mode|overwrite/u);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
     });
 
     // A sandbox on another machine: its reads can fail for a moment, or give only text.
@@ -234,14 +252,14 @@ describe("built-in personal tools", () => {
     const fails = (message: string, code?: string) => async () => { throw Object.assign(new Error(message), code === undefined ? {} : { code }); };
 
     it.each([
-      ["a server error", fails("File download failed with HTTP 503")],
-      ["a rate limit", fails("File download failed with HTTP 429")],
-      ["a network failure", fails("fetch failed")],
-      ["a policy refusal", fails("Sandbox anti-leak policy forbids read of protected path: a.txt")]
-    ])("writes nothing when %s hides what is there", async (_name, readFileBytes) => {
-      const { content, written } = await remoteAppend({ readFileBytes });
+      ["a server error", "File download failed with HTTP 503"],
+      ["a rate limit", "File download failed with HTTP 429"],
+      ["a network failure", "fetch failed"],
+      ["a policy refusal", "Sandbox anti-leak policy forbids read of protected path: a.txt"]
+    ])("writes nothing when %s hides what is there, and says which", async (_name, failure) => {
+      const { content, written } = await remoteAppend({ readFileBytes: fails(failure) });
       expect(content.ok).toBe(false);
-      expect(content.error).toContain("it could not be read first");
+      expect(content.error).toBe(`file_write: cannot append to a.txt because it could not be read first: ${failure}. Nothing was written.`);
       expect(written).toEqual([]);
     });
 

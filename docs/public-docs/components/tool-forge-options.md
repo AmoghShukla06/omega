@@ -936,7 +936,7 @@ What an instance learns stays in memory: pass the same instance to every run tha
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime-tool-skill.ts:64-140`); outcomes, recall and the summary (`packages/core/src/runtime-tool-skill.ts:324-536`); hints from a failure and a success, and the learned values (`packages/core/src/runtime-tool-skill.ts:586-644`, `packages/core/src/runtime-tool-skill.ts:724-751`); the hint text (`packages/core/src/runtime-tool-skill.ts:809-837`). The clock and id ports (`packages/core/src/runtime-tool-skill.ts:361-362`); only the id is called (`packages/core/src/tool-skill.ts:348`, `packages/core/src/runtime-tool-skill.ts:715`). The runtime asks with the agent's `tools` list and reports each call (`packages/core/src/runtime.ts:5164-5178`, `packages/core/src/runtime.ts:9533-9546`), with the arguments as one JSON-like object of sorted, JSON-encoded names and values, `{"name":value,...}` (`packages/core/src/runtime.ts:11621-11635`). The repeat check (`packages/core/src/tool-skill.ts:259-373`).
+The options (`packages/core/src/runtime-tool-skill.ts:64-140`); outcomes, recall and the summary (`packages/core/src/runtime-tool-skill.ts:324-536`); hints from a failure and a success, and the learned values (`packages/core/src/runtime-tool-skill.ts:586-644`, `packages/core/src/runtime-tool-skill.ts:724-751`); the hint text (`packages/core/src/runtime-tool-skill.ts:809-837`). The clock and id ports (`packages/core/src/runtime-tool-skill.ts:361-362`); only the id is called (`packages/core/src/tool-skill.ts:348`, `packages/core/src/runtime-tool-skill.ts:715`). The runtime asks with the agent's `tools` list and reports each call (`packages/core/src/runtime.ts:5174-5188`, `packages/core/src/runtime.ts:9548-9561`), with the arguments as one JSON-like object of sorted, JSON-encoded names and values, `{"name":value,...}` (`packages/core/src/runtime.ts:11636-11650`). The repeat check (`packages/core/src/tool-skill.ts:259-373`).
 
 </details>
 
@@ -1735,7 +1735,7 @@ open_incident              -> forge
 
 <details><summary>Source</summary>
 
-`packages/core/src/build-loop.ts:220-291`; `packages/core/src/tool-composition.ts:629-684`, `packages/core/src/tool-composition.ts:755-814`; the suggestion is `packages/core/src/runtime.ts:9072-9102`.
+`packages/core/src/build-loop.ts:220-291`; `packages/core/src/tool-composition.ts:629-684`, `packages/core/src/tool-composition.ts:755-814`; the suggestion is `packages/core/src/runtime.ts:9087-9117`.
 
 </details>
 

@@ -11,7 +11,7 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
-import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
+import { isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
@@ -68,7 +68,7 @@ export function classifyOneShotTurnFailure(message: string): OneShotTurnFailureC
   if (isQuotaError(message)) return "quota";
   if (isRateLimitError(message)) return "rate-limit";
   if (isNetworkError(message)) return "unreachable";
-  if (NOT_FOUND.test(message)) return "model-not-found";
+  if (NOT_FOUND.test(message) || isModelUnavailableError(message)) return "model-not-found";
   return "other";
 }
 
@@ -90,7 +90,9 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "model-not-found":
         return backend === "ollama"
           ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
-          : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
+          : isModelUnavailableError(input.message)
+            ? { fix: `${name} says "${input.model}" is not available on this account. Pick another model (\`omega models\` lists them) or check that the account's plan includes it, ${again}.`, next: ["omega models"] }
+            : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
       case "unreachable":
         return entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
           ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
