@@ -5112,7 +5112,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? pidBudgetController.planTurn(turn)
+            ? { ...pidBudgetController.planTurn(turn), ...(provider.honorsMaxOutputTokens === false && pidBudgetController["outputCapChosen"] === false ? { maxOutputTokens: undefined } : {}) } // this route refuses capped requests: leave out the built-in cap
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +

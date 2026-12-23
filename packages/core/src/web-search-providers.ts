@@ -31,6 +31,7 @@ import {
   type WebSearchResult
 } from "./web-research.js";
 import { createSerpApiSearchPort, createSerperSearchPort } from "./serp-search-providers.js";
+import { createContextSearchPort } from "./context-search-provider.js";
 import type { ToolDefinition } from "./types.js";
 import { linkedResults, resultRecords } from "./web-search-results.js";
 
@@ -644,6 +645,17 @@ export const SEARCH_PROVIDERS: readonly SearchProviderEntry[] = [
     }
   },
   {
+    id: "context",
+    label: "Context.dev Search",
+    needsKey: true,
+    keyEnvVars: ["CONTEXT_DEV_API_KEY", "OMEGA_CONTEXT_API_KEY"],
+    createPort({ env, fetchImpl }) {
+      const apiKey = readEnvKey(env, ["CONTEXT_DEV_API_KEY", "OMEGA_CONTEXT_API_KEY"]);
+      if (apiKey.length === 0) return null;
+      return createContextSearchPort({ apiKey, ...(fetchImpl ? { fetchImpl } : {}) });
+    }
+  },
+  {
     id: "duckduckgo",
     label: "DuckDuckGo Instant Answer (keyless)",
     needsKey: false,
@@ -661,7 +673,7 @@ export const DEFAULT_SEARCH_PROVIDER_ID = "brave" as const;
  * `OMEGA_SEARCH_PROVIDER` names one: the first whose key is set is used. Google and SearXNG are not
  * listed, so they are used only when named.
  */
-export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"] as const;
+export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"] as const;
 
 /** The web search provider entry with this id, or `undefined`. */
 export function searchProviderById(id: string): SearchProviderEntry | undefined {

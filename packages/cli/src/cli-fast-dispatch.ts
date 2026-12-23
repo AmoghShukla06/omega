@@ -11,6 +11,8 @@
  *  - Stands down whenever foreign code is loaded (`execArgv`, `NODE_OPTIONS`) or
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
+
+import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
 import { closedTerminalEndsProcess } from "./closed-terminal.js";
 
 const OVERRIDE_KEYS = [
@@ -117,23 +119,18 @@ async function writeHostedHelpBanner(command: string, rest: readonly string[]): 
 /**
  * The same closed-pipe rules as the entry point's (`index.ts`), which registers them only after this fast path has
  * run: a write error is reported on a later tick, so without these a fast command whose reader went away crashed with
- * an uncaught `write EPIPE` and exit code 1. stdout carries the command's result, so a gone reader ends the command
- * quietly; stderr carries diagnostics, so the command finishes with its own exit code. Any other error still throws.
+ * an uncaught `write EPIPE` (`write EIO` for a closed terminal) and exit code 1. stdout carries the command's result,
+ * so a gone reader ends the command quietly; stderr carries diagnostics, so the command finishes with its own exit
+ * code. Any other error still throws.
  */
 let closedStdioHandled = false;
 function handleClosedStdio(): void {
   if (closedStdioHandled) return;
   closedStdioHandled = true;
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (closedTerminalEndsProcess(process.stdout, error)) return;
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
-  });
+  installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
     if (closedTerminalEndsProcess(process.stderr, error)) return;
-    if (error.code !== "EPIPE") {
+    if (!isReaderGone(error)) {
       throw error;
     }
   });

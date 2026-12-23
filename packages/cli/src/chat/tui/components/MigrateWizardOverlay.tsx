@@ -1,5 +1,8 @@
 import { Box, Text, useInput } from "ink";
+import { useRef } from "react";
 import type { MigrationPlan } from "../../../migrate/types.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
+import { asConsentKey } from "../terminal-input-guard.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
@@ -20,6 +23,26 @@ function clip(text: string, width: number): string {
   return `${text.slice(0, Math.max(1, width - 1))}…`;
 }
 
+interface WizardKey {
+  readonly escape?: boolean;
+  readonly return?: boolean;
+  readonly ctrl?: boolean;
+  readonly meta?: boolean;
+}
+
+export type MigrateWizardAction = "apply" | "dry-run" | "rollback" | "close" | "noop";
+
+/** Pure key dispatch for the wizard's one-key actions. */
+export function migrateWizardAction(ch: string, key: WizardKey, armed: boolean): MigrateWizardAction {
+  if (key.escape === true || (key.ctrl === true && ch === "c")) { return "close"; }
+  if (key.ctrl === true || key.meta === true) { return "noop"; }
+  // `/migrate` opens on Enter, so Enter, `a` and `r` (all of which write files) wait for the arming delay.
+  if (key.return === true || ch === "a" || ch === "A") { return armed ? "apply" : "noop"; }
+  if (ch === "r" || ch === "R") { return armed ? "rollback" : "noop"; }
+  if (ch === "d" || ch === "D") { return "dry-run"; }
+  return "noop";
+}
+
 /**
  * Interactive `/migrate` 1-Command Migration Wizard Overlay.
  * Shows detected setups side-by-side (`SOURCE -> OMEGA TARGET`), guarantees read-only source files,
@@ -37,22 +60,24 @@ export function MigrateWizardOverlay({
   onClose
 }: MigrateWizardOverlayProps) {
   const tokens = asDesignerThemeTokens(theme);
+  const shownAtRef = useRef(Date.now());
 
   useInput(
-    (ch, key) => {
-      if (key.escape || (key.ctrl && ch === "c")) {
+    (ch, inkKey) => {
+      const key = asConsentKey(inkKey);
+      const armed = consentShortcutsArmed({
+        shownMs: Date.now() - shownAtRef.current,
+        strayText: false,
+        arrivalBarrier: false
+      });
+      const action = migrateWizardAction(ch, key, armed);
+      if (action === "close") {
         onClose?.();
-        return;
-      }
-      if (key.return || ch === "a" || ch === "A") {
+      } else if (action === "apply") {
         onApply?.();
-        return;
-      }
-      if (ch === "d" || ch === "D") {
+      } else if (action === "dry-run") {
         onDryRun?.();
-        return;
-      }
-      if (ch === "r" || ch === "R") {
+      } else if (action === "rollback") {
         onRollback?.();
       }
     },

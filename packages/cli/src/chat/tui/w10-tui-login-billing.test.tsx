@@ -63,7 +63,7 @@ function gatewayStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
       monthlyLimitUsd: 10,
       monthlyLimitSource: "workspace cap",
       monthlyRemainingUsd: 8.52,
-      topUpUrl: "https://app.futureagi.com/billing/credits"
+      topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
     },
     dreaming: {
       enabled: true,
@@ -114,11 +114,11 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
       message: "Insufficient Future AGI Gateway credits.",
       balanceUsd: 0,
       requiredUsd: 0.0018,
-      topUpUrl: "https://app.futureagi.com/billing/credits"
+      topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
     });
     const copy = formatTuiTurnError(err);
     expect(copy).toContain("[TUI-CREDITS-402]");
-    expect(copy).toContain("https://app.futureagi.com/billing/credits");
+    expect(copy).toContain("https://app.futureagi.com/dashboard/settings/billing");
     expect(copy).not.toContain("at Object.");
 
     const frame = plain(
@@ -128,7 +128,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
           info={{
             balanceUsd: 0,
             requiredUsd: 0.0018,
-            topUpUrl: "https://app.futureagi.com/billing/credits"
+            topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
           }}
           columns={100}
         />
@@ -137,7 +137,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(frame).toContain("Insufficient Future AGI Gateway Credits (HTTP 402)");
     expect(frame).toContain("$0.0000");
     expect(frame).toContain("$0.0018");
-    expect(frame).toContain("https://app.futureagi.com/billing/credits");
+    expect(frame).toContain("https://app.futureagi.com/dashboard/settings/billing");
     expect(frame).toContain("BYOK fallback");
     for (const columns of [20, 16]) {
       const narrow = plain(
@@ -147,7 +147,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
             info={{
               balanceUsd: 0,
               requiredUsd: 0.0018,
-              topUpUrl: "https://app.futureagi.com/billing/credits"
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
             }}
             columns={columns}
           />
@@ -173,7 +173,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
             monthlySpendUsd: 1.48,
             monthlyLimitUsd: 10,
             monthlyLimitSource: "workspace cap",
-            topUpUrl: "https://app.futureagi.com/billing/credits",
+            topUpUrl: "https://app.futureagi.com/dashboard/settings/billing",
             transactions: [
               {
                 id: "tx_1",
@@ -217,7 +217,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
               currency: "USD",
               balanceUsd: 24.82,
               monthlySpendUsd: 1.48,
-              topUpUrl: "https://app.futureagi.com/billing/credits",
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing",
               transactions: [
                 {
                   id: "tx_1",
@@ -420,7 +420,7 @@ describe("End-to-end device login -> live turn -> exact deduction -> 402 -> topu
           currency: "USD",
           balanceUsd: balanceMicro / 1_000_000,
           monthlySpendUsd: 0.002,
-          topUpUrl: "https://app.futureagi.com/billing/credits",
+          topUpUrl: "https://app.futureagi.com/dashboard/settings/billing",
           transactions: []
         });
       }
@@ -434,7 +434,7 @@ describe("End-to-end device login -> live turn -> exact deduction -> 402 -> topu
               message: "Insufficient Future AGI Gateway credits.",
               balanceUsd: balanceMicro / 1_000_000,
               requiredUsd: callCostMicro / 1_000_000,
-              topUpUrl: "https://app.futureagi.com/billing/credits"
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
             },
             { "x-fi-credits-remaining": (balanceMicro / 1_000_000).toFixed(6) }
           );

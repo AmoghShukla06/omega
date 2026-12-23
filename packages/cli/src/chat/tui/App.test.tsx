@@ -2849,7 +2849,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
           trustCeremony={ceremony} workspaceRoot={ws} env={env} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-      expect(lastFrame() ?? "").toMatch(/prompt injection/i); // threat model named
+      expect(lastFrame() ?? "").toMatch(/Only trust folders you know/i); // the risk is named
       expect(DIRECTORY_TRUST_TRUSTED_NOTE).toMatch(/Directory trusted/); // copy contract
       // A bare letter is the user talking, never a decision (`consent-gesture.ts`). TUI-B08 (X16): the card
       // opens on "trust this directory" and ONE Enter answers it — for this session only. SAVING it is the

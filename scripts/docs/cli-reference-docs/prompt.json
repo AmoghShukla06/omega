@@ -1,5 +1,7 @@
 {
-  "include": ["_server"],
+  "include": [
+    "_server"
+  ],
   "subcommands": {
     "from-spec": "Save the instructions of an agent spec as a prompt version.",
     "version": "Save a new version of a prompt template.",
@@ -27,7 +29,11 @@
       "summary": "The request timeout in seconds, a whole number from 1 to 3600, defaulting to 30.",
       "default": 30
     },
-    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store."
+    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store.",
+    "--id": "The id of the version, instead of naming it as the argument.",
+    "--author-id": "The author to record on the version.",
+    "--label": "A label for the version.",
+    "--metadata": "A JSON object stored with the version."
   },
   "arguments": {
     "versionId|latest": "The version id, or `latest`."
@@ -39,6 +45,20 @@
     },
     "push": {
       "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; push does not use the active profile."
+    },
+    "from-spec": {
+      "--tags": "Tags for the version, separated by commas."
+    },
+    "version": {
+      "--tags": "Tags for the version, separated by commas.",
+      "--model": "The model the prompt is meant for.",
+      "--previous-version-id": "The version this one replaces.",
+      "--role": "The role the prompt is sent as: `system`, `user` or `assistant`.",
+      "--template-file": "Read the template from this file, or from standard input with `-`."
+    },
+    "list": {
+      "--tags": "List only versions that have every one of these tags, separated by commas.",
+      "--full": "Print each version in full instead of a summary."
     }
   },
   "subcommandArguments": {

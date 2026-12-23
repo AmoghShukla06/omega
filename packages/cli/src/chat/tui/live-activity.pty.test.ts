@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * in the newest user message, so each turn exercises one state end to end:
  *   SLOW-ANSWER   the first byte waits 2.5 s, then the answer streams in chunks;
  *   QUIET-ANSWER  the first byte waits 5 s, past the quiet note (it comes at 3 s here);
- *   CALM-ANSWER   the first byte waits 6 s (the reduced-motion run reads the screen before it);
+ *   CALM-ANSWER   the first byte waits 10 s (the reduced-motion run reads the screen before it);
  *   STALL-ANSWER  one chunk, then nothing for 8 s, then the rest (the stall warning is set to 6 s);
  *   HELD-ANSWER   ten chunks a second apart for a question the chat checks before it shows the answer;
  *   REASON-ANSWER Chat Completions reasoning every 0.5 s for 9 s (kept, not shown), then the answer;
@@ -38,6 +38,9 @@ const ENTER = "\r";
 const ESC = "\u001b";
 const LOCAL_MODEL = "stub-model:latest";
 const STALL_NOTICE_MS = 6_000;
+
+// The TUI draws each repaint between these two marks (synchronized output), so a terminal shows it all at once.
+const REPAINT = /\u001b\[\?2026h[^]*?\u001b\[\?2026l/gu;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const seen: string[] = [];
@@ -122,7 +125,7 @@ async function answer(
     return;
   }
   if (scenario === "SLOW-ANSWER" || scenario === "QUIET-ANSWER" || scenario === "CALM-ANSWER") {
-    await sleep(scenario === "SLOW-ANSWER" ? 2_500 : scenario === "QUIET-ANSWER" ? 5_000 : 6_000);
+    await sleep(scenario === "SLOW-ANSWER" ? 2_500 : scenario === "QUIET-ANSWER" ? 5_000 : 10_000);
     await streamAnswer(
       response,
       model,
@@ -253,9 +256,8 @@ class ChatSession {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly terminal: Terminal;
   private pending = Promise.resolve();
-  /** Every byte the program wrote, and how many writes, for the repaint-rate checks. */
+  /** Every byte the program wrote. */
   raw = "";
-  writes = 0;
 
   constructor(
     machine: ReturnType<typeof freshMachine>,
@@ -285,12 +287,16 @@ class ChatSession {
     });
     this.child.stdout.on("data", (part: Buffer) => {
       this.raw += part.toString("utf8");
-      this.writes += 1;
       this.pending = this.pending.then(
         () => new Promise<void>((resolve) => this.terminal.write(new Uint8Array(part), resolve)),
       );
     });
     this.child.stderr.resume();
+  }
+
+  /** Whole repaints so far. Reads of the pipe are no measure: a busy machine splits one repaint over several. */
+  get repaints(): number {
+    return this.raw.match(REPAINT)?.length ?? 0;
   }
 
   async viewport(): Promise<string> {
@@ -485,12 +491,19 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       const screen = await session.until(
         /● thinking(?: · [^\n]*?)?\s+\d+s · esc to interrupt/,
         "the still activity line",
-        10_000,
+        60_000,
       );
       expect(screen).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
-      const writes = session.writes;
-      await sleep(1_500); // still before the first byte: only the calm clock may repaint
-      expect(session.writes - writes).toBeLessThanOrEqual(2);
+      // The turn's start may repaint a few more times. Count from the first 0.7 s without a repaint.
+      let repaints = 0;
+      for (const end = Date.now() + 5_000; repaints !== session.repaints; await sleep(700)) {
+        expect(Date.now(), "the screen kept repainting").toBeLessThan(end);
+        repaints = session.repaints;
+      }
+      expect(repaints).toBeGreaterThan(0); // the marks are there to count
+      // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
+      await sleep(2_500);
+      expect(session.repaints - repaints).toBeLessThanOrEqual(1);
       await session.until(/✓ done in \d+s/, "the settled summary", 30_000);
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {

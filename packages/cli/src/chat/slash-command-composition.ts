@@ -345,6 +345,8 @@ export interface ChatSlashCompositionInput {
   readonly getTurn: () => number;
   readonly setTurn: (turn: number) => void;
   readonly getLastAssistantMessage: () => string;
+  /** Optional serialized saved workflow to carry in a portable `/share --file` page. */
+  readonly getWorkflow?: () => unknown;
   readonly setLastAssistantMessage: (message: string) => void;
   readonly getLastRunOutput: () => RunOutput | undefined;
   readonly setLastRunOutput: (output: RunOutput | undefined) => void;
@@ -662,7 +664,9 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     getSessionId: liveSessionId,
-    getHistory: () => input.history
+    getHistory: () => input.history,
+    getDeliverable: input.getLastAssistantMessage,
+    ...(input.getWorkflow !== undefined ? { getWorkflow: input.getWorkflow } : {})
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (carryBrief?: string): Promise<NewChatResetTarget> => {
@@ -934,7 +938,10 @@ export function createChatSlashComposition(
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
     getLocale: () => resolveChatLocale(input.operatorState.locale, io.env ?? process.env),
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.backgroundRuntime.startDeepResearchTask !== undefined
+      ? { startDeepResearchTask: input.backgroundRuntime.startDeepResearchTask }
+      : {})
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({
     io: io,
@@ -2157,6 +2164,7 @@ export function createChatSlashComposition(
     workflowGuide: {
       io: io,
       json: input.json,
+      workspaceRoot: input.workspaceRoot,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       getBackgroundTasks: () => input.backgroundTasks
     },
@@ -2589,10 +2597,11 @@ export const CHAT_PERMISSION_MODE_PROTOCOL = "omega-chat-permission-mode/v0";
  * writes `operatorState.permissionMode`, which the line-mode approval gate consults on every risky
  * action (see makeChatApproveTool), so the change takes effect immediately for the session.
  */
-function createPermissionModeSlashCommand<Ctx>(
+export function createPermissionModeSlashCommand<Ctx>(
   io: ChatCommandIo,
   globalJson: boolean,
-  state: ChatOperatorState
+  state: ChatOperatorState,
+  preview?: (outcome: "read" | "refused") => void
 ): ChatSlashCommand<Ctx> {
   const validModes = CHAT_PERMISSION_MODES.join("|");
   return {
@@ -2609,6 +2618,7 @@ function createPermissionModeSlashCommand<Ctx>(
         `${JSON.stringify({ mode: { protocol: CHAT_PERMISSION_MODE_PROTOCOL, ...payload } })}\n`;
       if (values.length === 0) {
         // Show the current mode and how to change it.
+        preview?.("read");
         writeOut(io, json
           ? receipt({ mode: state.permissionMode, description: describePermissionMode(state.permissionMode), valid: CHAT_PERMISSION_MODES, changed: false })
           : [
@@ -2623,6 +2633,7 @@ function createPermissionModeSlashCommand<Ctx>(
       // The hidden full-access aliases (yolo, bypass, all) are refused on every surface, with the
       // same words the TUI prints: only the loud, named `/mode full-access` grants full access.
       if (values.length === 1 && isHiddenFullAccessAlias(requested)) {
+        preview?.("refused");
         writeOut(io, json
           ? receipt({ ok: false, reason: "hidden-full-access-alias", requested, valid: CHAT_PERMISSION_MODES, message: hiddenFullAccessRefusal(requested) })
           : ["", `  Mode not changed: ${hiddenFullAccessRefusal(requested)}`, ""].join("\n"));
@@ -2630,6 +2641,7 @@ function createPermissionModeSlashCommand<Ctx>(
       }
       const normalized: ChatPermissionMode | undefined = values.length === 1 ? normalizePermissionMode(requested) : undefined;
       if (normalized === undefined) {
+        preview?.("refused");
         writeOut(io, json
           ? receipt({ ok: false, reason: "unknown-mode", requested, valid: CHAT_PERMISSION_MODES })
           : [

@@ -7,6 +7,7 @@
 import type { Box } from "./sub/index.js";
 export { Box } from "./sub/index.js";
 export { Renamed as Original } from "./sub/index.js";
+import type { InternalResult } from "./internal.js";
 export { hidden } from "./internal.js";
 
 /** The kind of a thing. */
@@ -134,3 +135,11 @@ export interface Branded {
 export interface BrandedChild extends Branded {
   label: string;
 }
+
+/** Its inferred type names another module by path. */
+export function withStatus(result: InternalResult) {
+  return { ...result, done: true };
+}
+
+/** The same through a variable. */
+export const statusOf = { ...({} as InternalResult), done: true };

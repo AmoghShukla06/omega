@@ -306,7 +306,7 @@ export interface AgentMailboxDeliveryFilter {
 // @public (undocumented)
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxDeliveryOptions {
     readonly caller?: AgentReference | AgentEndpoint;
 }
@@ -365,7 +365,7 @@ export interface AgentMailboxParticipant {
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxPeerEdge {
     readonly fromId: string;
     readonly toId: string;

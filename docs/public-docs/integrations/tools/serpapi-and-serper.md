@@ -19,8 +19,8 @@ Give an agent Google's ranked results through [Serper.dev](https://serper.dev) o
 <!-- table: matrix -->
 | Provider (`id`) | Key variable | Picked from its key alone | Results carry `age` | Honours `freshness` | Results per call |
 | --- | --- | --- | --- | --- | --- |
-| Serper (`serper`) | `SERPER_API_KEY` | yes, eighth | yes | yes (`tbs`) | 1 to 20 |
-| SerpApi (`serpapi`) | `SERPAPI_API_KEY` | yes, ninth | yes | yes (`tbs`) | 1 to 20 |
+| Serper (`serper`) | `SERPER_API_KEY` | yes, ninth | yes | yes (`tbs`) | 1 to 20 |
+| SerpApi (`serpapi`) | `SERPAPI_API_KEY` | yes, tenth | yes | yes (`tbs`) | 1 to 20 |
 
 - **Import:** `createDefaultWebSearchTool`, `createSerperSearchPort`, `createSerpApiSearchPort` and `SerpSearchError` from `@omega/core`.
 - **Errors:** `SerpSearchError`, with a `code`, the `provider` and the HTTP `status`.
@@ -129,7 +129,7 @@ The message holds only the code or the status. It does not hold the key, the que
 
 ## Order
 
-A key alone selects Serper eighth and SerpApi ninth in `SEARCH_PROVIDER_AUTO_ORDER`, after Parallel, Brave, Tavily, Exa, Firecrawl, You.com and Perplexity. With several keys set, the first in that order wins; set `OMEGA_SEARCH_PROVIDER=serper` or `serpapi` to choose one. [How the provider is chosen](web-search.md#how-the-provider-is-chosen) shows the whole chain.
+A key alone selects Serper ninth and SerpApi tenth in `SEARCH_PROVIDER_AUTO_ORDER`, after Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev and Perplexity. With several keys set, the first in that order wins; set `OMEGA_SEARCH_PROVIDER=serper` or `serpapi` to choose one. [How the provider is chosen](web-search.md#how-the-provider-is-chosen) shows the whole chain.
 
 ## Limits
 
