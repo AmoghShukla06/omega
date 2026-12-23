@@ -11,6 +11,8 @@
 //   - plants under every @omega/* workspace name in HOME/node_modules, an ancestor of the install and
 //     of the project (lib/held-name-plants.mjs), with a positive control from the installed package;
 //   - `omega --version` and `--help` with the plants present: nothing they hold runs;
+//   - `omega chat --backend echo` with no input prints something and exits 0: every installed omega starts a new version
+//     this way before it accepts it (chatStartProblem in packages/cli/src/update/staged-install.ts);
 //   - `omega init greeter`: no warning, npm next commands, dependencies exactly the published core
 //     library at the bundle's version, and quickstart.ts, tools.ts and skills.ts import that name and
 //     no held name;
@@ -109,6 +111,12 @@ export async function releaseInstallerProof({ releaseDir, bundle, work, sourceRo
       const help = await omegaRun(["--help"], path.join(home, "projects"));
       expect(shown.code === 0 && shown.stdout.trim() === version && help.code === 0 && /\bomega dev\b/.test(help.stdout), "omega --version and --help", { shown, help: help.stderr.slice(-800) });
       return { version: shown.stdout.trim() };
+    });
+
+    await check("omega chat --backend echo starts with no input, as an update checks it", async () => {
+      const chat = await omegaRun(["chat", "--backend", "echo"], path.join(home, "projects"), { OMEGA_HOME: path.join(work, "chat-home"), OMEGA_TELEMETRY: "0", DO_NOT_TRACK: "1", OMEGA_NO_AUTO_UPDATE: "1" });
+      expect(chat.code === 0 && chat.stdout.trim() !== "", "omega chat starts and prints its start screen", { exit: chat.code, stdout: chat.stdout.slice(-400), stderr: chat.stderr.slice(-800) });
+      return { exit: chat.code };
     });
 
     const greeter = path.join(home, "projects", "greeter");
