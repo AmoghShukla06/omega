@@ -115,7 +115,7 @@ export async function main(workspace = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:1061-1075`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:7033-7041`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1859-1887`, `packages/core/src/worker-command-approval.ts:635`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:215`, `packages/core/src/baseline-bash-tools.ts:243-275`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:738`).
+`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:1062-1076`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:7034-7042`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1860-1888`, `packages/core/src/worker-command-approval.ts:635`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:216`, `packages/core/src/baseline-bash-tools.ts:244-276`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:748`).
 
 </details>
 
@@ -175,7 +175,7 @@ CI builds this sandbox and checks its file rules. The Docker test under [When to
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2336-2378`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:7073-7075`). The CLI path must be absolute (`packages/core/src/sandbox.ts:3076-3084`). The field is optional (`packages/core/src/sandbox.ts:2064-2065`); without it, the constructor resolves `docker`, or `podman` when Docker is missing, from `PATH` (`packages/core/src/sandbox.ts:3060-3075`, `packages/core/src/sandbox.ts:3158-3161`, `packages/core/src/container-runtime.ts:55-102`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2337-2379`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:7074-7076`). The CLI path must be absolute (`packages/core/src/sandbox.ts:3077-3085`). The field is optional (`packages/core/src/sandbox.ts:2065-2066`); without it, the constructor resolves `docker`, or `podman` when Docker is missing, from `PATH` (`packages/core/src/sandbox.ts:3061-3076`, `packages/core/src/sandbox.ts:3159-3162`, `packages/core/src/container-runtime.ts:55-102`).
 
 </details>
 
@@ -196,7 +196,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:638-657`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/sandbox.ts:644-646`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:638-657`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/sandbox.ts:645-647`).
 
 </details>
 

@@ -23,7 +23,7 @@
       "packages/cli/src/plugin-store.ts:449-463": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "5a72f6267e7b" }],
       "packages/cli/src/plugin-store.ts:557-571": [{ "text": "/** Write the registry with 0600 permissions (it records absolute paths and config variable names). */", "sha": "1f54c9b6154c" }],
       "packages/cli/src/plugin-store.ts:94-97": [{ "text": "/** Absolute path of the installed-plugin registry (honours `OMEGA_HOME` through `connectHomeDir`). */", "sha": "81e87ea0b399" }],
-      "packages/core/src/mcp.ts:1039-1091": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "bca1b39c940d" }],
+      "packages/core/src/mcp.ts:1039-1100": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "9aabdf551823" }],
       "packages/core/src/plugin-registry.ts:129-136": [{ "text": "case \"needs-config\": {", "sha": "84083c8304e3" }],
       "packages/core/src/plugin-registry.ts:245-247": [{ "text": "note: `${plugin.id}: server name \"${name}\" is already configured; the plugin server was NOT started`", "sha": "7b24ec8816f3" }],
       "packages/core/src/plugin-registry.ts:278": [{ "text": "...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {})", "sha": "d55eb7546eed" }],

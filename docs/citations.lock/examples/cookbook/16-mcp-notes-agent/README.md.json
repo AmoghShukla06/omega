@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
-      "packages/cli/src/chat/config.ts:880-898": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/config.ts:916-934": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
       "packages/cli/src/chat/mcp-bridge.ts:563": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
       "packages/cli/src/chat/mcp-bridge.ts:620": [{ "text": "options.onClient?.(client);", "sha": "38b9f71af3ce" }],
       "packages/cli/src/chat/mcp-bridge.ts:918": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
@@ -16,12 +16,12 @@
       "packages/core/src/mcp-registry.ts:244": [{ "text": "export async function connectAndRegisterMcpServer(", "sha": "3c68e27161dd" }],
       "packages/core/src/mcp-registry.ts:250": [{ "text": "const { server, fromCatalog } = resolveAllowedServer(requestedId, options.allowlist ?? []);", "sha": "c0ef86407ab5" }],
       "packages/core/src/mcp.ts:1039": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "617eb49e4f86" }],
-      "packages/core/src/mcp.ts:1379": [{ "text": "export class McpStdioClient implements McpClient {", "sha": "d73142e12425" }],
-      "packages/core/src/mcp.ts:1411": [{ "text": "this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;", "sha": "a3f422a12714" }],
-      "packages/core/src/mcp.ts:1722": [{ "text": "new Error(`MCP stdio server exited with code ${code ?? \"null\"} signal ${signal ?? \"null\"}.`)", "sha": "7db55ff6a9cf" }],
-      "packages/core/src/mcp.ts:3286": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
-      "packages/core/src/mcp.ts:4189": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
-      "packages/core/src/mcp.ts:4851-4889": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
+      "packages/core/src/mcp.ts:1398": [{ "text": "export class McpStdioClient implements McpClient {", "sha": "d73142e12425" }],
+      "packages/core/src/mcp.ts:1430": [{ "text": "this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;", "sha": "a3f422a12714" }],
+      "packages/core/src/mcp.ts:1742": [{ "text": "new Error(`MCP stdio server exited with code ${code ?? \"null\"} signal ${signal ?? \"null\"}.`)", "sha": "7db55ff6a9cf" }],
+      "packages/core/src/mcp.ts:3306": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
+      "packages/core/src/mcp.ts:4209": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
+      "packages/core/src/mcp.ts:4871-4909": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
       "packages/core/src/runtime.ts:11031-11047": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:11792-11825": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
       "packages/core/src/runtime.ts:6190-6254": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]

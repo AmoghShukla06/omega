@@ -41,7 +41,7 @@
     },
     "OMEGA_MODEL_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:198`)."
+      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:402-408`, `packages/cli/src/web-command.ts:198`)."
     },
     "OMEGA_MODEL_BASE_URLS": {
       "group": "Model endpoints",
@@ -749,7 +749,7 @@
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
-      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:615-619`, `packages/cli/src/web-command.ts:196`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:198`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:380`)."
+      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:623-627`, `packages/cli/src/web-command.ts:196`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:198`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:384`)."
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -2077,7 +2077,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1093`, `packages/cli/src/cli-main.ts:1669`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1094`, `packages/cli/src/cli-main.ts:1669`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",

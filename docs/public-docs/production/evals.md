@@ -625,7 +625,7 @@ A regression suite built in `failed` mode from a result where everything passed 
 
 <details><summary>Source</summary>
 
-`packages/core/src/regression.ts:164-213`. `omega eval` catches the empty case and reports the file as skipped: `packages/cli/src/cli-main.ts:6723-6758`.
+`packages/core/src/regression.ts:164-213`. `omega eval` catches the empty case and reports the file as skipped: `packages/cli/src/cli-main.ts:6732-6767`.
 
 </details>
 
@@ -1099,7 +1099,7 @@ On echo, `gives-status` fails: the echoed question says neither "shipped" nor "p
 
 <details><summary>Source</summary>
 
-`evalSpec` (`packages/cli/src/cli-main.ts:6158-6220`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:7737-7815`) and the regression file (`packages/cli/src/cli-main.ts:6723-6758`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:6222-6317`.
+`evalSpec` (`packages/cli/src/cli-main.ts:6158-6220`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:7746-7824`) and the regression file (`packages/cli/src/cli-main.ts:6732-6767`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:6222-6317`.
 
 </details>
 
@@ -1293,7 +1293,7 @@ A value that is not a positive integer throws `Eval repeats must be a positive i
 
 <details><summary>Source</summary>
 
-Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2222`, `packages/cli/src/cli-main.ts:6265`, `packages/cli/src/cli-main.ts:2369`, `packages/cli/src/cli-main.ts:11537-11548`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
+Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2222`, `packages/cli/src/cli-main.ts:6265`, `packages/cli/src/cli-main.ts:2369`, `packages/cli/src/cli-main.ts:11546-11557`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
 
 </details>
 

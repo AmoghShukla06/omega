@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/workflow.md": {
-      "packages/cli/src/cli-main.ts:11556": [{ "text": "// Imported last (imports are hoisted) so the line numbers above are unchanged. (maskEchoedValue is imported above.)", "sha": "da54dc79801a" }],
+      "packages/cli/src/cli-main.ts:11565": [{ "text": "// Imported last (imports are hoisted) so the line numbers above are unchanged. (maskEchoedValue is imported above.)", "sha": "da54dc79801a" }],
       "packages/cli/src/cli-main.ts:2220-2234": [{ "text": "", "sha": "bef9449781a7" }],
       "packages/cli/src/cli-main.ts:5220-5374": [{ "text": "async function workflowApprove(args: string[]): Promise<number> {", "sha": "520ab40e20fb" }],
       "packages/cli/src/cli-main.ts:5240-5276": [{ "text": "\"--contract-policy\",", "sha": "672a44530f1e" }],
@@ -12,7 +12,7 @@
       "packages/cli/src/cli-main.ts:5358-5373": [{ "text": "metadata: workflowApprovalAliasReceiptMetadata(current, [pending]),", "sha": "291f554d4547" }],
       "packages/cli/src/cli-main.ts:5395-5517": [{ "text": "async function workflowResume(args: string[]): Promise<number> {", "sha": "9f9325a22922" }],
       "packages/cli/src/cli-main.ts:5523-5562": [{ "text": "async function workflowExpire(args: string[]): Promise<number> {", "sha": "9d89952d018b" }],
-      "packages/cli/src/cli-main.ts:9623-9626": [{ "text": "function inferApprovalId(records: readonly WorkflowRunRecord[], runId: string): string | undefined {", "sha": "53787ac1957e" }],
+      "packages/cli/src/cli-main.ts:9632-9635": [{ "text": "function inferApprovalId(records: readonly WorkflowRunRecord[], runId: string): string | undefined {", "sha": "53787ac1957e" }],
       "packages/cli/src/run-stores.ts:22-35": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "961dbfcda1f2" }],
       "packages/cli/src/workflow-run-store-command.ts:28-42": [{ "text": "export async function workflowRunStoreCommand(command: string, args: string[]): Promise<number> {", "sha": "b01fb9a36353" }],
       "packages/cli/src/workflow-run-store-command.ts:307-316": [{ "text": "function workflowStatusFromArgs(args: string[]): AgentWorkflowRunStatus | undefined {", "sha": "9dc706c31aad" }],

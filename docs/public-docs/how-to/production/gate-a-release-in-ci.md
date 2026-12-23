@@ -192,7 +192,7 @@ Both `--provider-id` values must equal the spec's `model`. Without these flags, 
 
 <details><summary>Source</summary>
 
-The provider flags and their environment variables: `packages/cli/src/cli-main.ts:7897-7950`. The release subcommands: `packages/cli/src/release-command.ts:255-296`.
+The provider flags and their environment variables: `packages/cli/src/cli-main.ts:7906-7959`. The release subcommands: `packages/cli/src/release-command.ts:255-296`.
 
 </details>
 

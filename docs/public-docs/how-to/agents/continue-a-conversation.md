@@ -118,7 +118,7 @@ export async function main(dir = ".omega/conversations") {
 
 <details><summary>Source</summary>
 
-The runtime places `history` between the system message and the new user turn (`packages/core/src/runtime.ts:11210-11214`, `packages/core/src/types.ts:1507-1516`). A session retains identity defaults and metadata, not a conversation transcript or cancellation signal (`packages/core/src/framework.ts:2729-2761`); each call combines its own run options with those defaults (`packages/core/src/framework.ts:2834-2852`).
+The runtime places `history` between the system message and the new user turn (`packages/core/src/runtime.ts:11225-11229`, `packages/core/src/types.ts:1513-1522`). A session retains identity defaults and metadata, not a conversation transcript or cancellation signal (`packages/core/src/framework.ts:2729-2761`); each call combines its own run options with those defaults (`packages/core/src/framework.ts:2834-2852`).
 
 </details>
 

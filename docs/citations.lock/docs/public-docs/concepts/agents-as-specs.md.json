@@ -9,7 +9,7 @@
       "packages/cli/src/cli-main.ts:1496-1515": [{ "text": "process.exitCode = await worker(args.slice(1));", "sha": "0de8e2527965" }],
       "packages/cli/src/cli-main.ts:1500": [{ "text": "if (command === \"sandbox\") {", "sha": "c536f9ee4c54" }],
       "packages/cli/src/cli-main.ts:1734-1786": [{ "text": "const record = await withDurableRunStore(runStorePath, async (store) => {", "sha": "b390b38c6bf5" }],
-      "packages/cli/src/cli-main.ts:9677": [{ "text": "return parsed;", "sha": "81fb70425acb" }],
+      "packages/cli/src/cli-main.ts:9686": [{ "text": "return parsed;", "sha": "81fb70425acb" }],
       "packages/cli/src/contract-registries.ts:143-156": [{ "text": "export async function projectRuntimeCapabilities(input: {", "sha": "739f39f37882" }],
       "packages/cli/src/contract-registries.ts:26-60": [{ "text": "* Tools the CLI registers for every agent run. `omega run` and `omega workflow", "sha": "47b58f7151bd" }],
       "packages/core/src/agent-contract.ts:1201-1209": [{ "text": "function contractStatus(issues: readonly AgentContractIssue[]): AgentContractStatus {", "sha": "c94333ab2805" }],

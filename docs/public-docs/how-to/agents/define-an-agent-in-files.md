@@ -220,7 +220,7 @@ The project comes from `GOOGLE_CLOUD_PROJECT`, or else from the key file, and th
 
 <details><summary>Source</summary>
 
-Provider selection and id defaults (`packages/cli/src/cli-main.ts:7751-7809`); `omega eval` registers only the selected provider (`packages/cli/src/cli-main.ts:6180-6181`). A case with no judges at either level scores 1 when its run completes and passes the default threshold (`packages/core/src/evals.ts:410`, `packages/core/src/evals.ts:451-453`, `packages/core/src/evals.ts:1470-1473`). The suite and case judge-key checks run before any case (`packages/core/src/evals.ts:345-346`, `packages/core/src/evals.ts:905`, `packages/core/src/evals.ts:935`, `packages/core/src/eval-suite-keys.ts:4-49`).
+Provider selection and id defaults (`packages/cli/src/cli-main.ts:7760-7818`); `omega eval` registers only the selected provider (`packages/cli/src/cli-main.ts:6180-6181`). A case with no judges at either level scores 1 when its run completes and passes the default threshold (`packages/core/src/evals.ts:410`, `packages/core/src/evals.ts:451-453`, `packages/core/src/evals.ts:1470-1473`). The suite and case judge-key checks run before any case (`packages/core/src/evals.ts:345-346`, `packages/core/src/evals.ts:905`, `packages/core/src/evals.ts:935`, `packages/core/src/eval-suite-keys.ts:4-49`).
 
 </details>
 

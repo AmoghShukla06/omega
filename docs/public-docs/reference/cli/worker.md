@@ -27,7 +27,7 @@ Without `--watch`, the worker drains up to `--max-runs` runs (default `1`) and, 
 
 ## Output and exit codes
 
-The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8850-8924`, `packages/cli/src/cli-main.ts:9016-9026`)
+The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8859-8933`, `packages/cli/src/cli-main.ts:9025-9035`)
 
 For a completed drain, the worker exits `0` if no run failed, including an empty queue by default. With `--fail-on-idle`, it exits `1` if it dispatched nothing. It exits `2` if any drained run has status `failed`. (`packages/cli/src/worker-exit-code.ts:13-18`, `packages/cli/src/worker-exit-code.ts:45-73`)
 

@@ -5,7 +5,7 @@
     "examples/cookbook/41-nightly-scheduled-agent/README.md": {
       "packages/cli/src/cli-main.ts:6139-6161": [{ "text": "const watch = hasFlag(args, \"--watch\");", "sha": "e1312f080709" }],
       "packages/cli/src/cli-main.ts:6193-6199": [{ "text": "function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: number; readonly explicit: boolean } {", "sha": "814b0857b844" }],
-      "packages/cli/src/cli-main.ts:7901-7903": [{ "text": "const providerKind = valueAfter(args, \"--provider\") ?? \"echo\";", "sha": "03f059d68504" }],
+      "packages/cli/src/cli-main.ts:7910-7912": [{ "text": "const providerKind = valueAfter(args, \"--provider\") ?? \"echo\";", "sha": "03f059d68504" }],
       "packages/cli/src/durable-task-command.ts:274": [{ "text": "const cadence = durableTaskScheduleCadenceFromArg(optionalString(value.cadence) ?? \"manual\");", "sha": "82acf2a0a7ee" }],
       "packages/cli/src/durable-task-command.ts:364-371": [{ "text": "const template = valueAfter(args, \"--input-template\");", "sha": "79dbc89cb476" }],
       "packages/cli/src/worker-exit-code.ts:14-19": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "15959adbeff1" }],

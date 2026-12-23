@@ -388,7 +388,7 @@ The tool returns each passage with a readable source, so the model cites that in
 
 <details><summary>Source</summary>
 
-The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId` (`packages/core/src/types.ts:1703-1730`). With no memory policy, no recall search runs (`packages/core/src/contexts.ts:181-186`).
+The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId` (`packages/core/src/types.ts:1709-1736`). With no memory policy, no recall search runs (`packages/core/src/contexts.ts:181-186`).
 
 </details>
 
