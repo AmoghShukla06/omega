@@ -318,7 +318,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `loginShell` | `boolean` | No | — | Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `multiFilePatch` | `boolean` | No | — | — |
@@ -513,9 +513,9 @@ export async function main(root: string) {
 ### `cwd`, `loginShell`, `allowNetwork` and `terminalExecShellLines`
 
 - `cwd` (default `.`) is where `shell`, `grep` and `find_files` run when the call gives no directory, relative to the sandbox root.
-- `loginShell` (default `true`) runs `shell` with `-lc` in the resolved shell (`OMEGA_SHELL`, else a bash or zsh `SHELL`, else `bash`), which reads your login profile. Set `false` for `-c`, preserving a `PATH` you set in the sandbox instead of the profile's.
+- `loginShell` (default `true`) runs `shell` as `bash -lc`, which reads your login profile. Set `false` for `bash -c`, preserving a `PATH` you set in the sandbox instead of the profile's. bash runs the line whatever your login shell (`SHELL`) is; set `OMEGA_SHELL` to use zsh or another bash, such as `OMEGA_SHELL=/bin/zsh`.
 - `allowNetwork: false` leaves `fetch_url` out. It does not stop `shell` from reaching the network; the sandbox decides that.
-- `terminalExecShellLines` decides what `terminal_exec` does with a whole shell line and no `args`: `refuse` (the default) fails the call and tells the model to split it; `shell` runs the line with `-lc` in the resolved shell, like `shell`.
+- `terminalExecShellLines` decides what `terminal_exec` does with a whole shell line and no `args`: `refuse` (the default) fails the call and tells the model to split it; `shell` runs the line with `bash -lc`, like `shell`.
 
 <!-- include: examples/docs/integrations/tools/it1/toolkit/options/shell.ts#L10-L28 -->
 ```ts
@@ -542,7 +542,7 @@ export async function main(root: string) {
 
 <!-- annotations -->
 1. `ls` lists `notes/`, not the root.
-2. The shell runs `<shell> -c ls | wc -l`, where `<shell>` is the resolved shell as it is started, such as `/bin/bash`.
+2. The shell runs `bash -c ls | wc -l`.
 3. No `fetch_url` in the tool list.
 4. `terminal_exec` runs `ls notes | wc -l` as a shell line instead of refusing it.
 
@@ -722,8 +722,8 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `loginShell` | `boolean` | No | — | Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
-| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers resolve OMEGA_SHELL/SHELL/default. |
+| `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers get `OMEGA_SHELL`, else bash. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `multiFilePatch` | `boolean` | No | — | — |

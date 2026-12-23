@@ -106,15 +106,14 @@ it("returns the supported claim, exact command, and evidence for a standalone FA
 });
 
 it("answers the probes of a shell tool that resolved bash or zsh by path", async () => {
-  // The shell tool spawns the shell OMEGA_SHELL/SHELL resolves (`/bin/zsh` on a default Mac), not the word `bash`.
-  const bin = await mkdtemp(join(tmpdir(), "critic-login-shell-"));
+  // The shell tool spawns the shell OMEGA_SHELL names (`/bin/zsh`, say), not the word `bash`.
+  const bin = await mkdtemp(join(tmpdir(), "critic-chosen-shell-"));
   roots.push(bin);
   try {
     for (const name of ["bash", "zsh"]) {
-      const loginShell = join(bin, name);
-      await writeFile(loginShell, "#!/bin/sh\n", { mode: 0o755 });
-      vi.stubEnv("OMEGA_SHELL", "");
-      vi.stubEnv("SHELL", loginShell);
+      const chosenShell = join(bin, name);
+      await writeFile(chosenShell, "#!/bin/sh\n", { mode: 0o755 });
+      vi.stubEnv("OMEGA_SHELL", chosenShell);
       const { verdict } = await scripted(shell(finding.command), fail);
       expect(verdict, name).toMatchObject({ pass: false, status: "fail", failures: [finding], executionMode: "readonly-fallback" });
     }

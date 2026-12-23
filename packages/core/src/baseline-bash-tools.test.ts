@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, unlinkSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,8 +68,7 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout.trim()).toBe("1");
     expect(res.evidence.commandLine).toEqual(["bash", "-lc", command]);
     const commandSchema = (tools.get("shell")!.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("POSIX shell command line");
-    expect(commandSchema.description).toContain("-lc");
+    expect(commandSchema.description).toBe("The bash command line to run (evaluated by `bash -lc`).");
   });
 
   it("shell: non-login mode preserves an injected PATH and reports bash -c honestly", async () => {
@@ -87,9 +86,33 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout).toBe(`${injectedPath}\nswebench-python`);
     expect(res.evidence.commandLine).toEqual(["bash", "-c", command]);
     const commandSchema = (shell.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("POSIX shell command line");
-    expect(commandSchema.description).toContain("-c");
-    expect(commandSchema.description).not.toContain("-lc");
+    expect(commandSchema.description).toBe("The bash command line to run (evaluated by `bash -c`).");
+  });
+
+  it.skipIf(process.platform === "win32")("shell: runs in bash when only the sandbox's own PATH leads to it", async () => {
+    const path = process.env.PATH ?? "/usr/bin:/bin";
+    vi.stubEnv("OMEGA_SHELL", "");
+    vi.stubEnv("PATH", join(root, "no-programs-here"));
+    try {
+      const shell = createBaselineBashTools({ loginShell: false }).find((tool) => tool.name === "shell")!;
+      const result = await shell.execute({ command: "echo hi" }, { sandbox: localSandbox(root, { PATH: path }) } as unknown as ToolExecutionContext) as { stdout: string };
+      expect(result.stdout).toBe("hi\n");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("shell: tells the model bash whatever the login shell is, and zsh only when OMEGA_SHELL chose it", () => {
+    const described = () => createBaselineBashTools().find((tool) => tool.name === "shell")!.description;
+    vi.stubEnv("OMEGA_SHELL", "");
+    vi.stubEnv("SHELL", "/bin/zsh");
+    try {
+      expect(described()).toMatch(/^Run a full bash command line in the sandbox/u);
+      vi.stubEnv("OMEGA_SHELL", "/bin/zsh");
+      expect(described()).toMatch(/^Run a full zsh command line in the sandbox/u);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("shell: honors stdin and chaining", async () => {
