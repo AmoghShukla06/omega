@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { runWithColdInitRetry } from "@omega/core";
 import {
   createRepairRunRecord,
   filterRepairRunRecords,
@@ -144,7 +145,7 @@ export class SqliteTerminalBenchRepairRunStore implements TerminalBenchRepairRun
       this.db.exec("COMMIT;");
       return result;
     } catch (error) {
-      this.db.exec("ROLLBACK;");
+      try { this.db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
       throw error;
     } finally {
       this.inTransaction = false;
@@ -245,7 +246,7 @@ export class SqliteTerminalBenchScheduledRunRecordStore implements TerminalBench
       this.db.exec("COMMIT;");
       return result;
     } catch (error) {
-      this.db.exec("ROLLBACK;");
+      try { this.db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
       throw error;
     } finally {
       this.inTransaction = false;
@@ -267,7 +268,7 @@ async function openDatabase(
   });
   db.exec("PRAGMA foreign_keys = ON;");
   if (databasePath !== ":memory:") {
-    db.exec("PRAGMA journal_mode = WAL;");
+    runWithColdInitRetry(() => db.exec("PRAGMA journal_mode = WAL;"), options.timeoutMs ?? 5_000); // refused at once while another process creates the file
   }
   return db;
 }

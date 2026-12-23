@@ -142,7 +142,7 @@ export async function openSqliteVectorDatabase(databasePath: string, options: { 
   if (databasePath !== ":memory:") {
     // WAL is what lets the conformance kit's stored-vector falsifier corrupt a row through a SECOND
     // connection while this one is open — the out-of-band arm the bar demands.
-    db.exec("PRAGMA journal_mode = WAL;");
+    switchToWal(db, "memory-vector", options.timeoutMs ?? 5_000);
   }
   return db;
 }
@@ -466,3 +466,6 @@ function checkpointSqliteVectorWal(db: SqliteVectorDatabase, waitMs = 2_000): bo
     db.exec(`PRAGMA busy_timeout = ${Number.isFinite(timeout) && timeout >= 0 ? Math.trunc(timeout) : 0};`);
   }
 }
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../internal/sqlite-wal.js";

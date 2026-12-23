@@ -13,7 +13,7 @@
       "packages/agent-server/src/serve/token.ts:45-64": [{ "text": "/** The digest a server can be given instead of the token: `sha256:` and the SHA-256 of the token in hex. */", "sha": "8d034457e025" }],
       "packages/agent-server/src/serve/token.ts:79-139": [{ "text": "export function resolveServeToken(options: ServeTokenOptions = {}): ServeToken {", "sha": "95cc8de7680e" }],
       "packages/cli/src/serve-token-command.ts:111-142": [{ "text": "export function serveTokenCommand(args: readonly string[], io: ServeTokenIo = DEFAULT_IO, cwd = process.cwd()): number {", "sha": "5f24ae8ad1e4" }],
-      "packages/studio/src/store/sqlite.ts:332": [{ "text": "if (location !== \":memory:\") db.exec(\"PRAGMA journal_mode = WAL;\");", "sha": "e8d17e34b310" }]
+      "packages/studio/src/store/sqlite.ts:332": [{ "text": "if (location !== \":memory:\") switchStoreToWal(db, location, waitUntil);", "sha": "0fdb3b3cf2e8" }]
     }
   }
 }

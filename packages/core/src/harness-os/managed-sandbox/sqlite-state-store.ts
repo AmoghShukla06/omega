@@ -101,7 +101,7 @@ class ManagedSandboxSqliteStateStore implements ManagedSandboxStateStore, Manage
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "managed-sandbox", options.timeoutMs ?? 5_000);
     }
     setupManagedSandboxStateSchema(db);
     return new ManagedSandboxSqliteStateStore(db, databasePath, tenantId);
@@ -444,9 +444,19 @@ function ensureSqliteColumn(
   column: string,
   declaration: string
 ): void {
-  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as readonly { readonly name?: unknown }[];
-  if (!rows.some((row) => row.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration};`);
+  const missing = (): boolean => {
+    const rows = db.prepare(`PRAGMA table_info(${table})`).all() as readonly { readonly name?: unknown }[];
+    return !rows.some((row) => row.name === column);
+  };
+  if (!missing()) return;
+  // Another process may be adding the same column, so look again under the write lock.
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    if (missing()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration};`);
+    db.exec("COMMIT;");
+  } catch (error) {
+    try { db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
+    throw error;
   }
 }
 
@@ -495,3 +505,6 @@ function errorSummary(error: unknown): string {
 }
 import { declaredManagedSandboxTenantId } from "./declared-tenant.js";
 import { ownField } from "../../own-fields.js"; // tenantId, and a meter delta's eventId (PPOLL-SANDBOX-c)
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../../sqlite-wal.js";

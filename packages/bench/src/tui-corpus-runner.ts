@@ -4,6 +4,7 @@ import { chmod, link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/
 import { hostname } from "node:os";
 import path from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { runWithColdInitRetry } from "@omega/core";
 
 /** The only worker contract. A worker is external; it is not implicitly an agent or grader. */
 export const OMEGA_TUI_CORPUS_TASK_PROTOCOL = "omega-tui-campaign-task/v1" as const;
@@ -262,7 +263,8 @@ class TuiCorpusLedger {
   private readonly statements = new Map<string, StatementSync>();
   constructor(databasePath: string) {
     this.db = new DatabaseSync(databasePath, { timeout: 10_000 });
-    this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    // SQLite refuses the switch to WAL mode at once while another worker creates the file.
+    runWithColdInitRetry(() => this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;"), 10_000);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS tui_corpus_campaign (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1), source_path TEXT NOT NULL, source_sha256 TEXT NOT NULL UNIQUE,
@@ -290,7 +292,7 @@ class TuiCorpusLedger {
     `);
   }
   close(): void { this.db.close(); }
-  private transaction<T>(body: () => T): T { this.db.exec("BEGIN IMMEDIATE"); try { const value = body(); this.db.exec("COMMIT"); return value; } catch (error) { this.db.exec("ROLLBACK"); throw error; } }
+  private transaction<T>(body: () => T): T { this.db.exec("BEGIN IMMEDIATE"); try { const value = body(); this.db.exec("COMMIT"); return value; } catch (error) { try { this.db.exec("ROLLBACK"); } catch { /* SQLite already ended it; the first error is the one to report */ } throw error; } }
   private statement(sql: string): StatementSync {
     const existing = this.statements.get(sql);
     if (existing !== undefined) return existing;

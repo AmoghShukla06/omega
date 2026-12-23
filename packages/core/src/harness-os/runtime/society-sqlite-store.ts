@@ -78,7 +78,7 @@ class SocietySqliteStore implements SocietyPersistenceStore {
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "society", options.timeoutMs ?? 5_000);
     }
     setupSocietySchema(db);
     return new SocietySqliteStore(db, databasePath);
@@ -212,7 +212,7 @@ class SocietySqliteStore implements SocietyPersistenceStore {
       `).run(id, snapshot.generatedAt, maxSeq, JSON.stringify(snapshot));
       this.db.exec("COMMIT;");
     } catch (error) {
-      this.db.exec("ROLLBACK;");
+      try { this.db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
       throw error;
     }
   }
@@ -330,3 +330,6 @@ function sqliteNullableText(value: string | undefined): string | null {
 function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../../sqlite-wal.js";

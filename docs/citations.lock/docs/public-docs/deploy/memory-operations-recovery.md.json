@@ -16,7 +16,7 @@
       "packages/memory/src/event-log/persistence.ts:187-200": [{ "text": "// Fail closed before any recovery write: a strict load must leave the evidence on disk as it was.", "sha": "aaf60bcf2fed" }],
       "packages/memory/src/event-log/persistence.ts:259-269": [{ "text": "function appendLineOrRollBack(fd: number, filePath: string, line: string, doFsync: boolean, onUnrestored: () => void, own?: StoreDirectoryPin): void {", "sha": "1d1f1165e1a2" }],
       "packages/memory/src/event-log/persistence.ts:304-321": [{ "text": "* Write every byte of `line` at the end of `fd`. The first call is the plain `writeSync(fd, line)`; when it reports", "sha": "ed5cc4668439" }],
-      "packages/memory/src/event-log/sqlite-store.ts:71-74": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "eb145dbc9b77" }],
+      "packages/memory/src/event-log/sqlite-store.ts:71-74": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "e90afc0ff9c2" }],
       "packages/memory/src/memory-expired-purge.ts:169-201": [{ "text": "export async function purgeExpired(", "sha": "823738797991" }],
       "packages/memory/src/memory-file-lock.ts:108": [{ "text": "return heldTemp(`${filePath}.${process.pid}.${tempCounter}.${randomBytes(4).toString(\"hex\")}.tmp`);", "sha": "9bb3239ebd78" }],
       "packages/memory/src/memory-file-lock.ts:284-324": [{ "text": "let stopHeartbeat: (() => Promise<void>) | undefined;", "sha": "0042f27fe86b" }],
