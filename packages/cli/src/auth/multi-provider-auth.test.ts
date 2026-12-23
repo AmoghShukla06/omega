@@ -32,6 +32,8 @@ import { AuthProvidersOverlay } from "../chat/tui/components/AuthProvidersOverla
 import { GatewayModelPicker } from "../chat/tui/components/GatewayModelPicker.js";
 import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
 import { resolveTuiSlash } from "../chat/tui/slash.js";
+// Loaded here, because saving a key loads it on first use and a test's time limit should not cover that.
+import "../connect/core-file-lock.js";
 
 function stripAnsi(s: string): string {
   // eslint-disable-next-line no-control-regex

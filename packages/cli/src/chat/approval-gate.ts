@@ -65,11 +65,11 @@ import {
   commandLineFromArgs,
   deriveCognitionSignal,
   fileWriteResult,
-  quotedCommandLineFromArgs,
   stringField,
   textAndBytes,
   writeOut
 } from "./utils.js";
+import { quotedCommandLineFromArgs } from "./quoted-command-line.js";
 
 /**
  * X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)

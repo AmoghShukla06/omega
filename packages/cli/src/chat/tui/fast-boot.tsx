@@ -26,8 +26,34 @@ import {
 } from "./theme.js";
 import { resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
-import { formatTuiStartupException } from "./turn-error-copy.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
+import { inputTurn, loadChatApp } from "./load-app.js";
+
+/**
+ * Text for a failed start. The wording lives in turn-error-copy.ts, which loads `@omega/core`, so it is loaded
+ * here only when a start fails. If omega's own files cannot be loaded, that import fails too: then this says so,
+ * with the error's code and nothing else from it.
+ */
+export async function startupFailureText(
+  error: unknown,
+  load: () => Promise<Pick<typeof import("./turn-error-copy.js"), "formatTuiStartupException">> = () =>
+    import("./turn-error-copy.js"),
+): Promise<string> {
+  try {
+    return (await load()).formatTuiStartupException(error);
+  } catch {
+    const code =
+      typeof error === "object" && error !== null && Object.hasOwn(error, "code")
+        ? (error as { readonly code?: unknown }).code
+        : undefined;
+    return [
+      "Startup failed: omega could not load its own files.",
+      "Fix: start omega again; if it repeats, reinstall omega.",
+      ...(typeof code === "string" && /^[A-Z0-9_]{1,64}$/u.test(code) ? [`details: ${code}`] : []),
+      "[TUI-STARTUP-002]",
+    ].join("\n");
+  }
+}
 
 interface QueuedBootSubmit {
   readonly text: string;
@@ -333,6 +359,7 @@ function BootableChatRoot({
   seed,
   env,
   altScreen,
+  onAppLoaded,
   onReadyBind,
   onAbortEarly,
 }: {
@@ -340,6 +367,8 @@ function BootableChatRoot({
   readonly seed: FastBootSeed;
   readonly env: NodeJS.ProcessEnv;
   readonly altScreen: boolean;
+  /** The app's code is loaded; the first screen is still up. Runs again when a failed start is retried. */
+  readonly onAppLoaded: (writeAboveScreen: (text: string) => void) => void;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
 }) {
@@ -351,7 +380,7 @@ function BootableChatRoot({
   const lastCtrlCRef = useRef(0);
   const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
-  const { stdout } = useStdout();
+  const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
   const cancelledRef = useRef(false);
@@ -362,7 +391,8 @@ function BootableChatRoot({
     const handle = setImmediate(() => {
       void (async () => {
         try {
-          const { prepareChatTuiLaunch } = await import("./entry.js");
+          const { prepareChatTuiLaunch } = await loadChatApp();
+          if (active && !cancelledRef.current) onAppLoaded(writeAboveScreen);
           const result = await prepareChatTuiLaunch(
             args,
             {},
@@ -371,6 +401,8 @@ function BootableChatRoot({
               skipOsc11Probe: true,
             },
           );
+          // Starting the session and drawing the app each hold the event loop; what was typed meanwhile is shown between them.
+          await inputTurn();
           if (!active || cancelledRef.current) {
             result.disposeRejectionHandler();
             result.lifecycle.exitProcess(0);
@@ -380,8 +412,9 @@ function BootableChatRoot({
           setHydrationFailure(undefined);
           setPrepared(result);
         } catch (error) {
+          const text = await startupFailureText(error);
           if (!active || cancelledRef.current) return;
-          setHydrationFailure(formatTuiStartupException(error));
+          setHydrationFailure(text);
         }
       })();
     });
@@ -389,7 +422,17 @@ function BootableChatRoot({
       active = false;
       clearImmediate(handle);
     };
-  }, [args, altScreen, env, hydrationAttempt, onReadyBind, onAbortEarly, seed]);
+  }, [
+    args,
+    altScreen,
+    env,
+    hydrationAttempt,
+    onAppLoaded,
+    onReadyBind,
+    onAbortEarly,
+    seed,
+    writeAboveScreen,
+  ]);
 
   // The app's key handlers turn raw mode on before this screen lets go of it. In line mode, one Ctrl-C ends the process.
   const { setRawMode } = useStdin();
@@ -460,6 +503,7 @@ function BootableChatRoot({
       <CrashBoundary onCrash={prepared.exitOnCrash}>
         <ChatAppComp
           {...prepared.appProps}
+          keysWereTaken
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
@@ -602,8 +646,8 @@ export async function tryRunFastChatTui(
   if (hooks?.startUpdateNotice !== undefined) {
     hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);
   }
-  // The default notice starts after render() below: on newer Node an un-awaited import() reads and
-  // compiles update-command's module graph before returning, which would otherwise delay Frame 0.
+  // The default notice starts once the app's code is loaded (onAppLoaded below): its import() loads most of
+  // `@omega/core` in one go, which would keep the first screen from showing what is typed.
   if (hooks?.renderBoot !== undefined) {
     process.exitCode = await hooks.renderBoot(expandedArgs, seed);
     return true;
@@ -618,6 +662,7 @@ export async function tryRunFastChatTui(
   let preparedRef: PreparedChatTuiLaunch | undefined;
   let unmountInstance: (() => void) | undefined;
   let abortedEarly = false;
+  let noticeStarted = hooks?.startUpdateNotice !== undefined;
 
   const abortEarly = (): void => {
     abortedEarly = true;
@@ -647,6 +692,15 @@ export async function tryRunFastChatTui(
       seed,
       env,
       altScreen,
+      onAppLoaded: (writeAboveScreen) => {
+        if (noticeStarted) return;
+        noticeStarted = true;
+        void maybeShowChatUpdateNotice(
+          expandedArgs,
+          { workspace: seed.workspaceRoot, env },
+          writeAboveScreen,
+        );
+      },
       onReadyBind: (prep) => {
         preparedRef = prep;
         prep.bindUnmount(unmount);
@@ -657,9 +711,6 @@ export async function tryRunFastChatTui(
     { exitOnCtrlC: false },
   );
   unmountInstance = unmount;
-  if (hooks?.startUpdateNotice === undefined) {
-    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
-  }
 
   let exitCode = 0;
   try {

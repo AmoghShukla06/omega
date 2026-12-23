@@ -188,6 +188,19 @@ describe("slash-command runtime extension registration", () => {
     expect(names.filter((name) => name === "/commands")).toHaveLength(1);
   });
 
+  it("builds the commands of a dynamic source once for the whole list, not once per name", () => {
+    let built = 0;
+    let trusted = true;
+    const registry = new ChatSlashRegistry<TestContext>().register(cmd("/help", { aliases: ["/commands"] })).registerDynamic(() => {
+      built += 1;
+      return trusted ? [cmd("/user:one", { source: "extension" }), cmd("/user:two", { source: "extension" })] : [];
+    });
+    expect(chatSlashCompletionNames(registry, {})).toEqual(["/help", "/commands", "/user:one", "/user:two"]);
+    expect(built).toBe(1);
+    trusted = false;
+    expect(chatSlashCompletionNames(registry, {})).toEqual(["/help", "/commands"]);
+  });
+
   // TUI-B09 (X19): line-mode Tab completes a maintainer command, or an alias of one, only for OMEGA_MAINTAINER=1.
   it("completes maintainer commands and their aliases only for OMEGA_MAINTAINER=1", () => {
     const registry = new ChatSlashRegistry<TestContext>()

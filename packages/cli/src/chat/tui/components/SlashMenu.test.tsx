@@ -28,6 +28,8 @@ import { Composer } from "./Composer.js";
 import { defaultTuiTheme } from "../theme.js";
 import { allSlashCommandEntries } from "../slash.js";
 import { slashCommandOpensArgumentComposer } from "../slash-command-preview.js";
+// Loaded here, because the command list loads it on first use and a test's time limit should not cover that.
+import "../../command-palette.js";
 
 const settleInkInput = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 

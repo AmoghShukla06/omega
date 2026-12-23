@@ -32,12 +32,6 @@ export function estimateInputCost(
   };
 }
 
-export function formatInputCostPreview(preview: ChatInputCostPreview): string {
-  const cost =
-    preview.costUsd === undefined ? "cost unavailable" : `~$${preview.costUsd.toFixed(4)} input`;
-  return `attachment · ~${preview.tokens.toLocaleString("en-US")} tokens · ${cost}`;
-}
-
 /**
  * Estimates only the content that a pending @mention or /load will add to the next prompt. It never
  * sends a request or mutates the sandbox. A missing/unreadable path simply has no preview, matching

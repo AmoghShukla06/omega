@@ -20,8 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
-import { discoverExtensionCommands, type ExtensionCommandSpec } from "../../chat-slash-registry.js";
-import { workspaceOmegaStoresTrusted } from "../scheduler-store.js";
+import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
 export type TuiSlashAction =
   | { readonly kind: "help" }
@@ -1372,18 +1371,6 @@ export function projectSlashCommandEntriesFromSpecs(specs: readonly ExtensionCom
     effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS["model-turn"],
     safetyLabel: "project prompt",
   }));
-}
-
-/** Read the trusted workspace extension point fresh so picker/help state can follow edits and trust changes. */
-export function projectSlashCommandEntries(
-  workspaceRoot: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-  reservedNames: ReadonlySet<string> = new Set(),
-): readonly TuiSlashCommandInfo[] {
-  if (workspaceRoot === undefined || !workspaceOmegaStoresTrusted({ workspaceRoot, env })) {
-    return [];
-  }
-  return projectSlashCommandEntriesFromSpecs(discoverExtensionCommands(workspaceRoot, reservedNames).accepted);
 }
 
 /** Prefix project-owned rows wherever a command list is rendered, without changing the stored description. */

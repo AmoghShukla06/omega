@@ -59,7 +59,7 @@ import {
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
-import { formatInputCostPreview, type ChatInputCostPreview } from "../../input-cost-preview.js";
+import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePaste,
   collapsePasteAtCursor,
@@ -73,10 +73,6 @@ import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
 import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor } from "../bidi.js";
-
-// The `/model` id source the App hands back as `argumentChoices` (re-exported so the App reaches it through
-// the composer it configures).
-export { modelArgSource } from "../slash-arg-sources.js";
 
 /** The prompt glyph drawn before the first input line. `theme.userPrefix` is its COLOR. */
 const PROMPT_GLYPH = "›";

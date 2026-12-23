@@ -222,7 +222,7 @@ export interface ConsentConfirmState<T> {
 }
 
 /** True for the keys that drive the highlight — the ones rule 6 spends on disarming. */
-function isNavigationKey(key: ConsentKey): boolean {
+export function isNavigationKey(key: ConsentKey): boolean {
   return key.tab === true
     || key.upArrow === true
     || key.downArrow === true

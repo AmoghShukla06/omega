@@ -1,7 +1,7 @@
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { PREVIEW_KEY_PROSE_MS, TRUST_OPTIONS, TRUST_REMEMBER_UNSURE, TRUST_TYPING_PAUSED, TRUST_TYPING_PAUSED_COMPACT, TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
+import { PREVIEW_KEY_PROSE_MS, TRUST_CARD_JUST_OPENED, TRUST_OPTIONS, TRUST_REMEMBER_UNSURE, TRUST_TYPING_PAUSED, TRUST_TYPING_PAUSED_COMPACT, TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
   trustSafeIndex, type TrustPromptChoice
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
@@ -900,6 +900,40 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
     await sleep(SETTLE);
     expect(onDecide).toHaveBeenCalledTimes(1);
     expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
+  });
+
+  it("behind a screen that took keys: an early Enter, Esc, or up then Enter, chooses nothing and says so; a later Enter takes the option it opened on", async () => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} opensOn="reduced" keysWereTaken />
+    );
+    await sleep(5);
+    for (const key of ["\r", "\u001b", UP, "\r"]) {
+      stdin.write(key);
+      await sleep(60);
+    }
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(flatten(lastFrame() ?? "")).toContain(TRUST_CARD_JUST_OPENED);
+    await sleep(CONSENT_SHORTCUT_ARM_MS + SETTLE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide.mock.calls).toEqual([[REDUCED_SESSION]]);
+  });
+
+  it.each([["Enter", "\r"], ["Esc", "\u001b"], ["Space", " "]])("behind a screen that took keys: %s that waited while the program was busy is an early key too", async (_name, key) => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} keysWereTaken />
+    );
+    await sleep(5);
+    // The key is read right after a hold longer than the reaction time: the timer is due by then, but runs first.
+    const heldUntil = Date.now() + CONSENT_SHORTCUT_ARM_MS * 2;
+    const read = new Promise<void>((resolve) => setTimeout(() => queueMicrotask(() => { stdin.write(key); resolve(); }), CONSENT_SHORTCUT_ARM_MS));
+    while (Date.now() < heldUntil);
+    await read;
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(flatten(lastFrame() ?? "")).not.toContain("[x] remember");
   });
 
   it("a reflexive double Enter on a card opened on 'run reduced' decides reduced, once", async () => {

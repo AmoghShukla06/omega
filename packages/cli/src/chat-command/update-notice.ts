@@ -31,6 +31,8 @@ function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
 export async function maybeShowChatUpdateNotice(
   args: readonly string[],
   io: ChatCommandIo,
+  /** Prints above the screen that is up. The next repaint would cover a notice written straight to the terminal. */
+  writeAboveScreen?: (text: string) => void,
 ): Promise<void> {
   if (hasFlag(args, "--json") || io.stdout !== undefined) {
     return;
@@ -41,7 +43,13 @@ export async function maybeShowChatUpdateNotice(
   }
   try {
     const { maybeShowUpdateNotice } = await import("../update/update-command.js");
-    maybeShowUpdateNotice(io, io.workspace ?? process.cwd(), env);
+    maybeShowUpdateNotice(
+      writeAboveScreen === undefined
+        ? io
+        : { ...io, stdout: { write: (text) => (writeAboveScreen(String(text)), true) } },
+      io.workspace ?? process.cwd(),
+      env,
+    );
   } catch {
     /* the update check must never block or break chat startup */
   }

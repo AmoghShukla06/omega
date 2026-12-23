@@ -933,7 +933,7 @@ In both, a path that appears or becomes ignored after the sandbox was built, suc
 A `DockerSandbox` runs nothing when it cannot cover every ignored path, and the error says why:
 
 - Git cannot answer, or it ignores the whole root.
-- The folder above an ignored path has become a link.
+- The folder above an ignored path has become a link to a folder where that path exists too.
 - There are more than 2,000 separate ignored paths. A folder Git ignores counts as one.
 
 A command can still move the folder that holds an ignored path, or replace an ignored link. The run then fails with `SandboxProtectedPathMutationError`. A link and a single file of up to 1 MB are put back, unless the folder above is now a link; a larger file or a folder stays where the command moved it.
