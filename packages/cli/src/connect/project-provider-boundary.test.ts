@@ -17,6 +17,7 @@ import {
   NATIVE_PROTOCOL_VENDORS,
   NATIVE_PROTOCOL_VENDOR_INFO,
   SEARCH_PROVIDERS,
+  VERTEX_CREDENTIAL_ENV_KEYS,
   WATSONX_PROJECT_ID_ENV,
   WATSONX_URL_ENV,
   createProviderFromModel,
@@ -1551,6 +1552,12 @@ describe("a project's provider and the keys of built-in providers", () => {
     // The probe got as far as the settings core reads after the key.
     expect(reads).toEqual(expect.arrayContaining(["WATSONX_AI_APIKEY", ...settings]));
     expect(reads.filter((name) => !settings.includes(name) && !conflict(name))).toEqual([]);
+  });
+
+  it("may not read a Vertex service account, nor either of IBM's own names for a watsonx key", () => {
+    const names = [...VERTEX_CREDENTIAL_ENV_KEYS, "WATSONX_APIKEY", "WATSONX_TOKEN"];
+    expect(names).toEqual(expect.arrayContaining(["OMEGA_VERTEX_CREDS", "OMEGA_VERTEX_SA"]));
+    expect(names.filter((name) => conflict(name) === undefined)).toEqual([]);
   });
 
   it("may not read a key any search provider reads", () => {
