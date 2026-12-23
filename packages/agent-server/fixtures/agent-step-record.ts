@@ -2,10 +2,10 @@
 import { type ContentPart, type JsonObject, runOutputToJson } from "@omega/core";
 
 /** Core's own writer builds the record, so a change to its fields reaches every channel test that uses it. */
-export function agentStepRecord(content: string | ContentPart[]): JsonObject {
+export function agentStepRecord(content: string | ContentPart[], agentId = "greeter"): JsonObject {
   return runOutputToJson({
     id: "run_internal",
-    agentId: "greeter",
+    agentId,
     sessionId: "session_internal",
     traceId: "trace_internal",
     content,

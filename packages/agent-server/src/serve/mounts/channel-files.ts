@@ -66,11 +66,31 @@ export function withheldSummary(output: unknown, maskValues: (text: string) => s
  * keeps its JSON text. An answer with no text gives an empty text part, which each channel handles as it does an empty output.
  * A part a reply cannot show (a search result) is left out.
  */
-export function agentStepContent(output: unknown): readonly unknown[] | undefined {
+function agentStepContent(output: unknown): readonly unknown[] | undefined {
   const all = (keys: readonly string[], type: string) => keys.every(key => typeof ownDataField(output, key) === type);
   if (!all(["id", "agentId", "sessionId", "traceId"], "string") || !all(["learningItems", "memoriesWritten"], "number")) return undefined;
   const content = ownDataField(output, "content");
   if (!Array.isArray(ownDataField(output, "toolResults")) || (typeof content !== "string" && !Array.isArray(content))) return undefined;
   const parts = typeof content === "string" ? [{ type: "text", text: content.trim() === "" ? "" : content }] : content.filter(part => contentParts([part]) !== undefined);
   return parts.length > 0 ? parts : [{ type: "text", text: "" }];
+}
+
+/** How a generated team ends the agent id of each member: the team run's id and the member's place. */
+const TEAM_RUN_SUFFIX = /:team_[0-9a-f-]{36}:[0-9]+$/;
+/**
+ * The answer to send, as content parts, when the output is an agent step's record, or the `{ inputs: [...] }` a join of parallel
+ * steps gives and every input is such a record. Joined answers keep the order of the inputs, each under its agent's id in bold (a
+ * generated team's without the team run's id); an agent with no answer is not named. Any other output is undefined here.
+ */
+export function agentAnswer(output: unknown): readonly unknown[] | undefined {
+  const own = agentStepContent(output);
+  if (own !== undefined) return own;
+  const inputs = ownDataField(output, "inputs");
+  if (!Array.isArray(inputs) || inputs.length === 0 || Object.keys(output as object).length !== 1) return undefined;
+  const answers = inputs.map(input => agentStepContent(input));
+  if (answers.includes(undefined)) return undefined;
+  return answers.flatMap((parts, index) => {
+    const name = (ownDataField(inputs[index], "agentId") as string).replace(TEAM_RUN_SUFFIX, "");
+    return parts!.some(part => ownDataField(part, "text") !== "") ? [{ type: "text", text: `**${name}**` }, ...parts!] : parts!;
+  });
 }

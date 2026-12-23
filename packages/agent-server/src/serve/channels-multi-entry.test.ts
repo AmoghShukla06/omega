@@ -54,6 +54,15 @@ export { app };
 export const workflow = defineWorkflow({ id: "card", name: "Card", steps: [inputStep("input"), agentStep("greeter", greeter),
   outputStep("final", { input: { answer: "{{nodes.greeter.content}}" } })] });
 `;
+// Two agents that run at the same time, joined into one output.
+const PAIR = `import { agent, agentStep, createOmega, defineWorkflow, InMemoryTraceSink, inputStep, outputStep, workflowEdge } from "@omega/core";
+import { functionModel } from "@omega/core/testing";
+const asked = request => [...request.messages].reverse().find(message => message.role === "user").content;
+const member = id => agent({ id, name: id, model: "pair", instructions: "Answer.", memory: false });
+export const app = createOmega({ trace: new InMemoryTraceSink(), providers: [functionModel({ id: "pair", respond: request => request.agent.id + " read " + asked(request) })] });
+export const workflow = defineWorkflow({ id: "pair", name: "Pair", steps: [inputStep("input"), agentStep("pricing", member("pricing")), agentStep("legal", member("legal")), outputStep("final")],
+  edges: ["pricing", "legal"].flatMap(id => [workflowEdge("input", id), workflowEdge(id, "final")]) });
+`;
 /** Both entries run the greeter workflow; with `other` that entry runs the given module instead. */
 async function fixture(other?: string) {
   const scratch = fileURLToPath(new URL("../../.omega/", import.meta.url));
@@ -259,6 +268,18 @@ describe("multi-entry deployment channels", () => {
     await server.drain();
     expect(remote.slackPosts.map(sent => sent.body.text)).toEqual(['{"answer":"Hello, Slack other"}']);
     expect(remote.teamsTexts).toEqual(['{"answer":"Hello, Teams other"}']);
+  });
+
+  it("agents that ran in parallel reply on Slack and Teams with both answers, not the joined records", async () => {
+    const c = credentials(), remote = providerTransport(c), f = await fixture(PAIR);
+    const { server } = await f.start({ slack: c.slack, teams: c.teams, env: { ...process.env, ...c.env } });
+    const raw = JSON.stringify(slackEvent(c.slack[1]!)), key = c.env[c.slack[1]!.signingSecretRef.env]!;
+    expect((await fetch(`${server.url}/channels/slack/other`, { method: "POST", headers: signed(raw, key), body: raw })).status).toBe(200);
+    expect((await post(server.url, "teams", "other", teamsActivity(c.teams[1]!), teamsAuth(c.teams[1]!))).status).toBe(200);
+    await vi.waitFor(() => expect(remote.teamsReplies).toHaveLength(1), { timeout: 15_000 });
+    await server.drain();
+    expect(remote.slackPosts.map(sent => sent.body.text)).toEqual(["*pricing*\n\npricing read Slack other\n\n*legal*\n\nlegal read Slack other"]);
+    expect(remote.teamsTexts).toEqual(["**pricing**\n\npricing read Teams other\n\n**legal**\n\nlegal read Teams other"]);
   });
 
   it("a long answer Slack refused goes out after a restart as the recorded answer in several posts, with no second run", async () => {
