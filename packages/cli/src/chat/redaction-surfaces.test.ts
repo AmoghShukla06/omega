@@ -368,6 +368,25 @@ describe("text next to another credential, on every surface of a run", () => {
     }
   });
 
+  it("masks a value in quotes that follows another credential in the same word", async () => {
+    const word = "correcthorse";
+    for (const line of [
+      `https://a.test/cb?password=ab1cd2xyz&private_key="${word}" x`,
+      `credential=ab1cd2xyz&passwd='${word}'`,
+      `password: ab1cd2\nsession=1|authorization: ${word}`,
+      `password: ab1cd2\nclient_secret = ${word}`,
+      `password: ab1cd2\nhttps://a.test/cb?client_secret="${word}"&x=1`,
+      `client_secret: \nprivate_key: "${word}"`,
+    ]) {
+      for (const text of [line, JSON.stringify({ note: line })]) {
+        for (const masked of [share(text), await stored(text), redactSensitiveText(text)]) {
+          expect(masked, text).not.toContain(word);
+          if (text !== line) expect(Object.keys(JSON.parse(masked) as object)).toEqual(["note"]);
+        }
+      }
+    }
+  });
+
   it("reads long repeated text in bounded time", () => {
     const started = performance.now();
     for (const [seed, length] of [

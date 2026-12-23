@@ -16,9 +16,10 @@ const GAP = `${WHITE_SPACE}*`;
 /** A name that says it holds a credential. */
 const NAME = String.raw`[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*`;
 /** A value that is itself such a name with a value after it (`a_secret: b_token: <value>`) is read as the name it is. */
-const NO_NAME = String.raw`(?!${NAME}[:=]${WHITE_SPACE}+(?!${NAME}${GAP}[:=])[^\s,}{\\])`;
-/** A value ends at a written line break (`\n`) when the line below it starts with such a name. */
-const NO_NEXT_LINE = String.raw`(?!\\{1,7}[nrt]${NAME}\\{0,7}["']?[:=])`;
+const NO_NAME = String.raw`(?!${NAME}[:=]${WHITE_SPACE}+(?!${NAME}${GAP}[:=])(?:\\{1,7}["'])?[^\s,}{\\])`;
+const NAME_ENDS = String.raw`\\{0,7}["']?${GAP}[:=]`;
+/** A value ends at a written line break (`\n`), or at a mark such as `&`, when such a name with its own value follows. */
+const NO_NEXT_NAME = String.raw`(?!(?:\\{1,7}[nrt]|\\{1,7}u0026|[&?|;])(?=[\w-]+${NAME_ENDS})${NAME}${NAME_ENDS})`;
 
 /** The quote that ends a string in JSON, also when it is spelled `\u0022`, by the mark and the value that follow it. */
 const STRING_ENDS = String.raw`\\{0,7}"(?:[\]}]+(?:[\s,"\\]|$)|[,:](?:[\s"\\[{]|-?\d|true|false|null|$))|\\{1,7}u0022[\]},:]`;
@@ -47,7 +48,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     name: "credential-assignment",
     valueGated: true,
     pattern: new RegExp(
-      String.raw`(?<![\w-])(?=[\w-]+["']?${GAP}[:=]${GAP}["']?[^\s"'${"`"},}{])-*(${NAME})["']?${GAP}[:=]${GAP}["']?${NO_NAME}(?:${NO_NEXT_LINE}[^\s"'${"`"},}{])+`,
+      String.raw`(?<![\w-])(?=[\w-]+["']?${GAP}[:=]${GAP}["']?[^\s"'${"`"},}{])-*(${NAME})["']?${GAP}[:=]${GAP}["']?${NO_NAME}(?:${NO_NEXT_NAME}[^\s"'${"`"},}{])+`,
       "gi",
     ),
     replace: "$1=[redacted]",
@@ -57,7 +58,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     name: "escaped-credential-assignment",
     valueGated: true,
     pattern: new RegExp(
-      String.raw`(?<![\w-])(?=[\w-]+\\{0,7}["']?${GAP}[:=]${GAP}\\{0,7}["']?[^\s\\"'${"`"},}{])-*(${NAME})\\{0,7}["']?${GAP}[:=]${GAP}\\{0,7}["']?${NO_NAME}[^\s\\"'${"`"},}{]+`,
+      String.raw`(?<![\w-])(?=[\w-]+\\{0,7}["']?${GAP}[:=]${GAP}\\{0,7}["']?[^\s\\"'${"`"},}{])-*(${NAME})\\{0,7}["']?${GAP}[:=]${GAP}\\{0,7}["']?${NO_NAME}(?:${NO_NEXT_NAME}[^\s\\"'${"`"},}{])+`,
       "gi",
     ),
     replace: "$1=[redacted]",
@@ -68,7 +69,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     name: "credential-argument",
     valueGated: true,
     pattern: new RegExp(
-      String.raw`(?<![\w-])(?=-[\w-]*${WHITE_SPACE}+\S)(--?${NAME}${WHITE_SPACE}+)(?:(?!${STRING_ENDS})${NO_NEXT_LINE}\S)+`,
+      String.raw`(?<![\w-])(?=-[\w-]*${WHITE_SPACE}+\S)(--?${NAME}${WHITE_SPACE}+)(?:(?!${STRING_ENDS})${NO_NEXT_NAME}\S)+`,
       "gi",
     ),
     replace: "$1[redacted]",
