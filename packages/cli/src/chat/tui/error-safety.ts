@@ -1,6 +1,7 @@
 import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
+import { currentHeldSecretValues, currentHeldStoreSecretValues } from "../../connect/known-secret-values.js";
 import { sanitizeApprovalText } from "../approval-visible-text.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
 
@@ -83,8 +84,120 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
 }
 
+const CREDENTIAL_QUERY_PARAM_RE = /^(?:access_?token|api_?key|auth|key|passwd|password|secret|sig|signature|token)$/iu;
+
+function looksLikeFilesystemPath(value: string): boolean {
+  if (/^(?:\.\.?\/|~\/|[A-Za-z]:[\\/]|\\\\)/u.test(value)) return true;
+  if (value.startsWith("/") && !/[+=\s]/u.test(value)) {
+    const segments = value.slice(1).split("/").filter((s) => s.length > 0);
+    if (segments.length >= 2 && segments.every((seg) => /^[A-Za-z0-9._-]+$/u.test(seg))) {
+      // Distinguish Unix paths (`/home/dev/.ssh/id_ed25519`) from random mixed-case tokens.
+      const hasFileExtension = /\.[A-Za-z0-9]{1,8}$/u.test(segments[segments.length - 1] ?? "");
+      const mostlyLowercase = segments.every((seg) => seg === seg.toLowerCase());
+      if (hasFileExtension || mostlyLowercase) return true;
+    }
+  }
+  return false;
+}
+
+function looksLikeCredentialFreeUrl(value: string): boolean {
+  if (!/^https?:\/\/\S+$/iu.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    if (parsed.username.length > 0 || parsed.password.length > 0) return false;
+    for (const [param] of parsed.searchParams.entries()) {
+      if (CREDENTIAL_QUERY_PARAM_RE.test(param)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether an ambient environment secret value is safe to string-replace in live terminal prose and
+ * approval cards without corrupting ordinary words, filesystem paths, credential-free URLs, or
+ * plain development identifiers (for example `POSTGRES_PASSWORD=postgres`,
+ * `TLS_PRIVATE_KEY=./certs/server-key.pem`, `SSH_PRIVATE_KEY=/home/dev/.ssh/id_ed25519`,
+ * `OAUTH_TOKEN=https://auth.example.com/oauth/token`, `DB_PASSWORD=my-local-development-db`,
+ * `REDIS_PASSWORD=redis_dev_01`).
+ */
+export function isSafeForLiveTerminalMasking(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length < 12) return false;
+  if (/^[0-9]+$/u.test(trimmed)) return false;
+  if (looksLikeFilesystemPath(trimmed)) return false;
+  if (looksLikeCredentialFreeUrl(trimmed)) return false;
+  if (/^[A-Za-z]+$/u.test(trimmed)) {
+    if (trimmed.length < 24) return false;
+    // Allow high-entropy random mixed-case alpha tokens, never ordinary words or TitleCase.
+    let transitions = 0;
+    for (let i = 1; i < trimmed.length; i += 1) {
+      const prevUpper = trimmed.charCodeAt(i - 1) >= 65 && trimmed.charCodeAt(i - 1) <= 90;
+      const currUpper = trimmed.charCodeAt(i) >= 65 && trimmed.charCodeAt(i) <= 90;
+      if (prevUpper !== currUpper) transitions += 1;
+    }
+    return transitions >= 4;
+  }
+  // Plain lowercase hyphen/underscore labels (e.g. `my-local-development-db`) or short
+  // lowercase labels with a small numeric suffix (e.g. `redis_dev_01`).
+  if (/^[a-z]+(?:[-_][a-z]+)+$/u.test(trimmed)) return false;
+  if (trimmed.length < 24 && /^[a-z]+(?:[-_][a-z]+)+(?:[-_][0-9]{1,3})$/u.test(trimmed)) return false;
+  const hasLower = /[a-z]/u.test(trimmed);
+  const hasUpper = /[A-Z]/u.test(trimmed);
+  const hasDigit = /[0-9]/u.test(trimmed);
+  const hasSymbol = /[^A-Za-z0-9]/u.test(trimmed);
+  const classes = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSymbol ? 1 : 0);
+  if (classes < 2) return false;
+  if (!hasDigit && !hasSymbol && /^[A-Z][a-z]+$/u.test(trimmed)) return false;
+  return true;
+}
+
+function liveMaskedSecretValues(): readonly string[] {
+  const storeSecrets = new Set(currentHeldStoreSecretValues());
+  return currentHeldSecretValues().filter(
+    (value) => (storeSecrets.has(value) && value.trim().length >= 12) || isSafeForLiveTerminalMasking(value)
+  );
+}
+
+function maskHeldSecretValues(value: string, heldValues: readonly string[]): string {
+  if (heldValues.length === 0 || value.length < 12) return value;
+  const sorted = heldValues.length > 1 ? [...heldValues].sort((a, b) => b.length - a.length) : heldValues;
+  let out = value;
+  for (const secret of sorted) {
+    if (secret.length >= 12 && out.includes(secret)) {
+      out = out.split(secret).join("[redacted-key]");
+    }
+  }
+  return out;
+}
+
+/**
+ * If `text` ends with a non-empty strict prefix of any held secret value, return the earliest index
+ * where such a prefix starts so chunked streaming waits before emitting a split credential.
+ */
+function incompleteHeldSecretTailStart(text: string, heldValues: readonly string[]): number {
+  const n = text.length;
+  if (n === 0 || heldValues.length === 0) return n;
+  let earliest = n;
+  for (const secret of heldValues) {
+    if (secret.length < 12) continue;
+    const maxLen = Math.min(secret.length - 1, n);
+    for (let len = maxLen; len >= 1; len -= 1) {
+      const start = n - len;
+      if (start >= earliest) break;
+      if (text.endsWith(secret.slice(0, len))) {
+        earliest = start;
+        break;
+      }
+    }
+  }
+  return earliest;
+}
+
 function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const text = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+  const shaped = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+  const text = maskHeldSecretValues(shaped, liveMaskedSecretValues());
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
@@ -312,7 +425,9 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
     push(chunk: string): string {
       if (chunk.length === 0) return "";
       const combined = pending + chunk;
-      const cut = incompleteEscapeTailStart(combined);
+      const escCut = incompleteEscapeTailStart(combined);
+      const secretCut = incompleteHeldSecretTailStart(combined, liveMaskedSecretValues());
+      const cut = Math.min(escCut, secretCut);
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
       return ready.length > 0 ? safeTuiText(ready) : "";
@@ -359,7 +474,10 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       flushPendingStream();
       handlers.onStreamEnd();
     },
-    onTool: (tool) => handlers.onTool(safeTool(tool)),
+    onTool: (tool) => {
+      flushPendingStream();
+      handlers.onTool(safeTool(tool));
+    },
     onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),

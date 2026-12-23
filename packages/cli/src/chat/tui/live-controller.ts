@@ -250,7 +250,13 @@ import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEna
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
-import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
+import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
+import {
+  checkLiveCredentialBeforeTurn,
+  isCredentialCheckedVendor,
+  resolveLiveCredentialSnapshot,
+  type LiveCredentialSnapshot
+} from "./live-credential-guard.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote, loginMcpServer, resolveMcpOAuthProvider } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
@@ -497,7 +503,7 @@ import { createChatOperatorState, describePermissionMode, operatorSnapshot, appl
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
+import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -3398,8 +3404,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `activeBackend` when no backend was explicitly named (keyless fallback, injected provider).
   let routeWitnessBackend = "echo";
   let activeProvider = "echo";
+  let activeCredentialVendor = "echo";
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
+  const sessionUsesInjectedProvider = options.io.provider !== undefined;
+  let activeCredentialSnapshot: LiveCredentialSnapshot | undefined;
+  let activeCredentialInvalidatedReason: string | undefined;
   // True only for the IMPLICIT keyless echo fallback (nothing requested a backend) — the HUD's
   // "offline echo — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
   // Set at start(); any successful provider rebind (login/model switch/onboarding) clears it.
@@ -6080,8 +6090,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       keylessFallback = false; // a real provider is bound now — the HUD stops saying "no model"
       activeBackend = rebind.vendor;
       activeProvider = rebind.vendor;
+      activeCredentialVendor = rebind.vendor;
       activeProviderSource = rebind.source === "connect" ? "connect" : "other";
       activeOpenAiAuthRoute = openAiAuthRoute;
+      activeCredentialInvalidatedReason = undefined;
       providerBindingRevision += 1;
       offerHeldKeylessTaskIfAny(wasKeyless);
       return applied.liveRebound;
@@ -6093,20 +6105,27 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     keylessFallback = false;
     activeBackend = rebind.vendor;
     activeProvider = rebind.vendor;
+    activeCredentialVendor = rebind.vendor;
     activeProviderSource = rebind.source === "connect" ? "connect" : "other";
     activeOpenAiAuthRoute = openAiAuthRoute;
+    activeCredentialInvalidatedReason = undefined;
     providerBindingRevision += 1;
     offerHeldKeylessTaskIfAny(wasKeyless);
     return false;
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
+    const controllerEnv = options.io.env ?? process.env;
     const applied = applyLiveProviderRebind(rebind, await resolveBoundOpenAiAuthRoute({
       provider: rebind.vendor,
       source: rebind.source === "connect" ? "connect" : "other",
-      env: options.io.env ?? process.env,
+      env: controllerEnv,
     }));
     committedLiveProvider = liveProvider;
     quarantinedAutomaticFailoverVendors.delete(rebind.vendor.trim().toLowerCase());
+    await knownSecretValues(controllerEnv).catch(() => undefined);
+    activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(rebind.vendor)
+      ? await resolveLiveCredentialSnapshot(rebind.vendor, controllerEnv).catch(() => undefined)
+      : undefined;
     return applied;
   };
   const compactBeforeSmallerModelSwitch = async (resolved: TuiResolvedProviderRebind): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }> => {
@@ -6252,6 +6271,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       committedLiveProvider = liveProvider;
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
+    const switchEnv = options.io.env ?? process.env;
+    await knownSecretValues(switchEnv).catch(() => undefined);
+    activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(resolved.rebind.vendor)
+      ? await resolveLiveCredentialSnapshot(resolved.rebind.vendor, switchEnv).catch(() => undefined)
+      : undefined;
     switchOptions.afterApply?.(); if (switchOptions.automatic !== true) requestedModel = chatRequestedModel(switchOptions.requestedName, resolved.rebind.model);
     contextLedger.setModel(resolved.rebind.model, liveProvider);
     const swSnap = contextLedger.snapshot();
@@ -6573,6 +6597,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
+        activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend);
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
         const activeRouteOption = modelOptions().find(
           (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
@@ -6625,6 +6650,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const startupProvider = prepareLiveProvider(rt.provider);
         liveProvider = startupProvider;
         committedLiveProvider = startupProvider;
+        const startupEnv = options.io.env ?? process.env;
+        await knownSecretValues(startupEnv).catch(() => undefined);
+        activeCredentialInvalidatedReason = undefined;
+        activeCredentialSnapshot = !injectedProvider && isCredentialCheckedVendor(activeCredentialVendor)
+          ? await resolveLiveCredentialSnapshot(activeCredentialVendor, startupEnv).catch(() => undefined)
+          : undefined;
         let lastTaskTreeSocietyTreeMs = 0;
         const emitTaskTreeSocietyTree = (tree: SocietyTree): void => {
           const now = Date.now();
@@ -9020,6 +9051,87 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           initialReasoningEffort,
         ) => {
           assertControllerHeldAdmission();
+          if (!sessionUsesInjectedProvider && isCredentialCheckedVendor(activeCredentialVendor)) {
+            const turnEnv = options.io.env ?? process.env;
+            if (activeCredentialInvalidatedReason !== undefined || liveProvider === undefined) {
+              const refreshed = await resolveLiveCredentialSnapshot(activeCredentialVendor, turnEnv).catch(() => undefined);
+              if (refreshed === undefined || !refreshed.present) {
+                throw new Error(
+                  activeCredentialInvalidatedReason ??
+                    `Credentials for "${activeCredentialVendor}" were signed out or removed. Run /login ${activeCredentialVendor} or /model to choose another configured provider.`
+                );
+              }
+              const rebound = await resolveTuiProviderRebind({
+                vendor: activeCredentialVendor,
+                model,
+                env: turnEnv,
+                workspaceRoot: options.workspaceRoot,
+                ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+              });
+              if (!rebound.ok) {
+                throw new Error(rebound.reason);
+              }
+              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
+              if (policyRefusal !== undefined) {
+                liveProvider = undefined;
+                committedLiveProvider = undefined;
+                activeCredentialSnapshot = undefined;
+                activeCredentialInvalidatedReason = policyRefusal;
+                handlers?.onModelOptions(modelOptions());
+                handlers?.onStatus({ statusLabel: "blocked by managed policy" });
+                throw new Error(policyRefusal);
+              }
+              await bindLiveProviderRebind(rebound.rebind);
+              activeCredentialSnapshot = refreshed;
+            } else {
+              const credCheck = await checkLiveCredentialBeforeTurn({
+                vendor: activeCredentialVendor,
+                previousSnapshot: activeCredentialSnapshot,
+                env: turnEnv
+              });
+              if (credCheck.status === "removed") {
+                liveProvider = undefined;
+                committedLiveProvider = undefined;
+                activeCredentialSnapshot = undefined;
+                activeCredentialInvalidatedReason = credCheck.reason;
+                handlers?.onModelOptions(modelOptions());
+                handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+                throw new Error(credCheck.reason);
+              }
+              if (credCheck.status === "changed") {
+                const rebound = await resolveTuiProviderRebind({
+                  vendor: activeCredentialVendor,
+                  model,
+                  env: turnEnv,
+                  workspaceRoot: options.workspaceRoot,
+                  ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+                });
+                if (!rebound.ok) {
+                  liveProvider = undefined;
+                  committedLiveProvider = undefined;
+                  activeCredentialSnapshot = undefined;
+                  activeCredentialInvalidatedReason = rebound.reason;
+                  handlers?.onModelOptions(modelOptions());
+                  handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+                  throw new Error(rebound.reason);
+                }
+                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
+                if (policyRefusal !== undefined) {
+                  liveProvider = undefined;
+                  committedLiveProvider = undefined;
+                  activeCredentialSnapshot = undefined;
+                  activeCredentialInvalidatedReason = policyRefusal;
+                  handlers?.onModelOptions(modelOptions());
+                  handlers?.onStatus({ statusLabel: "blocked by managed policy" });
+                  throw new Error(policyRefusal);
+                }
+                await bindLiveProviderRebind(rebound.rebind);
+                activeCredentialSnapshot = credCheck.snapshot;
+              } else {
+                activeCredentialSnapshot = credCheck.snapshot;
+              }
+            }
+          }
           const instructionSessionId = currentSessionId();
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
@@ -14852,9 +14964,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     async loginApiKey(vendor: string, key: string) {
-      const store = new OmegaConnectStore({ env: options.io.env ?? process.env });
+      const env = options.io.env ?? process.env;
+      const store = new OmegaConnectStore({ env });
       const out = await storeProviderApiKey({ setCredential: (c) => store.setCredential(c), storedCredential: async (v) => (await store.load()).credentials[v] }, vendor, key);
-      if (out.ok) { handlers?.onModelOptions(modelOptions()); }
+      if (out.ok) {
+        if (key.trim().length >= 8) {
+          try { registerHeldSecretValues([key]); } catch { /* admission enforced on save/turn */ }
+        }
+        await knownSecretValues(env).catch(() => undefined);
+        const targetVendor = vendor.trim().toLowerCase();
+        if (activeProvider.trim().toLowerCase() === targetVendor || activeCredentialVendor.trim().toLowerCase() === targetVendor) {
+          activeCredentialInvalidatedReason = undefined;
+        }
+        handlers?.onModelOptions(modelOptions());
+      }
       return out;
     },
 
@@ -14874,7 +14997,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (out.ok) imported.push(vendor);
         else if (out.notice !== undefined) notices.push(out.notice);
       }
-      if (imported.length > 0) handlers?.onModelOptions(modelOptions());
+      if (imported.length > 0) {
+        await knownSecretValues(env).catch(() => undefined);
+        handlers?.onModelOptions(modelOptions());
+      }
       return { imported, note: importedProviderKeysNote(tool, imported, notices) };
     },
 
@@ -15256,6 +15382,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         );
         if (code === 0) {
+          await knownSecretValues(env).catch(() => undefined);
+          if (activeProvider.trim().toLowerCase() === v || activeCredentialVendor.trim().toLowerCase() === v) {
+            activeCredentialInvalidatedReason = undefined;
+          }
           handlers?.onModelOptions(modelOptions());
           return { ok: true, vendor: v };
         }
@@ -15428,6 +15558,75 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     hasStartupFailure(): boolean {
       return startupFailure !== undefined;
+    },
+
+    async invalidateCredentials(removedVendors: readonly string[]) {
+      const controllerEnv = options.io.env ?? process.env;
+      handlers?.onModelOptions(modelOptions());
+      const normalizedRemoved = new Set(removedVendors.map((v) => v.trim().toLowerCase()).filter((v) => v.length > 0));
+      const activeLower = activeProvider.trim().toLowerCase();
+      const credVendorLower = activeCredentialVendor.trim().toLowerCase();
+      const backendLower = activeBackend.trim().toLowerCase();
+      const affectsActive =
+        normalizedRemoved.has("all") ||
+        normalizedRemoved.has(activeLower) ||
+        normalizedRemoved.has(credVendorLower) ||
+        normalizedRemoved.has(backendLower) ||
+        ((activeLower === "gateway" || credVendorLower === "gateway" || backendLower === "gateway") && (normalizedRemoved.has("gateway") || normalizedRemoved.has("future-agi")));
+      if (!affectsActive || sessionUsesInjectedProvider || !isCredentialCheckedVendor(activeCredentialVendor)) {
+        return { invalidatedActive: false };
+      }
+      const nextSnap = await resolveLiveCredentialSnapshot(activeCredentialVendor, controllerEnv).catch(() => undefined);
+      if (nextSnap === undefined || !nextSnap.present) {
+        liveProvider = undefined;
+        committedLiveProvider = undefined;
+        activeCredentialSnapshot = undefined;
+        activeCredentialInvalidatedReason = `Credentials for "${activeCredentialVendor}" were signed out or removed. Run /login ${activeCredentialVendor} or /model to choose another configured provider.`;
+        handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+        return {
+          invalidatedActive: true,
+          note: "active session credentials cleared — use /login or /model to connect a provider."
+        };
+      }
+      if (activeCredentialSnapshot === undefined || nextSnap.fingerprint !== activeCredentialSnapshot.fingerprint) {
+        const rebound = await resolveTuiProviderRebind({
+          vendor: activeCredentialVendor,
+          model,
+          env: controllerEnv,
+          workspaceRoot: options.workspaceRoot,
+          ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+        });
+        if (rebound.ok) {
+          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind", options.args);
+          if (policyRefusal !== undefined) {
+            liveProvider = undefined;
+            committedLiveProvider = undefined;
+            activeCredentialSnapshot = undefined;
+            activeCredentialInvalidatedReason = policyRefusal;
+            handlers?.onStatus({ statusLabel: "blocked by managed policy" });
+            return {
+              invalidatedActive: true,
+              note: `active session credentials cleared — ${policyRefusal}`
+            };
+          }
+          await bindLiveProviderRebind(rebound.rebind);
+          activeCredentialSnapshot = nextSnap;
+          return {
+            invalidatedActive: true,
+            note: "removed key cleared from the active session (switched to remaining credential)."
+          };
+        }
+        liveProvider = undefined;
+        committedLiveProvider = undefined;
+        activeCredentialSnapshot = undefined;
+        activeCredentialInvalidatedReason = rebound.reason;
+        handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+        return {
+          invalidatedActive: true,
+          note: "active session credentials cleared — use /login or /model to connect a provider."
+        };
+      }
+      return { invalidatedActive: false };
     },
 
     async retryStart(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }> {
@@ -16201,3 +16400,43 @@ import {
 import type { McpClient } from "@omega/core";
 import { createSocietyRetryWait } from "./society-retry-wait.js";
 import { retrySocietyCalls } from "../../society/society-model-retry.js";
+
+/** Extract `--org <value>` or `--org=<value>` from chat launch args. */
+function launchOrgArgValue(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--org" && i + 1 < args.length) {
+      const next = args[i + 1]?.trim();
+      return next && !next.startsWith("-") ? next : undefined;
+    }
+    if (arg?.startsWith("--org=")) {
+      const value = arg.slice("--org=".length).trim();
+      return value.length > 0 ? value : undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Enforce both managed model policy and managed login policy (allowedProviders + login method + org) on credential rebind. */
+function managedCredentialRebindRefusal(
+  env: NodeJS.ProcessEnv,
+  rebind: TuiResolvedProviderRebind,
+  action: string,
+  args?: readonly string[],
+): string | undefined {
+  const modelRefusal = managedModelRefusal(env, rebind.model, rebind.vendor, action);
+  if (modelRefusal !== undefined) return modelRefusal;
+  const loaded = loadManagedSettings(env);
+  if (loaded.failClosed === true) {
+    return `${action} is blocked because managed settings failed closed.`;
+  }
+  const method =
+    rebind.loginMethod ?? inferActiveManagedLoginMethod({ backend: rebind.vendor, env });
+  const orgId = (args !== undefined ? launchOrgArgValue(args) : undefined) ?? env["OMEGA_ORG_ID"]?.trim();
+  const loginCheck = checkManagedLoginPolicy(loaded.settings, {
+    provider: rebind.vendor,
+    ...(method !== undefined ? { method } : {}),
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
+  });
+  return loginCheck.allowed ? undefined : loginCheck.reason;
+}

@@ -258,7 +258,7 @@ ran helper (agent.json, model gateway) · to run it in Studio and see each step:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/backend-resolution.ts:117-119`, `packages/cli/src/chat/backend-resolution.ts:375-388`.
+`packages/cli/src/chat/backend-resolution.ts:121-123`, `packages/cli/src/chat/backend-resolution.ts:379-392`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:346-372`, `packages/cli/src/chat/backend-resolution.ts:170-178`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:350-376`, `packages/cli/src/chat/backend-resolution.ts:174-182`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
 
 </details>
 

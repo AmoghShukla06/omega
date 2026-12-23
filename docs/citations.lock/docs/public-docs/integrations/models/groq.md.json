@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/models/groq.md": {
       "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "86cdf3dc1ace" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "86cdf3dc1ace" }],
       "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "686fd4ca1268" }],
-      "packages/cli/src/connect/backend.ts:1833-1843": [{ "text": "return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({", "sha": "aa31c7f45731" }],
+      "packages/cli/src/connect/backend.ts:1848-1858": [{ "text": "return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({", "sha": "aa31c7f45731" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "10a6f6571718" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
       "packages/cli/src/providers/resolve-selection.ts:471-481": [{ "text": "return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({", "sha": "154c403f5170" }],

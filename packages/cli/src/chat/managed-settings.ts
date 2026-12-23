@@ -879,7 +879,10 @@ export function inferActiveManagedLoginMethod(input: {
           if (isPlainObject(creds)) {
             const entry = ownField(creds, backend);
             if (isPlainObject(entry)) {
-              const kind = readString(entry, "kind") ?? readString(entry, "type");
+              const kind =
+                readString(entry, "authMode") ??
+                readString(entry, "kind") ??
+                readString(entry, "type");
               if (kind === "oauth" || kind === "oauth-browser") return "oauth-browser";
               if (kind === "oauth-device") return "oauth-device";
               if (kind === "apiKey" || kind === "api-key") return "api-key";
@@ -1281,7 +1284,7 @@ export function checkManagedModePolicy(
  */
 export function managedRefusalAdvice(message: string): string | undefined {
   if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
-  return /by managed (?:policy|settings)\b/u.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+  return /\bmanaged (?:policy|settings)\b/iu.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
 }
 
 /**

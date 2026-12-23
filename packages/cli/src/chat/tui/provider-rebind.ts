@@ -1,4 +1,4 @@
-import { EchoModelProvider } from "@omega/core";
+import { EchoModelProvider, createProviderFromModel, resolveOneKeyGateway } from "@omega/core";
 import type {
   ModelProvider,
   OmegaAgent,
@@ -31,6 +31,9 @@ import {
 import { loadChatConfig } from "../config.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
+import { coreRouteProvider } from "../../run-spec-file.js";
+import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js";
+import type { ManagedLoginMethod } from "../managed-settings.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -38,6 +41,7 @@ export interface TuiResolvedProviderRebind {
   readonly providerId: string;
   readonly provider: ModelProvider;
   readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
+  readonly loginMethod?: ManagedLoginMethod;
 }
 
 export type TuiProviderRebindResolution =
@@ -95,12 +99,20 @@ export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
  * "unknown custom provider: vertex", the same defect class BLOCKER 1 fixed at chat startup.
  */
 export function isTuiVertexBackend(vendor: string): boolean {
-  return vendor === "vertex";
+  const normalized = vendor.trim().toLowerCase();
+  return normalized === "vertex" || normalized === "vertex-ai" || normalized === "gcp-vertex";
 }
 
 export function isTuiClaudeCodeBackend(vendor: string): boolean {
   const normalized = vendor.trim().toLowerCase();
   return normalized === CLAUDE_CODE_BACKEND || normalized === "claude-sub" || normalized === "claude-subscription";
+}
+
+function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env["AGENTCC_BASE_URL"]?.trim()) return env;
+  const gwUrl = env["OMEGA_GATEWAY_URL"]?.trim();
+  if (!gwUrl) return env;
+  return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
 }
 
 export async function resolveTuiConnectProviderRebind(
@@ -120,8 +132,37 @@ export async function resolveTuiConnectProviderRebind(
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
   });
   if (!resolved.ok) {
+    const env = options.env ?? process.env;
+    const oneKeyEnv = withOneKeyGatewayUrl(env);
+    if (options.resolveBackend === undefined && resolveOneKeyGateway(oneKeyEnv).configured) {
+      try {
+        const provider = createProviderFromModel(`${options.vendor}:${options.model}`, {
+          env: oneKeyEnv,
+          ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+        });
+        return {
+          ok: true,
+          rebind: {
+            vendor: options.vendor,
+            model: options.model,
+            providerId: provider.id,
+            provider,
+            source: "connect",
+            loginMethod: "gateway",
+          },
+        };
+      } catch {
+        // Fall through to the Connect refusal below.
+      }
+    }
     return { ok: false, reason: resolved.reason };
   }
+  const connectLoginMethod: ManagedLoginMethod =
+    resolved.source === "local"
+      ? "custom"
+      : resolved.authMode === "oauth"
+        ? "oauth-browser"
+        : "api-key";
   return {
     ok: true,
     rebind: {
@@ -130,6 +171,7 @@ export async function resolveTuiConnectProviderRebind(
       providerId: resolved.provider.id,
       provider: resolved.provider,
       source: "connect",
+      loginMethod: connectLoginMethod,
     },
   };
 }
@@ -189,11 +231,16 @@ export async function resolveTuiProviderRebind(
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
   }
-  // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL or stored gateway auth).
+  // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL, stored gateway auth, or AGENTCC_API_KEY one-key gateway).
   if (options.vendor === "gateway") {
     const gatewayEnv = options.env ?? process.env;
     const storedGateway = !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
-    if (!gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined) {
+    const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
+    const oneKey =
+      !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined
+        ? resolveOneKeyGateway(oneKeyEnv)
+        : undefined;
+    if (!gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, reason: "The gateway backend needs OMEGA_MODEL_BASE_URL or a signed-in gateway session." };
     }
     const effectiveEnv: NodeJS.ProcessEnv = storedGateway !== undefined
@@ -202,7 +249,13 @@ export async function resolveTuiProviderRebind(
           OMEGA_MODEL_BASE_URL: gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
           OMEGA_MODEL_API_KEY: storedGateway.accessToken,
         }
-      : gatewayEnv;
+      : oneKey?.configured && oneKey.baseUrl !== undefined && oneKeyEnv["AGENTCC_API_KEY"]?.trim()
+        ? {
+            ...gatewayEnv,
+            OMEGA_MODEL_BASE_URL: oneKey.baseUrl,
+            OMEGA_MODEL_API_KEY: oneKeyEnv["AGENTCC_API_KEY"]!.trim(),
+          }
+        : gatewayEnv;
     const resolvedModel = resolveGatewayModelId(effectiveEnv, options.model.trim().replace(/^gateway[/:]/iu, ""));
     const gatewayContextWindow =
       options.workspaceRoot !== undefined || gatewayEnv.OMEGA_HOME !== undefined || gatewayEnv.HOME !== undefined
@@ -212,7 +265,7 @@ export async function resolveTuiProviderRebind(
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     });
-    return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin" } };
+    return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin", loginMethod: "gateway" } };
   }
   if (isTuiConnectVendor(options.vendor)) {
     return await resolveTuiConnectProviderRebind(options);
@@ -232,6 +285,31 @@ export async function resolveTuiProviderRebind(
     ...(options.readCustomProviders !== undefined ? { read: options.readCustomProviders } : {}),
   });
   if (!resolved.ok) {
+    const normalizedVendor = options.vendor.trim().toLowerCase();
+    const env = options.env ?? process.env;
+    const unusedOverlay =
+      normalizedVendor === "bedrock" && overlayBackendUnavailable(normalizedVendor, env) === resolved.reason;
+    if (
+      normalizedVendor === "bedrock" &&
+      (unusedOverlay || resolved.reason.startsWith("unknown custom provider:"))
+    ) {
+      const core = coreRouteProvider(normalizedVendor, options.model, env, {
+        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      });
+      if ("provider" in core) {
+        return {
+          ok: true,
+          rebind: {
+            vendor: normalizedVendor,
+            model: options.model,
+            providerId: core.provider.id,
+            provider: core.provider,
+            source: "builtin",
+          },
+        };
+      }
+      return { ok: false, reason: core.reason };
+    }
     return { ok: false, reason: resolved.reason };
   }
   return {
@@ -242,6 +320,7 @@ export async function resolveTuiProviderRebind(
       providerId: resolved.provider.id,
       provider: resolved.provider,
       source: "custom",
+      loginMethod: "custom",
     },
   };
 }

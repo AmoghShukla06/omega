@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 // No static import of `@omega/core` here: the chat help page and the first screen load this file (see withLock).
@@ -354,7 +354,7 @@ export class OmegaConnectStore {
       const parsed = parseStoreText(raw, this.file) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
-        !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
+        entry.authMode !== "oauth" || entry.secret !== expected.reveal()) {
         return false;
       }
       delete parsed.credentials!.anthropic;
@@ -515,6 +515,9 @@ function parseConfig(raw: string, file: string): ConnectConfig {
     tosAcknowledgedVendors?: Record<string, unknown>;
     credentials?: Record<string, Record<string, unknown>>;
   };
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Expected a JSON object in connect store.");
+  }
   const credentials: Partial<Record<ConnectVendor, ConnectCredential>> = {};
   for (const [vendor, value] of Object.entries(parsed.credentials ?? {})) {
     if (!isStoredVendorKey(vendor)) {
@@ -615,6 +618,79 @@ function credentialStateMatches(current: ConnectConfig, expected: ConnectConfig,
     return serializeConfig({ ...config, credentials: credential === undefined ? {} : { [vendor]: credential } });
   };
   return state(current) === state(expected);
+}
+
+/**
+ * Remove signed-out credentials from `<connect.json>.bak` if a backup file exists.
+ * Unlinks the backup when no credentials remain or when the backup is unparseable;
+ * lets filesystem errors propagate so sign-out never claims removal while a backup remains.
+ */
+export async function scrubConnectStoreBackup(
+  storeFile: string,
+  target: ConnectVendor | "all" | "anthropic-claude-token"
+): Promise<void> {
+  const bakPath = `${storeFile}.bak`;
+  let raw: string;
+  try {
+    raw = await readFile(bakPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    await unlink(bakPath);
+    return;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    await unlink(bakPath);
+    return;
+  }
+  const doc = parsed as Record<string, unknown>;
+  const rawCreds = doc["credentials"];
+  if (rawCreds === null || typeof rawCreds !== "object" || Array.isArray(rawCreds)) {
+    if (target === "all") await unlink(bakPath);
+    return;
+  }
+  const creds = { ...(rawCreds as Record<string, unknown>) };
+  let changed = false;
+  if (target === "all") {
+    if (Object.keys(creds).length > 0) {
+      for (const key of Object.keys(creds)) delete creds[key];
+      changed = true;
+    }
+  } else if (target === "anthropic-claude-token") {
+    const anth = creds["anthropic"];
+    if (anth !== null && typeof anth === "object" && !Array.isArray(anth) && (anth as Record<string, unknown>)["authMode"] === "oauth") {
+      delete creds["anthropic"];
+      changed = true;
+    }
+  } else if (Object.hasOwn(creds, target)) {
+    delete creds[target];
+    changed = true;
+  }
+  if (!changed) {
+    if (target === "all" && Object.keys(creds).length === 0) {
+      await unlink(bakPath);
+    }
+    return;
+  }
+  if (Object.keys(creds).length === 0) {
+    await unlink(bakPath);
+    return;
+  }
+  const nextDoc = { ...doc, credentials: creds };
+  const tmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
+  const handle = await open(tmp, "wx", FILE_MODE);
+  try {
+    await handle.writeFile(`${JSON.stringify(nextDoc, null, 2)}\n`, "utf8");
+  } finally {
+    await handle.close();
+  }
+  await rename(tmp, bakPath);
+  await chmod(bakPath, FILE_MODE).catch(() => undefined);
 }
 
 /** The store file as JSON. One that does not parse is named without the parser's message, which quotes the file. */

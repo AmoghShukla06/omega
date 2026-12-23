@@ -120,7 +120,7 @@ For a headless ChatGPT/Codex sign-in, use `omega login openai --oauth --device`.
 
 <details><summary>Source</summary>
 
-`omega login` resolves the vendor and stores an API key at `packages/cli/src/auth-command.ts:447-480` and `:482-519`; the store writes mode 0600 in a 0700 directory at `packages/cli/src/connect/store.ts:132-135`. The offline notice that names a stored vendor is `packages/cli/src/chat/backend-resolution.ts:60-67`, used at `:315-337`.
+`omega login` resolves the vendor and stores an API key at `packages/cli/src/auth-command.ts:502-535` and `:482-519`; the store writes mode 0600 in a 0700 directory at `packages/cli/src/connect/store.ts:132-135`. The offline notice that names a stored vendor is `packages/cli/src/chat/backend-resolution.ts:64-71`, used at `:315-337`.
 
 </details>
 
@@ -524,7 +524,7 @@ omega: no --backend given, so chat is using Vertex AI (gemini-3.5-flash) because
 
 <details><summary>Source</summary>
 
-The notice is `vertexHouseDefaultNotice`, `packages/cli/src/chat/backend-resolution.ts:164-178`, written when the implicit route resolves at `:262-291`. An unreadable key falls through to the other backends rather than failing (`:285-290`). Verification and setup smoke credential checks use the shared resolver in `packages/cli/src/chat/provider-catalog.ts:62-73`.
+The notice is `vertexHouseDefaultNotice`, `packages/cli/src/chat/backend-resolution.ts:168-182`, written when the implicit route resolves at `:262-291`. An unreadable key falls through to the other backends rather than failing (`:285-290`). Verification and setup smoke credential checks use the shared resolver in `packages/cli/src/chat/provider-catalog.ts:62-73`.
 
 </details>
 

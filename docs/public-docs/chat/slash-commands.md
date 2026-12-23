@@ -425,7 +425,7 @@ A model id the catalog does not know for the chosen vendor is refused at launch,
 
 <details><summary>Source</summary>
 
-The refusal: `packages/cli/src/chat/backend-resolution.ts:294-326`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:305-316`, `packages/cli/src/chat/startup-runtime.ts:361-365`).
+The refusal: `packages/cli/src/chat/backend-resolution.ts:298-330`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:307-318`, `packages/cli/src/chat/startup-runtime.ts:363-367`).
 
 </details>
 

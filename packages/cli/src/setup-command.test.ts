@@ -307,7 +307,7 @@ describe("omega setup ends with the model and the one next command", () => {
       prompt: async () => answers[i++] ?? ""
     });
     expect(code).toBe(0);
-    expect(out.text()).toContain("✓ Stored azure API key.\nThe azure API key was not checked: azure has no fixed address its API key can be checked at.\nReady.");
+    expect(out.text()).toContain("✓ Stored azure API key (saved unverified — azure has no fixed address its API key can be checked at).\nReady.");
   });
 
   it("with a key in the environment: the same ready line, naming --backend because nothing picks the vendor yet", async () => {

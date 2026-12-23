@@ -10,7 +10,7 @@
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118": [{ "text": "test(\"two members of one group get separate conversations, kept across a restart\", async () => {", "sha": "efb66bc09f4f" }],
       "packages/cli/src/chat/agent-runtime.ts:1072": [{ "text": "return path.join(resolveChatStateDirectory(workspaceRoot, env), \"chat-memory.json\");", "sha": "b26170d9f172" }],
       "packages/cli/src/chat/agent-runtime.ts:1075-1091": [{ "text": "export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {", "sha": "824cb377ba85" }],
-      "packages/cli/src/chat/backend-resolution.ts:380-393": [{ "text": "const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);", "sha": "dc152ad43c23" }],
+      "packages/cli/src/chat/backend-resolution.ts:384-397": [{ "text": "const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);", "sha": "6741e6d84d81" }],
       "packages/cli/src/gateway/chat-turn.ts:52-57": [{ "text": "const controller = createLiveTuiController({", "sha": "b3f959cb809a" }],
       "packages/cli/src/gateway/chat-turn.ts:72": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/chat-turn.ts:79-90": [{ "text": "const runTurn: RunTurn = async ({ text }) => {", "sha": "7241ca5db720" }],

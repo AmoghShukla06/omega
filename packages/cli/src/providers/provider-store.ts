@@ -284,14 +284,29 @@ export class OmegaProviderStore {
       for (const [providerId, id] of Object.entries(defaults)) {
         if (id === accountId) delete defaults[providerId];
       }
-      await this.writeNative({
-        version: PROVIDER_STORE_VERSION,
-        accounts: current.accounts.filter((account) => account.id !== accountId),
-        defaults,
-        secrets,
-        extraFields: current.extraFields
-      });
+      await this.writeNative(
+        {
+          version: PROVIDER_STORE_VERSION,
+          accounts: current.accounts.filter((account) => account.id !== accountId),
+          defaults,
+          secrets,
+          extraFields: current.extraFields
+        },
+        { skipBackup: true }
+      );
+      await this.scrubBackupEntries({ accountIds: [accountId] });
       return true;
+    });
+  }
+
+  /**
+   * Remove signed-out accounts and secrets from `<providers.json>.bak` if a backup exists.
+   * Preserves custom endpoint definitions and other accounts; unlinks the backup when empty or unparseable.
+   * Lets filesystem errors propagate so sign-out fails closed if cleanup fails.
+   */
+  async scrubBackupForProvider(providerId: string | "all"): Promise<void> {
+    await this.withLock(async () => {
+      await this.scrubBackupEntries(providerId === "all" ? { all: true } : { providerId });
     });
   }
 
@@ -337,20 +352,27 @@ export class OmegaProviderStore {
       }
       throw error;
     }
-    let parsed: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      parsed = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
+      const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+      parsed = JSON.parse(text) as unknown;
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        throw new Error(
+          `Could not read ${this.file}: not valid JSON. This file holds saved provider credentials; repair the JSON syntax instead of deleting it.`
+        );
+      }
+      throw error;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error(
-        `Could not read ${this.file}: invalid JSON. Fix or remove ${this.file} to recover.`
+        `Could not read ${this.file}: not valid JSON. This file holds saved provider credentials; repair the JSON syntax instead of deleting it.`
       );
     }
     const extraFields: Record<string, unknown> = {};
-    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-      for (const [key, value] of Object.entries(parsed)) {
-        if (!KNOWN_NATIVE_KEYS.has(key)) {
-          extraFields[key] = value;
-        }
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!KNOWN_NATIVE_KEYS.has(key)) {
+        extraFields[key] = value;
       }
     }
     const typed = parsed as Partial<OnDiskConfig>;
@@ -363,40 +385,45 @@ export class OmegaProviderStore {
     };
   }
 
-  private async writeNative(config: OnDiskConfig): Promise<void> {
+  private async writeNative(
+    config: OnDiskConfig,
+    options: { readonly skipBackup?: boolean } = {}
+  ): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
     // Never write stored secrets to providers.json.bak: removed or replaced keys must not linger on
     // disk. Only non-secret extra fields (such as custom endpoint metadata) are kept in the backup;
     // when none exist, remove any stale .bak file.
-    try {
-      const existing = await readFile(this.file, "utf8");
-      let backupExtra: Record<string, unknown> | undefined;
-      if (existing.trim().length > 0) {
-        const prior = JSON.parse(existing) as unknown;
-        if (prior !== null && typeof prior === "object" && !Array.isArray(prior)) {
-          const extras: Record<string, unknown> = {};
-          for (const [key, value] of Object.entries(prior as Record<string, unknown>)) {
-            if (!KNOWN_NATIVE_KEYS.has(key)) extras[key] = value;
+    if (options.skipBackup !== true) {
+      try {
+        const existing = await readFile(this.file, "utf8");
+        let backupExtra: Record<string, unknown> | undefined;
+        if (existing.trim().length > 0) {
+          const prior = JSON.parse(existing) as unknown;
+          if (prior !== null && typeof prior === "object" && !Array.isArray(prior)) {
+            const extras: Record<string, unknown> = {};
+            for (const [key, value] of Object.entries(prior as Record<string, unknown>)) {
+              if (!KNOWN_NATIVE_KEYS.has(key)) extras[key] = value;
+            }
+            if (Object.keys(extras).length > 0) backupExtra = extras;
           }
-          if (Object.keys(extras).length > 0) backupExtra = extras;
         }
-      }
-      if (backupExtra !== undefined) {
-        const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
-        const bakHandle = await open(bakTmp, "wx", FILE_MODE);
-        try {
-          await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8");
-        } finally {
-          await bakHandle.close();
+        if (backupExtra !== undefined) {
+          const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
+          const bakHandle = await open(bakTmp, "wx", FILE_MODE);
+          try {
+            await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8");
+          } finally {
+            await bakHandle.close();
+          }
+          await rename(bakTmp, `${this.file}.bak`);
+          await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
+        } else {
+          await unlink(`${this.file}.bak`).catch(() => undefined);
         }
-        await rename(bakTmp, `${this.file}.bak`);
-        await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
-      } else {
+      } catch {
         await unlink(`${this.file}.bak`).catch(() => undefined);
       }
-    } catch {
-      await unlink(`${this.file}.bak`).catch(() => undefined);
     }
     const serialized: Record<string, unknown> = {
       ...config.extraFields,
@@ -414,6 +441,96 @@ export class OmegaProviderStore {
     }
     await rename(tmp, this.file);
     await chmod(this.file, FILE_MODE).catch(() => undefined);
+  }
+
+  private async scrubBackupEntries(
+    filter: { readonly all?: boolean; readonly accountIds?: readonly string[]; readonly providerId?: string }
+  ): Promise<void> {
+    const bakPath = `${this.file}.bak`;
+    let raw: string;
+    try {
+      raw = await readFile(bakPath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      await unlink(bakPath);
+      return;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      await unlink(bakPath);
+      return;
+    }
+    const record = parsed as Record<string, unknown>;
+    const extraFields: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(record)) {
+      if (!KNOWN_NATIVE_KEYS.has(key)) {
+        extraFields[key] = value;
+      }
+    }
+    const accounts = Array.isArray(record["accounts"]) ? (record["accounts"] as ProviderAccount[]) : [];
+    const secretsObj =
+      record["secrets"] !== null && typeof record["secrets"] === "object" && !Array.isArray(record["secrets"])
+        ? { ...(record["secrets"] as Record<string, unknown>) }
+        : {};
+    const defaultsObj =
+      record["defaults"] !== null && typeof record["defaults"] === "object" && !Array.isArray(record["defaults"])
+        ? { ...(record["defaults"] as Record<string, string>) }
+        : {};
+
+    const removeSet = new Set<string>(filter.accountIds ?? []);
+    const keptAccounts: ProviderAccount[] = [];
+    for (const acct of accounts) {
+      const matches =
+        filter.all === true ||
+        removeSet.has(acct.id) ||
+        (filter.providerId !== undefined && acct.providerId === filter.providerId);
+      if (matches) {
+        removeSet.add(acct.id);
+      } else {
+        keptAccounts.push(acct);
+      }
+    }
+    if (filter.all === true) {
+      for (const key of Object.keys(secretsObj)) delete secretsObj[key];
+      for (const key of Object.keys(defaultsObj)) delete defaultsObj[key];
+    } else {
+      for (const id of removeSet) {
+        delete secretsObj[id];
+      }
+      for (const [pid, id] of Object.entries(defaultsObj)) {
+        if (removeSet.has(id) || (filter.providerId !== undefined && pid === filter.providerId)) {
+          delete defaultsObj[pid];
+        }
+      }
+    }
+
+    const hasRemainingSecrets = Object.keys(secretsObj).length > 0;
+    const hasExtraFields = Object.keys(extraFields).length > 0;
+    if (keptAccounts.length === 0 && !hasRemainingSecrets && !hasExtraFields) {
+      await unlink(bakPath);
+      return;
+    }
+    const serialized: Record<string, unknown> = {
+      ...extraFields,
+      version: typeof record["version"] === "number" ? record["version"] : PROVIDER_STORE_VERSION,
+      accounts: keptAccounts,
+      defaults: defaultsObj,
+      secrets: secretsObj
+    };
+    const bakTmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
+    const bakHandle = await open(bakTmp, "wx", FILE_MODE);
+    try {
+      await bakHandle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8");
+    } finally {
+      await bakHandle.close();
+    }
+    await rename(bakTmp, bakPath);
+    await chmod(bakPath, FILE_MODE).catch(() => undefined);
   }
 
   /**

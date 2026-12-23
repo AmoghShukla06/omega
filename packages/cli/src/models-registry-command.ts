@@ -99,6 +99,10 @@ export interface ModelRegistryCommandIo {
   readonly store?: OmegaProviderStore;
   /** Injected for tests; defaults to reading stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
+  /** Override TTY detection for `--key-stdin` interactive masked prompting. */
+  readonly isTty?: boolean;
+  /** Injected masked prompt seam for tests when `--key-stdin` runs on a TTY. */
+  readonly prompt?: (question: string, opts?: { readonly masked?: boolean }) => Promise<string>;
   /**
    * The provider the chat session runs on, when a TUI `/model edit|show|remove` runs this: a model id that names no
    * provider means that provider's model, and never another provider's. A session on a backend no entry is filed
@@ -1381,7 +1385,25 @@ async function addProvider(
   let key: string | undefined;
   let strippedBearer = false;
   if (keyStdin) {
-    let raw = (await (io.readStdin ?? readAllStdin)()).trim();
+    let raw: string;
+    if (io.readStdin !== undefined) {
+      raw = (await io.readStdin()).trim();
+    } else if (io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY))) {
+      const { readLine, closeInteractivePrompt, PromptInterruptedError } = await import("./auth-command.js");
+      try {
+        raw = (await (io.prompt ?? readLine)("Paste API key (input hidden): ", { masked: true })).trim();
+      } catch (error) {
+        if (error instanceof PromptInterruptedError) {
+          out.warn("Cancelled; nothing stored.");
+          return error.signal === "SIGINT" ? 130 : 1;
+        }
+        throw error;
+      } finally {
+        if (io.prompt === undefined) closeInteractivePrompt();
+      }
+    } else {
+      raw = (await readAllStdin()).trim();
+    }
     if (/^bearer\s+/iu.test(raw)) {
       raw = raw.replace(/^bearer\s+/iu, "").trim();
       strippedBearer = true;

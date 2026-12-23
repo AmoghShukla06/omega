@@ -549,21 +549,40 @@ export async function fetchGatewayWhoami(
   throw new Error(`Gateway whoami failed (HTTP ${lastStatus}).`);
 }
 
-export async function logoutGatewaySession(options: GatewayClientOptions): Promise<boolean> {
+const DEFAULT_GATEWAY_LOGOUT_TIMEOUT_MS = 5_000;
+
+export async function logoutGatewaySession(
+  options: GatewayClientOptions & { readonly timeoutMs?: number }
+): Promise<boolean> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const headers = authHeaders(options.accessToken);
-  try {
-    const res = await fetchFn(`${base}/v1/auth/logout`, {
-      method: "POST",
-      headers
+  const timeoutMs = options.timeoutMs ?? DEFAULT_GATEWAY_LOGOUT_TIMEOUT_MS;
+  const postWithTimeout = async (url: string): Promise<Response> => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error("Gateway logout request timed out"));
+      }, timeoutMs);
+      timer.unref?.();
     });
+    const req = Promise.resolve().then(() =>
+      fetchFn(url, { method: "POST", headers, signal: controller.signal })
+    );
+    req.catch(() => undefined);
+    try {
+      return await Promise.race([req, timeoutPromise]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  };
+  try {
+    const res = await postWithTimeout(`${base}/v1/auth/logout`);
     if (res.ok) return true;
     if (res.status === 404 || res.status === 405) {
-      const accountRes = await fetchFn(`${base}/accounts/logout/`, {
-        method: "POST",
-        headers
-      });
+      const accountRes = await postWithTimeout(`${base}/accounts/logout/`);
       return accountRes.ok;
     }
     return false;

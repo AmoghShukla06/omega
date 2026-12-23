@@ -42,8 +42,10 @@ export interface ProvidersCommandIo {
   readonly cacheDir?: string;
   /** Injected for tests; defaults to reading stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
-  /** Interactive masked input for commands such as `rotate`. */
-  readonly prompt?: (question: string, options?: { readonly masked?: boolean }) => Promise<string>;
+  /** Override TTY detection for `--key-stdin` interactive masked prompting. */
+  readonly isTty?: boolean;
+  /** Interactive masked input for commands such as `rotate` and `--key-stdin` on a TTY. */
+  readonly prompt?: (question: string, opts?: { readonly masked?: boolean }) => Promise<string>;
   /** Injected network seam for credential verification. */
   readonly fetch?: typeof fetch;
 }
@@ -286,7 +288,24 @@ async function addAccount(input: {
     const inline = valueAfter(input.args, "--key");
     let raw: string | undefined;
     if (input.args.includes("--key-stdin")) {
-      raw = (await (input.io.readStdin ?? readAllStdin)()).trim();
+      if (input.io.readStdin !== undefined) {
+        raw = (await input.io.readStdin()).trim();
+      } else if (input.io.prompt !== undefined || (input.io.isTty ?? Boolean(process.stdin.isTTY))) {
+        const { readLine, closeInteractivePrompt, PromptInterruptedError } = await import("../auth-command.js");
+        try {
+          raw = (await (input.io.prompt ?? readLine)("Paste API key (input hidden): ", { masked: true })).trim();
+        } catch (error) {
+          if (error instanceof PromptInterruptedError) {
+            input.warn("Cancelled; nothing stored.");
+            return error.signal === "SIGINT" ? 130 : 1;
+          }
+          throw error;
+        } finally {
+          if (input.io.prompt === undefined) closeInteractivePrompt();
+        }
+      } else {
+        raw = (await readAllStdin()).trim();
+      }
     } else if (inline !== undefined) {
       // Not removed — scripts exist — but argv is visible in `ps` and in shell history.
       input.warn(

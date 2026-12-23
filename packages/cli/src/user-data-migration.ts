@@ -752,8 +752,22 @@ export function scrubConnectBackups(omegaHome: string, vendor?: string): number 
             parsed.credentials !== null && typeof parsed.credentials === "object" && !Array.isArray(parsed.credentials)
               ? { ...(parsed.credentials as Record<string, unknown>) }
               : undefined;
-          if (creds === undefined || !Object.hasOwn(creds, vendor)) continue;
-          delete creds[vendor];
+          if (creds === undefined) continue;
+          if (vendor === "anthropic-claude-token") {
+            const anth = creds["anthropic"];
+            if (
+              anth === null ||
+              typeof anth !== "object" ||
+              Array.isArray(anth) ||
+              (anth as Record<string, unknown>)["authMode"] !== "oauth"
+            ) {
+              continue;
+            }
+            delete creds["anthropic"];
+          } else {
+            if (!Object.hasOwn(creds, vendor)) continue;
+            delete creds[vendor];
+          }
           if (Object.keys(creds).length === 0) {
             unlinkSync(target);
           } else {
