@@ -66,6 +66,7 @@
  *   node scripts/check-doc-outputs.mjs --json          # machine output
  *   node scripts/check-doc-outputs.mjs --paths docs/public-docs/quickstart.md,README.md
  *   node scripts/check-doc-outputs.mjs --fix           # rewrite mismatched blocks from real output
+ *   node scripts/check-doc-outputs.mjs --shard 2/5     # one CI job's part of the pages that hold a marker
  *
  * A `--paths` entry that selects no page exits 2, so a typo cannot turn the gate into "0 files, OK".
  * Exit codes: 0 every block matches (or there are none; the report says how many ran); 1 one or
@@ -79,6 +80,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { defaultDocFiles, firstDifference, scanMarkdown, toLines } from "./check-public-docs.mjs";
 import { classifyShell, signInGuardNodeOption } from "./lib/no-sign-in-guard.mjs";
 import { chatShellHost, MOUNT_NAMESPACE_REQUIREMENT } from "./lib/chat-shell-host.mjs";
+import { parseShard, shardOf } from "./lib/shard.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** Loaded by every Node process a command starts (the checker's own copy, whatever --root says). */
@@ -407,6 +409,14 @@ function selectFiles(root, paths) {
   return [...selected].sort();
 }
 
+/** The pages of one part: only pages that mention `output-of` have anything to check, so only they are shared out. */
+export function shardPages(root, files, shard) {
+  if (shard === undefined) return files;
+  const pages = shardOf(files.filter((file) => readFileSync(path.join(root, file), "utf8").includes("output-of")), shard);
+  if (pages.length === 0) throw new UsageError(`--shard ${shard.index}/${shard.count} selects no page`);
+  return pages;
+}
+
 /**
  * Why this host cannot show a block's output (its `requires=` is unmet here), or null when the block runs.
  * Asked only for a block that names a requirement, so a page without one never loads the probe.
@@ -459,7 +469,7 @@ async function checkFiles(root, files, host) {
  */
 export async function runChecks(options = {}) {
   const root = path.resolve(options.root ?? DEFAULT_ROOT);
-  const files = selectFiles(root, options.paths);
+  const files = shardPages(root, selectFiles(root, options.paths), options.shard);
   const host = options.host ?? (() => chatShellHost({ root }));
   const first = await checkFiles(root, files, host);
   if (!options.fix) return first.result;
@@ -509,7 +519,7 @@ export function formatReport(result) {
   return out.join("\n");
 }
 
-const USAGE = `usage: node scripts/check-doc-outputs.mjs [--json] [--fix] [--paths <p>[,<p>...]] [--root <dir>]
+const USAGE = `usage: node scripts/check-doc-outputs.mjs [--json] [--fix] [--paths <p>[,<p>...]] [--shard <i>/<n>] [--root <dir>]
 marker: ${GRAMMAR}`;
 
 export function parseArgs(argv) {
@@ -519,10 +529,11 @@ export function parseArgs(argv) {
     if (argument === "--json") options.json = true;
     else if (argument === "--fix") options.fix = true;
     else if (argument === "--help" || argument === "-h") options.help = true;
-    else if (argument === "--paths" || argument === "--root") {
+    else if (argument === "--paths" || argument === "--root" || argument === "--shard") {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith("--")) throw new Error(`${argument} needs a value`);
       if (argument === "--paths") options.paths.push(...value.split(",").filter(Boolean));
+      else if (argument === "--shard") options.shard = parseShard(value);
       else options.root = value;
       index += 1;
     } else throw new Error(`unknown argument: ${argument}`);
