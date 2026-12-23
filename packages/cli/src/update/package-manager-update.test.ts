@@ -822,12 +822,21 @@ describe("the launch refresh on a global npm install", () => {
         expect(why()).toContain(markers);
         expect(otherBundleProcesses(live, process.platform, process.pid, [[pid!, "omega"]])).toBeUndefined();
         expect(others("node")).toEqual([]);
-        chmodSync(markers, 0); // another account's, for itself alone
-        expect([others("omega"), others("node")]).toEqual([undefined, []]);
+        // The launcher that waits for this very process is no other session.
+        const parent = (title: string): readonly number[] | undefined =>
+          otherInstallProcesses(method, process.platform, process.pid, [[process.ppid, title]]);
+        expect([parent("omega-launcher"), parent("omega")]).toEqual([[], undefined]);
+        // Nobody can write it, or the other Omega can but this process cannot see what it wrote.
+        for (const mode of [0, 0o300]) {
+          chmodSync(markers, mode);
+          expect([others("omega"), others("node")]).toEqual([undefined, []]);
+        }
         chmodSync(markers, 0o755);
       } else mkdirSync(markers);
       writeFileSync(path.join(markers, String(pid)), "");
       expect(others("omega")).toEqual([pid]);
+      // An install that is not there has no sessions.
+      expect(unclearSessions(path.join(prefix, "elsewhere"), process.platform, process.pid, [[pid!, "omega"]])).toBeUndefined();
     } finally {
       sleeper.kill();
     }
