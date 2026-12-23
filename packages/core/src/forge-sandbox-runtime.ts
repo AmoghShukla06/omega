@@ -188,7 +188,7 @@ const NODE_PLAN: LanguagePlan = {
  * Defaults to `tool`, which then fails at run time exactly as before. Pure: same body, same symbol.
  */
 export function nodeForgeEntrySymbol(body: string): string {
-  if (/\bfunction\s*\*?\s*tool\s*\(/.test(body) || /(?:const|let|var)\s+tool\s*=/.test(body)) return "tool";
+  if (/\bfunction\s*(?:\*\s*)?tool\s*\(/.test(body) || /(?:const|let|var)\s+tool\s*=/.test(body)) return "tool";
   const named = /function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(body);
   const bound = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(body);
   return named?.[1] ?? bound?.[1] ?? "tool";

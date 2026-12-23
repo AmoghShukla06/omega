@@ -25,7 +25,8 @@ import {
   runForgedTestInSandbox,
   executeForgedToolInSandbox,
   readForgeRuntimeSpec,
-  type ForgeRuntimeSpec
+  type ForgeRuntimeSpec,
+  nodeForgeEntrySymbol
 } from "./forge-sandbox-runtime.js";
 import { RuntimeToolForge } from "./runtime-tool-forge.js";
 import type { IterativeCodegenPort, IterativeCodegenOutput, DiagnosePort, ForgedTest } from "./tool-forge-loop.js";
@@ -514,3 +515,30 @@ describe("RuntimeToolForge sandbox-mode (REAL python3 LocalSandbox)", () => {
     expect(passed).toBe(false);
   }, 30_000);
 });
+
+describe("the function a forged body names", () => {
+  it("is found with any blanks and star before its name", () => {
+    for (const body of ["function tool(", "function* tool (", "function *tool(", "function  *  tool(", "async function\n*\ntool(", "function*tool("]) {
+      expect(nodeForgeEntrySymbol(`function other() {}\n${body}) {}`)).toBe("tool");
+    }
+    expect(nodeForgeEntrySymbol("const other = 1;\nfunction ** tool() {}")).toBe("other");
+    expect(nodeForgeEntrySymbol("function tools() {}")).toBe("tools");
+  });
+
+  it("is found in step with the length of the body", () => {
+    const body = `function${" ".repeat(200_000)}*x`;
+    costsLessThanReading(body, 500, () => expect(nodeForgeEntrySymbol(body)).toBe("tool"));
+  });
+});
+
+/** Runs `work` and expects it to take less time than reading `text` one character at a time, `passes` times over. */
+function costsLessThanReading(text: string, passes: number, work: () => unknown): void {
+  let seen = 0;
+  const readFrom = performance.now();
+  for (let pass = 0; pass < passes; pass += 1) for (let at = 0; at < text.length; at += 1) seen += text.charCodeAt(at);
+  const reading = performance.now() - readFrom;
+  expect(seen).toBeGreaterThan(0);
+  const workFrom = performance.now();
+  work();
+  expect(performance.now() - workFrom).toBeLessThan(reading);
+}
