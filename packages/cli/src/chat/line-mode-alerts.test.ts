@@ -52,6 +52,15 @@ class LineAlertsFixtureProvider implements ModelProvider {
       };
       return { content: "", toolCalls: [call] };
     }
+    if (!hasToolResult && userText.includes("check workspace") && !this.issued.has("file_write")) {
+      this.issued.add("file_write");
+      const call: ToolCall = {
+        id: "call-wire-write",
+        name: "file_write",
+        arguments: { path: "note.txt", content: "after\n" } as ToolCall["arguments"],
+      };
+      return { content: "", toolCalls: [call] };
+    }
     return { content: "done" };
   }
 }
@@ -109,8 +118,11 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
 
     const shapedValue = ["sk", "proj", "fixtureValue9876543210abcdef"].join("-");
     const splitWithBidi = `sk-pr\u200Foj-${"fixtureValue9876543210abcdef"}`;
+    const splitWithZwsp = `sk-pr\u200Boj-${"fixtureValue9876543210abcdef"}`;
+    const splitWithSoftHyphen = `sk-pr\u00ADoj-${"fixtureValue9876543210abcdef"}`;
     const splitWithAnsi = `sk-pr${ESC}[31moj-${"fixtureValue9876543210abcdef"}${ESC}[0m`;
     const savedValue = ["tulip", "harbor", "seventeen", "lamps"].join("-");
+    const savedSplitWithZwsp = ["tulip", "har\u200Bbor", "seventeen", "lamps"].join("-");
     const envValue = ["Zq7rTnWv", "3kLpXy82", "MdHs"].join("");
     const mcpToolName = `mcp__${shapedValue}__run`;
 
@@ -118,10 +130,11 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
       path.join(home, "connect.json"),
       JSON.stringify({
         version: 1,
-        vendors: {
-          openai: {
-            authMode: "api-key",
-            apiKey: savedValue,
+        tosAcknowledged: true,
+        credentials: {
+          cohere: {
+            authMode: "apiKey",
+            secret: savedValue,
           },
         },
       }),
@@ -151,8 +164,14 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
       runHook: (_argv, payloadJson) => hookPayloads.push(payloadJson),
     });
 
-    router({ kind: "approval", command: `echo ${splitWithBidi} ${splitWithAnsi} && rm -rf ./out` });
-    router({ kind: "approval", command: `${mcpToolName} ${savedValue} ${envValue}` });
+    router({
+      kind: "approval",
+      command: `echo ${splitWithBidi} ${splitWithZwsp} ${splitWithSoftHyphen} ${splitWithAnsi} && rm -rf ./out`,
+    });
+    router({
+      kind: "approval",
+      command: `${mcpToolName} ${savedValue} ${savedSplitWithZwsp} ${envValue}`,
+    });
     router({
       kind: "lane-settled",
       laneId: "bg-7",
@@ -184,12 +203,28 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
 
     for (const out of [...terminalWrites, ...hookPayloads, ...telegramBodies]) {
       expect(out).not.toContain(shapedValue);
+      expect(out).not.toContain(splitWithZwsp);
+      expect(out).not.toContain(splitWithSoftHyphen);
       expect(out).not.toContain(savedValue);
+      expect(out).not.toContain(savedSplitWithZwsp);
       expect(out).not.toContain(envValue);
     }
     for (const payload of hookPayloads) {
       expect(payload).not.toMatch(/[\u0080-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/u);
     }
+
+    const joinedEmoji = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+    const keptEmoji = router({
+      kind: "approval",
+      command: `open 01J8ZQ4T9WXYZ3N5K7M2P6R8AB ${joinedEmoji}`,
+    });
+    expect(keptEmoji?.message).toContain(joinedEmoji);
+    expect(keptEmoji?.message).toContain("01J8ZQ4T9WXYZ3N5K7M2P6R8AB");
+    const keptIdent = router({
+      kind: "approval",
+      command: "inspect getUserAuthenticationTokenFromRequestHeader2",
+    });
+    expect(keptIdent?.message).toContain("getUserAuthenticationTokenFromRequestHeader2");
   });
 
   it("fires onApprovalPrompt for both io.confirm and interactive line-mode terminal prompts", async () => {
@@ -214,7 +249,7 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
           return true;
         },
       },
-      stdin: lines(["y"]),
+      stdin: lines(["o"]),
       stdinIsTty: true,
       onApprovalPrompt: (req) => terminalPrompted.push(req.command),
     };
@@ -288,10 +323,12 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
       osc9Writes.some((s) => s.includes("schedule fired") && !s.endsWith(`${BEL}${BEL}`)),
     ).toBe(true);
     expect(osc9Writes.some((s) => s.includes("approval") && s.endsWith(`${BEL}${BEL}`))).toBe(true);
-    expect(osc9Writes.some((s) => s.includes("bg-1") && !s.endsWith(`${BEL}${BEL}`))).toBe(true);
+    expect(
+      osc9Writes.some((s) => s.includes("background bg-1") && !s.endsWith(`${BEL}${BEL}`)),
+    ).toBe(true);
     expect(osc9Writes.some((s) => s.includes("merge pending") && !s.endsWith(`${BEL}${BEL}`))).toBe(
       true,
     );
     expect(stdoutBuf).not.toContain(`${ESC}]9;`);
-  });
+  }, 20_000);
 });

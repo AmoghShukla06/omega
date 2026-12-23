@@ -326,8 +326,22 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   };
 }
 
+const ZERO_WIDTH_SECRET_SPLIT_TEST = /[\u00ad\u200b-\u200d\u2060-\u2064\ufeff]/u;
+const ZERO_WIDTH_SECRET_SPLIT_STRIP = /[\u00ad\u200b-\u200d\u2060-\u2064\ufeff]/gu;
+
+function maskNotifyText(value: string): string {
+  return redactApprovalTextWithCount(maskKnownSecretValues(value)).text;
+}
+
 function sanitizeNotifyText(value: string): string {
-  return redactApprovalTextWithCount(maskEchoedValue(sanitizeExternalTerminalText(value))).text;
+  const cleaned = sanitizeExternalTerminalText(value);
+  const masked = maskNotifyText(cleaned);
+  if (!ZERO_WIDTH_SECRET_SPLIT_TEST.test(masked)) {
+    return masked;
+  }
+  const stripped = masked.replace(ZERO_WIDTH_SECRET_SPLIT_STRIP, "");
+  const maskedStripped = maskNotifyText(stripped);
+  return maskedStripped !== stripped ? maskedStripped : masked;
 }
 
 function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
@@ -354,4 +368,4 @@ function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
 }
 
 // Imported last (imports are hoisted) so the line numbers cited in docs above stay unchanged.
-import { maskEchoedValue } from "../environment-variable-name.js";
+import { maskKnownSecretValues } from "../environment-variable-name.js";

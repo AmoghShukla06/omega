@@ -22,6 +22,25 @@ function isValidServeAuthHandlerKey(key: string): boolean {
   return Object.hasOwn(SERVE_KEY_RESOURCES, resource) && Object.hasOwn(SERVE_KEY_ACTIONS, action);
 }
 
+function normalizeResourceStem(name: string): string {
+  const lower = name.toLowerCase();
+  return lower.endsWith("s") ? lower.slice(0, -1) : lower;
+}
+
+const SERVE_RESOURCE_STEMS = new Set(Object.keys(SERVE_KEY_RESOURCES).map(normalizeResourceStem));
+
+function isServeAuthModuleLike(auth: ServeAuthHandlers): boolean {
+  if (types.isModuleNamespaceObject(auth)) return true;
+  if (Object.getOwnPropertyDescriptor(auth, "__esModule")?.value === true) return true;
+  return Object.getOwnPropertyDescriptor(auth, Symbol.toStringTag)?.value === "Module";
+}
+
+function isNearMissServeAuthKey(key: string): boolean {
+  if (key.includes(":")) return true;
+  if (key.toLowerCase() === SERVE_RUN_ANALYTICS_KEY.toLowerCase()) return true;
+  return SERVE_RESOURCE_STEMS.has(normalizeResourceStem(key));
+}
+
 /**
  * Validate every own enumerable key in a programmatic `auth` handler table against the serve action grammar
  * (`*`, `<resource>`, `<resource>:<action>`, or `getRunAnalytics`). Prevents silent fail-open typos where
@@ -29,17 +48,17 @@ function isValidServeAuthHandlerKey(key: string): boolean {
  */
 export function validateServeAuthHandlerKeys(auth: ServeAuthHandlers | undefined): void {
   if (auth === undefined) return;
-  const isModuleNamespace = types.isModuleNamespaceObject(auth);
+  const isModuleLike = isServeAuthModuleLike(auth);
   for (const key of Reflect.ownKeys(auth)) {
     const descriptor = Object.getOwnPropertyDescriptor(auth, key);
     if (descriptor === undefined || !descriptor.enumerable) continue;
     if (typeof key !== "string") {
       throw new Error("Invalid serve auth handler key: symbol keys are not supported.");
     }
-    if (isModuleNamespace && (key === "default" || key === "__esModule")) continue;
+    if (isModuleLike && (key === "default" || key === "__esModule")) continue;
     if (descriptor.value === undefined) continue;
     if (!isValidServeAuthHandlerKey(key)) {
-      if (isModuleNamespace && !key.includes(":")) continue;
+      if (isModuleLike && !isNearMissServeAuthKey(key)) continue;
       throw new Error(
         `Invalid serve auth handler key "${key}". Expected "*", "<resource>", "<resource>:<action>", or "getRunAnalytics".`,
       );

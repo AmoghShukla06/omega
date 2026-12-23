@@ -67,33 +67,84 @@ describe("serve custom auth policy checks", () => {
     expect(() => validateServeAuthHandlerKeys(moduleShaped)).not.toThrow();
   });
 
-  it("accepts ES module and CommonJS module namespace objects with default and helper exports", async () => {
+  it("accepts ES module, CommonJS module, and compiled __esModule exports while refusing near-miss route names", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-serve-auth-mod-"));
     cleanups.push(() => rm(dir, { recursive: true, force: true }));
+
+    const importRealModule = async (filePath: string): Promise<ServeAuthHandlers> => {
+      const fileUrl = pathToFileURL(filePath).href;
+      const reexportUrl = `data:text/javascript,export * from ${JSON.stringify(fileUrl)}; export { default } from ${JSON.stringify(fileUrl)};`;
+      return (await import(reexportUrl)) as ServeAuthHandlers;
+    };
 
     const esmFile = path.join(dir, "auth.mjs");
     await writeFile(
       esmFile,
       [
         "export const authenticate = () => ({ kind: 'user', id: 'alice' });",
+        "export const isAdmin = () => true;",
         "export const helper = () => true;",
+        "export const VERSION = '1.0.0';",
+        "export const verifyToken = () => true;",
         "export const threads = () => ({ allow: true });",
         "export const runs = () => ({ allow: false, status: 403 });",
         "export default { threads, runs };",
       ].join("\n"),
       "utf8",
     );
-    const esmNamespace = (await import(pathToFileURL(esmFile).href)) as ServeAuthHandlers;
+    const esmNamespace = await importRealModule(esmFile);
     expect(() => validateServeAuthHandlerKeys(esmNamespace)).not.toThrow();
 
     const cjsFile = path.join(dir, "auth.cjs");
     await writeFile(
       cjsFile,
-      "module.exports = { threads: () => ({ allow: true }), runs: () => ({ allow: false, status: 403 }) };\n",
+      [
+        "exports.isAdmin = () => true;",
+        "exports.threads = () => ({ allow: true });",
+        "exports.runs = () => ({ allow: false, status: 403 });",
+      ].join("\n"),
       "utf8",
     );
-    const cjsNamespace = (await import(pathToFileURL(cjsFile).href)) as ServeAuthHandlers;
+    const cjsNamespace = await importRealModule(cjsFile);
     expect(() => validateServeAuthHandlerKeys(cjsNamespace)).not.toThrow();
+
+    const compiledCjs: Record<string, unknown> = {
+      isAdmin: () => true,
+      authenticate: () => ({ kind: "user", id: "alice" }),
+      helper: () => true,
+      VERSION: "1.0.0",
+      verifyToken: () => true,
+      threads: () => ({ allow: true }),
+      runs: () => ({ allow: false, status: 403 }),
+      default: { threads: () => ({ allow: true }) },
+    };
+    Object.defineProperty(compiledCjs, "__esModule", { value: true, enumerable: false });
+    expect(() => validateServeAuthHandlerKeys(compiledCjs as ServeAuthHandlers)).not.toThrow();
+
+    for (const [idx, badExport] of [
+      "export const run = () => ({ allow: false });",
+      "export const Runs = () => ({ allow: false });",
+      "export const thread = () => ({ allow: false });",
+      "export const assistant = () => ({ allow: false });",
+      "export const runs = false;",
+    ].entries()) {
+      const badEsm = path.join(dir, `bad-${idx}.mjs`);
+      await writeFile(badEsm, `${badExport}\nexport default {};\n`, "utf8");
+      const badNamespace = await importRealModule(badEsm);
+      expect(() => validateServeAuthHandlerKeys(badNamespace)).toThrow(
+        /Invalid serve auth handler/,
+      );
+    }
+
+    for (const badKey of ["run", "Runs", "thread", "assistant", "run:read"]) {
+      const badCompiled: Record<string, unknown> = {
+        __esModule: true,
+        [badKey]: () => ({ allow: false }),
+      };
+      expect(() =>
+        validateServeAuthHandlerKeys(badCompiled as unknown as ServeAuthHandlers),
+      ).toThrow(/Invalid serve auth handler key/);
+    }
   });
 
   it("refuses unknown handler keys, enumerable symbol keys, and non-function handler values", () => {
