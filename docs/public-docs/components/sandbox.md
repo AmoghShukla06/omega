@@ -506,7 +506,7 @@ The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28
 
 <details><summary>Source</summary>
 
-The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and `packages/core/src/sandbox-kernel-toolchain-config.test.ts:170-218` asserts the reads that name nothing.
+The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and `packages/core/src/sandbox-kernel-toolchain-config.test.ts:170-220` asserts the reads that name nothing.
 
 </details>
 

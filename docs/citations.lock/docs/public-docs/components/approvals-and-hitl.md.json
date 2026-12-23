@@ -19,7 +19,7 @@
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:973-1003": [{ "text": "const requestViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [", "sha": "b3fc57b2434a" }],
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:262-265": [{ "text": "const detailHidden = (count: number): string | undefined => {", "sha": "fbd89e8a3ffb" }],
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:295-323": [{ "text": "const detailCap = tier === \"full\" ? 4 : 2;", "sha": "5e7af871e283" }],
-      "packages/cli/src/chat/tui/live-controller.ts:7303-7306": [{ "text": "});", "sha": "a3c333a016d2" }],
+      "packages/cli/src/chat/tui/live-controller.ts:7284-7287": [{ "text": "});", "sha": "a3c333a016d2" }],
       "packages/cli/src/chat/tui/managed-controller.ts:778-789": [{ "text": "const publishApproval = (approval: ManagedApproval): void => {", "sha": "886dbd54b114" }],
       "packages/cli/src/chat/tui/workspace-events.ts:145-159": [{ "text": "case \"approval_request\":", "sha": "bb5a67e2977f" }],
       "packages/cli/src/permissions-command.ts:94-122": [{ "text": "return valueAfter(args, \"--permission-store\") ?? \".omega/tool-permissions.json\";", "sha": "9629da6b934c" }],

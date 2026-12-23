@@ -61,7 +61,7 @@
       "packages/cli/src/chat/tui/components/StatusBar.tsx:198": [{ "text": "const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));", "sha": "7997ea6b756e" }],
       "packages/cli/src/chat/tui/entry.tsx:550-580": [{ "text": "export function shouldOnboard(", "sha": "ffeb6280d787" }],
       "packages/cli/src/chat/tui/entry.tsx:676-690": [{ "text": "let globalCredentialStored = false;", "sha": "697d0c698059" }],
-      "packages/cli/src/chat/tui/live-controller.ts:14993-15027": [{ "text": "const head = tokens[0]?.toLowerCase();", "sha": "7ea2b1c69238" }],
+      "packages/cli/src/chat/tui/live-controller.ts:14974-15008": [{ "text": "const head = tokens[0]?.toLowerCase();", "sha": "7ea2b1c69238" }],
       "packages/cli/src/chat/tui/model-query.ts:131-145": [{ "text": "function activeVendorShorthand(", "sha": "95998a04e6ae" }],
       "packages/cli/src/chat/tui/model-query.ts:50-105": [{ "text": "const headLower = head.toLowerCase();", "sha": "f1369238709f" }],
       "packages/cli/src/chat/tui/oauth-login-relay.ts:65-111": [{ "text": "export function createTuiOAuthLoginIo(options: {", "sha": "3fdcfb9d48f4" }],

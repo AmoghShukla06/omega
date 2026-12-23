@@ -25,7 +25,7 @@
       "packages/core/src/sandbox-kernel-rules.ts:56-89": [{ "text": "* `~/.omega`, `$OMEGA_HOME`, any unknown or custom name).", "sha": "0e0f3ef7eadc" }],
       "packages/core/src/sandbox-kernel-rules.ts:9-18": [{ "text": "* - Secret protected paths (`.ssh`, and any unknown or custom entry — the fail-closed default):", "sha": "261c18919749" }],
       "packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145": [{ "text": "it(\"a dotenv loader reads the UNTRACKED .env (node --env-file), and a program reads secrets/\", () => {", "sha": "ff1966d88b5d" }],
-      "packages/core/src/sandbox-kernel-toolchain-config.test.ts:170-218": [{ "text": "it(\"the documented gap: an inline interpreter that builds the name at run time reads .env, but never .ssh\", async () => {", "sha": "15d1138f7eb3" }],
+      "packages/core/src/sandbox-kernel-toolchain-config.test.ts:170-220": [{ "text": "it(\"the documented gap: an inline interpreter that builds the name at run time reads .env, but never .ssh\", async () => {", "sha": "02eb4749ec3d" }],
       "packages/core/src/sandbox-seatbelt-profile.test.ts:275-291": [{ "text": "it(\"a launcher the text guard never saw still cannot read a secret: git alias, python3, node\", () => {", "sha": "66ad5d61de5d" }],
       "packages/core/src/sandbox-seatbelt-profile.test.ts:332-366": [{ "text": "it(\"sudo cannot exec, however a launcher reaches it\", () => {", "sha": "74904fd1d57b" }],
       "packages/core/src/sandbox-seatbelt-profile.test.ts:377-405": [{ "text": "it(\"ordinary work still runs: git status/diff/log, ls, cat, node -v, python3, workspace writes and deletes\", async () => {", "sha": "3002a34dbfc8" }],
