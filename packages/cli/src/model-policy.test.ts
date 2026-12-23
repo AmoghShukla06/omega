@@ -6,6 +6,7 @@ import path from "node:path";
 import { AnthropicMessagesProvider, EchoModelProvider } from "@omega/core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { backendRefusalExitCode, resolveBackendProvider } from "./backend-provider.js";
+import { loadChatConfigWithDiagnostics } from "./chat/config.js";
 import {
   checkManagedModelPolicy,
   managedRefusalAdvice,
@@ -331,6 +332,78 @@ const COMMANDS: readonly (readonly [name: string, model: string, args: readonly 
     ["agents", "run", "say hi", "--model", "openai:gpt-blocked", "--workspace", "."],
   ],
 ];
+
+describe("a very long model name", () => {
+  const spaces = (length: number): string => "\t ".repeat(length / 2);
+
+  it("costs the policy check time in step with its length, not with the square of it", () => {
+    const best = (length: number): number =>
+      Math.min(
+        ...[1, 2, 3].map(() => {
+          const start = performance.now();
+          const settings = { models: { allowlist: ["gemini:*", spaces(length)] } };
+          expect(checkManagedModelPolicy(settings, `${spaces(length)}x`, "openai").allowed).toBe(
+            false,
+          );
+          return performance.now() - start;
+        }),
+      );
+    best(1_000); // warm up
+    // Eight times the length: about eight times the work, with room for a busy machine.
+    expect(best(32_000)).toBeLessThan(24 * Math.max(best(4_000), 1));
+  }, 60_000);
+
+  it("still finds the provider name after a few spaces", () => {
+    const settings = { models: { allowlist: ["gemini:*"] } };
+    expect(checkManagedModelPolicy(settings, "  google/gemini-3-pro", "google").allowed).toBe(true);
+    expect(checkManagedModelPolicy(settings, "  google/gemini-3-pro", "openai").allowed).toBe(
+      false,
+    );
+  });
+
+  const projectFile = (): string => path.join(root, ".omega", "chat.config.json");
+  const project = (model: string): void => {
+    mkdirSync(path.join(root, ".omega"), { recursive: true });
+    writeFileSync(projectFile(), JSON.stringify({ backend: "openai", model }));
+  };
+
+  it("is not used from a project's or your own settings file, and the warning gives its length", () => {
+    const load = () => loadChatConfigWithDiagnostics(root, env, { migrate: false });
+    write("home/config.json", { backend: "openai", model: "mine" });
+    project(`${spaces(200_000)}x`);
+    expect(load().config.model).toBe("mine");
+    expect(load().diagnostics).toEqual([
+      {
+        code: "invalid-shape",
+        source: "project",
+        file: projectFile(),
+        path: "model",
+        message:
+          "Project chat config model not used: it has 200001 characters, and a model id has at most 2048.",
+      },
+    ]);
+
+    rmSync(projectFile());
+    write("home/config.json", { backend: "openai", model: "m".repeat(2_049) });
+    expect(load().config.model).toBeUndefined();
+    expect(load().diagnostics.map((entry) => [entry.source, entry.path])).toEqual([
+      ["user", "model"],
+    ]);
+    write("home/config.json", { backend: "openai", model: "m".repeat(2_048) });
+    expect(load().config.model).toHaveLength(2_048);
+    expect(load().diagnostics).toEqual([]);
+  });
+
+  it("does not hold up a chat in a folder without a trust decision, and the policy still refuses", async () => {
+    policy({ models: { allowlist: ["gemini:*"] } });
+    project(`${spaces(400_000)}x`);
+    const { printed, exit } = await omega(["chat", "--no-tui", "hi"]);
+    expect(printed).toContain("Project chat config model not used");
+    expect(printed).toContain("is not permitted by managed policy");
+    expect(exit).toBe(2);
+    expect(requested).toEqual([]);
+  }, 60_000);
+});
 
 describe("a command given a model the managed policy refuses", () => {
   it.each(COMMANDS)(

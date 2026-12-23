@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/models/openai-mcp-responses.md": {
       "packages/core/src/models.ts:10189-10235": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
-      "packages/core/src/models.ts:1721-2018": [{ "text": "? {", "sha": "b6a15a25735d" }],
+      "packages/core/src/models.ts:1747-2061": [{ "text": "export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions {", "sha": "ee2e46b4a416" }],
       "packages/core/src/models.ts:3068-3075": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
       "packages/core/src/models.ts:7207-7225": [{ "text": "}", "sha": "8e64ec36665c" }],
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
