@@ -7518,11 +7518,11 @@ async function realpathWithNearestExistingAncestor(root: string, resolved: strin
   let current = resolved;
   const suffix: string[] = [];
   if (isPathInsideRoot(root, resolved) && resolved.slice(root.length).split(path.sep).length > 16) {
-    // Many directories, such as the slashes of an inline script: start from the first missing one, so not each of them is read.
-    let end = root.length;
-    do end = resolved.indexOf(path.sep, end + 1);
-    while (end > 0 && (await realPath(resolved.slice(0, end))) !== undefined);
-    if (end > 0) {
+    // Many directories, such as the slashes of an inline script or a file in a very deep folder: start from the first
+    // missing one, so that not each of them is read. Reading one costs more the deeper it is.
+    const end = await endOfFirstMissingDirectory(root, resolved, realPath);
+    // With none missing, only the last name can be: the walk below reads it and its directory.
+    if (end !== undefined) {
       current = resolved.slice(0, end);
       suffix.push(resolved.slice(end + 1));
     }
@@ -8064,4 +8064,27 @@ void dockerSandboxPolicyFieldsComplete;
 /** `{ ...policy }` with the fields the policy's class or base object holds too, which a plain spread drops. */
 function heldDockerPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy {
   return { ...policy, ...ownOptionCopy(policy, DOCKER_SANDBOX_POLICY_FIELDS) };
+}
+
+/**
+ * Where the first missing directory above `resolved` ends in it, or undefined when none is missing. The first few are read
+ * one by one, since a script's words mostly go missing there; then the steps double, and the last one is halved. Below a
+ * missing directory every path is missing, so this finds the first.
+ */
+async function endOfFirstMissingDirectory(root: string, resolved: string, realPath: PathLookup<string>): Promise<number | undefined> {
+  const ends: number[] = [];
+  for (let end = resolved.indexOf(path.sep, root.length + 1); end > 0; end = resolved.indexOf(path.sep, end + 1)) ends.push(end);
+  const isThere = async (index: number) => (await realPath(resolved.slice(0, ends[index]))) !== undefined;
+  let there = -1, step = 1;
+  while (there + step < ends.length && await isThere(there + step)) {
+    there += step;
+    if (there >= 8) step *= 2;
+  }
+  let missing = Math.min(there + step, ends.length); // past the end: none is known to be missing
+  while (missing - there > 1) {
+    const middle = (there + missing) >> 1;
+    if (await isThere(middle)) there = middle;
+    else missing = middle;
+  }
+  return ends[missing];
 }
