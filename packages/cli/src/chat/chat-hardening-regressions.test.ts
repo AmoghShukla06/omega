@@ -472,7 +472,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     });
     try {
       const refusalMsg =
-        "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
+        "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable. Cause: \"/tmp\": the socket census stopped after 100000 entries, so a socket beyond them is not hidden.";
       expect(toolRt.getShellReadinessFailure?.()).toBeUndefined();
       const failure = {
         reason: refusalMsg,
