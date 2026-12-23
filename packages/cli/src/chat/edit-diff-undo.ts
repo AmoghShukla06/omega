@@ -11,7 +11,7 @@ import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { ownField, regExpExec, regExpTest } from "../own-fields.js";
-import { writeTargetInsideWorkspace } from "./approval-write-scope.js";
+import { realExistingPrefix, writeTargetInsideWorkspace } from "./approval-write-scope.js";
 import { CHANGED_SINCE, keepCopy } from "./edit-undo-copy.js";
 import { evidenceDiff } from "./tui/tool-output-preview.js";
 
@@ -223,20 +223,17 @@ function contentWithout(edits: readonly DiffEdit[], after: Buffer | null): Buffe
   return Buffer.from(text, "utf8");
 }
 
-/** The path comes from a tool's result, and any tool can name any file, so a link that leads out counts as outside. */
+/**
+ * The path comes from a tool's result, and any tool can name any file. What counts is where a write would land: links are
+ * followed, also for a file that is not there, which /redo creates.
+ */
 function assertInWorkspace(root: string, file: string): void {
   const inGit = (from: string, to: string): boolean =>
     regExpTest(/(?:^|[\\/])\.git(?:[\\/]|$)/iu, path.relative(from, to));
-  let real = file;
-  try {
-    real = realpathSync(file);
-  } catch {
-    // Not there: undo writes nothing then, and the lexical check stands.
-  }
   if (
     !writeTargetInsideWorkspace(root, file) ||
     inGit(path.resolve(root), file) ||
-    (real !== file && inGit(realpathSync(root), real))
+    inGit(realpathSync.native(root), realExistingPrefix(file) ?? file)
   )
     throw new CannotUndo(NOT_IN_WORKSPACE, false);
 }

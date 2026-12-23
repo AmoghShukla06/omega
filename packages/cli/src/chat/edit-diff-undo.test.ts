@@ -31,12 +31,16 @@ import { CHANGED_SINCE } from "./edit-undo-copy.js";
 
 const tools = createCoreAgentToolkit();
 let root = "";
+let outside = "";
 let edits: DiffEdit[] = [];
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "omega-undo-from-diff-"));
+  outside = mkdtempSync(path.join(tmpdir(), "omega-undo-outside-"));
   edits = [];
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  for (const dir of [root, outside]) rmSync(dir, { recursive: true, force: true });
+});
 
 const at = (name: string): string => path.join(root, name);
 const bytes = (name = "a.txt"): Buffer | undefined =>
@@ -244,6 +248,30 @@ describe("/undo of a file_write from its diff", () => {
     expect(undo().left).toEqual([]);
     expect(bytes("in/a.txt")!.toString()).toBe("old\n");
     root = outer;
+  });
+
+  it.each([
+    [
+      "the file is now a link to a new file outside",
+      "new.txt",
+      () => symlinkSync(path.join(outside, "new.txt"), at("new.txt")),
+    ],
+    ["its folder is now a link to outside", "d/new.txt", () => symlinkSync(outside, at("d"))],
+    ["its folder is now a link into .git", "d/new.txt", () => symlinkSync(at(".git"), at("d"))],
+  ])("/redo writes no new file when %s", async (_name, file, link) => {
+    mkdirSync(at(".git"));
+    await write("new\n", file);
+    const { undone } = undo();
+    expect(undone).toHaveLength(1);
+    rmSync(at("d"), { recursive: true, force: true });
+    link();
+    for (const force of [false, true])
+      expect(redoDiffFiles(undone, root, force)).toEqual({
+        redone: [],
+        left: [{ path: file, why: NOT_IN_WORKSPACE, retry: false }],
+        copies: [],
+      });
+    expect([...readdirSync(outside), ...readdirSync(at(".git"))]).toEqual([]);
   });
 
   it("keeps no edit for a write that was refused", async () => {
