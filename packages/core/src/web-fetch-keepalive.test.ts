@@ -42,8 +42,17 @@ afterEach(async () => {
   }
 });
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function page(request: IncomingMessage, response: ServerResponse): void {
-  const pathname = request.url ?? "/";
+  const pathname = escapeHtml(request.url ?? "/");
   response.writeHead(200, { "content-type": "text/html" });
   response.end(
     `<html><title>page ${pathname}</title><body><p>body of ${pathname}</p></body></html>`,
