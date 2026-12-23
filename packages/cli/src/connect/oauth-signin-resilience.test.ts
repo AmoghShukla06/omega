@@ -169,6 +169,34 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       expect(code).toBe(0);
       expect(out.join("")).toContain("Google API key setup");
       expect((await store.load()).credentials.google?.authMode).toBe("apiKey");
+
+      // Non-TTY without --accept-subscription-terms preserves the existing terms-gate exit 1.
+      const nonTtyOut1: string[] = [];
+      const nonTtyErr1: string[] = [];
+      const nonTtyCode1 = await authCommand(["login", "--google", "--oauth", "--yes"], {
+        stdout: { write: (s: string) => (nonTtyOut1.push(s), true) },
+        stderr: { write: (s: string) => (nonTtyErr1.push(s), true) },
+        env,
+        store: new OmegaConnectStore({ dir: path.join(home, "non-tty-1") }),
+        isTty: false,
+      });
+      expect(nonTtyCode1).toBe(1);
+
+      // Non-TTY with --accept-subscription-terms preserves the existing refusal exit 2 naming --api-key.
+      const nonTtyOut2: string[] = [];
+      const nonTtyErr2: string[] = [];
+      const nonTtyCode2 = await authCommand(
+        ["login", "--google", "--oauth", "--accept-subscription-terms"],
+        {
+          stdout: { write: (s: string) => (nonTtyOut2.push(s), true) },
+          stderr: { write: (s: string) => (nonTtyErr2.push(s), true) },
+          env,
+          store: new OmegaConnectStore({ dir: path.join(home, "non-tty-2") }),
+          isTty: false,
+        },
+      );
+      expect(nonTtyCode2).toBe(2);
+      expect(nonTtyErr2.join("")).toContain("--api-key");
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

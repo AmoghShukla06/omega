@@ -1272,8 +1272,10 @@ async function oauthLogin(
     }
   }
 
-  // STEP 2: When Google OAuth has no configured client ID, route straight into the working
-  // API-key flow instead of aborting with exit 2 (preserving OAuth when OMEGA_OAUTH_GOOGLE_CLIENT_ID or --client-id is set).
+  // STEP 2: When Google OAuth has no configured client ID in an interactive session, route straight
+  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when
+  // OMEGA_OAUTH_GOOGLE_CLIENT_ID or --client-id is set, and preserving the existing non-TTY
+  // terms-gate / placeholder refusal behavior).
   const prompt = io.prompt ?? readLine;
   if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
     const canPrompt = io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY));
@@ -1285,11 +1287,6 @@ async function oauthLogin(
       const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
       return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
     }
-    writeErr(
-      io,
-      "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; run `omega login google --api-key --key <value>` (get a key at https://aistudio.google.com/apikey).\n"
-    );
-    return 2;
   }
 
   // STEP 3: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
