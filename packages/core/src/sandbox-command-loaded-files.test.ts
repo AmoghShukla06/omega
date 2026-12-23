@@ -149,6 +149,24 @@ describe("a protected file that a command creates or changes", () => {
   });
 
   it.each([
+    "exec 3>> .env.local; cat /dev/fd/3",
+    "{ echo A=1; cat /proc/self/fd/1 >&2; } >> .env.local",
+    "touch .env.local 2> /dev/stderr",
+  ])("says that a line that names an open file may show it: %s", async (text) => {
+    for (const { unresolved } of await inspect(text))
+      expect(unresolved.map((entry) => entry.detail)).toContain(
+        "the command creates or changes this protected file, and may read it back and show it",
+      );
+  });
+
+  it("says nothing of that for `/dev/null`", async () => {
+    for (const { unresolved } of await inspect("touch .env.local 2> /dev/null"))
+      expect(unresolved.map((entry) => entry.detail)).toEqual([
+        "the command creates or changes this protected file",
+      ]);
+  });
+
+  it.each([
     "cp .env.example .env",
     "touch .env",
     "echo 'PORT=3000' > .env",

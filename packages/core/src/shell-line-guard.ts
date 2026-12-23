@@ -487,8 +487,9 @@ class ShellLineWalk implements ShellProgramHost {
     const mentions = output === undefined ? new Map<number, ShellMention>() : mentionedWords(words, output);
     const patterns = output === undefined ? (): PatternUse => "yes" : patternUse(words);
     const messages = output === undefined ? new Set<number>() : messageWords(words);
+    const reopens = regExpTest(/\/(?:dev|proc)\b(?!\/null\b)/, this.rawAll.replace(/['"\\]/g, "")); // `/dev/fd/3` reads a file that is open for writing
     const refused = this.paths.hit !== undefined;
-    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index) });
+    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens });
     for (const [index, mention] of mentions) {
       const text = fields[index]!.literal ?? "";
       if (mention === "asks" && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention, inText: messages.has(index) });
@@ -496,7 +497,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
     for (const [redirect, targets] of redirected) {
       const mention = output !== undefined && />/.test(redirect.op) && !/[<]/.test(redirect.op) ? "writes" : undefined;
-      for (const field of targets) await this.checkPath(field, { opened: true, mention });
+      for (const field of targets) await this.checkPath(field, { opened: true, mention, reopens });
       if (mention !== undefined) this.markMentioned([redirect.target!], [targets], new Set(targets));
     }
     if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal));
