@@ -53,14 +53,15 @@ describe("omega optimize --generate", { timeout: 60_000 }, () => {
     await rm(tmp, { recursive: true, force: true });
   });
 
-  it("refuses --suite instead of reading its value as the plan file", async () => {
-    for (const flags of [["--suite", "omega.eval.json"], ["--suite=omega.eval.json", "--plan", "omega.optimize.json"]]) {
-      const run = await runCli(["optimize", "--generate", "--spec", "omega.agent.json", ...flags]);
-      expect(run.code).toBe(2);
-      expect(run.stdout).toBe("");
-      expect(run.stderr).toContain("--suite is not a flag of this command");
-      expect(run.stderr).toContain("evalSuites");
-      expect(run.stderr).toContain("Nothing was run.");
+  it("warns once for --suite and continues with the plan", async () => {
+    for (const suiteFlag of [["--suite", "omega.eval.json"], ["--suite=omega.eval.json"]]) {
+      const run = await runCli([
+        "optimize", "--generate", "--plan", "omega.optimize.json", "--provider", "echo",
+        ...suiteFlag, "--rounds", "1", "--max-calls", "1", "--json"
+      ]);
+      expect(run.code).toBe(1);
+      expect(run.stderr).toBe("Warning: --suite is ignored by omega optimize --generate; list eval suites under evalSuites in the plan file and pass it with --plan.\n");
+      expect(JSON.parse(run.stdout)).toMatchObject({ mode: "generate", modelCalls: 1 });
     }
   });
 

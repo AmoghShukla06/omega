@@ -6444,7 +6444,16 @@ async function simulateSpec(args: string[]): Promise<number> {
 async function optimizeSpec(args: string[]): Promise<number> {
   // Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
-  const generate = hasFlag(args, "--generate") ? (await import("./optimize-generate-command.js")).optimizeGenerateBoundsFromArgs(args) : undefined; if (generate !== undefined && !generate.ok) { process.stderr.write(`${generate.message}\n`); return 2; } const repeatsOptions = evalRepeatsFromArgs(args); const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
+  const generate = hasFlag(args, "--generate")
+    ? (await import("./optimize-generate-command.js")).optimizeGenerateBoundsFromArgs(args)
+    : undefined;
+  if (generate !== undefined && !generate.ok) {
+    process.stderr.write(`${generate.message}\n`);
+    return 2;
+  }
+  if (generate?.ok && generate.warning !== undefined) process.stderr.write(`${generate.warning}\n`);
+  const repeatsOptions = evalRepeatsFromArgs(args);
+  const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
   const planPath = valueAfter(args, "--plan") ?? firstPositionalArg(args, ["--plan", "--repeats", "--trace-out", "--selected-out", "--provider", "--provider-id", "--base-url", "--model", "--api-key-env", "--max-output-tokens", "--max-turns", "--capabilities", "--spec", ...(generate?.ok ? generate.valueFlags : [])]);
   if (!planPath) {
     throw new Error("Usage: omega optimize --plan omega.optimize.json");

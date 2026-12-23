@@ -39,11 +39,11 @@ export const OPTIMIZE_GENERATE_VALUE_FLAGS = ["--rounds", "--candidates-per-roun
 
 export function optimizeGenerateBoundsFromArgs(
   args: readonly string[]
-): { readonly ok: true; readonly bounds: OptimizeGenerateBounds; readonly valueFlags: readonly string[] } | { readonly ok: false; readonly message: string } {
+): { readonly ok: true; readonly bounds: OptimizeGenerateBounds; readonly valueFlags: readonly string[]; readonly warning?: string } | { readonly ok: false; readonly message: string } {
   try {
-    if (args.some((arg) => arg === "--suite" || arg.startsWith("--suite="))) {
-      throw new Error("--suite is not a flag of this command. List the eval suites under evalSuites in the plan file and pass it with --plan.");
-    }
+    const suiteWarning = args.some((arg) => arg === "--suite" || arg.startsWith("--suite="))
+      ? "Warning: --suite is ignored by omega optimize --generate; list eval suites under evalSuites in the plan file and pass it with --plan."
+      : undefined;
     const rounds = integerFlag(args, "--rounds", 1) ?? 3;
     const candidatesPerRound = integerFlag(args, "--candidates-per-round", 1) ?? 2;
     const maxModelCalls = integerFlag(args, "--max-calls", 1);
@@ -59,7 +59,8 @@ export function optimizeGenerateBoundsFromArgs(
     return {
       ok: true,
       valueFlags: OPTIMIZE_GENERATE_VALUE_FLAGS,
-      bounds: { rounds, candidatesPerRound, seed, ...(maxModelCalls !== undefined ? { maxModelCalls } : {}), ...(maxBudgetUsd !== undefined ? { maxBudgetUsd } : {}) }
+      bounds: { rounds, candidatesPerRound, seed, ...(maxModelCalls !== undefined ? { maxModelCalls } : {}), ...(maxBudgetUsd !== undefined ? { maxBudgetUsd } : {}) },
+      ...(suiteWarning === undefined ? {} : { warning: suiteWarning })
     };
   } catch (error) {
     return { ok: false, message: `omega optimize --generate: ${error instanceof Error ? error.message : String(error)} Nothing was run.` };
