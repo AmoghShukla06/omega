@@ -298,7 +298,7 @@ import {
   responseScopeFidelityRevisionInstruction,
 } from "../response-scope-fidelity.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
-import { describeLeftFiles, diffEditOf, redoDiffFiles, undoDiffTurn, type DiffEdit, type DiffTurn, type UndoneFile } from "../edit-diff-undo.js";
+import { describeLeftFiles, diffEditOf, redoDiffFiles, undoDiffTurn, type DiffEdit, type DiffTurn, type UndoneFile } from "../edit-diff-undo.js"; import { CHANGED_SINCE, forceHint, keptCopyNote } from "../edit-undo-copy.js";
 import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
 import { resolvesToSavedWorkflow } from "../saved-workflow-lane.js";
 import { setMcpSecret } from "../mcp-secrets.js";
@@ -707,7 +707,7 @@ import {
   societyMemberToolEventId,
 } from "../elastic-member-tool-events.js";
 import type { ChatPinnedContext } from "../context-files.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "../types.js"; import { EDIT_BEFORE_UNKNOWN, approvedEdit, closeEarlierEdits, dropRefusedEdit, dropUnwrittenEdits } from "../edit-history-surface.js";
+import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "../types.js"; import { EDIT_BEFORE_UNKNOWN, approvedEdit, closeEarlierEdits, dropUnwrittenEdits, endRedo, guardChangedFile, noteFileLeft, notingOwnEdits, settleEdit } from "../edit-history-surface.js";
 import type { ChatBackgroundRuntime } from "../background-runtime.js";
 import type {
   ChatTuiController,
@@ -7045,12 +7045,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // command's output buffer IS the transcript — a second prompt whose keys never worked.
         const permissionModeForRun = () => permissionModeForChatRun(operatorState.permissionMode);
         const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
-        const approveTool = makeChatApproveTool(
+        const approveTool = notingOwnEdits(makeChatApproveTool(
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
           (editPath, before, after, callId, bytes) => {
-            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, approvedEdit(options.workspaceRoot, editPath, before, after, callId, bytes));
-            structuredEditRedoStack.length = 0;
+            const edit = approvedEdit(options.workspaceRoot, editPath, before, after, callId, bytes);
+            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, edit); endRedo(edit, structuredEditRedoStack);
           },
           (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
           permissionModeForRun,
@@ -7069,7 +7069,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           orchestrationRequestedThisTurn,
           undefined,
           (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); }
-        );
+        ), options.workspaceRoot, structuredEditUndoStack);
         // GATE-CT-018 — the same wrapper the line-mode assembly adds, for the same reason: the
         // operator's Esc on a write overlay has to bind the FILE for the rest of the turn (submit()
         // lifts it at their next message), not just the tool call that happened to ask. The ledger lives on `operatorState`, so a
@@ -8925,7 +8925,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               inFlightShellCommands.delete(id);
               return recorded;
             },
-            onToolResult: async (result: ToolResult, runtimeContext) => { dropRefusedEdit(structuredEditUndoStack, result, runtimeContext?.call?.arguments);
+            onToolResult: async (result: ToolResult, runtimeContext) => { settleEdit(structuredEditUndoStack, structuredEditRedoStack, options.workspaceRoot, result, runtimeContext?.call?.arguments);
               if (runtimeRunIndex !== undefined) {
                 releaseRuntimeObservation!.recordCompletedTool(runtimeRunIndex, result);
               }
@@ -14264,8 +14264,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         handlers?.onMessage({ id, role: "system", text: `/diff could not run: ${error instanceof Error ? error.message : String(error)}` });
       });
     },
-    undoEdits() {
-      const id = `undo-${createIdentifierSuffix()}`; dropUnwrittenEdits(structuredEditUndoStack);
+    undoEdits(force = false) {
+      const id = `undo-${createIdentifierSuffix()}`; dropUnwrittenEdits(structuredEditUndoStack, structuredEditRedoStack);
       // the latest turn that wrote files through the shell is newer than every edit /undo can revert:
       // say so and revert nothing, never an older turn under "the last turn". A second /undo moves past it.
       const shellTurn = shellWriteTurns[shellWriteTurns.length - 1];
@@ -14293,16 +14293,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (structured?.beforeUnknown === true) { handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}: ${EDIT_BEFORE_UNKNOWN}${shellNote}` }); return; }
       if (structured !== undefined) {
         try {
-          const targetAbs = path.resolve(options.workspaceRoot, structured.path);
-          if (structured.before === null) {
-            rmSync(targetAbs, { force: true });
-            structuredEditRedoStack.push(structured);
-            handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore${shellNote}` });
-          } else {
-            writeFileSync(targetAbs, structured.beforeBytes ?? structured.before);
-            structuredEditRedoStack.push(structured);
-            handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply${shellNote}` });
+          const targetAbs = path.resolve(options.workspaceRoot, structured.path); const guard = guardChangedFile(structured, "undo", options.workspaceRoot, force);
+          if ("refused" in guard) {
+            structuredEditUndoStack.push(structured);
+            handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}: ${guard.refused}${shellNote}` });
+            return;
           }
+          if (structured.before === null) rmSync(targetAbs, { force: true });
+          else writeFileSync(targetAbs, structured.beforeBytes ?? structured.before);
+          structuredEditRedoStack.push(noteFileLeft(structured, options.workspaceRoot)); const kept = guard.copy === undefined ? "" : ` · ${keptCopyNote([guard.copy])}`;
+          handlers?.onMessage({ id, role: "system", text: structured.before === null ? `↩ removed ${structured.path} · /redo to restore${shellNote}${kept}` : `↩ restored ${structured.path} · /redo to reapply${shellNote}${kept}` });
         } catch {
           structuredEditUndoStack.push(structured);
           handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}` });
@@ -14311,33 +14311,38 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       // A turn with nothing left to undo is passed over: its edits were undone from the bytes, or changed nothing.
       let entry = undoStack.pop();
-      let r = entry === undefined ? undefined : undoDiffTurn(entry, options.workspaceRoot);
+      let r = entry === undefined ? undefined : undoDiffTurn(entry, options.workspaceRoot, force);
       while (r !== undefined && r.undone.length === 0 && r.left.length === 0) {
         entry = undoStack.pop();
-        r = entry === undefined ? undefined : undoDiffTurn(entry, options.workspaceRoot);
+        r = entry === undefined ? undefined : undoDiffTurn(entry, options.workspaceRoot, force);
       }
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
       if (entry === undefined || r === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
       const left = describeLeftFiles(r.left);
       if (r.undone.length > 0) {
         redoStack.push({ turn: entry.turn, files: r.undone });
-        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`} · /redo to restore${shellNote}` });
+        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`} · /redo to restore${shellNote}${r.copies.length === 0 ? "" : ` · ${keptCopyNote(r.copies)}`}` });
       } else if (r.left.some((file) => file.retry)) {
         undoStack.push(entry); // nothing was changed → keep the entry so the user can retry
-        handlers?.onMessage({ id, role: "system", text: `couldn't undo ${left}. Nothing was changed${shellNote}` });
+        handlers?.onMessage({ id, role: "system", text: `couldn't undo ${left}. Nothing was changed${r.left.some((file) => file.why === CHANGED_SINCE) ? `. ${forceHint("undo")}` : ""}${shellNote}` });
       } else {
         handlers?.onMessage({ id, role: "system", text: `couldn't undo ${left}. Nothing was changed. Run /undo again for the turn before it${shellNote}` });
       }
     },
-    redoEdits() {
-      const id = `redo-${createIdentifierSuffix()}`;
+    redoEdits(force = false) {
+      const id = `redo-${createIdentifierSuffix()}`; dropUnwrittenEdits(structuredEditUndoStack, structuredEditRedoStack);
       const structured = structuredEditRedoStack.pop();
       if (structured !== undefined) {
         try {
-          const targetAbs = path.resolve(options.workspaceRoot, structured.path);
+          const targetAbs = path.resolve(options.workspaceRoot, structured.path); const guard = guardChangedFile(structured, "redo", options.workspaceRoot, force);
+          if ("refused" in guard) {
+            structuredEditRedoStack.push(structured);
+            handlers?.onMessage({ id, role: "system", text: `couldn't redo ${structured.path}: ${guard.refused}` });
+            return;
+          }
           writeFileSync(targetAbs, structured.afterBytes ?? structured.after);
-          structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, structured);
-          handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
+          structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, noteFileLeft(structured, options.workspaceRoot));
+          handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}${guard.copy === undefined ? "" : ` · ${keptCopyNote([guard.copy])}`}` });
         } catch {
           structuredEditRedoStack.push(structured);
           handlers?.onMessage({ id, role: "system", text: `couldn't redo ${structured.path}` });
@@ -14347,14 +14352,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const entry = redoStack.pop();
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
-      const r = redoDiffFiles(entry.files, options.workspaceRoot);
+      const r = redoDiffFiles(entry.files, options.workspaceRoot, force);
       const left = describeLeftFiles(r.left);
       if (r.redone.length > 0) {
         undoStack.push({ turn: entry.turn, edits: r.redone.flatMap((file) => file.edits) });
-        handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.redone.length} file change${r.redone.length === 1 ? "" : "s"}${left === "" ? "" : ` (left alone: ${left})`}` });
+        handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.redone.length} file change${r.redone.length === 1 ? "" : "s"}${left === "" ? "" : ` (left alone: ${left})`}${r.copies.length === 0 ? "" : ` · ${keptCopyNote(r.copies)}`}` });
       } else {
         redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `couldn't redo ${left}. Nothing was changed` });
+        handlers?.onMessage({ id, role: "system", text: `couldn't redo ${left}. Nothing was changed${r.left.some((file) => file.why === CHANGED_SINCE) ? `. ${forceHint("redo")}` : ""}` });
       }
     },
 

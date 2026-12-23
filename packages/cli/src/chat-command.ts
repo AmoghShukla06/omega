@@ -1443,9 +1443,9 @@ async function runChatCommand(
   // In-session only.
   const runtimePermissionMode = () => permissionModeForChatRun(operatorState.permissionMode);
   const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
-  const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after, callId, bytes) => {
+  const approveTool = notingOwnEdits(makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after, callId, bytes) => {
     editUndoStack.push(approvedEdit(workspaceRoot, path, before, after, callId, bytes));
-    editRedoStack.length = 0; // a new edit invalidates the redo history
+    endRedo(editUndoStack.at(-1)!, editRedoStack); // a new edit invalidates the redo history
   }, (prefix) => {
     // Quick-pick "session" approval: register the exact command so an identical re-issue auto-approves
     // (same store `/approve <prefix>` writes to). De-duplicated; bounded by normal session lifetime.
@@ -1467,7 +1467,7 @@ async function runChatCommand(
   // constructor as the other two assemblies, read fresh per approval.
   directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }),
   () => operatorState.browserAutonomy, undefined, getSubagents,
-  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); });
+  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); }), workspaceRoot, editUndoStack);
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
   // must not outrank a decline the operator gave a moment ago in this same conversation.
@@ -2853,7 +2853,7 @@ async function runChatCommand(
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
           onToolResult: (result, { call }) => {
-            hooks.onToolResult(result); dropRefusedEdit(editUndoStack, result, call.arguments);
+            hooks.onToolResult(result); settleEdit(editUndoStack, editRedoStack, workspaceRoot, result, call.arguments);
             // DEFECT 2 — capture task-tree dispatch receipts AT THE TOOL BOUNDARY (the TUI's
             // recoverTaskTreeReceipts posture, live-controller.ts). Settlement-time-only capture left
             // mid-turn drive_task_tree / inspect_task_tree / task_tree_receipts calls reading an EMPTY
@@ -3728,7 +3728,7 @@ async function resolveContinueSessionArgs(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
-import { approvedEdit, closeEarlierEdits, dropRefusedEdit } from "./chat/edit-history-surface.js";
+import { approvedEdit, closeEarlierEdits, endRedo, notingOwnEdits, settleEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";

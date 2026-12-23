@@ -100,6 +100,7 @@ function createHarness(dir: string, confirmAnswer: boolean | undefined): Harness
   const editHistory = createEditHistorySlashCommands<void>({
     io,
     json: false,
+    workspaceRoot: dir,
     sandbox: {
       writeFile: async (file, content) => writeFileSync(path.join(dir, file), content),
       deleteFile: async (file) => rmSync(path.join(dir, file), { force: true }),

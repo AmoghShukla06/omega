@@ -93,7 +93,7 @@ import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-cha
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
-import { createEditHistorySlashCommands } from "./edit-history-surface.js";
+import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
@@ -847,7 +847,7 @@ export function createChatSlashComposition(
     getCdpEndpoint: () => input.config.browser?.cdpEndpoint
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
-    input.editUndoStack.push(delta);
+    input.editUndoStack.push(noteFileLeft(delta, input.workspaceRoot));
     input.editRedoStack.length = 0;
   };
   const contextSlashCommands = createContextSlashCommands<ChatSlashContext>({
@@ -1223,7 +1223,7 @@ export function createChatSlashComposition(
   });
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
     io: io,
-    json: input.json,
+    json: input.json, workspaceRoot: input.workspaceRoot,
     sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,

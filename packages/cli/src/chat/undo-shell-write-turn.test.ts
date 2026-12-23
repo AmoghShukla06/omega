@@ -282,6 +282,37 @@ describe("/undo after a turn that wrote files through the shell", () => {
     expect(readFileSync(file, "utf8")).toBe("one\n");
   }, 90_000);
 
+  it("leaves a file alone that somebody changed after the write, and with --force keeps a copy of it", async () => {
+    const { controller, workspace, messages } = await twoTurns(false, Buffer.from("old\n"));
+    const file = path.join(workspace, "a.txt");
+    writeFileSync(file, "one\nmine\n");
+    controller.undoEdits!(); // steps past the shell turn
+    controller.undoEdits!();
+    expect(messages.at(-1)).toContain("couldn't undo a.txt: the file is not as Omega left it, so nothing was changed");
+    expect(readFileSync(file, "utf8")).toBe("one\nmine\n");
+    controller.undoEdits!(true);
+    const copy = /\.omega\/undo-copies\/\S+-a\.txt/u.exec(messages.at(-1) ?? "")?.[0];
+    expect(readFileSync(path.join(workspace, copy ?? "no copy"), "utf8")).toBe("one\nmine\n");
+    expect(readFileSync(file, "utf8")).toBe("old\n");
+    writeFileSync(file, "mine\n");
+    controller.redoEdits!();
+    expect(messages.at(-1)).toContain("couldn't redo a.txt: the file is not as Omega left it");
+    expect(readFileSync(file, "utf8")).toBe("mine\n");
+    controller.redoEdits!(true);
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+  }, 90_000);
+
+  it("leaves an empty file empty when only a diff holds the change", async () => {
+    const { controller, workspace } = await twoTurns(true, Buffer.from(""), undefined, "a.txt", ["--dangerously-allow-all-tools"]);
+    const file = path.join(workspace, "a.txt");
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+    controller.undoEdits!();
+    controller.undoEdits!();
+    expect(readFileSync(file, "utf8")).toBe("");
+    controller.redoEdits!();
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+  }, 90_000);
+
   it("changes nothing when only a diff holds the old text and that was not UTF-8", async () => {
     const { controller, workspace, messages } = await twoTurns(true, latin1, undefined, "a.txt", ["--dangerously-allow-all-tools"]);
     const file = path.join(workspace, "a.txt");

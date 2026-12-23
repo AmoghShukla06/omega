@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -18,7 +19,6 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  CHANGED_SINCE,
   NOT_EXACT,
   NOT_IN_WORKSPACE,
   diffEditOf,
@@ -27,6 +27,7 @@ import {
   undoDiffTurn,
   type DiffEdit,
 } from "./edit-diff-undo.js";
+import { CHANGED_SINCE } from "./edit-undo-copy.js";
 
 const tools = createCoreAgentToolkit();
 let root = "";
@@ -54,6 +55,8 @@ const write = (content: string, file = "a.txt"): Promise<JsonValue> =>
 const undo = () => undoDiffTurn({ turn: 1, edits }, root);
 
 const LINES = Array.from({ length: 20 }, (_value, index) => `line ${index}\n`).join("");
+
+const latin1 = (text: string): Buffer => Buffer.from(text, "latin1");
 
 describe("/undo of a file_write from its diff", () => {
   it.each<[string, string | undefined, string]>([
@@ -89,7 +92,6 @@ describe("/undo of a file_write from its diff", () => {
     expect(bytes()?.toString("utf8")).toBe(before);
   });
 
-  const latin1 = (text: string): Buffer => Buffer.from(text, "latin1");
   it.each<[string, Buffer, string]>([
     ["the odd byte is on a line that stays", latin1("caf\u00e9\nfoo\n"), "caf\ufffd\nbar\n"],
     [
@@ -250,6 +252,103 @@ describe("/undo of a file_write from its diff", () => {
       await use("file_write", { path: "a.txt", content: "x\n", mode: "append" }),
     ).toMatchObject({ ok: false });
     expect(edits).toEqual([]);
+  });
+});
+
+describe("/undo --force and /redo --force from a diff", () => {
+  const force = () => undoDiffTurn({ turn: 1, edits }, root, true);
+  const copies = (): string[] =>
+    existsSync(at(".omega/undo-copies"))
+      ? readdirSync(at(".omega/undo-copies")).map((name) =>
+          readFileSync(at(`.omega/undo-copies/${name}`), "utf8"),
+        )
+      : [];
+
+  it.each<[string, (text: string) => string, string]>([
+    [
+      "far from the edit",
+      (text) => text.replace("line 19", "mine"),
+      LINES.replace("line 19", "mine"),
+    ],
+    ["by adding lines above it", (text) => `mine\nmine too\n${text}`, `mine\nmine too\n${LINES}`],
+    [
+      "by taking lines above it",
+      (text) => text.replace("line 0\nline 1\n", ""),
+      LINES.replace("line 0\nline 1\n", ""),
+    ],
+    [
+      "between two places of it",
+      (text) => text.replace("line 9\n", ""),
+      LINES.replace("line 9\n", ""),
+    ],
+  ])(
+    "take the edit out, keep a change somebody made %s, and keep a copy",
+    async (_name, change, expected) => {
+      writeFileSync(at("a.txt"), LINES);
+      await write(LINES.replace("line 5\n", "five\n5\n"));
+      await write(bytes()!.toString().replace("line 14\n", ""));
+      const mine = change(bytes()!.toString());
+      writeFileSync(at("a.txt"), mine);
+      const { undone, left, copies: kept } = force();
+      expect(left).toEqual([]);
+      expect(bytes()!.toString()).toBe(expected);
+      expect(kept).toHaveLength(1);
+      expect(copies()).toEqual([mine]);
+      expect(redoDiffFiles(undone, root).left).toEqual([]);
+      expect(bytes()!.toString()).toBe(mine);
+    },
+  );
+
+  it("change nothing when the lines of the edit themselves changed", async () => {
+    writeFileSync(at("a.txt"), LINES);
+    await write(LINES.replace("line 5\n", "five\n"));
+    const mine = bytes()!.toString().replace("five", "mine");
+    writeFileSync(at("a.txt"), mine);
+    expect(force()).toEqual({
+      undone: [],
+      left: [{ path: "a.txt", why: "the lines of the edit changed since", retry: true }],
+      copies: [],
+    });
+    expect(bytes()!.toString()).toBe(mine);
+  });
+
+  it("remove a new file that somebody added to, after a copy", async () => {
+    await write("one\n");
+    writeFileSync(at("a.txt"), "one\nmine\n");
+    const { undone } = force();
+    expect(bytes()).toBeUndefined();
+    expect(copies()).toEqual(["one\nmine\n"]);
+    writeFileSync(at("a.txt"), "mine again\n");
+    expect(redoDiffFiles(undone, root).left).toHaveLength(1);
+    expect(redoDiffFiles(undone, root, true).left).toEqual([]);
+    expect(bytes()!.toString()).toBe("one\nmine\n");
+    expect(copies().sort()).toEqual(["mine again\n", "one\nmine\n"]);
+  });
+
+  it("never write a file that cannot be rebuilt exactly", async () => {
+    writeFileSync(at("a.txt"), latin1("caf\u00e9\nfoo\n"));
+    await write("caf\ufffd\nbar\n");
+    for (const now of [bytes()!.toString(), "caf\ufffd\nbar\nmine\n"]) {
+      writeFileSync(at("a.txt"), now);
+      expect(force()).toEqual({
+        undone: [],
+        left: [{ path: "a.txt", why: NOT_EXACT, retry: false }],
+        copies: [],
+      });
+      expect(bytes()!.toString()).toBe(now);
+    }
+  });
+
+  it("change nothing when no copy can be kept", async () => {
+    writeFileSync(at("a.txt"), LINES);
+    await write(LINES.replace("line 5\n", "five\n"));
+    const mine = `${bytes()!.toString()}mine\n`;
+    writeFileSync(at("a.txt"), mine);
+    writeFileSync(at(".omega"), "a file in the way");
+    expect(force().left).toMatchObject([
+      { path: "a.txt", why: expect.stringContaining("no copy of the file could be kept") },
+    ]);
+    expect(bytes()!.toString()).toBe(mine);
   });
 });
 
