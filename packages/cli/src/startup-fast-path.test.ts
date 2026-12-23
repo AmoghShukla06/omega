@@ -4,8 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { authCommand, type AuthCommandIo } from "./auth-command.js";
+import { OmegaConnectStore } from "./connect/store.js";
+import { CONNECT_VENDORS, vendorApiKeyEnvNames } from "./connect/vendor-metadata.js";
 import {
+  FAST_VENDORS,
   canUseStartupFastPath,
   formatFastAuthStatus,
   inspectFastAuthStatus,
@@ -448,5 +452,54 @@ describe("the chat help page and the stores it reads start without @omega/core",
 
   it("control: the full app, loaded after the first screen, does reach it", () => {
     expect(staticChainToCore("chat/tui/entry.tsx")).toMatch(/^chat\/tui\/entry\.tsx -> .*@omega\/core/u);
+  });
+});
+
+describe("omega auth status and the vendors' key variables", () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(os.tmpdir(), "omega-auth-status-"));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+  // A vendor with no key variable (a subscription) has nothing in the environment to report.
+  const variables = CONNECT_VENDORS.flatMap((vendor) =>
+    vendorApiKeyEnvNames(vendor).map((name) => [vendor, name] as const)
+  );
+
+  it("the fast path has every vendor's variables, in the order the vendor table has them", () => {
+    const table = CONNECT_VENDORS.map((vendor) => [vendor, ...vendorApiKeyEnvNames(vendor)]).filter((row) => row.length > 1);
+    const byVendor = (a: readonly string[], b: readonly string[]) => (a[0]! < b[0]! ? -1 : 1);
+    expect(table.length).toBeGreaterThan(35);
+    expect([...FAST_VENDORS].sort(byVendor)).toEqual(table.sort(byVendor));
+  });
+
+  it.each(variables)("%s: names %s, in text and in JSON", async (vendor, name) => {
+    const env = { OMEGA_HOME: home, [name]: "placeholder-key" };
+    const report = inspectFastAuthStatus(env);
+    expect(report.vendors.find((entry) => entry.vendor === vendor)).toMatchObject({
+      configured: true,
+      source: "env",
+      envVar: name
+    });
+    const line = `  ${vendor}: apiKey (env ${name})`;
+    expect(formatFastAuthStatus(report)).toContain(line);
+
+    // The full command, which runs when the fast path stands down.
+    let out = "";
+    const io = {
+      stdout: { write: (text: string) => ((out += text), true) },
+      env,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: (async () => {
+        throw new Error("no request may be sent");
+      }) as unknown as typeof fetch,
+      probeClaudeCodeAuth: async () => ({ installed: false, loggedIn: false, reason: "not found" })
+    } as unknown as AuthCommandIo;
+    expect(await authCommand(["status"], io)).toBe(0);
+    expect(out).toContain(line);
+    expect(out).not.toContain("placeholder-key");
   });
 });

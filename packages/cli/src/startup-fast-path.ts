@@ -57,8 +57,12 @@ export interface FastAuthStatusReport {
   readonly vendors: readonly FastAuthVendorStatus[];
 }
 
-export const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
-  ["anthropic", "ANTHROPIC_API_KEY"],
+/**
+ * Each vendor and the variables its key is read from, first one first. A copy of the vendor table
+ * (connect/vendor-metadata.ts), which this path does not load; startup-fast-path.test.ts compares the two.
+ */
+export const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
+  ["anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
   ["openai", "OPENAI_API_KEY"],
   ["google", "GEMINI_API_KEY"],
   ["groq", "GROQ_API_KEY"],
@@ -86,13 +90,18 @@ export const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
   ["deepinfra", "DEEPINFRA_API_KEY"],
   ["sambanova", "SAMBANOVA_API_KEY"],
   ["aimlapi", "AIMLAPI_API_KEY"],
-  ["clova", "CLOVA_API_KEY"],
+  ["clova", "CLOVASTUDIO_API_KEY"],
   ["featherless", "FEATHERLESS_API_KEY"],
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
   ["doubleword", "DOUBLEWORD_API_KEY"],
   ["github-copilot", "GITHUB_TOKEN"],
-  ["opencode", "OPENCODE_API_KEY"]
+  ["opencode", "OPENCODE_API_KEY"],
+  ["poe", "POE_API_KEY"],
+  ["snowflake-cortex", "SNOWFLAKE_CORTEX_PAT"],
+  ["azure", "AZURE_OPENAI_API_KEY"],
+  ["gitlab", "GITLAB_TOKEN"],
+  ["digitalocean", "DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_API_KEY", "DO_INFERENCE_API_KEY"]
 ];
 
 const OVERRIDE_KEYS = [
@@ -470,7 +479,7 @@ export function inspectFastAuthStatus(
   ];
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
 
-  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, envVar]) => {
+  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, ...envVars]) => {
     const connectCandidate = credentialFromConnect(vendor, creds[vendor]);
     const providerMatches = providerAccounts
       .filter((account) => typeof account["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
@@ -484,8 +493,7 @@ export function inspectFastAuthStatus(
       .map((account) => credentialFromProviderAccount(vendor, account, providerSecrets))
       .find((candidate) => candidate !== undefined);
     const keyringCandidate = credentialFromKeyring(vendor, authProviders[vendor]);
-    const envCandidates = vendor === "anthropic" ? [envVar, "ANTHROPIC_AUTH_TOKEN"] : [envVar];
-    const selectedEnvVar = envCandidates.find((candidate) => ownEnv(env, candidate)?.trim().length);
+    const selectedEnvVar = envVars.find((candidate) => ownEnv(env, candidate)?.trim().length);
     const envCandidate: FastCredentialCandidate | undefined = selectedEnvVar === undefined
       ? undefined
       : { authMode: "apiKey", credentialSource: "environment", source: "env", quarantined: false, envVar: selectedEnvVar };
@@ -494,7 +502,7 @@ export function inspectFastAuthStatus(
       ? { authMode: "apiKey", credentialSource: "key-file", source: "key-file", quarantined: false, keyFile }
       : undefined;
     const explicitOpenAiBaseUrlOverride = vendor === "openai" &&
-      Boolean(ownEnv(env, "OPENAI_BASE_URL")?.trim()) && Boolean(ownEnv(env, envVar)?.trim());
+      Boolean(ownEnv(env, "OPENAI_BASE_URL")?.trim()) && selectedEnvVar !== undefined;
     const usable = (candidate: FastCredentialCandidate | undefined): FastCredentialCandidate | undefined =>
       candidate?.quarantined === true ? undefined : candidate;
     const storedUsable = usable(connectCandidate);
