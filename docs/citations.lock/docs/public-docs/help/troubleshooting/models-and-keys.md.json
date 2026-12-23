@@ -18,7 +18,7 @@
       "packages/cli/src/cli-main.ts:1508-1524": [{ "text": "}", "sha": "8ca4eb3ac03e" }],
       "packages/cli/src/cli-main.ts:1513-1520": [{ "text": "// The family page (list, get and count included) is threads-admin.ts THREADS_HELP, printed once, before threads-command.ts can print its own.", "sha": "c3046a33c5c3" }],
       "packages/cli/src/connect/backend.ts:1057-1086": [{ "text": "if (storedUsable !== undefined && storedUsable.authMode === \"oauth\" && !explicitOpenAiBaseUrlOverride) {", "sha": "a07f0908a441" }],
-      "packages/cli/src/connect/backend.ts:1219": [{ "text": "`No ${vendor} credential found. Run \\`omega setup\\` for guided setup, \\`omega login ${vendor} --api-key\\`, ` +", "sha": "67e39b69c42a" }],
+      "packages/cli/src/connect/backend.ts:1234": [{ "text": "`No ${vendor} credential found. Run \\`omega setup\\` for guided setup, \\`omega login ${vendor} --api-key\\`, ` +", "sha": "67e39b69c42a" }],
       "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/cli/src/model-resolver.ts:199-209": [{ "text": "/**", "sha": "7669b32a0a2e" }],
       "packages/cli/src/model-resolver.ts:260-282": [{ "text": "// OMEGA_OFFLINE=1 keeps recall lexical: no text leaves the machine, whatever credentials are set.", "sha": "b4ce501fbc44" }],

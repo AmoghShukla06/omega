@@ -8718,7 +8718,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (!rebound.ok) {
                 throw new Error(rebound.reason);
               }
-              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind");
+              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
               if (policyRefusal !== undefined) {
                 liveProvider = undefined;
                 committedLiveProvider = undefined;
@@ -8762,7 +8762,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
                   throw new Error(rebound.reason);
                 }
-                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind");
+                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
                 if (policyRefusal !== undefined) {
                   liveProvider = undefined;
                   committedLiveProvider = undefined;
@@ -15152,7 +15152,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
         });
         if (rebound.ok) {
-          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind");
+          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind", options.args);
           if (policyRefusal !== undefined) {
             liveProvider = undefined;
             committedLiveProvider = undefined;
@@ -15922,11 +15922,28 @@ import {
   type FailoverFailureReason,
 } from "../durable-turn.js";
 
+/** Extract `--org <value>` or `--org=<value>` from chat launch args. */
+function launchOrgArgValue(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--org" && i + 1 < args.length) {
+      const next = args[i + 1]?.trim();
+      return next && !next.startsWith("-") ? next : undefined;
+    }
+    if (arg?.startsWith("--org=")) {
+      const value = arg.slice("--org=".length).trim();
+      return value.length > 0 ? value : undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Enforce both managed model policy and managed login policy (allowedProviders + login method + org) on credential rebind. */
 function managedCredentialRebindRefusal(
   env: NodeJS.ProcessEnv,
   rebind: TuiResolvedProviderRebind,
   action: string,
+  args?: readonly string[],
 ): string | undefined {
   const modelRefusal = managedModelRefusal(env, rebind.model, rebind.vendor, action);
   if (modelRefusal !== undefined) return modelRefusal;
@@ -15936,7 +15953,7 @@ function managedCredentialRebindRefusal(
   }
   const method =
     rebind.loginMethod ?? inferActiveManagedLoginMethod({ backend: rebind.vendor, env });
-  const orgId = env["OMEGA_ORG_ID"]?.trim();
+  const orgId = (args !== undefined ? launchOrgArgValue(args) : undefined) ?? env["OMEGA_ORG_ID"]?.trim();
   const loginCheck = checkManagedLoginPolicy(loaded.settings, {
     provider: rebind.vendor,
     ...(method !== undefined ? { method } : {}),

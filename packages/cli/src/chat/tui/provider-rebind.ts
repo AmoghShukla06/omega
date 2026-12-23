@@ -100,12 +100,7 @@ export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
  */
 export function isTuiVertexBackend(vendor: string): boolean {
   const normalized = vendor.trim().toLowerCase();
-  return (
-    normalized === "vertex" ||
-    normalized === "vertex-ai" ||
-    normalized === "gcp-vertex" ||
-    normalized === "google-vertex"
-  );
+  return normalized === "vertex" || normalized === "vertex-ai" || normalized === "gcp-vertex";
 }
 
 export function isTuiClaudeCodeBackend(vendor: string): boolean {

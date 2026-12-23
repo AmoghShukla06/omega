@@ -12,7 +12,7 @@
       "packages/cli/src/auth-command.ts:588-661": [{ "text": "/** The seams the Claude routes need, from an auth io. A prompt is passed only when someone can answer. */", "sha": "8abb2a268d4d" }],
       "packages/cli/src/auth-command.ts:692-721": [{ "text": "function loginHelp(): string {", "sha": "c53dcab9885e" }],
       "packages/cli/src/auth-command.ts:770-813": [{ "text": "for (const vendor of VENDORS) {", "sha": "4f29f6ea9668" }],
-      "packages/cli/src/connect/backend.ts:1492-1514": [{ "text": "if (profile.kind === \"anthropic\") {", "sha": "f487062bcd68" }],
+      "packages/cli/src/connect/backend.ts:1507-1529": [{ "text": "if (profile.kind === \"anthropic\") {", "sha": "f487062bcd68" }],
       "packages/cli/src/connect/providers.ts:131-153": [{ "text": "anthropic: {", "sha": "845ed01df587" }],
       "packages/cli/src/connect/store.ts:132-135": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
       "packages/cli/src/connect/store.ts:198-204": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],

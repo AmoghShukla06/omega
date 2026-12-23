@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1057-1086`, `packages/cli/src/connect/backend.ts:1219`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1513-1520`).
+The order and the message: `packages/cli/src/connect/backend.ts:1057-1086`, `packages/cli/src/connect/backend.ts:1234`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1513-1520`).
 
 </details>
 

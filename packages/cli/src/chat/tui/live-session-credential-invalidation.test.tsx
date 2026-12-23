@@ -1480,10 +1480,12 @@ describe("live session credential invalidation, redaction, and logout hardening"
     writeFileSync(
       path.join(customHome, "models.json"),
       JSON.stringify({
+        version: 1,
         providers: {
           bedrock: {
             baseUrl: "https://proxy.example.test/v1",
-            apiKeyEnv: "CUSTOM_BEDROCK_PROXY_KEY",
+            auth: { env: "CUSTOM_BEDROCK_PROXY_KEY" },
+            models: [{ id: "custom-bedrock-1" }],
           },
         },
       }),
@@ -1499,8 +1501,42 @@ describe("live session credential invalidation, redaction, and logout hardening"
     });
     expect(customAfterRemoval.status).toBe("removed");
 
-    // Vertex aliases, keyless local servers, and keyless custom servers (e.g. local vLLM) stay present.
-    for (const vertexAlias of ["vertex", "vertex-ai", "gcp-vertex", "google-vertex"]) {
+    // Custom provider named "google-vertex" is NOT built-in Vertex and keeps custom invalidation.
+    const customVertexHome = makeTempDir("omega-pr-c-custom-google-vertex-");
+    const customVertexEnvWithKey: NodeJS.ProcessEnv = {
+      HOME: customVertexHome,
+      OMEGA_HOME: customVertexHome,
+      CUSTOM_GOOGLE_VERTEX_KEY: ["sk", "custom", "gvertex", "87654321"].join("-"),
+    };
+    writeFileSync(
+      path.join(customVertexHome, "models.json"),
+      JSON.stringify({
+        version: 1,
+        providers: {
+          "google-vertex": {
+            baseUrl: "https://gvertex.example.test/v1",
+            auth: { env: "CUSTOM_GOOGLE_VERTEX_KEY" },
+            models: [{ id: "custom-gvertex-1" }],
+          },
+        },
+      }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    const customVertexSnap = await resolveLiveCredentialSnapshot(
+      "google-vertex",
+      customVertexEnvWithKey,
+    );
+    expect(customVertexSnap.present).toBe(true);
+    expect(customVertexSnap.source).toBe("custom");
+    const customVertexAfterRemoval = await checkLiveCredentialBeforeTurn({
+      vendor: "google-vertex",
+      previousSnapshot: customVertexSnap,
+      env: { HOME: customVertexHome, OMEGA_HOME: customVertexHome },
+    });
+    expect(customVertexAfterRemoval.status).toBe("removed");
+
+    // Built-in Vertex aliases, keyless local servers, and keyless custom servers (e.g. local vLLM) stay present.
+    for (const vertexAlias of ["vertex", "vertex-ai", "gcp-vertex"]) {
       const snap = await resolveLiveCredentialSnapshot(vertexAlias, baseEnv);
       expect(snap.present).toBe(true);
     }
@@ -1513,10 +1549,12 @@ describe("live session credential invalidation, redaction, and logout hardening"
     writeFileSync(
       path.join(vllmHome, "models.json"),
       JSON.stringify({
+        version: 1,
         providers: {
           "local-vllm": {
             baseUrl: "http://127.0.0.1:8000/v1",
             auth: "none",
+            models: [{ id: "local-vllm-model" }],
           },
         },
       }),
@@ -1641,37 +1679,180 @@ describe("live session credential invalidation, redaction, and logout hardening"
     inst.unmount();
   });
 
-  it("handles snowflake and snowflake-cortex credentials cleanly across env and stored sources", async () => {
+  it("handles snowflake-cortex credentials cleanly across env and stored sources", async () => {
     const home = makeTempDir("omega-pr-c-snowflake-");
     const envPat1: NodeJS.ProcessEnv = {
       HOME: home,
       OMEGA_HOME: home,
       SNOWFLAKE_ACCOUNT: "acme-west",
-      SNOWFLAKE_PAT: ["sf", "pat", "first", "112233445566"].join("-"),
+      SNOWFLAKE_CORTEX_PAT: ["sf", "pat", "first", "112233445566"].join("-"),
     };
-    const snapAlias = await resolveLiveCredentialSnapshot("snowflake", envPat1);
     const snapCanonical = await resolveLiveCredentialSnapshot("snowflake-cortex", envPat1);
-    expect(snapAlias.present).toBe(true);
-    expect(snapAlias.source).toBe("env");
     expect(snapCanonical.present).toBe(true);
-    expect(snapAlias.fingerprint).toBe(snapCanonical.fingerprint);
+    expect(snapCanonical.source).toBe("env");
 
     const rotated = await checkLiveCredentialBeforeTurn({
-      vendor: "snowflake",
-      previousSnapshot: snapAlias,
+      vendor: "snowflake-cortex",
+      previousSnapshot: snapCanonical,
       env: {
         ...envPat1,
-        SNOWFLAKE_PAT: ["sf", "pat", "second", "665544332211"].join("-"),
+        SNOWFLAKE_CORTEX_PAT: ["sf", "pat", "second", "665544332211"].join("-"),
       },
     });
     expect(rotated.status).toBe("changed");
 
     const removed = await checkLiveCredentialBeforeTurn({
-      vendor: "snowflake",
-      previousSnapshot: rotated.status === "changed" ? rotated.snapshot : snapAlias,
+      vendor: "snowflake-cortex",
+      previousSnapshot: rotated.status === "changed" ? rotated.snapshot : snapCanonical,
       env: { HOME: home, OMEGA_HOME: home, SNOWFLAKE_ACCOUNT: "acme-west" },
     });
     expect(removed.status).toBe("removed");
+  });
+
+  it("preserves the launch --org flag on credential rebind under managed forceOrgId policy", async () => {
+    const home = makeTempDir("omega-pr-c-org-flag-rebind-");
+    const ws = makeTempDir("omega-pr-c-org-flag-rebind-ws-");
+    const policyFile = path.join(home, "managed-settings.json");
+    writeFileSync(
+      policyFile,
+      JSON.stringify({ auth: { forceOrgId: "acme", allowedProviders: ["openai"] } }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    setManagedSettingsSystemPathForTests(policyFile);
+    const env: NodeJS.ProcessEnv = {
+      HOME: home,
+      OMEGA_HOME: home,
+      OMEGA_MODELS_DEV_REFRESH: "0",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+    const store = new OmegaConnectStore({ env });
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["sk", "orgflag", "first", "11112222"].join("-")),
+    });
+
+    const sentAuthHeaders: string[] = [];
+    const stubFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get("authorization") ?? "";
+      sentAuthHeaders.push(auth);
+      return new Response(
+        JSON.stringify({
+          id: "cmpl-org",
+          model: "gpt-5-mini",
+          choices: [
+            { index: 0, message: { role: "assistant", content: "org-ok" }, finish_reason: "stop" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const messages: string[] = [];
+    const controller = createLiveTuiController({
+      args: ["--no-society-auto", "--backend", "openai", "--model", "gpt-5-mini", "--org", "acme"],
+      workspaceRoot: ws,
+      io: { env, fetch: stubFetch },
+    });
+    try {
+      await controller.start({
+        onMessage: (m) => {
+          messages.push(m.text);
+        },
+        onStreamDelta: () => {},
+        onStreamEnd: () => {},
+        onTool: () => {},
+        onThinking: () => {},
+        onStatus: () => {},
+        onApproval: () => {},
+        onModelOptions: () => {},
+        onExit: () => {},
+      });
+
+      const rotatedKey = ["sk", "orgflag", "second", "33334444"].join("-");
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(rotatedKey),
+      });
+
+      const inv = await controller.invalidateCredentials?.(["openai"]);
+      expect(inv?.invalidatedActive).toBe(true);
+      expect(inv?.note).not.toMatch(/managed policy|requires organization/i);
+
+      controller.submit("ping after rotate with --org");
+      await vi.waitFor(() => expect(messages.join("\n")).toContain("org-ok"), { timeout: 10_000 });
+      expect(sentAuthHeaders.at(-1)).toContain(rotatedKey);
+    } finally {
+      await controller.stop?.();
+    }
+  });
+
+  it("refuses mid-turn quota failover to a secondary account removed or rotated after the turn began", async () => {
+    const home = makeTempDir("omega-pr-c-midturn-failover-");
+    const env: NodeJS.ProcessEnv = { HOME: home, OMEGA_HOME: home };
+    const providerStore = new OmegaProviderStore({ env, dir: home });
+
+    const keyA = ["sk", "midturn", "acctA", "111122223333"].join("-");
+    const keyB = ["sk", "midturn", "acctB", "444455556666"].join("-");
+
+    await providerStore.addAccount({
+      providerId: "openai",
+      label: "primary",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(keyA) },
+      makeDefault: true,
+    });
+    const acctB = await providerStore.addAccount({
+      providerId: "openai",
+      label: "secondary",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(keyB) },
+    });
+
+    const sentHeaders: string[] = [];
+    const stubFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get("authorization") ?? "";
+      sentHeaders.push(auth);
+      if (auth.includes(keyA)) {
+        // Simulate B being removed mid-turn right before A returns 402 quota exhaustion.
+        await providerStore.removeAccount(acctB.id);
+        return new Response(JSON.stringify({ error: { message: "insufficient_quota" } }), {
+          status: 402,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "cmpl-b",
+          model: "gpt-5-mini",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "should-not-send-b" },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const resolved = await resolveConnectBackend({
+      vendor: "openai",
+      model: "gpt-5-mini",
+      env,
+      fetch: stubFetch,
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+
+    await expect(
+      resolved.provider.generate({
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    ).rejects.toThrow(/removed or changed/i);
+    expect(sentHeaders.some((h) => h.includes(keyB))).toBe(false);
   });
 
   it("enforces managed auth.allowedProviders and auth.forceLoginMethod on live credential rebind", async () => {

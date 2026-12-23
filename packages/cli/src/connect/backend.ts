@@ -1104,12 +1104,14 @@ export async function resolveConnectBackend(
     const defaultMethod = configuredAccounts.find((account) => account.status === "active" || account.status === "unverified")?.authMethod;
     const accounts = quotaAccountsToTry(configuredAccounts.filter((account) => account.authMethod === defaultMethod));
     const candidates: Array<{ readonly account: (typeof accounts)[number]; readonly provider: ModelProvider; readonly authMode: ConnectCredential["authMode"] }> = [];
+    const expectedSecrets = new Map<string, { readonly kind: "api-key" | "oauth"; readonly secret: string }>();
     for (const account of accounts) {
       const material = await providerStore.resolveSecret(account.id);
       let credential: ConnectCredential | undefined;
       if (material?.kind === "api-key") {
         const rawKey = material.secret.reveal().trim();
         if (rawKey.length > 0) {
+          expectedSecrets.set(account.id, { kind: "api-key", secret: rawKey });
           credential = {
             vendor,
             authMode: "apiKey",
@@ -1121,6 +1123,7 @@ export async function resolveConnectBackend(
       if (material?.kind === "oauth") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
+          expectedSecrets.set(account.id, { kind: "oauth", secret: rawAccess });
           credential = {
             vendor,
             authMode: "oauth",
@@ -1140,6 +1143,7 @@ export async function resolveConnectBackend(
               ...(next.refreshToken !== undefined ? { refresh: next.refreshToken } : {}),
               ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {})
             });
+            expectedSecrets.set(account.id, { kind: "oauth", secret: next.secret.reveal().trim() });
           });
         }
       }
@@ -1153,6 +1157,17 @@ export async function resolveConnectBackend(
       const provider = withQuotaAccountFallback({
         candidates: candidates.filter((candidate) => candidate.authMode === primaryAuthMode),
         markExhausted: async (accountId, until) => { await providerStore.markQuotaExhausted(accountId, until); },
+        verifyCredential: async (accountId) => {
+          const expected = expectedSecrets.get(accountId);
+          if (expected === undefined) return false;
+          const storedAccount = await providerStore.account(accountId).catch(() => undefined);
+          if (storedAccount === undefined || storedAccount.status === "revoked") return false;
+          const current = await providerStore.resolveSecret(accountId).catch(() => undefined);
+          if (current === undefined || current.kind !== expected.kind) return false;
+          const currentSecret =
+            current.kind === "api-key" ? current.secret.reveal().trim() : current.access.reveal().trim();
+          return currentSecret.length > 0 && currentSecret === expected.secret;
+        },
       });
       return { ok: true, provider, authMode: primaryAuthMode, source: "store", model };
     }

@@ -1177,7 +1177,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         ),
       ).toBe(1);
       const parsedStatus = JSON.parse(statusJsonOut.text()) as { storeError?: string };
-      expect(parsedStatus.storeError).toContain("not valid JSON");
+      expect(parsedStatus.storeError).toMatch(/not valid JSON|invalid JSON/i);
       assertNoLeak(statusJsonOut.text(), "connect.json");
 
       const fastPlainOut = capture();
