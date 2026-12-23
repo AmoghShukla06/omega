@@ -351,7 +351,7 @@ export function notingOwnEdits<Request extends { readonly toolName: string; read
   return async (request, ...rest) => {
     const decision = await approve(request, ...rest);
     if (decision.approved && request.toolName === "edit_file" && request.callId !== undefined) {
-      for (const edit of entriesFor(undoStack, workspaceRoot, request.arguments)) {
+      for (const edit of entriesFor(undoStack, workspaceRoot, ownField(request, "arguments"))) {
         const left = leftFiles.get(edit);
         if (left !== undefined && left === fileState(path.resolve(workspaceRoot, edit.path))) ownNextEdits.set(edit, request.callId);
       }
