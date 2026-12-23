@@ -27,7 +27,7 @@
  */
 
 import { DETERMINERS, extractNounPhraseCandidates } from "../extract/candidates.js";
-import { extractSurfaceRelations } from "../extract/relations.js";
+import { extractSurfaceRelations } from "../extract/relations.js"; import { cutEnd } from "./cut-end.js";
 import {
   DEFAULT_MAX_ENTITIES_PER_EVENT,
   type MemoryEntityKind,
@@ -128,12 +128,12 @@ const INTERROGATIVE_PRO_FORMS = new Set([
  * No path, identifier or URL in any language ends in a bare `.` or `:`, so nothing legitimate is lost.
  */
 export function normalizeEntityName(value: string): string {
-  return value
+  const started = value
     .trim()
     .toLowerCase()
-    .replace(/^[^a-z0-9_./:-]+/, "")
-    .replace(/[^a-z0-9_./:-]+$/, "")
-    .replace(/[.:]+$/, "")
+    .replace(/^[^a-z0-9_./:-]+/, "");
+  const name = cutEnd(started, /[^a-z0-9_./:-]/);
+  return cutEnd(name, /[.:]/)
     .replace(/\s+/g, " ")
     .trim();
 }
