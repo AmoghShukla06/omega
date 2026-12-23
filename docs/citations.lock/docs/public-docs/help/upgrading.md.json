@@ -9,7 +9,7 @@
       "packages/cli/scripts/apply-bundle-swap.sh:177-204": [{ "text": "KEEP_FAILURE=\"\"", "sha": "53fd907be770" }],
       "packages/cli/src/auth-claude-routes.ts:294-342": [{ "text": "/**", "sha": "253e4c991521" }],
       "packages/cli/src/auth-claude-routes.ts:69-174": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "3fdec5387945" }],
-      "packages/cli/src/auth-command.ts:1398-1429": [{ "text": "const vendor = vendorFromArgs(rest, env);", "sha": "c54c53286aee" }],
+      "packages/cli/src/auth-command.ts:1425-1456": [{ "text": "const vendor = vendorFromArgs(rest, env);", "sha": "c54c53286aee" }],
       "packages/cli/src/backend-provider.ts:36": [{ "text": "if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend", "sha": "51b6b8df5600" }],
       "packages/cli/src/backend-provider.ts:51-57": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
       "packages/cli/src/chat-command/provider-flag-refusal.ts:37-75": [{ "text": "/** The refusal of a `--provider` given to `omega chat`: the backend it meant, or the closest ones. */", "sha": "2472aa49ac42" }],

@@ -1961,7 +1961,7 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1790",
+        "packages/cli/src/auth-command.ts:1817",
         "packages/cli/src/chat/backend-resolution.ts:178",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
@@ -4662,8 +4662,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:755",
         "packages/cli/src/auth-command.ts:756",
+        "packages/cli/src/auth-command.ts:757",
         "packages/cli/src/chat/backend-resolution.ts:210",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
@@ -6042,8 +6042,8 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:618",
-        "packages/cli/src/auth-command.ts:1413",
+        "packages/cli/src/auth-command.ts:619",
+        "packages/cli/src/auth-command.ts:1440",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1277",
         "packages/cli/src/chat/managed-launch-policy.ts:157",
@@ -6397,8 +6397,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:883",
-        "packages/cli/src/auth-command.ts:2267",
+        "packages/cli/src/auth-command.ts:896",
+        "packages/cli/src/auth-command.ts:2294",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:1098",
         "packages/cli/src/connect/known-secret-values.ts:30",

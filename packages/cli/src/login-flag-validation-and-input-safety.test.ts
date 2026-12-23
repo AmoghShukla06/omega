@@ -234,9 +234,9 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       secret: new RedactedSecret(fakeKey("tok", "corp", "sso", "oauth", "9999"), "corp-sso-oauth"),
     });
 
-    // No vendor: lists stored credentials (including config-declared OAuth) without removing Anthropic.
+    // Interactive no vendor: lists stored credentials (including config-declared OAuth) without removing Anthropic.
     const bareErr = capture();
-    const bareCode = await authCommand(["logout"], makeIo({ stderr: bareErr.stdout }));
+    const bareCode = await authCommand(["logout"], makeIo({ stderr: bareErr.stdout, isTty: true }));
     expect(bareCode).toBe(2);
     expect(bareErr.text()).toContain("openai");
     expect(bareErr.text()).toContain("corp-sso");
@@ -1438,5 +1438,62 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     } finally {
       rmSync(bomHome, { recursive: true, force: true });
     }
+  });
+
+  it("keeps 1.9.0 compatibility for non-interactive bare auth logout, --json, and ignored logout flags", async () => {
+    const store = new OmegaConnectStore({ dir: home });
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "apiKey",
+      secret: new RedactedSecret(fakeKey("sk", "ant", "compat", "11112222"), "anthropic-apiKey"),
+    });
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(fakeKey("sk", "oai", "compat", "33334444"), "openai-apiKey"),
+    });
+    await store.setCredential({
+      vendor: "groq",
+      authMode: "apiKey",
+      secret: new RedactedSecret(fakeKey("gsk", "groq", "compat", "55556666"), "groq-apiKey"),
+    });
+
+    // Non-interactive `omega auth logout` without a vendor removes anthropic (exit 0) with one stderr warning.
+    const bareOut = capture();
+    const bareErr = capture();
+    expect(
+      await authCommand(
+        ["logout"],
+        makeIo({ stdout: bareOut.stdout, stderr: bareErr.stdout, isTty: false }),
+      ),
+    ).toBe(0);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect((await store.load()).credentials.openai).toBeDefined();
+    expect(bareErr.text().trim().split("\n")).toHaveLength(1);
+    expect(bareErr.text()).toMatch(/pass a vendor name/i);
+
+    // `omega auth logout openai --json` accepts --json, removes the key, and exits 0.
+    const jsonOut = capture();
+    const jsonErr = capture();
+    expect(
+      await authCommand(
+        ["logout", "openai", "--json"],
+        makeIo({ stdout: jsonOut.stdout, stderr: jsonErr.stdout }),
+      ),
+    ).toBe(0);
+    expect((await store.load()).credentials.openai).toBeUndefined();
+    expect(jsonErr.text()).toBe("");
+
+    // Extra unrecognized flags alongside an explicit vendor warn on stderr instead of exiting 2 and leaving the key.
+    const extraOut = capture();
+    const extraErr = capture();
+    expect(
+      await authCommand(
+        ["logout", "groq", "--quiet"],
+        makeIo({ stdout: extraOut.stdout, stderr: extraErr.stdout }),
+      ),
+    ).toBe(0);
+    expect((await store.load()).credentials.groq).toBeUndefined();
+    expect(extraErr.text()).toMatch(/ignoring unrecognized logout option --quiet/i);
   });
 });
