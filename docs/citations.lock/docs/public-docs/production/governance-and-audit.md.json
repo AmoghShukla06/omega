@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/production/governance-and-audit.md": {
       "packages/cli/src/audit-command.ts:56-174": [{ "text": "export async function auditCommand(", "sha": "36de6b79d763" }],
-      "packages/cli/src/skill-command.ts:188-231": [{ "text": "} catch (e) {", "sha": "16b38ac29f39" }],
+      "packages/cli/src/skill-command.ts:188-232": [{ "text": "} catch (e) {", "sha": "58fde1e5e337" }],
       "packages/core/src/audit-chain-verify.ts:32-36": [{ "text": "export const OMEGA_AUDIT_CHAIN_BREAK_REASONS = [", "sha": "8d26e0542ee1" }],
       "packages/core/src/audit-chain-verify.ts:91-119": [{ "text": "function verifyLinkage(entries: readonly OmegaAuditLogEntry[], key?: Buffer): OmegaAuditLogChainBreak | undefined {", "sha": "41049bf0e082" }],
       "packages/core/src/audit-chain-verify.ts:95-98": [{ "text": "// A keyed (hmac) entry CANNOT be trusted without the key — treat as a break rather than silently passing.", "sha": "372e92557801" }],

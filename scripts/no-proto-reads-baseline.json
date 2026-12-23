@@ -12577,15 +12577,6 @@
     },
     {
       "file": "packages/cli/src/plugin-command.ts",
-      "fn": "addPlugin",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
       "fn": "inspectPlugin.<anonymous>",
       "category": "proto-read",
       "field": "url",

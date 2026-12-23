@@ -494,8 +494,8 @@ export function readPluginRegistry(
     return EMPTY_OMEGA_PLUGIN_REGISTRY;
   }
   const registry = parseOmegaPluginRegistry(raw, (value) => {
-    const parsed = parseOmegaPluginManifest(value);
-    return parsed.ok ? parsed.manifest : undefined;
+    const parsed = parseOmegaPluginManifest(value), usable = parsed.ok ? parsed : parseOmegaPluginManifest(withPrintableText(value));
+    return usable.ok ? usable.manifest : undefined;
   });
   if (registry.plugins.length < record["plugins"].length) {
     onFailure?.(`${record["plugins"].length - registry.plugins.length} of ${record["plugins"].length} entries are invalid`);
@@ -613,3 +613,12 @@ function matchesEarlierManifestForm(plugin: InstalledOmegaPlugin, current: Extra
     omegaPluginIntegrity(notLoaded, integrity.files, options)
   ].some((form) => form.fingerprint === plugin.integrity.fingerprint);
 }
+/**
+ * A stored manifest with its text's control characters written out. An earlier version installed manifests whose names hold
+ * them; read this way, such a plugin is still listed and can be removed, and the other plugins stay changeable. It is never
+ * started: its manifest on disk is refused, so its integrity check answers unreadable.
+ */
+function withPrintableText(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value ?? null), (_key, item: unknown) => (typeof item === "string" ? printableLine(item) : item));
+}
+import { printableLine } from "./chat/terminal-text-sanitizer.js";

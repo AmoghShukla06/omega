@@ -128,7 +128,7 @@ export async function runCommand(id: string, checkout: HubCheckout, options: Hub
     if (blocked.text) io.out(blocked.text);
     if (!blocked.proceed) return 1;
   }
-  const question = manifest && manifest.author?.kind !== "maintainer" ? `This runs code from ${located.label} (by @${manifest.author?.github}) on your machine. Continue?` : undefined;
+  const question = manifest && manifest.author?.kind !== "maintainer" ? `This runs code from ${consentText(located.label)} (by @${consentText(String(manifest.author?.github), CONSENT_NAME_MAX)}) on your machine. Continue?` : undefined;
   return runEntry(located, checkout, options, io, question);
 }
 
@@ -162,7 +162,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
         out(`${question}\nPass --yes to run it without a terminal prompt.\n`);
         return 2;
       }
-      if (!(await io.confirm(`${question} [y/N] `))) {
+      if (!(await io.confirm(wrapOutside(`${question} [y/N] `, terminalColumns())))) {
         out("Not run.\n");
         return 1;
       }
@@ -171,7 +171,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
   const filesRoot = filesRootOf(checkout.repoRoot, located.dir, manifest);
   const filesEnv: Record<string, string> = filesRoot !== located.dir ? { OMEGA_HUB_FILES: filesRoot } : {};
   if (options.live === undefined) {
-    out(`Keyless run of ${manifest.id}. ${manifest.demo?.caption ?? DEFAULT_CAPTIONS[manifest.models.keyless]}\nRunning ${located.label}.\n\n`);
+    out(`Keyless run of ${consentText(String(manifest.id), CONSENT_NAME_MAX)}. ${consentText(manifest.demo?.caption ?? DEFAULT_CAPTIONS[manifest.models.keyless])}\nRunning ${consentText(located.label)}.\n\n`);
     const args = runnerArgv(manifest.run.keyless, checkout, "keyless", options.args);
     return normalizeExit(await spawnRun(args, { cwd: located.dir, env: keylessEnv(io.env, { ...filesEnv, ...childNodePath }, checkout, (manifest.keys ?? []).map((key) => key.name)) }));
   }
@@ -217,7 +217,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
   if (statuses.length > 0) {
     out(`Keys for ${model}:\n`);
     for (const status of statuses) {
-      out(status.set ? `  ${status.name}  set\n` : `  ${status.name}  missing  (${(status.why ?? "needed by this model").replace(/[.]$/, "")}${status.get ? `; get it at ${status.get}` : ""})\n`);
+      out(status.set ? `  ${status.name}  set\n` : `  ${status.name}  missing  (${consentText(status.why ?? "needed by this model").replace(/[.]$/, "")}${status.get ? `; get it at ${consentText(status.get)}` : ""})\n`);
     }
   }
   const missing = statuses.filter((status) => !status.set);
@@ -239,3 +239,4 @@ const normalizeExit = (code: number) => (code === 0 ? 0 : 1);
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedValue } from "../environment-variable-name.js";
 import { modelRefusal } from "../model-policy.js";
+import { CONSENT_NAME_MAX, consentText, terminalColumns, wrapOutside } from "../consent-text.js";

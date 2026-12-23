@@ -197,7 +197,7 @@ describe("the trust card of a folder whose path does not fit the window", () => 
     async (_name, columns, rows, names, expected) => {
       const { window, keys, drawn, approved, trust } = await openCard(columns, rows, names);
       expect(packed(window.screen())).toContain("z-END");
-      expect(packed(window.screen())).toContain("cut");
+      expect(packed(window.screen())).toContain("\u2026");
       await keys.press(UP);
       const screen = window.screen().join("\n");
       expect(screen).toMatch(rows > 17 ? /❯ trust this directory/u : /Selected: trust/u);
@@ -225,6 +225,23 @@ describe("the trust card of a folder whose path does not fit the window", () => 
       if (announce) await pause(200);
       await trust();
       expect(approved()).toEqual([]);
+    },
+    20_000,
+  );
+
+  it.each([
+    ["at once approves no provider", 0, []],
+    ["when the card is laid out again but may not be painted yet approves no provider", 40, []],
+    ["after a while approves those on the screen", 600, ["p1", "p2"]],
+  ] as const)(
+    "Enter after the window grew, %s",
+    async (_name, wait, expected) => {
+      const { window, keys, approved, trust } = await openCard(80, 30, ["plain"]);
+      await keys.press(UP);
+      window.resize(100, 34, true);
+      if (wait > 0) await pause(wait);
+      await trust();
+      expect(approved()).toEqual(expected);
     },
     20_000,
   );

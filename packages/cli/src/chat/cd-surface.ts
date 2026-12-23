@@ -94,13 +94,13 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const env = input.env ?? input.io.env ?? process.env;
   const current = path.resolve(input.workspaceRoot);
   const say = (receipt: Record<string, unknown>, human: string): void => {
-    writeOut(input.io, json ? `${JSON.stringify({ cd: receipt })}\n` : `${human}\n`);
+    writeOut(input.io, json ? `${JSON.stringify({ cd: receipt })}\n` : `${outsideLines([human], input.io.stdout)}\n`);
   };
   if (rawTarget.length === 0) {
     if (json) {
       writeOut(input.io, `${JSON.stringify({ commandError: { protocol: CD_COMMAND_ERROR_PROTOCOL, input: "/cd", token: "/cd", reason: "missing-arguments", detail: "missing folder", valid: ["/cd <dir>", "/cd <dir> --json"], current } })}\n`);
     } else {
-      writeOut(input.io, `\n  This chat is in ${current}.\n  Move it with /cd <dir>: Omega asks for trust there and keeps the history.\n`);
+      writeOut(input.io, wrapOutside(`\n  This chat is in ${printableName(current)}.\n  Move it with /cd <dir>: Omega asks for trust there and keeps the history.\n`, terminalColumns(input.io.stdout)));
     }
     return;
   }
@@ -187,7 +187,7 @@ async function askTrust(input: CdSlashCommandInput, target: string, json: boolea
   const answer = await withControlPrompt(input.promptIo, {
     ...(signal !== undefined ? { signal } : {})
   }, (session) => session.readLine(() => {
-    writeOut(input.io, `\n  ${target} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.${connects}\n  Trust it and move this chat there? [y/N] › `);
+    writeOut(input.io, wrapOutside(`\n  ${printableName(target)} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.${connects}\n  Trust it and move this chat there? [y/N] › `, terminalColumns(input.io.stdout)));
   })).catch(() => undefined);
   if (answer === undefined) return "no-answer";
   return /^(y|yes)$/i.test(answer.trim()) ? "yes" : "no";
@@ -200,3 +200,6 @@ function isDirectory(dir: string): boolean {
     return false;
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { outsideLines, printableName, terminalColumns, wrapOutside } from "../consent-text.js";
