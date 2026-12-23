@@ -24,6 +24,8 @@ export interface DiffEdit {
   readonly previousNotUtf8?: true;
   /** The id of the tool call. A provider can repeat one, or send none. */
   readonly callId?: string;
+  /** Made by file_write. The chat holds old bytes only for those. */
+  readonly write?: true;
 }
 export interface DiffTurn {
   readonly turn: number;
@@ -75,6 +77,7 @@ export function diffEditOf(
     ...(typeof previous === "string" || previous === null ? { previousSha256: previous } : {}),
     ...(ownField(evidence, "previousNotUtf8") === true ? { previousNotUtf8: true } : {}),
     ...(result.id !== undefined ? { callId: result.id } : {}),
+    ...(result.name === "file_write" ? { write: true } : {}),
   };
 }
 
@@ -101,6 +104,7 @@ export function noteUndoneFromBytes(
   const at = later
     .map(
       (edit) =>
+        edit.write === true &&
         edit.previousSha256 === before &&
         (edit.callId === undefined || write.callId === undefined || edit.callId === write.callId),
     )
