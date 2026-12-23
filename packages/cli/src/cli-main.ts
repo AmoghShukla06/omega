@@ -967,7 +967,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
     await ensureOmegaUserDataMigrated({
       env: process.env,
-      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(),
+      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(), extraMemoryStorePaths: command === "chat" ? [] : [valueAfter(args, "--memory-store") ?? ""].filter((file) => path.basename(path.dirname(path.resolve(file))) === ".omega"), // a project's file only; chat upgrades its own
       notice: (line) => {
         process.stderr.write(`${line}\n`);
       }
@@ -3468,7 +3468,7 @@ async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<numb
     throw new Error(`Delegated-work record is ${profileRecord.kind}, expected team_optimization_profile: ${recordId}`);
   }
   const promotionComparisonMetadata = await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
-  const memory = new FileMemoryStore(memoryStorePath);
+  const memory = openNamedMemoryFile(memoryStorePath);
   const result = await materializeDelegatedWorkTeamOptimizationMemoryRecord(
     memory,
     profileRecord.artifact,
@@ -3550,7 +3550,7 @@ async function delegatedWorkResponderPolicyOptimizationMemory(args: string[]): P
   if (!isOmegaInteractiveWorkerResponderPolicyOptimizationProfile(profileRecord.artifact)) {
     throw new Error(`Delegated-work record is ${profileRecord.kind}, expected responder_policy_optimization_profile: ${recordId}`);
   }
-  const memory = new FileMemoryStore(memoryStorePath);
+  const memory = openNamedMemoryFile(memoryStorePath);
   const result = await materializeInteractiveWorkerResponderPolicyOptimizationMemoryRecord(
     memory,
     profileRecord.artifact,
@@ -4680,7 +4680,7 @@ async function delegatedWorkTeamOptimizationMemoryRecord(
   memoryRecordId: string,
   includeUnready: boolean
 ): Promise<MemoryRecord | undefined> {
-  const records = await new FileMemoryStore(memoryStorePath).list();
+  const records = await openNamedMemoryFile(memoryStorePath).list();
   if (memoryRecordId !== "latest") {
     return records.find((record) => record.id === memoryRecordId);
   }
@@ -12227,6 +12227,6 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
-import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";

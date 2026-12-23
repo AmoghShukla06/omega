@@ -35,7 +35,7 @@ import type {
   ChatLearnedView,
   ChatMemoryRecordView
 } from "./types.js";
-import { chatOutputColumns } from "./terminal-io.js";
+import { chatOutputColumns } from "./terminal-io.js"; import { memoryFileProblem, memoryFileRefusal } from "../memory-file-problem.js";
 import { type ChatStyle, chatStyle, resolveChatColor, sectionRule } from "./theme.js";
 import { oneLine, truncateText, writeOut } from "./utils.js"; import { memoryRankingPhrase } from "../memory-ranking-words.js";
 import {
@@ -49,7 +49,7 @@ import {
 } from "./living-memory-bridge.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
-const TRANSPARENCY_COMMANDS = new Set([
+export const TRANSPARENCY_COMMANDS: ReadonlySet<string> = new Set([
   "/memory",
   "/memories",
   "/learned",
@@ -189,7 +189,7 @@ async function handleTransparencyCommand(line: string, ctx: TransparencyContext,
   if (parsed.unexpectedArgs !== undefined) {
     writeOut(commandCtx.io, formatUnexpectedTransparencyArgs(parsed.token, parsed.input, parsed.unexpectedArgs, commandCtx));
     return;
-  }
+  } const refusal = memoryFileRefusal(ctx.memory, "read"); if (refusal !== undefined) throw refusal; // a held file: the reason, before any command reads "nothing found"
   switch (parsed.token) {
     case "/memory":
     case "/memories":
@@ -448,7 +448,7 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
     ...(result.masked !== undefined ? { masked: result.masked } : {}),
     ...(result.ok && result.id !== undefined
       ? { id: result.id, ...(result.checkedAgainst !== undefined ? { checkedAgainst: result.checkedAgainst } : {}) }
-      : { reason: rememberFailureReason(result.failure) })
+      : { reason: result.reason ?? rememberFailureReason(result.failure) })
   }));
 }
 
@@ -588,7 +588,7 @@ async function handleMemorySearch(query: string, input: string, ctx: Transparenc
       sessionId: ctx.sessionId,
       limit: MEMORY_SEARCH_LIMIT
     });
-  } catch {
+  } catch (error) { if (memoryFileProblem(error) !== undefined) throw error;
     writeOut(ctx.io, formatMemorySearchGuidanceReceipt(query, input, ctx, "memory search failed for the current chat store"));
     return;
   }
@@ -632,7 +632,7 @@ async function handleMemoryOps(id: string, input: string, ctx: TransparencyConte
   let ops: MemoryOperation[] = [];
   try {
     ops = await connector.listOperations({ memoryId: id, limit: 25 });
-  } catch {
+  } catch (error) { if (memoryFileProblem(error) !== undefined) throw error;
     writeOut(ctx.io, formatMemoryOpsGuidanceReceipt(id, input, ctx, "memory operation log failed for the current chat store"));
     return;
   }
@@ -813,7 +813,7 @@ async function handleRollback(id: string, input: string, ctx: TransparencyContex
   let removed = false;
   try {
     removed = await ctx.memory.delete(id, { actor, identity: record }); // as the record's own owner: it removes that record and no other
-  } catch {
+  } catch (error) { if (memoryFileProblem(error) !== undefined) throw error;
     removed = false;
   }
   if (ctx.json) {

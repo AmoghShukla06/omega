@@ -1,7 +1,6 @@
 import {
   DreamingEngine,
   DreamScheduler,
-  FileMemoryStore,
   parseDreamDurationMs,
   type DreamReceipt,
   type DreamRollbackResult,
@@ -15,6 +14,7 @@ import {
   MEMORY_DREAM_SCHEDULE_USAGE,
   MEMORY_DREAM_STATUS_USAGE
 } from "./memory-dream-usage.js";
+import { openMemoryFile, requireWritableMemory } from "./project-memory-store.js";
 
 const DEFAULT_MEMORY_STORE = ".omega/memory.json";
 const VALID_SCOPES = new Set<MemoryScope>(["global", "org", "workspace", "agent", "user", "session"]);
@@ -130,13 +130,13 @@ export async function memoryDreamCommand(
 
   const json = rest.includes("--json");
   const storePath = storePathOf(rest);
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const engine = new DreamingEngine({ store, storeFilePath: storePath });
   const scheduler = new DreamScheduler({ engine });
   await scheduler.loadConfig();
 
   if (subcommand === "run") {
-    const dryRun = rest.includes("--dry-run");
+    const dryRun = rest.includes("--dry-run"); if (!dryRun) requireWritableMemory(store);
     const maxCostUsd = parseOptionalNumber(flagValue(rest, "--max-cost"), "--max-cost");
     const maxTokens = parseOptionalNumber(flagValue(rest, "--max-tokens"), "--max-tokens");
     const rawScope = flagValue(rest, "--scope");
@@ -220,7 +220,7 @@ export async function memoryDreamCommand(
     if (!dreamId) {
       throw new Error(`Missing <dreamId>. Usage: ${MEMORY_DREAM_ROLLBACK_USAGE}`);
     }
-    const result = await engine.rollbackDreamCycle(dreamId);
+    requireWritableMemory(store); const result = await engine.rollbackDreamCycle(dreamId);
     if (json) {
       io.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {

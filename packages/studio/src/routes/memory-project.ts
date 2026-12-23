@@ -178,7 +178,7 @@ export const projectMemoryRoutes: readonly StudioRoute[] = [{
       const receipts = await verifiablyDeleteMemories(store, ids, { reason: "Erasure request through the project memory erase route", requestedBy: studioReceiptActor(context) });
       const json: JsonObject[] = receipts.map((receipt) => memoryDeletionReceiptToJson(receipt));
       answer = { erased: receipts.filter((receipt) => receipt.deleted).length, verified: receipts.filter((receipt) => receipt.verified).length, receipts: json };
-    } catch {
+    } catch (error: unknown) { if (own(error, "name") === "MemoryFileReadOnlyError") throw new StudioProtocolError("storage_unavailable", "This server only reads the project memory file. Nothing was erased; the line omega serve printed at start says why.", 503);
       // A store that fails part way has erased some of the selection: say how many (counts only, of the operator's own
       // selection), so the operator erases again with the same selection to finish and receive the remaining receipts.
       const left = await store.list().then((records) => records.filter((record) => ids.includes(record.id)).length, () => undefined);

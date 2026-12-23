@@ -30,7 +30,7 @@
       "packages/cli/src/chat/background-runtime.ts:1699": [{ "text": "if (ownField(task, \"scriptLane\") !== undefined) return refuse(\"script_lane\");", "sha": "ff0bc659931d" }],
       "packages/cli/src/chat/deferred-tools-provider.ts:190-192": [{ "text": "if (message.role === \"tool\" && message.name === TOOL_SEARCH_TOOL_NAME) {", "sha": "cba6fc6da04f" }],
       "packages/cli/src/chat/deferred-tools-provider.ts:214-222": [{ "text": "if (usedBrowser || BROWSER_INTENT_PATTERNS.some((pattern) => pattern.test(userText))) {", "sha": "edc2eeeb6519" }],
-      "packages/cli/src/chat/directory-trust.ts:682-684": [{ "text": "/** TUI-B08 (X15) — Esc on the launch card: `reduced` is held for this session only, and nothing is saved. */", "sha": "5fa65eeec2f2" }],
+      "packages/cli/src/chat/directory-trust.ts:682-684": [{ "text": "/** TUI-B08 (X15) — Esc on the launch card: `reduced` is held for this session only, and nothing is saved. */", "sha": "4700947fd7df" }],
       "packages/cli/src/chat/operator-state.ts:90": [{ "text": "export const PLAN_MODE_REFUSAL_PREFIX = \"plan mode (read-only):\";", "sha": "86f7c5e78e2d" }],
       "packages/cli/src/chat/orchestration-script-approval.ts:55-58": [{ "text": "export function orchestrationOptionsSha256(runId: string | undefined, caps: OrchestrationScriptCardCaps): string {", "sha": "4a5ac1739971" }],
       "packages/cli/src/chat/orchestration-script-card.ts:140-147": [{ "text": "const laneCaps = orchestrationRunLaneCaps(limits);", "sha": "cdb3c28a85a1" }, { "text": "const laneCaps = orchestrationRunLaneCaps(limits);", "sha": "cdb3c28a85a1" }],

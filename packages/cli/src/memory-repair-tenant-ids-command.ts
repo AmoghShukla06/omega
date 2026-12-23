@@ -31,7 +31,7 @@ import {
 import { requestsHelp } from "./cli-command-help.js";
 import { openMemoryDatabaseReadOnly } from "./memory-audit-global-command.js";
 import type { MemoryCommandIo } from "./memory-command.js";
-import { MEMORY_REPAIR_TENANT_IDS_USAGE } from "./memory-repair-tenant-ids-usage.js";
+import { MEMORY_REPAIR_TENANT_IDS_USAGE } from "./memory-repair-tenant-ids-usage.js"; import { openMemoryFile } from "./project-memory-store.js";
 
 const DEFAULT_STORE = ".omega/memory.json";
 const SQLITE_HEADER = "SQLite format 3\u0000";
@@ -73,7 +73,7 @@ export async function memoryRepairTenantIdsCommand(args: string[], io: MemoryCom
   };
   let report: MemoryHeldTenantIdRepairReport;
   if (format === "json") {
-    report = await repairMemoryHeldTenantIds(new FileMemoryStore(parsed.store), options);
+    report = await repairMemoryHeldTenantIds(openMemoryFile(parsed.store), options);
   } else if (parsed.apply) {
     const store = await SqliteMemoryStore.open(parsed.store);
     try {

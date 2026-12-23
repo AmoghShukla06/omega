@@ -2103,6 +2103,10 @@
       "group": "Internal names (not settings)",
       "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:1436-1452`)."
     },
+    "OMEGA_MEMORY_FILE_ENCRYPTION": {
+      "group": "Stores and paths",
+      "description": "Decides whether `omega` encrypts a clear-text memory file from an older release when it opens it. Unset: yes in a [trusted folder](../chat/sandbox-and-safety-trust.md), unless git tracks the file. A file it leaves in clear text is read, not written, by the commands you point at it. `true` includes a file git tracks. `false` leaves every such file as it is. `FileMemoryStore` does not read this variable."
+    },
     "OMEGA_MEMORY_FILE_KEY": {
       "group": "Stores and paths",
       "description": "Supplies the 32-byte AES-256-GCM key for `FileMemoryStore` as base64 or 64 hexadecimal digits when neither `key` nor `keyFile` is configured; empty or unset uses the key file beside the store (`packages/memory/src/stores/memory-file-encryption.ts:295-301`)."

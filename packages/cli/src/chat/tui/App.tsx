@@ -4228,7 +4228,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
                 : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
             });
-          }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
+          }).catch((error: unknown) => dispatch({ type: "system", text: `◇  ${memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten"}` }));
         };
         if (opts?.confirm === true) {
           const pending = pendingForgetQueryRef.current;
@@ -4260,7 +4260,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             type: "system",
             text: `◇  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
           });
-        }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
+        }).catch((error: unknown) => dispatch({ type: "system", text: `◇  ${memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten"}` }));
       },
       remember: (fact: string) => {
         // D4 — `/remember <fact>` durably persists a user-fact and CONFIRMS the write by reading it back,
@@ -4277,7 +4277,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             text: res.ok
               ? `◇ remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
                 (res.masked !== undefined ? `\nmemory: masked ${res.masked.kinds.join(", ")} in saved fact. ${res.masked.optIn}` : "")
-              : "◇ couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
+              : `◇ ${res.reason ?? "couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again."}`,
           });
         }).catch(() => dispatch({ type: "system", text: "◇ couldn't save that just now." }));
       },
@@ -6332,7 +6332,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {

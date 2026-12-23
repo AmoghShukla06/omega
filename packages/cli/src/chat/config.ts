@@ -3,7 +3,7 @@ import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -658,7 +658,7 @@ export function loadChatConfigWithDiagnostics(
   // (preserving the fix-pass quarantine behavior — the next real write still quarantines it).
   if (options.migrate !== false) {
     try {
-      migrateProjectChatConfigFile(workspaceRoot);
+      migrateProjectChatConfigFile(workspaceRoot, { env });
     } catch {
       // swallow — durability of the version stamp is optional; the live config still loads
     }
@@ -720,11 +720,11 @@ export function loadChatConfigWithDiagnostics(
  */
 export function migrateProjectChatConfigFile(
   workspaceRoot: string,
-  options: { readonly now?: () => Date } = {}
+  options: { readonly now?: () => Date; readonly env?: NodeJS.ProcessEnv } = {}
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
-  // Loading a workspace with no project config must not create `.omega/` in it.
-  if (!existsSync(file)) return { migrated: false };
+  // Loading a workspace with no project config must not create `.omega/` in it, and nothing in a folder is written, a lock included, before it is trusted.
+  if (!existsSync(file) || projectConfigHold(file, options.env) !== undefined) return { migrated: false };
   return withChatConfigFileLock(file, () => {
     const raw = readJsonFileSafely(file);
     if (raw === undefined || Array.isArray(raw)) {
