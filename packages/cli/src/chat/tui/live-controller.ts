@@ -1785,6 +1785,8 @@ export interface LiveControllerOptions {
   readonly headless?: boolean;
   /** Opt-in automatic per-turn model selection mode. */
   readonly autoModel?: boolean;
+  /** The saved provider this chat runs on because nothing named one; its first line says which (`unnamed-model.ts`). */
+  readonly storedChoice?: StoredChatChoice;
 }
 
 /**
@@ -5774,6 +5776,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       mode: modeFn(),
       ...effortStatusFn(),
     });
+    if (switchOptions.automatic !== true) await rememberChatVendor(options.io.env ?? process.env, resolved.rebind.vendor);
     return {
       ok: true,
       vendor: resolved.rebind.vendor,
@@ -8933,6 +8936,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
         // the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine).
+        if (options.storedChoice !== undefined) {
+          h.onMessage({ id: "sys-stored-choice", role: "system", text: storedChatChoiceLine(options.storedChoice, model) });
+        }
         if (resumedTranscript.length === 0) {
           const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
@@ -14527,3 +14533,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";

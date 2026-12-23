@@ -176,7 +176,7 @@ export interface ChatStartupRuntime {
    * Benchmark route witnesses attest THIS name: a campaign declares the requested route, while the
    * resolved provider identity travels in the witness's provider fields.
    */
-  readonly requestedBackend: string | undefined;
+  readonly requestedBackend: string | undefined; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string;
   /** True only when no backend was configured and the implicit echo fallback answered resolution. */
   readonly keylessFallback: boolean;
 }
@@ -444,7 +444,7 @@ export async function resolveChatStartupRuntime(
   const workspaceRoot = chatWorkspaceRoot(args, io);
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config);
+  const cfgArgs = augmentArgsWithConfig(args, config); const storedChoice = io.provider === undefined ? await storedChatChoice(cfgArgs, io.env ?? process.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
@@ -525,7 +525,7 @@ export async function resolveChatStartupRuntime(
   const activeProviderId = provider.id;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
-  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
+  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend")); if (chatVendor !== undefined) await rememberChatVendor(io.env ?? process.env, chatVendor);
   const liveTerminalUx = buildChatStartupLiveTerminalUx({
     json,
     rich,
@@ -552,7 +552,7 @@ export async function resolveChatStartupRuntime(
       activeProviderId,
       chatVendor,
       liveTerminalUx,
-      requestedBackend,
+      requestedBackend, ...(storedChoice !== undefined ? { storedChoiceLine: storedChatChoiceLine(storedChoice, model) } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -762,3 +762,4 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";

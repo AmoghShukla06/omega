@@ -416,6 +416,10 @@ A running server's row reads `● <n>. Ollama (local)  qwen3:8b · running · 2 
 
 A model the server does not have, a server with no models and a server that does not answer are refused with the command to run, such as `` run `ollama pull qwen3` ``. The model does not change. When no cloud provider is set up, the setup chooser's quick setup offers a running local server.
 
+### Which model answers without a flag
+
+A provider you signed in to, or whose key you saved with `omega login`, answers a plain `omega chat` in the full screen, with `--no-tui`, from piped input, with a prompt argument and with `--json`. The chat's first line says which, for example `Using OpenAI (gpt-4o) with your saved key.` A script reads that line on stderr. With several saved providers it is the one you used last, else the first in the order `omega setup` lists them, and the line says how to change it. `--backend`, `--model` and a backend saved in the chat config come first, and `--backend echo` stays offline.
+
 ### When no model is in use
 
 Closing the setup chooser with Esc says what the chat runs. With no model in use and a key in your environment, its last sentence is `OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it.` A key saved by `omega login` reads `credential found (saved in Omega)` instead, and a running local server `is running`. With a model in use, it is `<provider> is ready.`

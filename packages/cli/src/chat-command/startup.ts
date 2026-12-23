@@ -161,6 +161,13 @@ export async function resolveChatCommandStartup(
     }
   }
 
+  const choiceLine = startup.runtime.storedChoiceLine;
+  if (choiceLine !== undefined) {
+    startupActivity.stop();
+    // Beside the answer on stderr for a script; at a terminal on the stream the activity line was on, so neither cuts the other.
+    if (startupActivityEnabled) writeOut(io, `  ${choiceLine}\n`);
+    else (io.stderr ?? process.stderr).write(`omega: ${choiceLine}\n`);
+  }
   return { kind: "ready", startup, startupActivity, stdin: continuation };
 }
 

@@ -9,8 +9,7 @@ import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-ro
 import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
-import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
-import type { ConnectVendor } from "../../connect/store.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
@@ -160,10 +159,9 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         ? (connectCfg["credentials"] as Record<string, unknown>)
         : undefined;
     if (creds !== undefined) {
-      const firstVendor = Object.keys(creds).find(
-        (v): v is ConnectVendor =>
-          v in DEFAULT_MODELS && creds[v] !== undefined && creds[v] !== null,
-      );
+      const saved = CONNECT_VENDORS.filter((v) => creds[v] !== undefined && creds[v] !== null);
+      const last = readJsonSafe(path.join(omegaDir, "chat-model-choice.json"))?.["lastVendor"];
+      const firstVendor = saved.find((v) => v === last) ?? saved[0]; // the order `storedChatChoice` applies
       if (firstVendor !== undefined) {
         backend = firstVendor;
         model = DEFAULT_MODELS[firstVendor];
