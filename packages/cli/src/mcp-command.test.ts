@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -55,6 +55,25 @@ describe("omega mcp command", () => {
       env: { FOO: "bar", BAZ: "qux" },
       trusted: true
     });
+  });
+
+  it.each([
+    ["add files true --scope project", '{\n  // ours\n  "backend": "openai"\n}\n'],
+    ["add-json files {\"command\":\"true\"} --scope project", '{ "backend": "openai", }\n'],
+  ])("%s leaves a config file it cannot read as it was, and says so", async (command, text) => {
+    await mkdir(path.dirname(cfg()), { recursive: true });
+    await writeFile(cfg(), text);
+    expect(await mcpCommand(command.split(" "), io())).toBe(1);
+    expect(await readFile(cfg(), "utf8")).toBe(text);
+    expect(await readdir(path.dirname(cfg()))).toEqual(["chat.config.json"]);
+    expect(out.join("")).toMatch(/^omega mcp: refusing to overwrite .*not valid JSON/);
+  });
+
+  it("adds to a blank config file", async () => {
+    await mkdir(path.dirname(cfg()), { recursive: true });
+    await writeFile(cfg(), "\n");
+    expect(await mcpCommand(["add", "files", "true", "--scope", "project"], io())).toBe(0);
+    expect(JSON.parse(await readFile(cfg(), "utf8"))).toEqual({ mcpServers: [{ name: "files", command: "true" }] });
   });
 
   it("persists --cwd for a local server and rejects it for a remote server", async () => {
