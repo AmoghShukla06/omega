@@ -23,6 +23,8 @@ const UNKNOWN: ShellParamValue = { kind: "unknown" };
 const NAME = "([A-Za-z_][A-Za-z0-9_]*|[0-9]+)";
 const LENGTH = new RegExp(`^#${NAME}$`);
 const OPERATOR = new RegExp(`^${NAME}(:[-=+?]|[-=+?]|##|#|%%|%)([\\s\\S]*)$`);
+/** Comparing one character of a pattern, where reading a character of a value costs one. */
+const COMPARISON_COST = 1 / 16;
 const NOT_LITERAL = /[$`\\'"]/;
 
 /** The variable a `${…}` expansion reads (`f` for `${f%.log}`, `HOME` for `${#HOME}`), if any. */
@@ -31,7 +33,11 @@ export function complexParamName(text: string): string | undefined {
 }
 
 /** Evaluate `${text}` against `param`; `unknown` whenever bash's result is not certain. */
-export function evaluateComplexParam(text: string, param: (name: string) => ShellParamValue): ShellParamValue {
+export function evaluateComplexParam(
+  text: string,
+  param: (name: string) => ShellParamValue,
+  spend?: (cost: number) => void
+): ShellParamValue {
   const length = LENGTH.exec(text);
   if (length !== null) {
     const value = param(length[1]!);
@@ -58,33 +64,62 @@ export function evaluateComplexParam(text: string, param: (name: string) => Shel
       return set ? literal(operand) : UNKNOWN;
     default: {
       if (operand === undefined) return UNKNOWN;
-      const pattern = patternRegExp(operand);
-      return pattern === undefined ? UNKNOWN : { kind: "text", text: strip(value.text, pattern, op) };
+      return operand.includes("[") ? UNKNOWN : { kind: "text", text: strip(value.text, operand, op, spend) }; // `[…]` is not modelled
     }
   }
 }
 
-/** A bash pattern (`*`, `?`, literal characters) as an anchored regular expression; `[…]` is not modelled. */
-function patternRegExp(pattern: string): RegExp | undefined {
-  if (pattern.includes("[")) return undefined;
-  let source = "";
-  for (const ch of pattern) {
-    if (ch === "*") source += "[\\s\\S]*";
-    else if (ch === "?") source += "[\\s\\S]";
-    else source += ch.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** `#` shortest / `##` longest matching prefix removed; `%` shortest / `%%` longest suffix. */
+function strip(value: string, pattern: string, op: string, spend?: (cost: number) => void): string {
+  const chars = [...value];
+  const glob = [...pattern];
+  const suffix = op.startsWith("%");
+  if (suffix) {
+    chars.reverse();
+    glob.reverse();
   }
-  return new RegExp(`^(?:${source})$`, "u");
+  const end = matchedPrefix(chars, glob, op.length === 2, spend);
+  if (end < 0) return value;
+  const rest = chars.slice(end);
+  return (suffix ? rest.reverse() : rest).join("");
 }
 
-/** `#` shortest / `##` longest matching prefix removed; `%` shortest / `%%` longest suffix. */
-function strip(value: string, pattern: RegExp, op: string): string {
-  const chars = [...value];
-  const n = chars.length;
-  const prefix = (k: number): string => chars.slice(0, k).join("");
-  const suffix = (k: number): string => chars.slice(k).join("");
-  if (op === "#") { for (let k = 0; k <= n; k += 1) if (pattern.test(prefix(k))) return suffix(k); }
-  else if (op === "##") { for (let k = n; k >= 0; k -= 1) if (pattern.test(prefix(k))) return suffix(k); }
-  else if (op === "%") { for (let k = n; k >= 0; k -= 1) if (pattern.test(suffix(k))) return prefix(k); }
-  else { for (let k = 0; k <= n; k += 1) if (pattern.test(suffix(k))) return prefix(k); }
-  return value;
+/**
+ * Where the shortest (or longest) prefix of `chars` that a bash pattern (`*`, `?`, literal characters) matches ends, or
+ * -1. The text between two `*` is taken where it first stands: if any place for it leads to a match, that one does.
+ */
+function matchedPrefix(
+  chars: readonly string[],
+  glob: readonly string[],
+  longest: boolean,
+  spend?: (cost: number) => void
+): number {
+  const pieces: string[][] = [[]];
+  for (const ch of glob) {
+    if (ch === "*") pieces.push([]);
+    else pieces[pieces.length - 1]!.push(ch);
+  }
+  const stands = (piece: readonly string[], at: number): boolean => {
+    if (at + piece.length > chars.length) return false;
+    const differs = piece.findIndex((ch, k) => ch !== "?" && ch !== chars[at + k]);
+    spend?.((differs < 0 ? piece.length : differs + 1) * COMPARISON_COST);
+    return differs < 0;
+  };
+  const [first = [], ...rest] = pieces;
+  if (!stands(first, 0)) return -1;
+  let end = first.length;
+  for (const [index, piece] of rest.entries()) {
+    const last = index === rest.length - 1;
+    let at = end;
+    if (last && longest) {
+      at = chars.length - piece.length;
+      while (at >= end && !stands(piece, at)) at -= 1;
+      if (at < end) return -1;
+    } else {
+      while (at + piece.length <= chars.length && !stands(piece, at)) at += 1;
+      if (at + piece.length > chars.length) return -1;
+    }
+    end = at + piece.length;
+  }
+  return end;
 }

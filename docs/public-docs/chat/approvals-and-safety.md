@@ -134,9 +134,9 @@ The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-10
 | `default` | High-risk actions ask, except read-only browser steps and approvals you already granted | Every new session |
 | `auto-edit` | File edits in the workspace run; deletes and shell commands still ask | `/mode auto-edit`, ⇧⇥, or allow edits this session on an edit card |
 | `plan` | Read-only: only tools that declare themselves read-only run, and an MCP, forged or team-written tool's own claim does not count, so the agent reads, searches and proposes | `/mode plan`, or ⇧⇥ |
-| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer; a headless run deletes without asking | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
+| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer (a headless run deletes without asking), and a line too long to check, which asks and is refused when nobody can answer | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
 
-⇧⇥ does not land on `full-access`, and `/mode yolo`, `bypass` or `all` are refused rather than read as full access. `/yolo` only explains how to reach it.
+⇧⇥ does not land on `full-access`, and `/mode yolo`, `bypass` or `all` are refused rather than read as full access. `/yolo` explains how to reach it.
 
 <details><summary>Source</summary>
 
@@ -150,22 +150,22 @@ A tool call that needs a decision reaches the gate before its code runs.
 
 | Step | Check |
 | --- | --- |
-| 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell and someone can answer, which asks every time. A headless run, with nobody to ask, runs it; confinement keeps it inside the workspace. Where a person is at the terminal but chat cannot ask them (a background lane in line mode, or `--json`), it is refused. |
+| 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell and someone can answer, which asks every time. A headless run, with nobody to ask, runs it; confinement keeps it inside the workspace. Where a person is at the terminal but chat cannot ask them (a background lane in line mode, or `--json`), it is refused. A line too long to check asks every time, and is refused when nobody can answer. |
 | 2 | **Read-only browser steps** run under `/browser auto`, the default, outside a reduced directory. The steps that change a page ask. |
 | 3 | **`plan`** refuses every tool that does not declare itself read-only, and every MCP, forged, team-written or composite tool or tool with no known source, whatever it declares. |
 | 4 | **`file_delete`** asks every time. |
 | 5 | **`file_write` and `edit_file`** show a diff card to apply or reject; `auto-edit` applies an edit inside the workspace. |
 | 6 | **A task tree or a `delegate_to_society` delegation the model starts on its own** asks. The full-screen interface skips the question when you asked for a task tree, orchestration or a team in that turn, outside a reduced directory. Line mode skips it only after you answer `session` on an earlier one of these cards, not because of the turn's request. |
 | 7 | **Shell commands** are rated by what the line says, and only low-risk lines run on their own, outside a reduced directory. In a reduced directory every command asks. Network fetches and package installs are moderate; `sudo`, `chmod 777`, `rm -rf`, forced pushes and local `git` that discards work (`git reset --hard`, `git clean -f`) are high. Both ask. So do lines that run inline code or move data off the machine (`python -c`, `ssh`, `scp`, raw sockets, command substitution), lines that write a file, and anything the sandbox cannot check in advance. |
-| 8 | **Any other tool** asks when its own policy calls for approval, which by default means a high risk rating. Tools that only read, and low-risk ones such as `remember`, run. At this step a tool's own rating counts only for Omega's own tools, tools defined in code and OpenAPI imports; any other tool asks, rated high risk or higher. In a reduced directory, a tool that declares `openWorld` or a network permission, such as `web_search`, a browser tool or an MCP tool, asks too. With `--forge-tools`, `forge_tool`, `improve_tool` and every tool the forge made ask in every directory, including trusted ones. The explicit full-access exception still applies. |
+| 8 | **Any other tool** asks when its own policy calls for approval, which by default means a high risk rating. Tools that only read, and low-risk ones such as `remember`, run. A tool's own rating counts only for Omega's own tools, tools defined in code and OpenAPI imports; any other tool asks, rated high risk or higher. In a reduced directory, a tool that declares `openWorld` or a network permission, such as `web_search`, a browser tool or an MCP tool, asks too. With `--forge-tools`, `forge_tool`, `improve_tool` and every tool the forge made ask in every directory, including trusted ones. The explicit full-access exception still applies. |
 
 A step that names a tool applies only to Omega's own tool: a call whose tool carries the identity Omega's own tool constructors set. That covers the `rm` check in step 1, the writers plan mode refuses, the reads it keeps such as `web_fetch`, and steps 2, 4, 5 and 7. Step 6 applies only to Omega's own `delegate_to_society` and task-tree tools, by that identity and their own provenance.
 
-Any other tool, whatever its name, is decided by the mode and by where it comes from. Its own `readOnly` and risk count only when it is the embedder's own code: a tool defined in code (its own `provenance: { kind: "local" }`), or an operation Omega's OpenAPI importer imported, which sets `readOnly` from the HTTP method. Steps 3 and 8 then judge it by what it declares. `remember`, `forget`, `start_background_task` and `request_background_merge` carry only `local` provenance and declare `readOnly: false`.
+Any other tool, whatever its name, is decided by the mode and where it comes from. Its own `readOnly` and risk count only when it is the embedder's own code: a tool defined in code (its own `provenance: { kind: "local" }`), or an operation Omega's OpenAPI importer imported, which sets `readOnly` from the HTTP method. Steps 3 and 8 then judge it by what it declares. `remember`, `forget`, `start_background_task` and `request_background_merge` carry only `local` provenance and declare `readOnly: false`.
 
 An MCP tool, a forged, team-written or composite tool, or a tool with no known source does not get a more permissive answer than Omega's own tool gets for the same call, whatever it declares. When its call reaches the gate (a trusted MCP server's read-only tools are not sent there outside plan mode):
 
-- `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell;
+- `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell or is too long to check;
 - `plan` refuses it;
 - the default and auto-edit modes ask about it, rated high risk or higher;
 - `omega web` refuses it.
@@ -338,14 +338,14 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
   Task trees (`run_task_tree` and other task-tree tools) and `delegate_to_society` are declined too in a piped session, and asked about in a `--json` session at a terminal, even when the turn asks for a team: line mode does not read the turn's request as consent.
 
-  They run only in `full-access` (`--dangerously-allow-all-tools`); a flag that allows only them is not available.
+  They run only in `full-access` (`--dangerously-allow-all-tools`); no flag allows only them.
 
 
 
   In a reduced directory a command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through.
-- **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>` rather than deleting it.
-- **A full-screen card left open** waits for you, however long it takes. An unattended run sets an auto-deny bound with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, in milliseconds (for example `600000`, ten minutes); a card that times out denies. Unset, a card waits; `0` turns the bound off. `OMEGA_TUI_UNATTENDED=1` with no value sets 120000.
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through, except on a line too long to check ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
+- **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
+- **A full-screen card left open** waits for you. An unattended run sets an auto-deny bound with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, in milliseconds (`600000` is ten minutes); a card that times out denies. Unset, a card waits; `0` turns the bound off. `OMEGA_TUI_UNATTENDED=1` with no value sets 120000.
 
 <details><summary>Source</summary>
 

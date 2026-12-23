@@ -37,6 +37,7 @@ const POSIX_CLASSES: Record<string, RegExp> = {
  * field has no active wildcard: it is then an ordinary literal path.
  */
 export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly absolute: boolean; readonly segments: GlobSegment[] } | undefined {
+  if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]/.test(piece.text)))) return undefined;
   const atoms: CharAtom[] = [];
   for (const piece of pieces) {
     if (piece.kind === "digits") atoms.push({ digits: true });

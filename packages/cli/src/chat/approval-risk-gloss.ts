@@ -87,6 +87,8 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "the tool approval lacks enough safety metadata, so it is gated conservatively";
     case "unconfined_shell":
       return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
+    case "line_not_fully_checked":
+      return "Omega could not finish checking this line, so deny rules and protected paths were not applied to it";
     default:
       return undefined;
   }

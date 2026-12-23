@@ -46171,6 +46171,7 @@ export class LocalSandbox implements Sandbox {
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
     listEntriesBounded(dirPath: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
     listFiles(dirPath: string): Promise<string[]>;
+    protected mayStartUncheckedLine(_starting: boolean): boolean;
     readonly mode: "local";
     moveFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
     protected planShellConfinement(input: SandboxShellConfinementInput): SandboxShellConfinement;
@@ -85791,7 +85792,7 @@ export interface SandboxCommandUnresolved {
     // (undocumented)
     readonly detail: string;
     // (undocumented)
-    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
     readonly path?: string;
 }
 
@@ -89146,6 +89147,7 @@ export interface ShellLineVerdict {
         readonly inWord?: boolean;
     };
     readonly shellLine: boolean;
+    readonly unfinished?: string | undefined;
     readonly unmentioned: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];

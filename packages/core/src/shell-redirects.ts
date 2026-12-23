@@ -23,18 +23,37 @@ export interface ShellRedirect {
 /** Every redirect of `line` in text order, nested ones (inside `$(…)`, `(…)`, backquotes) included. */
 export function shellLineRedirects(line: string): readonly ShellRedirect[] {
   const scanner = new RedirectScanner(line);
-  scanner.command(undefined);
+  readToEnd(scanner.command(undefined));
   return scanner.found;
 }
 
 const WORD_END = /[\s;&|()<>]/u;
 const BLANK = /[ \t]/u;
+const SPECIAL = /[\\`$]/u;
 
 interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
   /** An unquoted delimiter: the body is expanded, so its `$(…)` runs. */
   readonly expands: boolean;
+}
+
+/** A reading that hands over each reading nested in it (`yield`) and gets that one's result back. */
+type Reading<T> = Generator<Reading<string | undefined>, T, string | undefined>;
+
+/** Run a reading with those nested in it kept in a list, so a line can nest as deep as it is long. */
+function readToEnd(first: Reading<string | undefined>): void {
+  const open = [first];
+  let result: string | undefined;
+  for (let current = open.at(-1); current !== undefined; current = open.at(-1)) {
+    const step = current.next(result);
+    result = undefined;
+    if (step.done !== true) open.push(step.value);
+    else {
+      open.pop();
+      result = step.value;
+    }
+  }
 }
 
 class RedirectScanner {
@@ -45,14 +64,14 @@ class RedirectScanner {
   constructor(private readonly s: string) {}
 
   /** A command context, up to `closer` (`)`, `` ` `` or `}`) or the end of the line. */
-  command(closer: string | undefined): void {
+  *command(closer: string | undefined): Reading<undefined> {
     const s = this.s;
     while (this.i < s.length) {
       const c = s[this.i]!;
       const next = s[this.i + 1];
       if (c === closer) {
         this.i += 1;
-        return;
+        return undefined;
       }
       if (c === "\\") this.i += 2;
       else if (c === "'") {
@@ -60,27 +79,28 @@ class RedirectScanner {
         this.single();
       } else if (c === '"') {
         this.i += 1;
-        this.double();
+        yield this.double();
       } else if (c === "`") {
         this.i += 1;
-        this.command("`");
+        yield this.command("`");
       } else if (c === "$" && next === "'") {
         this.i += 2;
         this.ansi();
       } else if (c === "$" && (next === "(" || next === "{")) {
         this.i += 2;
-        this.command(next === "(" ? ")" : "}");
+        yield this.command(next === "(" ? ")" : "}");
       } else if (c === "(") {
         this.i += 1;
-        this.command(")");
+        yield this.command(")");
       } else if (c === "\n") {
         this.i += 1;
-        this.bodies();
+        if (this.heredocs.length > 0) yield this.bodies();
       } else if (c === "#" && this.atWordStart()) {
         while (this.i < s.length && s[this.i] !== "\n") this.i += 1;
-      } else if (c === ">" || c === "<" || (c === "&" && next === ">")) this.redirect();
+      } else if (c === ">" || c === "<" || (c === "&" && next === ">")) yield this.redirect();
       else this.i += 1;
     }
+    return undefined;
   }
 
   private atWordStart(): boolean {
@@ -109,16 +129,17 @@ class RedirectScanner {
   }
 
   /** Inside `"…"`: only `\`, `$(…)`, `${…}` and backquotes are special. */
-  private double(): string {
+  private *double(): Reading<string> {
     const s = this.s;
     let text = "";
-    while (this.i < s.length && s[this.i] !== '"') text += this.special(true);
+    while (this.i < s.length && s[this.i] !== '"')
+      text += SPECIAL.test(s[this.i]!) ? yield this.special(true) : s[this.i++];
     this.i += 1;
     return text;
   }
 
   /** One character (or one substitution) of double-quoted or here-document text. */
-  private special(inQuotes: boolean): string {
+  private *special(inQuotes: boolean): Reading<string> {
     const s = this.s;
     const c = s[this.i]!;
     const next = s[this.i + 1];
@@ -131,19 +152,19 @@ class RedirectScanner {
     }
     if (c === "`") {
       this.i += 1;
-      this.command("`");
+      yield this.command("`");
       return s.slice(start, this.i);
     }
     if (c === "$" && (next === "(" || next === "{")) {
       this.i += 2;
-      this.command(next === "(" ? ")" : "}");
+      yield this.command(next === "(" ? ")" : "}");
       return s.slice(start, this.i);
     }
     this.i += 1;
     return c;
   }
 
-  private redirect(): void {
+  private *redirect(): Reading<undefined> {
     const s = this.s;
     let op: string;
     if (s[this.i] === "&") {
@@ -152,40 +173,43 @@ class RedirectScanner {
       const next = s[this.i + 1];
       if (next === "(") {
         this.i += 2;
-        this.command(")");
-        return;
+        yield this.command(")");
+        return undefined;
       } // `>(cmd)`: a process, not a file
       op = next === ">" || next === "|" || next === "&" ? `>${next}` : ">";
     } else {
       const next = s[this.i + 1];
       if (next === "(") {
         this.i += 2;
-        this.command(")");
-        return;
+        yield this.command(")");
+        return undefined;
       } // `<(cmd)`
       if (next === "<" && s[this.i + 2] !== "<") {
-        this.heredoc();
-        return;
+        yield this.heredoc();
+        return undefined;
       }
       op = next === "<" ? "<<<" : next === ">" || next === "&" ? `<${next}` : "<";
     }
     this.i += op.length;
     while (this.i < s.length && BLANK.test(s[this.i]!)) this.i += 1;
-    this.found.push({ op, target: this.word().text });
+    const { text } = yield* this.word();
+    this.found.push({ op, target: text });
+    return undefined;
   }
 
   /** `<<DELIM` / `<<-DELIM`: the body starts at the next newline. */
-  private heredoc(): void {
+  private *heredoc(): Reading<undefined> {
     this.i += 2;
     const stripTabs = this.s[this.i] === "-";
     if (stripTabs) this.i += 1;
     while (this.i < this.s.length && BLANK.test(this.s[this.i]!)) this.i += 1;
-    const { text, quoted } = this.word();
+    const { text, quoted } = yield* this.word();
     if (text.length > 0) this.heredocs.push({ delimiter: text, stripTabs, expands: !quoted });
+    return undefined;
   }
 
   /** After a newline: skip each pending here-document body, reading the substitutions an unquoted one runs. */
-  private bodies(): void {
+  private *bodies(): Reading<undefined> {
     const pending = this.heredocs;
     this.heredocs = [];
     for (const doc of pending) {
@@ -198,17 +222,18 @@ class RedirectScanner {
           break;
         }
         if (doc.expands) {
-          while (this.i < this.s.length && this.s[this.i] !== "\n") this.special(false);
+          while (this.i < this.s.length && this.s[this.i] !== "\n") yield this.special(false);
           this.i += 1;
         } else {
           this.i = Math.min(this.s.length, stop + 1);
         }
       }
     }
+    return undefined;
   }
 
   /** One shell word from here: quotes removed and joined, substitutions kept as written (and read). */
-  private word(): { readonly text: string; readonly quoted: boolean } {
+  private *word(): Reading<{ readonly text: string; readonly quoted: boolean }> {
     const s = this.s;
     let text = "";
     let quoted = false;
@@ -224,7 +249,7 @@ class RedirectScanner {
       } else if (c === '"') {
         quoted = true;
         this.i += 1;
-        text += this.double();
+        text += yield this.double();
       } else if (c === "$" && next === "'") {
         quoted = true;
         this.i += 2;
@@ -234,7 +259,7 @@ class RedirectScanner {
         text += next ?? "";
         this.i += 2;
       } else if (c === "`" || (c === "$" && (next === "(" || next === "{")))
-        text += this.special(false);
+        text += yield this.special(false);
       else {
         text += c;
         this.i += 1;

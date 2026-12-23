@@ -2269,10 +2269,10 @@ export interface SandboxRunCommand {
  * — a word or redirect target whose value is known only when bash expands it;
  * `confined_file_delete` — it runs a denylisted delete program (`rm`, `find -delete`) that the policy
  * asks about instead of refusing because the shell is kernel-confined (`confinedDeletePrograms`):
- * gates ask EVERY time — no remembered approval covers it.
+ * gates ask EVERY time — no remembered approval covers it. `line_not_fully_checked` — the check stopped before the end of the line (`detail` says why): asked EVERY time too.
  */
 export interface SandboxCommandUnresolved {
-  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
   readonly detail: string;
   /** The protected path the command names, when it is known. */
   readonly path?: string;
