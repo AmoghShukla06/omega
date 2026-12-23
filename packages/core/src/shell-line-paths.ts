@@ -234,16 +234,20 @@ export class ShellPathTracker {
     return [];
   }
 
-  /** The values `for x in WORD` gives `x`: the literal, or what bash's glob expands to. */
+  /** The values `for x in WORD` gives `x`: the literal, or what bash's glob expands to from any directory the line may be in. */
   async loopValues(field: ShellFieldInfo): Promise<string[] | undefined> {
     if (field.literal !== undefined) return [field.literal];
     const glob = field.unknown ? undefined : fieldGlobSegments(field.field.pieces);
     if (glob === undefined || field.field.pieces.some((piece) => piece.kind === "digits")) return undefined;
-    const base = glob.absolute ? "/" : [...this.cwds][0]!;
-    const matches = await this.expand(base, glob.segments);
-    if (matches === "overflow") return undefined;
-    if (matches.length === 0) return [field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("")];
-    return matches.map((match) => (glob.absolute ? match : match.slice(base.length + (base.endsWith(path.sep) ? 0 : 1))));
+    const text = knownText(field.field);
+    const slash = /\/*$/.exec(text)![0]; // `*/` gives `app/`, so `${x}.env` is `app/.env`
+    const values = new Set<string>();
+    for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
+      const matches = await this.expand(base, glob.segments);
+      if (matches === "overflow") return undefined;
+      for (const match of matches) values.add((glob.absolute ? match : match.slice(base.length + (base.endsWith(path.sep) ? 0 : 1))) + slash);
+    }
+    return values.size === 0 ? [text] : [...values];
   }
 
   /**

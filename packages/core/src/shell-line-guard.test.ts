@@ -176,6 +176,23 @@ describe("shell-line guard — a protected path however bash spells it is refuse
     expect((await line("ls .*")).refusal).toMatch(/protected path: \.(?:env|git|omega)$/);
   });
 
+  it("a loop over directories keeps the slash its glob ends in, from every directory the line may be in", async () => {
+    await mkdir(path.join(root, "apps", "web"), { recursive: true });
+    await writeFile(path.join(root, "apps", "web", ".env"), "x\n");
+    const deepSecret = async (text: string) => (await guardShellCommand(["bash", "-c", text], {
+      root, cwd: root, env: {}, denylist: [], deniedProgram: () => false,
+      protectedPathOf: async (place) => (place === path.join(root, "apps", "web", ".env") ? "apps/web/.env" : undefined)
+    })).protectedPath?.matched;
+    for (const text of [
+      "for d in apps/*/; do cat ${d}.env; done",
+      "for d in ./apps/*/; do cat \"${d}.env\"; done",
+      `for d in ${root}/apps/*/; do cat \${d}.env; done`,
+      "cd apps && for d in */; do cat ${d}.env; done",
+      "cd apps && for d in *; do cat $d/.env; done"
+    ]) expect(await deepSecret(text), text).toBe("apps/web/.env");
+    expect(await deepSecret("for d in apps/*/; do cat ${d}env; done")).toBeUndefined();
+  });
+
   it("a loop variable is checked for every value the loop gives it", async () => {
     expect((await line("for f in notes.txt .env; do cat \"$f\"; done")).refusal).toContain("protected path: .env");
     expect((await line("for f in *.log; do cat \"$f\" > \"$f.bak\"; done"))).toEqual({ unresolved: [] });
