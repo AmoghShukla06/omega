@@ -51,10 +51,10 @@ export function defaultOpenBrowser(
         ? [windowsBrowserHelperPath(env), ["url.dll,FileProtocolHandler", normalizedUrl]]
         : ["xdg-open", [normalizedUrl]];
   try {
+    // rundll32.exe has no console window; omitting windowsHide avoids forwarding SW_HIDE to FileProtocolHandler / the launched browser window.
     const child = spawn(command, [...args], {
       stdio: "ignore",
       detached: true,
-      windowsHide: true,
       shell: false
     });
     child.on("error", () => undefined); // if the opener is missing, the printed paste URL is the fallback
