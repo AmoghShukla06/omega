@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { inspect } from "node:util";
 import { ContainerSandboxError, type ContainerWorkspaceAllocationCut } from "./types.js";
@@ -281,7 +281,14 @@ describe.skipIf(process.platform === "win32")("privileged allocation cleanup wit
     const suffix = createHash("sha256").update(identityString(other, "providerId")).digest("hex").slice(0, 32);
     const parent = path.join(other.baseDir, `.omega-csbx-trash-${suffix}`);
     if (!existsSync(parent)) mkdirSync(parent, { mode: 0o700 });
-    mkdirSync(path.join(parent, `${identityString(other, "workspaceId")}-${identityString(other, "recoveryToken")}`), { mode: 0o700 });
+    const target = path.join(parent, `${identityString(other, "workspaceId")}-${identityString(other, "recoveryToken")}`);
+    mkdirSync(target, { mode: 0o700 });
+    // The file system may give it the inode number of the root removed above, and it would then be that root, half removed.
+    // Keep a folder with that number elsewhere, so that the one here has another.
+    if (String(lstatSync(target, { bigint: true }).ino) === ownField(JSON.parse(readFileSync(markerPath(other), "utf8")), "inode")) {
+      renameSync(target, path.join(other.scratch, "same-inode"));
+      mkdirSync(target, { mode: 0o700 });
+    }
     const targetBefore = snapshot(other.baseDir);
     expect(await fixedRefusal(() => provider(other).cleanupWorkspaceAllocation(other.request), custodyValues(other)), "retained target presence is never treated as absence").toBe(true);
     expect(snapshot(other.baseDir) === targetBefore && !hasTerminal(other), "a retained target refuses without changing the original ledger or debt").toBe(true);
