@@ -12,7 +12,7 @@
       "packages/memory/src/backends/aws-sigv4.ts:40-71": [{ "text": "/** One request to sign with AWS Signature Version 4. */", "sha": "1324979b06ef" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:145-156": [{ "text": "const signed = signAwsRequestV4({", "sha": "789b72d5ab2c" }],
       "packages/memory/src/backends/memory-neptune.live.test.ts:29-51": [{ "text": "const ENDPOINT = process.env.OMEGA_TEST_NEPTUNE_ENDPOINT;", "sha": "b3223dd00788" }],
-      "packages/memory/src/backends/memory-neptune.ts:109-151": [{ "text": "export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {", "sha": "31fe0579e694" }],
+      "packages/memory/src/backends/memory-neptune.ts:109-151": [{ "text": "export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {", "sha": "db73ed97da40" }],
       "packages/memory/src/backends/memory-neptune.ts:122-130": [{ "text": "const signed = signAwsRequestV4({", "sha": "8b1dafb29f28" }, { "text": "const signed = signAwsRequestV4({", "sha": "8b1dafb29f28" }],
       "packages/memory/src/backends/memory-neptune.ts:159-176": [{ "text": "export const NEPTUNE_STATEMENTS = {", "sha": "646f084157e1" }],
       "packages/memory/src/backends/memory-neptune.ts:165": [{ "text": "loadRecords: \"MATCH (n:OmegaMemoryRecord {partition: $partition}) RETURN n.id AS id, n.seq AS seq, n.record AS record\",", "sha": "876c1e7dd37d" }],

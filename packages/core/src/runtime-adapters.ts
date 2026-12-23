@@ -950,7 +950,7 @@ export async function dispatchOmegaRuntimeAdapterBridge(
   if (endpoint === undefined) {
     throw new Error(`Runtime adapter ${manifest.id} does not declare an invocation endpoint.`);
   }
-  const fetcher = options.fetch ?? globalThis.fetch;
+  const fetcher = sameHostFetch(options.fetch ?? globalThis.fetch);
   if (typeof fetcher !== "function") {
     throw new Error("No fetch implementation is available for runtime adapter invocation.");
   }
@@ -1155,7 +1155,7 @@ export async function pollOmegaRuntimeAdapterInvocationStatus(
   if (endpoint === undefined) {
     throw new Error(`Runtime adapter ${manifest.id} does not declare a status endpoint.`);
   }
-  const fetcher = options.fetch ?? globalThis.fetch;
+  const fetcher = sameHostFetch(options.fetch ?? globalThis.fetch);
   if (typeof fetcher !== "function") {
     throw new Error("No fetch implementation is available for runtime adapter status polling.");
   }
@@ -3124,3 +3124,4 @@ function runtimeAdapterRegistryPayload(
 
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

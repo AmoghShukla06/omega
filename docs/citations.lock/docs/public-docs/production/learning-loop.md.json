@@ -31,7 +31,7 @@
       "packages/core/src/skill-adapter.ts:122-176": [{ "text": "export async function buildSkillAdapter(input: BuildSkillAdapterInput): Promise<OmegaSkillAdapterResult> {", "sha": "d8d7e1d5a83f" }],
       "packages/core/src/skill-trajectory-pipeline.ts:195-324": [{ "text": "* oracle-insufficient receipt. Fail-closed: no receipts ⇒ not verified (we never mine unverified work).", "sha": "859f5c0d5ca1" }],
       "packages/core/src/skill-trajectory-pipeline.ts:245-313": [{ "text": "const version = opts.version ?? \"1.0.0\";", "sha": "2d686accc4ef" }],
-      "packages/core/src/trainer.ts:205-354": [{ "text": "export class OpenAiFineTuneTrainer implements OmegaTrainer {", "sha": "9051029994b8" }],
+      "packages/core/src/trainer.ts:205-354": [{ "text": "export class OpenAiFineTuneTrainer implements OmegaTrainer {", "sha": "b4cf1df6faa2" }],
       "packages/core/src/trainer.ts:272-289": [{ "text": "private async uploadTrainingFile(jsonl: string): Promise<string> {", "sha": "aa18539e9bac" }],
       "packages/core/src/trainer.ts:342-353": [{ "text": "private async readJson<T>(response: OmegaFetchLikeResponse, step: string): Promise<T> {", "sha": "e5d62814209d" }],
       "packages/core/src/trainer.ts:87-119": [{ "text": "export class EchoOmegaTrainer implements OmegaTrainer {", "sha": "8ba6f2d80ae9" }],

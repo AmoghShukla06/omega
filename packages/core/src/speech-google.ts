@@ -145,7 +145,7 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
     throw new TypeError("createOmegaGoogleSpeechProvider: pass serviceAccount or tokenSource.");
   }
   const id = options.id ?? "google-speech";
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
   const token = guardVertexTokenSource(
     options.tokenSource ??
     createServiceAccountTokenSource(options.serviceAccount as ServiceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createOmegaGoogleSpeechProvider");
@@ -259,3 +259,4 @@ export function createOmegaGoogleSpeechProvider(options: OmegaGoogleSpeechProvid
   };
 }
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
+import { sameHostFetch } from "./same-host-fetch.js";

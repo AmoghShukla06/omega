@@ -77,7 +77,7 @@ export function createE2BBackend(options: E2BOptions = {}): HostedBackend {
   const http: HostedHttpConfig = {
     service: "e2b",
     keyVariable: E2B_API_KEY_VARIABLE,
-    fetchImpl: options.fetch ?? ((input, init) => fetch(input, init))
+    fetchImpl: sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)))
   };
   const sandboxes = new Map<string, { token: string | undefined; envd: string }>();
   assertSafeHostedEgressAllowlist("e2b", options.allowOut);
@@ -253,3 +253,4 @@ export function createE2BSandboxProvider(
 import { ownField } from "./own-fields.js";
 import { hostVariable, ownOptionCopy, type EveryField } from "./own-request.js";
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

@@ -193,7 +193,7 @@ export async function postJson(
   body: unknown,
   signal?: AbortSignal
 ): Promise<Record<string, unknown>> {
-  const response = await fetchImpl(url, {
+  const response = await sameHostFetch(fetchImpl)(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
@@ -288,3 +288,4 @@ export function windowGeminiContents(contents: readonly Record<string, unknown>[
     return { ...content, parts };
   });
 }
+import { sameHostFetch } from "./same-host-fetch.js";

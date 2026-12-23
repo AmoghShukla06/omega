@@ -92,7 +92,7 @@ export function createChromaFetchClient(options: ChromaFetchClientOptions = {}):
   const base = `${(ownField(options, "url") ?? "http://127.0.0.1:8000").replace(/\/$/, "")}/api/v2/tenants/${
     ownField(options, "tenant") ?? "default_tenant" // own options only: an inherited tenant or token is another tenant's
   }/databases/${ownField(options, "database") ?? "default_database"}`;
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {
@@ -493,3 +493,4 @@ export class ChromaMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

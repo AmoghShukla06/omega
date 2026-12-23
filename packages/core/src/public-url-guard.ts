@@ -103,3 +103,11 @@ export function redirectTargetOf(
     throw new PublicUrlRefusedError("redirect", "Redirect Location header is not a valid URL.");
   }
 }
+
+/**
+ * Whether a request to `first` may go on to `to`: one that started at a public address does not end at a private one.
+ * Addresses and known local names count.
+ */
+export function staysPublic(to: URL, first: URL): boolean {
+  return isNonPublicHostname(first.hostname) || !isNonPublicHostname(to.hostname);
+}

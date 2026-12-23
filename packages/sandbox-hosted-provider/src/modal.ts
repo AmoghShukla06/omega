@@ -127,7 +127,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
   }
   const apiUrl = assertSafeBaseUrl("modal", (options.apiUrl ?? hostVariable("MODAL_API_URL") ?? DEFAULT_MODAL_API_URL).trim());
   assertSafeHostedEgressAllowlist("modal", options.cidrAllowlist);
-  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const fetchImpl: FetchLike = sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)));
   const http: HostedHttpConfig = {
     service: "modal",
     keyVariable: MODAL_TOKEN_ID_VARIABLE,
@@ -278,7 +278,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
         return { exitCode: 124, output: "", serviceTimedOut: true };
       }
       const name = error instanceof Error ? error.name : "Error";
-      throw new HostedSandboxError("spawn_failed", "unavailable", "modal", `modal run command failed (${name}).`, { cause: error });
+      throw withRedirectReason(new HostedSandboxError("spawn_failed", "unavailable", "modal", `modal run command failed (${name}).`, { cause: error }), error);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
@@ -414,3 +414,4 @@ export async function createModalSandbox(
     throw error;
   }
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";

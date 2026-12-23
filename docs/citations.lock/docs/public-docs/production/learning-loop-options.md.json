@@ -50,7 +50,7 @@
       "packages/core/src/skill-trajectory-pipeline.ts:293-324": [{ "text": "const receipt = buildHeldOutReceipt(candidate, version, heldOutSummary, fit.length, nowIso());", "sha": "85a50d7ceaf3" }],
       "packages/core/src/skill-trajectory-pipeline.ts:344-353": [{ "text": "};", "sha": "f4744feb86a3" }],
       "packages/core/src/skill-trajectory-pipeline.ts:429-432": [{ "text": "}", "sha": "92501af19a9e" }],
-      "packages/core/src/trainer.ts:146-270": [{ "text": "export interface OpenAiFineTuneTrainerOptions {", "sha": "34a9146637fc" }],
+      "packages/core/src/trainer.ts:146-270": [{ "text": "export interface OpenAiFineTuneTrainerOptions {", "sha": "5811ed606592" }],
       "packages/core/src/trainer.ts:36-45": [{ "text": "export interface OmegaTrainerInput {", "sha": "6c1fbb8c0fdd" }],
       "packages/core/src/trainer.ts:87-119": [{ "text": "export class EchoOmegaTrainer implements OmegaTrainer {", "sha": "8ba6f2d80ae9" }],
       "packages/core/src/weak-task-training-cohort.ts:196-303": [{ "text": "export function createOmegaWeakTaskTrainingCohort(", "sha": "4f4628eff467" }],
