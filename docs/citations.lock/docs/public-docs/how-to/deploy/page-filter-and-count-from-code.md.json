@@ -19,7 +19,7 @@
       "packages/sdk/src/remote/client.ts:1396-1399": [{ "text": "const items = ownField(answer, \"runs\");", "sha": "f46f9ad6a78c" }],
       "packages/sdk/src/remote/client.ts:1430-1452": [{ "text": "},", "sha": "9c65f2007f6a" }],
       "packages/sdk/src/remote/client.ts:1779-1787": [{ "text": "return {", "sha": "c1d2ddfdb6a4" }],
-      "packages/sdk/src/remote/client.ts:1789-1821": [{ "text": "}) as RemoteCrons[\"create\"],", "sha": "2a81d105e4c6" }],
+      "packages/sdk/src/remote/client.ts:1789-1821": [{ "text": "}) as RemoteCrons[\"create\"],", "sha": "ad4de630c5bf" }],
       "packages/sdk/src/remote/client.ts:1899": [{ "text": "if (state.paused !== undefined || state.enabled !== undefined) {", "sha": "0226bc592afe" }],
       "packages/sdk/src/remote/client.ts:407-429": [{ "text": "}", "sha": "33779727305c" }],
       "packages/sdk/src/remote/client.ts:456-478": [{ "text": "if (onReconnect !== undefined && typeof onReconnect !== \"function\") throw invalid(\"onReconnect is a function.\");", "sha": "8d438e068f49" }],
@@ -54,9 +54,9 @@
       "packages/studio/src/runs/run-view.ts:145-166": [{ "text": "/** Every run this Studio knows, newest first: indexed, core-only and legacy runs, one row per run id. */", "sha": "bd54e86f1c16" }],
       "packages/studio/src/threads/run-views.ts:115-165": [{ "text": "/** Every run (or one thread's runs, or the runs with one trace id), newest first, within any authorization scope. */", "sha": "5c4a9b23a66a" }, { "text": "/** Every run (or one thread's runs, or the runs with one trace id), newest first, within any authorization scope. */", "sha": "5c4a9b23a66a" }],
       "packages/studio/src/threads/thread-views.ts:79-96": [{ "text": "/** Filters (ids included), searches and sorts derived thread views; returns the matching total and the page. `select` is the caller's. */", "sha": "efcea4da6e78" }, { "text": "/** Filters (ids included), searches and sorts derived thread views; returns the matching total and the page. `select` is the caller's. */", "sha": "efcea4da6e78" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2444-2511": [{ "text": "run, thread = self._run_ref(run_id, second, thread_id)", "sha": "b4b2f910d055" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2463": [{ "text": "return found if thread is None else self._langgraph_run(found)", "sha": "7fa15711b8c8" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2502-2511": [{ "text": "def evaluations(self, run_id: str) -> RunEvaluationList:", "sha": "f777920cff8a" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:2467-2534": [{ "text": "run, thread = self._run_ref(run_id, second, thread_id)", "sha": "b4b2f910d055" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2486": [{ "text": "return found if thread is None else self._langgraph_run(found)", "sha": "7fa15711b8c8" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2525-2534": [{ "text": "def evaluations(self, run_id: str) -> RunEvaluationList:", "sha": "f777920cff8a" }]
     }
   }
 }

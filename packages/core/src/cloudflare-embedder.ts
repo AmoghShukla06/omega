@@ -71,13 +71,16 @@ export function createCloudflareEmbedder(options: CloudflareEmbedderOptions): Ba
   if (apiToken.length === 0) throw new Error("createCloudflareEmbedder: apiToken must not be empty.");
   if (accountId.length === 0) throw new Error("createCloudflareEmbedder: accountId must not be empty.");
   const model = (options.model ?? CLOUDFLARE_EMBEDDING_DEFAULT_MODEL).trim();
+  if (!model.split("/").every((part) => isPathSegment(part.replace(/%2e/giu, ".")))) {
+    throw new TypeError(`createCloudflareEmbedder: no part of model may be empty, "." or "..": it is sent in the URL path.`);
+  }
   const known = cloudflareEmbeddingDimensions(model);
   if (options.dimensions === undefined && known === undefined) {
     throw new RangeError(`createCloudflareEmbedder: the vector length of "${model}" is not known; set dimensions to the length it returns.`);
   }
   const dimensions = checkEmbeddingDimensions("createCloudflareEmbedder", options.dimensions ?? known);
   const base = (options.baseUrl ?? CLOUDFLARE_EMBEDDING_DEFAULT_BASE_URL).trim().replace(/\/+$/, "");
-  const url = `${base}/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
+  const url = `${base}/accounts/${pathSegment(accountId, "createCloudflareEmbedder: accountId")}/ai/run/${model}`;
   const timeoutMs = options.timeoutMs ?? 30_000;
   const fetchImpl = options.fetch ?? fetch;
 
@@ -111,3 +114,4 @@ export function createCloudflareEmbedder(options: CloudflareEmbedderOptions): Ba
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { isPathSegment, pathSegment } from "./path-segment.js";

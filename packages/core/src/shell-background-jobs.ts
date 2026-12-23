@@ -1,11 +1,12 @@
 /**
- * shell-background-jobs.ts — background shell jobs for one run, or for one host session ({@link createSessionShellJobs}).
+ * shell-background-jobs.ts — background shell jobs for one run, or for one host session.
  *
  * With `BaselineBashToolOptions.backgroundJobs`, `shell` takes `background: true`: the command line starts as one
  * `sandbox.run` call and the tool returns a job id at once. `shell_output` lists the run's jobs, or reads one job's
  * output from a cursor and can wait for it to end; `shell_kill` stops one. A run owns a table of its jobs
- * ({@link createRunShellJobs}); tools reach it through the {@link RUN_SHELL_JOBS} symbol on their execution context,
- * so one run cannot see or stop another run's job even on a shared sandbox. A child run has its own table.
+ * ({@link createRunShellJobs}); tools reach it through the {@link RUN_SHELL_JOBS} symbol on their execution context.
+ * A normal table is run-scoped, while a persistent table ({@link SessionShellJobs}) can be supplied by a host chat session
+ * so later turns can inspect and stop the same non-interactive job on a shared sandbox.
  *
  * A background start is judged as a blocking call is: the same argv goes through the runtime's approval, the
  * permission guard and the sandbox's own preflight (`inspectCommand` first: its refusal is thrown verbatim, and a line
@@ -28,6 +29,7 @@ function shouldPreserveContainerServices(): boolean {
 }
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
+import { redactSecretsInText } from "./secret-redaction.js";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 import { defineTool } from "./tools.js";
@@ -35,6 +37,8 @@ import type { JsonObject, JsonValue, Sandbox, SandboxCommandResult, SandboxRunCo
 
 /** The tool-context field that holds the run's {@link RunShellJobs}. Host bookkeeping, not a public context field. */
 export const RUN_SHELL_JOBS: unique symbol = Symbol.for("omega.tool.run-shell-jobs");
+/** The run-scoped table used to reap orphaned children of blocking shell calls. */
+export const RUN_BLOCKING_SHELL_JOBS: unique symbol = Symbol.for("omega.tool.blocking-shell-jobs");
 
 /**
  * A sandbox that is neither a `LocalSandbox` nor a `DockerSandbox` may still run background jobs: it carries, under
@@ -72,6 +76,10 @@ export interface ShellJobSummary {
   readonly state: ShellJobState;
   /** The command's program name (its first word), without its arguments. */
   readonly command: string;
+  /** The redacted command line, for host UIs that need to distinguish retained jobs. */
+  readonly commandLine?: string;
+  /** The spawned process id when the sandbox exposes one, for host-side row deduplication. */
+  readonly pid?: number;
   readonly startedAt: string;
   readonly exitCode?: number;
 }
@@ -88,14 +96,35 @@ export interface ShellJobReapReport {
 export interface RunShellJobsOptions {
   /** Jobs kept, finished ones included (default 32). Only finished jobs make room; a start beyond it is refused. */
   readonly maxRetained?: number;
+  /** Keep jobs after the model run ends; the host must call `reap` when its session ends. */
+  readonly persistent?: boolean;
   /** Receives the table's trace events (`shell.orphan_reaped`, `shell.job.reap_incomplete`). */
   readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
 }
 
-/** One run's background shell jobs. */
+/** One job's output independent from the model tool cursor. */
+export interface ShellJobPoll {
+  readonly jobId: string;
+  readonly state: ShellJobState;
+  readonly exitCode?: number;
+  readonly timedOut?: boolean;
+  readonly error?: string;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly cursor: { readonly stdout: number; readonly stderr: number };
+  readonly more?: boolean;
+}
+
+/** Background shell jobs owned by one model run or a persistent host session. */
 export interface RunShellJobs {
+  /** Whether jobs survive the end of the model run and belong to the host session. */
+  readonly persistent: boolean;
   /** The jobs, oldest first. */
   list(): ShellJobSummary[];
+  /** Poll output without waiting. The cursor is independent from shell_output's model cursor. */
+  poll(jobId: string, cursor?: { readonly stdout: number; readonly stderr: number }): ShellJobPoll;
+  /** Stop one job and return its final summary. */
+  stop(jobId: string): Promise<ShellJobSummary>;
   /**
    * Stops every running job, waits up to `timeoutMs` (default 10000) for them to settle, kills each process group a
    * finished command left behind, and traces each kill as `shell.orphan_reaped` (and `shell.job.reap_incomplete`
@@ -209,8 +238,8 @@ type JobEnd = "exit" | "kill" | "run" | "reap";
 interface ShellJob {
   readonly id: string;
   readonly name: string;
-  /** The command line as a host shows it (session tables only): secrets masked, one line, cut. */
-  readonly commandLine?: string;
+  /** The command line with secrets masked, as a host and the job list show it. */
+  readonly commandLine: string;
   readonly startedAt: string;
   readonly wallClockMs: number;
   readonly stdout: JobStream;
@@ -247,6 +276,9 @@ function installExitHook(): void {
   if (exitHookInstalled) return;
   exitHookInstalled = true;
   process.once("exit", () => {
+    // Every table, persistent ones included: a persistent table lives across a chat's turns, not across
+    // processes (a new chat starts an empty table and cannot reattach), so a job left running here would
+    // hold its ports and CPU unseen. This is the only cleanup on a crash or a timed-out shutdown.
     for (const table of liveTables) table.terminateAll();
     // What ignores SIGTERM gets a short grace, then SIGKILL: nothing outlives the process.
     const groups = [...liveTables].flatMap((table) => table.signalledGroups());
@@ -257,18 +289,20 @@ function installExitHook(): void {
 }
 
 class ShellJobTable implements SessionShellJobs {
+  readonly persistent: boolean;
   private readonly jobs = new Map<string, ShellJob>();
   private readonly orphans: OrphanGroup[] = [];
   private readonly maxRetained: number;
   private closed = false;
   private readonly options: RunShellJobsOptions;
-  /** Set on a session's table ({@link createSessionShellJobs}): its jobs outlive the run that started them. */
+  /** Stops the jobs of a persistent table should this process be killed. */
   readonly guard: ShellJobGuard | undefined;
   private signalled: GroupRecord[] = [];
 
-  constructor(options: RunShellJobsOptions, session = false) {
+  constructor(options: RunShellJobsOptions) {
     this.options = options;
-    this.guard = session ? new ShellJobGuard() : undefined;
+    this.persistent = options.persistent === true;
+    this.guard = this.persistent ? new ShellJobGuard() : undefined;
     const retained = options.maxRetained;
     this.maxRetained = typeof retained === "number" && Number.isInteger(retained) && retained >= 1 ? retained : DEFAULT_MAX_RETAINED;
     liveTables.add(this);
@@ -276,10 +310,33 @@ class ShellJobTable implements SessionShellJobs {
   }
 
   list(): ShellJobSummary[] {
-    return [...this.jobs.values()].map((job) => ({
-      jobId: job.id, state: job.state, command: job.name, startedAt: job.startedAt,
-      ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {})
-    }));
+    return [...this.jobs.values()].map((job) => this.summary(job));
+  }
+
+  poll(jobId: string, cursor: { readonly stdout: number; readonly stderr: number } = { stdout: 0, stderr: 0 }): ShellJobPoll {
+    const job = this.get(jobId);
+    const out = job.stdout.read(cursor.stdout, 8 * 1024, job.state === "running");
+    const err = job.stderr.read(cursor.stderr, 8 * 1024, job.state === "running");
+    const screenedOutput = screenToolResultSecrets({ stdout: out.text, stderr: err.text }).value as JsonObject;
+    const stdout = typeof screenedOutput.stdout === "string" ? screenedOutput.stdout : "";
+    const stderr = typeof screenedOutput.stderr === "string" ? screenedOutput.stderr : "";
+    return {
+      jobId: job.id,
+      state: job.state,
+      ...(job.state !== "running" && job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+      ...(job.timedOut === true ? { timedOut: true } : {}),
+      ...(job.error !== undefined ? { error: job.error } : {}),
+      stdout,
+      stderr,
+      cursor: { stdout: out.next, stderr: err.next },
+      ...(out.next < job.stdout.total || err.next < job.stderr.total ? { more: true } : {})
+    };
+  }
+
+  async stop(jobId: string): Promise<ShellJobView> {
+    const job = this.get(jobId);
+    await this.kill(job);
+    return this.viewOf(job);
   }
 
   get(jobId: unknown): ShellJob {
@@ -289,27 +346,21 @@ class ShellJobTable implements SessionShellJobs {
   }
 
   /** What the jobs belong to, for the messages the model reads. */
-  private get owner(): "run" | "session" { return this.guard === undefined ? "run" : "session"; }
+  private get owner(): "run" | "session" { return this.persistent ? "session" : "run"; }
 
   view(): ShellJobView[] {
-    return [...this.jobs.values()].map((job) => {
-      const leftRunning = job.state !== "running" && this.leftRunning(job);
-      const line = this.newestLine(job);
-      return {
-        jobId: job.id, state: job.state, command: job.name, startedAt: job.startedAt, commandLine: job.commandLine ?? job.name,
-        ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {}),
-        ...(job.spawn?.pid !== undefined && (job.state === "running" || leftRunning) ? { processGroup: job.spawn.pid } : {}),
-        ...(line !== undefined ? { lastLine: line } : {}),
-        ...(leftRunning ? { leftRunning: true } : {}), ...(job.endedAt !== undefined && !leftRunning ? { endedAt: job.endedAt } : {})
-      };
-    });
+    return [...this.jobs.values()].map((job) => this.viewOf(job));
   }
 
-  async stop(jobId: string): Promise<ShellJobView | undefined> {
-    const job = this.jobs.get(jobId);
-    if (job === undefined) return undefined;
-    await this.kill(job);
-    return this.view().find((shown) => shown.jobId === jobId);
+  private viewOf(job: ShellJob): ShellJobView {
+    const leftRunning = job.state !== "running" && this.leftRunning(job);
+    const line = this.newestLine(job);
+    return {
+      ...this.summary(job), commandLine: cutLine(job.commandLine),
+      ...(job.spawn?.pid !== undefined && (job.state === "running" || leftRunning) ? { processGroup: job.spawn.pid } : {}),
+      ...(line !== undefined ? { lastLine: line } : {}),
+      ...(leftRunning ? { leftRunning: true } : {}), ...(job.endedAt !== undefined && !leftRunning ? { endedAt: job.endedAt } : {})
+    };
   }
 
   resetReads(): void {
@@ -344,6 +395,18 @@ class ShellJobTable implements SessionShellJobs {
     return job.shownLine?.line;
   }
 
+  private summary(job: ShellJob): ShellJobSummary {
+    return {
+      jobId: job.id,
+      state: job.state,
+      command: job.name,
+      commandLine: job.commandLine,
+      ...(job.spawn?.pid !== undefined ? { pid: job.spawn.pid } : {}),
+      startedAt: job.startedAt,
+      ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {})
+    };
+  }
+
   /** Makes room for one more job: refuses when `maxRunning` already run, or when every retained job is still running. */
   admit(maxRunning: number): void {
     if (this.closed) throw new ShellJobError("background_unavailable", `this ${this.owner} has ended; it starts no background job.`);
@@ -355,7 +418,7 @@ class ShellJobTable implements SessionShellJobs {
       if (finished === undefined) throw new ShellJobError("too_many_jobs", `${this.jobs.size} background jobs are kept and none has finished.`);
       this.jobs.delete(finished.id);
       // What the evicted job left behind is still the run's to reap. A session could no longer show or stop it, so it ends here.
-      if (this.guard !== undefined) this.killLeftover(finished);
+      if (this.persistent) this.killLeftover(finished);
       if (finished.orphanGroup !== undefined) this.orphans.push({ group: finished.orphanGroup, name: finished.name, jobId: finished.id });
     }
   }
@@ -365,11 +428,11 @@ class ShellJobTable implements SessionShellJobs {
     this.admit(maxRunning);
     const abort = new AbortController();
     const job: ShellJob = {
-      id: `job_${randomBytes(6).toString("hex")}`, name: shellCommandName(line), ...(this.guard !== undefined ? { commandLine: cutLine(maskedForHost(line)) } : {}), startedAt: new Date().toISOString(), wallClockMs,
+      id: `job_${randomBytes(6).toString("hex")}`, name: shellCommandName(line), commandLine: maskedForHost(line), startedAt: new Date().toISOString(), wallClockMs,
       stdout: new JobStream(), stderr: new JobStream(), abort, readCursor: { stdout: 0, stderr: 0 }, state: "running",
       settled: Promise.resolve()
     };
-    const signal = runSignal === undefined || this.guard !== undefined ? abort.signal : AbortSignal.any([runSignal, abort.signal]);
+    const signal = this.persistent || runSignal === undefined ? abort.signal : AbortSignal.any([runSignal, abort.signal]);
     const command = {
       ...spec, signal,
       onStdoutChunk: (chunk: string) => { job.stdout.push(chunk); job.newest = "stdout"; },
@@ -380,10 +443,10 @@ class ShellJobTable implements SessionShellJobs {
     try { started = Promise.resolve(run(command)); } catch (error) { started = Promise.reject(error); }
     // Settles exactly once, whatever the sandbox does: a late rejection marks the job failed.
     job.settled = started.then(
-      (result) => { this.finish(job, result, this.guard === undefined ? runSignal : undefined); },
+      (result) => { this.finish(job, result, this.persistent ? undefined : runSignal); },
       (error: unknown) => {
         // Over a session's lifetime the chat and other commands change protected paths too: how the job ended stands, with a warning.
-        if (this.guard !== undefined && error instanceof SandboxProtectedPathMutationError && error.commandResult !== undefined) {
+        if (this.persistent && error instanceof SandboxProtectedPathMutationError && error.commandResult !== undefined) {
           job.warning = `A protected path changed while this job ran: ${error.protectedPath}. This job or something else in the session changed it.`;
           this.finish(job, error.commandResult, undefined);
           return;
@@ -460,7 +523,7 @@ class ShellJobTable implements SessionShellJobs {
 
   /** Stops a job (`shell_kill`) and waits a short while for it to settle. A session's finished job may have left processes: they end here. */
   async kill(job: ShellJob): Promise<void> {
-    if (job.state !== "running") { if (this.guard !== undefined) this.killLeftover(job); return; }
+    if (job.state !== "running") { if (this.persistent) this.killLeftover(job); return; }
     job.endedBy ??= "kill";
     job.abort.abort(new Error("Stopped by shell_kill."));
     await settleWithin(job.settled, KILL_SETTLE_MS);
@@ -539,7 +602,9 @@ class ShellJobTable implements SessionShellJobs {
   }
 }
 
-/** A new, empty job table for one run. The runtime makes one per run and reaps it when the run ends. */
+/** A new, empty job table. Hosts can set `persistent` to keep non-interactive jobs across model runs. */
+export function createRunShellJobs(options: RunShellJobsOptions & { readonly persistent: true }): SessionShellJobs;
+export function createRunShellJobs(options?: RunShellJobsOptions): RunShellJobs;
 export function createRunShellJobs(options: RunShellJobsOptions = {}): RunShellJobs {
   return new ShellJobTable(options);
 }
@@ -667,7 +732,7 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
       throw new Error(`Background start refused: the sandbox holds this command for approval (${inspection.requiresApproval}). Run it without background so it can be approved.`);
     }
   }
-  const session = table.guard !== undefined;
+  const session = table.persistent;
   if (session) context.signal?.throwIfAborted();
   const job = table.launch(run, spec, start.command, wallClockMs, context.signal, maxRunning);
   // A refusal the sandbox raises while starting surfaces as this call's error.
@@ -687,7 +752,7 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
 /** Wraps a blocking `shell` run so the run's table learns any process group it leaves behind. */
 export function observeBlockingShell(context: ToolExecutionContext, command: string): { readonly fields: Partial<SandboxRunCommand>; readonly settled: () => void } {
   // A run that starts its jobs in a session's table still reaps what its own blocking calls leave behind.
-  const table = Object.hasOwn(context, RUN_BLOCKING_SHELLS) ? (context as { readonly [RUN_BLOCKING_SHELLS]?: unknown })[RUN_BLOCKING_SHELLS] : (context as { readonly [RUN_SHELL_JOBS]?: unknown })[RUN_SHELL_JOBS];
+  const table = Object.hasOwn(context, RUN_BLOCKING_SHELL_JOBS) ? (context as { readonly [RUN_BLOCKING_SHELL_JOBS]?: unknown })[RUN_BLOCKING_SHELL_JOBS] : (context as { readonly [RUN_SHELL_JOBS]?: unknown })[RUN_SHELL_JOBS];
   if (!(table instanceof ShellJobTable)) return { fields: {}, settled: () => undefined };
   const watch = table.observeBlocking(shellCommandName(command));
   return { fields: { [SANDBOX_SPAWN_OBSERVER]: watch.observer } as Partial<SandboxRunCommand>, settled: watch.settled };
@@ -802,11 +867,7 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
 // Session tables. At the end so that no line above it moves more than it must (the docs cite this file by line number).
 import { SandboxProtectedPathMutationError } from "./sandbox.js";
 import { normalisedForDisplay } from "./display-normalise.js";
-import { redactSecretsInText } from "./secret-redaction.js";
 import { ShellJobGuard } from "./shell-job-guard.js";
-
-/** The tool-context field that holds the run's own table when {@link RUN_SHELL_JOBS} holds a session's. Host bookkeeping. */
-export const RUN_BLOCKING_SHELLS: unique symbol = Symbol.for("omega.tool.run-blocking-shells");
 
 /** How long the process-exit hook waits between SIGTERM and SIGKILL. */
 const EXIT_GRACE_MS = 300;
@@ -846,23 +907,17 @@ export interface ShellJobView extends ShellJobSummary {
 }
 
 /**
- * Background shell jobs that belong to a host session (a chat) instead of one run. Pass the same table as the `shellJobs`
- * run option of each run of the session: a job then outlives the run that started it, a later run can read and stop it,
- * and it ends when it exits, at its wall clock, when it is stopped, or when the host calls `reap`.
+ * Background shell jobs that belong to a host session (a chat) instead of one run: what {@link createRunShellJobs} makes
+ * with `persistent: true`. Pass the same table as the `shellJobs` run option of each run of the session: a job then
+ * outlives the run that started it, a later run can read and stop it, and it ends when it exits, at its wall clock, when
+ * it is stopped, or when the host calls `reap`, which it must do when the session ends. Should the process die first, its
+ * exit hook stops the jobs, and after a `kill -9` a small guard process does (POSIX, local sandboxes).
  */
 export interface SessionShellJobs extends RunShellJobs {
   /** The jobs for the host's own display, oldest first. Nothing here reaches the model. */
   view(): ShellJobView[];
-  /** Stops a job and what its command left running, and returns how it then stands. Undefined for an unknown id. */
-  stop(jobId: string): Promise<ShellJobView | undefined>;
+  /** Stops a job and what its command left running, and returns how it then stands. */
+  stop(jobId: string): Promise<ShellJobView>;
   /** Makes the next `shell_output` read of each job start at the beginning; for a host that took turns out of the conversation. */
   resetReads(): void;
-}
-
-/**
- * A new, empty table for one host session. The host must call `reap` when the session ends. Should the process die first,
- * its exit hook stops the jobs, and after a `kill -9` a small guard process does (POSIX, local sandboxes).
- */
-export function createSessionShellJobs(options: RunShellJobsOptions = {}): SessionShellJobs {
-  return new ShellJobTable(options, true);
 }

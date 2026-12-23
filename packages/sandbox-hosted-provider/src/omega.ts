@@ -37,6 +37,7 @@ import {
   type HostedSandboxProviderOptions
 } from "./provider.js";
 import { createHostedSandbox, type HostedSandboxOptions } from "./sandbox.js";
+import { filePathSegments, pathSegment } from "./path-segment.js";
 
 export const OMEGA_SANDBOX_API_KEY_VARIABLE = "FUTUREAGI_OMEGA_API_KEY";
 export const OMEGA_SANDBOX_BASE_URL_VARIABLE = "OMEGA_BASE_URL";
@@ -586,7 +587,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     if (signal?.aborted === true) controller.abort(signal.reason);
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
-      const response = await fetchImpl(`${apiUrl}/workspace/sandboxes/${encodeURIComponent(sandboxId)}/exec`, {
+      const response = await fetchImpl(`${apiUrl}/workspace/sandboxes/${pathSegment("omega", sandboxId)}/exec`, {
         method: "POST",
         headers: {
           ...authHeaders,
@@ -656,7 +657,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const created = await jsonCall("POST", "/workspace/sandboxes", "create sandbox", body, 120_000);
       const id = parseSandboxInfo(created).id;
       if (options.authProxy !== undefined && options.authProxy.length > 0) {
-        await jsonCall("PUT", `/workspace/sandboxes/${encodeURIComponent(id)}/auth-proxy`, "set auth proxy rules", {
+        await jsonCall("PUT", `/workspace/sandboxes/${pathSegment("omega", id)}/auth-proxy`, "set auth proxy rules", {
           rules: options.authProxy
         });
       }
@@ -673,7 +674,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const rel = normalizeWorkspacePath(filePath);
       await hostedRequest(http, {
         method: "PUT",
-        url: `${apiUrl}/workspace/sandboxes/${encodeURIComponent(sandboxId)}/files/${rel.split("/").map(encodeURIComponent).join("/")}`,
+        url: `${apiUrl}/workspace/sandboxes/${pathSegment("omega", sandboxId)}/files/${filePathSegments("omega", rel)}`,
         what: "write file",
         timeoutMs: 60_000,
         headers: { ...authHeaders, "Content-Type": "application/json" },
@@ -685,7 +686,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const rel = normalizeWorkspacePath(filePath);
       const res = await hostedRequest(http, {
         method: "GET",
-        url: `${apiUrl}/workspace/sandboxes/${encodeURIComponent(sandboxId)}/files/${rel.split("/").map(encodeURIComponent).join("/")}`,
+        url: `${apiUrl}/workspace/sandboxes/${pathSegment("omega", sandboxId)}/files/${filePathSegments("omega", rel)}`,
         what: "read file",
         timeoutMs: 60_000,
         headers: authHeaders
@@ -714,7 +715,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
 
     async remove(sandboxId: string): Promise<void> {
       try {
-        await jsonCall("DELETE", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}`, "delete sandbox");
+        await jsonCall("DELETE", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}`, "delete sandbox");
       } catch (error) {
         if (error instanceof HostedSandboxError && error.reason === "not_found") return;
         throw error;
@@ -722,7 +723,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async getInfo(sandboxId: string): Promise<HostedSandboxInfo> {
-      return parseSandboxInfo(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}`, "get sandbox"));
+      return parseSandboxInfo(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}`, "get sandbox"));
     },
 
     async listSandboxes(): Promise<readonly HostedSandboxInfo[]> {
@@ -733,22 +734,22 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async pause(sandboxId: string): Promise<void> {
-      await jsonCall("POST", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/pause`, "pause sandbox", {});
+      await jsonCall("POST", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/pause`, "pause sandbox", {});
     },
 
     async hibernate(sandboxId: string): Promise<void> {
-      await jsonCall("POST", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/hibernate`, "hibernate sandbox", {});
+      await jsonCall("POST", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/hibernate`, "hibernate sandbox", {});
     },
 
     async resume(sandboxId: string): Promise<void> {
-      await jsonCall("POST", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/resume`, "resume sandbox", {});
+      await jsonCall("POST", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/resume`, "resume sandbox", {});
     },
 
     async snapshot(sandboxId: string, snapOpts = {}): Promise<HostedSnapshotInfo> {
       const name = ownField(snapOpts, "name");
       const raw = asObject(await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/snapshots`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/snapshots`,
         "create snapshot",
         name !== undefined ? { name } : {}
       ));
@@ -765,7 +766,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async listSnapshots(sandboxId: string): Promise<readonly HostedSnapshotInfo[]> {
-      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/snapshots`, "list snapshots"));
+      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/snapshots`, "list snapshots"));
       const items = raw === undefined ? undefined : ownField(raw, "snapshots");
       if (!Array.isArray(items)) return [];
       return items.map((entry) => {
@@ -783,7 +784,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     async restoreSnapshot(sandboxId: string, snapshotId: string): Promise<string> {
       const raw = await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/snapshots/${pathSegment("omega", snapshotId)}/restore`,
         "restore snapshot",
         {}
       );
@@ -797,7 +798,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       if (snapshotId !== undefined) {
         const raw = asObject(await jsonCall(
           "POST",
-          `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
+          `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/snapshots/${pathSegment("omega", snapshotId)}/restore`,
           "restore snapshot copies",
           {
             ...(name !== undefined ? { name } : {}),
@@ -816,7 +817,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
         // Real Omega EE `POST /workspace/sandboxes/{id}/fork` requires strictly `{}`.
         const raw = asObject(await jsonCall(
           "POST",
-          `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/fork`,
+          `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/fork`,
           "fork sandbox",
           {}
         ));
@@ -833,7 +834,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     async getPreviewUrl(sandboxId: string, port: number): Promise<HostedPreviewUrl> {
       let serviceTarget = String(port);
       try {
-        const listed = asObject(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/services`, "list services"));
+        const listed = asObject(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/services`, "list services"));
         const services = listed === undefined ? undefined : ownField(listed, "services");
         if (Array.isArray(services)) {
           for (const entry of services) {
@@ -857,7 +858,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       }
       const raw = asObject(await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/services/${encodeURIComponent(serviceTarget)}/preview-token`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/services/${pathSegment("omega", serviceTarget)}/preview-token`,
         "mint preview URL",
         {}
       ));
@@ -872,7 +873,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async getMetrics(sandboxId: string): Promise<HostedSandboxMetrics> {
-      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/metrics`, "get metrics"));
+      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/metrics`, "get metrics"));
       const metrics = asObject(raw === undefined ? undefined : ownField(raw, "metrics")) ?? raw;
       const cpuObj = asObject(metrics === undefined ? undefined : ownField(metrics, "cpu"));
       const memObj = asObject(metrics === undefined ? undefined : ownField(metrics, "memory"));
@@ -907,7 +908,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const timeoutMs = Math.max(1_000, ((timeoutSec ?? 60) + 20) * 1000);
       const timer = setTimeout(() => controller.abort(new DOMException("deadline", "TimeoutError")), timeoutMs);
       try {
-        const response = await fetchImpl(`${apiUrl}/workspace/sandboxes/${encodeURIComponent(sandboxId)}/code`, {
+        const response = await fetchImpl(`${apiUrl}/workspace/sandboxes/${pathSegment("omega", sandboxId)}/code`, {
           method: "POST",
           headers: {
             ...authHeaders,
@@ -932,7 +933,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async listPorts(sandboxId: string): Promise<readonly HostedPortInfo[]> {
-      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/services`, "list ports"));
+      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/services`, "list ports"));
       const list = raw === undefined ? undefined : ownField(raw, "services");
       if (!Array.isArray(list)) return [];
       return list
@@ -966,7 +967,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       try {
         const created = asObject(await jsonCall(
           "POST",
-          `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/services`,
+          `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/services`,
           "expose port",
           {
             id: serviceId,
@@ -994,7 +995,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       }
       const raw = asObject(await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/services/${encodeURIComponent(serviceTarget)}/preview-token`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/services/${pathSegment("omega", serviceTarget)}/preview-token`,
         "mint preview URL",
         {}
       ));
@@ -1017,13 +1018,13 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const ttlSeconds = ownField(dlOpts, "ttlSeconds") ?? 300;
       const raw = asObject(await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/files/download-url`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/files/download-url`,
         "generate download url",
         { path: rel, ttlSeconds }
       ));
       const url = strField(raw, "url");
       if (url === undefined) {
-        return { url: `${apiUrl}/workspace/sandboxes/${encodeURIComponent(sandboxId)}/files/${rel.split("/").map(encodeURIComponent).join("/")}` };
+        return { url: `${apiUrl}/workspace/sandboxes/${pathSegment("omega", sandboxId)}/files/${filePathSegments("omega", rel)}` };
       }
       return {
         url,
@@ -1037,7 +1038,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const stdinOpen = ownField(procOpts, "stdinOpen");
       const raw = asObject(await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/exec`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/exec`,
         "start background process",
         {
           command,
@@ -1062,7 +1063,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async listProcesses(sandboxId: string): Promise<readonly HostedProcessInfo[]> {
-      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/processes`, "list processes"));
+      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/processes`, "list processes"));
       const items = raw === undefined ? undefined : (ownField(raw, "processes") ?? ownField(raw, "executions"));
       if (!Array.isArray(items)) return [];
       return items
@@ -1086,7 +1087,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const query = offset !== undefined ? `?offset=${encodeURIComponent(String(Math.max(0, Math.floor(offset))))}` : "";
       const res = await hostedRequest(http, {
         method: "GET",
-        url: `${apiUrl}/workspace/sandboxes/${encodeURIComponent(sandboxId)}/processes/${encodeURIComponent(processId)}/logs${query}`,
+        url: `${apiUrl}/workspace/sandboxes/${pathSegment("omega", sandboxId)}/processes/${pathSegment("omega", processId)}/logs${query}`,
         what: "get process logs",
         timeoutMs: 30_000,
         headers: authHeaders
@@ -1115,7 +1116,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
       const mappedSignal = normalizeProcessSignal(signal);
       await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/processes/${encodeURIComponent(processId)}/signal`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/processes/${pathSegment("omega", processId)}/signal`,
         "stop process",
         { signal: mappedSignal }
       );
@@ -1124,20 +1125,20 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     async writeProcessStdin(sandboxId: string, processId: string, data: string, close = false): Promise<void> {
       await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/processes/${encodeURIComponent(processId)}/stdin`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/processes/${pathSegment("omega", processId)}/stdin`,
         "write process stdin",
         { data, ...(close ? { close: true } : {}) }
       );
     },
 
     async getAuthProxyRules(sandboxId: string): Promise<readonly HostedAuthProxyRule[]> {
-      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/auth-proxy`, "get auth proxy rules"));
+      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/auth-proxy`, "get auth proxy rules"));
       const rules = raw === undefined ? undefined : ownField(raw, "rules");
       return Array.isArray(rules) ? (rules as HostedAuthProxyRule[]) : [];
     },
 
     async setAuthProxyRules(sandboxId: string, rules: readonly HostedAuthProxyRule[]): Promise<readonly HostedAuthProxyRule[]> {
-      const raw = asObject(await jsonCall("PUT", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/auth-proxy`, "set auth proxy rules", { rules }));
+      const raw = asObject(await jsonCall("PUT", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/auth-proxy`, "set auth proxy rules", { rules }));
       const saved = raw === undefined ? undefined : ownField(raw, "rules");
       return Array.isArray(saved) ? (saved as HostedAuthProxyRule[]) : [...rules];
     },
@@ -1145,7 +1146,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     async authProxyRequest(sandboxId: string, req): Promise<HostedAuthProxyResponse> {
       const raw = asObject(await jsonCall(
         "POST",
-        `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/auth-proxy/forward`,
+        `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/auth-proxy/forward`,
         "auth proxy request",
         {
           url: req.url,
@@ -1259,22 +1260,22 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     },
 
     async getImage(imageId: string): Promise<HostedImageRecord> {
-      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/images/${encodeURIComponent(imageId)}`, "get image"));
+      const raw = asObject(await jsonCall("GET", `/workspace/sandboxes/images/${pathSegment("omega", imageId)}`, "get image"));
       return (asObject(raw === undefined ? undefined : ownField(raw, "image")) ?? raw) as unknown as HostedImageRecord;
     },
 
     async tagImage(imageId: string, tag: string): Promise<HostedImageRecord> {
-      const raw = asObject(await jsonCall("POST", `/workspace/sandboxes/images/${encodeURIComponent(imageId)}/tag`, "tag image", { tag }));
+      const raw = asObject(await jsonCall("POST", `/workspace/sandboxes/images/${pathSegment("omega", imageId)}/tag`, "tag image", { tag }));
       return (asObject(raw === undefined ? undefined : ownField(raw, "image")) ?? raw) as unknown as HostedImageRecord;
     },
 
     async warmImage(imageId: string, targetCount: number): Promise<HostedWarmPoolBucket> {
-      const raw = asObject(await jsonCall("POST", `/workspace/sandboxes/images/${encodeURIComponent(imageId)}/warm`, "warm image", { target: targetCount }));
+      const raw = asObject(await jsonCall("POST", `/workspace/sandboxes/images/${pathSegment("omega", imageId)}/warm`, "warm image", { target: targetCount }));
       return (asObject(raw === undefined ? undefined : ownField(raw, "bucket")) ?? raw) as unknown as HostedWarmPoolBucket;
     },
 
     async deleteImage(imageId: string): Promise<void> {
-      await jsonCall("DELETE", `/workspace/sandboxes/images/${encodeURIComponent(imageId)}`, "delete image");
+      await jsonCall("DELETE", `/workspace/sandboxes/images/${pathSegment("omega", imageId)}`, "delete image");
     },
 
     async getWarmPoolStatus(): Promise<HostedWarmPoolStatus> {
@@ -1289,7 +1290,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
 
     async resize(sandboxId, input) {
       const raw = asObject(
-        await jsonCall("POST", `/workspace/sandboxes/${encodeURIComponent(sandboxId)}/resize`, "resize sandbox", {
+        await jsonCall("POST", `/workspace/sandboxes/${pathSegment("omega", sandboxId)}/resize`, "resize sandbox", {
           ...(input.cpu !== undefined ? { cpu: input.cpu } : {}),
           ...(input.memoryMb !== undefined ? { memoryMb: input.memoryMb } : {}),
           ...(input.gpu !== undefined ? { gpu: input.gpu } : {})

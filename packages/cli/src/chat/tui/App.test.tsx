@@ -2123,7 +2123,7 @@ describe("ChatApp — /mcp key (Phase MCP 3b: masked secret entry, never echoed)
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN"));
     stdin.write("sk-supersecret-123"); // typed into the masked field
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•")); // masked, not the raw chars
     expect(lastFrame() ?? "").not.toContain("sk-supersecret-123"); // never echoed while typing

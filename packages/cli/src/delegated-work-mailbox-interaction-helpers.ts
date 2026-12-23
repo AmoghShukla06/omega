@@ -26,6 +26,7 @@ import {
 } from "./delegated-work-mailbox-control.js";
 import { SseDecoder, type SseEvent } from "./permission-watch.js";
 import { createIdentifierSuffix } from "./identifiers.js";
+import { pathSegment } from "./path-segment.js";
 
 interface DelegatedWorkMailboxInteractionServerAuth {
   readonly enabled: boolean;
@@ -384,7 +385,7 @@ async function delegatedWorkMailboxStreamHostedWorkerControlAnswer(input: {
   readonly workerEventDelivery: AgentMailboxDelivery;
   readonly claimerId: string;
 }): Promise<AgentMailboxDelivery | undefined> {
-  const url = new URL(`${input.serverUrl}/agent-mailboxes/${encodeURIComponent(input.session.id)}/events`);
+  const url = new URL(`${input.serverUrl}/agent-mailboxes/${pathSegment(input.session.id)}/events`);
   url.searchParams.set("afterSequence", String(input.workerEventDelivery.sequence));
   url.searchParams.set("parentDeliveryId", input.workerEventDelivery.id);
   url.searchParams.set("toId", input.claimerId);

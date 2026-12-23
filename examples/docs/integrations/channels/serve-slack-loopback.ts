@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 const eventPath = "/channels/slack/desk";
-const threadTs = "1700000000.001";
+const threadTs = "1700000000.001", mention = "<@ULOOPBOT>"; // a channel deployment answers mentions by default
 const timeout = 15_000;
 
 export async function waitFor<T>(label: string, check: () => T | undefined | Promise<T | undefined>): Promise<T> {
@@ -338,7 +338,7 @@ export async function postEvent({ base, signingSecret, n, text, extra = {}, mark
   const body = JSON.stringify({
     type: "event_callback", team_id: "TLOOPBACK", api_app_id: "ALOOPBACK", event_id: `EvLoopback${n}`,
     event: {
-      type: "message", channel: "CLOOPBACK", channel_type: "channel", user: "ULOOPADA", text,
+      type: "message", channel: "CLOOPBACK", channel_type: "channel", user: "ULOOPADA", text: `${mention} ${text}`,
       ts: `1700000000.00${n}`, ...(n === 1 ? {} : { thread_ts: threadTs })
     }
   });
@@ -349,7 +349,7 @@ export async function postEvent({ base, signingSecret, n, text, extra = {}, mark
       "content-type": "application/json", "x-slack-request-timestamp": timestamp, "x-slack-signature": `v0=${signature}`, ...extra
     }
   });
-  return { status: res.status, line: `POST ${eventPath} [${text}] -> ${res.status} ${await res.text()}${mark}` };
+  return { status: res.status, line: `POST ${eventPath} [${mention} ${text}] -> ${res.status} ${await res.text()}${mark}` };
 }
 
 function parsePositiveInt(raw: string, flag: string): number {

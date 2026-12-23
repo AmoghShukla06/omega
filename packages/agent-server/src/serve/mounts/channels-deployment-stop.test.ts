@@ -67,7 +67,7 @@ describe("deployment stop on the Slack, Teams and Gmail serve mounts", () => {
       token: secret(), port: 0, storePath: path.join(dir, "server.sqlite"),
       env: { ...process.env, OMEGA_DEPLOYMENT_STOPPED: "1", FIXTURE_SLACK_SIGNING_SECRET: signingSecret, FIXTURE_SLACK_BOT_TOKEN: secret(),
         FIXTURE_TEAMS_APP_PASSWORD: secret(), FIXTURE_GMAIL_CLIENT_ID: secret(), FIXTURE_GMAIL_CLIENT_SECRET: secret(), FIXTURE_GMAIL_REFRESH_TOKEN: secret() },
-      slack: { deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+      slack: { deploymentId: "fixture-deployment", entryId: "greet", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
         allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false,
         signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" } },
       teams: { deploymentId: "fixture-deployment", entryId: "greet", appId: "fixture-app", tenantId: "tenant-fixture", indicators: false,

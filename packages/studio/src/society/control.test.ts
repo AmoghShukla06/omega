@@ -115,6 +115,40 @@ describe("society control routes", () => {
     expect((await receipts.verify()).ok).toBe(true);
   });
 
+  it("sends the named society on to the process that owns the run, and records it", async () => {
+    const { state } = await call(memberRoute, { action: "stop", society: "run-1:call-1:2" });
+    expect(vi.mocked(state.dev!.societyControl!).mock.calls).toEqual([
+      [
+        {
+          runId: "run-1",
+          scope: "member",
+          action: "stop",
+          taskId: "member-1",
+          society: "run-1:call-1:2",
+        },
+      ],
+    ]);
+    expect((await receipts.list()).receipts[0]?.detail).toMatchObject({
+      society: "run-1:call-1:2",
+    });
+  });
+
+  it("answers 409 with the societies, and no receipt, when the owning process finds the task in several", async () => {
+    const made = context(memberRoute, { action: "stop" });
+    vi.mocked(made.context.state.dev!.societyControl!).mockResolvedValue({
+      status: "ambiguous",
+      societies: ["s:1", "s:2"],
+    });
+    await expect(made.pending).rejects.toMatchObject({
+      status: 409,
+      code: "run_not_steerable",
+      message: expect.stringContaining('"society" set to one of: s:1, s:2'),
+      details: { taskId: "member-1", societies: ["s:1", "s:2"] },
+    });
+    expect(made.response.status).toBeUndefined();
+    expect((await receipts.list()).receipts).toHaveLength(0);
+  });
+
   it("refuses a caller outside the named approver list", async () => {
     const made = context(memberRoute, { action: "pause" }, ["operator"]);
     await expect(made.pending).rejects.toMatchObject({ status: 403 });

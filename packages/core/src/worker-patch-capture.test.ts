@@ -299,6 +299,13 @@ describe("omega-worker-patch-capture/v0", () => {
     });
   });
 
+  it("a ** in a protected path pattern covers a file name that holds a line break", () => {
+    const files = ["\n", "\r", "\u2028", "\u2029"].map((lineBreak) => ({ path: `secrets/a${lineBreak}b.txt`, changeKind: "added" as const, insertions: 1, deletions: 0 }));
+    const evalResult = evaluateOmegaWorkerPatchPolicy(createOmegaWorkerPatchCapture({ files }), { policy: { protectedPathPatterns: ["secrets/**"] } });
+    expect(evalResult.status).toBe("blocked");
+    expect(evalResult.metrics.protectedPathHits).toBe(files.length);
+  });
+
   it("warns on review-sensitive paths without blocking by default", () => {
     const capture = createOmegaWorkerPatchCapture({
       captureId: "warning-worker-patch",

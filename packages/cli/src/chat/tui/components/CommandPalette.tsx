@@ -1,7 +1,7 @@
 import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
-import type { TuiSlashCommandInfo } from "../slash.js";
+import { tuiSlashCommandSummary, type TuiSlashCommandInfo } from "../slash.js";
 import { searchCommands } from "../command-search.js";
 import { PASTE_STALE_MS } from "../terminal-input-guard.js";
 import { filterChunkText } from "./SessionPicker.js";
@@ -186,7 +186,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
         visibleResults.map((r, offset) => {
           const i = windowStart + offset;
           const name = r.name.length > nameWidth ? `${r.name.slice(0, nameWidth - 1)}…` : r.name.padEnd(nameWidth);
-          const summary = truncatePaletteText(r.summary, summaryWidth);
+          const summary = truncatePaletteText(tuiSlashCommandSummary(r), summaryWidth);
           return (
             <Box key={r.name}>
               <Text wrap="truncate" color={i === clamped ? theme.accent : theme.muted}>{i === clamped ? "▸ " : "  "}</Text>

@@ -15,7 +15,7 @@ import {
   SANDBOX_BACKGROUND_RUN,
   ToolRegistry,
   createBaselineBashTools,
-  createSessionShellJobs,
+  createRunShellJobs,
   type AgentSpec,
   type JsonObject,
   type ModelRequest,
@@ -40,9 +40,9 @@ afterAll(() => {
 });
 
 function sessionTable(
-  options: Parameters<typeof createSessionShellJobs>[0] = {},
+  options: Parameters<typeof createRunShellJobs>[0] = {},
 ): SessionShellJobs {
-  const jobs = createSessionShellJobs(options);
+  const jobs = createRunShellJobs({ ...options, persistent: true });
   tables.push(jobs);
   return jobs;
 }
@@ -340,7 +340,9 @@ describe("what a host sees of a session's jobs", () => {
     expect(listed.jobs).toHaveLength(1);
     expect(Object.keys((listed.jobs as JsonObject[])[0]!).sort()).toEqual([
       "command",
+      "commandLine",
       "jobId",
+      "pid",
       "startedAt",
       "state",
     ]);
@@ -356,7 +358,7 @@ describe("what a host sees of a session's jobs", () => {
     await call("shell_kill", { jobId }, contextOf(jobs));
     expect(await eventually(() => !pidAlive(pid))).toBe(true);
     expect(Object.hasOwn(jobs.view()[0]!, "leftRunning")).toBe(false);
-    expect(await jobs.stop("job_unknown")).toBeUndefined();
+    await expect(jobs.stop("job_unknown")).rejects.toThrow(/not_found/u);
   });
 
   it("says when a job ended, and only once nothing it left behind runs", async () => {
@@ -385,7 +387,7 @@ describe("what a host sees of a session's jobs", () => {
         return new Promise(() => {});
       },
     } as unknown as Sandbox;
-    const jobs = createSessionShellJobs();
+    const jobs = createRunShellJobs({ persistent: true });
     await start("pieces", jobs, {}, sandbox);
     for (let count = 0; count < 70_000; count += 1) write(count % 50 === 49 ? "\n" : "x");
     const began = performance.now();
@@ -441,25 +443,25 @@ describe("the end of a session", () => {
   });
 
   // The host process: it starts one job that ignores SIGTERM, then ends the way the test names.
-  const host = (file: string, ending: string, create = "createSessionShellJobs") => `
-    import { LocalSandbox, RUN_SHELL_JOBS, createBaselineBashTools, ${create} } from ${JSON.stringify(new URL("./index.ts", import.meta.url).href)};
+  const host = (file: string, ending: string, options = "{ persistent: true }") => `
+    import { LocalSandbox, RUN_SHELL_JOBS, createBaselineBashTools, createRunShellJobs } from ${JSON.stringify(new URL("./index.ts", import.meta.url).href)};
     const shell = createBaselineBashTools({ backgroundJobs: true }).find((tool) => tool.name === "shell");
-    const context = { sandbox: new LocalSandbox({ mode: "local", root: ${JSON.stringify(root)} }), [RUN_SHELL_JOBS]: ${create}() };
+    const context = { sandbox: new LocalSandbox({ mode: "local", root: ${JSON.stringify(root)} }), [RUN_SHELL_JOBS]: createRunShellJobs(${options}) };
     await shell.execute({ command: ${JSON.stringify(`trap '' TERM; echo $$ > ${file}; while :; do sleep 1; done`)}, background: true }, context);
     console.log("started");
     ${ending}`;
   posix.each([
     ["exits", "process.exit(3);"],
-    ["exits in a run", "process.exit(3);", "createRunShellJobs"],
+    ["exits in a run", "process.exit(3);", "{}"],
     ["throws", "setTimeout(() => { throw new Error('host failed'); }, 50);"],
     ["is killed", "setInterval(() => {}, 1000);"],
   ])(
     "no job outlives a host process that %s",
-    async (ending, code, create) => {
+    async (ending, code, options) => {
       const file = join(root, `host-${ending.replaceAll(" ", "-")}.pid`);
       const child = spawn(
         process.execPath,
-        ["--import", "tsx", "--input-type=module", "-e", host(file, code, create)],
+        ["--import", "tsx", "--input-type=module", "-e", host(file, code, options)],
         {
           cwd: fileURLToPath(new URL("..", import.meta.url)),
           stdio: ["ignore", "pipe", "ignore"],

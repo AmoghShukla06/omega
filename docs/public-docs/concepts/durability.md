@@ -129,7 +129,7 @@ Stale recovery sends the in-flight model turn again, so a remote effect in that 
 
 <details><summary>Source</summary>
 
-Workflow checkpoints and the awaited `onEvent`: `packages/core/src/workflow.ts:593-598`, `packages/core/src/workflow.ts:456-458`. Durable run dispatch (`packages/core/src/runs.ts:930-1147`) and stale recovery (`packages/core/src/runs.ts:1323-1377`). Epochs replay succeeded activity and memory-write steps (`packages/core/src/durable-task.ts:853-862`); compensation runs in reverse step order (`packages/core/src/durable-task.ts:2208-2215`). The work queue's laws and defaults: `packages/core/src/harness-os/process-queue/queue.ts:1-26`, `packages/core/src/harness-os/process-queue/queue.ts:55-57`; retry and dead-lettering: `packages/core/src/harness-os/process-queue/queue.ts:279-296`, `packages/core/src/harness-os/process-queue/queue.ts:450-465`.
+Workflow checkpoints and the awaited `onEvent`: `packages/core/src/workflow.ts:593-598`, `packages/core/src/workflow.ts:456-458`. Durable run dispatch (`packages/core/src/runs.ts:932-1149`) and stale recovery (`packages/core/src/runs.ts:1325-1379`). Epochs replay succeeded activity and memory-write steps (`packages/core/src/durable-task.ts:853-862`); compensation runs in reverse step order (`packages/core/src/durable-task.ts:2208-2215`). The work queue's laws and defaults: `packages/core/src/harness-os/process-queue/queue.ts:1-26`, `packages/core/src/harness-os/process-queue/queue.ts:55-57`; retry and dead-lettering: `packages/core/src/harness-os/process-queue/queue.ts:279-296`, `packages/core/src/harness-os/process-queue/queue.ts:450-465`.
 
 </details>
 

@@ -16,6 +16,8 @@ import { parseMouseEvent } from "../mouse.js";
 export type ProcessPanelKeyAction =
   | { readonly kind: "move"; readonly delta: -1 | 1 }
   | { readonly kind: "close" }
+  /** Follow the selected background lane without affecting the foreground turn. */
+  | { readonly kind: "followSelected" }
   /** W2-05 — act on the SELECTED row only (scheduled → cancel, task → cancel, shell → kill its tree). */
   | { readonly kind: "cancelSelected" }
   | { readonly kind: "noop" };
@@ -24,6 +26,7 @@ interface ProcessPanelKey {
   readonly upArrow?: boolean;
   readonly downArrow?: boolean;
   readonly escape?: boolean;
+  readonly return?: boolean;
   readonly ctrl?: boolean;
   readonly meta?: boolean;
 }
@@ -44,6 +47,7 @@ export function processPanelKeyAction(input: string, key: ProcessPanelKey): Proc
   if (key.escape === true || (key.ctrl === true && input === "c")) { return { kind: "close" }; }
   if (key.upArrow === true) { return { kind: "move", delta: -1 }; }
   if (key.downArrow === true) { return { kind: "move", delta: 1 }; }
+  if (key.return === true) { return { kind: "followSelected" }; }
   if (key.ctrl !== true && key.meta !== true && (input === "k" || input === "c")) {
     return { kind: "cancelSelected" };
   }
@@ -164,7 +168,7 @@ export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: 
       </Box>
       {processes.length > 0 && onCancel !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.dim}>{"↑/↓ select · k cancel · esc close"}</Text>
+          <Text color={theme.dim}>{"↑/↓ select · enter follow · k cancel · esc close"}</Text>
         </Box>
       ) : onKey !== undefined ? (
         <Box marginTop={1}>

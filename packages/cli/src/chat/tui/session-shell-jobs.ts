@@ -10,7 +10,7 @@
  * Closing the chat stops every job of every session. A headless caller (a messaging channel) has nobody to see or stop a
  * job, so it does not use this table: there a job still ends with its turn.
  */
-import { createSessionShellJobs, type SessionShellJobs, type ShellJobView } from "@omega/core";
+import { createRunShellJobs, type SessionShellJobs, type ShellJobView } from "@omega/core";
 import { readProcessTable, type PsProcessRow } from "../kill-tree.js";
 import type { SnapshotShellJob } from "../process-registry.js";
 
@@ -90,7 +90,7 @@ export function createChatShellJobs(): ChatShellJobs {
       const known = tables.get(sessionId);
       if (known !== undefined) return known;
       dropIdle();
-      const table = createSessionShellJobs();
+      const table = createRunShellJobs({ persistent: true });
       tables.set(sessionId, table);
       if (closing !== undefined) void table.reap();
       return table;
@@ -151,8 +151,7 @@ export function createChatShellJobs(): ChatShellJobs {
             ok: false,
             note: `that background shell has already ended — nothing to stop: ${name}`,
           };
-        const after = await table.stop(id);
-        return after !== undefined && runs(after)
+        return runs(await table.stop(id))
           ? {
               ok: false,
               note: `that background shell has not stopped yet — /ps shows when it does: ${name}`,

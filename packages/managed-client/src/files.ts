@@ -7,6 +7,7 @@ import type {
   OmegaTransport
 } from "./client.js";
 import { OmegaApiError, OmegaResponseValidationError } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type OmegaFileScope = "conversation" | "task" | "agent";
 
@@ -106,7 +107,7 @@ export class OmegaFilesResource {
       throw new TypeError("Omega file id must match sha256-<64 lowercase hex characters>");
     }
 
-    const path = `/files/${id}/content`;
+    const path = `/files/${seg(id)}/content`;
     const response = await this.t.requestRaw({
       method: "GET",
       path,
