@@ -13607,8 +13607,8 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
       { undo: { path: "note.txt", action: "restored", workflow: directCockpit } },
       { redo: { path: "note.txt", action: "reapplied", workflow: directCockpit } }
     ]));
-    expect(out.text()).toContain("Command not run: /undo only accepts --json.");
-    expect(out.text()).toContain("Command not run: /redo only accepts --json.");
+    expect(out.text()).toContain("Command not run: /undo only accepts --json and --force.");
+    expect(out.text()).toContain("Command not run: /redo only accepts --json and --force.");
     const errors = out.text()
       .split("\n")
       .filter((line) => line.startsWith("{\"commandError\":"))
@@ -13622,8 +13622,8 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
         token: "/undo",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/undo --json"]
+        valid: ["--json", "--force"],
+        examples: ["/undo --json", "/undo --force"]
       }),
       expect.objectContaining({
         protocol: "omega-chat-command-error/v0",
@@ -13631,8 +13631,8 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
         token: "/redo",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/redo --json"]
+        valid: ["--json", "--force"],
+        examples: ["/redo --json", "/redo --force"]
       })
     ]);
     expect((out.text().match(/FINAL_REPLY_MARKER/g) ?? []).length).toBe(1);
