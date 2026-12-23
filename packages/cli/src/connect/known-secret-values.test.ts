@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -41,6 +41,16 @@ describe("knownSecretValues: keys saved with `omega providers add`", () => {
     await add("added while the chat is open", key("f6"));
     await new OmegaProviderStore({ env }).removeAccount(first.id);
     expect(await knownSecretValues(env)).toEqual(expect.arrayContaining([key("e5"), key("f6")]));
+  });
+
+  it("keeps the other accounts' keys when one entry is damaged", async () => {
+    const damaged = await add("damaged", key("b8"));
+    await add("intact", key("c9"));
+    const file = path.join(dir, "providers.json");
+    const stored = JSON.parse(await readFile(file, "utf8")) as { secrets: Record<string, unknown> };
+    stored.secrets[damaged.id] = null;
+    await writeFile(file, JSON.stringify(stored), { mode: 0o600 });
+    expect(await knownSecretValues(env)).toContain(key("c9"));
   });
 
   it("keeps the other values when the file cannot be read", async () => {

@@ -37,8 +37,10 @@ export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): P
 async function providerSecretValues(env: NodeJS.ProcessEnv): Promise<string[]> {
   const store = new OmegaProviderStore({ env });
   const accounts = (await store.list()).accounts.filter((account) => account.provenance !== "connect-v1");
-  const materials = await Promise.all(accounts.map((account) => store.resolveSecret(account.id)));
-  return materials.flatMap((material) => {
+  // One damaged entry must not leave the other accounts' keys out.
+  const materials = await Promise.allSettled(accounts.map((account) => store.resolveSecret(account.id)));
+  return materials.flatMap((read) => {
+    const material = read.status === "fulfilled" ? read.value : undefined;
     if (material?.kind === "api-key") return [material.secret.reveal()];
     if (material?.kind === "oauth") return [material.access.reveal(), ...(material.refresh !== undefined ? [material.refresh.reveal()] : [])];
     return [];
