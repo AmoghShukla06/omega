@@ -1,0 +1,18 @@
+{
+  "subcommandFlags": {
+    "add": {
+      "--command": "The shell command the hook runs.",
+      "--matcher": "Run the hook only for matching calls: a tool name, a pattern with `*` or `?`, or a `/regular expression/`.",
+      "--name": "A name for the hook, shown in messages about it.",
+      "--timeout-ms": "How long the hook may run, in milliseconds, up to 30000."
+    },
+    "test": {
+      "--tool": "The tool name to test with, for the tool events.",
+      "--reason": "The reason to test with, for events that have one, such as `Stop`."
+    }
+  },
+  "arguments": {
+    "event": "The event, such as `PreToolUse` or `Stop`. `omega hooks --help` lists them.",
+    ".claude/settings.json": "The Claude Code settings file to read the hooks from. It is not changed."
+  }
+}

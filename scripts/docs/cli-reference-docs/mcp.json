@@ -3,6 +3,9 @@
     "serve": {
       "--spec": "The agent spec to serve.",
       "--backend": "The model vendor the served agent uses."
+    },
+    "trust": {
+      "--reset": "Start a new record of the tools of every server. The next chat accepts what each server offers then."
     }
   },
   "flags": {

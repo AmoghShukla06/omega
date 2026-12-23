@@ -1,7 +1,8 @@
 {
   "subcommands": {
     "list": "List every skill this install can see.",
-    "verify": "Check a skill artifact: secret scan, permission manifest and signature."
+    "verify": "Check a skill artifact: secret scan, permission manifest and signature.",
+    "lock": "Record the project's skills and their hashes in `skills-lock.json`."
   },
   "flags": {
     "--capability-pack-store": "The capability pack store to read skills from.",

@@ -83,7 +83,9 @@ export const COMPLETION_SPEC: CompletionSpec = {
   commands: [
     { name: "chat", summary: "start the terminal chat experience", flags: CHAT_FLAGS },
     { name: "sessions", summary: "import other coding-agent CLI sessions, or list running chats", subcommands: [
-      { name: "import", summary: "import local sessions (--from claude-code|codex)" }
+      { name: "import", summary: "import local sessions (--from claude-code|codex)" },
+      { name: "inspect", summary: "show the latest prompt and reply of a running chat" },
+      { name: "message", summary: "send a message to a running chat" }
     ], flags: [
       { name: "--live", summary: "list the chat sessions running on this machine" }
     ] },

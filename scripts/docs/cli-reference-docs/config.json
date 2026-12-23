@@ -1,0 +1,14 @@
+{
+  "subcommandFlags": {
+    "reset": {
+      "--project": "Reset the setting for this project only, in its `.omega/` folder.",
+      "--local": "The same as `--project`.",
+      "--user": "Reset the setting for every project, in `~/.omega/`. This is the default."
+    }
+  },
+  "subcommandArguments": {
+    "reset": {
+      "key|--all": "The feature's key, or `--all` for every feature. `omega features list` shows the keys."
+    }
+  }
+}

@@ -1,11 +1,14 @@
 {
   "flags": {
     "--repin": "Record the plugin's current fingerprint again when it still matches an older install's files.",
-    "--registry": "The plugin registry URL to search or install from, instead of the configured one."
+    "--registry": "The plugin registry URL to search or install from, instead of the configured one.",
+    "--unconfined": "With `enable`: let the plugin's servers run without limits, with your full access."
   },
   "arguments": {
     "dir|hub:publisher/name": "A directory that contains `omega.plugin.json`, or `hub:<publisher>/<name>` for a reviewed plugin from the registry.",
     "words": "The words to look for among reviewed community plugins.",
-    "id": "The plugin id. `omega plugins list` shows them."
+    "id": "The plugin id. `omega plugins list` shows them.",
+    "publisher.name": "The new plugin's id, such as `acme.my-plugin`.",
+    "dir": "The plugin's folder."
   }
 }

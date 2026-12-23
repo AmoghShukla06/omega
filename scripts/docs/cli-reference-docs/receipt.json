@@ -1,0 +1,25 @@
+{
+  "flags": {
+    "--last": "Create a receipt for the last session. This is the default.",
+    "--out": {
+      "summary": "The file to write the receipt to.",
+      "default": ".omega/session-receipt.json"
+    },
+    "--events-file": {
+      "summary": "The JSON file with the session's commands, decisions and models.",
+      "default": ".omega/session-events.json",
+      "env": "OMEGA_SESSION_RECEIPT_EVENTS"
+    },
+    "--mcp-file": {
+      "summary": "An MCP config file to record the digest of. Repeat it for more.",
+      "env": "OMEGA_RECEIPT_MCP_FILES"
+    },
+    "--skill-file": {
+      "summary": "A skill file to record the digest of. Repeat it for more.",
+      "env": "OMEGA_RECEIPT_SKILL_FILES"
+    }
+  },
+  "arguments": {
+    "receipt.json": "The receipt file to check."
+  }
+}
