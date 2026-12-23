@@ -81,7 +81,7 @@
       "commitDate": "2026-11-24",
       "tagObject": true,
       "immutableRelease": true,
-      "versionNote": "used as github/codeql-action/init and github/codeql-action/analyze; the analysis bundle itself is SEC-S0's pinned codeql-bundle-v2.27.1 (tools.lock.json licenseGated.codeql), passed as `tools:`"
+      "versionNote": "used as github/codeql-action/init, github/codeql-action/analyze and github/codeql-action/upload-sarif; the analysis bundle itself is SEC-S0's pinned codeql-bundle-v2.27.1 (tools.lock.json licenseGated.codeql), passed as `tools:`"
     }
   }
 }
