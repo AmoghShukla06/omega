@@ -26,6 +26,7 @@ const io = vi.hoisted(() => ({
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   function step(name: string): void {
     io.events.push(name);
     if (io.fault === name) throw io.failure;
@@ -33,7 +34,7 @@ vi.mock("node:fs", async (importOriginal) => {
   return {
     ...actual,
     openSync: (...args: Parameters<typeof actual.openSync>) => {
-      const name = String(args[0]);
+      const name = storePathOf(args[0]);
       const pinOpen = typeof args[1] === "number" && (args[1] & actual.constants.O_DIRECTORY) !== 0 && (args[1] & actual.constants.O_NOFOLLOW) !== 0; // r6 P1-2: the directory pin's held descriptor, not the directory sync
       const role = name === io.target ? "file" : name === io.directory && !pinOpen ? "directory" : undefined;
       if (role !== undefined) step(`${role}-open`);

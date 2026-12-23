@@ -73,6 +73,7 @@ export function liftLegacyConnectAccounts(config: ConnectConfig): LiftedLegacyAc
       scope: "local",
       createdAt: "1970-01-01T00:00:00.000Z",
       status: "active",
+      ...(credential.quotaExhaustedUntil !== undefined ? { quotaExhaustedUntil: credential.quotaExhaustedUntil } : {}),
       ...(hint !== undefined ? { hint } : {}),
       ...(chatgptAccountId ? { binding: { kind: "chatgpt-account" as const, id: chatgptAccountId } } : {}),
       provenance: "connect-v1",

@@ -376,7 +376,7 @@ export function pinEventLogDirectory(filePath: string): StoreDirectoryPin | unde
   return pin;
 }
 /** Mark `pin` as the most recently used one that may hold a directory descriptor, and release the oldest past the cap. Returns `pin`. */
-function usePin(pin: StoreDirectoryPin): StoreDirectoryPin {
+export function usePin(pin: StoreDirectoryPin): StoreDirectoryPin {
   HELD_EVENT_LOG_PINS.delete(pin);
   HELD_EVENT_LOG_PINS.add(pin);
   if (HELD_EVENT_LOG_PINS.size > HELD_EVENT_LOG_PIN_DESCRIPTORS) {

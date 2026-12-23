@@ -39,6 +39,7 @@ function contextSurface(root: string, options: {
   readonly workflow?: ChatWorkflowTurnReceipt;
   readonly env?: NodeJS.ProcessEnv;
   readonly confirm?: () => Promise<boolean>;
+  readonly preview?: boolean;
   readonly home?: string;
   readonly memory?: InMemoryMemoryStore;
 } = {}) {
@@ -66,7 +67,10 @@ function contextSurface(root: string, options: {
     persistPinnedContexts: async () => { persisted += 1; },
     getSnapshot: () => options.snapshot ?? fixtureContextSnapshot(root),
     getLatestAssistantMessage: () => "assistant reply",
-    ...(options.workflow !== undefined ? { getLastWorkflowReceipt: () => options.workflow } : {})
+    ...(options.workflow !== undefined ? { getLastWorkflowReceipt: () => options.workflow } : {}),
+    ...(options.preview === true ? {
+      previewInputCost: async () => ({ chars: 8, tokens: 2, costUsd: 0.000002 })
+    } : {})
   });
   const registry = new ChatSlashRegistry<TestContext>().registerAll(commands);
   const ctx: TestContext = { pendingTurnInput: undefined };
@@ -952,6 +956,19 @@ describe("context chat surface", () => {
       await expect(imported.registry.dispatch("/import import.txt --json", imported.ctx)).resolves.toBe(true);
       expect(imported.ctx.pendingTurnInput).toBe("IMPORT_PROMPT\n");
       expect(imported.out.text()).toBe("");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prints the token and cost estimate when /load queues a prompt", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-load-preview-"));
+    try {
+      writeFileSync(path.join(root, "prompt.txt"), "LOAD_PROMPT\n");
+      const load = contextSurface(root, { preview: true });
+      await expect(load.registry.dispatch("/load prompt.txt", load.ctx)).resolves.toBe(true);
+      expect(load.ctx.pendingTurnInput).toBe("LOAD_PROMPT\n");
+      expect(load.out.text()).toContain("Estimate: ~2 tokens · ~$0.0000 input.");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
