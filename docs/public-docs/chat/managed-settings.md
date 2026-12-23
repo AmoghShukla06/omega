@@ -73,14 +73,23 @@ In a trusted directory, a matching `tools.allow` rule runs a call without a card
 - **A command of moderate risk**, such as a package install. Every command in the line must be covered: with `"shell:npm install*"`, `npm install lodash` runs, and `npm install lodash && npm publish` asks. A rule that names only the tool (`"shell"`) covers all its commands. `shell` and `terminal_exec` are separate tools, so name the one your sessions use, and the command is matched with its case.
 - **A read-only tool defined in code** whose only reason to ask is its declared `high` risk. The rule must name the tool, not its arguments. A tool whose own policy is to ask on every call still asks, and so does an operation imported from OpenAPI, because it reaches the network.
 
-A command still asks when it is rated high or critical risk, reads standard input, runs inline code, or writes a file through a redirect or a program such as `cp` or `tee`. A download is different: a rule that covers `curl` or `wget` also covers the file it saves in the workspace.
+A command still asks when it is rated high or critical risk, is given standard input by the call or by `<`, runs inline code, or writes a file through a redirect or a program such as `cp` or `tee`. A download is different: a rule that covers `curl` or `wget` also covers the file it saves in the workspace.
 
 A command also asks when:
 
 - A word in it leads outside the workspace, or could: `..`, a home folder, an absolute path or a link to another folder, on its own or inside a word such as `file:../lib`. This includes the program itself, so write `npm`, not `/usr/bin/npm`.
+- A word in it names a [protected path](sandbox-and-safety.md) (`.git`, `.env`, `.ssh`, `secrets` or `.omega`, in any folder), also inside a longer word, through a link, or in the address of a download.
+- It changes the folder without naming one: `cd` alone, `cd -` or `popd`. `cd packages/web && npm install` is followed, when a rule covers `cd` too.
+- It takes file names or arguments from somewhere the line does not show: `xargs`, `find -exec`, a `curl` config file (`-K`), a `wget` list (`-i`) or recursive download, or a name the server sends (`curl -J`).
 - A `tools.ask` or `tools.deny` rule matches a command anywhere in the line, including one that another program starts, as in `timeout 5 curl`. Rules compare text, so a rule for `npm install` does not match `npm i`.
-- The line uses variables, substitutions, escapes, assignments or a word that reads like one (`'pkg[extra]'`), unquoted `*`, `?`, `[ ]` or `{ }`, or a quoted word with a space in it, or is longer than 2,000 characters.
+- The line uses variables, substitutions, escapes, assignments or a word that reads like one (`'pkg[extra]'`, `foo==1.0`, `curl -d a=b`), a `%` outside an `https://` address, unquoted `*`, `?`, `[ ]` or `{ }`, or a quoted word with a space in it, or is longer than 2,000 characters.
+- It is a `git` command that uses the network, such as `git clone`, or a `curl` call with an upload option such as `-d`, `-F` or `-T`.
 - The host cannot confine the shell.
+
+A rule covers more than the line shows:
+
+- The files a command names are not opened, and what a program does on its own is not checked: a package's install script, the project's `package.json` or requirements file, or the program's own settings such as `.npmrc`.
+- `npm install *` also covers `npm install -g` and options such as `--script-shell=./x`. `curl *` also covers saving over a workspace file such as `package.json` or `AGENTS.md`. Put what you do not want in `tools.ask` or `tools.deny`.
 
 File writes and deletes, web fetches and MCP tools keep their own cards. Once a run has read a tool result flagged for prompt injection, no `tools.allow` rule applies for the rest of that run.
 
