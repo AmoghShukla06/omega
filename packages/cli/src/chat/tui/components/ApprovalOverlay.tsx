@@ -34,6 +34,7 @@ import {
   APPROVAL_FULL_VIEW_HINT,
   APPROVAL_REVIEW_REQUIRED_HINT,
   APPROVAL_UNREVIEWABLE_HINT,
+  APPROVAL_WINDOW_TOO_SMALL,
   approvalCardRowBudget,
   approvalFooterHint,
   approvalTightFooterHint,
@@ -544,6 +545,8 @@ export function ApprovalOverlay({
   const fullViewSizeRef = useRef({ total: 0, page: 1 });
   // Only committed on-screen rows count as reviewed, never a keypress or an unpainted scroll target.
   const editReviewRef = useRef({ key: "", seen: new Set<number>(), allowed: false });
+  /** The full view's page in the last drawn frame. */
+  const drawnViewRef = useRef<{ readonly top: number; readonly rows: number } | undefined>(undefined);
   const warningVisibleRef = useRef(false);
   const paintFitsRef = useRef(false);
 
@@ -694,6 +697,11 @@ export function ApprovalOverlay({
                   : ch === "g" ? 0
                     : ch === "G" ? last
                       : at;
+        // On a slow screen a second key can come before the page of the first one is drawn. Scrolling on from there
+        // would leave rows out that were never on screen, so the key does nothing until that page is drawn.
+        const drawn = drawnViewRef.current;
+        if (next !== undefined && ch !== "g" && ch !== "G"
+          && (drawn === undefined || Math.abs(next - drawn.top) > drawn.rows)) return;
         viewTopRef.current = next;
         setViewTop(next);
         return;
@@ -773,7 +781,8 @@ export function ApprovalOverlay({
       setConfirmHint(undefined);
       selRef.current = approvalDefaultIndex(opts);
       setSel(selRef.current);
-      setRefusal(fullViewAvailableRef.current && !browserLoginTakeover ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+      setRefusal(browserLoginTakeover ? APPROVAL_UNREVIEWABLE_HINT : !paintFitsRef.current ? APPROVAL_WINDOW_TOO_SMALL
+        : fullViewAvailableRef.current ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
       return;
     }
     if (action.kind === "decide" || action.kind === "confirm") {
@@ -978,6 +987,7 @@ export function ApprovalOverlay({
   const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
   useLayoutEffect(() => paintPending(), [paintPending, reviewKey, shownRows, sel, confirmHint]);
   useLayoutEffect(() => {
+    drawnViewRef.current = viewTop === undefined ? undefined : { top: viewStart, rows: viewRows };
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
     if (viewTop !== undefined && viewPage.fits) {

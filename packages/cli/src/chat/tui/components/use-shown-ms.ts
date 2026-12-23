@@ -6,9 +6,9 @@ import { subscribeMotion } from "../motion.js";
  * Consent rule 9's clock: how long the terminal has SHOWN this prompt at its present size. It starts when the
  * frame that holds the prompt has been written, never when the prompt mounts: frames are paced by their cost,
  * so on a slow screen a prompt could otherwise be answered before it was drawn. A waiting frame is painted at
- * once here, and painted again every second. Another prompt in its place, or a resize, draws the prompt anew
- * and starts the clock again; until that frame is out, the time shown is not a finite number, which never arms a
- * prompt.
+ * once here, and painted again every second. Another prompt in its place, a resize, or a stop of the process
+ * (the terminal showed the shell) starts the clock again; until that frame is out, the time shown is not a
+ * finite number, which never arms a prompt.
  */
 export function useShownMs(prompt: string, now: () => number = () => Date.now()): () => number {
   const { stdout, paintPending, repaint } = useStdout();
@@ -32,8 +32,10 @@ export function useShownMs(prompt: string, now: () => number = () => Date.now())
       repaint(); // a terminal that goes back to its old size may have moved the rows
     };
     stdout?.on("resize", restart);
+    process.on("SIGCONT", restart);
     return () => {
       stdout?.off("resize", restart);
+      process.off("SIGCONT", restart);
     };
   }, [stdout, repaint]); // eslint-disable-line react-hooks/exhaustive-deps
   // Node may hand over a key before the signal for a resize that came first: ask the terminal, ahead of the
