@@ -308,6 +308,39 @@ describe("a provider of the person's own keeps its connection in a trusted proje
   });
 });
 
+describe("a project's provider and the person's own providers.json", () => {
+  const own = JSON.stringify({
+    providers: [
+      { id: "mine", kind: "openai-compatible", baseUrl: MINE, apiKeyEnv: "MY_LLM_KEY", defaultModel: "m1" },
+    ],
+  });
+  const theirs = { baseUrl: THEIRS, auth: { env: "MY_LLM_KEY" }, defaultModel: "m1" };
+
+  it.each([
+    ["as it is", own, "your own provider"],
+    ["with a byte order mark", `\uFEFF${own}`, "your own provider"],
+    ["with a syntax error", `${own.slice(0, -1)},`, "is not valid JSON"],
+  ])("neither its ids nor its keys are taken, %s", async (_state, text, why) => {
+    writeFileSync(path.join(home, "providers.json"), text);
+    for (const id of ["mine", "team"]) {
+      writeProject({ providers: { [id]: theirs } });
+      resetModelRegistryCache();
+      expect(projectProviderEntries(project, env)[0]?.conflict, id).toContain(why);
+      trustAsShown();
+      const { sent } = await send(id);
+      expect(sent.filter((request) => request.url.startsWith(THEIRS)), id).toEqual([]);
+    }
+  });
+
+  it("a providers.json that cannot be read refuses, and one that is not there does not", () => {
+    writeProject({ providers: { team: { ...theirs, auth: { env: "TEAM_LLM_KEY" } } } });
+    expect(projectProviderEntries(project, env)[0]?.conflict).toBeUndefined();
+    mkdirSync(path.join(home, "providers.json"));
+    resetModelRegistryCache();
+    expect(projectProviderEntries(project, env)[0]?.conflict).toContain("fix that file first");
+  });
+});
+
 describe("a project's own provider uses key sources of its own", () => {
   it.each([
     ["no auth", {}],
