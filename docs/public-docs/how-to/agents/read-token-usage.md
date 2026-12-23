@@ -182,7 +182,7 @@ When the second call of a run fails with a 500, the ledger holds the first call 
 
 <details><summary>Source</summary>
 
-A failed call settled at its reservation (`packages/core/src/spend-budget.ts:936-948`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`, `packages/core/src/model-list-prices.ts:105-260`).
+A failed call settled at its reservation (`packages/core/src/spend-budget.ts:936-948`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`, `packages/core/src/model-list-prices.ts:112-277`).
 
 </details>
 

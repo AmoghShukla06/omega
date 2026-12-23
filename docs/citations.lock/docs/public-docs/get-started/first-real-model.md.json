@@ -5,7 +5,7 @@
     "docs/public-docs/get-started/first-real-model.md": {
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/model-list-prices.ts:119-126": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
+      "packages/core/src/model-list-prices.ts:126-133": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
       "packages/core/src/model-spec-routes.ts:37-131": [{ "text": "/** `ollama:<model>`: Ollama's native `/api/chat` on `OLLAMA_HOST` (default `http://localhost:11434`); `OLLAMA_API_KEY` for ollama.com. */", "sha": "4e1fa979a897" }],
       "packages/core/src/models.ts:10234-10247": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "e1ca8c674702" }],
       "packages/core/src/models.ts:10257-10263": [{ "text": "* Whether {@link createProviderFromModel} routes `vendor:` by hand (`anthropic:`, `claude:` and the", "sha": "68a34cfc4de8" }],

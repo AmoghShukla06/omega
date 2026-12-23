@@ -103,7 +103,7 @@ export async function main(spec = "vertex-maas:zai-org/glm-5-maas@us-central1") 
 
 The listing: `packages/agent-harness/src/agent/provider.ts:331-337`. The region, the host and the id: `packages/agent-harness/src/agent/provider.ts:214-226`, `packages/agent-harness/src/agent/provider.ts:237-241`. A paid model with no price is refused before the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
-The built-in GLM-5 price, global route only: `packages/core/src/model-list-prices.ts:125-126`, `packages/core/src/spend-budget.ts:128-138`.
+The built-in GLM-5 price, global route only: `packages/core/src/model-list-prices.ts:132-133`, `packages/core/src/spend-budget.ts:128-138`.
 
 </details>
 

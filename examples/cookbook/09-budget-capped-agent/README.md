@@ -114,7 +114,7 @@ Every call to a paid provider is priced, even under a policy that caps only toke
 
 <details><summary>Source</summary>
 
-The built-in prices: `packages/core/src/model-list-prices.ts:119-126`. A passed table replaces them: `packages/core/src/spend-budget.ts:666-672`. Only `billing: "free"` skips the price, and the refusal message: `packages/core/src/spend-budget.ts:1005-1023`. The Chat Completions provider's declarations: `packages/core/src/models.ts:1137-1154`.
+The built-in prices: `packages/core/src/model-list-prices.ts:126-133`. A passed table replaces them: `packages/core/src/spend-budget.ts:666-672`. Only `billing: "free"` skips the price, and the refusal message: `packages/core/src/spend-budget.ts:1005-1023`. The Chat Completions provider's declarations: `packages/core/src/models.ts:1137-1154`.
 
 </details>
 

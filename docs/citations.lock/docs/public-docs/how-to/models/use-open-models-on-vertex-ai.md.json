@@ -8,7 +8,7 @@
       "packages/agent-harness/src/agent/provider.ts:217-236": [{ "text": "if (location.length === 0) {", "sha": "7c42c18b4287" }],
       "packages/agent-harness/src/agent/provider.ts:237-241": [{ "text": "const host = location === \"global\" ? \"aiplatform.googleapis.com\" : `${location}-aiplatform.googleapis.com`;", "sha": "33e209adf81b" }],
       "packages/agent-harness/src/agent/provider.ts:331-337": [{ "text": "const vertexMaas: ModelVendorStatus = {", "sha": "a3d90859bd76" }],
-      "packages/core/src/model-list-prices.ts:125-126": [{ "text": "entry([\"vertex-maas:zai-org/glm-5-maas\", \"vertex-maas:zai-org/glm-5-maas@global\"],", "sha": "23441f08c4cb" }],
+      "packages/core/src/model-list-prices.ts:132-133": [{ "text": "entry([\"vertex-maas:zai-org/glm-5-maas\", \"vertex-maas:zai-org/glm-5-maas@global\"],", "sha": "23441f08c4cb" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:128-138": [{ "text": "/** The built-in price of a provider id, or `undefined`: its list price ({@link modelListPrice}) when that is a", "sha": "702fd90831de" }]
     }
