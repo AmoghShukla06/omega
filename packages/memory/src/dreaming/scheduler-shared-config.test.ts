@@ -19,8 +19,9 @@ const other = vi.hoisted(
 );
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   const read = (file: unknown): void => {
-    if (file !== other.file) return;
+    if (storePathOf(file) !== other.file) return;
     const then = other.afterRead;
     delete other.afterRead;
     then?.();
@@ -34,7 +35,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
     open: async (...args: Parameters<typeof actual.open>) => {
       const handle = await actual.open(...args);
-      if (args[0] !== other.file) return handle;
+      if (storePathOf(args[0]) !== other.file) return handle;
       const readFile = handle.readFile.bind(handle);
       return Object.assign(handle, {
         readFile: async () => {
@@ -45,11 +46,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       });
     },
     rename: async (...args: Parameters<typeof actual.rename>) => {
-      if (args[1] === other.file && other.refuseWrites === true) {
+      const target = storePathOf(args[1]);
+      if (target === other.file && other.refuseWrites === true) {
         throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
       }
       await actual.rename(...args);
-      if (args[1] !== other.file) return;
+      if (target !== other.file) return;
       const then = other.afterPublish;
       delete other.afterPublish;
       then?.();
