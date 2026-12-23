@@ -172,7 +172,9 @@ async function visibleNotes(
   const notes = messages
     .slice(answered + 1)
     .filter((message) => message.role === "system" && message.verboseOnly !== true)
-    .map((message) => message.text);
+    .map((message) => message.text)
+    // The list of written files comes with every edit; it says nothing about whether the answer is backed.
+    .filter((text) => !text.startsWith("Files written and checked:"));
   return { notes, provider };
 }
 
