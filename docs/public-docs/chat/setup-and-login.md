@@ -178,7 +178,7 @@ The settings that choose a backend and its model:
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | string | the key's `project_id`, `global` | The project Vertex AI bills, and its location |
 | `OMEGA_AGENT_LOOP_MODEL` | model id | `gemini-3.5-flash` | The Vertex AI model |
 
-`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model.
+`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model, or the model your `~/.omega/config.json` saves with that same vendor.
 
 A key can come from four places, and the chat checks them in a fixed order (next section). Use the environment variable in CI, a key file for one machine, and `omega login` to store it once for every project.
 
@@ -245,10 +245,10 @@ The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:1
 With no `--backend`, the chat decides in this order:
 
 1. The backend saved in `.omega/chat.config.json`, or in `~/.omega/config.json`.
-2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores.
+2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores. A provider you added yourself, as in `--model my-proxy/my-model` or `my-proxy:my-model`, is used before the saved backend too.
 3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. It prints a stderr line naming the variable and the project it bills.
 4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value. Like `--backend gateway`, it needs `OMEGA_MODEL_BASE_URL`.
-5. The offline `echo` backend; one-shot and `--json` launches exit 1. Its replies name the credential found, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.
+5. The offline `echo` backend; one-shot and `--json` launches exit 1. Its replies, or that refusal, name the credential found or the provider you added, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
 

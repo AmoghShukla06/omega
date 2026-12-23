@@ -51,7 +51,7 @@ describe("chat startup runtime", () => {
       JSON.stringify({
         backend: "echo",
         model: "configured-model",
-        maxRetries: 4,
+        maxRetries: 2,
         plain: true
       }),
       "utf8"
@@ -133,7 +133,7 @@ describe("chat startup runtime", () => {
       "--backend",
       "echo",
       "--max-retries",
-      "4",
+      "2",
       "--plain"
     ]));
   });

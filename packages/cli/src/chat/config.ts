@@ -184,7 +184,7 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "offline-backend";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -373,8 +373,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const out: MutableChatConfig = {};
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  if (typeof chat.model === "string") out.model = chat.model;
-  if (typeof chat.backend === "string") out.backend = chat.backend;
+  if (isPlainConfigName(chat.model)) out.model = chat.model;
+  if (isPlainConfigName(chat.backend)) out.backend = chat.backend;
   if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
@@ -640,16 +640,16 @@ export function loadChatConfigWithDiagnostics(
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
   const user = pickChatConfig(userRead.raw);
   const projectAsRead = pickChatConfig(projectRead.raw);
-  // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
+  // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined && projectRunSettingsToWithhold(projectAsRead, user).length === 0) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
-    : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
+    : withholdTrustGatedProjectSetup(projectAsRead, projectFile, user);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project);
+  const merged = mergeChatConfigs(user, project); recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
@@ -670,8 +670,8 @@ export function loadChatConfigWithDiagnostics(
   return {
     config: merged.config,
     diagnostics: [
-      ...userRead.diagnostics,
-      ...projectRead.diagnostics,
+      ...userRead.diagnostics, ...configNameDiagnostics(userRead.raw, "user", userFile),
+      ...projectRead.diagnostics, ...configNameDiagnostics(projectRead.raw, "project", projectFile),
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -726,7 +726,7 @@ export function migrateProjectChatConfigFile(
 export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatConfigLoadResult {
   const diagnostics: ChatConfigDiagnostic[] = [];
   const config: MutableChatConfig = {
-    ...user,
+    ...withoutModelOfAnotherBackend(user, project),
     ...project,
     ...mergeNestedConfig(user, project)
   };
@@ -913,8 +913,8 @@ export function formatChatConfigDiagnostics(
   ].join("\n");
 }
 
-export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {
-  const out = [...args];
+export function augmentArgsWithConfig(launchArgs: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv = process.env): string[] {
+  const args = addedProviderModelArgs(launchArgs, env, config), out = [...args];
   if (config.backend !== undefined && valueAfter(args, "--backend") === undefined) {
     out.push("--backend", config.backend);
   }
@@ -926,14 +926,14 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   //
   // So the saved model is injected only while the caller is still on the saved backend. Override the
   // backend and the model falls through to that backend's own default, which the provider catalog already
-  // knows. An explicit `--model` always wins, as before.
+  // knows, unless the user's own config saves a model for it.
+  // An explicit `--model` always wins, as before.
   const savedBackendStillInForce =
     config.backend === undefined
     || valueAfter(args, "--backend") === undefined
     || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
-  if (config.model !== undefined && valueAfter(args, "--model") === undefined && savedBackendStillInForce) {
-    out.push("--model", config.model);
-  }
+  const saved = savedBackendStillInForce ? config.model : userModelForBackend(config, valueAfter(args, "--backend")), savedModel = saved !== undefined && isEchoBackend(valueAfter(out, "--backend")) ? "echo" : saved;
+  if (savedModel !== undefined && valueAfter(args, "--model") === undefined) out.push("--model", savedModel);
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
   }
@@ -952,7 +952,7 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   if (config.costBudgetUsd !== undefined && valueAfter(args, "--cost-budget-usd") === undefined) {
     out.push("--cost-budget-usd", String(config.costBudgetUsd));
   }
-  return out;
+  return [...addedProviderModelArgs(out, env)]; // the saved pair, read as the same pair given as flags
 }
 
 export function projectChatConfigPath(workspaceRoot: string): string {
@@ -1173,10 +1173,10 @@ export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): r
   return setup === undefined ? [] : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
 }
 
-/** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
-function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
-  const diagnostics: ChatConfigDiagnostic[] = [];
-  let sanitizedProject = project;
+/** The project config without what only a trusted directory applies, and diagnostics naming that (no values). */
+function withholdTrustGatedProjectSetup(project: ChatConfig, file: string, user: ChatConfig): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
+  const runSettings = withholdProjectRunSettings(project, user, file), diagnostics = runSettings.diagnostics;
+  let sanitizedProject = runSettings.project;
   if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
     const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
     sanitizedProject = restPerm;
@@ -1558,4 +1558,19 @@ export function persistUserChatTrajectDbConfig(
   } catch (error) {
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { addedProviderModelArgs } from "./added-provider-model.js";
+import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
+import { configNameDiagnostics, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
+
+/**
+ * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,
+ * so it starts from the count saved there: the loaded config leaves out one that an untrusted directory withholds, and
+ * writing the user's value or a default over it would lose it. For setup only, never for the count a run uses.
+ */
+export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatConfig): ChatConfig {
+  const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
+  return maxRetries === undefined ? config : { ...config, maxRetries };
 }

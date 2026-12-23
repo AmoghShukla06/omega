@@ -132,6 +132,7 @@ startup warnings:
   learning: Project chat config requested learning=true, but user config keeps learning=false.
   tokenBudget: Project chat config requested tokenBudget=200000, but user config keeps the tighter 50000 token budget.
   mcpServers: Project chat config declared 1 MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.
+  backend: This project's .omega/chat.config.json chose the offline echo backend: it repeats your message, and no model answers. Start with --backend <name> to use a model.
 in force (/config):
   backend echo, learning false
   budgets: 50000 tokens, $2
@@ -139,7 +140,7 @@ in force (/config):
   MCP servers: 0
 ```
 
-The two files merge key by key: the project's backend and theme apply, and your status line setting stays. Flags on the command line override both files. On the first start, the chat stamps a `_configVersion` into the project file.
+The two files merge key by key: the project's backend and theme apply, and your status line setting stays. When the project names another backend and no model, your saved model is left out, because it belongs to your backend. Flags on the command line override both files. On the first start, the chat stamps a `_configVersion` into the project file.
 
 The project cannot loosen five things:
 
@@ -333,8 +334,8 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `backend`, `model` | string | none | The backend and model a launch uses when it names none; the model applies only while you stay on that backend. See [Set up and log in](setup-and-login.md) |
-| `maxRetries` | whole number | `3` | Retries of a failed model call, as `--max-retries` |
+| `backend`, `model` | string | none | The backend and model a launch uses when it names none; the model applies only while you stay on that backend, and never on `echo`, which runs no model; a launch says so when the project's file chose `echo`. See [Set up and log in](setup-and-login.md) |
+| `maxRetries` | whole number | `3` | Retries of a failed model call, as `--max-retries`; until you trust the directory, a project can only lower yours |
 | `plain` | boolean | `false` | No rich rendering, as `--plain` |
 | `learning` | boolean | `true` | `false` turns off capturing lessons, as `--no-learning`; a project cannot turn it back on |
 | `memoryBlocks` | boolean | `true` | `false` sends no project memory block to the model, as `--no-memory-blocks` |

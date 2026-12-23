@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -119,6 +119,36 @@ describe("config and permissions chat surface", () => {
       const env = (parseJsonLine(out.text()) as { debugConfig?: { env?: Record<string, string> } }).debugConfig?.env ?? {};
       expect(env.OMEGA_CHAT_COST_BUDGET_USD).toBe("2");
       expect(env).not.toHaveProperty("OMEGA_CHAT_TOKEN_BUDGET");
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("/debug-config does not show a run setting as the project's when the directory's trust withholds it", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-debug-config-trust-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"), { recursive: true });
+      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ maxRetries: 1_000_000, tokenBudget: 9 }));
+      const out = capture();
+      const state = createDefaultChatOperatorState();
+      const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+        io: { stdout: out.stdout, env: { OMEGA_HOME: path.join(workspace, "home") } },
+        json: true,
+        buildConfigStatus: (): ChatConfigStatusInput => ({
+          json: true, model: "fixture-model", providerId: "fixture-provider", backend: "echo", workspaceRoot: workspace,
+          projectId: "fixture-project", rich: false, maxRetries: 3, learningEnabled: false, preactionDeny: true,
+          operator: operatorSnapshot(state), config: {}, mcpServerCount: 0, mcpToolCount: 0
+        }),
+        buildPermissionsStatus: (): ChatPermissionsStatusInput => ({
+          json: true, workspaceRoot: workspace, preactionDeny: true, deniedCommands: [], forbiddenPaths: [], tools: [],
+          mcpToolNames: new Set(), operator: operatorSnapshot(state)
+        }),
+        operatorState: state,
+        rich: false
+      }));
+      await expect(registry.dispatch("/debug-config --json", undefined)).resolves.toBe(true);
+      expect(out.text()).toContain("tokenBudget");
+      expect(out.text()).not.toContain("1000000");
     } finally {
       await rm(workspace, { recursive: true, force: true });
     }

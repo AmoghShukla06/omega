@@ -68,3 +68,26 @@ describe("the pinned parallel_tool_calls request field", () => {
     expect(responsesTransportFlags(codex.capabilities)).not.toHaveProperty("parallelToolCalls");
   });
 });
+
+describe("the output cap on a Responses route", () => {
+  const flags = (endpointId: string, modelId: string) => {
+    const resolved = builtinModelRegistry().resolveRoute({
+      ref: { providerId: "openai", endpointId, modelId },
+      allowUnlistedModel: true
+    });
+    if (!resolved.ok) throw new Error(resolved.message);
+    return responsesTransportFlags(resolved.route.capabilities, resolved.route.endpoint);
+  };
+
+  it("is sent on the public OpenAI API for a listed and an unlisted model", () => {
+    expect(flags("api", "gpt-5-mini").honorsMaxOutputTokens).toBe(true);
+    expect(flags("api", "a-model-no-catalog-lists").honorsMaxOutputTokens).toBe(true);
+  });
+
+  it("is never sent on the ChatGPT-account Codex endpoint, which refuses the field", () => {
+    for (const model of [...CODEX_MODEL_ALLOWLIST, "a-model-no-catalog-lists"]) {
+      expect(flags("codex", model).honorsMaxOutputTokens, model).toBe(false);
+      expect(codexResponsesTransportFlags(model).honorsMaxOutputTokens, model).toBe(false);
+    }
+  });
+});

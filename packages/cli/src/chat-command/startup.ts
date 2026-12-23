@@ -131,7 +131,7 @@ export async function resolveChatCommandStartup(
       writeOut(
         io,
         startup.context.json
-          ? `${JSON.stringify(oneShotSetupRequiredRecord(startup.context))}\n${JSON.stringify(oneShotStartupFailureRecord(startup.context, startup.actionable, options.prompt ?? ""))}\n`
+          ? `${JSON.stringify(oneShotSetupRequiredRecord(startup.context, io.env ?? process.env))}\n${JSON.stringify(oneShotStartupFailureRecord(startup.context, startup.actionable, options.prompt ?? ""))}\n`
           : formatOneShotStartupFailure(startup.context, startup.actionable),
       );
       return { kind: "exit", code: chatStartupFailureExitCode(startup.context) }; // 2 for a backend name it does not know
@@ -175,11 +175,12 @@ function closeStartupInput(stdin: AsyncIterable<string> | undefined): void {
  * plain fields and says so with its own protocol.
  */
 export function oneShotSetupRequiredRecord(
-  context: Pick<ChatStartupFailureContext, "backend" | "model" | "projectId" | "workspaceRoot" | "guidance">,
+  context: Pick<ChatStartupFailureContext, "backend" | "model" | "projectId" | "workspaceRoot" | "guidance" | "savedIn">, env?: NodeJS.ProcessEnv,
 ): { readonly setupRequired: Record<string, unknown> } {
   const guidance = context.guidance, backend = guidance?.backend ?? context.backend;
   // An unknown backend name is shown only as the card shows it: never a key given in its place.
-  const unknown = chatStartupFailureExitCode(context) === 2 ? chatBackendNameForCard(backend, () => backend, (text) => text) : backend;
+  const unknownBackend = chatStartupFailureExitCode(context) === 2;
+  const unknown = unknownBackend ? chatBackendNameForCard(backend, () => backend, (text) => text, { ...(env !== undefined ? { env } : {}), ...(context.savedIn !== undefined ? { savedIn: context.savedIn } : {}) }) : backend;
   return {
     setupRequired: {
       protocol: "omega-chat-one-shot-setup-required/v0",
@@ -188,7 +189,7 @@ export function oneShotSetupRequiredRecord(
       project: guidance?.project ?? context.projectId,
       workspace: guidance?.workspace ?? context.workspaceRoot,
       backend: unknown,
-      model: unknown !== backend && (guidance?.model ?? context.model) === backend ? unknown : guidance?.model ?? context.model, // a model defaulted to the backend's name
+      model: unknownBackend && (guidance?.model ?? context.model) === backend ? null : guidance?.model ?? context.model, // no model was named: the backend's name stood in for it
       ...(guidance?.detail !== undefined ? { detail: unknown === backend ? guidance.detail : `unknown custom provider: ${unknown}` } : {}),
     },
   };

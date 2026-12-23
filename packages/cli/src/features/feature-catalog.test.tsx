@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { ChatApp } from "../chat/tui/App.js";
 import { VERTEX_DEFAULT_MODEL } from "../chat/vertex-backend.js";
@@ -117,6 +118,35 @@ describe("Omega feature catalog & live /features editor", () => {
     view.stdin.write("\r");
     await new Promise((r) => setTimeout(r, 80));
     expect(view.lastFrame() ?? "").toContain("tip ·");
+  });
+});
+
+describe("a run setting saved for the project", () => {
+  it("is listed as in force only in a trusted directory, and the save says so", () => {
+    const { workspace, env } = makeSandbox();
+    mkdirSync(workspace, { recursive: true });
+    const save = () =>
+      runFeaturesCommand(["set", "thinking", "high", "--project"], {
+        env,
+        workspaceRoot: workspace,
+      });
+    const listed = () => getFeature("thinking", { env, workspaceRoot: workspace });
+
+    expect(save()).toMatchObject({
+      ok: true,
+      value: "high",
+      output: expect.stringContaining("not used until you trust this directory"),
+    });
+    expect(listed()).toMatchObject({ value: "medium", source: "default" });
+
+    recordDirectoryTrustDecision({
+      workspaceRoot: workspace,
+      decision: "trusted",
+      sessionId: "features",
+      env,
+    });
+    expect(save().output).not.toContain("not used");
+    expect(listed()).toMatchObject({ value: "high", source: "project" });
   });
 });
 

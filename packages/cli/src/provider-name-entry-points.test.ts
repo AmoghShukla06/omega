@@ -250,9 +250,9 @@ describe("lead ruling 309 (1): omega models --provider <unknown> exits 2 with th
 });
 
 describe("lead ruling 309 (1): an interactive or piped omega chat with an unknown backend exits 2 before any session starts", () => {
-  const refusal = (source: string): string =>
+  const refusal = (source: string, fix = ""): string =>
     `omega chat did not start: it has no backend "opneai" ${source}, so nothing was run. Closest: openai. ${BACKENDS()} ` +
-    "Declare any other name in OMEGA_PROVIDERS_FILE.\n";
+    `${fix}Add your own with \`omega providers add --openai-compatible <url> --id <name>\`.\n`;
 
   it("interactive (a terminal) and piped: exit 2, the closest backend, no setup card, nothing sent (at 92d9de5ac: the setup card, then exit 1)", async () => {
     const interactive = await chat(["--backend", "opneai"], { isTty: true });
@@ -265,7 +265,7 @@ describe("lead ruling 309 (1): an interactive or piped omega chat with an unknow
     mkdirSync(path.join(home, ".omega"), { recursive: true });
     writeFileSync(path.join(home, ".omega", "chat.config.json"), JSON.stringify({ backend: "opneai" }));
     const ran = await chat([], { isTty: false, lines: ["say hi"] });
-    expect(ran).toEqual({ exit: 2, stdout: refusal("(the backend saved in the chat config)"), stderr: "", network: [] });
+    expect(ran).toEqual({ exit: 2, stdout: refusal("(the backend saved in .omega/chat.config.json)", 'Pass --backend <name> for this launch, or change "backend" in .omega/chat.config.json. '), stderr: "", network: [] });
   }, 60_000);
 
   it("controls: a known backend and a declared custom provider start a session, and a one-shot keeps its own card (exit 2)", async () => {

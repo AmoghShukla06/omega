@@ -90,8 +90,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string): string {
-  return (
+export function formatModelWithoutBackendMessage(model: string, env?: NodeJS.ProcessEnv): string {
+  return addedProviderModelMessage(model, env) ?? (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
   );
@@ -238,14 +238,14 @@ function tryCreateOneKeyGatewayProvider(
 
 export async function resolveChatBackend(
   io: ChatCommandIo,
-  args: readonly string[],
+  launchArgs: readonly string[],
   options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
 
-  const stallOptions = modelStallTimeoutOptions(options?.config);
+  const stallOptions = modelStallTimeoutOptions(options?.config), args = addedProviderModelArgs(launchArgs, io.env ?? process.env);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
@@ -487,25 +487,25 @@ export async function resolveChatBackend(
         }
         return {
           ok: false,
-          message: "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback."
+          message: addedProviderAutoMessage(io.env ?? process.env) ?? "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback."
         };
       }
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
       if (requestedModel !== undefined && chatProviderBackendId(requestedModel, "") !== "echo") {
-        return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };
+        return { ok: false, message: formatModelWithoutBackendMessage(requestedModel, io.env ?? process.env) };
       }
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
-      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey);
+      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey, stored === undefined ? addedProviderHint("", io.env ?? process.env) : undefined);
       if (refusal !== undefined) return { ok: false, message: refusal };
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
-          : envKey !== undefined
+          : addedProviderEchoNotice(io.env ?? process.env) ?? (envKey !== undefined
             ? envKeyFallbackNotice(envKey, envKeyVar)
-            : KEYLESS_FALLBACK_NOTICE;
+            : KEYLESS_FALLBACK_NOTICE);
       return { ok: true, provider: keylessFallbackEchoProvider(notice), keylessFallback: true };
     }
     return { ok: true, provider: new EchoModelProvider() };
@@ -640,11 +640,11 @@ function keylessScriptRefusal(
   args: readonly string[],
   refuse: boolean | undefined,
   requestedModel: string | undefined,
-  configuredVendor: ConnectVendor | undefined,
+  configuredVendor: ConnectVendor | undefined, addedHint?: string,
 ): string | undefined {
   if (refuse !== true || requestedModel !== undefined) return undefined;
   if (io.oneShot !== true && !hasFlag(args, "--json")) return undefined;
-  return configuredVendor === undefined
+  return addedHint !== undefined ? `No backend was selected, so this non-interactive run was not sent. ${addedHint}` : configuredVendor === undefined
     ? KEYLESS_FALLBACK_SCRIPT_NOTICE
     : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${configuredVendor}\` to use the configured credential.`;
 }
@@ -658,3 +658,24 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
+import { addedProviderChoices, addedProviderHint, addedProviderModelArgs } from "./added-provider-model.js";
+
+/** {@link formatModelWithoutBackendMessage} for someone who added a provider: it is named, with the flags that use it. */
+function addedProviderModelMessage(model: string, env: NodeJS.ProcessEnv | undefined): string | undefined {
+  const choices = env !== undefined ? addedProviderChoices(model, env) : undefined;
+  if (choices === undefined) return undefined;
+  const have = choices.listsModel ? `Listed by: ${choices.ids.join(", ")}.` : `Providers you added: ${choices.ids.join(", ")}.`;
+  return `--model ${model} names no backend, and none is selected. ${have} Pass --backend ${choices.ids[0]} --model ${model}.`;
+}
+
+/** The refusal for `--model auto` when the only providers are ones the user added. */
+function addedProviderAutoMessage(env: NodeJS.ProcessEnv): string | undefined {
+  const hint = addedProviderHint(" --model auto", env);
+  return hint !== undefined ? `--model auto names no backend, and none is selected. ${hint}` : undefined;
+}
+
+/** The offline echo's notice when a provider was added and no backend was given. */
+function addedProviderEchoNotice(env: NodeJS.ProcessEnv): string | undefined {
+  const hint = addedProviderHint("", env);
+  return hint !== undefined ? `Using offline echo (no --backend given). ${hint}` : undefined;
+}

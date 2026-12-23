@@ -3,7 +3,7 @@ import path from "node:path";
 import type { ModelProvider } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { withControlPrompt, type ControlPromptSession, type WithControlPrompt } from "./terminal-io.js";
-import type { ChatConfig } from "./config.js";
+import { withProjectFileMaxRetries, type ChatConfig } from "./config.js";
 import { CHAT_HOME_SHORTCUTS, type ChatHomeShortcut } from "./home-shortcuts.js";
 import { defaultPackageScriptCommand } from "./package-scripts.js";
 import {
@@ -545,7 +545,7 @@ export function createSetupSlashCommand<Ctx>(
         const planInput = {
           workspaceRoot: input.workspaceRoot,
           projectId: input.projectId,
-          config: input.config,
+          config: withProjectFileMaxRetries(input.workspaceRoot, input.config),
           backend: setupBackend,
           model,
           maxRetries: input.maxRetries,
