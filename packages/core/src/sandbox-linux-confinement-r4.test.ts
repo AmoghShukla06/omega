@@ -135,7 +135,7 @@ describe("P2: the sockets under $XDG_RUNTIME_DIR are planned for hiding, at thei
     const calls = (await readFile(log, "utf8")).trim().split("\n");
     for (const entry of RUNTIME_SOCKETS) {
       expect(calls, entry.name).toContain(`mount --bind -- /dev/null ${sockets[entry.relative]}`);
-      expect(calls, entry.name).not.toContain(`mount -o remount,bind,ro -- ${sockets[entry.relative]} ${sockets[entry.relative]}`);
+      expect(calls, entry.name).not.toContain(`mount -o remount,bind,ro -- ${sockets[entry.relative]}`);
     }
   });
 

@@ -372,8 +372,8 @@ export interface TelegramPollerOptions {
 export interface TelegramPoller {
   /** Validate the token (getMe) and start the background loop. Returns false on a bad token. */
   start(): Promise<boolean>;
-  /** Stop polling and close the open `getUpdates` call. With `graceMs` (`concurrentDispatch` only), then wait that long for started deliveries, confirm the settled messages to Telegram and close the calls still open. Resolves with how many deliveries have not settled: Telegram sends those messages again. */
-  stop(graceMs?: number): Promise<number>;
+  /** Stop polling and close the open `getUpdates` call. With `graceMs` (`concurrentDispatch` only), then wait that long for started deliveries, confirm the settled messages to Telegram and close the calls still open. Resolves with how many deliveries have not settled: Telegram sends those messages again. Without `concurrentDispatch`, `graceMs` changes nothing: the delivery being sent goes on, and this resolves with 0. */ stop(graceMs?: number): Promise<number>;
+  /** With `concurrentDispatch`, for a process about to exit: close every call and release each message whose delivery has not settled, all before this returns. Telegram sends those messages again. */ abandon?(): void;
 }
 
 /**
@@ -482,7 +482,7 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
       report({ state: "failed", error: lastError });
       return false;
     },
-    async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined) { calls.closeDeliveries(); concurrent?.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
+    abandon(): void { running = false; calls.closePoll(); if (concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } }, async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined && concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
   };
 }
 
@@ -558,13 +558,13 @@ function concurrentPollCycle(deps: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(inFlight.values()), new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
     clearTimeout(timer);
-    const unsettled = inFlight.size, offset = unconfirmed();
+    const offset = unconfirmed();
     if (offset > confirmed) {
       // Only the next getUpdates confirms a settled message. Without this last one, Telegram sends an answered message again.
       const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&limit=1&timeout=0&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
       await deps.confirm(url, { signal: AbortSignal.timeout(CONFIRM_TIMEOUT_MS) }).then((res) => res.json()).catch(() => undefined);
     }
-    return unsettled;
+    return inFlight.size; // counted last: a reply can be accepted during that call
   };
   return { cycle, finish, releaseUndelivered: () => { for (const event of undelivered.values()) deps.release(event); } };
 }

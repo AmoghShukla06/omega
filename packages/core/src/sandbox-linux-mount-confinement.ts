@@ -5,7 +5,7 @@
  * its own. Before the command starts, a fixed shell script (`LINUX_MOUNT_SETUP_SCRIPT`) makes every mount
  * private, binds each protected path onto itself READ-ONLY (a write fails before it lands) and covers each
  * home credential store with an empty read-only tmpfs (a directory) or `/dev/null` (a file), binds `/dev/null` over every host
- * Unix socket it found (no read-only remount: the kernel refuses that remount on a socket's mount point) or an empty read-only tmpfs
+ * Unix socket it found (no read-only remount: what sits there is a device, which that would not protect) or an empty read-only tmpfs
  * over a dedicated socket directory (`/run/dbus`, `/run/user/<uid>/gnupg`), mounts a fresh `/proc`
  * for the command's PID namespace, checks from inside that no planned socket can still be connected to, then drops every
  * capability and sets no-new-privs, so the command cannot unmount or remount what was set up (see the capability note at
@@ -1286,16 +1286,16 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
  * <pidns> <cg> <nPar> <nRo> <nHide> <nSp> <nSock> (<path> <mountinfo-escaped path> <device:inode>)… <command> <args…>`, the read-only
  * paths first, then the hidden directories and files, then the dedicated socket directories (mounted after the read-only binds, so a
  * protected path that is or holds one cannot cover its tmpfs), then the hidden sockets (the <nSp> sockets in a dedicated directory first). Constant text: paths and the command arrive as arguments, never
- * as script text. A mount that fails, a path that is a symlink or another inode now, or a mount that is not read-only afterwards,
- * exits 125 before the command runs. With no path (a Linux `egress` command with shell confinement off) no mount tool is used.
+ * as script text. A mount that fails, a path that is a symlink or another inode now, or a mount that is not read-only afterwards (`is_ro` reads it), exits 125 before the command runs. With no path no mount tool is used.
+ * `rdonly` names the path once, so `mount` keeps the flags the kernel refuses to drop (`nosuid`, `noexec` …), and twice only when that fails: an older busybox finds no path with a space. With one path `mount` would look it up in `/etc/fstab` first, hence `LIBMOUNT_FSTAB`.
  *
  * Dedicated socket directories ({@link LinuxMountPlan.socketParents}): each gets an empty read-only tmpfs, after the same symlink and
  * device/inode checks (a directory that is gone, a symlink, or another inode now exits 125), and the sockets in it get no bind. A
  * socket the host unlinks and re-creates there while the command runs stays hidden, since the lookup goes through the tmpfs; a
  * `/dev/null` bind over a socket is only a point-in-time hide (the kernel drops it when the host unlinks the socket).
  *
- * Sockets: `/dev/null` is bound over each one and NOT remounted read-only (the kernel answers "mount point is not a directory" to
- * that remount on a socket, which made every command exit 125); `lstat` must then show `/dev/null`'s character device. When the
+ * Sockets: `/dev/null` is bound over each one and NOT remounted read-only (a read-only mount does not stop writes to a device, and
+ * `/dev/null` keeps nothing); `lstat` must then show `/dev/null`'s character device. When the
  * bind fails, a socket whose parent is one of {@link LINUX_MOUNT_SOCKET_TMPFS_PARENTS} is hidden by an empty read-only tmpfs over
  * that parent; any other is left to the probe. A socket path, or any parent of it, that is a symlink now exits 125; one that is
  * gone, or is no socket any more, is skipped, and one re-created since the plan is covered as found. With a PID namespace (`<pidns>` non-empty) a fresh `/proc` is mounted, so `/proc/<pid>/root` of a host process
@@ -1318,7 +1318,7 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
 export const LINUX_MOUNT_SETUP_SCRIPT = [
   'mnt=$1; spv=$2; st=$3; mi=$4; ip=$5; np=$6; pj=$7; pidns=$8; cg=$9; troot=${10}; twant=${11}; nkeep=${12}; shift 12',
   'fail() { echo "omega sandbox mount namespace: $1" >&2; exit 125; }',
-  'ident() { "$st" -c "%d:%i" -- "$1" 2>/dev/null; }',
+  'ident() { "$st" -c "%d:%i" -- "$1" 2>/dev/null; }; rdonly() { LIBMOUNT_FSTAB=/dev/null "$mnt" -o remount,bind,ro -- "$1" 2>/dev/null || "$mnt" -o remount,bind,ro -- "$1" "$1"; }',
   // The last mountinfo line for the mount point decides; its options must hold `ro`.
   'is_ro() { found=; while read -r _ _ _ _ mp opts _; do [ "$mp" = "$1" ] && found=$opts; done < "$mi"; case ",$found," in *,ro,*) return 0;; esac; return 1; }',
   // The plan names real paths: a symlink at the path or at any parent of it now means the tree changed under the plan.
@@ -1364,7 +1364,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '  [ -n "$want" ] || want=$before',
   '  [ "$before" = "$want" ] || fail "protected path is not the one that was planned: $p"',
   '  "$mnt" --bind -- "$p" "$p" || fail "cannot bind $p"',
-  '  "$mnt" -o remount,bind,ro -- "$p" "$p" || fail "cannot make $p read-only"',
+  '  rdonly "$p" || fail "cannot make $p read-only"',
   '  [ "$(ident "$p")" = "$want" ] || fail "protected path changed under the bind: $p"',
   '  is_ro "$e" || fail "$p is not read-only after the remount"',
   "done",
@@ -1377,7 +1377,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '  elif [ -e "$p" ]; then',
   '    [ -z "$want" ] || [ "$(ident "$p")" = "$want" ] || fail "hidden path is not the one that was planned: $p"',
   '    "$mnt" --bind -- /dev/null "$p" || fail "cannot hide $p"',
-  '    "$mnt" -o remount,bind,ro -- "$p" "$p" || fail "cannot hide $p"',
+  '    rdonly "$p" || fail "cannot hide $p"',
   '    is_ro "$e" || fail "$p is not hidden read-only"',
   "  fi",
   "done",

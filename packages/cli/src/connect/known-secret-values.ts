@@ -61,6 +61,7 @@ const capturedApply = Reflect.apply;
 const capturedTrim = String.prototype.trim;
 const capturedMapHas = Map.prototype.has;
 const capturedMapSet = Map.prototype.set;
+const capturedMapGet = Map.prototype.get;
 const capturedMapKeys = Map.prototype.keys;
 const capturedMapSize = Object.getOwnPropertyDescriptor(Map.prototype, "size")!.get!;
 const capturedArrayFrom = Array.from;
@@ -108,13 +109,63 @@ function heldForms(value: string): string[] {
 /**
  * `value` as JSON text with secrets masked in each string value (`values`, then the shape rules). Redacting the
  * serialized text instead would let a `name=value` rule eat the backslash that escapes a following quote, leaving
- * a file that no longer parses.
+ * a file that no longer parses. With a `memo`, a string an earlier write masked with the same `values` is not scanned again.
  */
-export function stringifyRedacted(value: unknown, values: readonly string[], space?: number): string {
+export function stringifyRedacted(value: unknown, values: readonly string[], space?: number, memo?: RedactionMemo): string {
   assertHeldSecretAdmission();
-  const text = stringifyWithPrivateKeyBodySweep(value, values, space); // fw111c: the per-string pass, then one key-body sweep of the final JSON
+  const redact = memo === undefined ? (text: string) => redactSecretsInText(text, { values }) : rememberingRedactor(memo, values);
+  const text = stringifyWithPrivateKeyBodySweep(value, redact, space); // fw111c: the per-string pass, then one key-body sweep of the final JSON
   assertHeldSecretAdmission();
   return text;
+}
+
+/**
+ * The masked form of each string of a document that is written again and again (a chat record), kept between writes so
+ * that a write scans only the strings that are new. A form depends on nothing but the string and the known values.
+ */
+export interface RedactionMemo {
+  /** The values every form in `forms` was masked with, in the order given. */
+  values: readonly string[];
+  forms: Map<string, string>;
+  /** Characters held as keys of `forms`, and characters of string values in the last document. */
+  heldChars: number;
+  documentChars: number;
+}
+
+export function createRedactionMemo(): RedactionMemo {
+  return { values: [], forms: new Map(), heldChars: 0, documentChars: 0 };
+}
+
+/** Whether two value lists hold the same values in the same order (each write appends newly learned values). */
+export function sameSecretValues(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+}
+
+/** Forms of strings no longer in the document may take this many characters, or three documents' worth, before all are dropped. */
+const MEMO_SPARE_CHARS = 1_000_000;
+
+/**
+ * {@link redactSecretsInText} through `memo`. Every form is dropped when `values` differs in any way from the ones it was
+ * masked with, so a newly learned key is masked in old strings too, and when forms of strings that left the document pile up.
+ */
+function rememberingRedactor(memo: RedactionMemo, values: readonly string[]): (text: string) => string {
+  if (!sameSecretValues(memo.values, values) || memo.heldChars > 4 * memo.documentChars + MEMO_SPARE_CHARS) {
+    memo.values = [...values];
+    memo.forms = new Map();
+    memo.heldChars = 0;
+  }
+  memo.documentChars = 0;
+  return (text) => {
+    memo.documentChars += text.length;
+    const known = capturedApply(capturedMapGet, memo.forms, [text]) as string | undefined;
+    if (known !== undefined) return known;
+    const form = redactSecretsInText(text, { values });
+    capturedApply(capturedMapSet, memo.forms, [text, form]);
+    memo.heldChars += text.length;
+    return form;
+  };
 }
 
 /**
@@ -128,13 +179,13 @@ export function stringifyRedacted(value: unknown, values: readonly string[], spa
  * marker that no original member name and no other replacement uses, so no object loses a member when the record is read
  * back. The sweep only replaces and runs no other redactor on its result. Linear in the input.
  */
-function stringifyWithPrivateKeyBodySweep(value: unknown, values: readonly string[], space?: number): string {
+function stringifyWithPrivateKeyBodySweep(value: unknown, redact: (text: string) => string, space?: number): string {
   const originals: string[] = [];
   const out = JSON.stringify(value, (key, item: unknown) => {
     originals.push(key);
     if (typeof item !== "string") return item;
     originals.push(item);
-    return redactSecretsInText(item, { values });
+    return redact(item);
   }, space) as string | undefined;
   if (typeof out !== "string") return out as unknown as string; // JSON.stringify(undefined) and friends: unchanged
   const windows = new Set<string>();

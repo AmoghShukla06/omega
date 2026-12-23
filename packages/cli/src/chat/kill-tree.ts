@@ -361,3 +361,25 @@ export function withKilledProcesses(salvageNote: string, killedProcesses: number
     ? `${prefix}${segment} · ${salvageNote.slice(prefix.length)}`
     : `${salvageNote} · ${segment}`;
 }
+
+/**
+ * For a process that is about to exit: SIGKILL the servers it started in its own process group (MCP servers over
+ * stdio), with everything they started, before it returns. A child that leads its own group is left alone: a
+ * tool's command is ended by its turn, and a background update or telemetry flush outlives the process on purpose.
+ */
+export function killOwnGroupChildrenNow(
+  rootPid: number = process.pid,
+  io: Pick<KillTreeIo, "listProcessTable" | "kill"> = {},
+): void {
+  const rows = [...(io.listProcessTable ?? readProcessTable)()];
+  const kill = io.kill ?? defaultKill;
+  const group = rows.find((row) => row.pid === rootPid)?.pgid;
+  const servers = rows.filter((row) => row.ppid === rootPid && row.pgid === group).map((row) => row.pid);
+  for (const pid of [...collectProcessDescendants(rows, servers), ...servers]) {
+    try {
+      kill(pid, "SIGKILL");
+    } catch {
+      // already exited
+    }
+  }
+}
