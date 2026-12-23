@@ -42,6 +42,7 @@ Configure the [definition](#defining-a-tool), [annotations](#annotations), [regi
 | `projectResultForModel` | `(output: JsonValue) => JsonValue` | No | — | Optional compact projection used only in the tool-role message sent back to the model. The full tool result remains available to runtime evidence, UI, and callers. |
 | `describeInputError` | `(input, schemaError) => …` | No | — | The tool's own words for a call its `inputSchema` refuses, read when the registry's input validation fails. It gets the call's arguments and the registry's message and returns the error the model reads in its place; `undefined`, a blank or non-string value, a value over 2000 characters, or a throw keeps the registry's message. Set it as the tool's own property. It is not sent to the model and does not change what the schema accepts. |
 | `isAvailable` | `(context) => …` | No | — | Checks whether a run can offer this tool on a model turn or call it as a nested tool step. If set as the tool's own property, only `true` passes the check. A throw or rejection records `hook.failed` with hook `isAvailable`, `errorName`, and, when available, a masked `errorMessage` of at most 200 characters. A direct model call or nested step to a tool withheld for availability returns `ok: false` with `metadata.toolWithdrawn: true` before `beforeTool`, approval or `execute`. The run adds a system notice when it withdraws a prior offer. Workflow tool nodes, MCP server `tools/call` requests and direct registry execution outside a run do not check this property. |
+| `isConcurrencySafe` | `(input: JsonObject) => boolean` | No | — | Whether this call may run in a parallel batch, decided from its arguments. It is separate from `readOnly`: `readOnly` says what the tool does, this says whether one call can run beside its siblings. Return `false` for a call that shares state with others of its turn, such as a read that advances a cursor or a session. |
 
 <!-- /fields -->
 
@@ -77,6 +78,7 @@ The result of `tool()`, and every tool the runtime accepts, is a `ToolDefinition
 | `describeInputError` | `(input, schemaError) => …` | No | — | The tool's own words for a call its `inputSchema` refuses, read when the registry's input validation fails. It gets the call's arguments and the registry's message and returns the error the model reads in its place; `undefined`, a blank or non-string value, a value over 2000 characters, or a throw keeps the registry's message. Set it as the tool's own property. It is not sent to the model and does not change what the schema accepts. |
 | `isAvailable` | `(context) => …` | No | — | Checks whether a run can offer this tool on a model turn or call it as a nested tool step. If set as the tool's own property, only `true` passes the check. A throw or rejection records `hook.failed` with hook `isAvailable`, `errorName`, and, when available, a masked `errorMessage` of at most 200 characters. A direct model call or nested step to a tool withheld for availability returns `ok: false` with `metadata.toolWithdrawn: true` before `beforeTool`, approval or `execute`. The run adds a system notice when it withdraws a prior offer. Workflow tool nodes, MCP server `tools/call` requests and direct registry execution outside a run do not check this property. |
 | `execute` | `(input, context) => …` | Yes | — | Runs the tool with the call's arguments and the execution context. A thrown error becomes a failed tool result (`ok: false`) that the model sees; it does not crash the run. |
+| `isConcurrencySafe` | `(input: JsonObject) => boolean` | No | — | Whether this call may run in a parallel batch, decided from its arguments. It is separate from `readOnly`: `readOnly` says what the tool does, this says whether one call can run beside its siblings. Return `false` for a call that shares state with others of its turn, such as a read that advances a cursor or a session. |
 
 <!-- /fields -->
 
@@ -720,6 +722,8 @@ export async function main(toolConcurrency = 4) {
 
 `readOnly` is also what resets the [repeat policy](tools-runtime-controls.md#repeat-policy): any call to a tool without it counts as a change. `metadata` is carried with the tool; the tool loop reads only its `executionOrder` key.
 
+`isConcurrencySafe(input)` answers the same question for one call, from its arguments. Set it on the tool, beside `execute`, when some calls of a tool must run alone and others need not: a read that pages through a cursor, say, returns `false` for a call that carries a cursor and `true` for one that does not. A call runs in a parallel batch only when the answer is exactly `true`; anything else (a throw, a promise, another value) makes the call run alone. The answer stands in for `readOnly` and nothing else, so a call that needs approval, has a `repeatPolicy` or is marked serial still runs alone. The runtime asks once per call, before input validation and `beforeTool`, and does not ask at all when `toolConcurrency` is 1. The built-in `shell` answers `false` and `file_read` answers `true`, as their annotations already decided.
+
 #### Approval: `risk`, `destructive`, `approval` and `permissions`
 
 These four decide whether a call needs a decision before it runs:
@@ -735,7 +739,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8739-8760`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8762-8768`).
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8739-8760`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8762-8768`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2976-2994` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14183-14209`; `shell`'s is at `packages/core/src/baseline-bash-tools.ts:850-857` and `file_read`'s at `packages/core/src/personal-tools.ts:2084-2091`.
 
 </details>
 

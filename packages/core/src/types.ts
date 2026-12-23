@@ -2971,3 +2971,24 @@ export interface SandboxSearchProtection {
   /** `true` when the path searched is protected and the user allowed reads of it. The search then gives the path to the engine as data, because a command that names it is refused. */
   readonly readAllowed?: boolean;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** The per-call concurrency check, merged into the {@link ToolDefinition} declared above. */
+export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+  /**
+   * Whether this call may run in a parallel batch, decided from its arguments. It is separate from `readOnly`:
+   * `readOnly` says what the tool does, this says whether one call can run beside its siblings. Return `false` for a
+   * call that shares state with others of its turn, such as a read that advances a cursor or a session.
+   *
+   * The runtime asks it once per call, while it plans the turn's tool calls, with the model's arguments as they
+   * arrived: before input validation and before `beforeTool` middleware. A call runs in a parallel batch only when
+   * this returns exactly `true`; `false`, any other value, a promise, a throw, or arguments that did not parse make
+   * the call a barrier that runs alone, in order. `true` stands in for `readOnly: true` and nothing else: a call that
+   * needs approval, has a `repeatPolicy`, is marked serial, is a handoff, may be edited by middleware, or is ordered
+   * by result screening still runs alone.
+   *
+   * Absent, the tool is planned as before: in parallel only when it is `readOnly: true` and none of those apply. Set it
+   * as the tool's own property. It is not sent to the model, and a tool from MCP or another remote source has none.
+   */
+  readonly isConcurrencySafe?: (input: JsonObject) => boolean;
+}

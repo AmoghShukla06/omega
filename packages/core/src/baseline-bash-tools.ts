@@ -222,7 +222,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
 
   const tools: ToolDefinition[] = [
     defineTool({
-      name: "shell", mutating: true,
+      name: "shell", mutating: true, isConcurrencySafe: shellCallsRunAlone,
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
@@ -845,4 +845,13 @@ function missingEditStringsMessage(missing: string): string {
     'and any `replaceAll` on that item. Use `newString: ""` only to delete. ' +
     "If you already sent `edits` and got this error, stop retrying and report that no edit was made."
   );
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `shell`'s `isConcurrencySafe`: never. A command line can write files, start processes or read what a sibling call
+ * writes, so every `shell` call runs alone, in order, whatever its annotations say.
+ */
+function shellCallsRunAlone(): boolean {
+  return false;
 }

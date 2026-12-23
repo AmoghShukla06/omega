@@ -9133,7 +9133,7 @@ export class OmegaRuntime {
           }
           const tool = this.tools.get(call.name);
           return (
-            toolAnnotation(tool, "readOnly") !== true ||
+            !toolCallConcurrencySafe(tool, call) || // the tool's own isConcurrencySafe answer for these arguments, else readOnly: true
             isOrUndetermined(toolAnnotation(tool, "repeatPolicy"), "reuse-until-mutation") ||
             isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
               OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
@@ -14177,4 +14177,33 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   const last = kept.at(-1);
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** Each call's `isConcurrencySafe` answer, asked once: the dispatcher may ask whether one call is serial more than once. */
+const concurrencySafeAnswers = new WeakMap<ToolCall, boolean>();
+
+/**
+ * Whether a call may join a parallel batch on its tool's own word: the tool's `isConcurrencySafe` answer for the call's
+ * arguments when the tool has one, else `readOnly: true`. Only an answer of exactly `true` counts; a throw, a promise,
+ * any other value, a check that is not a function, and arguments that did not parse are `false`. The answer stands in
+ * for `readOnly` alone: `isSerialCall` checks approval, `repeatPolicy`, the serial marker and the rest beside it.
+ */
+function toolCallConcurrencySafe(tool: ToolDefinition | undefined, call: ToolCall): boolean {
+  const check: unknown = tool === undefined ? undefined : ownField(tool, "isConcurrencySafe");
+  if (check === undefined) return toolAnnotation(tool, "readOnly") === true;
+  const known = concurrencySafeAnswers.get(call);
+  if (known !== undefined) return known;
+  let safe = false;
+  if (typeof check === "function" && call.argumentsError === undefined) {
+    try {
+      const answer = (check as (input: JsonObject) => unknown).call(tool, call.arguments);
+      if (answer instanceof Promise) answer.catch(() => undefined); // not awaited: a promise is not `true`, and its rejection must not go unhandled
+      safe = answer === true;
+    } catch {
+      safe = false; // a check that throws cannot vouch for the call
+    }
+  }
+  concurrencySafeAnswers.set(call, safe);
+  return safe;
 }

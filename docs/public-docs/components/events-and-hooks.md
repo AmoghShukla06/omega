@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2444-2607`); `run.failed` (`packages/core/src/runtime.ts:9136-9140`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1695-1759`).
+The trace kinds (`packages/core/src/types.ts:2444-2607`); `run.failed` (`packages/core/src/runtime.ts:10381-10383`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1695-1759`).
 
 </details>
 
@@ -841,7 +841,7 @@ Tool calls of earlier turns have run whichever hook throws. Nothing is retried. 
 
 <details><summary>Source</summary>
 
-The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6121-6153`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:6025-6026`, `packages/core/src/runtime.ts:6096-6099`, `packages/core/src/runtime.ts:6025-6099`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7802-7804`, `packages/core/src/runtime.ts:7849-7852`); a runtime failure is rethrown (`packages/core/src/runtime.ts:9083-9096`, `packages/core/src/runtime.ts:9136-9140`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
+The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6121-6153`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:6025-6026`, `packages/core/src/runtime.ts:6096-6099`, `packages/core/src/runtime.ts:6025-6099`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7802-7804`, `packages/core/src/runtime.ts:7849-7852`); a runtime failure is rethrown (`packages/core/src/runtime.ts:9083-9096`, `packages/core/src/runtime.ts:10381-10390`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
 
 </details>
 

@@ -561,7 +561,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       }
     }),
     defineTool({
-      name: "file_read",
+      name: "file_read", isConcurrencySafe: fileReadsRunTogether,
       // evidence.contentPreview is the head of `content`, already in the result.
       projectResultForModel: withoutEvidenceFields(["contentPreview"]),
       // The description says what one call returns, so the model reads a file whole. It used to lead with paging,
@@ -2080,3 +2080,12 @@ import { ownOptions } from "./own-options.js";
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `file_read`'s `isConcurrencySafe`: always. A read changes nothing another read sees, so a turn's reads run together;
+ * a write between them is still a barrier by its own annotations.
+ */
+function fileReadsRunTogether(): boolean {
+  return true;
+}
