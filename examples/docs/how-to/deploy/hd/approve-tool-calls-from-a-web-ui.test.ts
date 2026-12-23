@@ -12,7 +12,7 @@ import {
   REFUSED_REPLY,
   main as check
 } from "./approve-tool-calls-from-a-web-ui-check.ts";
-import { createApprovalServer, main, supportAgent } from "./approve-tool-calls-from-a-web-ui.ts";
+import { createApprovalServer, main, PAGE_ORIGIN, supportAgent } from "./approve-tool-calls-from-a-web-ui.ts";
 import { readEvents } from "./stream-events-to-a-browser.ts";
 
 const refundCall = (id: string, orderId: string, amountUsd: number) =>
@@ -67,6 +67,31 @@ test("the approval event carries the runtime's approval id, and a wrong id or bo
         assert.equal((await post(`/approvals/${id}`, '{"approved":"yes"}')).status, 400);
         assert.equal((await post(`/approvals/${id}`, '{"approved":true}')).status, 200);
         assert.equal((await post(`/approvals/${id}`, '{"approved":true}')).status, 404, "a decision applies once");
+        const rest = [];
+        for await (const { event } of events) rest.push(event);
+        assert.deepEqual(rest, ["delta", "done"]);
+      }
+    );
+  } finally {
+    await close();
+  }
+});
+
+test("a page on another origin can neither start a run nor send a decision; your own page can", async () => {
+  const { base, close } = await listen();
+  try {
+    await withReplay(
+      [{ exchanges: [refundCall("41", "F-3", 15), replyExchange(MODELS.openai, { id: "42", text: "Refunded." })] }],
+      async () => {
+        const post = (path: string, body: string, origin: string) =>
+          fetch(`${base}${path}`, { method: "POST", body, headers: { origin } });
+        const elsewhere = "http://other.example";
+        assert.equal((await post("/chat", '{"message":"Refund F-3."}', elsewhere)).status, 403);
+        const events = readEvents(await post("/chat", '{"message":"Refund F-3."}', PAGE_ORIGIN));
+        const { id } = (await events.next()).value!.data as { id: string };
+        assert.equal((await post(`/approvals/${id}`, '{"approved":true}', elsewhere)).status, 403);
+        assert.equal((await post(`/approvals/${id}`, '{"approved":true}', "null")).status, 403);
+        assert.equal((await post(`/approvals/${id}`, '{"approved":true}', PAGE_ORIGIN)).status, 200, "it still waited");
         const rest = [];
         for await (const { event } of events) rest.push(event);
         assert.deepEqual(rest, ["delta", "done"]);
