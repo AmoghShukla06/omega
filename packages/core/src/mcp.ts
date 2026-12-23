@@ -71,8 +71,8 @@ export interface McpStdioClientOptions {
    * @default 30000
    */
   readonly requestTimeoutMs?: number;
-  /** Receives the server's stderr output as it arrives. */
-  readonly stderr?: (chunk: string) => void; /** Receives Omega's own warnings about this server, such as a proxy variable that was left out. Without it they go to `process.stderr`. */ readonly onWarning?: (message: string) => void;
+  /** Receives the server's stderr output as it arrives. */ readonly stderr?: (chunk: string) => void;
+  /** Receives Omega's own warnings about this server, such as a proxy variable that was left out. Without it they go to `process.stderr`. */ readonly onWarning?: (message: string) => void;
   /** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */
   readonly sampling?: {
     readonly provider: ModelProvider;

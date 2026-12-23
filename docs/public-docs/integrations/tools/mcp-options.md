@@ -46,7 +46,7 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response before it fails, in milliseconds. |
 | `stderr` | `(chunk: string) => void` | No | — | Receives the server's stderr output as it arrives. |
-| `onWarning` | `(message: string) => void` | No | — | — |
+| `onWarning` | `(message: string) => void` | No | — | Receives Omega's own warnings about this server, such as a proxy variable that was left out. Without it they go to `process.stderr`. |
 | `sampling` | `{ provider, policy, maxTokens }` | No | — | Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form elicitation only; URL mode is never advertised or accepted. Accepts flat primitive schemas with enums, defaults, titles/descriptions, numeric bounds and string length bounds; unsupported schema keywords are refused, not ignored. Messages are limited to 2000 code units, schemas to 32 KiB canonical UTF-8 JSON. Answers must match and may not contain extra fields. At most four asks run per child; closing the client or losing the child aborts their signals. |
 | `roots` | `McpRootsOptions` | No | — | Opt-in roots: the client declares `roots` with `listChanged` and answers the server's `roots/list` with `list()`. Each uri must be an absolute `file://` URI without a query or fragment; names are at most 256 characters; at most 64 roots. An invalid list or a throwing `list()` answers -32603 without its details. |

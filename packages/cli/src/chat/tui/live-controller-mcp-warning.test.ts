@@ -4,6 +4,7 @@ import path from "node:path";
 import { InMemoryMemoryStore } from "@omega/core";
 import { functionModel } from "@omega/core/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createChatTurnRunner } from "../../gateway/chat-turn.js";
 import { createChatMcpClient } from "../mcp-bridge.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController } from "./types.js";
@@ -16,6 +17,7 @@ const SERVER = `require("node:readline").createInterface({ input: process.stdin 
     : { tools: [{ name: "echo", description: "Echo.", inputSchema: { type: "object" } }] };
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
 });`;
+const server = { command: process.execPath, args: ["-e", SERVER] };
 const WARNING = "did not receive HTTPS_PROXY because the proxy URL contains credentials";
 
 let home: string;
@@ -51,8 +53,18 @@ afterEach(async () => {
   );
 });
 
+const chatOptions = () => ({
+  io: {
+    provider: functionModel({ id: "fixture", stream: true, respond: () => "ok" }),
+    memory: new InMemoryMemoryStore(),
+    workspace,
+    env: { HOME: home, OMEGA_HOME: home, PATH: process.env.PATH },
+  },
+  args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+  workspaceRoot: workspace,
+});
+
 it("shows a proxy variable left out for two MCP servers as one notice, and writes nothing to stderr while it draws", async () => {
-  const server = { command: process.execPath, args: ["-e", SERVER] };
   await writeFile(
     path.join(home, "config.json"),
     JSON.stringify({
@@ -65,16 +77,7 @@ it("shows a proxy variable left out for two MCP servers as one notice, and write
     }),
   );
   const messages: string[] = [];
-  const live = createLiveTuiController({
-    io: {
-      provider: functionModel({ id: "fixture", stream: true, respond: () => "ok" }),
-      memory: new InMemoryMemoryStore(),
-      workspace,
-      env: { HOME: home, OMEGA_HOME: home, PATH: process.env.PATH },
-    },
-    args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
-    workspaceRoot: workspace,
-  });
+  const live = createLiveTuiController(chatOptions());
   controller = live;
   await live.start({
     onMessage: (message) => messages.push(message.text),
@@ -98,6 +101,20 @@ it("shows a proxy variable left out for two MCP servers as one notice, and write
   const client = createChatMcpClient({ name: "One", ...server }, process.env);
   await client.listTools();
   await client.close?.();
+  expect(stderr).toContain(WARNING);
+  expect(stderr).not.toContain("held-word");
+}, 60_000);
+
+it("keeps the stderr line for the gateway, which runs the same controller without a screen", async () => {
+  await writeFile(
+    path.join(home, "config.json"),
+    JSON.stringify({ chat: { mcpServers: [{ name: "One", ...server }] } }),
+  );
+  const runner = await createChatTurnRunner(chatOptions());
+  const source = { platform: "telegram", chatId: "1", userId: "1", chatType: "dm" } as const;
+  const reply = await runner.runTurn({ sessionKey: "k", text: "hi", source });
+  runner.stop();
+  expect(reply).not.toContain(WARNING);
   expect(stderr).toContain(WARNING);
   expect(stderr).not.toContain("held-word");
 }, 60_000);
