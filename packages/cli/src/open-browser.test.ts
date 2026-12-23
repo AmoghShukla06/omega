@@ -39,8 +39,11 @@ describe("open-browser scheme validation", () => {
     expect(spawnMock).toHaveBeenCalledTimes(1);
   });
 
-  it("passes URLs with query parameters and special characters directly to each platform opener", () => {
-    const url = "https://auth.example.com/oauth/authorize?client_id=abc&scope=read%20write&state=a|b^c";
+  it("normalizes URLs and passes them directly to each platform opener", () => {
+    const rawUrl = 'https://auth.example.com/oauth/authorize?client_id=abc&scope=read write&quote="x"&state=a|b^c';
+    const expectedUrl = new URL(rawUrl).href;
+    expect(expectedUrl).toContain("%20");
+    expect(expectedUrl).toContain("%22");
     const expectedOpts = {
       stdio: "ignore",
       detached: true,
@@ -48,15 +51,26 @@ describe("open-browser scheme validation", () => {
       shell: false,
     };
 
-    defaultOpenBrowser(url, "win32");
-    expect(spawnMock).toHaveBeenLastCalledWith("rundll32.exe", ["url.dll,FileProtocolHandler", url], expectedOpts);
+    defaultOpenBrowser(rawUrl, "win32", {});
+    expect(spawnMock).toHaveBeenLastCalledWith(
+      "C:\\Windows\\System32\\rundll32.exe",
+      ["url.dll,FileProtocolHandler", expectedUrl],
+      expectedOpts,
+    );
 
-    defaultOpenBrowser(url, "darwin");
-    expect(spawnMock).toHaveBeenLastCalledWith("open", [url], expectedOpts);
+    defaultOpenBrowser(rawUrl, "win32", { SystemRoot: "D:\\Win\\" });
+    expect(spawnMock).toHaveBeenLastCalledWith(
+      "D:\\Win\\System32\\rundll32.exe",
+      ["url.dll,FileProtocolHandler", expectedUrl],
+      expectedOpts,
+    );
 
-    defaultOpenBrowser(url, "linux");
-    expect(spawnMock).toHaveBeenLastCalledWith("xdg-open", [url], expectedOpts);
+    defaultOpenBrowser(rawUrl, "darwin", {});
+    expect(spawnMock).toHaveBeenLastCalledWith("open", [expectedUrl], expectedOpts);
 
-    expect(spawnMock).toHaveBeenCalledTimes(3);
+    defaultOpenBrowser(rawUrl, "linux", {});
+    expect(spawnMock).toHaveBeenLastCalledWith("xdg-open", [expectedUrl], expectedOpts);
+
+    expect(spawnMock).toHaveBeenCalledTimes(4);
   });
 });
