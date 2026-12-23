@@ -108,7 +108,7 @@ function turnSpeaker(record: MemoryRecord): { readonly speaker: string; readonly
 
 function stripJsonFence(raw: string): string {
   const trimmed = raw.trim();
-  const fenced = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/iu.exec(trimmed);
+  const fenced = /^```(?:json)?\s*(?!\s)([\s\S]*?)\n?```$/iu.exec(trimmed);
   return fenced?.[1]?.trim() ?? trimmed;
 }
 

@@ -246,8 +246,8 @@ function fenceAdoptedSummary(review: ContextReviewResult): ContextReviewResult {
   return { ...review, compactedMessages };
 }
 
-const LABEL_AT_LINE_START = /(^|[\r\n\u0085\u2028\u2029])(\s*)(?=(?:user|assistant|system|developer|tool|goal)(?:[^\S\r\n\u0085\u2028\u2029]+[^\s:]+)?[^\S\r\n\u0085\u2028\u2029]*:|older turns\b)/giu;
-const BRACKET_AT_LINE_START = /(^|[\r\n\u0085\u2028\u2029])(\s*)(?=\[\s*(?:user|assistant|system|developer|tool)\b[^\]\r\n\u0085\u2028\u2029]*\])/giu;
+const LABEL_AT_LINE_START = /(?=(?:user|assistant|system|developer|tool|goal)(?:[^\S\r\n\u0085\u2028\u2029]+[^\s:]+)?[^\S\r\n\u0085\u2028\u2029]*:|older turns\b)(?<=(?:^|[\r\n\u0085\u2028\u2029])\s*)/giu;
+const BRACKET_AT_LINE_START = /(?=\[)(?<=(?:^|[\r\n\u0085\u2028\u2029])\s*)(?=\[\s*(?:user|assistant|system|developer|tool)\b[^\]\r\n\u0085\u2028\u2029]*\])/giu;
 
 /**
  * A `user:`, `assistant:`, `system:`, `developer:`, `tool:` or `GOAL:` label, or an `OLDER TURNS` line, that opens a line
@@ -256,12 +256,12 @@ const BRACKET_AT_LINE_START = /(^|[\r\n\u0085\u2028\u2029])(\s*)(?=\[\s*(?:user|
  * its own.
  */
 function escapeSummarizerLabels(text: string): string {
-  return text.replace(LABEL_AT_LINE_START, "$1$2\\");
+  return text.replace(LABEL_AT_LINE_START, "\\");
 }
 
 /** A bracketed `[role]` header that opens a line of the goal text gets a backslash in front. */
 function escapeBracketHeaders(text: string): string {
-  return text.replace(BRACKET_AT_LINE_START, "$1$2\\");
+  return text.replace(BRACKET_AT_LINE_START, "\\");
 }
 
 /**

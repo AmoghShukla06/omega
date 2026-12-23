@@ -75,7 +75,7 @@ const ENGLISH_QUESTION_CUE = /\b(?:you|your|yours|which|what|when|where|who|whom
 
 /** The last sentence of `text`: the span after the final `.`, `!`, `?` or line break before its end. */
 function finalSentence(text: string): string {
-  const body = text.replace(/[?\s]+$/u, "");
+  const body = text.replace(/(?<![?\s])[?\s]+$/u, "");
   const boundary = Math.max(body.lastIndexOf("."), body.lastIndexOf("!"), body.lastIndexOf("?"), body.lastIndexOf("\n"));
   return body.slice(boundary + 1);
 }
@@ -98,7 +98,7 @@ export function agentAnswerRequestsUserInput(answer: string): boolean {
   if (stripped.length === 0) {
     return false;
   }
-  const normalized = stripped.replace(/[\s"'`*_)\]]+$/u, "");
+  const normalized = stripped.replace(/(?<![\s"'`*_)\]])[\s"'`*_)\]]+$/u, "");
   if (normalized.endsWith("?") && !CLOSING_OFFER_QUESTION.test(normalized) && ENGLISH_QUESTION_CUE.test(finalSentence(normalized))) {
     return true;
   }

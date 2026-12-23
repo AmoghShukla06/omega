@@ -137,8 +137,8 @@ function mayBecome(text: string, words: readonly string[]): boolean {
   if (EXPANSION.test(text)) return true;
   // A run of `*` matches what one does, and as one `.*` it cannot backtrack against itself.
   const source = withoutBrackets(text).replace(/[\\^$.|+()[\]{}]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".");
-  const glob = new RegExp(`^${source}$`, "is");
-  return words.some((word) => glob.test(word));
+  const glob = globLongerThanAll(text, words) ? undefined : new RegExp(`^${source}$`, "is");
+  return words.some((word) => glob?.test(word) === true);
 }
 
 /** An unknown word that may name the launcher: its last path part, before a version (`om?ga@latest`). */
@@ -967,7 +967,7 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
       };
     });
   } catch (error) {
-    if (!(error instanceof ShellReadingTooLarge)) throw error;
+    if (!(error instanceof ShellReadingTooLarge || error instanceof RangeError)) throw error; // RangeError: nested too deep
     return { risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, tooLarge: true, denies };
   }
 }
@@ -1093,3 +1093,9 @@ function globMatches(glob: string, text: string): boolean {
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
+
+/** Every character of a glob but `*` stands for one of the word's, so a glob with more of them than each word has matches none. */
+function globLongerThanAll(text: string, words: readonly string[]): boolean {
+  const least = withoutBrackets(text).replaceAll("*", "").length;
+  return words.every((word) => word.length < least);
+}

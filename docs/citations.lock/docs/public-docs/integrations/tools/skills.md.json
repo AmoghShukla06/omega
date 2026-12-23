@@ -53,7 +53,7 @@
       "packages/core/src/skill-artifact.ts:131-165": [{ "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }, { "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }],
       "packages/core/src/skill-artifact.ts:18-165": [{ "text": "export const OMEGA_SKILL_ARTIFACT_PROTOCOL = \"omega-skill-artifact/v0\" as const;", "sha": "6632884d1211" }],
       "packages/core/src/skill-artifact.ts:224-245": [{ "text": "export function composeSkillSetPreActionAuthorizer(", "sha": "12915c1d2937" }],
-      "packages/core/src/skill-artifact.ts:257-276": [{ "text": "const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [", "sha": "f4b972834c7d" }],
+      "packages/core/src/skill-artifact.ts:257-276": [{ "text": "const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [", "sha": "922b175776fd" }],
       "packages/core/src/skill-artifact.ts:351-374": [{ "text": "if (typeof value === \"string\") return [value];", "sha": "aaf8af80a69a" }],
       "packages/core/src/skill-signing.ts:49-188": [{ "text": "export function skillArtifactFingerprint(skill: SkillManifest, permissions: OmegaSkillPermissionManifest): string {", "sha": "8b26732c145a" }],
       "packages/core/src/skills.ts:27-45": [{ "text": "list(names?: readonly SkillName[]): SkillManifest[] {", "sha": "85c2478d157e" }, { "text": "list(names?: readonly SkillName[]): SkillManifest[] {", "sha": "85c2478d157e" }],

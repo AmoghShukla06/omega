@@ -109,6 +109,7 @@ export const APPROVAL_DENY_TIER_FACTORS: ReadonlySet<string> = new Set([
   // what the sandbox cannot check in advance (every `unresolvable_*` is matched by prefix below too)
   "unresolvable_shell_construct",
   "unresolvable_path_shape",
+  "line_not_fully_checked",
   // a shell line that writes a file: gated like an edit, but not snapshotted for /undo
   "writes_workspace_file",
   // a /plan step gate: shown only for a high/critical or IRREVERSIBLE step, rated by the model itself

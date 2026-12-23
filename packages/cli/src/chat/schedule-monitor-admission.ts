@@ -32,6 +32,7 @@ import {
 import { QUICK_SHELL_ESCALATIONS, SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./approval-gate.js";
 import type { MonitorCheck, ScheduleTrigger } from "./scheduler.js";
 import type { ChatConfirmRequest } from "./types.js";
+import { unfinishedLine } from "./unfinished-line.js";
 
 /** A schedule that was not created, and why — shown to whoever asked for it. */
 export class ScheduleRefusedError extends Error {
@@ -97,7 +98,9 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
     throw new ScheduleRefusedError("not scheduled: the sandbox is not ready, so the monitor command could not be checked.");
   }
   const inspection = await deps.inspect(monitorCommandSpawn(command));
-  if (inspection.refusal !== undefined) throw new ScheduleRefusedError(`not scheduled: ${inspection.refusal}`);
+  // A line that was not checked to its end is refused too: nobody is there to be asked when it runs.
+  const refusal = inspection.refusal ?? unfinishedLine(inspection);
+  if (refusal !== undefined) throw new ScheduleRefusedError(`not scheduled: ${refusal}`);
   // `rm` under kernel confinement is asked EVERY time; a monitor runs unattended on every tick, so one
   // confirmation here would become many unasked deletes. Refused, never confirmable.
   if (inspection.unresolved.some((entry) => entry.factor === "confined_file_delete")) {
@@ -139,7 +142,8 @@ export async function checkMonitorTick(
   inspect: (command: SandboxRunCommand) => Promise<SandboxCommandInspection>
 ): Promise<MonitorTickVerdict> {
   const inspection = await inspect(monitorCommandSpawn(check.command));
-  if (inspection.refusal !== undefined) return { run: false, stop: inspection.refusal };
+  const refusal = inspection.refusal ?? unfinishedLine(inspection);
+  if (refusal !== undefined) return { run: false, stop: refusal };
   if (inspection.unresolved.some((entry) => entry.factor === "confined_file_delete")) {
     return { run: false, stop: "the command deletes files (rm), which is asked every time — a monitor runs unattended, so it stops here." };
   }

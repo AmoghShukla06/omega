@@ -402,7 +402,7 @@ export function extractContentStreamText(
   };
 
   const endLine = (): void => {
-    const trimmed = line.replace(/\s+$/u, "");
+    const trimmed = line.replace(/(?<!\s)\s+$/u, "");
     if (trimmed.trim().length > 0) {
       if (out.length >= PDF_STREAM_MAX_TEXT_LINES) {
         memIngFail(
@@ -1186,7 +1186,7 @@ function pageText(
     });
     append(extracted);
   }
-  return parts.join("\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return parts.join("\n").replace(/(?<![ \t])[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 const PDF_EXTENSIONS = ["pdf"] as const;

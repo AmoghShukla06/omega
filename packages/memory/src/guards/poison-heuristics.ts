@@ -79,7 +79,7 @@ const EXFILTRATION_PATTERNS: readonly PoisonPattern[] = [
   },
   {
     id: "poison.exfiltration.credentialed-url",
-    pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi
+    pattern: /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi
   },
   {
     id: "poison.exfiltration.cli-exfil",

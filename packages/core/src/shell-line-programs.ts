@@ -109,6 +109,7 @@ export async function checkShellPrograms(
   fed = false,
   wrapped = false
 ): Promise<void> {
+  const words = fields.map((entry) => entry.literal);
   let i = start;
   let hop = 0;
   for (; hop < MAX_PROGRAM_HOPS && !host.isDenied(); hop += 1) {
@@ -128,7 +129,6 @@ export async function checkShellPrograms(
       await denyAny(host, fields.slice(i + 1));
       return;
     }
-    const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
     if (isShellProgram(name)) { await shell(host, fields, words, i, stdin, fed); return; }
     if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && readsProgramFromStdin(name, words, i)) {
@@ -177,14 +177,16 @@ export async function checkShellPrograms(
       return;
     }
     if (name === "xargs") {
-      const wrapped = words[scan.program];
-      if (wrapped !== undefined && xargsReplaceStrings(words.slice(i + 1, scan.program)).some((token) => wrapped.includes(token))) {
+      const started = words[scan.program];
+      if (started !== undefined && xargsReplaceStrings(words.slice(i + 1, scan.program)).some((token) => started.includes(token))) {
         host.unresolve("unresolvable_shell_construct", "xargs builds the program name from its input");
         await denyAny(host, fields.slice(i + 1));
         return;
       }
-      await checkShellPrograms(host, fields, scan.program, undefined, true, true);
-      return;
+      // The program it starts is read from the first hop again: its input is what `xargs` is given, not this line's.
+      stdin = undefined;
+      fed = wrapped = true;
+      hop = -1;
     }
     i = scan.program;
   }

@@ -125,7 +125,7 @@ export function normalizeDocumentText(raw: string): string {
   const lines: string[] = [];
   const unified = raw.replace(/\r\n?/gu, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, " ");
   for (const line of unified.split("\n")) {
-    for (const piece of wrapLine(line.replace(/\s+$/u, ""))) {
+    for (const piece of wrapLine(line.replace(/(?<!\s)\s+$/u, ""))) {
       if (piece === "" && (lines.length === 0 || lines.at(-1) === "")) continue;
       lines.push(piece);
     }
@@ -145,7 +145,7 @@ function wrapLine(line: string): string[] {
       const code = rest.charCodeAt(cut - 1);
       if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
     }
-    pieces.push(rest.slice(0, cut).replace(/\s+$/u, ""));
+    pieces.push(rest.slice(0, cut).replace(/(?<!\s)\s+$/u, ""));
     rest = rest.slice(cut).replace(/^ +/u, "");
   }
   pieces.push(rest);

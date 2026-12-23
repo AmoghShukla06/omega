@@ -6,7 +6,7 @@
       "packages/cli/src/chat-command.ts:1411": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
       "packages/cli/src/chat/approval-gate.ts:2388-2390": [{ "text": "// Non-interactive with no handler: fail-closed deny. A high/critical command never runs unattended.", "sha": "6a00f3a78988" }],
       "packages/cli/src/chat/approval-gate.ts:561-572": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
-      "packages/cli/src/chat/approval-gate.ts:722-741": [{ "text": "if (mode === \"full-access\") {", "sha": "030e2e341c7f" }],
+      "packages/cli/src/chat/approval-gate.ts:722-741": [{ "text": "if (mode === \"full-access\") {", "sha": "ac963a2c80a3" }],
       "packages/cli/src/chat/capability-surface.ts:412": [{ "text": "toolSearchEnabled: input.tools.some((tool) => tool.name === \"tool_search\"),", "sha": "a289273b8638" }],
       "packages/cli/src/chat/learned-skills-loader.ts:127-232": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "f6b825116396" }],
       "packages/cli/src/chat/learned-skills-loader.ts:416-644": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "2b5dbecba335" }],

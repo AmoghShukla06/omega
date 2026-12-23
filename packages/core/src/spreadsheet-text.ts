@@ -84,7 +84,7 @@ export function dateFormatKind(code: string): "date" | "time" | "datetime" | und
   section = section.replace(/"[^"]*"/gu, "").replace(/\\./gu, "").replace(/[_*]./gu, "");
   // [h]:mm:ss is an elapsed duration (36:00:00), not a time of day; leave it as the stored number.
   if (/\[(?:h+|m+|s+)\]/iu.test(section)) return undefined;
-  section = section.replace(/\[[^\]]*\]/gu, "");
+  section = section.replace(/\[(?<!\[[^\]]*?\[)[^\]]*\]/gu, "");
   const meridiem = /AM\/PM|A\/P/iu.test(section);
   section = section.replace(/AM\/PM|A\/P/giu, "");
   const time = meridiem || /[hs]/iu.test(section);

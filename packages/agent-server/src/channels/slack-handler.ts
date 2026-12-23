@@ -331,7 +331,7 @@ function threadContext(messages: readonly unknown[], root: string, latest: strin
     const id = typeof user === "string" ? user.replace(/[^A-Za-z0-9_-]/g, "") : "";
     const who = id !== "" ? `<@${id}>` : typeof botId === "string" ? "bot" : undefined;
     if (who === undefined) continue;
-    const line = `${who}: ${text.replace(/\s*[\r\n]+\s*/g, " ").trim()}`, cost = line.length + (lines.length > 0 ? 1 : 0);
+    const line = `${who}: ${text.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space)).trim()}`, cost = line.length + (lines.length > 0 ? 1 : 0);
     if (size + cost > THREAD_CONTEXT_CHARS) {
       // The newest message alone is longer than the budget: keep its start, without splitting a surrogate pair.
       if (lines.length === 0) {

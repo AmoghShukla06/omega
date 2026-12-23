@@ -35,7 +35,7 @@
       "packages/memory/src/guards/gate.ts:96-117": [{ "text": "/** The outcome of screening one candidate write. */", "sha": "0e6aa1e73d76" }],
       "packages/memory/src/guards/index.ts:12-32": [{ "text": "* ## Contract with the log", "sha": "1cc5414d836e" }],
       "packages/memory/src/guards/poison-heuristics.ts:13-18": [{ "text": "* Design stance, per the PRD: heuristics FLAG, they never silently drop. A poison finding routes", "sha": "5e20631d48ce" }],
-      "packages/memory/src/guards/poison-heuristics.ts:35-162": [{ "text": "/**", "sha": "a97015641f7f" }],
+      "packages/memory/src/guards/poison-heuristics.ts:35-162": [{ "text": "/**", "sha": "4b688238dc56" }],
       "packages/memory/src/guards/secret-scan.ts:14-18": [{ "text": "* Honest limits: shape-based detection cannot catch entropy-only secrets (a random hex blob with", "sha": "fe13b7350c2d" }],
       "packages/memory/src/guards/types.ts:104-117": [{ "text": "/** A candidate write presented to the gate BEFORE any append. */", "sha": "3ecb05ff957b" }],
       "packages/memory/src/guards/types.ts:70-78": [{ "text": "/** A pure, synchronous detector over one string. The gate wraps every call fail-closed. */", "sha": "99fb91e5d901" }],

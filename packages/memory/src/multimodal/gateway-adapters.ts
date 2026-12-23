@@ -142,7 +142,7 @@ function toBase64(bytes: Uint8Array): string {
 
 function parseJsonResponse(rawText: string): Record<string, unknown> {
   const trimmed = rawText.trim();
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/i.exec(trimmed);
   const candidate = fenced?.[1]?.trim() ?? trimmed;
   try {
     const parsed = JSON.parse(candidate) as unknown;

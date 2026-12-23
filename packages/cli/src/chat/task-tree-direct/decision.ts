@@ -20,7 +20,7 @@ function strings(value: unknown): value is string[] { return Array.isArray(value
 
 export function parseDirectDecision(text: string, node: ChatTaskPlanNode): TaskTreeDirectDecision | undefined {
   let value: unknown;
-  try { value = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/u, "$1")); } catch { return undefined; }
+  try { value = JSON.parse(text.trim().replace(/^```(?:json)?\s*(?!\s)(|[\s\S]*?\S)\s*```$/u, "$1")); } catch { return undefined; }
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const row = value as Record<string, unknown>;
   if (row.protocol !== "omega-chat-direct-decision/v1" || (row.status !== "complete" && row.status !== "blocked") ||

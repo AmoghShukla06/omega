@@ -31,7 +31,7 @@
       "packages/core/src/main-worker-negotiation.ts:23-163": [{ "text": "export const OMEGA_MAIN_WORKER_NEGOTIATION_PROTOCOL = \"omega-main-worker-negotiation/v0\" as const;", "sha": "173c60033c08" }],
       "packages/core/src/patch-content-digest.ts:1-28": [{ "text": "import { createHash } from \"node:crypto\";", "sha": "e1395b0db48b" }],
       "packages/core/src/secret-redaction.ts:314-327": [{ "text": "*/", "sha": "879c60986b32" }],
-      "packages/core/src/worker-patch-capture.ts:1302-1313": [{ "text": "function redactPatchDiffSecrets(text: string): { text: string; redacted: boolean } {", "sha": "ad45e20a18c1" }],
+      "packages/core/src/worker-patch-capture.ts:1302-1313": [{ "text": "function redactPatchDiffSecrets(text: string): { text: string; redacted: boolean } {", "sha": "7f085a02bc82" }],
       "packages/core/src/worker-patch-capture.ts:308-336": [{ "text": "export const OMEGA_WORKER_PATCH_POLICY_DEFAULT_THRESHOLDS: Required<OmegaWorkerPatchPolicyThresholds> = {", "sha": "74f99df477b3" }],
       "packages/core/src/worker-patch-capture.ts:375-472": [{ "text": "export function createOmegaWorkerPatchCapture(", "sha": "944c6aa59098" }],
       "packages/core/src/worker-patch-capture.ts:557-598": [{ "text": "export function compareOmegaWorkerPatchCaptures(", "sha": "615df1f8ec6a" }],

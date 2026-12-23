@@ -5,7 +5,7 @@
     "docs/public-docs/memory/evaluation-options.md": {
       "packages/memory/src/eval/abstention-contract.ts:124-190": [{ "text": "* relaxations. This is a new, unmeasured opt-in, not a revival of the rejected arm.", "sha": "f538c731d096" }],
       "packages/memory/src/eval/accessibility-features.ts:44-63": [{ "text": "export function accessibilityFeatures(question: string, carried: readonly string[]): AccessibilityFeatures {", "sha": "125b2b8ca97a" }],
-      "packages/memory/src/eval/aggregate-ledger.ts:1-126": [{ "text": "/**", "sha": "6afeedfab077" }],
+      "packages/memory/src/eval/aggregate-ledger.ts:1-126": [{ "text": "/**", "sha": "5744ba992c0a" }],
       "packages/memory/src/eval/answering.ts:1007-1019": [{ "text": "const sameText = (a: string, b: string) => a.replace(/\\s+/g, \" \").trim().toLowerCase() === b.replace(/\\s+/g, \" \").trim().toLowerCase();", "sha": "5f8fedb2188c" }],
       "packages/memory/src/eval/answering.ts:1008-1019": [{ "text": "const kept: \"abstained\" | \"declined\" | \"repeated\" | \"budget\" | undefined = reviseOver ? \"budget\" : revised === undefined ? undefined", "sha": "fa695340daad" }],
       "packages/memory/src/eval/answering.ts:1020-1023": [{ "text": "// Check after normalization too: a reply containing only an answer label or quotes is still blank.", "sha": "d099ad2e7352" }],

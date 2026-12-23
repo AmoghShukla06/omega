@@ -1808,7 +1808,7 @@ function rawStrongCheckFragments(raw: any, kind: "statedCheck" | SpecProperty["k
 export function parseContract(text: string | undefined, sourceSpec?: string): SpecContract | undefined {
   if (!text) return undefined;
   let s = String(text).trim();
-  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const fence = s.match(/```(?:json)?\s*(?!\s)([\s\S]*?)```/i);
   if (fence && fence[1] !== undefined) s = fence[1].trim();
   const start = s.indexOf("{");
   const end = s.lastIndexOf("}");

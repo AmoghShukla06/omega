@@ -127,7 +127,7 @@ function parseJsonObject(text: string, modelId: string): JsonObject {
 
 function stripFences(text: string): string {
   const trimmed = text.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/m.exec(trimmed);
+  const fence = /(?<![\s\S])```(?:json)?\s*(?!\s)(|[\s\S]*?\S)\s*```$/m.exec(trimmed.slice(Math.max(0, trimmed.search(/^```/m))));
   return fence?.[1]?.trim() ?? trimmed;
 }
 

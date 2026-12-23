@@ -212,7 +212,7 @@ export function firstJsonObject(raw: string): Record<string, unknown> | undefine
   if (typeof raw !== "string") {
     return undefined;
   }
-  const text = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
+  const text = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/(?<!\s)\s*```\s*$/i, "");
   const start = text.indexOf("{");
   if (start < 0) {
     return undefined;

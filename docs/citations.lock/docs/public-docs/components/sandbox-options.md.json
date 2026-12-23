@@ -182,7 +182,7 @@
       "packages/core/src/sandbox.ts:6803-6815": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "a516129f47ff" }],
       "packages/core/src/sandbox.ts:6803-6999": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "70fe6bb01ae3" }],
       "packages/core/src/sandbox.ts:6805-7001": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "89175f2d418f" }],
-      "packages/core/src/sandbox.ts:6807-7003": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "4e4759effa21" }],
+      "packages/core/src/sandbox.ts:6807-7003": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "beb09e7c7330" }],
       "packages/core/src/sandbox.ts:7001-7027": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:7001-7037": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "da2e0f4d3842" }],
       "packages/core/src/sandbox.ts:7042-7067": [{ "text": "if (constructs.length > 0 && !trusted) throw refuse(`the line cannot be checked program by program (${constructs[0]}).${trustHint}`);", "sha": "52668a4e9bb0" }],

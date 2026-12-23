@@ -125,7 +125,7 @@ function transcriptExcerpt(messages: readonly Message[]): string {
 }
 
 function parseNames(text: string): string[] {
-  const body = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const body = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/(?<!\s)\s*```$/, "");
   const value: unknown = JSON.parse(body);
   const list = Array.isArray(value) ? value : (value as { tools?: unknown } | null)?.tools;
   if (!Array.isArray(list)) throw new TypeError("tool selector model must answer with a list of tool names");

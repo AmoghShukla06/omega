@@ -228,7 +228,7 @@
       "packages/browser-tools-provider/src/index.ts:8686-8689": [{ "text": "function ownBoolean(input: JsonObject, key: string, fallback: boolean): boolean {", "sha": "2d957ab5ac62" }],
       "packages/browser-tools-provider/src/index.ts:9034-9066": [{ "text": "maxCellChars: number;", "sha": "7ac8895e8696" }],
       "packages/browser-tools-provider/src/index.ts:9247-9265": [{ "text": "const table = visibleTables[tableIndex]!;", "sha": "b78e1e128a5a" }],
-      "packages/browser-tools-provider/src/index.ts:9707-9712": [{ "text": "*/", "sha": "baa9b223febb" }],
+      "packages/browser-tools-provider/src/index.ts:9707-9712": [{ "text": "*/", "sha": "f83b9dd3bbaf" }],
       "packages/browser-tools-provider/src/index.ts:9742-9766": [{ "text": "interface NativeEvidenceDiagnosticBuffer {", "sha": "32f065f530fa" }],
       "packages/browser-tools-provider/src/index.ts:9935-10244": [{ "text": "function containerAttachmentCdpHeaders(attachment: BrowserContainerAttachment): Readonly<Record<string, string>> | undefined {", "sha": "141c2daf5f55" }],
       "packages/browser-tools-provider/src/native-evidence-console.ts:11-21": [{ "text": "export function nativeEvidenceDiagnosticText(value: string, scrub: (text: string) => string = (text) => text): string {", "sha": "2bff68e55402" }],
