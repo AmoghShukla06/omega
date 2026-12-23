@@ -424,6 +424,77 @@ describe("a policy rule holds for a tool that asks nobody", () => {
     expect(results.at(-1)).toContain("export const a");
   }, 60_000);
 
+  it("two society members at work at once, each in its own copy", async () => {
+    const { workspace, env } = fixture(DENY);
+    const runs = await Promise.all(
+      ["managed-first", "managed-second"].map((runId) =>
+        startSocietyMemberCopies({ workspaceRoot: workspace, runId }),
+      ),
+    );
+    const members = runs.map(({ stagingRoot: copy }) => ({
+      copy,
+      ...scripted([
+        { name: "file_read", args: { path: `${copy}/src/a.ts` } },
+        { name: "file_read", args: { path: `${copy}/${FILE}` } },
+        { name: "file_list", args: { path: `${copy}/build/secrets` } },
+        { name: "grep", args: { pattern: "PLACEHOLDER", path: `${copy}/build/secrets` } },
+      ]),
+    }));
+    // Both members take their first model call before either goes on, so their turns alternate.
+    let waiting = 0;
+    let open = (): void => undefined;
+    const both = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const started = new Set<string>();
+    const provider: ModelProvider = {
+      id: "managed-read-fixture",
+      supports: ["text"],
+      async generate(request) {
+        const told = JSON.stringify(request.messages);
+        const member = members.find(({ copy }) => told.includes(`Work in ${copy}.`))!;
+        if (!started.has(member.copy)) {
+          started.add(member.copy);
+          waiting += 1;
+          if (waiting === members.length) open();
+          await both;
+        }
+        return member.provider.generate(request);
+      },
+    };
+    const { workerExecutor } = createSocietyRunMemberCopies({
+      provider,
+      workspaceRoot: workspace,
+      io: { stdout: { write: () => true }, env },
+      isTty: false,
+    });
+    await Promise.all(
+      members.map(({ copy }, at) =>
+        workerExecutor({
+          societyId: "s1",
+          assignee: `m${at}`,
+          subtaskId: `t${at}`,
+          objective: `Work in ${copy}.`,
+          meshInbox: "",
+          context: {
+            subtask: { id: `t${at}`, role: "reader", successCriterion: "read", dependsOn: [] },
+            dependencyContext: "",
+            recalledMemory: "",
+            adoptedCapabilities: "",
+            workDirectory: copy,
+          },
+        }),
+      ),
+    );
+    await Promise.all(runs.map((run) => run.settle({ reports: [] })));
+    for (const { results } of members) {
+      expect(results).toHaveLength(4);
+      expect(results[0]).toContain("export const a");
+      for (const result of results.slice(1))
+        expect(result).toContain("Blocked by managed settings");
+    }
+  }, 60_000);
+
   it("a member of a society run", async () => {
     const { workspace, env } = fixture(DENY);
     const { provider, results } = scripted(READS);
@@ -527,6 +598,62 @@ describe("managedPolicyApprovalRequirement", () => {
     expect(requirement(grep, call)).toBeUndefined();
     expect(requirement(readTool, call)).toContain("covers");
   });
+  it.each([
+    [
+      "asks about a call an ask rule covers",
+      { ask: ["files_run"] },
+      "default",
+      true,
+      1,
+      "Declined policy",
+    ],
+    ["refuses a call that plan mode refuses", { deny: ["rm -rf"] }, "plan", false, 0, "plan mode"],
+  ] as const)(
+    "%s, whatever sent it to the gate",
+    async (_, rules, mode, readOnly, prompts, why) => {
+      const { workspace, env } = fixture(rules);
+      const call = { id: "c", name: "files_run", arguments: { command: "git status" } };
+      let asked = 0;
+      const gate = makeChatApproveTool(
+        {
+          stdout: { write: () => true },
+          env,
+          confirm: async () => {
+            asked += 1;
+            return false;
+          },
+        },
+        true,
+        new LocalSandbox(chatSandboxPolicy(workspace)),
+        false,
+        () => [],
+        undefined,
+        undefined,
+        () => mode,
+        () => [],
+        () => true,
+      );
+      const decision = await gate({
+        id: "a",
+        callId: "c",
+        toolName: call.name,
+        arguments: call.arguments,
+        reason: managedPolicyApprovalRequirement({ env, workspaceRoot: workspace })(
+          readTool,
+          call,
+        )!,
+        annotations: {
+          readOnly,
+          provenance: { source: "mcp" },
+          approval: { mode: "never" },
+        } as unknown as NonNullable<ToolApprovalRequest["annotations"]>,
+      } as ToolApprovalRequest);
+      expect(decision).toMatchObject({ approved: false });
+      expect((decision as { reason: string }).reason).toContain(why);
+      expect(asked).toBe(prompts);
+    },
+  );
+
   it("lets a call through unasked only when nothing else sent it to the gate", async () => {
     const { workspace, env } = fixture({ deny: ["rm -rf"] });
     const requirement = managedPolicyApprovalRequirement({ env, workspaceRoot: workspace });
