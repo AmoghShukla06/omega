@@ -159,6 +159,19 @@ describe("channel reply files", () => {
     expect(inbox.recordOutput(admitted(inbox, "telegram", "event-none"), { inputs: [agentStepRecord(""), agentStepRecord(" ")] })).toBe("");
   });
 
+  it("an answer cut at a length limit says so on a line of its own, outside an open code block", () => {
+    const inbox = new ChannelInbox(), model = { reason: "output_limit", providerStopReason: "max_tokens" } as const;
+    const reply = (id: string, output: unknown) => inbox.recordOutput(admitted(inbox, "telegram", id), output);
+    expect(reply("model", agentStepRecord("Plan A is", "pricing", model))).toBe("Plan A is\n\nCut at the model's output limit.");
+    expect(reply("bytes", agentStepRecord("Plan A is", "pricing", { reason: "byte_limit", limitBytes: 9, keptBytes: 9, originalBytes: 40 }))).toBe("Plan A is\n\nOutput cut at 9 bytes (of 40)");
+    expect(reply("code", agentStepRecord("Run:\n```sh\nnpm te", "pricing", model))).toBe("Run:\n```sh\nnpm te\n\n```\n\nCut at the model's output limit.");
+    expect(reply("joined", { inputs: [agentStepRecord("Plan A is", "pricing", model), agentStepRecord("It is legal.", "legal")] }))
+      .toBe("**pricing**\n\nPlan A is\n\nCut at the model's output limit.\n\n**legal**\n\nIt is legal.");
+    // With no answer the channel's own no-answer line goes out, and a marker core does not write is not a cut.
+    expect(reply("empty", agentStepRecord("", "pricing", model))).toBe("");
+    expect(reply("other", { ...agentStepRecord("Plan A."), outputTruncation: { reason: "output_limit" } })).toBe("Plan A.");
+  });
+
   it("a generated parallel team replies under its members' names, without the team run's id", async () => {
     const plan = { architecture: "parallel", agents: ["pricing", "legal"].map(id => ({ id, description: `Role ${id}`, instructions: `Answer as ${id}.` })) };
     const model = functionModel({ id: "team-script", respond: request => request.agent.id === "planner" ? JSON.stringify(plan) : `${request.agent.name} answered` });

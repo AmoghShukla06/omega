@@ -165,6 +165,13 @@ describe("Slack streamed replies", () => {
     expect(f.calls).toEqual([{ method: "chat.startStream", body: { channel: "D-fixture", thread_ts: ROOT, markdown_text: "Plan A" } },
       { method: "chat.stopStream", body: { channel: "D-fixture", ts: STREAM_TS, markdown_text: " costs less than plan B." } }]);
   });
+  it("a cut answer ends the stream with the line that says it was cut, and the shown text is not rewritten", async () => {
+    const f = await serve({ dm: true }); f.state.output = agentStepRecord("Plan A costs less", "greeter", { reason: "output_limit", providerStopReason: "max_tokens" });
+    await f.post(); await f.connected(); await f.emit({ text: "Plan A costs" }); await f.advance(1500);
+    f.release(); await f.settle();
+    expect(f.of("chat.stopStream").map(call => call.body)).toEqual([{ channel: "D-fixture", ts: STREAM_TS, markdown_text: " costs less\n\nCut at the model's output limit." }]);
+    expect(f.of("chat.update")).toHaveLength(0);
+  });
   it("passes recipient_user_id and recipient_team_id when streaming in a channel thread", async () => {
     const f = await serve(); await f.post(); await f.connected();
     await f.emit({ text: "Plan A costs" }); await f.advance(1500);
