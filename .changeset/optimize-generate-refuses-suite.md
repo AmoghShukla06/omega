@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: `omega optimize --generate` refuses `--suite` with exit code 2 and runs nothing. It read the value as the plan file, or ignored it when `--plan` was given. List the eval suites under `evalSuites` in the plan file.
+Changed: `omega optimize --generate` accepts a legacy `--suite` argument, warns once on stderr that it is ignored, and continues with the plan's `evalSuites`. Pass the plan with `--plan` and list its eval suites there. When no other plan path is given, the path after `--suite` is still read as the plan. The warning is not included in `--json` output.

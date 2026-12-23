@@ -133,7 +133,7 @@ A request with no answer fails after `requestTimeoutMs` (30 seconds by default),
 
 <details><summary>Source</summary>
 
-The client: `packages/core/src/mcp.ts:1379`, with its default timeout at `packages/core/src/mcp.ts:1411`. The environment keys: `packages/core/src/mcp.ts:1039`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1722`.
+The client: `packages/core/src/mcp.ts:1398`, with its default timeout at `packages/core/src/mcp.ts:1430`. The environment keys: `packages/core/src/mcp.ts:1039`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1742`.
 
 </details>
 

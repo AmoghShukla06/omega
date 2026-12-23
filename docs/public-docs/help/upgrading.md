@@ -422,7 +422,7 @@ The override changes only the tools you hold, such as those `importMcpTools` and
 
 <details><summary>Source</summary>
 
-The defaults and how each hint is read: `packages/core/src/mcp.ts:5273-5303`. The annotations made from them: `packages/core/src/mcp.ts:4519-4562`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4564-4593`.
+The defaults and how each hint is read: `packages/core/src/mcp.ts:5293-5323`. The annotations made from them: `packages/core/src/mcp.ts:4539-4582`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4584-4613`.
 
 </details>
 
@@ -448,7 +448,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:5305-5328`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-165`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:5325-5348`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-165`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 

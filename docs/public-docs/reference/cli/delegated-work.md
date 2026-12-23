@@ -161,6 +161,10 @@ Accepted flags:
 
 Run `omega delegated-work --help` for interactive option descriptions and defaults without performing writes or network calls.
 
+### Watching mailbox workers
+
+`omega delegated-work mailbox-run --watch` keeps going when the server does not confirm a worker event or an answer to the worker, as long as the worker itself succeeded. It prints one warning line on stderr for each of them and takes the next delivery. The delivery is still acknowledged once its worker finishes, so the same paid work does not run again. A worker that fails stops the watch, also when its events were not confirmed, and the other deliveries stay queued; `--continue-on-failure` keeps it going. The command exits with code `1` when it eventually ends after an unconfirmed event or answer. Without `--watch`, it stops after that delivery. Warnings stay on stderr and are not added to `--json` output.
+
 ## Exit codes
 
 | Code | Meaning |

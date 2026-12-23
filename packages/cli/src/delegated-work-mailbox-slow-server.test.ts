@@ -296,7 +296,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       expect(result).toMatchObject({ workerEvents: 2, workerEventsUndelivered: 1 });
       expect(result.workerEventParseErrors).toHaveLength(1);
       expect(err).toContain(
-        "1 worker event was not confirmed as delivered. The first: worker event delivery failed: ",
+        "omega delegated-work mailbox-run: worker event on line 3 was not confirmed as delivered. worker event delivery failed: ",
       );
       expect(err).toContain(
         failure === "drop" ? "may or may not have run" : `failed with ${failure}`,
@@ -363,7 +363,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       expect(result).toMatchObject({ workerEvents: 2, workerAnswersUndelivered: 1 });
       expect(result).not.toHaveProperty("workerEventsUndelivered");
       expect(err).toContain(
-        "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: ",
+        "omega delegated-work mailbox-run: answer to the worker on line 1 was not confirmed as delivered. worker answer delivery failed: ",
       );
       expect(ack).toMatchObject({
         status: "handled",
@@ -384,7 +384,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       workerEventsUndelivered: 1,
     });
     expect(err).toContain(
-      "1 worker event was not confirmed as delivered. The first: worker event delivery failed: the disk is full",
+      "omega delegated-work mailbox-run: worker event on line 3 was not confirmed as delivered. worker event delivery failed: the disk is full",
     );
     expect(summary).toContain("1 worker event was not confirmed as delivered.");
   }, 30_000);
@@ -396,7 +396,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(code).toBe(1);
     expect(JSON.parse(out).results[0]).toMatchObject({ workerAnswersUndelivered: 1 });
     expect(err).toContain(
-      "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: the disk is full",
+      "omega delegated-work mailbox-run: answer to the worker on line 1 was not confirmed as delivered. worker answer delivery failed: the disk is full",
     );
     expect(summary).toContain("1 answer to the worker was not confirmed as delivered.");
   }, 30_000);
@@ -525,6 +525,66 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       expect((await mailbox.getDelivery(id))?.status).toBe("acknowledged");
       expect(err).toContain(`of delivery ${id} was not completely answered`);
     }
+  }, 30_000);
+
+  describe.each(["server", "local mailbox"])(
+    "with --watch and a %s that refuses events",
+    (where) => {
+      const watch = ["--watch", "--poll-ms", "10", "--max-idle-polls", "1"];
+      const ids = ["slow-server-work", "work-2", "work-3"];
+      const progress = `process.stdout.write('OMEGA_TURN {"kind":"progress","content":"working"}\\n');`;
+
+      async function watchAll(script: string, ...flags: string[]) {
+        if (where === "server") failDelivery = () => 503;
+        else refuseLocally("progress");
+        const mailbox = await queueMore("work-2", "work-3");
+        const start = where === "server" ? run : runLocal;
+        const { code, out } = await start(script, ...watch, ...flags, "--json");
+        const { processed, stoppedReason } = JSON.parse(out);
+        const statuses = await Promise.all(
+          ids.map(async (id) => (await mailbox.getDelivery(id))?.status),
+        );
+        return { code, processed, stoppedReason, statuses };
+      }
+
+      it("stops after a worker that failed and leaves the other work queued", async () => {
+        expect(await watchAll(`${progress}process.exitCode=3`)).toEqual({
+          code: 1,
+          processed: 1,
+          stoppedReason: "failure",
+          statuses: ["failed", "queued", "queued"],
+        });
+      }, 30_000);
+
+      it("runs all work when the workers succeed", async () => {
+        expect(await watchAll(progress)).toEqual({
+          code: 1,
+          processed: 3,
+          stoppedReason: "max-idle-polls",
+          statuses: ["acknowledged", "acknowledged", "acknowledged"],
+        });
+      }, 30_000);
+
+      it("runs all work after a worker that failed with --continue-on-failure", async () => {
+        expect(
+          await watchAll(`${progress}process.exitCode=3`, "--continue-on-failure"),
+        ).toMatchObject({ code: 1, processed: 3 });
+      }, 30_000);
+    },
+  );
+
+  it("keeps watching when an answer is incomplete after the server refused an earlier event", async () => {
+    failDelivery = (count) => (count === 2 ? 503 : undefined); // the final answer of the first work
+    await queueMore("work-2", "work-3");
+    const flags = [...answerWith("process.exitCode=3"), "--watch", "--max-idle-polls", "1"];
+    const { code, out } = await run(askAndEnd, ...flags, "--poll-ms", "10");
+    const { processed, results, stoppedReason } = JSON.parse(out);
+    expect(results[0]).toMatchObject({ workerEventsUndelivered: 1 });
+    expect({ code, processed, stoppedReason }).toEqual({
+      code: 1,
+      processed: 3,
+      stoppedReason: "max-idle-polls",
+    });
   }, 30_000);
 
   it("stops when the server went silent over an answer, and leaves the next delivery queued", async () => {
@@ -656,7 +716,10 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     const { code, err } = await run(askAndEnd, ...answerAfter(0));
     expect(code).toBe(1);
     expect(err).toContain(
-      "The first: worker event delivered, but the answer to it is not confirmed: no answer for 0.6 s\n",
+      "omega delegated-work mailbox-run: answer to the worker on line 1 was not confirmed as delivered. worker event delivered, but the answer to it is not confirmed: no answer for 0.6 s\n",
+    );
+    expect(err).toContain(
+      "omega delegated-work mailbox-run: worker event on line 2 was not confirmed as delivered. worker event not sent: the one before it had no answer for 0.6 s\n",
     );
   }, 30_000);
 
@@ -673,7 +736,10 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       "worker event not sent: the one before it had no answer for 0.6 s",
     ]);
     expect(err).toContain(
-      "2 worker events were not confirmed as delivered. The first: worker event not confirmed",
+      "omega delegated-work mailbox-run: worker event on line 1 was not confirmed as delivered. worker event not confirmed",
+    );
+    expect(err).toContain(
+      "omega delegated-work mailbox-run: worker event on line 3 was not confirmed as delivered. worker event not sent",
     );
     expect(err).toContain(`kept in subagent session ${result.subagentSession.id}`);
     expect(ack).toMatchObject({
