@@ -39,10 +39,10 @@ import { stat } from "node:fs/promises";
 import { ownCopy, ownField } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
-import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
+import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
@@ -103,6 +103,8 @@ export interface ShellLineVerdict {
   readonly unresolved: readonly ShellLineUnresolved[];
   /** True when the argv is a shell running a command line (`bash -lc <line>`). */
   readonly shellLine: boolean;
+  /** The line was not read to its end: why, as a refusal for a caller nobody can answer. */
+  readonly unfinished?: string | undefined;
 }
 
 /** The `[[ ]]` operators whose operands bash evaluates as arithmetic or as a variable reference. */
@@ -120,6 +122,13 @@ const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
 /** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
 const MAX_LOOP_BINDINGS = 2048;
+/**
+ * What reading all the words of one line may cost, its variables filled in, its loops followed and the lines nested in it
+ * read: about a second. One is a character of a value.
+ */
+const MAX_READING_COST = 6_000_000;
+/** Reading a word again that stays the same around a loop. */
+const KNOWN_WORD_COST = 4;
 
 interface ZshOnlyConstruct {
   readonly body?: string;
@@ -210,6 +219,14 @@ export async function guardShellCommandReading(
 
 async function walkShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy, reads: PathReads): Promise<ShellLineVerdict> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads);
+  try {
+    return await walkWhole(walk, argv, policy);
+  } catch (error) {
+    if (!(error instanceof ReadingStopped) && !(error instanceof RangeError)) throw error;
+    return walk.unfinished(error instanceof ReadingStopped ? TOO_LONG_TO_CHECK : NESTED_TOO_DEEPLY);
+  }
+}
+async function walkWhole(walk: ShellLineWalk, argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
@@ -240,6 +257,8 @@ class ShellLineWalk implements ShellProgramHost {
   private readonly unresolved = new Map<string, ShellLineUnresolved>();
   private readonly paths: ShellPathTracker;
   private depth = 0;
+  private readingCost = 0;
+  private readonly literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
   /** The command being checked is git itself, at the top of the line. */
@@ -304,6 +323,17 @@ class ShellLineWalk implements ShellProgramHost {
     };
   }
 
+  /** The verdict of a line the walk left before its end: what it found until then counts, and nothing vouches for the rest. */
+  unfinished(refusal: string): ShellLineVerdict {
+    this.program(UNFOLLOWED_PROGRAMS, true);
+    this.unresolve("unresolvable_shell_construct", NOT_READ_TO_ITS_END);
+    const { unresolved, ...found } = this.verdict(true);
+    return {
+      ...found,
+      unresolved: [{ factor: "unresolvable_shell_construct", detail: NOT_READ_TO_ITS_END }, ...unresolved.filter((entry) => entry.detail !== NOT_READ_TO_ITS_END)],
+      unfinished: refusal
+    };
+  }
   /** Analyse a command line bash will evaluate, with `$0…` from `positional` (if static). */
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
     if (this.depth > MAX_DEPTH) { this.unresolve("unresolvable_shell_construct", "command lines nested too deeply"); return; }
@@ -389,7 +419,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (event.kind === "data" && event.cond === true && event.words.some((word) => COND_EVALUATING_OPERATOR.test(plainText(word) ?? ""))) {
         this.policy.onUnresolvableConstruct?.("`[[ ]]` with -eq, -ne, -lt, -le, -gt, -ge, -v or -R evaluates its operands as arithmetic or a subscript, which runs code");
       }
-      const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+      const fields = event.words.flatMap((word) => this.fieldsOf(word, scope));
       for (const body of nested) await this.body(body, frame);
       if (event.kind === "data") for (const field of fields) await this.checkPath(field);
       return [];
@@ -407,7 +437,7 @@ class ShellLineWalk implements ShellProgramHost {
       await checkLauncherAssignment(this, name, value[0]?.literal); // `GIT_PAGER='rm f' git log`
     }
     event.words.forEach((word) => this.inspectQuoted(word));
-    const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+    const fields = event.words.flatMap((word) => this.fieldsOf(word, scope));
     const excluded = exclusionOperands(fields);
     const opened: ShellFieldInfo[] = [];
     let stdin: string | undefined;
@@ -500,7 +530,7 @@ class ShellLineWalk implements ShellProgramHost {
   private async loop(name: string, words: readonly ShellWord[] | undefined, frame: Frame, scope: ShellExpansionScope, nested: (readonly ShellToken[])[]): Promise<void> {
     if (words === undefined) { this.setLoop(name, frame.positional?.slice(1)); return; }
     words.forEach((word) => this.inspectQuoted(word));
-    const fields = words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+    const fields = words.flatMap((word) => this.fieldsOf(word, scope));
     for (const body of nested) await this.body(body, frame);
     for (const field of fields) await this.checkPath(field);
     let values: string[] | undefined = [];
@@ -519,14 +549,34 @@ class ShellLineWalk implements ShellProgramHost {
   }
 
   private scope(frame: Frame, nested: (readonly ShellToken[])[]): ShellExpansionScope {
+    const spend = (cost: number): void => {
+      this.readingCost += cost;
+      if (this.readingCost > MAX_READING_COST) throw new ReadingStopped();
+    };
     return {
-      param: (name) => this.param(name, frame),
+      spend,
+      param: (name) => {
+        const value = this.param(name, frame);
+        spend(charactersIn(value));
+        return value;
+      },
       nested: (body) => { nested.push(body); },
       unresolved: (factor, detail) => this.unresolve(factor, detail),
       ifsMayChange: /\bIFS\b/.test(this.rawAll)
     };
   }
 
+  /** A word's fields. A word with nothing to fill in reads the same each time around a loop, so it is read once. */
+  private fieldsOf(word: ShellWord, scope: ShellExpansionScope): readonly ShellFieldInfo[] {
+    const known = this.literalFields.get(word);
+    if (known !== undefined) {
+      scope.spend?.(KNOWN_WORD_COST);
+      return known;
+    }
+    const fields = expandShellWord(word, scope).map(shellFieldInfo);
+    if (word.parts.every((part) => part.kind === "text" && !part.text.includes("~"))) this.literalFields.set(word, fields);
+    return fields;
+  }
   private param(name: string, frame: Frame): ShellParamValue {
     const unknown: ShellParamValue = { kind: "unknown" };
     if (/^[0-9]+$/.test(name)) {
@@ -610,3 +660,15 @@ class ShellLineWalk implements ShellProgramHost {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
 }
+
+const NOT_READ_TO_ITS_END = "the line could not be checked to its end";
+/** Leaves the walk of a line past {@link MAX_READING_COST}. */
+class ReadingStopped extends Error {}
+/** The refusal of a line past {@link MAX_READING_COST}, where nobody can be asked. */
+const TOO_LONG_TO_CHECK =
+  "The command line is too long to check once its variables and loops are filled in, so it was not run. "
+  + "Save it as a script file and run that file, or split it into shorter commands.";
+/** The same for a line with more levels than the readers can follow. */
+const NESTED_TOO_DEEPLY =
+  "The command line is nested too deeply to check, so it was not run. "
+  + "Save it as a script file and run that file, or split it into shorter commands.";

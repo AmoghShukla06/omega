@@ -701,6 +701,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 | A `git` subcommand that writes a protected `.git` | `Sandbox command is denied by policy: git (git <subcommand> writes .git, which this sandbox protects)`, before it runs. A command aimed at another repository (`git -C <dir>` or `cd <dir> && git …` where `<dir>` has its own `.git`, `--git-dir` or `GIT_DIR` elsewhere, `git init <dir>`) is not refused |
 | `confineShell: "required"` with no mechanism | `Sandbox shell confinement is required but unavailable, so the command was refused: <reason>` |
 | A line the guard cannot resolve | No refusal: `run` spawns it; `inspectCommand` lists it in `unresolved` |
+| A line too long, or nested too deeply, to check to its end | Refused before it runs. Save it as a script file and run that file, or split the line. The chat asks you about such a line instead, unless a managed policy or a deny rule for commands is set |
 | A kernel rule inside the running command | The command's own error, such as `Operation not permitted`, and a non-zero exit code |
 | A command that runs too long | A result with `timedOut: true` |
 | `mode: "none"` | `Sandbox execution is disabled for this agent.` |

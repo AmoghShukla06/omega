@@ -18,6 +18,7 @@ import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
 } from "./decision-surface-envelope.js";
+import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
@@ -279,8 +280,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
     ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
-  if (inspection?.refusal !== undefined) {
-    writeQuickShellBlocked(input.io, cmd, inspection.refusal, json);
+  const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
+  if (refusal !== undefined) {
+    writeQuickShellBlocked(input.io, cmd, refusal, json);
     return;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
@@ -294,7 +296,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // `rm` under kernel confinement (`confined_file_delete`) is asked EVERY time — your own `!` line too —
   // named as itself on the card and once-or-deny: no session grant or saved rule answers it.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
-  const escalation = autoApprovable
+  const unfinished = unfinishedLine(inspection); // a line the sandbox could not check to its end: asked every time, too
+  const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : autoApprovable
     ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
       // A zsh line outside the subset both shells read the same way is asked about even when the
       // sandbox has no line guard to report it.
@@ -309,12 +312,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
     const factor = escalation ?? assessment.factors[0];
     let approved = false;
+    const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd: "." }, input.io);
     try {
       const request = quickShellConfirmation({
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined ? { grants: [] } : {})
+        ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.
@@ -328,6 +332,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       }
       return;
     }
+    sayYes?.();
   }
   const activity = createChatActivityIndicator({
     io: input.io,

@@ -38,7 +38,9 @@ import {
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
-  stdinProgramGrammar
+  stdinProgramGrammar,
+  type WrapperScan,
+  type WrapperSpec
 } from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
@@ -758,7 +760,7 @@ function splitEnvString(text: string): { readonly words: readonly string[]; read
  *   would refuse, or an option where the program should be), every later word is tried as the program.
  */
 function argvRunsRemoteInitializer(argv: readonly string[], depth: number): boolean {
-  return walkForRemoteInitializer(argv, 0, depth, false, false, new Map());
+  return walkForRemoteInitializer(argv, 0, depth, false, false, { results: new Map(), noneFrom: new Map(), scans: new Map(), subcommands: new Map() });
 }
 
 function walkForRemoteInitializer(
@@ -767,25 +769,35 @@ function walkForRemoteInitializer(
   depth: number,
   underXargs: boolean,
   afterWrapper: boolean,
-  memo: Map<readonly string[], Map<string, boolean>>
+  memo: InitializerWalkMemo
 ): boolean {
-  const key = `${from}:${depth}:${underXargs ? 1 : 0}:${afterWrapper ? 1 : 0}`;
-  const known = memo.get(argv)?.get(key);
-  if (known !== undefined) return known;
+  /** What this walk came past, and so what its answer is also the answer for. */
+  const passed: Array<readonly [Map<string, boolean>, string]> = [];
   let words = argv;
   let start = from;
   let level = depth;
   let wrapped = afterWrapper;
   let appended = underXargs;
-  // Unresolved option: try every later word of `words` as the program (memoized, so each start is walked once).
+  // Unresolved option: try every later word of `words` as the program, the last one first, so a start that is itself
+  // unresolved finds the words after it already tried and one line never nests a walk per word.
   const anyLaterProgram = (after: number): boolean => {
-    for (let j = after; j < words.length; j += 1) {
+    const tried = `${level}:${appended ? 1 : 0}`;
+    let noneFrom = memo.noneFrom.get(words);
+    if (noneFrom === undefined) memo.noneFrom.set(words, (noneFrom = new Map()));
+    for (let j = (noneFrom.get(tried) ?? words.length) - 1; j >= after; j -= 1) {
       if (walkForRemoteInitializer(words, j, level, appended, true, memo)) return true;
+      noneFrom.set(tried, j);
     }
     return false;
   };
   const result = ((): boolean => {
     while (start < words.length) {
+      let results = memo.results.get(words);
+      if (results === undefined) memo.results.set(words, (results = new Map()));
+      const key = `${start}:${level}:${appended ? 1 : 0}:${wrapped ? 1 : 0}`;
+      const known = results.get(key);
+      if (known !== undefined) return known;
+      passed.push([results, key]);
       const word = words[start] ?? "";
       if (wrapped && !word.startsWith("-") && word.includes("=")) {
         start += 1;
@@ -796,10 +808,9 @@ function walkForRemoteInitializer(
       // `$OPTS` may expand to options or to nothing.
       if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
       const program = programBasename(word);
-      const args = words.slice(start + 1);
       if (isShellProgram(program)) {
-        const scan = scanShellInvocation(args, 0);
-        const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
+        const scan = scanShellInvocation(words, start + 1);
+        const script = scan.inlineCommand ?? (scan.command !== undefined ? words[scan.command] : undefined);
         return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
       }
       if (program === "env") {
@@ -821,7 +832,7 @@ function walkForRemoteInitializer(
       }
       const wrapper = COMMAND_WRAPPERS[program];
       if (wrapper !== undefined) {
-        const scan = scanWrapper(wrapper, words, start + 1);
+        const scan = scanWrapperOnce(wrapper, words, start + 1, memo);
         appended ||= program === "xargs";
         if (scan.uncertain) return anyLaterProgram(start + 1);
         if (scan.program <= start) return false;
@@ -831,41 +842,54 @@ function walkForRemoteInitializer(
       }
       const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
       if (initializers === undefined) return false;
-      const runner = findPackageInitializerSubcommand(program, args);
-      return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
+      const runner = findPackageInitializerSubcommand(program, words, start + 1, memo);
+      return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, words.slice(runner.next)));
     }
     return false;
   })();
-  let byKey = memo.get(argv);
-  if (byKey === undefined) {
-    byKey = new Map();
-    memo.set(argv, byKey);
-  }
-  byKey.set(key, result);
+  for (const [results, key] of passed) results.set(key, result);
   return result;
 }
 
 /**
- * The package manager subcommand word (lowercased when it is a runner or initializer) and the words after it, for the
- * initializer scan. Remote runner subcommands are rated by findPackageRunnerSubcommand.
+ * The package manager subcommand word (lowercased when it is a runner or initializer) of `words` from `start` on, and
+ * where the words after it begin, for the initializer scan. A read that comes to where an earlier one began ends as that
+ * one did. Remote runner subcommands are rated by findPackageRunnerSubcommand.
  */
 function findPackageInitializerSubcommand(
   program: string,
-  args: readonly string[]
-): { readonly word: string; readonly rest: readonly string[] } | undefined {
+  words: readonly string[],
+  start: number,
+  memo: InitializerWalkMemo
+): PackageSubcommand | undefined {
+  let byProgram = memo.subcommands.get(words);
+  if (byProgram === undefined) memo.subcommands.set(words, (byProgram = new Map()));
+  let byStart = byProgram.get(program);
+  if (byStart === undefined) byProgram.set(program, (byStart = new Map()));
+  const found = readPackageSubcommand(program, words, start, byStart);
+  byStart.set(start, found);
+  return found;
+}
+function readPackageSubcommand(
+  program: string,
+  words: readonly string[],
+  start: number,
+  known: ReadonlyMap<number, PackageSubcommand | undefined>
+): PackageSubcommand | undefined {
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
   const remoteSubcommands = PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program);
   const initializerSubcommands = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
-  let i = 0;
+  let i = start;
   let expectingPossibleFlagValue = false;
-  while (i < args.length) {
-    const token = args[i] ?? "";
+  while (i < words.length) {
+    if (!expectingPossibleFlagValue && known.has(i)) return known.get(i);
+    const token = words[i] ?? "";
     if (token === "--") {
-      const word = args[i + 1];
-      return word === undefined ? undefined : { word, rest: args.slice(i + 2) };
+      const word = words[i + 1];
+      return word === undefined ? undefined : { word, next: i + 2 };
     }
     if (token.startsWith("-")) {
-      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
+      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < words.length) {
         expectingPossibleFlagValue = false;
         i += 2;
         continue;
@@ -876,14 +900,14 @@ function findPackageInitializerSubcommand(
     }
     const lower = token.toLowerCase();
     if (remoteSubcommands?.has(lower) || initializerSubcommands?.has(lower)) {
-      return { word: lower, rest: args.slice(i + 1) };
+      return { word: lower, next: i + 1 };
     }
     if (expectingPossibleFlagValue) {
       expectingPossibleFlagValue = false;
       i += 1;
       continue;
     }
-    return { word: token, rest: args.slice(i + 1) };
+    return { word: token, next: i + 1 };
   }
   return undefined;
 }
@@ -1617,7 +1641,7 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
   try {
     return withinShellReadBudget(new ShellReadBudget(input.command.length + (stdin?.length ?? 0)), () => classifyHardenedWithinBudget(input));
   } catch (error) {
-    if (!(error instanceof ShellReadingTooLarge)) throw error;
+    if (!(error instanceof ShellReadingTooLarge || error instanceof RangeError)) throw error; // RangeError: nested too deep
     return { level: "high", factors: [TOO_LARGE_TO_GRADE] }; // not read to the end: asked about, never rated low
   }
 }
@@ -1769,4 +1793,28 @@ export function gradeSandboxCommandApproval(
     fingerprint,
     approvalId: `worker-command-approval-${fingerprint.slice(0, 16)}`
   };
+}
+
+/** What one walk for a remote initializer knows: each start's result, and per word list the first start from which none runs one. */
+interface InitializerWalkMemo {
+  readonly results: Map<readonly string[], Map<string, boolean>>;
+  readonly noneFrom: Map<readonly string[], Map<string, number>>;
+  /** Per word list and wrapper, the scan of its options from each start already read. */
+  readonly scans: Map<readonly string[], Map<WrapperSpec, Map<number, WrapperScan>>>;
+  /** Per word list and package manager, its subcommand as read from each start. */
+  readonly subcommands: Map<readonly string[], Map<string, Map<number, PackageSubcommand | undefined>>>;
+}
+/** A package manager's subcommand word, and the index of the word after it. */
+interface PackageSubcommand {
+  readonly word: string;
+  readonly next: number;
+}
+function scanWrapperOnce(wrapper: WrapperSpec, words: readonly string[], start: number, memo: InitializerWalkMemo): WrapperScan {
+  let byWrapper = memo.scans.get(words);
+  if (byWrapper === undefined) memo.scans.set(words, (byWrapper = new Map()));
+  let byStart = byWrapper.get(wrapper);
+  if (byStart === undefined) byWrapper.set(wrapper, (byStart = new Map()));
+  const scan = scanWrapper(wrapper, words, start, byStart);
+  byStart.set(start, scan);
+  return scan;
 }

@@ -20,7 +20,7 @@
       "packages/cli/src/chat/approval-gate.ts:421-422": [{ "text": "recordOrchestrationScriptApproval(request.callId, consoleApprover === undefined ? card : { ...card, approvedBy: consoleApprover, approvedSurface: \"console\" }, owner, workspaceRoot);", "sha": "b118cbd1a643" }, { "text": "recordOrchestrationScriptApproval(request.callId, consoleApprover === undefined ? card : { ...card, approvedBy: consoleApprover, approvedSurface: \"console\" }, owner, workspaceRoot);", "sha": "b118cbd1a643" }],
       "packages/cli/src/chat/approval-gate.ts:550-552": [{ "text": "/** The reason every plan-mode refusal carries (a tool card matches it by this prefix). */", "sha": "91e46c65b313" }],
       "packages/cli/src/chat/approval-gate.ts:690-697": [{ "text": "if (mode === \"plan\" && planModeRefuses(request)) {", "sha": "70a11d6ff802" }],
-      "packages/cli/src/chat/approval-gate.ts:698-717": [{ "text": "if (mode === \"full-access\") {", "sha": "030e2e341c7f" }],
+      "packages/cli/src/chat/approval-gate.ts:698-717": [{ "text": "if (mode === \"full-access\") {", "sha": "ac963a2c80a3" }],
       "packages/cli/src/chat/approval-gate.ts:818-823": [{ "text": "// `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its", "sha": "da0aa3465bea" }],
       "packages/cli/src/chat/approval-risk-gloss.ts:66-71": [{ "text": "case \"orchestration_script\":", "sha": "e02f6db7e8d6" }],
       "packages/cli/src/chat/backend-resolution.ts:110-112": [{ "text": "return cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);", "sha": "034383e407e1" }],

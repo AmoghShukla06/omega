@@ -39,6 +39,8 @@ export interface ShellExpansionScope {
   unresolved(factor: "unresolvable_shell_construct" | "unresolvable_path_shape", detail: string): void;
   /** True when the line may change IFS: unquoted expansion results then split unpredictably. */
   readonly ifsMayChange: boolean;
+  /** Told what reading a word costs, in characters of a value; throws once the line has cost too much. */
+  readonly spend?: (cost: number) => void;
 }
 
 type Atom =
@@ -46,6 +48,8 @@ type Atom =
   | { readonly value: ShellParamValue; readonly quoted: boolean };
 
 const MAX_BRACE_WORDS = 256;
+/** A character written in the line is read one by one, a variable's value in one piece. */
+const LITERAL_CHARACTER_COST = 2;
 const SIDE_EFFECT_ARITHMETIC = /(?:^|[^=!<>])=(?!=)|\+\+|--|\[|\$\(|`/;
 const IFS_WHITESPACE = /[ \t\n]+/;
 
@@ -54,6 +58,7 @@ const IFS_WHITESPACE = /[ \t\n]+/;
  * and `:`, no splitting). Substitution bodies are handed to `scope.nested` once per word.
  */
 export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, assignment = false): ShellField[] {
+  scope.spend?.(word.parts.reduce((sum, part) => sum + (part.kind === "text" ? LITERAL_CHARACTER_COST * part.text.length : 1), 0));
   const atoms = toAtoms(word.parts, scope);
   if (assignment) {
     // The first `=`, quoted or not: a declaration operand may quote its name (`export "PATH=…"`).
@@ -62,10 +67,12 @@ export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, ass
     return [assignmentField(tilde(value, scope, true))];
   }
   const words: Atom[][] = [];
-  if (!braceExpand(atoms, words)) {
+  const braced = withOneValueSequencesRead(atoms);
+  if (leastBraceWords(braced) > MAX_BRACE_WORDS || !braceExpand(braced, words)) {
     scope.unresolved("unresolvable_path_shape", "brace expansion too large to enumerate");
     return [{ pieces: [{ kind: "unknown" }], unstable: true }];
   }
+  if (words.length > 1) scope.spend?.(words.reduce((sum, expanded) => sum + charactersOf(expanded), 0));
   return words.flatMap((expanded) => splitFields(tilde(expanded, scope, false), scope.ifsMayChange));
 }
 
@@ -82,7 +89,7 @@ function toAtoms(parts: readonly ShellPart[], scope: ShellExpansionScope): Atom[
         break;
       case "complex-param":
         part.nested.forEach((body) => scope.nested(body));
-        atoms.push({ value: evaluateComplexParam(part.text, (name) => scope.param(name)), quoted: part.quoted });
+        atoms.push({ value: evaluateComplexParam(part.text, (name) => scope.param(name), scope.spend), quoted: part.quoted });
         break;
       case "command-sub":
         scope.nested(part.body);
@@ -115,23 +122,15 @@ function isOpen(atom: Atom | undefined, ch: string): boolean {
 
 /** Bash brace expansion (`{a,b}`, `{1..5}`, `{a..e}`), left to right, nested. False when too large. */
 function braceExpand(atoms: readonly Atom[], out: Atom[][]): boolean {
-  for (let open = 0; open < atoms.length; open += 1) {
-    if (!isOpen(atoms[open], "{")) continue;
-    let depth = 0;
-    const commas: number[] = [];
-    let close = -1;
-    for (let j = open + 1; j < atoms.length; j += 1) {
-      if (isOpen(atoms[j], "{")) depth += 1;
-      else if (isOpen(atoms[j], "}")) { if (depth === 0) { close = j; break; } depth -= 1; }
-      else if (depth === 0 && isOpen(atoms[j], ",")) commas.push(j);
-    }
+  for (const group of braceGroups(atoms)) {
+    const { open, close, commas } = group;
     if (close < 0) continue; // bash moves on to the next `{`
     let alternatives: Atom[][] | undefined;
     if (commas.length > 0) {
       const bounds = [open, ...commas, close];
       alternatives = bounds.slice(1).map((end, k) => atoms.slice(bounds[k]! + 1, end));
     } else {
-      alternatives = sequence(atoms.slice(open + 1, close));
+      alternatives = groupSequence(atoms, group);
     }
     if (alternatives === undefined) continue;
     const before = atoms.slice(0, open);
@@ -253,4 +252,100 @@ function splitFields(atoms: readonly Atom[], ifsMayChange: boolean): ShellField[
 function assignmentField(atoms: readonly Atom[]): ShellField {
   const fields = splitFields(atoms.map((atom) => ("ch" in atom ? { ch: atom.ch, quoted: true } : { value: atom.value, quoted: true })), false);
   return { pieces: fields.flatMap((field) => field.pieces), unstable: false };
+}
+
+/** The characters a word holds once its variables are filled in. */
+function charactersOf(atoms: readonly Atom[]): number {
+  return atoms.reduce((sum, atom) => sum + ("ch" in atom ? 1 : charactersIn(atom.value)), 0);
+}
+
+/** The characters of a variable's value, when the guard knows it. */
+export function charactersIn(value: ShellParamValue): number {
+  if (value.kind === "text") return value.text.length;
+  return value.kind === "fields" ? value.fields.reduce((sum, field) => sum + field.length + 1, 0) : 1;
+}
+
+/** An unquoted `{`, the `}` that closes it (-1 when none does) and the commas between its alternatives. */
+interface BraceGroup {
+  readonly open: number;
+  close: number;
+  readonly commas: number[];
+  /** Another group stands inside, so it is no sequence. */
+  outer: boolean;
+}
+
+/** Every unquoted `{` of a word, left to right, read in one pass. */
+function braceGroups(atoms: readonly Atom[]): BraceGroup[] {
+  const groups: BraceGroup[] = [];
+  const unclosed: BraceGroup[] = [];
+  for (let at = 0; at < atoms.length; at += 1) {
+    const atom = atoms[at];
+    const inside = unclosed[unclosed.length - 1];
+    if (isOpen(atom, "{")) {
+      if (inside !== undefined) inside.outer = true;
+      const group: BraceGroup = { open: at, close: -1, commas: [], outer: false };
+      groups.push(group);
+      unclosed.push(group);
+    } else if (inside !== undefined && isOpen(atom, "}")) {
+      inside.close = at;
+      unclosed.pop();
+    } else if (inside !== undefined && isOpen(atom, ",")) {
+      inside.commas.push(at);
+    }
+  }
+  return groups;
+}
+
+/** The values of a closed group that is a sequence (`{1..5}`, `{a..e}`), else undefined. */
+function groupSequence(atoms: readonly Atom[], { open, close, commas, outer }: BraceGroup): Atom[][] | undefined {
+  return close < 0 || outer || commas.length > 0 ? undefined : sequence(atoms.slice(open + 1, close));
+}
+
+/** The word with each sequence of one value (`{3..3}`) as that value, so what is left to expand makes more than one word. */
+function withOneValueSequencesRead(atoms: readonly Atom[]): readonly Atom[] {
+  if (!atoms.some((atom) => isOpen(atom, "{"))) return atoms;
+  const out: Atom[] = [];
+  let next = 0;
+  for (const group of braceGroups(atoms)) {
+    const values = groupSequence(atoms, group);
+    if (values?.length !== 1) continue;
+    for (; next < group.open; next += 1) out.push(atoms[next]!);
+    out.push(...values[0]!);
+    next = group.close + 1;
+  }
+  if (next === 0) return atoms;
+  for (; next < atoms.length; next += 1) out.push(atoms[next]!);
+  return out;
+}
+
+/** At least how many words the word expands to, read in one pass; groups side by side multiply, alternatives add up. */
+function leastBraceWords(atoms: readonly Atom[]): number {
+  const groups = braceGroups(atoms);
+  if (groups.length === 0) return 1;
+  /** Words of the alternative being read, and of those before it; `commas` are the places that end one. */
+  interface Level { readonly close: number; readonly commas: ReadonlySet<number>; words: number; before: number }
+  const level = (close: number, commas: readonly number[]): Level => ({ close, commas: new Set(commas), words: 1, before: 0 });
+  const levels = [level(-1, [])];
+  const times = (words: number): void => {
+    const here = levels[levels.length - 1]!;
+    here.words = Math.min(here.words * words, MAX_BRACE_WORDS + 1);
+  };
+  let nextGroup = 0;
+  for (let at = 0; at < atoms.length; at += 1) {
+    const here = levels[levels.length - 1]!;
+    const group = groups[nextGroup];
+    if (group?.open === at) {
+      nextGroup += 1;
+      const values = groupSequence(atoms, group);
+      if (values !== undefined) times(values.length);
+      else if (group.close >= 0) levels.push(level(group.close, group.commas));
+    } else if (at === here.close) {
+      levels.pop();
+      times(here.before + here.words);
+    } else if (here.commas.has(at)) {
+      here.before = Math.min(here.before + here.words, MAX_BRACE_WORDS + 1);
+      here.words = 1;
+    }
+  }
+  return levels[0]!.words;
 }

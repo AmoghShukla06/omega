@@ -867,7 +867,7 @@ export class LocalSandbox implements Sandbox {
   protected fileToolReadRoots(): readonly string[] {
     return [this.root];
   }
-
+  /** Whether a command line that could not be checked to its end may start (`starting`, asked once by each `run`) or may be put to a person (`inspectCommand`). No, unless a subclass that asks a person says otherwise. */ protected mayStartUncheckedLine(_starting: boolean): boolean { return false; }
   /**
    * The temp directory commands get now (`tempDirectory`): its path once a command has needed it, a
    * creation failure, why a command got the host's variables (`withheld`), directories `dispose()`
@@ -913,7 +913,7 @@ export class LocalSandbox implements Sandbox {
     const original = command;
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
+    const { cwd, env, shell, proxyPort, unfinished } = await this.preflightCommand(command, true); if (unfinished !== undefined && !this.mayStartUncheckedLine(true)) throw new Error(unfinished);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
@@ -967,8 +967,8 @@ export class LocalSandbox implements Sandbox {
    */
   async inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection> {
     try {
-      const { unresolved, requiresApproval } = await this.preflightCommand(ownRunCommand(command), false);
-      return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
+      const { unresolved, requiresApproval, unfinished } = await this.preflightCommand(ownRunCommand(command), false); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
+      return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
@@ -989,7 +989,7 @@ export class LocalSandbox implements Sandbox {
     readonly unresolved: readonly SandboxCommandUnresolved[];
     readonly shell: SandboxShellConfinement;
     readonly proxyPort?: number;
-    readonly requiresApproval?: string;
+    readonly requiresApproval?: string; readonly unfinished?: string;
   }> {
     const pathDirectories = this.allowlistPathDirectories(command);
     assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);
@@ -1038,7 +1038,7 @@ export class LocalSandbox implements Sandbox {
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
     await programApproval?.stillApproved?.(); // an approval from the run's gate ends with the gate and covers only the cwd and env it was asked about
-    return { cwd, env, unresolved: verdict?.unresolved ?? [], shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
+    return { cwd, env, unresolved: verdict?.unresolved ?? [], ...(verdict?.unfinished !== undefined ? { unfinished: verdict.unfinished } : {}), shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
   }
 
   /**
@@ -1217,7 +1217,7 @@ export class LocalSandbox implements Sandbox {
       }, dockerCliSandboxExecutables.get(this));
     }
     // Walked only to list the programs for `commandApproval`: report nothing else, as before.
-    return denylist.length === 0 && forbidden.length === 0 ? { ...verdict, unresolved: [] } : verdict;
+    return denylist.length === 0 && forbidden.length === 0 ? { ...verdict, unresolved: [], unfinished: undefined } : verdict;
   }
 
   /**
@@ -6768,7 +6768,7 @@ async function assertDockerCommandLineNotDenied(
     throw new Error(message);
   }
   // As LocalSandbox: what the guard could not resolve counts only when a denylist or protected path made it walk the line.
-  const unresolved = denylist.length === 0 && forbidden.length === 0 ? [] : verdict.unresolved;
+  const unresolved = denylist.length === 0 && forbidden.length === 0 ? [] : verdict.unresolved; if (verdict.unfinished !== undefined && (denylist.length > 0 || forbidden.length > 0)) throw new Error(verdict.unfinished);
   return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
 }
 

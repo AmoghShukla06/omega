@@ -10,6 +10,7 @@ import {
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { hasYesToLine, withYesToLine } from "./unfinished-line.js";
 
 export interface ReadRootSandboxOptions {
   readonly primaryRoot: string;
@@ -23,7 +24,9 @@ export interface ReadRootSandboxOptions {
 }
 
 export class ReadRootSandbox extends LocalSandbox {
-  private readonly primaryRoot: string;
+  readonly primaryRoot: string;
+  /** Names this sandbox for a person's yes to a line (`unfinished-line.ts`); it gives nothing by itself. */
+  readonly lines: object = Object.freeze({});
   private readonly containerFullAccess: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
   private readonly getExtraWritableDirs: () => readonly string[];
@@ -63,14 +66,19 @@ export class ReadRootSandbox extends LocalSandbox {
     const values = [...this.chatSecretEnv.values()];
     const stdout = command.onStdoutChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStdoutChunk);
     const stderr = command.onStderrChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStderrChunk);
-    const result = await super.run({
+    const result = await withYesToLine(this, command, () => super.run({
       ...command,
       env: { ...selected, ...(command.env ?? {}) },
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
-    });
+    }));
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
+  }
+
+  /** The chat can ask a person about a line that was not checked to its end; it starts only with the yes to it. */
+  protected override mayStartUncheckedLine(starting: boolean): boolean {
+    return !starting || hasYesToLine();
   }
 
   /**

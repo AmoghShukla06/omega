@@ -49,7 +49,7 @@
       "packages/cli/src/chat/saved-workflow-lane.ts:142-154": [{ "text": "export function savedWorkflowStartRefusal(descriptor: SavedWorkflowDescriptor, input: SavedWorkflowSlashInput): string | undefined {", "sha": "1e6e72267a48" }],
       "packages/cli/src/chat/saved-workflow-lane.ts:198-227": [{ "text": "export function scanSavedWorkflow(workflow: unknown): SavedWorkflowScan {", "sha": "9f73a610ffd4" }],
       "packages/cli/src/chat/saved-workflows.ts:193-197": [{ "text": "const stat = (io.lstat ?? lstatSync)(file);", "sha": "05d9500c8672" }],
-      "packages/cli/src/chat/schedule-monitor-admission.ts:93-126": [{ "text": "export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: MonitorAdmissionDeps, origin: MonitorOrigin): Promise<ScheduleTrigger> {", "sha": "ed2c142e814e" }],
+      "packages/cli/src/chat/schedule-monitor-admission.ts:93-126": [{ "text": "export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: MonitorAdmissionDeps, origin: MonitorOrigin): Promise<ScheduleTrigger> {", "sha": "1f510fb57fc1" }],
       "packages/cli/src/chat/schedule-surface.ts:126-167": [{ "text": "export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailable = false): string {", "sha": "06a1f4c80a91" }],
       "packages/cli/src/chat/schedule-surface.ts:53-102": [{ "text": "/**", "sha": "aa890c2e738e" }],
       "packages/cli/src/chat/schedule-tool.ts:1-84": [{ "text": "/**", "sha": "fa50a0f144e0" }],

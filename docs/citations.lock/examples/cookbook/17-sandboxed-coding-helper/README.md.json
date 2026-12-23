@@ -16,7 +16,7 @@
       "packages/core/src/sandbox.ts:6845-6871": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:708-712": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
       "packages/core/src/sandbox.ts:758": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
-      "packages/core/src/sandbox.ts:903-917": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
+      "packages/core/src/sandbox.ts:903-917": [{ "text": "/**", "sha": "fc794e25eb8a" }],
       "packages/core/src/sandbox.ts:998": [{ "text": "const unconfined = this.shellConfinement.requested !== \"required\" ? undefined", "sha": "dc1e348d1639" }],
       "packages/core/src/types.ts:1350": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
       "packages/core/src/worker-command-approval.ts:826": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
