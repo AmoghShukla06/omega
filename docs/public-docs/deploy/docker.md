@@ -223,7 +223,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-48`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1503-1507`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1495-1514`), `omega web` mirrors that (`packages/cli/src/web-command.ts:156-171`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:376-382`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:191-202`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:228-231`, `packages/cli/src/chat/config.ts:519`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1551`, `packages/core/src/default-trace-sink.ts:407-422`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-48`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1503-1507`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1495-1514`), `omega web` mirrors that (`packages/cli/src/web-command.ts:160-175`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:376-382`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:191-202`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:228-231`, `packages/cli/src/chat/config.ts:519`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1551`, `packages/core/src/default-trace-sink.ts:407-422`).
 
 </details>
 
@@ -535,11 +535,11 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
   omega-cli web --host 0.0.0.0 --allow-remote --port 8787
 ```
 
-`SIGTERM` closes the server and exits 0, so `docker stop` returns without waiting for its timeout. The server finishes the requests in flight first, so a reply that is still streaming delays the exit.
+`SIGTERM` closes the server and exits 0, so `docker stop` returns without waiting for its timeout. The requests in flight get up to 5 seconds to finish first, so a reply that is still streaming delays the exit.
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:393`, `packages/cli/src/web-command.ts:1853-1868`. The signal handler: `packages/cli/src/web-command.ts:1909-1923`; the close: `packages/cli/src/web-command.ts:649-651`.
+The bind default and the warning: `packages/cli/src/web-command.ts:402`, `packages/cli/src/web-command.ts:1857-1872`. The signal handler: `packages/cli/src/web-command.ts:1921-1940`; the close: `packages/cli/src/web-command.ts:661`.
 
 </details>
 

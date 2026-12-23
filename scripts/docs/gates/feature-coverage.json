@@ -3111,7 +3111,7 @@
    "name": "omega web local web chat GUI",
    "status": "works_e2e",
    "placement": "E",
-   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:253,1283)",
+   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:257,1283)",
    "identifiers": [
     "omega web",
     "createWebChatServer"
