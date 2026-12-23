@@ -61,7 +61,7 @@ index e121e4a836f4ce800ec3cdc4075b38e50100e45a..9a8a699a052cf3e00312f9f27c7e49e1
      var displayName: string;
  }
 diff --git a/build/components/App.js b/build/components/App.js
-index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..bb3b5191d3dd4d3c8ef4e21af826575ec9578ef0 100644
+index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..1560c8c27367eaf6e30e85af5513548d2f4ec083 100644
 --- a/build/components/App.js
 +++ b/build/components/App.js
 @@ -16,7 +16,7 @@ const escape = '\u001B';
@@ -73,24 +73,26 @@ index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..bb3b5191d3dd4d3c8ef4e21af826575e
      const [isFocusEnabled, setIsFocusEnabled] = useState(true);
      const [activeFocusId, setActiveFocusId] = useState(undefined);
      // Focusables array is managed internally via setFocusables callback pattern
-@@ -35,6 +35,7 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+@@ -35,6 +35,8 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
      const readableListenerRef = useRef(undefined);
      const inputParserRef = useRef(createInputParser());
      const pendingInputFlushRef = useRef(undefined);
 +    const pendingReadRef = useRef(undefined);
++    const readNowRef = useRef(undefined);
      const clearPendingInputFlush = useCallback(() => {
          if (!pendingInputFlushRef.current) {
              return;
-@@ -48,6 +49,8 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+@@ -48,6 +50,9 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
          if (!readableListenerRef.current) {
              return;
          }
-+        clearImmediate(pendingReadRef.current);
-+        pendingReadRef.current = undefined;
++        // Omega patch: a read that is due stays due. The next view may take over in this same tick, and Node does not
++        // announce the waiting keys twice: without that read no key would arrive any more.
++        readNowRef.current = undefined;
          stdin.removeListener('readable', readableListenerRef.current);
          readableListenerRef.current = undefined;
      }, [stdin]);
-@@ -127,8 +130,19 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+@@ -127,8 +132,23 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
                  stdin.ref();
                  stdin.setRawMode(true);
                  // Store the listener reference to avoid stale closure when removing
@@ -103,16 +105,20 @@ index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..bb3b5191d3dd4d3c8ef4e21af826575e
 +                        pendingReadRef.current ??= setImmediate(() => {
 +                            pendingReadRef.current = setImmediate(() => {
 +                                pendingReadRef.current = undefined;
-+                                handleReadable();
++                                readNowRef.current?.();
 +                            });
 +                        });
 +                    }
 +                    : handleReadable;
++                readNowRef.current = handleReadable;
 +                stdin.addListener('readable', readableListenerRef.current);
++                if (stdin === process.stdin) {
++                    readableListenerRef.current(); // keys announced to an earlier Ink instance, which did not read them
++                }
              }
              rawModeEnabledCount.current++;
              return;
-@@ -307,7 +321,10 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+@@ -307,7 +327,10 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
      const stdoutContextValue = useMemo(() => ({
          stdout,
          write: writeToStdout,
