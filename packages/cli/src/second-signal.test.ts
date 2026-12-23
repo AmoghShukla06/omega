@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createSecondSignal } from "./second-signal.js";
 
 /** How many handlers this process has for the two signals, beside the test runner's own. */
@@ -22,6 +22,18 @@ function held() {
     fail = reject;
   });
   return { run: () => running, finish, fail };
+}
+
+/** A command that leads its own process group, as the sandbox starts one. */
+function group() {
+  const child = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+  const exited = once(child, "exit");
+  onTestFinished(() => void child.kill("SIGKILL"));
+  const end = async (): Promise<void> => {
+    child.kill("SIGKILL");
+    await exited;
+  };
+  return { id: child.pid!, end };
 }
 
 describe("createSecondSignal", () => {
@@ -59,6 +71,63 @@ describe("createSecondSignal", () => {
         throw new Error("refused");
       }),
     ).rejects.toThrow("refused");
+    expect(handlers()).toEqual([0, 0]);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "stops handling them once no process is left, before every command's end has been seen",
+    async () => {
+      const handlers = countHandlers();
+      const second = createSecondSignal();
+      const commands = [group(), group(), group()].map((process) => {
+        const { run, finish } = held();
+        return {
+          ...process,
+          finish,
+          done: second.command((started) => {
+            started(process.id);
+            return run();
+          }),
+        };
+      });
+      second.stopping();
+      await commands[0]!.end();
+      commands[0]!.finish();
+      await commands[0]!.done;
+      expect(handlers()).toEqual([1, 1]);
+      await commands[2]!.end();
+      await commands[1]!.end();
+      commands[2]!.finish();
+      await commands[2]!.done;
+      expect(handlers()).toEqual([0, 0]);
+      commands[1]!.finish();
+      await commands[1]!.done;
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "handles them while an ended command's process is there, and forgets it when it is gone",
+    async () => {
+      const handlers = countHandlers();
+      const second = createSecondSignal();
+      const left = group();
+      await second.command(async (started) => started(left.id));
+      second.stopping();
+      expect(handlers()).toEqual([1, 1]);
+      await left.end();
+      await vi.waitFor(() => expect(handlers()).toEqual([0, 0]), 10_000);
+    },
+    15_000,
+  );
+
+  it.skipIf(process.platform === "win32")("leaves the services of a container alone", async () => {
+    vi.stubEnv("OMEGA_KEEP_CONTAINER_SERVICES", "1");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const handlers = countHandlers();
+    const second = createSecondSignal();
+    const service = group();
+    await second.command(async (started) => started(service.id));
+    second.stopping();
     expect(handlers()).toEqual([0, 0]);
   });
 

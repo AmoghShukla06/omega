@@ -393,6 +393,79 @@ describe("omega web on SIGTERM and SIGINT", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32").each([
+    [
+      "a background process that ignores SIGTERM",
+      (id: string) => `(trap "" TERM; exec sleep ${id}1) & sleep ${id}2`,
+      2,
+    ],
+    ["what an ended command left behind", (id: string) => `sleep ${id}1 > /dev/null 2>&1 &`, 1],
+    [
+      "a command that ignores SIGTERM",
+      (id: string) => `trap "" TERM; sleep ${id}1; sleep ${id}2`,
+      1,
+    ],
+  ] as const)(
+    "ends %s on a second signal, however soon a third one follows",
+    { timeout: 120_000 },
+    async (_name, command, count) => {
+      const w = (world = await startWorld());
+      const id = `301.${process.pid}`;
+      const running = (): number => sleeping(`${id}1`) + sleeping(`${id}2`);
+      w.trust();
+      for (const third of [false, true]) {
+        const seen = w.calls.length;
+        w.model.onCall = (res, streams) => {
+          if (w.calls.length === seen + 1) runs(command(id))(res, streams); // the call after it is not answered
+        };
+        const web = await w.start();
+        const pending = web.post("/api/chat", { message: "run it" }).catch(() => "dropped");
+        await vi.waitFor(() => expect(running()).toBe(count), {
+          timeout: SEEN_BOUND_MS,
+          interval: 100,
+        });
+        if (count === 1 && command(id).endsWith("&"))
+          await w.until("the next model call", () => w.calls.length === seen + 2);
+        web.kill("SIGINT");
+        await w.until("the stopping line", () => web.output().includes("Signal again"));
+        web.kill("SIGTERM");
+        if (third) web.kill("SIGINT");
+        expect((await web.exit()) as object).toMatchObject({ code: null });
+        await vi.waitFor(() => expect(running()).toBe(0), { timeout: 1_000 });
+        expect(await pending).toBe("dropped");
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "exits soon on a second signal after it cut off several commands with a large output",
+    { timeout: 120_000 },
+    async () => {
+      const w = (world = await startWorld());
+      const seconds = `302.${process.pid}`;
+      w.trust();
+      w.model.onCall = runs(`yes "a line of output" | head -c 10000000; sleep ${seconds}`);
+      const web = await w.start();
+      const pending = Array.from({ length: 5 }, () =>
+        web.post("/api/chat", { message: "run it" }).catch(() => "dropped"),
+      );
+      await vi.waitFor(() => expect(sleeping(seconds)).toBe(5), {
+        timeout: SEEN_BOUND_MS,
+        interval: 100,
+      });
+      web.kill("SIGINT");
+      await vi.waitFor(() => expect(sleeping(seconds)).toBe(0), {
+        timeout: SEEN_BOUND_MS,
+        interval: 20,
+      });
+      const at = performance.now();
+      web.kill("SIGTERM"); // the outputs alone are over 6 s of work that lets no handler run
+      expect(await web.exit()).toEqual({ code: null, signal: "SIGTERM" });
+      expect(performance.now() - at).toBeLessThan(3_000);
+      await Promise.all(pending);
+    },
+  );
+
   it.each(["SIGTERM", "SIGINT"] as const)(
     "stops with nothing running on %s",
     { timeout: 120_000 },
