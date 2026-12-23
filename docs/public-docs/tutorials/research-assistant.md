@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8688-8709`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2414`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8727-8748`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2416`).
 
 </details>
 
@@ -413,7 +413,7 @@ The tier is worked out from the log's events each time you ask for it, so nothin
 
 <details><summary>Source</summary>
 
-The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1691-1692`).
+The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1709-1710`).
 
 </details>
 
@@ -604,7 +604,7 @@ The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re
 
 <details><summary>Source</summary>
 
-The search provider is chosen in `packages/core/src/web-search-providers.ts:728-742`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:769-779`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:60-65`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:585-589`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3090-3094`).
+The search provider is chosen in `packages/core/src/web-search-providers.ts:740-754`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:781-791`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:61-66`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:730-735`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3090-3094`).
 
 </details>
 

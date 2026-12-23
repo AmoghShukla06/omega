@@ -44,6 +44,7 @@ import {
   type LiveControllerLifecycleEvent,
   shouldUseTuiRetryWindow
 } from "./live-controller.js";
+import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
@@ -5705,6 +5706,10 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(controllerSource).toContain('id: "structured-row-mapping-deadline"');
     expect(controllerSource).toContain("noTools: true");
     expect(controllerSource).toContain("contextLedger.reportTurnPromptTokens");
+    expect(controllerSource).toContain("turnModelCallCount += 1");
+    expect(controllerSource).toContain("turnModelCallCount\n            );");
+    expect(controllerSource).toContain("recalledMemory: turnRecalledMemoryChars");
+    expect(controllerSource).toContain("loadedSkills: turnLoadedSkillChars");
     expect(controllerSource).toContain("history: historyCharCount.value");
     expect(controllerSource).not.toContain("history: history.reduce((sum, m) => sum + textOf(m.content).length, 0)");
 
@@ -13066,7 +13071,19 @@ describe("live TUI controller — commands submitted during startup are held, no
       args: ["--model", "fixture"],
       workspaceRoot: process.cwd()
     });
-    const started = controller.start(c.handlers);
+    // The ready step runs the first held line; each later one runs when the line before it settles. The
+    // App does that, so this test does it in the App's place.
+    const queue = tuiTurnQueueOf(controller)!;
+    const started = controller.start({
+      ...c.handlers,
+      onStatus: (status) => {
+        c.handlers.onStatus(status);
+        if (status.settledTurn !== true) return;
+        const next = queue.shiftNext();
+        if (next?.run === "shell") controller.runShell!(next.payload.slice(1));
+        else if (next !== undefined) controller.dispatchSlash!(next.payload);
+      }
+    });
     // Land both BEFORE startup resolves: pre-fix these printed "still starting up — try again in a
     // moment." and dropped the input into the void; now they are held and drained at ready, exactly
     // like a held message (T8).
@@ -13845,6 +13862,32 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
     await tick(800);
     expect(fired).toContain("ran after the tool");
   }, 30000);
+
+  it("does not let a scheduled turn fire another schedule from its own tool event", async () => {
+    const fired: string[] = [];
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: new TerminalToolProvider("true", []), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws
+    });
+    c.handlers.onApproval = (req) => { controller.resolveApproval(req.id, "once"); };
+    controller.onScheduledFire!((prompt) => {
+      fired.push(prompt);
+      controller.submit(prompt);
+    });
+    await controller.start(c.handlers);
+    await controller.scheduleTask!({ prompt: "start the scheduled tool", trigger: { kind: "event", event: "kick" } });
+    await controller.scheduleTask!({ prompt: "self-triggered follow-up", trigger: { kind: "event", event: "tool:terminal_exec" } });
+
+    controller.fireSchedulerEvent!("kick");
+    await vi.waitFor(() => {
+      expect(c.tools.some((tool) => tool.name === "terminal_exec" && (tool.state === "ok" || tool.state === "failed"))).toBe(true);
+    }, { timeout: 5_000 });
+
+    expect(fired).toEqual(["start the scheduled tool"]);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
+  }, 30000);
 });
 
 describe("live TUI controller — MCP secret seam (Phase MCP.3b: write env == read env)", () => {
@@ -14102,6 +14145,40 @@ describe("live TUI controller — agent-callable background task tool (task dist
     // The runtime checkpoints the lane before delivering this real scheduler notification.
     await scheduledFire;
     expect(fired).toEqual([expectedPrompt]);
+  }, 45000);
+
+  it("does not let a scheduled turn's background lane restart an on-event cycle", async () => {
+    const fired: string[] = [];
+    const provider = new BackgroundTaskToolProvider(true);
+    let backgroundStartCount = provider.backgroundStartCount;
+    const backgroundStarted = new Promise<void>((resolve) => {
+      Object.defineProperty(provider, "backgroundStartCount", {
+        get: () => backgroundStartCount,
+        set: (count: number) => { backgroundStartCount = count; resolve(); },
+      });
+    });
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws
+    });
+    c.handlers.onApproval = (req) => { controller.resolveApproval(req.id, "once"); };
+    controller.onScheduledFire!((prompt) => { fired.push(prompt); controller.submit(prompt); });
+    await controller.start(c.handlers);
+    await controller.scheduleTask!({ prompt: "start a background researcher on the docs", trigger: { kind: "event", event: "kick" } });
+    await controller.scheduleTask!({ prompt: "continue after background completion", trigger: { kind: "event", event: "background:done" } });
+
+    controller.fireSchedulerEvent!("kick");
+    try {
+      await backgroundStarted;
+      expect(fired).toEqual(["start a background researcher on the docs"]);
+    } finally {
+      provider.releaseBackgroundTask();
+    }
+    await tick(500);
+    expect(fired).toEqual(["start a background researcher on the docs"]);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
   }, 45000);
 
   it("fires scheduled task-tree continuation through drive_task_tree instead of replanning", async () => {

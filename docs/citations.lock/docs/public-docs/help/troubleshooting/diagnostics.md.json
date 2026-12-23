@@ -7,10 +7,10 @@
       "packages/cli/src/audit-command.ts:86-88": [{ "text": "const action = args[1] ?? \"list\";", "sha": "aa86389f3bcd" }],
       "packages/cli/src/audit-command.ts:9-19": [{ "text": "/**", "sha": "a54ab408d63e" }],
       "packages/cli/src/auth-command.ts:444-451": [{ "text": "// A token in vendor position that names no vendor is refused HERE, before the method flag can", "sha": "92717dc0d970" }],
-      "packages/cli/src/backend-provider.ts:45-59": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "814be02eeacd" }],
+      "packages/cli/src/backend-provider.ts:45-59": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "9d880cfe005d" }],
       "packages/cli/src/chat/backend-resolution.ts:545-554": [{ "text": "endpointIds: (providerId) => registry.endpointIds(providerId),", "sha": "de8870d24002" }],
-      "packages/cli/src/cli-main.ts:1041-1058": [{ "text": "return;", "sha": "e42442c0989b" }],
-      "packages/cli/src/cli-main.ts:1549-1552": [{ "text": "}", "sha": "756d4bf22e7d" }],
+      "packages/cli/src/cli-main.ts:1043-1060": [{ "text": "return;", "sha": "e42442c0989b" }],
+      "packages/cli/src/cli-main.ts:1551-1554": [{ "text": "}", "sha": "756d4bf22e7d" }],
       "packages/cli/src/connect/backend.ts:1042-1084": [{ "text": "// Tier 1: stored OAUTH (see the precedence note on the docstring above).", "sha": "d5e386fe2412" }],
       "packages/cli/src/connect/models-dev.ts:176": [{ "text": "const cachePath = path.join(dir, CACHE_FILE);", "sha": "a4ab9219981e" }],
       "packages/cli/src/connect/redacted-secret.ts:63-69": [{ "text": "* Build the redacted preview for a secret: the label plus the last 4 chars (or `…` alone when the value is shorter than", "sha": "eb7173f4b41b" }],
@@ -37,12 +37,12 @@
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
       "packages/cli/src/providers/providers-command.ts:424-515": [{ "text": "async function check(input: {", "sha": "dda1c7fdb4ea" }],
       "packages/cli/src/providers/resolve-selection.ts:66": [{ "text": "readonly credentialSource: \"account\" | \"env\" | \"key-file\" | \"keyless\";", "sha": "491505204366" }],
-      "packages/cli/src/run-spec-file.ts:154-175": [{ "text": "* error ends with the command that works here. Empty otherwise, and for the default spec itself, which is then missing.", "sha": "adda824004be" }],
+      "packages/cli/src/run-spec-file.ts:154-175": [{ "text": "* error ends with the command that works here. Empty otherwise, and for the default spec itself, which is then missing.", "sha": "c3d8ff732180" }],
       "packages/cli/src/startup-fast-path.ts:483-525": [{ "text": "export function formatFastAuthStatus(report: FastAuthStatusReport): string {", "sha": "c71b6ee09ed5" }],
-      "packages/cli/src/web-command.ts:165-200": [{ "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }],
-      "packages/cli/src/web-command.ts:1785-1842": [{ "text": "if (backendIndex >= 0 && backend === undefined) {", "sha": "c2261aae9333" }],
-      "packages/cli/src/web-command.ts:340-379": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "fe80cf698d97" }],
-      "packages/cli/src/web-command.ts:544-548": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
+      "packages/cli/src/web-command.ts:167-202": [{ "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }],
+      "packages/cli/src/web-command.ts:1809-1866": [{ "text": "if (backendIndex >= 0 && backend === undefined) {", "sha": "c2261aae9333" }],
+      "packages/cli/src/web-command.ts:348-387": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "fe80cf698d97" }],
+      "packages/cli/src/web-command.ts:558-562": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
       "packages/core/src/default-trace-sink.ts:280-294": [{ "text": "", "sha": "6fc3cfabc22e" }],
       "packages/core/src/default-trace-sink.ts:281-309": [{ "text": "const filePath = env.OMEGA_TRACE_FILE?.trim();", "sha": "d4d7348878f1" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
@@ -57,8 +57,8 @@
       "packages/core/src/futureagi-tracing.ts:68-94": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "ebe9b82bb1a1" }],
       "packages/core/src/models.ts:612-620": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
       "packages/core/src/models.ts:7206-7207": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
-      "packages/core/src/runtime.ts:2377-2379": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
-      "packages/core/src/runtime.ts:2377-2380": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
+      "packages/core/src/runtime.ts:2379-2381": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:2379-2382": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
     }
   }
 }

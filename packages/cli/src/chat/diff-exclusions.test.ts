@@ -108,6 +108,17 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     };
     expect(await prompt("--uncommitted")).toContain("+two");
     expect(await prompt("--uncommitted")).toContain("b/pkg/.env.local.example");
+    // Files git does not track yet, also in a repository without a commit.
+    const untracked = { "pkg/new.txt": "fresh\n", "pkg/.env.new": "MARK new\n" };
+    write(root, { ...untracked, "pkg/.env.new.sample": "sample\n", "pkg/.ssh/id": "MARK ssh\n" });
+    const unborn = workspace({ ...untracked, "pkg/.env.new.sample": "sample\n", ".env": "MARK\n" });
+    git(unborn, "init", "-q");
+    for (const folder of [root, path.join(root, "pkg"), unborn]) {
+      const text = await prompt("--uncommitted", folder);
+      expect(text, folder).toContain("+fresh");
+      expect(text, folder).toContain("+sample");
+      expect(text, folder).not.toMatch(/MARK|OLD/u);
+    }
     git(root, "add", "-A", "-f");
     expect(await prompt("--staged")).toContain("+two");
     git(root, "commit", "-qm", "next");

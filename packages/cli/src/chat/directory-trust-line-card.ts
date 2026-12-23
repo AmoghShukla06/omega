@@ -1,4 +1,4 @@
-import { createInterface } from "node:readline";
+import { createInterface } from "node:readline"; import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
 import {
   adoptDirectoryTrustDecision,
   buildTrustCeremony,
@@ -8,6 +8,7 @@ import {
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
+import { attachPasteInput, insertPaste } from "./pasted-input.js";
 import type { ChatCommandIo } from "./types.js";
 
 /**
@@ -46,12 +47,14 @@ export const LINE_MODE_TRUST_LATER_NOTE =
 /** Ask, apply and report. Resolves with the decision made, or `undefined` when the card was left unanswered. */
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
+  const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
   input.write([
     `Trust this folder? ${ceremony.directory}`,
     `  ${ceremony.escalation.scopeNote}`,
     ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${ceremony.escalation.reason}`] : []),
     "  Chat uses this folder's instruction files, agents, skills, project settings and saved approvals only if you trust it.",
     ...ceremony.threatModel.map((line) => `  - ${line}`),
+    ...(providers.length > 0 ? ["  Its .omega/models.json connects to:", ...providers.map((entry) => `    ${printableName(projectProviderLine(entry))}`)] : []),
     "  Enter: run reduced — this session only, nothing saved; asks next launch.",
     ""
   ].join("\n"));
@@ -59,7 +62,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
   for (;;) {
     const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase();
     if (answer === "p" || answer === "preview") {
-      input.write(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot).map((line) => `  ${line}`), ""].join("\n"));
+      input.write(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"));
       continue;
     }
     if (answer === "t" && !reaskedShortTrust) {
@@ -79,6 +82,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
       ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}),
       env: input.env
     });
+    if (decision === "trusted") confirmProjectProviders({ workspaceRoot: input.workspaceRoot, entries: providers, save: adopted.recorded, env: input.env });
     input.write(`${adopted.recorded ? (decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE) : directoryTrustUnsavedNote(decision, adopted.error)}\n`);
     return decision;
   }
@@ -128,6 +132,15 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     };
     rl.once("close", () => settle(undefined)); // end of input, or the window closed
     rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
+    const open = {};
+    attachPasteInput(rl, {
+      openQuestion: () => open,
+      onPaste: ({ text }) => insertPaste(rl, text),
+      onRefused: () => {
+        write("  Pasted lines are not used as an answer.\n");
+        rl.prompt(true);
+      }
+    });
     rl.question(question, (answer) => settle(answer));
   });
 }

@@ -704,7 +704,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2648-2652`, `packages/core/src/runtime.ts:4363-4452`, `packages/core/src/runtime.ts:5502-5518`, `packages/core/src/runtime.ts:6481-6533`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2650-2654`, `packages/core/src/runtime.ts:4397-4486`, `packages/core/src/runtime.ts:5535-5551`, `packages/core/src/runtime.ts:6514-6566`.
 
 </details>
 
@@ -712,7 +712,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4706-4711`, `packages/core/src/runtime.ts:9639-9641`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4739-4744`, `packages/core/src/runtime.ts:9678-9680`.
 
 </details>
 
@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:103-108`, `packages/core/src/baseline-bash-tools.ts:202-212`, `packages/core/src/personal-tools.ts:454-457`, `packages/core/src/personal-tools.ts:1273-1283`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:103-108`, `packages/core/src/baseline-bash-tools.ts:202-212`, `packages/core/src/personal-tools.ts:459-462`, `packages/core/src/personal-tools.ts:1365-1375`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
 
 </details>
 
@@ -895,7 +895,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:258-274`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:438`, `packages/agent-harness/src/agent/create-harness-agent.ts:943-981`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1899-1910`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:245-246`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
+`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:258-274`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:438`, `packages/agent-harness/src/agent/create-harness-agent.ts:943-981`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1901-1912`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:245-246`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
 
 </details>
 
@@ -1259,7 +1259,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3637-3645`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3671-3679`.
 
 </details>
 

@@ -37,8 +37,9 @@ def build_tree(root, case):
     for item in case.get("files", []):
         target = root / item["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
+        # `parts` is the text in pieces, so that no made-up key stands in the cases as one word.
         data = (base64.b64decode(item["base64"]) if "base64" in item
-                else item["text"].encode("utf-8"))
+                else "".join(item.get("parts") or [item["text"]]).encode(item.get("encoding", "utf-8")))
         target.write_bytes(data)
         target.chmod(0o755 if item.get("executable", False) else 0o644)
     for item in case.get("symlinks", []):
@@ -83,6 +84,9 @@ class BundleTests(unittest.TestCase):
         cases = json.loads((HERE / "bundle-vector-cases.json").read_text(encoding="utf-8"))["cases"]
         recorded = json.loads((HERE / "bundle-vectors.json").read_text(encoding="utf-8"))
         vectors = recorded["vectors"]
+        # A rule added on one side only would pass every recorded case, so the tables themselves are compared.
+        self.assertEqual(self.module._DIRECTORIES, recorded["rules"]["directories"])
+        self.assertEqual([list(rule) for rule in self.module._CONTENT_RULES], recorded["rules"]["content"])
         self.assertTrue(cases, "Bundle cases must not be empty")
         self.assertTrue(vectors, "Placeholder vectors must be generated from the built JS client on the rig")
         self.assertEqual(len({case["id"] for case in cases}), len(cases), "Case ids must be unique")
@@ -95,7 +99,7 @@ class BundleTests(unittest.TestCase):
             with self.subTest(id=case["id"]), tempfile.TemporaryDirectory(prefix="omega-python-bundle-") as directory:
                 root = Path(directory)
                 build_tree(root, case)
-                limits = {name: case[name] for name in ("max_bytes", "max_files") if name in case}
+                limits = {name: case[name] for name in ("max_bytes", "max_files", "allow_secret_files") if name in case}
                 if "error" in vector:
                     with self.assertRaises(self.error_type) as caught:
                         self.module.bundle_project(root, **limits)
@@ -124,19 +128,29 @@ class BundleTests(unittest.TestCase):
                 if ARCHIVE_PARITY["required"]:
                     self.assertTrue(match, "Archive SHA differs from the built JS client")
 
+    def test_allow_secret_files_takes_a_list(self):
+        root = self.root()
+        (root / "agent.py").write_text("1\n")
+        self.error(lambda: self.module.bundle_project(root, allow_secret_files="agent.py"),
+                   "allow_secret_files is a list of project-relative paths, not one string.")
+
     def test_exclusion_helpers_match_exact_names_and_path_parts(self):
-        secret = (".env", ".env.", ".env.local", ".env.example.backup", ".npmrc", ".netrc", ".pypirc",
-                  "id_rsa", "id_ecdsa", "id_ed25519", "a.pem", "a.PEM", "a.key", "a.p12", "a.pfx", "a.jks", "a.keystore")
+        secret = (".env", ".ENV", ".env.", ".env.local", ".Env.Local", ".env.example.backup", ".envrc", ".dev.vars",
+                  ".npmrc", ".NPMRC", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "ID_RSA", "id_dsa", "id_ecdsa",
+                  "id_ed25519", "credentials-prod.json", "token.json", "secrets.yaml", "kubeconfig",
+                  "my-service-account.json", "a.tfstate", "a.tfvars.json",
+                  "a.pem", "a.PEM", "a.key", "a.p12", "a.pfx", "a.jks", "a.keystore")
         for name in secret:
             with self.subTest(secret=name):
                 self.assertEqual(self.module.file_exclusion(name), "secret")
         for name in (".DS_Store", "Thumbs.db"):
             self.assertEqual(self.module.file_exclusion(name), "os")
-        for name in (".env.example", ".ENV", "id_rsa.pub", "a.pem.txt", "monkey", "a.keyx", "env", ".omega", "node_modules",
+        for name in (".env.example", ".ENV.EXAMPLE", "credentials.yaml", "id_rsa.pub", "a.pem.txt", "monkey", "a.keyx", "env", ".omega", "node_modules",
                      "a.pem\n", "a.Key", "a.keyſtore"):
             self.assertIsNone(self.module.file_exclusion(name), name)
         directories = {".omega": "local-state", "node_modules": "dependencies", ".git": "version-control",
-                       ".hg": "version-control", ".svn": "version-control"}
+                       ".hg": "version-control", ".svn": "version-control", ".venv": "dependencies",
+                       "dist": "local-state", "secrets": "secret", ".ssh": "secret"}
         for name, reason in directories.items():
             self.assertEqual(self.module.directory_exclusion(name), reason)
         for name in ("src", ".env", "Node_modules", "foo.git", ".GIT"):

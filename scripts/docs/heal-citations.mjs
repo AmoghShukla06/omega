@@ -58,16 +58,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   UsageError,
+  citedTextSignature,
   createTree,
   extractCitations,
   findTextLines,
   formatCitation,
   proseLines,
+  readCitationLock,
   repoRelative,
   scanMarkdown,
   selectFiles,
   toLines
 } from "../check-public-docs.mjs";
+import { defaultCitationLock } from "./gates/_citation-lock-shards.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const STATUSES = ["unchanged", "moved", "unresolved", "file-missing"];
@@ -246,6 +249,26 @@ function blamePage(root, file) {
 // Healing
 // ---------------------------------------------------------------------------------------------
 
+/** True when the working-tree lines for this citation already match a lock entry on this page for the same cited file. */
+function matchesCitationLock(citationLock, record, newLines) {
+  if (!citationLock?.exists || citationLock.error || !citationLock.docs) return false;
+  if (record.start < 1 || record.end < record.start || record.end > newLines.length) return false;
+  const pageLock = Object.hasOwn(citationLock.docs, record.file) ? citationLock.docs[record.file] : null;
+  if (!pageLock || typeof pageLock !== "object") return false;
+  const sig = citedTextSignature(newLines, record.start, record.end);
+  const direct = Object.hasOwn(pageLock, record.citation) ? pageLock[record.citation] : null;
+  if (Array.isArray(direct) && direct.some((entry) => entry && entry.text === sig.text && entry.sha === sig.sha)) {
+    return true;
+  }
+  // Same rule as check-public-docs.mjs: a renumbered citation still matches a lock entry of the same page and file.
+  const prefix = `${record.written}:`;
+  for (const [key, entries] of Object.entries(pageLock)) {
+    if (!key.startsWith(prefix) || !Array.isArray(entries)) continue;
+    if (entries.some((entry) => entry && entry.text === sig.text && entry.sha === sig.sha)) return true;
+  }
+  return false;
+}
+
 /** Every citation the gate scans, with what git history says about it. See the file header. */
 export function healCitations(options = {}) {
   const root = path.resolve(options.root ?? DEFAULT_ROOT);
@@ -253,6 +276,7 @@ export function healCitations(options = {}) {
   if (inside.status !== 0 || inside.stdout.trim() !== "true") throw new UsageError(`${root} is not inside a git work tree; heal-citations reads git history`);
   const files = selectFiles(root, options.paths);
   const tree = createTree(root);
+  const citationLock = readCitationLock(root, defaultCitationLock(root));
   const tracked = new Set(files.length > 0 ? git(root, ["ls-files", "-z", "--", ...files]).split("\0").filter(Boolean) : []);
 
   const records = [];
@@ -326,7 +350,12 @@ export function healCitations(options = {}) {
         }
         hunks = hunksFor.get(key);
       }
-      Object.assign(record, translateRange({ oldLines, newLines, hunks, start: record.start, end: record.end }));
+      const translated = translateRange({ oldLines, newLines, hunks, start: record.start, end: record.end });
+      if (translated.status === "unresolved" && matchesCitationLock(citationLock, record, newLines)) {
+        Object.assign(record, { status: "unchanged", via: "citation-lock", newStart: record.start, newEnd: record.end, contentChanged: false });
+      } else {
+        Object.assign(record, translated);
+      }
     }
   } finally {
     if (scratch) rmSync(scratch, { recursive: true, force: true });

@@ -97,7 +97,8 @@ describe("processPanelKeyAction — the destructive keys need the BARE key", () 
     expect(processPanelKeyAction("c", { ctrl: true })).toEqual({ kind: "close" });
     expect(processPanelKeyAction("", { escape: true })).toEqual({ kind: "close" });
   });
-  it("Ctrl-K / Meta-K / Meta-C do nothing; bare k and c cancel the selected row", () => {
+  it("Enter follows the selected row and modified destructive keys stay inert", () => {
+    expect(processPanelKeyAction("", { return: true })).toEqual({ kind: "followSelected" });
     expect(processPanelKeyAction("k", { ctrl: true })).toEqual({ kind: "noop" });
     expect(processPanelKeyAction("k", { meta: true })).toEqual({ kind: "noop" });
     expect(processPanelKeyAction("c", { meta: true })).toEqual({ kind: "noop" });

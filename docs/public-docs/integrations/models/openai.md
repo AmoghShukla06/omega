@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3234-3289`. Tool names: `packages/core/src/models.ts:8223-8239`. Tool calls and results as input items: `packages/core/src/models.ts:8252-8330`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10512`.
+The request body: `packages/core/src/models.ts:3234-3289`. Tool names: `packages/core/src/models.ts:8223-8239`. Tool calls and results as input items: `packages/core/src/models.ts:8252-8330`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10551`.
 
 </details>
 
@@ -212,6 +212,8 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 | `oneKey` | `boolean` | No | — | The one-key gateway route: a Future AGI Gateway API key (`sk-agentcc-...`) in `AGENTCC_API_KEY`, read from `env`. When absent: a call with no `apiKey`, whose vendor has no key of its own set, goes through the gateway's OpenAI-compatible endpoint when that key is set, and only when the gateway catalogue (`GET /v1/models`) lists the model as `<vendor>/<model>` exactly (`claude:` -> `anthropic/`, `gemini:` -> `google/`, `grok:` -> `xai/`); a vendor's own key always wins, `azure:` never goes through the gateway, `bedrock:` only with `true` (its AWS keys can sit in shared profile files no variable names), and with no key nothing changes. `false` never goes through the gateway. `true` always does for a vendor the gateway serves (`bedrock:` included, its own key set or not; never `azure:`), and throws when the key is not set, when `apiKey` is passed, or for a vendor the gateway does not serve (a local endpoint such as `ollama:`). A `futureagi:<catalogue-id>` spec always goes through the gateway with that id as written. |
 
 <!-- /fields -->
+
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 

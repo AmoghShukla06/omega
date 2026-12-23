@@ -3,7 +3,7 @@
  * Generic over any workspace of packages with an `exports` map; Omega is just the default.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { assignSlugs, memberAnchor, memberId, moduleId, packageId, symbolId } from "../model/ids.mjs";
@@ -96,6 +96,8 @@ export function extractTypeScript({ repoRoot, packageDirs, packages: only, sourc
   // 2. Context for the describers.
   const ctx = {
     repoRoot,
+    // How the checker can spell the repository folder: as given, and with links resolved.
+    repoPrefixes: [...new Set([path.resolve(repoRoot), realpathSync(repoRoot)])].map((dir) => `${norm(dir)}/`),
     checker,
     diagnostics: [],
     symbolName: "",

@@ -3,30 +3,30 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:3119-3120": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
-      "packages/cli/src/chat-command.ts:599-618": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "4fd763aba87d" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "4fd763aba87d" }],
-      "packages/cli/src/chat-command.ts:743-744": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
+      "packages/cli/src/chat-command.ts:3260-3261": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
+      "packages/cli/src/chat-command.ts:616-640": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "ecd48b74ec2a" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "ecd48b74ec2a" }],
+      "packages/cli/src/chat-command.ts:767-768": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
       "packages/cli/src/chat/auto-compaction.ts:71-89": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "b6c67366e75f" }],
-      "packages/cli/src/chat/session-lifecycle-surface.ts:209-213": [{ "text": "const removedMessages = input.history.length;", "sha": "ef339e52a1cd" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:233-237": [{ "text": "const removedMessages = input.history.length;", "sha": "ef339e52a1cd" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
       "packages/cli/src/chat/session-store-v2.ts:391-401": [{ "text": "}", "sha": "6adc5342cd76" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1692-1864": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "11d0768c1166" }],
-      "packages/cli/src/chat/tui/App.tsx:2177-2188": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
-      "packages/cli/src/chat/tui/App.tsx:2763-2771": [{ "text": "const draft = liveInput();", "sha": "9d68bf9f682e" }],
-      "packages/cli/src/chat/tui/App.tsx:781-807": [{ "text": "/**", "sha": "50c8a71c695a" }],
-      "packages/cli/src/chat/tui/App.tsx:808-812": [{ "text": "const clearComposerDraft = (): void => {", "sha": "979e5339cb52" }],
-      "packages/cli/src/chat/tui/context-ledger.ts:153-154": [{ "text": "const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas;", "sha": "b929b2c81fce" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1815-1987": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "ebc1d81ca058" }],
+      "packages/cli/src/chat/tui/App.tsx:2417-2428": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
+      "packages/cli/src/chat/tui/App.tsx:3010-3018": [{ "text": "const draft = liveInput();", "sha": "57f6e3331f15" }],
+      "packages/cli/src/chat/tui/App.tsx:825-851": [{ "text": "/**", "sha": "50c8a71c695a" }],
+      "packages/cli/src/chat/tui/App.tsx:852-856": [{ "text": "const clearComposerDraft = (): void => {", "sha": "979e5339cb52" }],
+      "packages/cli/src/chat/tui/context-ledger.ts:187-189": [{ "text": "const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas", "sha": "d11b292fb92b" }],
       "packages/cli/src/chat/tui/input-history-store.ts:110-147": [{ "text": "load: prime,", "sha": "cab6dba5e4b2" }],
       "packages/cli/src/chat/tui/input-history-store.ts:18-22": [{ "text": "", "sha": "247274bdbfd7" }],
       "packages/cli/src/chat/tui/input-history-store.ts:35-38": [{ "text": "", "sha": "4430f518deeb" }],
       "packages/cli/src/connect/known-secret-values.ts:14-32": [{ "text": "export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {", "sha": "c5b667630e61" }],
       "packages/cli/src/connect/store.ts:195-200": [{ "text": "*/", "sha": "1a5f42e83702" }],
       "packages/cli/src/connect/store.ts:221-225": [{ "text": "*/", "sha": "9ffc6ed2c7c0" }],
-      "packages/core/src/context-budget.ts:38-51": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "f319a93e83e9" }],
+      "packages/core/src/context-budget.ts:39-52": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "f319a93e83e9" }],
       "packages/core/src/context-dropped-digest.ts:23": [{ "text": "const DIGEST_HEADER = \"[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.\";", "sha": "7229eaf537bd" }],
       "packages/core/src/context-view-window.ts:49-66": [{ "text": "", "sha": "34c117ded23c" }],
-      "packages/core/src/runtime-context-manager.ts:1002-1048": [{ "text": "// so reserve their transcript cost too (floored at 25% of the window so pathological", "sha": "8848fd536732" }]
+      "packages/core/src/runtime-context-manager.ts:1006-1052": [{ "text": "// so reserve their transcript cost too (floored at 25% of the window so pathological", "sha": "8848fd536732" }]
     }
   }
 }

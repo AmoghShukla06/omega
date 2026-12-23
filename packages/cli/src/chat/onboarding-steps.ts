@@ -42,4 +42,11 @@ export const ONBOARDING_STEP_LABELS: Readonly<Record<OnboardingConceptId, string
   Object.fromEntries(ONBOARDING_STEPS.map((s) => [s.concept, s.label])) as Record<OnboardingConceptId, string>
 );
 
+/** Contextual copy for a folder without a repository marker. */
+export function onboardingStepLabels(hasGit: boolean): Readonly<Record<OnboardingConceptId, string>> {
+  return hasGit
+    ? ONBOARDING_STEP_LABELS
+    : { ...ONBOARDING_STEP_LABELS, project: "look at this folder" };
+}
+
 export const ONBOARDING_STEP_COUNT = ONBOARDING_STEPS.length;

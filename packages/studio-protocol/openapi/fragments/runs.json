@@ -2900,7 +2900,7 @@
             }
           },
           "409": {
-            "description": "run_not_steerable: the society run has already ended (details.settled is true).",
+            "description": "run_not_steerable: the society run has already ended (details.settled is true), or the task id belongs to several running societies of the run and the body names none (details.societies lists them); nothing was done.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5035,6 +5035,11 @@
           "minLength": 1,
           "maxLength": 2000,
           "pattern": "\\S"
+        },
+        "society": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
         }
       },
       "required": [

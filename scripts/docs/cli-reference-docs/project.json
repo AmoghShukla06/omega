@@ -1,0 +1,10 @@
+{
+  "subcommandArguments": {
+    "export": {
+      "archive": "The archive file to write. An existing file is never overwritten."
+    },
+    "import": {
+      "archive": "The archive file to read into the current directory. Existing `.omega` state is never overwritten."
+    }
+  }
+}

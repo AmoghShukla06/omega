@@ -1,8 +1,10 @@
 import {
   normalizeGatewayUrl,
   type GatewayAuthOrgProfile,
-  type GatewayAuthUserProfile
+  type GatewayAuthUserProfile,
+  type GatewayMonthlyQuota
 } from "./gateway-auth-store.js";
+import { FUTURE_AGI_TOPUP_URL } from "./auth/plans.js";
 
 export interface GatewayDeviceStartResponse {
   readonly deviceCode: string;
@@ -26,6 +28,9 @@ export type GatewayDevicePollResponse =
       readonly user: GatewayAuthUserProfile;
       readonly org: GatewayAuthOrgProfile;
       readonly balanceUsd?: number;
+      readonly monthlySpendUsd?: number;
+      readonly monthlyLimitUsd?: number;
+      readonly monthlyLimitSource?: string;
       readonly plan?: string;
       readonly gatewayUrl?: string;
     };
@@ -38,6 +43,9 @@ export interface GatewayWhoamiResponse {
   readonly plan: string;
   readonly balanceUsd: number;
   readonly monthlySpendUsd: number;
+  /** Effective monthly ceiling after the Gateway applies plan/workspace/key caps. */
+  readonly monthlyLimitUsd?: number;
+  readonly monthlyLimitSource?: string;
   readonly topUpUrl?: string;
   readonly scopes?: readonly string[];
   readonly expiresAt?: string;
@@ -62,6 +70,9 @@ export interface GatewayCreditsResponse {
   readonly currency: string;
   readonly balanceUsd: number;
   readonly monthlySpendUsd: number;
+  /** Effective monthly ceiling, if the Gateway exposes plan/workspace/key caps. */
+  readonly monthlyLimitUsd?: number;
+  readonly monthlyLimitSource?: string;
   readonly reservedUsd?: number;
   readonly topUpUrl: string;
   readonly transactions: readonly GatewayCreditTransactionView[];
@@ -98,7 +109,7 @@ function authHeaders(accessToken?: string): Record<string, string> {
   return accessToken ? { authorization: `Bearer ${accessToken}` } : {};
 }
 
-const DEFAULT_TOP_UP_URL = "https://app.futureagi.com/billing/credits";
+const DEFAULT_TOP_UP_URL = FUTURE_AGI_TOPUP_URL;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -141,6 +152,93 @@ function balanceUsdFromCallerKey(data: Record<string, unknown>): number {
   return asNumber(ownProp(data, "balance_usd")) ?? asNumber(ownProp(data, "balanceUsd")) ?? 0;
 }
 
+type MonthlyLimitDetails = Readonly<{ limitUsd: number; source: string }>;
+
+function monthlyLimitFromRecord(data: Record<string, unknown>): MonthlyLimitDetails | undefined {
+  const candidates: MonthlyLimitDetails[] = [];
+  const add = (value: unknown, source: string): void => {
+    const limitUsd = asNumber(value);
+    if (limitUsd !== undefined && limitUsd >= 0) candidates.push({ limitUsd, source });
+  };
+  const addRecord = (value: unknown, source: string, keys: readonly string[]): void => {
+    if (!isRecord(value)) return;
+    for (const key of keys) {
+      const candidate = asNumber(ownProp(value, key));
+      if (candidate !== undefined) {
+        add(candidate, source);
+        return;
+      }
+    }
+  };
+
+  const explicitSource = asString(ownProp(data, "monthly_limit_source")) ?? asString(ownProp(data, "monthlyLimitSource"));
+  add(ownProp(data, "monthly_limit_usd"), explicitSource ?? "monthly cap");
+  add(ownProp(data, "monthlyLimitUsd"), explicitSource ?? "monthly cap");
+  add(ownProp(data, "monthly_spend_limit_usd"), "workspace cap");
+  add(ownProp(data, "monthlySpendLimitUsd"), "workspace cap");
+  add(ownProp(data, "monthly_cap_usd"), "workspace cap");
+  add(ownProp(data, "monthlyCapUsd"), "workspace cap");
+  const topLevelCents = asNumber(ownProp(data, "monthly_console_allowance_usd_cents")) ?? asNumber(ownProp(data, "monthlyConsoleAllowanceUsdCents"));
+  if (topLevelCents !== undefined && topLevelCents >= 0) candidates.push({ limitUsd: topLevelCents / 100, source: "plan allowance" });
+  const plan = ownProp(data, "plan");
+  addRecord(plan, "plan allowance", ["monthly_console_allowance_usd", "monthlyAllowanceUsd", "monthly_limit_usd", "monthlyLimitUsd"]);
+  if (isRecord(plan)) {
+    const cents = asNumber(ownProp(plan, "monthly_console_allowance_usd_cents")) ?? asNumber(ownProp(plan, "monthlyConsoleAllowanceUsdCents"));
+    if (cents !== undefined && cents >= 0) candidates.push({ limitUsd: cents / 100, source: "plan allowance" });
+  }
+  const org = ownProp(data, "organization") ?? ownProp(data, "org");
+  for (const [value, source] of [[ownProp(data, "personal"), "personal cap"], [ownProp(data, "account"), "personal cap"], [ownProp(data, "user"), "personal cap"]] as const) {
+    addRecord(value, source, ["monthly_spend_limit_usd", "monthlySpendLimitUsd", "monthly_cap_usd", "monthlyCapUsd"]);
+  }
+  if (isRecord(org)) {
+    add(ownProp(org, "monthly_spend_limit_usd"), "workspace cap");
+    add(ownProp(org, "monthlySpendLimitUsd"), "workspace cap");
+    const settings = ownProp(org, "settings");
+    if (isRecord(settings)) {
+      add(ownProp(settings, "monthly_spend_limit_usd"), "workspace cap");
+      add(ownProp(settings, "monthlySpendLimitUsd"), "workspace cap");
+    }
+  }
+  const gateway = ownProp(data, "gateway");
+  addRecord(gateway, "workspace cap", ["monthly_limit_usd", "monthlyLimitUsd", "monthly_spend_limit_usd", "monthlySpendLimitUsd"]);
+  const budget = ownProp(data, "budget");
+  if (isRecord(budget)) {
+    const period = (asString(ownProp(budget, "period")) ?? "monthly").toLowerCase();
+    if (period === "month" || period === "monthly") {
+      addRecord(budget, "Gateway budget", ["limit_usd", "limitUsd"]);
+      const micros = asNumber(ownProp(budget, "limit_micros")) ?? asNumber(ownProp(budget, "limitMicros"));
+      if (micros !== undefined && micros >= 0) candidates.push({ limitUsd: micros / 1_000_000, source: "Gateway budget" });
+    }
+  }
+  return candidates.length > 0
+    ? candidates.reduce((lowest, candidate) => candidate.limitUsd < lowest.limitUsd ? candidate : lowest)
+    : undefined;
+}
+
+/** Convert a server-reported monthly ceiling and spend into one display-safe quota row. */
+export function gatewayMonthlyQuota(
+  limitUsd: number | undefined,
+  spentUsd: number | undefined,
+  source = "monthly cap"
+): GatewayMonthlyQuota | undefined {
+  if (limitUsd === undefined || !Number.isFinite(limitUsd) || limitUsd < 0) return undefined;
+  const spent = spentUsd !== undefined && Number.isFinite(spentUsd) ? Math.max(0, spentUsd) : 0;
+  const remaining = Math.max(0, limitUsd - spent);
+  return {
+    ceilingUsd: limitUsd,
+    spentUsd: spent,
+    remainingUsd: remaining,
+    source,
+    warning: remaining === 0 || (limitUsd > 0 && remaining / limitUsd <= 0.1)
+  };
+}
+
+function monthlyFields(details: MonthlyLimitDetails | undefined): Pick<GatewayWhoamiResponse, "monthlyLimitUsd" | "monthlyLimitSource"> {
+  return details === undefined
+    ? {}
+    : { monthlyLimitUsd: details.limitUsd, monthlyLimitSource: details.source };
+}
+
 function mapCallerKeyToWhoami(body: unknown, base: string): GatewayWhoamiResponse | undefined {
   const data = unwrapEnvelope(body);
   if (!data) return undefined;
@@ -158,6 +256,7 @@ function mapCallerKeyToWhoami(body: unknown, base: string): GatewayWhoamiRespons
   const plan = asString(ownProp(data, "plan")) ?? (isManaged ? "managed" : keyType);
   const balanceUsd = balanceUsdFromCallerKey(data);
   const monthlySpendUsd = asNumber(ownProp(data, "monthly_spend_usd")) ?? asNumber(ownProp(data, "monthlySpendUsd")) ?? 0;
+  const monthlyLimit = monthlyLimitFromRecord(data);
   const rawScopes = ownProp(data, "allowed_models");
   const scopes = Array.isArray(rawScopes)
     ? rawScopes.filter((item): item is string => typeof item === "string")
@@ -173,6 +272,7 @@ function mapCallerKeyToWhoami(body: unknown, base: string): GatewayWhoamiRespons
     plan,
     balanceUsd,
     monthlySpendUsd,
+    ...monthlyFields(monthlyLimit),
     topUpUrl: DEFAULT_TOP_UP_URL,
     ...(scopes !== undefined && scopes.length > 0 ? { scopes } : {}),
     ...(expiresAt !== undefined ? { expiresAt } : {}),
@@ -195,12 +295,14 @@ function mapCallerKeyToCredits(body: unknown): GatewayCreditsResponse | undefine
   const currency = (isRecord(budget) ? asString(ownProp(budget, "currency")) : undefined) ?? "USD";
   const balanceUsd = balanceUsdFromCallerKey(data);
   const monthlySpendUsd = asNumber(ownProp(data, "monthly_spend_usd")) ?? asNumber(ownProp(data, "monthlySpendUsd")) ?? 0;
+  const monthlyLimit = monthlyLimitFromRecord(data);
   return {
     orgId,
     plan,
     currency,
     balanceUsd,
     monthlySpendUsd,
+    ...monthlyFields(monthlyLimit),
     topUpUrl: DEFAULT_TOP_UP_URL,
     transactions: []
   };
@@ -209,7 +311,13 @@ function mapCallerKeyToCredits(body: unknown): GatewayCreditsResponse | undefine
 function mapDjangoUserInfoToWhoami(
   body: unknown,
   base: string,
-  creditsSummary?: { readonly balanceUsd: number; readonly monthlySpendUsd: number; readonly plan?: string }
+  creditsSummary?: {
+    readonly balanceUsd: number;
+    readonly monthlySpendUsd: number;
+    readonly plan?: string;
+    readonly monthlyLimitUsd?: number;
+    readonly monthlyLimitSource?: string;
+  }
 ): GatewayWhoamiResponse | undefined {
   const data = unwrapEnvelope(body);
   if (!data) return undefined;
@@ -234,8 +342,35 @@ function mapDjangoUserInfoToWhoami(
     plan,
     balanceUsd: creditsSummary?.balanceUsd ?? 0,
     monthlySpendUsd: creditsSummary?.monthlySpendUsd ?? 0,
+    ...(creditsSummary?.monthlyLimitUsd !== undefined ? { monthlyLimitUsd: creditsSummary.monthlyLimitUsd } : {}),
+    ...(creditsSummary?.monthlyLimitSource !== undefined ? { monthlyLimitSource: creditsSummary.monthlyLimitSource } : {}),
     topUpUrl: DEFAULT_TOP_UP_URL,
     gatewayUrl: base
+  };
+}
+
+function normalizeCreditsResponse(body: unknown): GatewayCreditsResponse | undefined {
+  const data = unwrapEnvelope(body);
+  if (!data) return undefined;
+  const balanceUsd = asNumber(ownProp(data, "balanceUsd")) ?? asNumber(ownProp(data, "balance_usd"));
+  const monthlySpendUsd = asNumber(ownProp(data, "monthlySpendUsd")) ?? asNumber(ownProp(data, "monthly_spend_usd"));
+  const orgId = asString(ownProp(data, "orgId")) ?? asString(ownProp(data, "org_id"));
+  const plan = asString(ownProp(data, "plan"));
+  const currency = asString(ownProp(data, "currency"));
+  if (balanceUsd === undefined || monthlySpendUsd === undefined || orgId === undefined || plan === undefined || currency === undefined) return undefined;
+  const limit = monthlyLimitFromRecord(data);
+  const reservedUsd = asNumber(ownProp(data, "reservedUsd"));
+  const transactions = Array.isArray(ownProp(data, "transactions")) ? ownProp(data, "transactions") as readonly GatewayCreditTransactionView[] : [];
+  return {
+    orgId,
+    plan,
+    currency,
+    balanceUsd,
+    monthlySpendUsd,
+    ...monthlyFields(limit),
+    ...(reservedUsd !== undefined ? { reservedUsd } : {}),
+    topUpUrl: asString(ownProp(data, "topUpUrl")) ?? DEFAULT_TOP_UP_URL,
+    transactions
   };
 }
 
@@ -252,6 +387,7 @@ function mapDjangoManagedCredits(
   const gwAvailable = gatewayRec ? asNumber(ownProp(gatewayRec, "available_usd")) : undefined;
   const gwSpent = gatewayRec ? asNumber(ownProp(gatewayRec, "spent_usd")) : undefined;
   const gwHeld = gatewayRec ? asNumber(ownProp(gatewayRec, "held_usd")) : undefined;
+  const monthlyLimit = monthlyLimitFromRecord(data);
   if (availableUsd === undefined && gwAvailable === undefined && ownProp(data, "enabled") === undefined) {
     return undefined;
   }
@@ -287,6 +423,7 @@ function mapDjangoManagedCredits(
     currency: "USD",
     balanceUsd: gwAvailable ?? availableUsd ?? 0,
     monthlySpendUsd: gwSpent ?? settledSpendUsd ?? 0,
+    ...monthlyFields(monthlyLimit),
     ...(gwHeld !== undefined ? { reservedUsd: gwHeld } : {}),
     topUpUrl: DEFAULT_TOP_UP_URL,
     transactions
@@ -364,7 +501,15 @@ export async function fetchGatewayWhoami(
       throw new Error("Unauthorized: Gateway session token or API key is invalid or expired.");
     }
     if (whoamiRes.ok) {
-      return (await whoamiRes.json()) as GatewayWhoamiResponse;
+      const body = await whoamiRes.json().catch(() => undefined);
+      const data = unwrapEnvelope(body);
+      if (data) {
+        const mapped = {
+          ...(body as GatewayWhoamiResponse),
+          ...(monthlyFields(monthlyLimitFromRecord(data)))
+        };
+        return mapped;
+      }
     }
     lastStatus = whoamiRes.status;
 
@@ -385,7 +530,9 @@ export async function fetchGatewayWhoami(
               creditSummary = {
                 balanceUsd: mappedCredits.balanceUsd,
                 monthlySpendUsd: mappedCredits.monthlySpendUsd,
-                plan: mappedCredits.plan
+                plan: mappedCredits.plan,
+                ...(mappedCredits.monthlyLimitUsd !== undefined ? { monthlyLimitUsd: mappedCredits.monthlyLimitUsd } : {}),
+                ...(mappedCredits.monthlyLimitSource !== undefined ? { monthlyLimitSource: mappedCredits.monthlyLimitSource } : {})
               };
             }
           }
@@ -438,7 +585,8 @@ export async function fetchGatewayCredits(
     throw new Error("Unauthorized: run `omega login` to sign in to Future AGI Gateway.");
   }
   if (billingRes.ok) {
-    return (await billingRes.json()) as GatewayCreditsResponse;
+    const body = await billingRes.json().catch(() => undefined);
+    return normalizeCreditsResponse(body) ?? (body as GatewayCreditsResponse);
   }
 
   let lastStatus = billingRes.status;

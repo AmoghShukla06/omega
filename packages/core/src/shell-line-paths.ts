@@ -484,7 +484,7 @@ const GIT_REMOTE_COMMANDS = new Set(["clone", "remote", "fetch", "pull", "push",
 export function readsGitObjects(words: readonly (string | undefined)[]): boolean {
   let at = words.findIndex((word) => word !== undefined && path.basename(word) === "git");
   if (at < 0) return false;
-  do at += /^-[Cc]$/.test(words[at] ?? "") ? 2 : 1;
+  do at += /^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[at] ?? "") ? 2 : 1;
   while (words[at]?.startsWith("-") === true);
   return !GIT_REMOTE_COMMANDS.has(words[at] ?? "");
 }

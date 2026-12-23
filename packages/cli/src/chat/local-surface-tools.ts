@@ -29,14 +29,20 @@
  * benchmark path in `chat/tool-runtime.ts` does not — its isolation filter is the authority there.
  */
 import type { ToolDefinition } from "@omega/core";
-import { createDefaultWebSearchTool, createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
+import { createDefaultWebFetchPort, createDefaultWebSearchTool, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { discoverPlatformAgentTools, type PlatformAgentTools } from "../agent-platform-tools.js";
+import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export const LOCAL_SURFACE_WEB_SEARCH_TOOL = "web_search";
 
 export interface LocalSurfaceToolsOptions {
   /** Environment the keyless search provider resolves from. Defaults to `process.env`. */
   readonly env?: NodeJS.ProcessEnv;
+  /** Scoped private/fake-IP CIDRs for the native web fetch transport. */
+  readonly webFetchAllowCidrs?: readonly string[];
+  /** Workspace where approved browser downloads are stored. Omit to keep them as bounded session attachments. */
+  readonly workspaceRoot?: string;
   /**
    * Pre-computed platform discovery. Injectable so a surface that already ran discovery does not run
    * it twice, and so tests can drive the seam without a network or a Playwright install.
@@ -48,6 +54,10 @@ export interface LocalSurfaceToolsOptions {
    * remote bodies are never silently written into the workspace without approval.
    */
   readonly approveWebFetchArtifactWrite?: (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }) => Promise<boolean> | boolean;
+  /** Optional fetch provider; otherwise OMEGA_FETCH_PROVIDER or native HTTP is used. */
+  readonly fetchProvider?: string;
+  /** Trusted transport seam shared by search and fetch provider adapters. */
+  readonly fetchImpl?: Parameters<typeof createDefaultWebFetchPort>[0]["fetchImpl"];
 }
 
 export interface LocalSurfaceTools {
@@ -68,7 +78,12 @@ export async function buildLocalSurfaceTools(
   options: LocalSurfaceToolsOptions = {}
 ): Promise<LocalSurfaceTools> {
   const env = options.env ?? process.env;
-  const platform = options.platform ?? (await discoverPlatformAgentTools({ env }));
+  const platform = options.platform ?? (await discoverPlatformAgentTools({
+    env,
+    ...(options.workspaceRoot !== undefined
+      ? { acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot) }
+      : {})
+  }));
   const tools: ToolDefinition[] = [...baseTools, ...platform.tools];
   const notes: string[] = [...platform.notes];
 
@@ -84,13 +99,19 @@ export async function buildLocalSurfaceTools(
 
   // Foraging's second action. Without it the agent can find a page and not read it.
   if (!tools.some((tool) => tool.name === "web_fetch")) {
-    const webFetchPort = createHttpWebFetchPort();
+    const resolvedFetch = createDefaultWebFetchPort({
+      env,
+      ...(options.fetchProvider === undefined ? {} : { preferred: options.fetchProvider }),
+      ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+      ...(options.webFetchAllowCidrs === undefined ? {} : { allowCidrs: options.webFetchAllowCidrs }),
+      userAgent: webFetchUserAgentFromEnv(env),
+    });
     const approveArtifactWrite = options.approveWebFetchArtifactWrite ?? (() => false);
-    tools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
+    tools.push(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite }));
     if (!tools.some((tool) => tool.name === "web_fetch_many")) {
-      tools.push(createWebFetchManyTool(webFetchPort, { approveArtifactWrite }));
+      tools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
     }
-    notes.push("web_fetch: enabled (keyless)");
+    notes.push(resolvedFetch.note);
   }
 
   return { tools, notes };

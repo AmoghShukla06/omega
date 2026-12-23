@@ -2,6 +2,7 @@
  * shell-line-mentions.ts — the words of one command that name no file it reads: what `echo` prints, the pattern `grep` searches
  * for, and the names a listing asks for. Everything not known for certain counts as a file.
  */
+import { regExpTest } from "./own-fields.js";
 
 /**
  * `text`: only printed, or searched for. `asks`: names a command lists, or a pattern that may be a file after all. `loads`: a file
@@ -151,11 +152,11 @@ function searchPatterns(
     }
     if (word === "--files") files = true;
     if (
-      options.longFlags.test(word) ||
-      (word.includes("=") && options.longValues.test(word.replace(/=.*$/s, "")))
+      regExpTest(options.longFlags, word) ||
+      (word.includes("=") && regExpTest(options.longValues, word.replace(/=.*$/s, "")))
     )
       continue;
-    if (options.longValues.test(word)) {
+    if (regExpTest(options.longValues, word)) {
       index += 1;
       if (words[index] === undefined) return none;
       continue;

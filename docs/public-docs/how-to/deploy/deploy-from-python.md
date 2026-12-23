@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer, with the source package `sdks/python/omega_client` on your path. It uses only the standard library.
+- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` after 1.9.0; older versions do not apply all the upload rules below, so do not deploy a folder with them.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 
@@ -44,7 +44,7 @@ def control_plane(region=None):
     return DeploymentClient(None, token, region=region)
 ```
 
-The URL is `https`, or plain `http` to this machine only. Each call is one request under a total deadline (`timeout=`, 30 seconds by default), with no redirects, proxies, cookies or retries.
+The URL is `https`, or plain `http` to this machine only. Each call is one request under a total deadline (`timeout=`, 30 seconds by default), with no redirects, proxies or cookies.
 
 ### Deploy a folder
 
@@ -58,9 +58,11 @@ def deploy_folder(client, name, folder, save_access_token, poll_seconds=2.0):
     return view
 ```
 
-`create_from_directory` bundles the folder as the JavaScript bundler does, leaving out `.omega`, `node_modules` and version-control folders, then sends one create. A folder it cannot bundle raises `BundleError` before any request.
+`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files that commonly hold secrets (`.env`, keys, `secrets/`), the dotenv file `langgraph.json` names, and what `.dockerignore` and `.omegaignore` list. It logs those names as a warning; `bundle_project(folder).excluded` adds each reason.
 
-The first view is usually `queued` or `building`; poll `get` and stop when the status is `live` or `failed`. A new deployment's access token goes only to `on_access_token(token, deployment_id)`.
+A file whose text looks like a private key, a provider key or a connection URI with a password raises `BundleError` before any request, as `omega deploy` refuses it. `.env.example`, `*.sample` and `*.template` files are not checked; `allow_secret_files=["tests/fixture.txt"]` skips the files it names.
+
+Poll `get` until the status is `live` or `failed`. A new deployment's access token goes only to `on_access_token(token, deployment_id)`.
 
 ### Deploy a prebuilt bundle
 
@@ -76,9 +78,9 @@ def deploy_bundle(client, name, folder, save_access_token):
     )
 ```
 
-`create` takes the archive and `content_sha256`, the sha256 of its uncompressed tar. `secret_refs` sends secret names, not values. Python and JavaScript reject deployment- and host-reserved names in both `env` and `secret_refs` before sending the request.
+`create` takes the archive and `content_sha256`, the sha256 of its uncompressed tar. `secret_refs` sends secret names, not values. Both clients reject deployment- and host-reserved names in `env` and `secret_refs` before sending.
 
-The Idempotency-Key includes the name, `content_sha256` and settings, not the archive digest. Repeating the same inputs normally sends the same key. If you upgrade from a Python release that omitted `OMEGA_SERVE_NO_STUDIO` with `studio=False`, a retry with `studio=False` sends a new key and can create a second deployment. Check the deployment status before retrying after a lost response.
+The Idempotency-Key includes the name, `content_sha256` and settings, not the archive digest. Repeating the same inputs normally sends the same key. After an upgrade from a Python release that omitted `OMEGA_SERVE_NO_STUDIO`, a retry with `studio=False` sends a new key and can create a second deployment. Check the deployment status before retrying after a lost response.
 
 ### List and read deployments
 
@@ -124,7 +126,7 @@ Set `OMEGA_DEPLOY_REGION_ENDPOINTS` to a JSON object such as `{"eu":"https://eu.
 | `base_url` | `None`, or the same endpoint |
 | Sent | `region` in each create body and its Idempotency-Key; `?region=` on `list()` and `get()` |
 
-A plane serving another region refuses with `wrong_region`. The client does not follow an endpoint from an answer.
+A plane serving another region refuses with `wrong_region`.
 
 ### Act on a refusal
 
@@ -162,35 +164,34 @@ Messages do not repeat the token or the server's text; `endpoint` is set only wh
 
 <details><summary>Source</summary>
 
-The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:233-259`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:83-109`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:276-298`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:261-274`, `sdks/python/omega_client/src/omega_client/deployments.py:300-302`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:304-323`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:325-352`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:64-81`, `sdks/python/omega_client/src/omega_client/deployments.py:410-421`. The bundler, its exclusions and limits: `sdks/python/omega_client/src/omega_client/bundle.py:30-47`, `sdks/python/omega_client/src/omega_client/bundle.py:95-138`.
+The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:235-261`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:85-111`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:278-305`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:263-276`, `sdks/python/omega_client/src/omega_client/deployments.py:307-309`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:311-330`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:332-359`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:66-83`, `sdks/python/omega_client/src/omega_client/deployments.py:417-428`. The bundler and its limits: `sdks/python/omega_client/src/omega_client/bundle.py:340-406`. What it leaves out by name: `sdks/python/omega_client/src/omega_client/bundle.py:32-81`; by the `langgraph.json` `env` file: `sdks/python/omega_client/src/omega_client/bundle.py:97-122`; by the ignore files: `sdks/python/omega_client/src/omega_client/bundle.py:257-298`. The check of a file's text: `sdks/python/omega_client/src/omega_client/bundle.py:131-186`.
 
 </details>
 
 ## Check that it works
 
-The test runs these functions, with no key, against a local stand-in control plane: every step above, a refused rollback, and `wrong_region` and 429 refusals, each sent once. It also checks that `content_sha256` matches the JavaScript bundler's.
+The test runs these functions, with no key, against a local stand-in control plane: every step above, a refused rollback, and `wrong_region` and 429 refusals, each sent once. It also compares `content_sha256` with the JavaScript bundler's.
 
 <!-- verified-by: examples/docs/how-to/deploy/deploy-from-python/deploy.test.ts -->
 ```bash
 node scripts/docs/run-snippets.mjs --only deploy-from-python
 ```
 
-On your control plane, `show_deployments` lists the deployment as `live` once `deploy_folder` returns.
+`show_deployments` lists the deployment as `live` once `deploy_folder` returns.
 
 ## Limits
 
 > [!WARNING]
 > **Limits.**
-> - Source only: not a published Python package.
-> - Archive bytes can differ from the JavaScript bundler's, since Node and CPython ship different zlib builds; `content_sha256` matches, and keys use it.
+> - Archive bytes can differ from the JavaScript bundler's; `content_sha256` matches, and keys use it.
 > - Nothing is retried, including after a timeout, `Retry-After` or `wrong_region`.
-> - Endpoints come only from `OMEGA_DEPLOY_REGION_ENDPOINTS`; views do not show a deployment's region.
-> - Synchronous; no health, logs, token rotation or deletion.
+> - Views do not show a deployment's region.
+> - Synchronous; no health or token rotation.
 
 ## If something goes wrong
 
 - **`invalid_request` before any request.** A malformed URL, token, timeout, region or map, or a region missing from the map; the message names which.
-- **`BundleError`.** A symbolic link, an empty folder, or over 20,000 files or 100 MB.
+- **`BundleError`.** A symbolic link, an empty folder, over 20,000 files or 100 MB, a `langgraph.json` that cannot be read as JSON, an ignore pattern whose range runs backwards, or a file that appears to hold a secret: move it out and name it in `secret_refs`.
 - **`revision_conflict`.** Another revision went live, or the target did not serve; read again first.
 - **`deployment_busy`.** Another change is running; try again shortly.
 - **`wrong_region`.** That region's mapped endpoint serves another; check `error.endpoint` before mapping it.

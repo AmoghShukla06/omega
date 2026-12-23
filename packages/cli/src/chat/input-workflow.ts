@@ -5,11 +5,13 @@ import {
   zshCommandLineDivergence,
   shellExecutableForSandbox,
   shellResolutionTarget,
+  splitWindowsCommandLine,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
 } from "@omega/core";
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
+import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
 import {
@@ -343,7 +345,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     });
     activity.stop();
     if (json) {
-      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut })}\n`);
+      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
@@ -355,7 +357,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     if (err.length > 0) {
       writeOut(input.io, `  \u2502 ${err.split("\n").join("\n  \u2502 ")}\n`);
     }
-    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${result.timedOut ? " (timed out)" : ""}\n  \u2514\u2500\n`);
+    const ended = shellTerminationLabel(result);
+    const termination = ended === undefined ? "" : ` (${ended})`;
+    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
   } catch (error) {
     activity.stop();
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
@@ -463,12 +467,12 @@ function isExplicitPathMention(value: string): boolean {
 /**
  * What a `!` line spawns. POSIX hosts use `terminal_exec`'s own planner and spawn shape
  * (`planTerminalExecCommand` + `terminalExecSpawnArgv`), so a quick-shell line and the same line sent
- * by the model reach the sandbox as the same process. Windows has no `bash -lc` and the planner does
- * no word splitting there, so it keeps the quick shell's original quote-aware split (no shell).
+ * by the model reach the sandbox as the same process. Windows has no `bash -lc`; it uses the same
+ * native command-line splitter as `terminal_exec` (no shell).
  */
 function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: readonly string[]; readonly shell: boolean } {
   if (process.platform === "win32") {
-    return { argv: tokenizeCommand(line), shell: false };
+    return { argv: splitWindowsCommandLine(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
   const shell = plan.kind === "shell"
@@ -481,16 +485,6 @@ function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: 
     argv: terminalExecSpawnArgv(plan, shell),
     shell: plan.kind === "shell"
   };
-}
-
-function tokenizeCommand(line: string): string[] {
-  const tokens: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(line)) !== null) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
-  }
-  return tokens;
 }
 
 function errorDetail(error: unknown): string {

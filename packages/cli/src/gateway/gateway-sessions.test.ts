@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createGatewayRunner } from "@omega/gateway";
+import { createFsGatewayDedupeStore, createGatewayRunner } from "@omega/gateway";
 import type { MessageSource } from "@omega/gateway";
 import type { ChatTurnRunner } from "./chat-turn.js";
 
@@ -404,6 +404,33 @@ describe("gateway resident runner lifecycle", { timeout: 4_000 }, () => {
 });
 
 describe("gateway sessions: topics, strangers, sender-less posts and slash gate", { timeout: 30_000 }, () => {
+  it("after a stop, runs the messages still waiting in the queue but not the one whose turn had started", async () => {
+    const { createGatewaySessionBrain } = await sessionsModule();
+    const home = mkdtempSync(join(tmpdir(), "omega-gateway-queue-"));
+    const ran: string[] = [];
+    const bot = (settle: boolean) => {
+      const { brain } = createGatewaySessionBrain({
+        createRunner: async () => ({
+          model: "fake-model", stop: () => undefined,
+          runTurn: ({ text }) => { ran.push(text); return settle ? Promise.resolve(`re: ${text}`) : new Promise(() => undefined); }
+        })
+      });
+      let received = 0;
+      const runner = createGatewayRunner({ brain, authorize: () => true, sessionKey: () => String(received += 1),
+        dedupeStore: createFsGatewayDedupeStore({ OMEGA_HOME: home }) });
+      return (messageId: string) => runner.handle({ source: dm("42"), text: messageId, messageId });
+    };
+    const stopped = bot(false);
+    void stopped("running");
+    void stopped("waiting");
+    await vi.waitFor(() => expect(ran).toEqual(["running"]));
+
+    const restarted = bot(true);
+    const results = await Promise.all([restarted("running"), restarted("waiting")]);
+    expect(results.map((r) => [r.status, r.reply])).toEqual([["duplicate", undefined], ["ok", "re: waiting"]]);
+    expect(ran).toEqual(["running", "waiting"]);
+  });
+
   it("gives two topics of one group by one user two sessions, and a topic and no topic two sessions", async () => {
     const { createGatewaySessionBrain } = await sessionsModule();
     const fake = fakeRunners();

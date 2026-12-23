@@ -36,7 +36,7 @@
  */
 import path from "node:path";
 import { stat } from "node:fs/promises";
-import { ownCopy, ownField } from "./own-fields.js";
+import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
@@ -277,6 +277,9 @@ class ShellLineWalk implements ShellProgramHost {
   private renamed = false;
   private functions: ReadonlySet<string> = new Set();
   private functionsFor: string | undefined;
+  /** The answers of {@link namedAgain}, for the text they were given for. */
+  private readonly again = new Map<string, boolean>();
+  private againFor: string | undefined;
 
   readonly denylist: readonly string[];
   readonly gitTargetsProtectedRepository: ShellProgramHost["gitTargetsProtectedRepository"];
@@ -603,7 +606,7 @@ class ShellLineWalk implements ShellProgramHost {
   private mentions(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): ReadonlyMap<number, ShellMention> {
     const words = fields.map((field) => field.literal);
     this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
-    if (this.renamed || this.functionNames().size > 0 || /[<>]\(|\bcoproc\b|\bPATH=/.test(this.rawAll)) return new Map();
+    if (this.renamed || this.functionNames().size > 0 || regExpTest(/[<>]\(|\bcoproc\b|\bPATH=/, this.rawAll)) return new Map();
     const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
     return mentionedWords(words, { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null"), reused: this.written.some((file) => this.namedAgain(file)) });
   }
@@ -611,8 +614,14 @@ class ShellLineWalk implements ShellProgramHost {
   /** Whether a file the line writes stands in it a second time, where a program may read the names back. */
   private namedAgain(file: string | undefined): boolean {
     if (file === undefined) return true;
-    const name = path.basename(file).replace(/[^\w]/g, "\\$&");
-    return [...this.rawAll.matchAll(new RegExp(`(?<![\\w.-])${name}(?![\\w-])`, "g"))].length > 1;
+    if (this.againFor !== this.rawAll) { this.againFor = this.rawAll; this.again.clear(); }
+    let again = this.again.get(file);
+    if (again === undefined) {
+      const name = path.basename(file).replace(/[^\w]/g, "\\$&");
+      again = [...this.rawAll.matchAll(new RegExp(`(?<![\\w.-])${name}(?![\\w-])`, "g"))].length > 1;
+      this.again.set(file, again);
+    }
+    return again;
   }
 
   private followPipes(tokens: readonly ShellToken[]): void {

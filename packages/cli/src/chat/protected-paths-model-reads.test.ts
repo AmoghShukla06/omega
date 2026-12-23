@@ -134,6 +134,17 @@ describe("chat's search tools and protected paths", () => {
       "./pkg/.env.example:1:MARK example",
       CODE,
     ]);
+    // The names as a glob or as text to look for: the search runs and shows the template only.
+    for (const glob of [".env*", ".env.*", "**/.env.*", ".env.local", "pkg/.env.production"]) {
+      const found = await run("grep", { pattern: "MARK", glob, ...ALL }, sandbox);
+      expect(found["exitCode"], glob).toBe(0);
+      const shownTemplate = glob.endsWith("*") ? "./pkg/.env.example:1:MARK example" : "";
+      expect(String(found["matches"]).trim(), glob).toBe(shownTemplate);
+      const listed = await run("find_files", { name: glob, ...ALL }, sandbox);
+      expect(listed["paths"], glob).toEqual(glob.endsWith("*") ? ["./pkg/.env.example"] : []);
+    }
+    for (const pattern of [".env.local", "see '.env.local'", "MARK .env.production"])
+      expect((await run("grep", { pattern, ...ALL }, sandbox))["matches"], pattern).toBe("");
     for (const file of ["pkg/.env", ".env.local", "pkg/.env.production"]) {
       await expect(sandbox.readFileBytes(file)).rejects.toThrow(`protected path: ${file}`);
       await expect(sandbox.writeFile(file, "x")).rejects.toThrow(`protected path: ${file}`);
