@@ -26,7 +26,7 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     // OpenAI/Anthropic, GitHub, Slack, AWS access-key, Google API/OAuth prefixes.
     name: "known-key-prefix",
     pattern:
-      /\b(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+)\b/g,
+      /(?<![A-Za-z0-9])(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+)(?![A-Za-z0-9])/g,
     replace: "[redacted-key]",
   },
   {

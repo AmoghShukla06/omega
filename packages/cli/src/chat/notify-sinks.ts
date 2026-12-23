@@ -1,4 +1,4 @@
-import { hasHiddenApprovalText, redactApprovalTextWithCount, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
+import { hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 /**
  * W2-15 — notification routing sinks. One concern: take a notify-worthy event, run it through the
  * pure policy (tui/notify-policy.ts) gated by durable per-event toggles, and fan the decision out
@@ -311,7 +311,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
         try { deps.onNotify(payload); } catch { /* best-effort */ }
       }
       if (notifyCommand !== undefined) {
-        try { runHook(notifyCommand, event.kind === "approval" ? stringifyTerminalSafeJson(payload) : JSON.stringify(payload)); } catch { /* best-effort */ }
+        try { runHook(notifyCommand, stringifyTerminalSafeJson(payload)); } catch { /* best-effort */ }
       }
       if (telegramChatId !== undefined) {
         const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
@@ -326,25 +326,32 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   };
 }
 
+function sanitizeNotifyText(value: string): string {
+  return redactApprovalTextWithCount(maskEchoedValue(sanitizeExternalTerminalText(value))).text;
+}
+
 function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
   switch (event.kind) {
     case "approval": {
       const hasHidden = event.hasHiddenControlCharacters === true || hasHiddenApprovalText(event.command);
       return {
         ...event,
-        command: redactApprovalTextWithCount(event.command).text,
+        command: sanitizeNotifyText(event.command),
         ...(hasHidden ? { hasHiddenControlCharacters: true } : {})
       };
     }
     case "lane-settled":
-      return { ...event, task: redactApprovalTextWithCount(event.task).text };
+      return { ...event, laneId: sanitizeNotifyText(event.laneId), task: sanitizeNotifyText(event.task) };
     case "schedule-fired":
-      return { ...event, prompt: redactApprovalTextWithCount(event.prompt).text };
+      return { ...event, taskId: sanitizeNotifyText(event.taskId), prompt: sanitizeNotifyText(event.prompt) };
     case "turn-complete":
-      return { ...event, replyPreview: redactApprovalTextWithCount(event.replyPreview).text };
+      return { ...event, replyPreview: sanitizeNotifyText(event.replyPreview) };
     case "turn-failed":
-      return { ...event, headline: redactApprovalTextWithCount(event.headline).text };
+      return { ...event, headline: sanitizeNotifyText(event.headline) };
     case "merge-pending":
-      return event;
+      return { ...event, taskId: sanitizeNotifyText(event.taskId) };
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers cited in docs above stay unchanged.
+import { maskEchoedValue } from "../environment-variable-name.js";

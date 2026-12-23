@@ -19,7 +19,7 @@
       "packages/cli/src/chat/notify-sinks.ts:2-19": [{ "text": "/**", "sha": "88857b89f0e1" }],
       "packages/cli/src/chat/notify-sinks.ts:2-36": [{ "text": "/**", "sha": "a37f921d160d" }],
       "packages/cli/src/chat/notify-sinks.ts:206-244": [{ "text": "export interface NotifyEventPayload {", "sha": "4a68fca447cb" }],
-      "packages/cli/src/chat/notify-sinks.ts:288-326": [{ "text": "export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEvent) => TuiNotifyDecision | undefined {", "sha": "80882474ccb9" }],
+      "packages/cli/src/chat/notify-sinks.ts:288-326": [{ "text": "export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEvent) => TuiNotifyDecision | undefined {", "sha": "c7a23846dad5" }],
       "packages/cli/src/chat/notify-sinks.ts:39-47": [{ "text": "export interface NotifySettings {", "sha": "78a1b5e1f868" }],
       "packages/cli/src/chat/notify-sinks.ts:63-65": [{ "text": "/** The durable settings file, honoring `OMEGA_HOME` like the rest of the config system. */", "sha": "8c1dfd200cf9" }],
       "packages/cli/src/chat/omega-runtime.ts:487-499": [{ "text": "}", "sha": "188aa619f590" }],

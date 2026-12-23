@@ -1,7 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startAgentServer } from "../agent-server.js";
 import { decideServeRequest, type ServeAuthHandlers, type ServeAuthRequest } from "./actions.js";
@@ -37,7 +37,7 @@ function sampleRequest(
 }
 
 describe("serve custom auth policy checks", () => {
-  it("accepts valid resource, resource:action, wildcard, deployment, share, null, module namespace, and getRunAnalytics keys", () => {
+  it("accepts valid resource, resource:action, wildcard, deployment, share, null, and getRunAnalytics keys", () => {
     expect(() =>
       validateServeAuthHandlerKeys({
         "*": () => ({ allow: true }),
@@ -56,16 +56,44 @@ describe("serve custom auth policy checks", () => {
     ).not.toThrow();
     expect(() => validateServeAuthHandlerKeys(undefined)).not.toThrow();
 
-    // Module namespace objects carry a non-enumerable Symbol.toStringTag property.
-    const moduleNamespace: ServeAuthHandlers = {
+    const moduleShaped: ServeAuthHandlers = {
       threads: () => ({ allow: true }),
       runs: () => ({ allow: false, status: 403 }),
     };
-    Object.defineProperty(moduleNamespace, Symbol.toStringTag, {
+    Object.defineProperty(moduleShaped, Symbol.toStringTag, {
       value: "Module",
       enumerable: false,
     });
-    expect(() => validateServeAuthHandlerKeys(moduleNamespace)).not.toThrow();
+    expect(() => validateServeAuthHandlerKeys(moduleShaped)).not.toThrow();
+  });
+
+  it("accepts ES module and CommonJS module namespace objects with default and helper exports", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-serve-auth-mod-"));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+
+    const esmFile = path.join(dir, "auth.mjs");
+    await writeFile(
+      esmFile,
+      [
+        "export const authenticate = () => ({ kind: 'user', id: 'alice' });",
+        "export const helper = () => true;",
+        "export const threads = () => ({ allow: true });",
+        "export const runs = () => ({ allow: false, status: 403 });",
+        "export default { threads, runs };",
+      ].join("\n"),
+      "utf8",
+    );
+    const esmNamespace = (await import(pathToFileURL(esmFile).href)) as ServeAuthHandlers;
+    expect(() => validateServeAuthHandlerKeys(esmNamespace)).not.toThrow();
+
+    const cjsFile = path.join(dir, "auth.cjs");
+    await writeFile(
+      cjsFile,
+      "module.exports = { threads: () => ({ allow: true }), runs: () => ({ allow: false, status: 403 }) };\n",
+      "utf8",
+    );
+    const cjsNamespace = (await import(pathToFileURL(cjsFile).href)) as ServeAuthHandlers;
+    expect(() => validateServeAuthHandlerKeys(cjsNamespace)).not.toThrow();
   });
 
   it("refuses unknown handler keys, enumerable symbol keys, and non-function handler values", () => {
@@ -155,7 +183,7 @@ describe("serve custom auth policy checks", () => {
     });
   });
 
-  it("wires startAgentServer to refuse unknown auth keys at startup and deny unmatched routes with no auth table", async () => {
+  it("wires startAgentServer for unknown-key refusal, no-table deny (401/403), and missing-wildcard startup warning", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-serve-policy-wire-"));
     cleanups.push(() => rm(dir, { recursive: true, force: true }));
 
@@ -172,23 +200,42 @@ describe("serve custom auth policy checks", () => {
       }),
     ).rejects.toThrow(/Invalid serve auth handler key "thread:read"/);
 
-    const handle = await startAgentServer({
+    const denyHandle = await startAgentServer({
       projectPath: FIXTURE,
       token: TEST_TOKEN,
       port: 0,
       storePath: path.join(dir, "deny.sqlite"),
       env: {},
-      authenticate: () => ({ id: "alice" }),
+      authenticate: ({ headers }) =>
+        headers.authorization === "Bearer caller-token" ? { kind: "user", id: "alice" } : null,
       unmatchedAuthPolicy: "deny",
     });
-    cleanups.push(() => handle.close());
+    cleanups.push(() => denyHandle.close());
 
-    const health = await fetch(`${handle.url}/health`);
+    const health = await fetch(`${denyHandle.url}/health`);
     expect(health.status).toBe(200);
 
-    const runs = await fetch(`${handle.url}/studio/v1/runs`, {
+    const unauthenticated = await fetch(`${denyHandle.url}/studio/v1/runs`);
+    expect(unauthenticated.status).toBe(401);
+
+    const runs = await fetch(`${denyHandle.url}/studio/v1/runs`, {
       headers: { authorization: "Bearer caller-token" },
     });
     expect(runs.status).toBe(403);
+
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const warnHandle = await startAgentServer({
+      projectPath: FIXTURE,
+      token: TEST_TOKEN,
+      port: 0,
+      storePath: path.join(dir, "warn.sqlite"),
+      env: {},
+      authenticate: () => ({ kind: "user", id: "alice" }),
+      auth: { threads: () => ({ allow: true }) },
+    });
+    cleanups.push(() => warnHandle.close());
+
+    const stderrText = stderrSpy.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expect(stderrText).toContain('without a "*" fallback handler');
   });
 });

@@ -23,6 +23,7 @@ const ESC = String.fromCharCode(27);
 const tempDirs: string[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -35,18 +36,19 @@ async function* lines(values: readonly string[]): AsyncIterable<string> {
 
 class LineAlertsFixtureProvider implements ModelProvider {
   readonly id = "fixture:line-alerts";
+  readonly supports = ["text"] as const;
   private readonly issued = new Set<string>();
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
     const hasToolResult = request.messages.some((m) => m.role === "tool");
     const lastUser = [...request.messages].reverse().find((m) => m.role === "user");
     const userText = typeof lastUser?.content === "string" ? lastUser.content : "";
-    if (!hasToolResult && userText.includes("update note.txt") && !this.issued.has("file_write")) {
-      this.issued.add("file_write");
+    if (!hasToolResult && userText.includes("clean build-out") && !this.issued.has("shell")) {
+      this.issued.add("shell");
       const call: ToolCall = {
-        id: "call-wire-write",
-        name: "file_write",
-        arguments: { path: "note.txt", content: "updated\n" } as ToolCall["arguments"],
+        id: "call-wire-shell",
+        name: "shell",
+        arguments: { command: "rm -rf ./build-out" } as ToolCall["arguments"],
       };
       return { content: "", toolCalls: [call] };
     }
@@ -101,8 +103,33 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
     }
   });
 
-  it("sanitizes routed payloads before terminal, hook, and Telegram delivery across approval, lane, and schedule events", async () => {
-    const syntheticValue = ["sk", "proj", "fixtureValue9876543210abcdef"].join("-");
+  it("sanitizes shaped, hidden-char, saved, environment, and tool-embedded values across all alert kinds and sinks", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-notify-sanitize-"));
+    tempDirs.push(home);
+
+    const shapedValue = ["sk", "proj", "fixtureValue9876543210abcdef"].join("-");
+    const splitWithBidi = `sk-pr\u200Foj-${"fixtureValue9876543210abcdef"}`;
+    const splitWithAnsi = `sk-pr${ESC}[31moj-${"fixtureValue9876543210abcdef"}${ESC}[0m`;
+    const savedValue = ["tulip", "harbor", "seventeen", "lamps"].join("-");
+    const envValue = ["Zq7rTnWv", "3kLpXy82", "MdHs"].join("");
+    const mcpToolName = `mcp__${shapedValue}__run`;
+
+    writeFileSync(
+      path.join(home, "connect.json"),
+      JSON.stringify({
+        version: 1,
+        vendors: {
+          openai: {
+            authMode: "api-key",
+            apiKey: savedValue,
+          },
+        },
+      }),
+      "utf8",
+    );
+    vi.stubEnv("OMEGA_HOME", home);
+    vi.stubEnv("COHERE_API_KEY", envValue);
+
     const terminalWrites: string[] = [];
     const hookPayloads: string[] = [];
     const telegramBodies: string[] = [];
@@ -124,44 +151,83 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
       runHook: (_argv, payloadJson) => hookPayloads.push(payloadJson),
     });
 
-    router({ kind: "approval", command: `API_KEY=${syntheticValue} rm -rf ./build-out` });
+    router({ kind: "approval", command: `echo ${splitWithBidi} ${splitWithAnsi} && rm -rf ./out` });
+    router({ kind: "approval", command: `${mcpToolName} ${savedValue} ${envValue}` });
     router({
       kind: "lane-settled",
       laneId: "bg-7",
       status: "done",
-      task: `API_KEY=${syntheticValue} inspect logs`,
+      task: `${savedValue} ${envValue} ${mcpToolName} \u202E\u009Bstatus`,
     });
     router({
       kind: "schedule-fired",
       taskId: "sch-7",
-      prompt: `API_KEY=${syntheticValue} summarize status`,
+      prompt: `${savedValue} ${envValue} ${splitWithBidi} \u202E\u009Bcheck`,
+    });
+    router({
+      kind: "turn-complete",
+      elapsedMs: 12_000,
+      toolCalls: 1,
+      replyPreview: `Completed with ${shapedValue} and ${savedValue}`,
+    });
+    router({
+      kind: "turn-failed",
+      elapsedMs: 12_000,
+      toolCalls: 1,
+      headline: `Failed near ${shapedValue} and ${envValue}`,
     });
     await Promise.resolve();
 
-    expect(terminalWrites).toHaveLength(3);
-    expect(hookPayloads).toHaveLength(3);
-    expect(telegramBodies).toHaveLength(3);
+    expect(terminalWrites).toHaveLength(6);
+    expect(hookPayloads).toHaveLength(6);
+    expect(telegramBodies).toHaveLength(6);
+
     for (const out of [...terminalWrites, ...hookPayloads, ...telegramBodies]) {
-      expect(out).not.toContain(syntheticValue);
-      expect(out).toContain("[redacted]");
+      expect(out).not.toContain(shapedValue);
+      expect(out).not.toContain(savedValue);
+      expect(out).not.toContain(envValue);
+    }
+    for (const payload of hookPayloads) {
+      expect(payload).not.toMatch(/[\u0080-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/u);
     }
   });
 
-  it("fires onApprovalPrompt when requestChatConfirmationOutcome presents an approval prompt", async () => {
-    const prompted: string[] = [];
-    const io: ChatCommandIo = {
+  it("fires onApprovalPrompt for both io.confirm and interactive line-mode terminal prompts", async () => {
+    const confirmPrompted: string[] = [];
+    const confirmIo: ChatCommandIo = {
       confirm: vi.fn(async () => true),
-      onApprovalPrompt: (req) => prompted.push(req.command),
+      onApprovalPrompt: (req) => confirmPrompted.push(req.command),
     };
-    const outcome = await requestChatConfirmationOutcome(io, false, {
+    const confirmOutcome = await requestChatConfirmationOutcome(confirmIo, false, {
       command: "git push --force",
       risk: "high",
     });
-    expect(outcome.approved).toBe(true);
-    expect(prompted).toEqual(["git push --force"]);
+    expect(confirmOutcome.approved).toBe(true);
+    expect(confirmPrompted).toEqual(["git push --force"]);
+
+    const terminalPrompted: string[] = [];
+    let rendered = "";
+    const lineIo: ChatCommandIo = {
+      stdout: {
+        write: (chunk: string) => {
+          rendered += chunk;
+          return true;
+        },
+      },
+      stdin: lines(["y"]),
+      stdinIsTty: true,
+      onApprovalPrompt: (req) => terminalPrompted.push(req.command),
+    };
+    const lineOutcome = await requestChatConfirmationOutcome(lineIo, true, {
+      command: "rm -rf ./build-out",
+      risk: "high",
+    });
+    expect(lineOutcome.approved).toBe(true);
+    expect(terminalPrompted).toEqual(["rm -rf ./build-out"]);
+    expect(rendered).toContain("rm -rf ./build-out");
   });
 
-  it("wires chatCommand line mode to emit approval, background lane, and scheduled task alerts", async () => {
+  it("wires chatCommand line mode to emit schedule, approval, background lane, and merge-pending alerts", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-line-alerts-home-"));
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-line-alerts-ws-"));
     tempDirs.push(home, workspace);
@@ -213,7 +279,7 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
-      stdin: lines(["update note.txt", "/background coder check workspace", "/task bg-1", "/exit"]),
+      stdin: lines(["clean build-out", "/background coder check workspace", "/task bg-1", "/exit"]),
       confirm: async () => true,
     });
 
@@ -223,6 +289,9 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
     ).toBe(true);
     expect(osc9Writes.some((s) => s.includes("approval") && s.endsWith(`${BEL}${BEL}`))).toBe(true);
     expect(osc9Writes.some((s) => s.includes("bg-1") && !s.endsWith(`${BEL}${BEL}`))).toBe(true);
+    expect(osc9Writes.some((s) => s.includes("merge pending") && !s.endsWith(`${BEL}${BEL}`))).toBe(
+      true,
+    );
     expect(stdoutBuf).not.toContain(`${ESC}]9;`);
   });
 });

@@ -1,3 +1,4 @@
+import { types } from "node:util";
 import {
   SERVE_KEY_ACTIONS,
   SERVE_KEY_RESOURCES,
@@ -28,14 +29,17 @@ function isValidServeAuthHandlerKey(key: string): boolean {
  */
 export function validateServeAuthHandlerKeys(auth: ServeAuthHandlers | undefined): void {
   if (auth === undefined) return;
+  const isModuleNamespace = types.isModuleNamespaceObject(auth);
   for (const key of Reflect.ownKeys(auth)) {
     const descriptor = Object.getOwnPropertyDescriptor(auth, key);
     if (descriptor === undefined || !descriptor.enumerable) continue;
     if (typeof key !== "string") {
       throw new Error("Invalid serve auth handler key: symbol keys are not supported.");
     }
+    if (isModuleNamespace && (key === "default" || key === "__esModule")) continue;
     if (descriptor.value === undefined) continue;
     if (!isValidServeAuthHandlerKey(key)) {
+      if (isModuleNamespace && !key.includes(":")) continue;
       throw new Error(
         `Invalid serve auth handler key "${key}". Expected "*", "<resource>", "<resource>:<action>", or "getRunAnalytics".`,
       );
