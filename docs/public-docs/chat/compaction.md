@@ -51,7 +51,7 @@ Text output names the turns folded and kept, the size before and after, and `/hi
 ## If something goes wrong
 
 - Without a [cache fork](../reference/configuration.md), a summary helper gets older turns as one transcript, without tools or handoffs. Chat refuses without a model call if the selected turns contain image, audio or file parts, if the active provider changed, or if the prompt and reserved output do not fit. It asks for a summary half their size. Output is capped at the lowest of 4,096 tokens, a quarter of the context window and the provider’s output limit.
-- Manual `/compact` runs the summary with the chat agent’s instructions. Automatic compaction uses built-in instructions and no memory recall. Before either request, chat masks the known credential values that provider dispatch masks in tool, system and developer text.- A cutoff, empty summary or conflicting history rewrite prevents adoption. A fold keeps the turns if the summary would not shrink the transcript (usage, no boundary), or under 197 tokens (no call).
+- Manual `/compact` runs the summary with the chat agent’s instructions. Automatic helpers use built-in instructions and no memory recall. Before either request, chat masks the known credential values that provider dispatch masks in tool, system and developer text.- A cutoff, empty summary or conflicting history rewrite prevents adoption. A fold keeps the turns if the summary would not shrink the transcript (usage, no boundary), or under 197 tokens (no call).
 
 <details><summary>Source</summary>
 
