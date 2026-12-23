@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/observability/futureagi.md": {
       "packages/core/src/futureagi-content.ts:128-144": [{ "text": "export function flattenMessages(prefix: string, messages: readonly Message[], content: ContentEncoder): JsonObject {", "sha": "4369612bc4f8" }],
       "packages/core/src/futureagi-content.ts:171-175": [{ "text": "export function environmentSecretValues(env: Readonly<Record<string, string | undefined>>): string[] {", "sha": "d299cbc040d6" }],
-      "packages/core/src/futureagi-content.ts:40-120": [{ "text": "export class ContentEncoder {", "sha": "f72d35c648b8" }],
+      "packages/core/src/futureagi-content.ts:40-120": [{ "text": "export class ContentEncoder {", "sha": "37afaef5808a" }],
       "packages/core/src/futureagi-exporter.ts:49-114": [{ "text": "export class FutureAgiTraceExporter {", "sha": "45f866943778" }],
       "packages/core/src/futureagi-spans.ts:116-149": [{ "text": "export function toFutureAgiTraceRequest(", "sha": "07acc6eee5d1" }],
       "packages/core/src/futureagi-spans.ts:211": [{ "text": "}", "sha": "d10b36aa74a5" }],
