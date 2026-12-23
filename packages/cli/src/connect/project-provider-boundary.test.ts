@@ -963,7 +963,7 @@ describe("a project's provider is used as it was confirmed", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("a provider that an earlier version already used", () => {
+describe("a provider that an earlier version already used", () => {
   const team = { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
   const trust = () =>
     recordDirectoryTrustDecision({
@@ -1029,7 +1029,7 @@ describe.skipIf(process.platform === "win32")("a provider that an earlier versio
     expect((await send("team")).sent).toEqual([]);
   });
 
-  it("nor when the project's file is reached through a link", async () => {
+  it.skipIf(process.platform === "win32")("nor when the project's file is reached through a link", async () => {
     trust();
     const elsewhere = path.join(root, "elsewhere");
     mkdirSync(elsewhere);

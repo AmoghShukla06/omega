@@ -7,6 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  type Stats,
   existsSync,
   linkSync,
   lstatSync,
@@ -87,18 +88,19 @@ export function earlierReleaseEnd(
 
 /**
  * Whether `file` is a regular file nobody replaced or changed since an earlier release ran here. It reads the change time (ctime), which the system
- * sets itself; the modification time comes out of an archive as its maker wrote it. Never true on Windows, where programs can set both.
+ * sets itself, on Windows too (NTFS keeps it apart from the dates that git and archive tools write); the modification time comes out of an archive
+ * as its maker wrote it. A file system without a change time, such as FAT, gives 0 or less: not known.
  */
 export function unchangedSinceEarlierRelease(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
+  stat: (file: string) => Pick<Stats, "isFile" | "ctimeMs"> = lstatSync,
 ): boolean {
-  if (process.platform === "win32") return false;
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
-    const info = lstatSync(file);
-    return info.isFile() && info.ctimeMs < end;
+    const info = stat(file);
+    return info.isFile() && info.ctimeMs > 0 && info.ctimeMs < end;
   } catch {
     return false;
   }

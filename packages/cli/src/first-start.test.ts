@@ -138,7 +138,7 @@ describe("the first start of this release", () => {
   }, 60_000);
 });
 
-describe.skipIf(process.platform === "win32")("a file from before that start", () => {
+describe("a file from before that start", () => {
   it("counts only when the system's own change time is older", async () => {
     usedHome();
     const before = path.join(root, "before");
@@ -151,13 +151,24 @@ describe.skipIf(process.platform === "win32")("a file from before that start", (
     utimesSync(after, new Date(0), new Date(0)); // an archive brings its own modification time
     expect(unchangedSinceEarlierRelease(before, env)).toBe(true);
     expect(unchangedSinceEarlierRelease(after, env)).toBe(false);
-
-    const link = path.join(root, "link");
-    symlinkSync(before, link);
-    expect(unchangedSinceEarlierRelease(link, env)).toBe(false);
     expect(unchangedSinceEarlierRelease(path.join(root, "absent"), env)).toBe(false);
-    chmodSync(before, 0o600);
+    if (process.platform !== "win32") {
+      const link = path.join(root, "link");
+      symlinkSync(before, link);
+      expect(unchangedSinceEarlierRelease(link, env)).toBe(false);
+    }
+    utimesSync(before, new Date(0), new Date(0)); // giving it an old date is a change too
     expect(unchangedSinceEarlierRelease(before, env)).toBe(false);
+  });
+
+  it("does not count where the file system keeps no change time", () => {
+    usedHome();
+    noteFirstStart(env, { installedAt: Date.now() + LATER });
+    const at = (ctimeMs: number) => () => ({ isFile: () => true, ctimeMs });
+    // 0, or the first day of the Windows calendar.
+    for (const none of [0, -11_644_473_600_000, Number.NaN])
+      expect(unchangedSinceEarlierRelease("file", env, at(none))).toBe(false);
+    expect(unchangedSinceEarlierRelease("file", env, at(1))).toBe(true);
   });
 
   it("never counts without a known start", () => {
