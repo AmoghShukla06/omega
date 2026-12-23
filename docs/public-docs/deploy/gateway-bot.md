@@ -185,7 +185,7 @@ The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts
 | `--platform <name>` | `telegram` | The messaging platform. Only `telegram` is accepted |
 | `--turn-timeout <seconds>` | `600` | Abandons a turn that has not replied after this long. `0` turns the deadline off; above `2147483` exits 1 |
 | `--backend <name>` | resolved as for `omega chat` | The model backend, as for `omega chat --backend`: `echo`, `gateway` or a vendor |
-| `OMEGA_SOCIETY_VERIFY_UNCONFINED` | unset | Do not set it for the bot or on any server deployment: `1` lets a team's execution check run the `bash` (and on macOS `python`) answers team members write, with no approval and with network ([Background tasks](../chat/background-tasks.md#options)). Under `omega gateway`, chat's startup notice for it is only a system message of the bot's chat run, which the bot neither sends to you nor prints |
+| `OMEGA_SOCIETY_VERIFY_UNCONFINED` | unset | Do not set it for the bot or on any server deployment: `1` lets a team's execution check run the `bash` (and on macOS and Linux 5.13+ `python`) answers team members write, with no approval and with network ([Background tasks](../chat/background-tasks.md#options)). Under `omega gateway`, chat's startup notice for it is only a system message of the bot's chat run, which the bot neither sends to you nor prints |
 
 **Who is answered: `--allow`, `TELEGRAM_ALLOWED_USERS` and `--allow-all`.** Every `--allow`, comma lists inside one, and `TELEGRAM_ALLOWED_USERS` are merged, and the bot answers every id in the merged set. `--allow-all` exits 1 before the bot contacts Telegram. Find your id by starting the bot with any id and messaging it: the console prints the ignored id.
 

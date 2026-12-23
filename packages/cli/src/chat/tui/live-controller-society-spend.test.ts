@@ -305,23 +305,31 @@ describe("S2-spend-b — after a spend stop a full-screen society turn makes no 
 describe("S2-spend-b — the society budget check counts billed tokens, as the sentinel does", () => {
   // The lead's direct turn reports 120 in / 40 out / 410 total (250 thinking tokens, as Vertex Gemini reports them).
   const thinkingLead = { inputTokens: IN, outputTokens: OUT, totalTokens: 410 } as const;
-  const enters: readonly { readonly name: string; readonly enter: (controller: ChatTuiController) => void; readonly answer: RegExp }[] = [
-    { name: "an elastic society", enter: (controller) => controller.setSocietyElastic?.(true), answer: /elastic society stopped at the session token budget/ },
-    { name: "a fixed society", enter: (controller) => controller.setSocietyMode?.(true), answer: /the team stopped early \(terminated: session token budget\)/ },
+  const enters: readonly { readonly name: string; readonly enter: (controller: ChatTuiController) => void }[] = [
+    { name: "an elastic society", enter: (controller) => controller.setSocietyElastic?.(true) },
+    { name: "a fixed society", enter: (controller) => controller.setSocietyMode?.(true) },
+    { name: "/route society", enter: (controller) => controller.setWorkflowMode?.("society") },
   ];
   for (const entry of enters) {
-    it(`a lead turn of 410 billed tokens passes --token-budget 400 in the sentinel; ${entry.name} started after it makes no model call`, async () => {
+    it(`a lead turn of 410 billed tokens passes --token-budget 400 in the sentinel; ${entry.name} asked for after it does not start, and the lead answers every later question`, async () => {
       const { controller, c, model } = await startController(["--token-budget", "400"], { leadUsage: thinkingLead });
       controller.submit("Say hello.");
       await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/sentinel alert[^\n]*410 tok/), { timeout: 30_000 });
       await quiet(model);
-      const before = model.requests.length;
       entry.enter(controller);
-      controller.submit(TASK);
-      await vi.waitFor(() => expect(systemText(c.messages)).toContain(STOP_LINE), { timeout: 30_000 });
-      await quiet(model);
-      expect(model.requests.slice(before).map(callKind), "the society starts no call and the lead makes none").toEqual([]);
-      expect(assistantTexts(c.messages).at(-1)).toMatch(entry.answer);
+      for (const task of [TASK, `${TASK} Then compare a leaky bucket.`]) {
+        const before = model.requests.length;
+        const messagesBefore = c.messages.length;
+        controller.submit(task);
+        await vi.waitFor(() => expect(model.requests.slice(before).map(callKind)).toContain("lead"), { timeout: 30_000 });
+        await vi.waitFor(() => expect(assistantTexts(c.messages.slice(messagesBefore)).at(-1)).toContain("Recommendation: a token bucket per API key"), { timeout: 30_000 });
+        await quiet(model);
+        const kinds = model.requests.slice(before).map(callKind);
+        for (const kind of ["roster", "planner", "member", "synthesizer"]) expect(kinds, "no team call past the budget").not.toContain(kind);
+        const notices = systemText(c.messages.slice(messagesBefore));
+        expect(notices).toContain("answered directly — the session token budget is used up, so no team is started. To use the team again, start omega chat with a higher --token-budget.");
+        expect(notices).not.toContain(STOP_LINE);
+      }
     }, 90_000);
   }
 

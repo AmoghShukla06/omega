@@ -73,7 +73,7 @@ export function societyVerifyUnconfinedNotice(env: VerifierEnv = process.env): s
     "They get only PATH, HOME and the temp variables of your environment, and they have network. " +
     `bash runs in this workspace: it can read any file you can (on macOS the kernel denies ${kernelDenied}, unless OMEGA_SHELL_CONFINEMENT=off) ` +
     "and write the workspace and temp folders " +
-    "(anywhere you can where the shell is not kernel-confined: on Linux, or with OMEGA_SHELL_CONFINEMENT=off). " +
-    "python runs on macOS only, in a temp folder of its own: it can read any file you can and write only there and in the temp folders. " +
+    "(anywhere you can where the shell is not kernel-confined: before Linux 5.13, or with OMEGA_SHELL_CONFINEMENT=off). " +
+    "python runs on macOS and Linux 5.13 or later only, in a temp folder of its own: it can read any file you can and write only there and in the temp folders. " +
     "node answers still run only confined (where the host can hold that): they read only their own folder and have no network.";
 }

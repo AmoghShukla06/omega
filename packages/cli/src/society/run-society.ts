@@ -364,7 +364,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
-    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...memberCopiesRuntimeOptionsOf(opts),
+    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...(opts.memberTools !== undefined ? { memberTools: opts.memberTools } : {}), ...memberCopiesRuntimeOptionsOf(opts),
     ...(opts.workerExecutor !== undefined
       ? {
           workerExecutor: async (input) => opts.workerExecutor!({
@@ -777,4 +777,10 @@ export interface SocietyRunOptions {
   readonly memberCopiesDirectory?: string;
   /** With `memberCopies`: the most files and bytes a workspace may hold to be copied (core's defaults otherwise). */
   readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
+}
+
+/** The members' host tools, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyRunOptions {
+  /** Tools every member built from `provider` gets (core `memberTools`), forwarded to every node's runtime. Not used with a `workerExecutor`. */
+  readonly memberTools?: SocietyRuntimeOptions["memberTools"];
 }

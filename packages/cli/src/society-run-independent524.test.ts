@@ -14,6 +14,9 @@ import { societyCommand } from "./society-command.js";
 import { declareRouteBilling } from "./providers/resolve-selection.js";
 import { createSocietyRunBudget, SocietyRunBudgetSpentError, societyRunBudgetStopText, type SocietyRunBudget, type SocietyRunBudgetStop } from "./society/run-budget.js";
 
+/** What `--json` prints on stdout for a usage error: the message on stderr, without its command prefix. */
+const usageJson = (err: string): unknown => ({ deliverable: false, error: err.replace(/^society run: /u, "").trimEnd() });
+
 // Transparent synchronous observation only: constructors and every provider promise/iterator remain real.
 const observation = vi.hoisted(() => ({ budget: undefined as unknown, calls: [] as Array<{ usage: unknown; request: unknown }> }));
 vi.mock("./society/run-budget.js", async (original) => {
@@ -327,7 +330,7 @@ describe("independent ruling 524 R1-R9 outcomes", () => {
       expect(reason).toBeTruthy();
       const result = await command(route, provider, "--cost-budget-usd", "0.01");
       receipt = { row: "REFUSAL", route, mode, billing, code: result.code, reason, starts, err: result.err };
-      expect(result.code).toBe(2); expect(result.out).toBe(""); expect(starts).toBe(0);
+      expect(result.code).toBe(2); expect(JSON.parse(result.out)).toEqual(usageJson(result.err)); expect(starts).toBe(0);
       expect(result.err).toContain(`has none (${reason})`);
     });
   }

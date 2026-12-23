@@ -85,7 +85,7 @@ import { createIdentifierSuffix } from "../../identifiers.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
 import { addChatTurnCost, priceChatTurn } from "../turn-cost.js";
-import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
+import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, SESSION_COST_BUDGET_REASON, type ChatSessionSpend } from "../turn-cost.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
 import type { ChatToolSurface } from "../tool-surface.js";
 import { chatOrganAwarenessFromManifest } from "../organ-awareness.js";
@@ -10064,7 +10064,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const operatorWantsSociety = operatorWantsSocietyRoute;
             const autoWantsSociety = workflowRouteMode === "auto" && societyAutoMode;
             if (operatorWantsSociety || autoWantsSociety) {
-              engageSociety = fanOutPlan.engage;
+              const spentBudget = fanOutPlan.engage ? sessionSpendFn()?.blockReason() : undefined; engageSociety = fanOutPlan.engage && spentBudget === undefined; // past the session budget a team could make no call, so the lead answers
               // The operator's route still picks the ENGINE when the plan says fan out.
               societyRoute = workflowRouteMode === "society"
                 ? "fixed"
@@ -10072,9 +10072,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ? "elastic"
                   : societyRouteFromDecision(fanOutPlan.route);
               autoReason = fanOutPlan.reason;
-              if (operatorWantsSociety && !fanOutPlan.engage) {
+              if (operatorWantsSociety && !engageSociety) {
                 // Legible, never silent: an operator route that asked for the team and did not get it says so.
-                fanOutDeniedNotice = fanOutPlan.floored
+                fanOutDeniedNotice = spentBudget !== undefined ? `answered directly — the ${spentBudget} is used up, so no team is started. To use the team again, start omega chat with a higher ${spentBudget === SESSION_COST_BUDGET_REASON ? "--cost-budget-usd" : "--token-budget"}.` : fanOutPlan.floored
                   ? `answered directly — ${fanOutPlan.reason}. Say "use the team" to fan this one out anyway.`
                   : `answered directly — ${fanOutPlan.reason}.`;
               }

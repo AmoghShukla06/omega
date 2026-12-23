@@ -30,6 +30,8 @@ Runs one society on the goal and prints its members with their roles, the result
 | `elastic` | `omega chat`'s elastic turn: one call splits the goal into independent parts, one member works on each, and one call joins their answers. The split gives each independent part the goal names (a file, a directory, an area, a listed item) its own member, up to `--max-agents`. Members read and search the workspace with the read-only tools `omega chat` gives its elastic members, and change nothing. | 120 s for the whole run |
 | `tree` | The society tree with `omega chat`'s execution verifier: no roles call and no merge call; execution depends on the language, host and opt-in described below. | 180 s for the whole tree, within the tree's step and per-subtask limits |
 
+On `fixed` and `tree`, members read and search the current directory with read-only file tools (`file_list`, `file_read`, `grep` and `find_files`), under `omega chat`'s path rules. They cannot change a file or run a command there without [`--member-copies`](#member-copies). When the model refuses tools, as some local models do, the members of any route work without them and cannot read the directory: the report's `note` says so. Through the Future AGI gateway the refused request is not sent again: that member's work fails, the calls after it offer no tools, and a run with no answer names the refusal. A `--member-copies` run needs a model that takes tools.
+
 `--max-seconds <n>` sets the whole run's time limit to `n` seconds on any route. On `fixed` and `tree`, a call still running when the society tree's result is final is stopped, so the run does not wait for it.
 
 `--token-budget <n>` and `--cost-budget-usd <usd>` set the whole run's budget on every route. Every model call of the run counts: the roles call, the planning, the members and their check-ins, and the merge or join call.
@@ -50,7 +52,11 @@ See the existing [opt-in warning and host-specific behavior](../../chat/backgrou
 
 > `1` lets the execution check run `bash` and `python` answers, with no approval, and chat says so at startup (on stderr with `--json`). They inherit only `PATH`, `HOME` and temp variables, and have network.
 
-> `python` runs on macOS only, in its own temp folder: it reads any file you can and writes only there and in temp folders. With `0`, empty or unset, they are not run and the answer stays unverified.
+> `python` runs on macOS and Linux 5.13+ only, in its own temp folder: it reads any file you can and writes only there and in temp folders. With `0`, empty or unset, they are not run and the answer stays unverified.
+
+`verified: true` means that the answer's own code block ran and exited 0. It ran in an empty folder, without your project's files, so test the code on your own data. The report's `verification.note` says the same.
+
+With `--sandbox auto`, the default, a running Docker is used even when the opt-in is set; `--sandbox local` checks on this machine.
 
 An unverified answer is not an exit-code check. A block that runs and fails makes the node fail, so the run can stop without its result.
 
@@ -72,7 +78,9 @@ An unverified answer is not an exit-code check. A block that runs and fails make
 | `--member-timeout <n>` | `--max-seconds`, else 60 | On `fixed` and `tree`, how long one member may work, in seconds, any whole number of at least 1. A member past it fails with `member execution timed out after <ms>ms`. |
 | `--copies-dir <path>` | `.omega/society-copies` here, or `society-copies` in Omega's home when this directory cannot be written | With `--member-copies`: where the run's copies are made. A folder inside this directory but outside its `.omega` is refused (exit 2): the copies would copy themselves. |
 | `--copies-max-files <n>`, `--copies-max-mb <n>` | 20000 files, 256 MB | With `--member-copies`: the most files and megabytes this directory may hold to be copied, any whole number or `unlimited`. Copies are reflinked (copy-on-write) where the file system can, and copied otherwise. |
-| `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. On `elastic` it adds `plan`: `{ members, maxAgents, why }`, how many members the split started, of how many allowed (`null`: no limit), and the planner's reason. A run that fails before its result (its copies cannot be made, for example) still prints one report, with `deliverable: false` and `error`, and exits 1. |
+| `--sandbox auto\|local\|docker` | `auto` | Where the `tree` route runs an answer's code to check it: `auto` takes Docker when it is running and this machine otherwise, `local` never takes Docker, and `docker` needs a running Docker. Without one, `docker` is refused (exit 2) before any model call. |
+| `--docker-image <image>` | `python:3.12-slim` for `python` and `bash`, `node:22-slim` for `node` | The image the check runs in when it uses Docker; `OMEGA_SOCIETY_DOCKER_IMAGE` sets the same. An image you name is looked up, and pulled if it is not on this machine, before any model call; one Docker cannot get is refused (exit 2). |
+| `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. On `elastic` it adds `plan`: `{ members, maxAgents, why }`, how many members the split started, of how many allowed (`null`: no limit), and the planner's reason. A run that fails before its result (its copies cannot be made, for example) still prints one report, with `deliverable: false` and `error`, and exits 1. A run refused before it starts (exit 2) prints `{ deliverable: false, error }`, with the same message on stderr. |
 
 What it prints:
 
@@ -81,7 +89,8 @@ What it prints:
 - **Roles:** the distinct roles of the members; on `elastic`, each member's part of the goal.
 - **Plan** (`elastic`): how many members the split started, of how many `--max-agents` allowed, and the planner's reason.
 - **Usage:** the input and output tokens the model reported for the run's calls.
-- **Terminated:** `no` when the run delivered its result (`terminatedBy: null`). Otherwise why it stopped: a spent budget's `stopped at the token budget: ...` or `stopped at the cost budget: ...`, `stopped at the <n> s time limit (--max-seconds)` at the run's time limit on any route (`stopped at the 180 s time limit (--max-seconds)` for the tree's default), the tree's termination reason (such as `failed`), the `elastic` route's reason (the parts not covered, for one), or `the assembled answer read as working notes, not a final answer`. A partial result is still printed.
+- **Terminated:** `no` when the run delivered its result (`terminatedBy: null`). Otherwise why it stopped: a spent budget's `stopped at the token budget: ...` or `stopped at the cost budget: ...`, `stopped at the <n> s time limit (--max-seconds)` at the run's time limit on any route (`stopped at the 180 s time limit (--max-seconds)` for the tree's default), the tree's termination reason (such as `failed`), the `elastic` route's reason (the parts not covered, for one), `the run failed: <cause>`, or `the assembled answer read as working notes, not a final answer`. A partial result is still printed.
+- **Error:** when no member finished because the model calls failed, `--json` adds `error`, and `terminatedBy` and the result say the same: the host that could not be reached or the provider's own message, then the fix.
 
 ### Member copies
 
@@ -90,7 +99,7 @@ With `--member-copies` the run ends with a status line after the result:
 - `Merged N member copies. No conflicts.` The copies are applied to the directory and `.omega/society-copies/<run>` is removed.
 - `Merged N member copies; M files had conflicts, kept at <dir>.` Both versions of each conflicting file are saved in `<dir>`. Open that folder, compare the two versions, and copy the one you want into the directory. Remove `.omega/society-copies/<run>` when you are done.
 
-If you deny the approval card, nothing changes in the directory, the copies stay, and the status line names the staged copy. To run without copies, drop the flag: the members stay read-only.
+If you deny the approval card, nothing changes in the directory, the copies stay, and the status line names the staged copy. To run without copies, drop the flag: the members then read the directory and change nothing.
 
 The card lists each changed path; a symbolic link shows its target and an executable file says so. A path you changed in the directory during the run is not overwritten: the status line names it and the staged copy stays. Members' file tools refuse any path outside their copy, and the copies hold no git repository, so `git` in a copy stops with "not a git repository".
 
@@ -117,7 +126,7 @@ Loads agent-task fitness records (`[{ agentId, taskType, successRate, sampleSize
 | --- | --- |
 | `0` | `run` delivered its result; `form` formed a society or printed a blocked plan; `optimize` printed a proposal. |
 | `1` | An unknown subcommand, or a `run` that stopped without its result or, on `elastic`, left a part of the goal uncovered. |
-| `2` | A usage error: an unknown flag, a missing or unreadable file, a file that is not the expected JSON, a bad value, no model to run on, or a `run` budget the model cannot measure (`--cost-budget-usd` on a model with no price, `--token-budget` on a model that reports no token usage). Also an unformed `form`. |
+| `2` | A usage error: an unknown flag, a missing or unreadable file, a file that is not the expected JSON, a bad value, no model to run on, `--sandbox docker` without a running Docker, a `--docker-image` Docker cannot get, or a `run` budget the model cannot measure (`--cost-budget-usd` on a model with no price, `--token-budget` on a model that reports no token usage). Also an unformed `form`. |
 | `3` | A `run` that its `--token-budget` or `--cost-budget-usd` stopped. Its partial result is printed. |
 
 ## Examples

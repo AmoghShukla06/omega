@@ -463,7 +463,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 | Approvals | The shell keeps the session's sandbox and approval rules, so each write and command asks as it does in `omega chat`. Where the host has no shell confinement, a command can reach files outside the copy, as the session's own shell can: read each command card. |
 | At the end | One approval card shows the diff and any conflicts. Approve applies it; deny changes nothing. |
 | Conflicts | Both versions are kept in the folder the status line names. Inspect it, then remove `.omega/society-copies/<run>`. |
-| Flag off | Nothing changes: teams stay read-only. |
+| Flag off | Members read and search the workspace and change nothing. |
 | Reference | [Member copies](../reference/cli/society.md#member-copies): flags, status line, `--json` field. |
 
 ## Trees and elastic crews

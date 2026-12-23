@@ -25,7 +25,7 @@
  *   model as a seat belt for trusted code, not a boundary against malicious code.
  * - **python and bash**: no runner keeps their reads in their folder, so outside a `docker` or `remote` caller sandbox
  *   they run only with {@link OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV} set to `1`, which chat announces at startup
- *   ({@link societyVerifyUnconfinedNotice}). Then python runs in a temp folder under macOS seatbelt (writes stay there
+ *   ({@link societyVerifyUnconfinedNotice}). Then python runs in a temp folder under macOS Seatbelt or Linux Landlock (writes stay there
  *   and in the temp folders; reads and network are not confined; elsewhere it is not run), and bash runs in the
  *   caller's sandbox after its guard.
  * - **A `docker` or `remote` caller sandbox** is the isolation: a bash or python block, and a node block the runner
@@ -129,7 +129,7 @@ export interface VerifierSandbox {
    * Optional so a fake can omit it: on every branch that runs in this sandbox, a sandbox that cannot be
    * inspected (or whose guard throws) is treated as un-vettable, and the block is not run and is left
    * unverified, `{ ok: false, verified: false }` (fail closed). A node block the confined runner takes, and
-   * a python block run under the opt-in on macOS when this sandbox is not isolated, run in a temp folder of their own,
+   * a python block run under the opt-in when this sandbox is not isolated, run in a temp folder of their own,
    * never in this one.
    */
   inspectCommand?(command: { command: string; args?: string[] }): Promise<{ readonly refusal?: string; readonly unresolved: readonly { readonly factor: string; readonly detail: string }[] }>;
@@ -289,7 +289,7 @@ async function runSnippetInIsolatedSandbox(block: RunnableBlock, sandbox: Verifi
   }
   if (refusal !== undefined) return { ok: false, verified: false, reason: `blocked by sandbox policy — unverified (not run): ${refusal}` };
   try {
-    const res = await sandbox.run({ ...command, timeoutMs: SNIPPET_TIMEOUT_MS });
+    const { res, notStarted } = await runWatchingStart(sandbox, { ...command, timeoutMs: SNIPPET_TIMEOUT_MS }); if (notStarted !== undefined) return notStartedVerdict(block.lang, notStarted);
     if (res.timedOut === true) return { ok: false, reason: `execution FAILED (${block.lang}, timed out after ${SNIPPET_TIMEOUT_MS}ms, in the ${mode} sandbox)` };
     return res.exitCode === 0
       ? { ok: true, reason: `execution passed (${block.lang}, exit 0, in the ${mode} sandbox)` }
@@ -321,7 +321,7 @@ function commandFor(block: RunnableBlock): { command: string; args: string[] } {
  *   `sandbox` after its guard if that is a container or remote sandbox; otherwise not run;
  * - a python block: in `sandbox` after its guard if that is a container or remote sandbox, which confines more than
  *   the opt-in's temp folder; otherwise under {@link OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV} on a host that can confine
- *   its writes (macOS), in its own temp folder; otherwise not run;
+ *   its writes (macOS, Linux 5.13 or later), in its own temp folder; otherwise not run;
  * - a bash block: in `sandbox` after its guard, when that is a container or remote sandbox or under the opt-in;
  *   otherwise not run.
  *
@@ -389,7 +389,7 @@ export function createExecutionVerifier(
       return { ok: false, verified: false, reason: `not statically checkable (${unresolved.factor}) — unverified (not run)` };
     }
     try {
-      const res = await sandbox.run(command);
+      const { res, notStarted } = await runWatchingStart(sandbox, command); if (notStarted !== undefined) return notStartedVerdict(block.lang, notStarted);
       return res.exitCode === 0
         ? { ok: true, reason: `execution passed (${block.lang}, exit 0)` }
         : { ok: false, reason: `execution FAILED (${block.lang}, exit ${res.exitCode})` };
@@ -404,3 +404,48 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay, maskForDisplay } from "../display-cut.js";
+
+/** Core's docker sandbox calls this with the container it created, before the command starts (`sandbox.ts`). */
+const SPAWN_OBSERVER = Symbol.for("omega.sandbox.spawn-observer");
+
+/** Docker's own words when it made no container: the daemon, the image or its pull failed. */
+const NO_CONTAINER = /^(?:docker: |Error response from daemon: |Unable to find image |error during connect: |Cannot connect to the Docker daemon)/mu;
+
+/** Docker's own words when it made the container but could not start the command in it: the image has no such program. */
+const NO_COMMAND = /^Error response from daemon: .*(?:OCI runtime|failed to create task).*(?:executable file not found|no such file or directory|permission denied)/mu;
+
+/** tini's words for the same: core starts every container with `--init`, so on Docker tini is what fails to start the program. */
+const TINI_NO_COMMAND = /^\[FATAL tini \(\d+\)\] exec (.+) failed: .+$/u;
+
+type VerifierRunResult = Awaited<ReturnType<VerifierSandbox["run"]>>;
+
+/**
+ * Whether the container was made but `program` never started in it. tini exits 127 for a missing program and 126 for one
+ * it may not run; its line counts only when it is all the container printed, and only for the program the check started.
+ */
+function commandNotFound(program: string, res: VerifierRunResult): boolean {
+  const stderr = res.stderr ?? "";
+  if (NO_COMMAND.test(stderr)) return true;
+  return (res.exitCode === 127 || res.exitCode === 126) && (res.stdout ?? "") === "" && TINI_NO_COMMAND.exec(stderr.trim())?.[1] === program;
+}
+
+/**
+ * Runs `command`, and tells a command that ran and failed from one Docker never started: `notStarted` is then what
+ * Docker said. Docker reports both as a non-zero exit. Its words count only where no container ran the block, or for
+ * the one line it prints when a container could not start it.
+ */
+async function runWatchingStart(sandbox: VerifierSandbox, command: Parameters<VerifierSandbox["run"]>[0]): Promise<{ readonly res: VerifierRunResult; readonly notStarted?: string }> {
+  if (sandbox.mode !== "docker") return { res: await sandbox.run(command) };
+  let created = false;
+  const res = await sandbox.run(Object.defineProperty({ ...command }, SPAWN_OBSERVER, { value: () => { created = true; } }));
+  if (res.exitCode === 0 && res.timedOut !== true) return { res };
+  const stderr = res.stderr ?? "";
+  // Core's own time limit for the pull, the create and the start.
+  const neverStarted = res.timedOut === true && stderr.includes("timed out before container start completed");
+  return neverStarted || (created ? commandNotFound(command.command, res) : NO_CONTAINER.test(stderr)) ? { res, notStarted: firstLine(stderr) } : { res };
+}
+
+/** The verdict for a block Docker never started: nothing ran, so nothing failed, and nothing passed. */
+function notStartedVerdict(lang: RunnableLang, said: string): ExecutionVerdict {
+  return { ok: false, verified: false, reason: `${lang} block could not be started in the docker sandbox — unverified (not run)${said}` };
+}

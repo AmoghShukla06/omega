@@ -22,6 +22,9 @@ import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import { resolveSocietyModel, type SocietyModelResolution } from "./society-run-command.js";
 import { SOCIETY_TREE_SEATS } from "./society/run-society.js";
 
+/** What `--json` prints on stdout for a usage error: the message on stderr, without its command prefix. */
+const usageJson = (err: string): unknown => ({ deliverable: false, error: err.replace(/^society run: /u, "").trimEnd() });
+
 const GOAL = "Compare two rate limiters";
 const ANSWER = "Use a token bucket for bursty clients and a sliding window log where exact per-minute limits matter.";
 /** The tree route runs a code block in an answer; this one passes, so a tree answer is delivered. */
@@ -113,9 +116,10 @@ describe("HIGH-1 --max-agents takes any count on every route", () => {
     const elastic = await run(["--goal", GOAL, "--route", "elastic", "--max-agents", "33", "--json"], { resolveModel: routeModel(ANSWER, 3).resolveModel });
     expect(elastic.code, elastic.err).toBe(0);
     const model = routeModel(ANSWER);
-    const refused = await run(["--goal", GOAL, "--route", "fixed", "--max-agents", "-5"], { resolveModel: model.resolveModel });
+    const refused = await run(["--goal", GOAL, "--route", "fixed", "--max-agents", "-5", "--json"], { resolveModel: model.resolveModel });
     expect(refused.code).toBe(2);
     expect(refused.err).toBe('society run: --max-agents needs a whole number of at least 1, or unlimited (also 0) for no member limit, not "-5".\n');
+    expect(JSON.parse(refused.out)).toEqual(usageJson(refused.err));
     expect(model.specs).toEqual([]);
   });
 
