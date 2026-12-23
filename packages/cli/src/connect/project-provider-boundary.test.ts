@@ -1531,7 +1531,7 @@ describe("a project's provider and the keys of built-in providers", () => {
         return route?.kind === "direct" ? route.keyEnv : [];
       }),
       ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap(vendorApiKeyEnvNames),
-      ...FAST_VENDORS.map(([, variable]) => variable),
+      ...FAST_VENDORS.flatMap(([, ...variables]) => variables),
     ];
     expect(names.length).toBeGreaterThan(200);
     expect(names.filter((name) => conflict(name) === undefined)).toEqual([]);

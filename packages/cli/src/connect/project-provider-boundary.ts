@@ -75,7 +75,7 @@ function builtInKeyNames(): readonly string[] {
     ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap((vendor) =>
       vendorApiKeyEnvNames(vendor),
     ),
-    ...FAST_VENDORS.map(([, variable]) => variable),
+    ...FAST_VENDORS.flatMap(([, ...variables]) => variables),
     ...Object.values(BUILTIN_API_KEY_ENV),
     ...Object.values(MODELS_DEV_KEY_ENV_ALIASES).flat(),
     ...MODEL_STRING_ONLY_VENDOR_IDS.flatMap((id) => {
