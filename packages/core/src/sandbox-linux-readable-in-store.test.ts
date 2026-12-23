@@ -17,6 +17,11 @@ import {
   probeLinuxMountConfinement,
 } from "./sandbox-linux-mount-confinement.js";
 import { buildMacosSeatbeltProfile } from "./sandbox-seatbelt-profile.js";
+import {
+  applySandboxShellConfinement,
+  MACOS_SEATBELT_EXECUTABLE,
+  resolveSandboxShellConfinement,
+} from "./sandbox-shell-confinement.js";
 
 // Not under /tmp, which the sandbox replaces.
 const base = process.platform === "linux" ? "/var/tmp" : "/private/tmp";
@@ -48,6 +53,11 @@ const plan = (readablePaths: readonly string[], extra: object = {}) =>
     ...extra,
   });
 
+/** A program that prints which of `reads` it can read and which of `writes` it can write. */
+const tryAll = (reads: readonly string[], writes: readonly string[]): string =>
+  `const fs = require("node:fs"); const tries = (run) => { try { run(); return true; } catch { return false; } };
+      console.log(JSON.stringify({ read: ${JSON.stringify(reads)}.map((file) => tries(() => fs.readFileSync(file))),
+        wrote: ${JSON.stringify(writes)}.map((file) => tries(() => fs.writeFileSync(file, ""))) }));`;
 describe("a readable directory inside a hidden store", () => {
   it("is planned with the store that holds it, once, and the store stays hidden", () => {
     const mine = at(".omega", "tools", "mine");
@@ -90,6 +100,46 @@ describe("a readable directory inside a hidden store", () => {
     expect(reads([work, ".omega/tools/mine"])).toBeUndefined();
     expect(reads([at(".omega", "tools")], [mine])).toBeUndefined();
   });
+  it.skipIf(process.platform !== "darwin" || !existsSync(MACOS_SEATBELT_EXECUTABLE))(
+    "is all a command can read of the store on macOS, and it cannot write there",
+    () => {
+      const mine = at(".omega", "tools", "mine");
+      const run = (kernelReadableProtectedPaths: readonly string[]) => {
+        const confinement = resolveSandboxShellConfinement({
+          root: work,
+          mode: "required",
+          homeDirectory: home,
+          kernelReadableProtectedPaths,
+        });
+        expect(confinement.active, confinement.inactiveReason).toBe(true);
+        const script = tryAll(
+          [
+            path.join(mine, "server.mjs"),
+            at(".omega", "connect.json"),
+            at(".omega", "tools", "other", "key"),
+            at(".aws", "credentials"),
+          ],
+          [
+            path.join(mine, "new"),
+            at(".omega", "new"),
+            at(".omega", "tools", "new"),
+            path.join(work, "new"),
+          ],
+        );
+        const wrapped = applySandboxShellConfinement(confinement, process.execPath, ["-e", script]);
+        const ran = spawnSync(wrapped.command, wrapped.args, {
+          cwd: work,
+          encoding: "utf8",
+          timeout: 15_000,
+        });
+        expect(ran.status, ran.stderr).toBe(0);
+        return JSON.parse(ran.stdout);
+      };
+      const wrote = [false, false, false, true];
+      expect(run([])).toEqual({ read: [false, false, false, false], wrote });
+      expect(run([mine])).toEqual({ read: [true, false, false, false], wrote });
+    },
+  );
   it.skipIf(process.platform !== "linux")(
     "is all a command can read of the store, and it cannot write there",
     (test) => {
@@ -107,9 +157,12 @@ describe("a readable directory inside a hidden store", () => {
         at(".aws", "credentials"),
         nested,
       ];
-      const script = `const fs = require("node:fs"); const tries = (run) => { try { run(); return true; } catch { return false; } };
-      console.log(JSON.stringify({ read: ${JSON.stringify(paths)}.map((file) => tries(() => fs.readFileSync(file))),
-        wrote: ${JSON.stringify([path.join(mine, "new"), at(".omega", "new"), at(".omega", "tools", "new"), path.join(work, "new")])}.map((file) => tries(() => fs.writeFileSync(file, ""))) }));`;
+      const script = tryAll(paths, [
+        path.join(mine, "new"),
+        at(".omega", "new"),
+        at(".omega", "tools", "new"),
+        path.join(work, "new"),
+      ]);
       const wrapped = linuxMountCommand(
         undefined,
         planned,
