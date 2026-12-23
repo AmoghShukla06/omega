@@ -7,7 +7,7 @@
       "packages/cli/src/chat/turn-cost.ts:154-220": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
       "packages/core/src/anthropic-media-token-bound.ts:1-89": [{ "text": "/**", "sha": "7d5720f14001" }],
       "packages/core/src/image-token-bound.ts:1-60": [{ "text": "/**", "sha": "ce1efb86aff0" }],
-      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "d5f0d66ebee6" }],
+      "packages/core/src/model-list-prices.ts:112-277": [{ "text": "/**", "sha": "41078f706a76" }],
       "packages/core/src/models.ts:2470-2512": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "e6cc6a6223fd" }],
       "packages/core/src/models.ts:4649-4675": [{ "text": "private readonly toolSearch: \"regex\" | \"bm25\" | false | undefined;", "sha": "fb223fa71756" }],
       "packages/core/src/models.ts:5942-5968": [{ "text": "throw new TypeError(\"AnthropicMessagesProvider cannot mix documents with citations on and off in one request: set citations on all of them or none.\");", "sha": "fa374f29be48" }],
