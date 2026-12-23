@@ -1611,7 +1611,6 @@ function tuiNativeUsage(name: string): string {
       return "/ime on | off | status";
     case "/mcp":
       return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name>|--reset | /mcp enable|disable <name>";
-      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
     case "/secret":
       return "/secret <ENV_VAR>";
     case "/schedule":
