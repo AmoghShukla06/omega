@@ -1115,12 +1115,22 @@ export function checkManagedLoginPolicy(
   return { allowed: true };
 }
 
-/** `together/model` also as `together:model` (and vice versa); rules and model ids may use either separator. */
+/** `together/model` also as `together:model`; the settings guide writes its rules with a colon. */
 function modelRuleForms(id: string): readonly string[] {
-  const forms = new Set<string>([id]);
-  if (id.includes("/")) forms.add(id.replace("/", ":"));
-  if (id.includes(":")) forms.add(id.replaceAll(":", "/"));
-  return [...forms];
+  return id.includes("/") ? [id, id.replace("/", ":")] : [id];
+}
+
+function isLocalServerProvider(providerId: string | undefined): boolean {
+  if (providerId === undefined || providerId.trim().length === 0) return false;
+  return LOCAL_SERVER_VENDORS.some((vendor) => sameProvider(providerId, vendor));
+}
+
+function denyColonForms(candidates: readonly string[]): readonly string[] {
+  const out = new Set<string>(candidates);
+  for (const c of candidates) {
+    if (c.includes(":")) out.add(c.replaceAll(":", "/"));
+  }
+  return [...out];
 }
 
 /** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
@@ -1170,17 +1180,18 @@ function checkModelRules(
     const bareId = withoutProviderName(modelId, providerId);
     candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
   }
-  const matches = (rule: string): boolean => {
+  const denyCandidates = isLocalServerProvider(providerId) ? candidates : denyColonForms(candidates);
+  const matchesIn = (list: readonly string[], rule: string): boolean => {
     const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
-    return candidates.some((candidate) => matchesPolicyPattern(named, candidate));
+    return list.some((candidate) => matchesPolicyPattern(named, candidate));
   };
-  if (models.denylist?.some(matches) === true) {
+  if (models.denylist?.some((rule) => matchesIn(denyCandidates, rule)) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some(matches)) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matchesIn(candidates, rule))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
@@ -1375,3 +1386,5 @@ export function checkManagedProviderHasPermittedModel(
 
   return { allowed: true };
 }
+
+import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";

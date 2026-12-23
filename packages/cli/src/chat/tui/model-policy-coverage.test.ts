@@ -235,6 +235,16 @@ describe("provider-wide model rules", () => {
     expect(
       checkManagedModelPolicy(deny("anthropic/*"), "anthropic:claude-opus-5-5", "together").allowed,
     ).toBe(false);
+    // Allowlists keep exact separator forms, and local servers treat colons as model tags.
+    expect(checkManagedModelPolicy(allow("mistral/*"), "mistral:7b", "ollama").allowed).toBe(false);
+    expect(checkManagedModelPolicy(allow("mistral/*"), "mistral:7b", "lmstudio").allowed).toBe(
+      false,
+    );
+    expect(
+      checkManagedModelPolicy(allow("anthropic/*"), "anthropic:claude-opus-5-5", "openai").allowed,
+    ).toBe(false);
+    expect(checkManagedModelPolicy(deny("mistral/*"), "mistral:7b", "ollama").allowed).toBe(true);
+    expect(checkManagedModelPolicy(deny("mistral/*"), "mistral:7b", "lmstudio").allowed).toBe(true);
   });
 
   it("refuses every model while the managed settings file cannot be read", () => {
@@ -1170,7 +1180,8 @@ describe("provider-switch refusals name the managed policy", () => {
     const oauthCode = await setupCommand(["--provider", "openai", "--oauth"], {
       stdout: { write: (t: string) => (oauthOut.push(t), true) },
       stderr: { write: (t: string) => (oauthOut.push(t), true) },
-      isTty: false,
+      isTty: true,
+      prompt: async () => "",
       openBrowser: () => {
         openedBrowser = true;
       },
