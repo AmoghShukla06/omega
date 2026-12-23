@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5139,
+    "filesScanned": 5140,
     "variables": 663,
     "documented": 529,
     "undocumented": 134,
@@ -1006,7 +1006,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/configured-endpoint.ts:42",
+        "packages/cli/src/connect/configured-endpoint.ts:41",
         "packages/cli/src/memory-embedder-selection.ts:239",
         "packages/core/src/azure-openai-provider.ts:219"
       ],
@@ -1040,7 +1040,7 @@
       "reads": [
         "packages/cli/src/connect/azure-cli.ts:40",
         "packages/cli/src/connect/azure-cli.ts:120",
-        "packages/cli/src/connect/configured-endpoint.ts:102",
+        "packages/cli/src/connect/configured-endpoint.ts:81",
         "packages/cli/src/memory-embedder-selection.ts:234",
         "packages/core/src/azure-openai-provider.ts:212"
       ],
@@ -5804,7 +5804,7 @@
         "packages/cli/src/init-command.ts:1477",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
-        "packages/cli/src/providers/live-key-check.ts:217",
+        "packages/cli/src/providers/live-key-check.ts:219",
         "packages/cli/src/telemetry/config.ts:244",
         "packages/cli/src/update/auto-update.ts:51"
       ],

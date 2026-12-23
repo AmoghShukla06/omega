@@ -292,7 +292,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:60-131`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:646-654`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:334-349`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:646-654`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:334-349`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
 
 </details>
 

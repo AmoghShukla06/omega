@@ -8,7 +8,6 @@
  */
 import {
   createAzureOpenAIProvider,
-  globalModelFetch,
   type AzureOpenAIProviderOptions,
   type ModelProvider,
 } from "@omega/core";
@@ -64,31 +63,11 @@ export function azureApiKeyProvider(
   options: AzureCallOptions & Pick<AzureOpenAIProviderOptions, "reasoningEffort">,
   apiKey: string,
 ): ModelProvider {
-  const azure = azureOpenAIOptions(model, env, storedResourceName, options);
   return createAzureOpenAIProvider({
-    ...azure,
+    ...azureOpenAIOptions(model, env, storedResourceName, options),
     apiKey,
     ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
-    fetch: withoutRedirects(azure.fetch ?? globalModelFetch()),
   });
-}
-
-/**
- * `base`, with a redirect answered as an error. `fetch` drops an `Authorization` header when a redirect leads to another
- * host but keeps `api-key`, so a followed redirect would hand the key to a host the user did not configure.
- */
-function withoutRedirects(base: typeof fetch): typeof fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const response = await base(input, { ...init, redirect: "manual" });
-    if (response.status < 300 || response.status > 399) return response;
-    await response.body?.cancel().catch(() => undefined);
-    return new Response(
-      "The Azure OpenAI endpoint answered with a redirect, which Omega does not follow with an API key. Check AZURE_OPENAI_ENDPOINT.",
-      {
-        status: response.status,
-      },
-    );
-  }) as typeof fetch;
 }
 
 /**

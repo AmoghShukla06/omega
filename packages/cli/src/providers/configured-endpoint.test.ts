@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BUILTIN_ENDPOINTS,
   BUILTIN_PROVIDERS,
+  builtinModelRegistry,
   type ModelProvider,
   type ModelRequest,
 } from "@omega/core";
@@ -248,38 +249,142 @@ describe("omega chat --model azure/<deployment> with an API key", () => {
     expect(sent[0]!.headers["api-key"]).toBe(KEY);
   });
 
-  it.each(["--model", "--backend"])(
-    "%s does not follow a redirect to another host with the key",
-    async (form) => {
-      const redirect = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  describe.each([
+    ["--model", "generate"],
+    ["--model", "stream"],
+    ["--backend", "generate"],
+    ["--backend", "stream"],
+  ] as const)("a redirect, %s, %s", (form, method) => {
+    /** Sends one message; each answer but the last is a redirect. Returns the reply, or the error. */
+    async function redirected(
+      endpoint: string,
+      answers: readonly (readonly [number, string])[],
+    ): Promise<string> {
+      const answering = (async (input: RequestInfo | URL, init?: RequestInit) => {
         await capture(input, init);
-        // What fetch does with a redirect: follow it with the same headers, unless told not to.
-        if (init?.redirect !== "manual") await capture("https://other-host.example.test/", init);
-        return new Response(null, {
-          status: 307,
-          headers: { location: "https://other-host.example.test/" },
-        });
+        methods.push(init?.method ?? "GET");
+        const answer = answers[sent.length - 1];
+        if (answer !== undefined) {
+          // What fetch does with a redirect unless told not to: follow it with the same headers.
+          if (init?.redirect !== "manual") return await answering(answer[1], init);
+          return new Response(null, { status: answer[0], headers: { location: answer[1] } });
+        }
+        if (method === "generate") return await capture(input, init).finally(() => sent.pop());
+        return new Response(
+          'data: {"choices":[{"delta":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        );
       }) as typeof fetch;
-      vi.stubGlobal("fetch", redirect);
+      const methods: string[] = [];
+      vi.stubGlobal("fetch", answering);
       const env = {
         HOME: home,
         OMEGA_HOME: home,
         OMEGA_TELEMETRY: "0",
         OMEGA_DISABLE_MODEL_FETCH: "1",
         ...key,
-        AZURE_OPENAI_ENDPOINT: "https://res.example.test",
+        AZURE_OPENAI_ENDPOINT: endpoint,
       };
       const resolution = await resolveChatBackend(
-        { env, fetch: redirect } as never,
+        { env, fetch: answering } as never,
         form === "--model" ? byModel : byBackend,
       );
       if (!resolution.ok) throw new Error(resolution.message);
-      await expect(resolution.provider.generate(request(resolution.provider))).rejects.toThrow(
-        /redirect, which Omega does not follow/,
+      const { provider } = resolution;
+      try {
+        if (method === "generate")
+          return String((await provider.generate(request(provider))).content);
+        let text = "";
+        for await (const event of provider.stream!(request(provider))) {
+          if (event.kind === "model.stream.failed") throw new Error(event.error);
+          if (event.kind === "model.stream.delta") text += String(event.content ?? "");
+        }
+        return text;
+      } catch (error) {
+        return `error: ${(error as Error).message}`;
+      } finally {
+        expect(new Set(methods)).toEqual(new Set(["POST"]));
+      }
+    }
+
+    it.each<[string, string, number, readonly string[]]>([
+      ["another path, 307", "https://res.example.test", 307, ["https://res.example.test/moved"]],
+      ["another path, 308", "https://res.example.test", 308, ["/moved"]],
+      ["http to https", "http://res.example.test", 308, ["https://res.example.test/moved"]],
+      [
+        "http to https on another port",
+        "http://res.example.test:8080",
+        308,
+        ["https://res.example.test:8443/moved"],
+      ],
+      ["two in a row", "http://res.example.test", 308, ["https://res.example.test/a", "/b"]],
+    ])(
+      "is followed with the key and the message: %s",
+      async (_name, endpoint, status, locations) => {
+        expect(
+          await redirected(
+            endpoint,
+            locations.map((to) => [status, to] as const),
+          ),
+        ).toBe("ok");
+        expect(sent).toHaveLength(locations.length + 1);
+        for (const one of sent) {
+          expect(one.headers["api-key"]).toBe(KEY);
+          expect(one.model).toBe(sent[0]!.model);
+        }
+      },
+    );
+
+    it.each<[string, string, readonly string[], string]>([
+      [
+        "another host",
+        "https://res.example.test",
+        ["https://other.example.test/"],
+        "https://other.example.test",
+      ],
+      [
+        "another port",
+        "https://res.example.test",
+        ["https://res.example.test:8443/"],
+        "https://res.example.test:8443",
+      ],
+      [
+        "https to http",
+        "https://res.example.test",
+        ["http://res.example.test/"],
+        "http://res.example.test",
+      ],
+      [
+        "a user name",
+        "https://res.example.test",
+        ["https://user:fixture-part@res.example.test/"],
+        "https://res.example.test",
+      ],
+      [
+        "another host, second",
+        "http://res.example.test",
+        ["https://res.example.test/a", "https://other.example.test/"],
+        "https://other.example.test",
+      ],
+      [
+        "too many",
+        "https://res.example.test",
+        ["/1", "/2", "/3", "/4", "/5", "/6"],
+        "https://res.example.test",
+      ],
+    ])("stops before anything is sent there: %s", async (_name, endpoint, locations, named) => {
+      const answer = await redirected(
+        endpoint,
+        locations.map((to) => [308, to] as const),
       );
-      expect(sent.map((one) => new URL(one.url).host)).toEqual(["res.example.test"]);
-    },
-  );
+      expect(answer).toMatch(/^error: .*redirected the request/);
+      expect(answer).toContain(named);
+      expect(answer).not.toContain(KEY);
+      expect(answer).not.toContain("fixture-part");
+      expect(sent).toHaveLength(locations.length);
+      expect(sent.every((one) => new URL(one.url).hostname === "res.example.test")).toBe(true);
+    });
+  });
 
   it.each([
     ["alone", {}],
@@ -402,6 +507,30 @@ describe("no built-in route sends a request to an address with an unfilled part"
     for (const request of sent) expect(request.url).not.toMatch(PLACEHOLDER);
   });
 
+  it("an address with a part that no setting fills is refused before the key is sent", async () => {
+    const registry = builtinModelRegistry();
+    const resolveRoute = registry.resolveRoute.bind(registry);
+    registry.resolveRoute = (input) => {
+      const found = resolveRoute(input);
+      if (!found.ok) return found;
+      const endpoint = { ...found.route.endpoint, baseUrl: "https://{region}.example.test/v1" };
+      return { ...found, route: { ...found.route, endpoint } };
+    };
+    const resolution = await resolveModelSelection({
+      selection: { ref: { providerId: "groq", endpointId: "api", modelId: "a-model" } },
+      store: new OmegaProviderStore({ dir: home, env: {} }),
+      env: { GROQ_API_KEY: KEY },
+      fetch: capture,
+      registry,
+    });
+    expect(resolution).toMatchObject({
+      ok: false,
+      code: "endpoint_not_configured",
+      message: expect.stringContaining("https://{region}.example.test/v1, has a part to fill in"),
+    });
+    expect(sent).toEqual([]);
+  });
+
   it("the key check has no address for such a vendor, and sends nothing", async () => {
     for (const vendor of CONNECT_VENDORS) {
       expect(vendorApiKeyCheckEndpoint(vendor)?.url ?? "", vendor).not.toMatch(PLACEHOLDER);
@@ -410,6 +539,7 @@ describe("no built-in route sends a request to an address with an unfilled part"
       expect(await verifyVendorApiKey(vendor, KEY, { env: {}, fetch: capture })).toMatchObject({
         status: "unsupported",
         reason: expect.stringContaining("address"),
+        note: `The ${vendor} API key was not checked: ${vendor} has no fixed address its API key can be checked at.`,
       });
     }
     expect(sent).toEqual([]);

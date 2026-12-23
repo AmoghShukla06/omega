@@ -158,7 +158,7 @@ export class AzureOpenAIProvider implements ModelProvider {
       model: this.deployment,
       baseUrl: endpoint.baseUrl,
       ...(options.nativeStructuredOutput !== undefined ? { nativeStructuredOutput: options.nativeStructuredOutput } : {}),
-      fetch: azureTransport(options.fetch ?? globalModelFetch(), endpoint.apiVersion, auth, body),
+      fetch: markKeepsToHost(azureTransport(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), endpoint.apiVersion, auth, body)),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.streamOptions !== undefined ? { streamOptions: options.streamOptions } : {}),
       ...(options.defaultHeaders !== undefined ? { defaultHeaders: options.defaultHeaders } : {}),
@@ -273,3 +273,5 @@ function utf8Bytes(value: string): number {
 
 // The dispatch-snapshot masking import is grouped with the value imports above.
 // Provider masking imports are kept with the other value imports above.
+import { keepModelFetchOnHost } from "./model-no-send.js";
+import { markKeepsToHost } from "./same-host-fetch.js";

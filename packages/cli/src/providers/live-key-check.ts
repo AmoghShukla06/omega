@@ -154,7 +154,7 @@ export type VendorApiKeyVerification =
   | { readonly status: "verified"; readonly httpStatus: number; readonly url: string }
   | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string }
   | { readonly status: "offline"; readonly reason: string; readonly url?: string }
-  | { readonly status: "unsupported"; readonly reason: string };
+  | { readonly status: "unsupported"; readonly reason: string; readonly note?: string };
 
 /** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key; others use their models endpoint). */
 export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url: string; readonly authHeader: "anthropic" | "bearer" } | undefined {
@@ -208,7 +208,9 @@ export async function verifyVendorApiKey(
 ): Promise<VendorApiKeyVerification> {
   const endpoint = vendorApiKeyCheckEndpoint(vendor);
   if (endpoint === undefined) {
-    return { status: "unsupported", reason: `${vendor} has no fixed address its API key can be checked at` };
+    const reason = `${vendor} has no fixed address its API key can be checked at`;
+    // A local server has none either, but a key is optional there; here the user should know the key was only stored.
+    return { status: "unsupported", reason, ...(hasUnfilledPart(VENDOR_PROFILES[vendor]?.baseUrl) ? { note: `The ${vendor} API key was not checked: ${reason}.` } : {}) };
   }
   const override = vendorBaseUrlOverride(vendor, options.env);
   if (override !== undefined) {
