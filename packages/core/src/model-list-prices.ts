@@ -369,29 +369,25 @@ export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Objec
   "openrouter:openai/gpt-5.4": { long: openaiPrice(5, 22.5, 0.5) }
 });
 
-/** `rate` of each token class of two prices; a class neither names stays charged at the input rate. */
-function combinePrices(a: OmegaModelPrice, b: OmegaModelPrice, rate: (a: number, b: number) => number): OmegaModelPrice {
-  const cached = (field: "cacheReadPerMillionUsd" | "cacheWritePerMillionUsd"): Partial<OmegaModelPrice> =>
-    a[field] === undefined && b[field] === undefined ? {} : { [field]: rate(a[field] ?? a.inputPerMillionUsd, b[field] ?? b.inputPerMillionUsd) };
-  return Object.freeze({
-    inputPerMillionUsd: rate(a.inputPerMillionUsd, b.inputPerMillionUsd), outputPerMillionUsd: rate(a.outputPerMillionUsd, b.outputPerMillionUsd),
-    ...cached("cacheReadPerMillionUsd"), ...cached("cacheWritePerMillionUsd")
-  });
+/** Every rate of `price` doubled. */
+function twice(price: OmegaModelPrice): OmegaModelPrice {
+  return Object.freeze(Object.fromEntries(Object.entries(price).map(([field, rate]) => [field, 2 * (rate as number)]))) as unknown as OmegaModelPrice;
 }
 
-/** Every rate of a listed OpenAI model, by its list price. A gap takes the dearer guess, so that a budget never counts too little. */
+/** Every rate of a listed OpenAI model, by its list price. Where the page prints no Fast rate, it is twice the standard one, as it is for the GPT-6 models. */
 const callRatesByPrice: ReadonlyMap<OmegaModelPrice, Required<CallRates>> = new Map(
   OMEGA_MODEL_LIST_PRICES.filter((listed) => /^(?:openai:|openrouter:openai\/)/.test(listed.ids[0]!)).map((listed) => {
     const rates: CallRates = OMEGA_MODEL_CALL_RATES[listed.ids[0]!] ?? {};
     const long = rates.long ?? listed.price;
-    // OpenRouter serves its listed price: it has no Fast tier to read. No Fast price on OpenAI's page: twice the standard one.
-    const fast = listed.ids[0]!.startsWith("openrouter:") ? listed.price : rates.fast ?? combinePrices(listed.price, listed.price, (a, b) => a + b);
-    return [listed.price, { long, fast, fastLong: rates.fastLong ?? combinePrices(fast, long, Math.max) }] as const;
+    // OpenRouter's pages print no Fast rate.
+    if (listed.ids[0]!.startsWith("openrouter:")) return [listed.price, { long, fast: listed.price, fastLong: long }] as const;
+    const fast = rates.fast ?? twice(listed.price);
+    return [listed.price, { long, fast, fastLong: rates.fastLong ?? (rates.long === undefined ? fast : twice(rates.long)) }] as const;
   })
 );
 
-/** Tiers billed at the standard rate or below it. `scale` is capacity paid for in advance. */
-const STANDARD_TIERS: ReadonlySet<string | undefined> = new Set([undefined, "default", "standard", "flex", "batch", "scale"]);
+/** Tiers billed at the standard rate or below it. `scale` is capacity paid for in advance; `auto` leaves the choice to the server. */
+const STANDARD_TIERS: ReadonlySet<string | undefined> = new Set([undefined, "auto", "default", "standard", "flex", "batch", "scale"]);
 
 /**
  * The price of ONE call of the model whose list price is `price` (the object {@link modelListPrice} gives): the Fast rate

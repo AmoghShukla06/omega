@@ -341,6 +341,7 @@ describe("the price of one call", () => {
   it.each([
     ["no tier named", {}, [8, 40]],
     ["served at the standard tier", { serviceTier: "default" }, [8, 40]],
+    ["a server that names no real tier", { serviceTier: "auto" }, [8, 40]],
     ["served at the priority tier", { serviceTier: "priority" }, [16, 80]],
     ["the same tier under its newer name", { serviceTier: "fast" }, [16, 80]],
     ["a tier with an unknown name counts as the dearer one", { serviceTier: "warp" }, [16, 80]],
@@ -352,12 +353,14 @@ describe("the price of one call", () => {
   });
 
   it("takes the dearer guess where OpenAI prints no rate, and leaves every other vendor's price alone", () => {
-    // No Fast row: twice the standard price. No long-prompt Fast rate: the dearer of the two for each kind of token.
+    // No Fast row: twice the standard price. No long-prompt Fast rate: twice the long-prompt price.
     expect(modelCallPrice(modelListPrice("openai:gpt-5.4-nano")!, { serviceTier: "priority" })).toEqual({ inputPerMillionUsd: 0.4, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.04 });
-    expect(modelCallPrice(modelListPrice("openai:gpt-5.4")!, { serviceTier: "priority", inputTokens: 300_000 })).toEqual({ inputPerMillionUsd: 5, outputPerMillionUsd: 30, cacheReadPerMillionUsd: 0.5 });
+    expect(modelCallPrice(modelListPrice("openai:gpt-5.4")!, { serviceTier: "priority", inputTokens: 300_000 })).toEqual({ inputPerMillionUsd: 10, outputPerMillionUsd: 45, cacheReadPerMillionUsd: 1 });
     expect(rate("openai:gpt-6.2", { serviceTier: "priority" })).toEqual([16, 80]);
     expect(rate("openrouter:openai/gpt-5.4", { serviceTier: "priority" })).toEqual([2.5, 15]);
     expect(rate("openrouter:openai/gpt-5.4", { inputTokens: 300_000 })).toEqual([5, 22.5]);
+    expect(rate("openrouter:openai/gpt-5.4", { serviceTier: "priority", inputTokens: 300_000 })).toEqual([5, 22.5]);
+    expect(rate("openai:gpt-4o", { serviceTier: "priority", inputTokens: 300_000 })).toEqual([4.25, 17]);
     for (const listed of OMEGA_MODEL_LIST_PRICES.filter((candidate) => !/openai/.test(candidate.ids[0]!))) {
       expect(modelCallPrice(listed.price, { serviceTier: "priority", inputTokens: 900_000 }), listed.ids[0]).toBe(listed.price);
     }
