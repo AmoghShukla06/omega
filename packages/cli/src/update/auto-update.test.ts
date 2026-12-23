@@ -438,6 +438,37 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     expect(readUpdateCheckState(env)?.latestVersion).toBe("0.3.0"); // the server did not answer: what was known stays
   });
 
+  it("keeps the version when a chat opens during the download, and installs that download the next time", async () => {
+    const bundle = installShBundle("0.1.0", { base: "https://r.example", channel: "stable" });
+    const env = { OMEGA_HOME: scratch("omega-auto-home-") };
+    const server = serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0"));
+    const kept = path.join(path.dirname(bundle.pkgDir), ".cli.download.tgz");
+    let downloads = 0;
+    vi.stubGlobal("fetch", (async (input: string | URL | Request) => {
+      if (String(input).endsWith(".tgz")) downloads += 1;
+      return server(input);
+    }) as typeof fetch);
+    const background = (open: () => boolean): Promise<number> =>
+      asEntry(bundle.entry, () =>
+        runUpdateCommand(["--auto", "--background"], captureIo(env).io, { kind: "npm-bundle", version: "0.1.0" }, {
+          waitForLauncherExit: async () => true,
+          otherBundleProcesses: () => (open() ? [4242] : []),
+        }),
+      );
+    for (const damaged of [false, true]) {
+      downloads = 0;
+      expect(await background(() => downloads > 0)).toBe(0);
+      expect([versionOf(bundle.pkgDir), downloads, existsSync(kept), readUpdateCheckState(env)]).toEqual(["0.1.0", 1, true, undefined]);
+      if (damaged) writeFileSync(kept, "x");
+      expect(await background(() => false)).toBe(0);
+      expect([versionOf(bundle.pkgDir), downloads, existsSync(kept)]).toEqual(["0.2.0", damaged ? 2 : 1, false]);
+      expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedFrom: "0.1.0", autoUpdatedTo: "0.2.0" });
+      rmSync(path.join(env.OMEGA_HOME, "update-check.json"));
+      rmSync(bundle.pkgDir, { recursive: true });
+      writeBundle(bundle.pkgDir, "0.1.0", { helper: false });
+    }
+  });
+
   it("non-blocking auto-update lock skips cleanly when another live updater holds the lock", async () => {
     const env = { OMEGA_HOME: scratch("omega-auto-lock-home-") };
     const lockDir = autoUpdateLockPath(env);

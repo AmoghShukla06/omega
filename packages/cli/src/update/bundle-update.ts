@@ -15,7 +15,7 @@
  * store or prints secrets; the release server is unauthenticated (public builds), sha256 is the integrity gate.
  */
 import { createHash, verify as verifySignature } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -202,6 +202,8 @@ export async function performBundleUpdate(input: {
   readonly confirmed: boolean;
   /** Optional version to skip during automatic updates (e.g. a version the user explicitly rolled back from). */
   readonly skipVersion?: string;
+  /** Asked right before the swap: false replaces nothing and keeps the verified download for the next run. */
+  readonly mayReplace?: () => Promise<boolean>;
   readonly env?: NodeJS.ProcessEnv;
   readonly seams?: BundleUpdateSeams;
 }): Promise<BundleUpdateOutcome> {
@@ -242,18 +244,22 @@ export async function performBundleUpdate(input: {
   const writeTempTarball = seams.writeTempTarball ?? defaultWriteTempTarball;
   const applySwap = seams.applySwap ?? defaultApplySwap;
 
-  let bytes: Uint8Array;
-  try {
-    const response = await fetchImpl(manifest.url, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS * 8) });
-    if (!isAllowedResponseUrl(response.url)) {
-      return { kind: "error", reason: "download refused: redirected to non-https release URL" };
+  // A run that could not replace the install yet left its download beside it. The published digest decides again.
+  const kept = path.join(path.dirname(input.installDir), ".cli.download.tgz");
+  let bytes: Uint8Array | undefined = await readFile(kept).catch(() => undefined);
+  if (bytes === undefined || verifyTarballSha(manifest.sha256, computeSha256(bytes)).kind === "sha-mismatch") {
+    try {
+      const response = await fetchImpl(manifest.url, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS * 8) });
+      if (!isAllowedResponseUrl(response.url)) {
+        return { kind: "error", reason: "download refused: redirected to non-https release URL" };
+      }
+      if (!response.ok) {
+        return { kind: "error", reason: `download failed: HTTP ${response.status} for ${manifest.url}` };
+      }
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch (error) {
+      return { kind: "error", reason: maskCaughtErrorText(error, `download failed: ${(error as Error).message}`) };
     }
-    if (!response.ok) {
-      return { kind: "error", reason: `download failed: HTTP ${response.status} for ${manifest.url}` };
-    }
-    bytes = new Uint8Array(await response.arrayBuffer());
-  } catch (error) {
-    return { kind: "error", reason: maskCaughtErrorText(error, `download failed: ${(error as Error).message}`) };
   }
 
   const verdict = verifyTarballSha(manifest.sha256, computeSha256(bytes));
@@ -272,6 +278,10 @@ export async function performBundleUpdate(input: {
 
   let report: SwapReport | void;
   try {
+    if (input.mayReplace !== undefined && !(await input.mayReplace())) {
+      await writeFile(kept, bytes, { mode: 0o600 }).catch(() => undefined);
+      return { kind: "error", reason: "another omega runs from this install" };
+    }
     report = await applySwap({ tarballPath, installDir: input.installDir, version: manifest.version });
   } catch (error) {
     return { kind: "error", reason: maskCaughtErrorText(error, `install swap failed: ${(error as Error).message}`) };
@@ -280,6 +290,7 @@ export async function performBundleUpdate(input: {
       await rm(path.dirname(tarballPath), { recursive: true, force: true }).catch(() => undefined);
     }
   }
+  await rm(kept, { force: true }).catch(() => undefined);
   const warnings = report?.warnings ?? [];
   return { kind: "swapped", fromVersion: input.currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}) };
 }

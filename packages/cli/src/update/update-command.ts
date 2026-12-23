@@ -898,14 +898,18 @@ async function runAutoBundleUpdate(input: {
     // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
     // underneath after the first process-table read.
     if (background && (await anotherBundleSessionIsRunning())) return undefined;
-    return performBundleUpdate({
+    let opened = false; // a chat may open during the download
+    const mayReplace = async (): Promise<boolean> => !(opened = background && (await anotherBundleSessionIsRunning()));
+    const result = await performBundleUpdate({
       currentVersion,
       installDir,
       confirmed: true,
+      mayReplace,
       ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
     });
+    return opened ? undefined : result; // nothing is recorded, so the next launch tries again
   });
   if (!locked.acquired || locked.value === undefined) {
     return 0;
