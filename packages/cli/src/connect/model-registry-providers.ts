@@ -24,6 +24,7 @@ import {
 } from "./model-registry-overlay.js";
 import {
   isProjectProviderConfirmed,
+  keepProvidersOfEarlierRelease,
   PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
   projectProviderEntry,
@@ -38,6 +39,8 @@ export function overlayProviderRefusal(
   if (provider.layer !== "project") return undefined;
   if (!directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env }))
     return "defined in this project's .omega/models.json, and this folder is not trusted (/trust)";
+  const kept = keepProvidersOfEarlierRelease(registry.projectRoot, env);
+  if (kept !== undefined) process.stderr.write(`omega: ${kept}\n`);
   const entry = projectProviderEntry(provider.id, provider, registry, env);
   const why =
     entry.conflict ??

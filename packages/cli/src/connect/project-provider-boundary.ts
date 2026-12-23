@@ -10,12 +10,20 @@
  * where the project's providers connect and which variables they read ({@link projectProviderEntries}); the answer keeps
  * a digest of those fields in the Omega home ({@link confirmProjectProviders}), and an entry that is new or different
  * since then stays inactive until it is confirmed. An entry the question showed as not used is not covered by the answer:
- * if it becomes usable later, it waits for an answer of its own. The digests are a file of their own, not a field of the
+ * if it becomes usable later, it waits for an answer of its own. A provider that an earlier version of Omega already used
+ * here counts as confirmed ({@link keepProvidersOfEarlierRelease}). The digests are a file of their own, not a field of the
  * trust log: an older Omega sharing the home would read an unknown field there as damage. The file is not keyed, because
  * whoever can write the Omega home can already define a provider in the global models.json; a repository can write neither.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -39,6 +47,7 @@ import {
   directoryTrustStorePath,
   onDiskDirectoryIdentity,
   resolveDirectoryKey,
+  resolveDirectoryTrust,
 } from "../chat/directory-trust.js";
 import { withFileLock } from "../chat/directory-trust-lock.js";
 import {
@@ -51,6 +60,7 @@ import {
   validateModelRegistryOverlay,
 } from "./model-registry-overlay.js";
 import { isCoreModelVendor } from "../backend-name-refusal.js";
+import { earlierReleaseEnd, unchangedSinceEarlierRelease } from "../first-start.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
   CONNECT_VENDORS,
@@ -293,11 +303,64 @@ export function unconfirmedProjectProviders(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
 ): readonly ProjectProviderEntry[] {
+  const waiting = notConfirmed(workspaceRoot, env);
+  return waiting.length > 0 && usedByEarlierRelease(workspaceRoot, env) ? [] : waiting;
+}
+
+function notConfirmed(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): readonly ProjectProviderEntry[] {
   return projectProviderEntries(workspaceRoot, env).filter(
     (entry) =>
-      entry.conflict === undefined &&
-      !isProjectProviderConfirmed(workspaceRoot, entry, env),
+      entry.conflict === undefined && !isProjectProviderConfirmed(workspaceRoot, entry, env),
   );
+}
+
+/**
+ * Whether the folder's models.json is one that an earlier version of Omega used here as it is now: that version asked
+ * nothing about a provider in a trusted folder. So the folder was trusted, and the file last written, before this
+ * release first started on this Omega home. What came or changed later, or cannot be told, does not count.
+ */
+function usedByEarlierRelease(workspaceRoot: string, env: NodeJS.ProcessEnv): boolean {
+  const end = earlierReleaseEnd(env);
+  if (end === undefined) return false;
+  const trust = resolveDirectoryTrust({ workspaceRoot, env });
+  // A date that cannot be read is NaN, which is not before anything.
+  if (trust.decision !== "trusted" || trust.inHand === true) return false;
+  if (!(Date.parse(trust.decidedAt ?? "") < end)) return false;
+  const { files, projectRoot } = loadModelRegistry({ env, projectRoot: workspaceRoot });
+  const file = files.find(({ layer }) => layer === "project")?.path;
+  if (file === undefined) return false;
+  try {
+    // A link could make an old file elsewhere the project's file today.
+    const inPlace = path.join(realpathSync(projectRoot), path.relative(projectRoot, file));
+    if (realpathSync(file) !== inPlace) return false;
+  } catch {
+    return false;
+  }
+  return unchangedSinceEarlierRelease(file, env);
+}
+
+/**
+ * Confirm, once, the folder's providers that an earlier version of Omega already used here. Returns the one line to say
+ * then, with each address and what is sent there; undefined when there is nothing new to say. Later changes ask as always.
+ */
+export function keepProvidersOfEarlierRelease(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (earlierReleaseEnd(env) === undefined) return undefined;
+  const entries = notConfirmed(workspaceRoot, env);
+  if (entries.length === 0 || !usedByEarlierRelease(workspaceRoot, env)) return undefined;
+  confirmProjectProviders({ workspaceRoot, entries, save: true, env });
+  return `still in use from this project's .omega/models.json, as before the update: ${entries.map(keptProviderLine).join("; ")}`;
+}
+
+/** One provider in that line: its address, and in words what goes there, never any part of a key. */
+function keptProviderLine({ id, baseUrl, variables }: ProjectProviderEntry): string {
+  const keys = variables.map((name) => `the key in ${name}`);
+  return `${id} at ${baseUrl}, which gets ${keys.length > 0 ? keys.join(" and ") : "no key"}`;
 }
 
 /**

@@ -81,6 +81,7 @@ import {
 } from "./connect/model-registry-providers.js";
 import {
   confirmSavedProjectProvider,
+  keepProvidersOfEarlierRelease,
   PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
   unconfirmedProjectProviders,
@@ -302,6 +303,12 @@ async function changeOverlay<T>(
   attempt = 1,
 ): Promise<T | undefined> {
   const dir = overlayDirectory(layer, locationOf(io));
+  if (layer === "project") {
+    // This write makes the file newer than an update, so what it may keep in use is settled first.
+    const env = io.env ?? process.env;
+    const kept = keepProvidersOfEarlierRelease(loadModelRegistry(locationOf(io)).projectRoot, env);
+    if (kept !== undefined) out.warn(`omega: ${kept}`);
+  }
   let started = false;
   let made: string | undefined;
   try {

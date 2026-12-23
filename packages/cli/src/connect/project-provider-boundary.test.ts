@@ -54,6 +54,7 @@ import {
   modelsRegistryCommand,
   providersRegistryCommand,
 } from "../models-registry-command.js";
+import { noteFirstStart } from "../first-start.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { FAST_VENDORS } from "../startup-fast-path.js";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -64,6 +65,7 @@ import {
 } from "./model-registry-overlay.js";
 import {
   confirmProjectProviders,
+  forgetProjectProviders,
   projectProviderConflict,
   projectProviderEntries,
   projectProvidersStorePath,
@@ -129,6 +131,30 @@ function trustAsShown(): void {
 interface Sent {
   readonly url: string;
   readonly carried: string;
+}
+
+const later = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** What the folder is after an update: everything until now was done with the version before it. */
+async function update(): Promise<void> {
+  await later();
+  noteFirstStart(env, { installedAt: Date.now() + 3_600_000 });
+  await later();
+}
+
+/** What `run` writes to stderr. */
+async function stderrOf(run: () => unknown): Promise<string> {
+  let said = "";
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation((text) => {
+    said += String(text);
+    return true;
+  });
+  try {
+    await run();
+  } finally {
+    spy.mockRestore();
+  }
+  return said;
 }
 
 /** Send one chat turn and one discovery to provider `id`; what left, with every header value joined. */
@@ -879,6 +905,122 @@ describe("a project's provider is used as it was confirmed", () => {
     expect(sent.every((request) => request.carried.includes("placeholder-build"))).toBe(true);
     writeProject(reads("OTHER_TOKEN"));
     expect((await send("team")).sent).toEqual([]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("a provider that an earlier version already used", () => {
+  const team = { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+  const trust = () =>
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+  const line = `omega: still in use from this project's .omega/models.json, as before the update: team at ${THEIRS}, which gets the key in TEAM_LLM_KEY\n`;
+
+  it("stays in use, and one line says so once; a later change asks", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    expect(unconfirmedProjectProviders(project, env)).toEqual([]);
+    let sent: readonly Sent[] = [];
+    expect(await stderrOf(async () => ({ sent } = await send("team")))).toBe(line);
+    expect(sent.map(({ url }) => new URL(url).origin)).toEqual([
+      new URL(THEIRS).origin,
+      new URL(THEIRS).origin,
+    ]);
+    expect(await stderrOf(() => send("team"))).toBe("");
+    // Another address, another variable and another provider each wait for an answer.
+    for (const changed of [
+      { team: { ...team, baseUrl: "https://moved.example.net/v1" } },
+      { team: { ...team, auth: { env: "OTHER_LLM_KEY" } } },
+      { second: team },
+    ]) {
+      writeProject({ providers: changed });
+      expect((await send(Object.keys(changed)[0]!)).sent).toEqual([]);
+    }
+  });
+
+  it("the launch says it, before the full-screen chat draws", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    const launch = (args: readonly string[]) =>
+      applyDirectoryTrustArgv({ args, workspaceRoot: project, env, ancestry: TERMINAL });
+    expect(`omega: ${launch([]).notice}\n`).toBe(line);
+    expect(launch(["--trust-directory", "trusted"])).toEqual({});
+  });
+
+  it("does not count when the file or the trust came after the update, or nothing tells", async () => {
+    const refused = async () => {
+      expect(await stderrOf(async () => expect((await send("team")).sent).toEqual([]))).toBe("");
+      expect(unconfirmedProjectProviders(project, env).map(({ id }) => id)).toEqual(["team"]);
+    };
+    // No record of a first start.
+    trust();
+    writeProject({ providers: { team } });
+    await refused();
+    // The same text written again after the update.
+    await update();
+    writeProject({ providers: { team } });
+    await refused();
+  });
+
+  it("nor when the folder was trusted after the update", async () => {
+    writeProject({ providers: { team } });
+    await update();
+    trust();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("nor when the project's file is reached through a link", async () => {
+    trust();
+    const elsewhere = path.join(root, "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(
+      path.join(elsewhere, "models.json"),
+      JSON.stringify({ version: 1, providers: { team } }),
+    );
+    await update();
+    rmSync(path.join(project, ".omega"), { recursive: true });
+    symlinkSync(elsewhere, path.join(project, ".omega"));
+    resetModelRegistryCache();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("nor after `/trust reset`", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    expect((await send("team")).sent).toHaveLength(2);
+    forgetProjectProviders(project, env);
+    trust();
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("a command that writes the project's file after the update does not end it", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    let said = "";
+    const write = (text: string): boolean => {
+      said += text;
+      return true;
+    };
+    const args = ["add", "m2", "--provider", "team", "--project", "--context", "8k"];
+    expect(
+      await modelsRegistryCommand(args, { env, cwd: project, stdout: { write }, stderr: { write } }),
+    ).toBe(0);
+    expect(said).toContain(line);
+    expect((await send("team")).sent).toHaveLength(2);
+  });
+
+  it("a provider with the name of a vendor Omega routes itself stays in use too", async () => {
+    trust();
+    writeProject({ providers: { cohere: { baseUrl: THEIRS, defaultModel: "m1" } } });
+    await update();
+    expect((await send("cohere")).sent.every(({ url }) => url.startsWith(THEIRS))).toBe(true);
   });
 });
 

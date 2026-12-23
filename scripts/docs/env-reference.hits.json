@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5157,
+    "filesScanned": 5158,
     "variables": 665,
     "documented": 529,
     "undocumented": 136,
@@ -52,7 +52,7 @@
       "packages/core/src/child-env-scrub.ts:35"
     ],
     "JINA_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:66"
+      "packages/cli/src/connect/project-provider-boundary.ts:76"
     ],
     "LANGCHAIN_API_KEY": [
       "packages/core/src/child-env-scrub.ts:41"
@@ -61,7 +61,7 @@
       "packages/core/src/child-env-scrub.ts:40"
     ],
     "NOMIC_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:67"
+      "packages/cli/src/connect/project-provider-boundary.ts:77"
     ],
     "OMEGA_A2A_EPHEMERAL_SIGNING_KEY": [
       "packages/agent-server/src/serve/mounts/a2a-card.ts:209"
@@ -566,7 +566,7 @@
       "packages/core/src/runtime.ts:6010"
     ],
     "PINECONE_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:68"
+      "packages/cli/src/connect/project-provider-boundary.ts:78"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -582,7 +582,7 @@
       "packages/core/src/child-env-scrub.ts:20"
     ],
     "VOYAGE_API_KEY": [
-      "packages/cli/src/connect/project-provider-boundary.ts:69"
+      "packages/cli/src/connect/project-provider-boundary.ts:79"
     ]
   },
   "variables": {

@@ -140,7 +140,7 @@ export interface ApplyDirectoryTrustArgvResult {
    * question again.
    */
   readonly error?: string;
-  /** TUI-B08 — this launch CHANGED a recorded decision: the one stderr line naming the receipt it wrote. */
+  /** TUI-B08 — this launch CHANGED a recorded decision: the one stderr line naming the receipt it wrote. Or it kept the folder's providers in use after an update. */
   readonly notice?: string;
 }
 
@@ -164,12 +164,12 @@ const OMEGA_TOOL_CALL_ENV = "OMEGA_TOOL_CALL";
 export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): ApplyDirectoryTrustArgvResult {
   const assertion = readDirectoryTrustArgv(input.args);
   if (assertion.error !== undefined) return { error: assertion.error };
-  if (assertion.decision === undefined) return {};
-  const env = input.env ?? process.env;
+  const env = input.env ?? process.env; const kept = () => { const notice = keepProvidersOfEarlierRelease(input.workspaceRoot, env); return notice !== undefined ? { notice: printableText(notice) } : {}; };
+  if (assertion.decision === undefined) return kept();
   const previous = shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env })
     ? undefined
     : resolveDirectoryTrust({ workspaceRoot: input.workspaceRoot, env }).decision;
-  if (previous === assertion.decision) return {};
+  if (previous === assertion.decision) return kept();
   if (assertion.decision === "trusted") {
     const directory = resolveDirectoryKey(input.workspaceRoot);
     const marker = env[OMEGA_TOOL_CALL_ENV];
@@ -233,5 +233,5 @@ export function trustCeremonyNeededAfterArgv(
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
+import { keepProvidersOfEarlierRelease, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { printableText } from "./directory-trust-inventory.js";
