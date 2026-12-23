@@ -26,6 +26,7 @@ import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-sta
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
+import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
@@ -220,6 +221,8 @@ export interface TuiStatus {
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
   readonly workflow?: TuiWorkflowStatus;
+  /** The society calls waiting to be sent again after a refusal; undefined while none waits. */
+  readonly societyWait?: SocietyRetryWait | undefined;
   /** Last settled workflow route receipt for audit/debug surfaces. */
   readonly workflowReceipt?: ChatWorkflowTurnReceipt | undefined;
   /**

@@ -5792,7 +5792,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     show: (statusLabel) => { handlers?.onStatus({ statusLabel }); },
     maxRetries: () => providerTransportRetryPolicy.maxRetries,
   });
-  let providerRetryMaxRetries = resolveExplicitMaxRetries(options.args);
+  const societyRetryWait = createSocietyRetryWait((societyWait) => { if (!stopped) handlers?.onStatus({ societyWait }); }); let providerRetryMaxRetries = resolveExplicitMaxRetries(options.args);
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
   );
@@ -5837,7 +5837,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
-    const retrying =
+    const retrying = retrySocietyCalls(
       providerRetryMaxRetries === 0
         ? fresh
         : createRetryingModelProvider(
@@ -5850,7 +5850,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetry: transportRetryHud.onRetry,
               onRetryResume: transportRetryHud.onRetryResume,
             }),
-          );
+          ), { ...societyRetryWait, maxRetries: providerRetryMaxRetries });
     return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
@@ -15722,3 +15722,5 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { createSocietyRetryWait } from "./society-retry-wait.js";
+import { retrySocietyCalls } from "../../society/society-model-retry.js";
