@@ -159,7 +159,7 @@ The personal tools and their approval policies (`packages/core/src/personal-tool
 
 - `omega personal start` prints `omega personal start is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1. [Self-hosting](../../deploy/self-hosting.md) lists the other commands the public CLI refuses.
 - A tool call with no `approveTool` handler, when it needs approval, is refused, and the model reads why.
-- An offloaded task stays `pending` in `/offload list` (marked `record-only; no runner is armed`): the public CLI does not start the schedule daemon that would run it (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
+- An offloaded task stays `pending` in `/offload list` (marked `runner: none`): the public CLI does not start the schedule daemon that would run it (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
 - [Running agents](../../help/troubleshooting/running-agents.md) for sandbox and tool errors.
 
 ## Related

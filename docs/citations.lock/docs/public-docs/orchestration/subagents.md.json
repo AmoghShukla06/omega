@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/subagents.md": {
-      "packages/cli/src/agent-mailbox-command.ts:423": [{ "text": "\".omega/agent-mailboxes.json\";", "sha": "95bbed15cc22" }],
-      "packages/cli/src/delegated-work-adapter-command.ts:171-173": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
+      "packages/cli/src/agent-mailbox-command.ts:424": [{ "text": "\".omega/agent-mailboxes.json\";", "sha": "95bbed15cc22" }],
+      "packages/cli/src/delegated-work-adapter-command.ts:172-174": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
       "packages/cli/src/delegated-work-mailbox-run-command.ts:335-337": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))", "sha": "4b13e3f89261" }],
-      "packages/cli/src/delegated-work-run-command.ts:429-431": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
-      "packages/cli/src/subagent-command.ts:68-74": [{ "text": "const env = envFromArgs(args);", "sha": "5d6b05477ca9" }],
+      "packages/cli/src/delegated-work-run-command.ts:430-432": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
+      "packages/cli/src/subagent-command.ts:69-75": [{ "text": "const env = envFromArgs(args);", "sha": "5d6b05477ca9" }],
       "packages/cli/src/subagent-env-policy.ts:104-142": [{ "text": "// What a session record's redaction touches, by name. Free text (the task, the worker's output, the", "sha": "c61d64648ab3" }],
       "packages/cli/src/subagent-env-policy.ts:166-191": [{ "text": "/**", "sha": "6fbad56d2a64" }],
       "packages/cli/src/subagent-env-policy.ts:23-39": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }],

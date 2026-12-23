@@ -35,7 +35,7 @@ For bubblewrap, the launcher also checks that the Node binary and shared librari
 
 Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:769-779` and `packages/cli/src/chat/orchestration-script-launcher.ts:790-819`.
 
-Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`, `packages/cli/src/chat/orchestration-script-launcher.ts:616-666` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:234-248`.
+Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`, `packages/cli/src/chat/orchestration-script-launcher.ts:616-666` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:235-247`.
 
 </details>
 

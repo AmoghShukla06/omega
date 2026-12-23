@@ -1614,25 +1614,37 @@ describe("/offload — session handoff to the personal service", () => {
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
   });
 
-  it("/offload review says no runner is armed and recommends real shipped runner commands (f0004)", async () => {
+  it("/offload says that this version has no runner, that the task stays queued, and how to run it now (f0004)", async () => {
     // / f0004: with no runner armed, /offload must never tell users to start the
-    // non-shipped `omega personal` daemon; it marks handoffs record-only and points to real commands.
+    // non-shipped `omega personal` daemon, or name `omega worker`, which drains another queue.
     const store = await offloadStore();
     const h = await createHarness({ handoffStore: store, runnerArmed: () => false });
+    const plain = "This version of Omega has no runner for this queue: the task stays queued and nothing runs it.";
+    const runNow = 'omega run --spec <file> --input "<task>"';
+    for (const line of ["/offload finish migrating the scheduler tests", "/cloud finish migrating the scheduler tests", "/offload confirm"]) {
+      const reply = await createHarness({ handoffStore: await offloadStore(), runnerArmed: () => false });
+      await reply.run(line);
+      expect(reply.output(), line).toContain("queued, not started: ");
+      expect(reply.output(), line).toContain(plain);
+      expect(reply.output(), line).toContain(runNow);
+      expect(reply.output(), line).not.toMatch(/armed|omega worker/u);
+    }
+    const preview = await createHarness({ handoffStore: await offloadStore(), runnerArmed: () => false });
+    await preview.run("/offload");
+    expect(preview.output()).toContain("This version of Omega has no runner for this queue: the task would stay queued");
+
     await h.run("/offload finish migrating the scheduler tests");
     await h.run("/offload review");
     const text = h.output();
     expect(text).not.toContain("still running");
     expect(text).not.toContain("omega personal");
-    expect(text).toContain("record-only");
-    expect(text).toContain("omega worker --watch");
-    expect(text).toContain("omega run --spec");
-    expect(text).toMatch(/pending: not started — no runner is armed, so this handoff is record-only and nothing is running it\./);
+    expect(text).not.toContain("omega worker");
+    expect(text).toContain(`pending: not started. ${plain}`);
     await h.run("/offload list");
     const listOut = h.output();
     expect(listOut).not.toContain("omega personal");
-    expect(listOut).toContain("runner: not armed — pending handoffs are record-only until a runner drains them");
-    expect(listOut).toContain("omega worker --watch");
+    expect(listOut).toContain("runner: none. This version of Omega has no runner for this queue: pending tasks stay queued");
+    expect(listOut).not.toContain("omega worker");
 
     const json = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await json.run("/offload another task --json");
@@ -1640,7 +1652,8 @@ describe("/offload — session handoff to the personal service", () => {
     expect(pushReceipt.offload.runner).toBe("not-armed");
     expect(pushReceipt.offload.recordOnly).toBe(true);
     expect(pushReceipt.offload.next).not.toContain("omega personal");
-    expect(pushReceipt.offload.next).toContain("omega worker --watch");
+    expect(pushReceipt.offload.next).toContain(runNow);
+    expect(pushReceipt.offload.next).not.toContain("omega worker --watch");
 
     await json.run("/offload review --json");
     expect(jsonLines(json.output())[1]).toMatchObject({ offloadReview: { ok: true, status: "pending", runner: "not-armed" } });
@@ -1687,7 +1700,7 @@ describe("/offload — session handoff to the personal service", () => {
     expect(h.output()).toContain(`the runner tries it again after ${retryAt}.`);
     const unarmed = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await unarmed.run("/offload review");
-    expect(unarmed.output()).toContain("no runner is armed, so nothing will retry it. Run directly with: omega worker --watch");
+    expect(unarmed.output()).toContain("This version of Omega has no runner for this queue, so nothing retries it. To run it now: omega run --spec");
     await unarmed.run("/offload review --json");
     expect(jsonLines(unarmed.output()).at(-1)).toMatchObject({
       offloadReview: { status: "pending", attempt: { count: 1, state: "not-started", retryAt, detail: "worker unreachable" } }

@@ -28,9 +28,9 @@
       "packages/core/src/harness-os/sandbox-conformance/run.ts:51-62": [{ "text": "/**", "sha": "ecd4731bd40f" }],
       "packages/core/src/harness-os/sandbox-conformance/service-cases.ts:25-33": [{ "text": "/** A per-environment server the cases launch: serves `body` on a port and echoes `startupLog`. */", "sha": "d7cf2d467b56" }],
       "packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-134": [{ "text": "const requestTermination = (): void => {", "sha": "9996e138d20f" }],
-      "packages/core/src/harness-os/sandbox-docker/run-args.ts:19-29": [{ "text": "const MINIMAL_CLI_ENV_KEYS = [", "sha": "07f5e225e3ed" }],
       "packages/core/src/harness-os/sandbox-docker/run-args.ts:193-208": [{ "text": "const args: string[] = [], request = restrictingEnvironmentRequest(input, \"projectEnvArgs's input\", (message) => new ContainerSandboxError(\"invalid_command\", message));", "sha": "e5fa358f79d8" }],
       "packages/core/src/harness-os/sandbox-docker/run-args.ts:196-211": [{ "text": "const args: string[] = [], request = restrictingEnvironmentRequest(input, \"projectEnvArgs's input\", (message) => new ContainerSandboxError(\"invalid_command\", message));", "sha": "eb964bb4276a" }],
+      "packages/core/src/harness-os/sandbox-docker/run-args.ts:20-30": [{ "text": "const MINIMAL_CLI_ENV_KEYS = [", "sha": "07f5e225e3ed" }],
       "packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:21-129": [{ "text": "/**", "sha": "a313b6d4fe53" }],
       "packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:26-58": [{ "text": "export function mapRuntimeFailure(result: RunContainerResult): ContainerSandboxErrorCode | undefined {", "sha": "5f86d4abd374" }],
       "packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:84-129": [{ "text": "export async function isContainerRuntimeAvailable(config: {", "sha": "b9cc8f15f8c3" }],
@@ -48,7 +48,7 @@
       "packages/core/src/harness-os/sdk/types.ts:139-148": [{ "text": "/**", "sha": "2f61a83f7008" }],
       "packages/core/src/sandbox-docker-preflight.ts:184-243": [{ "text": "/** Only Docker's userns option denotes remapping; unsupported or malformed info preserves prior behaviour. */", "sha": "fa966a4cce5c" }],
       "packages/core/src/sandbox-remote.ts:177-190": [{ "text": "/** Builds a {@link RemoteSandbox}; throws at once, before any machine exists, when the policy cannot be served (a policy without its own `provider` cannot). */", "sha": "1c39ba20ba4e" }],
-      "packages/core/src/sandbox.ts:6438-6468": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
+      "packages/core/src/sandbox.ts:6594-6624": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
     }
   }
 }

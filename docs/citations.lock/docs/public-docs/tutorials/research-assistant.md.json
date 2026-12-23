@@ -25,7 +25,7 @@
       "packages/core/src/society-runtime.ts:6336-6345": [{ "text": "// Check deps", "sha": "30246b12eab2" }],
       "packages/core/src/society-runtime.ts:6804-6819": [{ "text": "const collectContributions = (): void => {", "sha": "cc3bcf53dba2" }],
       "packages/core/src/tb-task-decomposition.ts:69-92": [{ "text": "const ROLE_ALIASES: Readonly<Record<string, SubtaskRole>> = {", "sha": "1912bb1414f4" }],
-      "packages/core/src/types.ts:1709-1710": [{ "text": "/** The spec of the agent that is running. */", "sha": "8f078d77482d" }],
+      "packages/core/src/types.ts:1711-1712": [{ "text": "/** The spec of the agent that is running. */", "sha": "8f078d77482d" }],
       "packages/core/src/web-research.ts:1171-1182": [{ "text": "annotations: withBuiltInToolIdentity(\"web_search\", {", "sha": "9b2d6c412a10" }],
       "packages/core/src/web-research.ts:1616-1633": [{ "text": "name: \"web_fetch\",", "sha": "743597f0c085" }],
       "packages/core/src/web-research.ts:599-604": [{ "text": "* The DEFAULT transport is deliberately not `fetch`: native fetch follows redirects and performs", "sha": "9f1b7d20013d" }],

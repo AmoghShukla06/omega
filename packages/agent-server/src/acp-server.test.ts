@@ -28,6 +28,7 @@ import {
   AcpServer,
   installAcpStdioGuard,
   createOmegaAcpBackend,
+  resolveOmegaAcpProvider,
   type AcpAgentBackend,
   type AcpSessionRecord,
   type AcpSessionUpdate,
@@ -1563,6 +1564,305 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(run.result.stopReason).toBe("end_turn");
     } finally {
       cleanup();
+    }
+  });
+});
+
+describe("resolveOmegaAcpProvider connect.json credential reading", () => {
+  function createChatStubFetch() {
+    let seenUrl: string | undefined;
+    let seenAuth: string | undefined;
+    let seenApiKeyHeader: string | undefined;
+    const stubFetch: typeof fetch = async (input, init) => {
+      seenUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      seenAuth = headers.get("authorization") ?? undefined;
+      seenApiKeyHeader = headers.get("x-api-key") ?? undefined;
+      if (seenUrl.includes("/v1/models")) {
+        return new Response(
+          JSON.stringify({ object: "list", data: [{ id: "groq/llama-3.3-70b-versatile", object: "model" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (seenUrl.includes("/api/chat")) {
+        return new Response(
+          JSON.stringify({
+            model: "llama3",
+            message: { role: "assistant", content: "ok" },
+            done: true,
+            prompt_eval_count: 1,
+            eval_count: 1
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-test",
+          object: "chat.completion",
+          created: 0,
+          model: "test-model",
+          choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    };
+    return {
+      stubFetch,
+      get seenUrl() { return seenUrl; },
+      get seenAuth() { return seenAuth; },
+      get seenApiKeyHeader() { return seenApiKeyHeader; }
+    };
+  }
+
+  function writeConnectStore(dir: string, credentials: Record<string, unknown>): void {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      `${JSON.stringify({ version: 1, tosAcknowledged: false, credentials }, null, 2)}\n`
+    );
+  }
+
+  it("reads the secret field written by omega login in connect.json", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-secret-"));
+    try {
+      const testCredential = ["test", "connect", "secret", "value"].join("-");
+      writeConnectStore(dir, {
+        groq: { vendor: "groq", authMode: "apiKey", secret: testCredential }
+      });
+      const stub = createChatStubFetch();
+      const provider = resolveOmegaAcpProvider({ env: { OMEGA_HOME: dir }, fetch: stub.stubFetch });
+      await provider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(stub.seenAuth).toBe(`Bearer ${testCredential}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads legacy apiKey entries and resolves google connect.json entries for OMEGA_BACKEND=google", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-compat-"));
+    try {
+      const googleSecret = ["test", "google", "secret", "value"].join("-");
+      const legacyKey = ["test", "legacy", "apikey", "value"].join("-");
+      writeConnectStore(dir, {
+        google: { vendor: "google", authMode: "apiKey", secret: googleSecret },
+        openrouter: { apiKey: legacyKey }
+      });
+
+      const googleStub = createChatStubFetch();
+      const googleProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_BACKEND: "google" },
+        fetch: googleStub.stubFetch
+      });
+      await googleProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(googleStub.seenAuth).toBe(`Bearer ${googleSecret}`);
+
+      const legacyStub = createChatStubFetch();
+      const legacyProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_BACKEND: "openrouter" },
+        fetch: legacyStub.stubFetch
+      });
+      await legacyProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(legacyStub.seenAuth).toBe(`Bearer ${legacyKey}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("prefers environment keys over stored connect.json keys for named models and auto-detection", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-precedence-"));
+    try {
+      const storedAnthropic = ["stored", "anthropic", "old"].join("-");
+      const storedOpenAi = ["stored", "openai", "old"].join("-");
+      const storedGroq = ["stored", "groq", "old"].join("-");
+      const envGroq = ["env", "groq", "fresh"].join("-");
+      writeConnectStore(dir, {
+        anthropic: { vendor: "anthropic", authMode: "apiKey", secret: storedAnthropic },
+        openai: { vendor: "openai", authMode: "apiKey", secret: storedOpenAi },
+        groq: { vendor: "groq", authMode: "apiKey", secret: storedGroq }
+      });
+
+      // Named model uses the provider's env key over its stored key.
+      const namedStub = createChatStubFetch();
+      const namedProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, GROQ_API_KEY: envGroq, OMEGA_MODEL: "groq:llama-3.3-70b-versatile" },
+        fetch: namedStub.stubFetch
+      });
+      await namedProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(namedStub.seenAuth).toBe(`Bearer ${envGroq}`);
+
+      // Auto-detection (even with OMEGA_MODEL_BASE_URL set) prefers an env key over stored keys for other providers.
+      const autoStub = createChatStubFetch();
+      const autoProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, GROQ_API_KEY: envGroq, OMEGA_MODEL_BASE_URL: "https://proxy.example.test/v1" },
+        fetch: autoStub.stubFetch
+      });
+      await autoProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(autoStub.seenAuth).toBe(`Bearer ${envGroq}`);
+      expect(autoStub.seenUrl).toContain("groq.com");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips oauth subscription entries in connect.json so they are never sent as raw API keys", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-oauth-"));
+    try {
+      const oauthToken = ["oauth", "subscription", "session"].join("-");
+      const envGroq = ["env", "groq", "key"].join("-");
+      writeConnectStore(dir, {
+        anthropic: { vendor: "anthropic", authMode: "oauth", secret: oauthToken },
+        openai: { vendor: "openai", authMode: "oauth", secret: oauthToken }
+      });
+
+      expect(() =>
+        resolveOmegaAcpProvider({
+          env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://proxy.example.test/v1" }
+        })
+      ).toThrow(/No Omega model provider configured/);
+
+      const stub = createChatStubFetch();
+      const provider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, GROQ_API_KEY: envGroq },
+        fetch: stub.stubFetch
+      });
+      await provider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(stub.seenAuth).toBe(`Bearer ${envGroq}`);
+      expect(stub.seenApiKeyHeader).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("isolates OMEGA_PROFILE connect.json without falling back to the base home", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-profile-"));
+    try {
+      const baseSecret = ["base", "profile", "secret"].join("-");
+      const workSecret = ["work", "profile", "secret"].join("-");
+      writeConnectStore(dir, {
+        groq: { vendor: "groq", authMode: "apiKey", secret: baseSecret }
+      });
+
+      // Active profile with no connect.json must not fall back to the base home's key.
+      expect(() =>
+        resolveOmegaAcpProvider({ env: { OMEGA_HOME: dir, OMEGA_PROFILE: "work" } })
+      ).toThrow(/No Omega model provider configured/);
+
+      // Active profile with its own connect.json uses only that profile's key.
+      writeConnectStore(path.join(dir, "profiles", "work"), {
+        groq: { vendor: "groq", authMode: "apiKey", secret: workSecret }
+      });
+      const stub = createChatStubFetch();
+      const provider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_PROFILE: "work" },
+        fetch: stub.stubFetch
+      });
+      await provider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(stub.seenAuth).toBe(`Bearer ${workSecret}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("checks ANTHROPIC_AUTH_TOKEN only after other provider env keys during auto-detection", async () => {
+    const authToken = ["anthropic", "auth", "token", "val"].join("-");
+    const envGroq = ["env", "groq", "wins"].join("-");
+    const stub = createChatStubFetch();
+    const provider = resolveOmegaAcpProvider({
+      env: { ANTHROPIC_AUTH_TOKEN: authToken, GROQ_API_KEY: envGroq },
+      fetch: stub.stubFetch
+    });
+    await provider.generate({ messages: [{ role: "user", content: "hi" }] });
+    expect(stub.seenAuth).toBe(`Bearer ${envGroq}`);
+    expect(stub.seenUrl).toContain("groq.com");
+  });
+
+  it("honors OMEGA_MODEL_BASE_URL and OPENAI_BASE_URL with a named model and stored OpenAI key, and fails closed without a key", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-baseurl-"));
+    try {
+      const storedOpenAi = ["stored", "openai", "proxy"].join("-");
+      // Without any matching key, never silently route to api.openai.com.
+      expect(() =>
+        resolveOmegaAcpProvider({
+          env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://my-gateway.example/v1", OMEGA_MODEL: "my-local-model" }
+        })
+      ).toThrow(/OMEGA_MODEL_BASE_URL/);
+
+      writeConnectStore(dir, {
+        openai: { vendor: "openai", authMode: "apiKey", secret: storedOpenAi }
+      });
+
+      const customStub = createChatStubFetch();
+      const customProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://my-gateway.example/v1", OMEGA_MODEL: "my-local-model" },
+        fetch: customStub.stubFetch
+      });
+      await customProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(customStub.seenUrl).toContain("my-gateway.example");
+      expect(customStub.seenAuth).toBe(`Bearer ${storedOpenAi}`);
+
+      const openAiStub = createChatStubFetch();
+      const openAiProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OPENAI_BASE_URL: "https://openai-proxy.example/v1", OMEGA_MODEL: "openai:my-model" },
+        fetch: openAiStub.stubFetch
+      });
+      await openAiProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(openAiStub.seenUrl).toContain("openai-proxy.example/v1/chat/completions");
+      expect(openAiStub.seenAuth).toBe(`Bearer ${storedOpenAi}`);
+
+      // A non-OpenAI named model (such as local Ollama) must still route to its own endpoint
+      // even when OMEGA_MODEL_BASE_URL and a stored OpenAI key are present.
+      const ollamaStub = createChatStubFetch();
+      const ollamaProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_MODEL_BASE_URL: "https://my-gateway.example/v1", OMEGA_MODEL: "ollama:llama3" },
+        fetch: ollamaStub.stubFetch
+      });
+      await ollamaProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(ollamaStub.seenUrl).toBe("http://localhost:11434/api/chat");
+      expect(ollamaStub.seenAuth).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("matches core provider env variable names and lets AGENTCC_API_KEY beat stored keys", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-envnames-"));
+    try {
+      const storedOld = ["stored", "old", "key"].join("-");
+      const envFresh = ["env", "fresh", "key"].join("-");
+      const gatewayKey = ["sk", "agentcc", "test", "key"].join("-");
+      writeConnectStore(dir, {
+        together: { vendor: "together", authMode: "apiKey", secret: storedOld },
+        perplexity: { vendor: "perplexity", authMode: "apiKey", secret: storedOld },
+        groq: { vendor: "groq", authMode: "apiKey", secret: storedOld }
+      });
+
+      const togetherStub = createChatStubFetch();
+      const togetherProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, TOGETHER_AI_API_KEY: envFresh, OMEGA_MODEL: "together:meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+        fetch: togetherStub.stubFetch
+      });
+      await togetherProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(togetherStub.seenAuth).toBe(`Bearer ${envFresh}`);
+
+      const pplxStub = createChatStubFetch();
+      const pplxProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, PPLX_API_KEY: envFresh, OMEGA_MODEL: "perplexity:sonar" },
+        fetch: pplxStub.stubFetch
+      });
+      await pplxProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(pplxStub.seenAuth).toBe(`Bearer ${envFresh}`);
+
+      const gwStub = createChatStubFetch();
+      const gwProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, AGENTCC_API_KEY: gatewayKey, OMEGA_MODEL: "groq:llama-3.3-70b-versatile" },
+        fetch: gwStub.stubFetch
+      });
+      await gwProvider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(gwStub.seenAuth).toBe(`Bearer ${gatewayKey}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

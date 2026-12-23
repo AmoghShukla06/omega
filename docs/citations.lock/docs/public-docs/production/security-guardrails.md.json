@@ -18,7 +18,7 @@
       "packages/core/src/runtime.ts:3448-3494": [{ "text": "adversarialVerifyRetries >= adversarialVerifyMaxRetries;", "sha": "ddcdd23dee41" }],
       "packages/core/src/runtime.ts:8759-8791": [{ "text": "// Arguments a wrapToolCall passes to `next` that differ from the ones the call was approved, guarded and authorized with", "sha": "c6681fae7949" }],
       "packages/core/src/types.ts:1202-1223": [{ "text": "* the review blocks. When it is absent, memory writes are not checked.", "sha": "eeec0255a540" }],
-      "packages/core/src/types.ts:2630-2651": [{ "text": "| \"tool.result.redacted\" | \"tool.result.screened\"", "sha": "d4467e47bda0" }],
+      "packages/core/src/types.ts:2639-2660": [{ "text": "| \"tool.result.redacted\" | \"tool.result.screened\"", "sha": "d4467e47bda0" }],
       "packages/core/src/workflow-guardrails.ts:21-35": [{ "text": "export function attachCarriedGuardrailChecks(registry: GuardrailCheckRegistry, agents: readonly CarriedAgent[], graph: AgentWorkflow): void {", "sha": "512a0f201a3a" }],
       "packages/core/src/workflow-guardrails.ts:6-9": [{ "text": "// Executable checks travel with the original spec by reference, never through JSON. Studio's bundle", "sha": "784e5b356b7f" }]
     }

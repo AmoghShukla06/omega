@@ -479,7 +479,13 @@ describe("ChatApp (Ink integration)", () => {
     stdin.write("\x10"); // Ctrl-P opens the command palette.
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("search commands"));
     stdin.write("review");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/review"));
+    // Wait for the palette's own search line and selected row: the header shows the folder, and in a checkout
+    // such as ~/work/review-x it contains "/review" before the search has been applied.
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("⌘ review");
+      expect(frame).toContain("▸ /review ");
+    });
     stdin.write("\r");
 
     await vi.waitFor(() => {

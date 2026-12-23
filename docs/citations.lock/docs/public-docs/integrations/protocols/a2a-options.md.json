@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/protocols/a2a-options.md": {
-      "packages/cli/src/a2a-command.ts:246-326": [{ "text": "async function a2aVerifyCard(args: string[]): Promise<number> {", "sha": "2d363044c810" }],
-      "packages/cli/src/a2a-command.ts:775-805": [{ "text": "async function a2aSignatureRotationHistoryFromReport(", "sha": "1fdc80f6b6ee" }],
-      "packages/cli/src/a2a-command.ts:866-900": [{ "text": "function a2aSignatureRotationAlertPlanRequested(args: string[]): boolean {", "sha": "c967f88bdb9a" }],
-      "packages/cli/src/a2a-command.ts:970-974": [{ "text": "function a2aSignatureRotationAlertDispatchStorePathFromArgs(args: string[]): string {", "sha": "bb0792260fd7" }],
+      "packages/cli/src/a2a-command.ts:247-327": [{ "text": "async function a2aVerifyCard(args: string[]): Promise<number> {", "sha": "2d363044c810" }],
+      "packages/cli/src/a2a-command.ts:776-806": [{ "text": "async function a2aSignatureRotationHistoryFromReport(", "sha": "1fdc80f6b6ee" }],
+      "packages/cli/src/a2a-command.ts:867-901": [{ "text": "function a2aSignatureRotationAlertPlanRequested(args: string[]): boolean {", "sha": "c967f88bdb9a" }],
+      "packages/cli/src/a2a-command.ts:971-975": [{ "text": "function a2aSignatureRotationAlertDispatchStorePathFromArgs(args: string[]): string {", "sha": "bb0792260fd7" }],
       "packages/core/src/a2a-client.ts:1090-1093": [{ "text": "const { card, response, url } = fetched;", "sha": "17d7b20c85de" }],
       "packages/core/src/a2a-client.ts:1096-1153": [{ "text": "async fetchExtendedAgentCard(", "sha": "656c3937b25e" }],
       "packages/core/src/a2a-client.ts:13-15": [{ "text": "/** Every A2A call is bounded; see {@link A2AHttpClientOptions.timeoutMs} and {@link A2AHttpClientOptions.maxResponseBytes}. */", "sha": "0891d4c58819" }],

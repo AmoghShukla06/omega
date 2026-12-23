@@ -27,7 +27,7 @@ describe("suspendTuiToShell", () => {
   it("restores terminal modes and redraws after SIGCONT", () => {
     let onContinue: (() => void) | undefined;
     const signalProcess: TuiSuspendProcess = {
-      once: vi.fn((_event, listener) => {
+      prependOnceListener: vi.fn((_event, listener) => {
         onContinue = listener;
       }),
       kill: vi.fn(() => true),
@@ -71,7 +71,7 @@ describe("suspendTuiToShell", () => {
     vi.useFakeTimers();
     try {
       const signalProcess: TuiSuspendProcess = {
-        once: vi.fn(),
+        prependOnceListener: vi.fn(),
         kill: vi.fn(() => true),
         off: vi.fn(),
       };
@@ -104,7 +104,7 @@ describe("suspendTuiToShell", () => {
     try {
       let onContinue: (() => void) | undefined;
       const signalProcess: TuiSuspendProcess = {
-        once: vi.fn((_event, listener) => {
+        prependOnceListener: vi.fn((_event, listener) => {
           onContinue = listener;
         }),
         kill: vi.fn(() => true),
@@ -129,7 +129,7 @@ describe("suspendTuiToShell", () => {
   it("does nothing when raw TTY suspension is unavailable", () => {
     const setRawMode = vi.fn();
     const signalProcess: TuiSuspendProcess = {
-      once: vi.fn(),
+      prependOnceListener: vi.fn(),
       kill: vi.fn(() => true),
     };
 
