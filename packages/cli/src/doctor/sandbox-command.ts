@@ -24,6 +24,7 @@ import {
   chatProjectNetworkSandbox,
   chatProjectSandboxOutcome,
   chatSandboxLineFor,
+  CHAT_LANDLOCK_OFF_CAUSE,
   CHAT_PROJECT_SPEC_FILE,
   type ChatProjectNetworkSandbox
 } from "../chat/sandbox-start-line.js";
@@ -51,6 +52,8 @@ export interface DoctorSandboxReport {
   readonly project: ChatProjectNetworkSandbox | null;
   /** Chat's own shell on Linux: its host mount-namespace support report (`/sandbox --json`'s `enforcement.shell.mountNamespace`), or null elsewhere. */
   readonly chatShellMountNamespace: SandboxMountNamespaceReport | null;
+  /** Whether writes of chat's own shell are kept in the workspace on Linux (Landlock); left out elsewhere and for a simulated host. */
+  readonly chatShellWrites?: "enforced" | "unenforced";
   /** Current runtime availability of chat's confined shell (distinct from static host support); null when not probed off Linux. */
   readonly chatShellAvailability?: {
     readonly available: boolean;
@@ -113,14 +116,16 @@ export function buildDoctorSandboxReport(
       chatShellAvailability = { available: true };
     }
   }
+  const chatShellWrites = mountNamespace !== undefined && io.sandboxShellMountNamespace === undefined ? receipt.enforcement.shell.writeConfinement : undefined;
   return {
     protocol: DOCTOR_SANDBOX_PROTOCOL,
     networkNone,
     project: project ?? null,
     chatShellMountNamespace: mountNamespace ?? null,
     chatShellAvailability,
+    ...(chatShellWrites !== undefined ? { chatShellWrites } : {}),
     shell,
-    line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined) ?? null,
+    line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined, undefined, shellOnHost && chatShellWrites === "unenforced") ?? null,
     ...(projectDocker !== undefined ? { projectDocker } : {})
   };
 }
@@ -227,6 +232,7 @@ function probeLinuxSocketCensusReadiness(workspaceRoot: string): string | undefi
   return undefined;
 }
 
+const CHAT_SHELL_WRITES_ROW = `chat's shell writes: not kept in the workspace (${CHAT_LANDLOCK_OFF_CAUSE})`;
 /** The human report, one fact per row. */
 export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorSandboxReport): string {
   const host = report.networkNone;
@@ -238,6 +244,7 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
     rows.push(`    ${resolvedShellRow(report.shell)}`);
     const shell = chatShellRow(report.chatShellMountNamespace, report.chatShellAvailability);
     if (shell !== undefined) rows.push(`    ${shell}`);
+    if (report.chatShellWrites === "unenforced") rows.push(`    ${CHAT_SHELL_WRITES_ROW}`);
     rows.push(`    chat notice: ${report.line ?? "no sandbox line (this host confines the local sandbox)"}`);
     return `${rows.join("\n")}\n`;
   }
@@ -256,6 +263,7 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
   rows.push(`    ${resolvedShellRow(report.shell)}`);
   const shell = chatShellRow(report.chatShellMountNamespace, report.chatShellAvailability);
   if (shell !== undefined) rows.push(`    ${shell}`);
+  if (report.chatShellWrites === "unenforced") rows.push(`    ${CHAT_SHELL_WRITES_ROW}`);
   const options = host.fixParts?.options ?? [];
   if (options.length > 0) {
     rows.push("    fix, any one of:");
@@ -307,7 +315,7 @@ const DOCTOR_HOST_SANDBOX_DETAILS = "omega doctor sandbox";
 
 /**
  * Plain `omega doctor`'s row for this host's sandbox: a warning exactly where `omega doctor sandbox` reports something
- * not enforced (a local network-"none" sandbox it cannot hold, or chat's shell without its Linux mount namespace),
+ * not enforced (a local network-"none" sandbox it cannot hold, or chat's shell without its Linux mount namespace or Landlock),
  * naming the cause, what is exposed and the host-wide fix where a kernel setting is the cause. Undefined where the host
  * confines both, so a host that confines adds no row. The remedy has no single command, so the row carries a `fixHint`.
  */
@@ -315,7 +323,8 @@ export function checkHostSandbox(report: DoctorSandboxReport): (DoctorCheckResul
   const host = report.networkNone;
   const mount = report.chatShellMountNamespace;
   const shellUnconfined = mount !== null && !mount.enforced;
-  if (host.enforceable && !shellUnconfined) return undefined;
+  const writesUnconfined = report.chatShellWrites === "unenforced" && !shellUnconfined;
+  if (host.enforceable && !shellUnconfined && !writesUnconfined) return undefined;
   const restriction = ownField(host, "restriction");
   const userNamespacesRestricted = restriction !== undefined || /restricts unprivileged user namespaces/u.test(mount?.reason ?? "");
   const findings: string[] = [];
@@ -324,6 +333,7 @@ export function checkHostSandbox(report: DoctorSandboxReport): (DoctorCheckResul
     const cause = userNamespacesRestricted ? "no user namespaces" : mount.reason?.startsWith("missing ") === true ? mount.reason : "no mount namespace";
     findings.push(`chat's shell runs without filesystem isolation (${cause}), so the home directory's credential stores stay readable`);
   }
+  if (writesUnconfined) findings.push(`chat's shell can change files outside the workspace (${CHAT_LANDLOCK_OFF_CAUSE})`);
   if (!host.enforceable) {
     findings.push(`a local sandbox with network "none" is not enforceable here (${host.shortReason ?? host.reason ?? "no mechanism"})`);
   }

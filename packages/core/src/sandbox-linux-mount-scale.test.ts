@@ -13,6 +13,7 @@ import {
   planLinuxMountConfinement,
   setLinuxMountProbeForTests,
   setLinuxProcNetUnixPathForTests,
+  setLinuxSocketCensusTmpPrefixForTests,
   setLinuxSocketCensusDirOwnerOverrideForTests
 } from "./sandbox-linux-mount-confinement.js";
 
@@ -60,6 +61,8 @@ function staleSocket(socketPath: string): void {
   ]);
 }
 
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+setLinuxSocketCensusTmpPrefixForTests("omega-scale-");
 afterEach(async () => {
   setLinuxProcNetUnixPathForTests(undefined);
   setLinuxSocketCensusDirOwnerOverrideForTests(undefined);
