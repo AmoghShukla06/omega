@@ -10,6 +10,9 @@ const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
 const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
 const ALT_SCREEN_ENABLE = "\x1b[?1049h";
 const ALT_SCREEN_DISABLE = "\x1b[?1049l";
+// Ink hides the cursor for as long as the chat runs.
+const CURSOR_SHOW = "\x1b[?25h";
+const CURSOR_HIDE = "\x1b[?25l";
 
 export interface TuiSuspendProcess {
   prependOnceListener(event: "SIGCONT", listener: () => void): unknown;
@@ -27,6 +30,10 @@ export const TUI_SUSPEND_FALLBACK_MS = 250;
 export interface SuspendTuiToShellOptions {
   readonly stdout?: TtyControlStream;
   readonly isRawModeSupported: boolean;
+  /**
+   * The terminal's own switch (`stdin.setRawMode`). The one of Ink's `useStdin` counts who asked for raw mode and
+   * leaves the terminal as it is while a key hook is mounted, so after `fg` the chat would get whole lines, not keys.
+   */
   readonly setRawMode: (enabled: boolean) => void;
   readonly fullscreen?: boolean;
   readonly mouseEnabled?: boolean;
@@ -52,6 +59,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     if (options.fullscreen === true) {
       writeTtyControlSequence(stdout, ALT_SCREEN_ENABLE);
     }
+    writeTtyControlSequence(stdout, CURSOR_HIDE);
     writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE);
     enableKeyboardEnhance(stdout);
     if (options.mouseEnabled === true) {
@@ -71,6 +79,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     if (options.fullscreen === true) {
       writeTtyControlSequence(stdout, ALT_SCREEN_DISABLE);
     }
+    writeTtyControlSequence(stdout, CURSOR_SHOW);
     // Ahead of Ink's own SIGCONT listener, which paints: the chat must be back on its own screen first, or
     // that frame lands on the shell's.
     signalProcess.prependOnceListener("SIGCONT", onContinue);

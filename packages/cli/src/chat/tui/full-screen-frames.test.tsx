@@ -463,6 +463,69 @@ async function openChat(stdout: ScreenStdout, stdin: QuietStdin): Promise<TuiEve
   return handlers!;
 }
 describe("full-screen chat", () => {
+  it("hands the terminal to the shell on Ctrl-Z and takes it back on fg", async () => {
+    const [columns, rows] = [90, 30];
+    const [stdout, stdin] = [new ScreenStdout(columns, rows), new QuietStdin()];
+    let raw = false;
+    vi.spyOn(stdin, "setRawMode").mockImplementation((...[on]: unknown[]) => {
+      raw = on === true;
+    });
+    /** The cursor and its row on a terminal that got `written`. */
+    const cursorAfter = async (written: string) => {
+      const terminal = new Terminal({
+        cols: columns,
+        rows,
+        allowProposedApi: true,
+        convertEol: true,
+      });
+      await new Promise<void>((resolve) => terminal.write(written, resolve));
+      const { cursorX, cursorY } = terminal.buffer.active;
+      const row = terminal.buffer.active.getLine(cursorY)?.translateToString(true) ?? "";
+      terminal.dispose();
+      const visible = written.lastIndexOf(`${ESC}[?25h`) > written.lastIndexOf(`${ESC}[?25l`);
+      return { visible, before: row.slice(0, cursorX).replace(/^\W+/u, "") };
+    };
+    const inTheDraft = { visible: true, before: "draft" };
+    await openChat(stdout, stdin);
+    stdin.type("draft");
+    await vi.waitFor(
+      async () => expect(await cursorAfter(stdout.written)).toEqual(inTheDraft),
+      patient,
+    );
+    expect(raw).toBe(true);
+
+    let stopped: { readonly raw: boolean; readonly written: string } | undefined;
+    let resumed: typeof stopped;
+    vi.spyOn(process, "kill").mockImplementation(() => {
+      // The process stands still here, until the shell's fg.
+      stopped = { raw, written: stdout.written };
+      process.emit("SIGCONT");
+      resumed = { raw, written: stdout.written };
+      return true;
+    });
+    stdin.type("\u001a");
+    await vi.waitFor(() => expect(resumed).toBeDefined(), patient);
+    expect(stopped?.raw).toBe(false);
+    expect((await cursorAfter(stopped!.written)).visible).toBe(true);
+    // Keys reach the chat one by one again, and the first frame has the cursor back in the draft.
+    expect(resumed?.raw).toBe(true);
+    expect(await cursorAfter(resumed!.written)).toEqual(inTheDraft);
+  });
+  it("shows the shell a cursor when the chat hides its own", async () => {
+    const stdout = new ScreenStdout(40, 8);
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    stdout.write(`${ESC}[?25l`);
+    suspendTuiToShell({
+      stdout,
+      isRawModeSupported: true,
+      setRawMode: () => {},
+      fullscreen: true,
+      onResume: () => {},
+    });
+    expect(stdout.take().endsWith(`${ESC}[?1049l${ESC}[?25h`)).toBe(true);
+    process.emit("SIGCONT");
+    expect(stdout.take()).toContain(`${ESC}[?1049h${ESC}[?25l`);
+  });
   it("shows every row of a command with tabs, in place, through whole repaints and a resize", async () => {
     let now = 1_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);

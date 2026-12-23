@@ -255,7 +255,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,9 +375,65 @@ export default class Ink {
+@@ -355,9 +375,70 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
@@ -282,6 +282,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
 +    // terminal) repaints all of it. Never clears the scrollback, which holds only the person's own output.
 +    paintScreen(before = '') {
 +        const { stdout } = this.options;
++        this.log.setCursorPosition(this.cursorPosition);
 +        const output = this.lastOutput;
 +        const { columns, rows } = stdout;
 +        const lines = output.split('\n');
@@ -311,6 +312,10 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
 +        const sync = shouldSynchronize(stdout);
 +        stdout.write((sync ? bsu : '') + frame);
 +        this.log.sync(this.lastOutputToRender);
++        // The log counts up from a line below the last one, which a frame that fills the terminal does not have.
++        if (this.cursorPosition !== undefined) {
++            stdout.write(ansiEscapes.cursorTo(this.cursorPosition.x, this.cursorPosition.y));
++        }
 +        if (sync) {
 +            stdout.write(esu);
 +        }
@@ -322,12 +327,11 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +448,12 @@ export default class Ink {
+@@ -372,6 +453,11 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
 +        if (this.screen !== undefined) {
-+            this.log.setCursorPosition(this.cursorPosition);
 +            this.screen = {};
 +            this.paintScreen(data);
 +            return;
@@ -335,21 +339,20 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +486,13 @@ export default class Ink {
+@@ -404,6 +490,12 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
 +        if (this.screen !== undefined) {
 +            this.options.stderr.write(data);
 +            this.screen = {};
-+            this.log.setCursorPosition(this.cursorPosition);
 +            this.paintScreen();
 +            return;
 +        }
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -456,6 +545,7 @@ export default class Ink {
+@@ -456,6 +548,7 @@ export default class Ink {
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
          this.unsubscribeExit();
@@ -357,7 +360,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +634,9 @@ export default class Ink {
+@@ -544,6 +637,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {

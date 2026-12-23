@@ -1417,7 +1417,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
   // the transcript <Static> remounted (the editor scribbled over the frame). Re-entry guarded;
   // `editLineInEditor` is fail-soft (missing editor / IO error returns the draft unchanged).
-  const { setRawMode, isRawModeSupported } = useStdin();
+  const { stdin, setRawMode, isRawModeSupported } = useStdin();
   const editorOpenRef = useRef(false);
   const mouseOverlayActiveRef = useRef(false);
   const preAccessSnapshotRef = useRef<{
@@ -1472,7 +1472,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const suspendToShell = (): boolean => suspendTuiToShell({
     stdout,
     isRawModeSupported,
-    setRawMode,
+    setRawMode: (enabled) => { stdin.setRawMode(enabled); },
     fullscreen,
     mouseEnabled: mouseOverlayActiveRef.current,
     onResume: () => {
