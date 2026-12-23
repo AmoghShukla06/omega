@@ -31,7 +31,7 @@
       "packages/core/src/model-token-count.ts:40-48": [{ "text": "/**", "sha": "fe76627eca8b" }],
       "packages/core/src/models.ts:10212-10235": [{ "text": "* Whether {@link createProviderFromModel} routes `vendor:` by hand (`anthropic:`, `claude:` and the", "sha": "1dd4f40d584c" }],
       "packages/core/src/models.ts:10331-10342": [{ "text": "fetch: route.fetch(options.fetch ?? globalModelFetch(), retry)", "sha": "caca0ce6e276" }],
-      "packages/core/src/models.ts:10582-10605": [{ "text": "function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions, direct: boolean): boolean {", "sha": "3d97adfa0aa9" }],
+      "packages/core/src/models.ts:10582-10605": [{ "text": "function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions, direct: boolean): boolean {", "sha": "944f588d5487" }],
       "packages/core/src/models.ts:1164": [{ "text": "declareOpenRouterAnthropicCacheDefault(this, options, Object.hasOwn(this.options, \"baseUrl\") && this.isDirectOpenRouter());", "sha": "c332679b1f68" }],
       "packages/core/src/models.ts:1171-1185": [{ "text": "// (`openai/gpt-5.5:nitro`) reads its base model's limits; any other host keeps the id as is.", "sha": "0b9e50342fda" }, { "text": "// (`openai/gpt-5.5:nitro`) reads its base model's limits; any other host keeps the id as is.", "sha": "0b9e50342fda" }],
       "packages/core/src/models.ts:1288-1290": [{ "text": "...signalInit(call.signal)", "sha": "a28a17e2b212" }],
