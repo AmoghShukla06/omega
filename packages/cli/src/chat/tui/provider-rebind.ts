@@ -33,6 +33,7 @@ import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-bil
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import { coreRouteProvider } from "../../run-spec-file.js";
 import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js";
+import type { ManagedLoginMethod } from "../managed-settings.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -40,6 +41,7 @@ export interface TuiResolvedProviderRebind {
   readonly providerId: string;
   readonly provider: ModelProvider;
   readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
+  readonly loginMethod?: ManagedLoginMethod;
 }
 
 export type TuiProviderRebindResolution =
@@ -151,6 +153,7 @@ export async function resolveTuiConnectProviderRebind(
             providerId: provider.id,
             provider,
             source: "connect",
+            loginMethod: "gateway",
           },
         };
       } catch {
@@ -159,6 +162,12 @@ export async function resolveTuiConnectProviderRebind(
     }
     return { ok: false, reason: resolved.reason };
   }
+  const connectLoginMethod: ManagedLoginMethod =
+    resolved.source === "local"
+      ? "custom"
+      : resolved.authMode === "oauth"
+        ? "oauth-browser"
+        : "api-key";
   return {
     ok: true,
     rebind: {
@@ -167,6 +176,7 @@ export async function resolveTuiConnectProviderRebind(
       providerId: resolved.provider.id,
       provider: resolved.provider,
       source: "connect",
+      loginMethod: connectLoginMethod,
     },
   };
 }
@@ -260,7 +270,7 @@ export async function resolveTuiProviderRebind(
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     });
-    return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin" } };
+    return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin", loginMethod: "gateway" } };
   }
   if (isTuiConnectVendor(options.vendor)) {
     return await resolveTuiConnectProviderRebind(options);
@@ -315,6 +325,7 @@ export async function resolveTuiProviderRebind(
       providerId: resolved.provider.id,
       provider: resolved.provider,
       source: "custom",
+      loginMethod: "custom",
     },
   };
 }

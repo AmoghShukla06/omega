@@ -16,7 +16,10 @@ import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authCommand } from "../../auth-command.js";
 import { decorateTurnError } from "../auth-error-hint.js";
-import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
+import {
+  inferActiveManagedLoginMethod,
+  setManagedSettingsSystemPathForTests,
+} from "../managed-settings.js";
 import { repairProjectChatBackendOnLogout } from "../config.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES, resolveConnectBackend } from "../../connect/backend.js";
 import {
@@ -1359,7 +1362,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
         JSON.stringify({
           id: "cmpl-1",
           model: "gpt-5-mini",
-          choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+          choices: [
+            { index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" },
+          ],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -1387,11 +1392,10 @@ describe("live session credential invalidation, redaction, and logout hardening"
       });
 
       // Tighten managed policy mid-session and rotate key so rebind runs in invalidateCredentials and pre-turn.
-      writeFileSync(
-        policyFile,
-        JSON.stringify({ models: { denylist: ["openai/*"] } }),
-        { encoding: "utf8", mode: 0o600 },
-      );
+      writeFileSync(policyFile, JSON.stringify({ models: { denylist: ["openai/*"] } }), {
+        encoding: "utf8",
+        mode: 0o600,
+      });
       await store.setCredential({
         vendor: "openai",
         authMode: "apiKey",
@@ -1404,10 +1408,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
 
       const hitsBefore = hits.length;
       controller.submit("ping after policy tighten");
-      await vi.waitFor(
-        () => expect(messages.join("\n")).toMatch(/blocked by managed policy/i),
-        { timeout: 10_000 },
-      );
+      await vi.waitFor(() => expect(messages.join("\n")).toMatch(/blocked by managed policy/i), {
+        timeout: 10_000,
+      });
       expect(hits.length).toBe(hitsBefore);
     } finally {
       await controller.stop?.();
@@ -1636,5 +1639,142 @@ describe("live session credential invalidation, redaction, and logout hardening"
     expect((await store.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
     inst.unmount();
+  });
+
+  it("handles snowflake and snowflake-cortex credentials cleanly across env and stored sources", async () => {
+    const home = makeTempDir("omega-pr-c-snowflake-");
+    const envPat1: NodeJS.ProcessEnv = {
+      HOME: home,
+      OMEGA_HOME: home,
+      SNOWFLAKE_ACCOUNT: "acme-west",
+      SNOWFLAKE_PAT: ["sf", "pat", "first", "112233445566"].join("-"),
+    };
+    const snapAlias = await resolveLiveCredentialSnapshot("snowflake", envPat1);
+    const snapCanonical = await resolveLiveCredentialSnapshot("snowflake-cortex", envPat1);
+    expect(snapAlias.present).toBe(true);
+    expect(snapAlias.source).toBe("env");
+    expect(snapCanonical.present).toBe(true);
+    expect(snapAlias.fingerprint).toBe(snapCanonical.fingerprint);
+
+    const rotated = await checkLiveCredentialBeforeTurn({
+      vendor: "snowflake",
+      previousSnapshot: snapAlias,
+      env: {
+        ...envPat1,
+        SNOWFLAKE_PAT: ["sf", "pat", "second", "665544332211"].join("-"),
+      },
+    });
+    expect(rotated.status).toBe("changed");
+
+    const removed = await checkLiveCredentialBeforeTurn({
+      vendor: "snowflake",
+      previousSnapshot: rotated.status === "changed" ? rotated.snapshot : snapAlias,
+      env: { HOME: home, OMEGA_HOME: home, SNOWFLAKE_ACCOUNT: "acme-west" },
+    });
+    expect(removed.status).toBe("removed");
+  });
+
+  it("enforces managed auth.allowedProviders and auth.forceLoginMethod on live credential rebind", async () => {
+    const home = makeTempDir("omega-pr-c-auth-policy-rebind-");
+    const ws = makeTempDir("omega-pr-c-auth-policy-rebind-ws-");
+    const policyFile = path.join(home, "managed-settings.json");
+    writeFileSync(policyFile, JSON.stringify({}), { encoding: "utf8", mode: 0o600 });
+    setManagedSettingsSystemPathForTests(policyFile);
+    const env: NodeJS.ProcessEnv = {
+      HOME: home,
+      OMEGA_HOME: home,
+      OMEGA_MODELS_DEV_REFRESH: "0",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+    const store = new OmegaConnectStore({ env });
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["sk", "authpol", "first", "11112222"].join("-")),
+    });
+
+    const hits: string[] = [];
+    const stubFetch = (async (input: RequestInfo | URL) => {
+      hits.push(String(input instanceof Request ? input.url : input));
+      return new Response(
+        JSON.stringify({
+          id: "cmpl-1",
+          model: "gpt-5-mini",
+          choices: [
+            { index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const messages: string[] = [];
+    const controller = createLiveTuiController({
+      args: ["--no-society-auto", "--backend", "openai", "--model", "gpt-5-mini"],
+      workspaceRoot: ws,
+      io: { env, fetch: stubFetch },
+    });
+    try {
+      await controller.start({
+        onMessage: (m) => {
+          messages.push(m.text);
+        },
+        onStreamDelta: () => {},
+        onStreamEnd: () => {},
+        onTool: () => {},
+        onThinking: () => {},
+        onStatus: () => {},
+        onApproval: () => {},
+        onModelOptions: () => {},
+        onExit: () => {},
+      });
+
+      // Tighten managed auth policy to require oauth-browser while rotating to a new API key.
+      writeFileSync(
+        policyFile,
+        JSON.stringify({
+          auth: { forceLoginMethod: "oauth-browser", allowedProviders: ["openai"] },
+        }),
+        { encoding: "utf8", mode: 0o600 },
+      );
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(["sk", "authpol", "second", "33334444"].join("-")),
+      });
+
+      const inv = await controller.invalidateCredentials?.(["openai"]);
+      expect(inv?.invalidatedActive).toBe(true);
+      expect(inv?.note).toMatch(/managed policy|oauth-browser/i);
+
+      const hitsBefore = hits.length;
+      controller.submit("ping after auth policy tighten");
+      await vi.waitFor(() => expect(messages.join("\n")).toMatch(/blocked by managed policy/i), {
+        timeout: 10_000,
+      });
+      expect(hits.length).toBe(hitsBefore);
+    } finally {
+      await controller.stop?.();
+    }
+  });
+
+  it("infers active managed login method from connect.json authMode", async () => {
+    const home = makeTempDir("omega-pr-c-infer-authmode-");
+    const env: NodeJS.ProcessEnv = { HOME: home, OMEGA_HOME: home };
+    const store = new OmegaConnectStore({ env });
+
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "oauth",
+      secret: new RedactedSecret(["oauth", "token", "infer", "11112222"].join("-")),
+    });
+    expect(inferActiveManagedLoginMethod({ backend: "openai", env })).toBe("oauth-browser");
+
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(["sk", "apikey", "infer", "33334444"].join("-")),
+    });
+    expect(inferActiveManagedLoginMethod({ backend: "openai", env })).toBe("api-key");
   });
 });

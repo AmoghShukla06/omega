@@ -6,10 +6,14 @@ import {
   CONNECT_VENDORS,
   VENDOR_PROFILES,
   vendorEnvApiKey,
+  vendorForBackend,
 } from "../../connect/backend.js";
 import { readProviderKeyFile } from "../../connect/key-file.js";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
-import { overlayBackendUnavailable, overlayProviderKey } from "../../connect/model-registry-providers.js";
+import {
+  overlayBackendUnavailable,
+  overlayProviderKey,
+} from "../../connect/model-registry-providers.js";
 import { ollamaHostBaseUrl } from "../../connect/ollama-host.js";
 import { resolveOAuthProviderConfig } from "../../connect/providers.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
@@ -45,7 +49,11 @@ export function isCredentialCheckedVendor(vendor: string | undefined): boolean {
 const SESSION_FINGERPRINT_SALT = randomBytes(16);
 
 function hashFingerprint(parts: readonly string[]): string {
-  return scryptSync(parts.join("\u0000"), SESSION_FINGERPRINT_SALT, 32, { N: 1024, r: 8, p: 1 }).toString("hex");
+  return scryptSync(parts.join("\u0000"), SESSION_FINGERPRINT_SALT, 32, {
+    N: 1024,
+    r: 8,
+    p: 1,
+  }).toString("hex");
 }
 
 function registerSafeSecrets(values: readonly string[]): void {
@@ -94,10 +102,14 @@ export async function resolveLiveCredentialSnapshot(
   env: NodeJS.ProcessEnv = process.env,
   options: { readonly readCustomProviders?: (path: string) => string } = {},
 ): Promise<LiveCredentialSnapshot> {
-  const normalized = vendor.trim().toLowerCase();
-  if (!isCredentialCheckedVendor(normalized)) {
-    return { present: true, fingerprint: `keyless:${normalized}`, source: "none" };
+  const rawNormalized = vendor.trim().toLowerCase();
+  if (!isCredentialCheckedVendor(rawNormalized)) {
+    return { present: true, fingerprint: `keyless:${rawNormalized}`, source: "none" };
   }
+  const normalized =
+    rawNormalized === "gateway" || rawNormalized === "future-agi" || rawNormalized === "bedrock"
+      ? rawNormalized
+      : (vendorForBackend(rawNormalized) ?? rawNormalized);
 
   if (normalized === "gateway" || normalized === "future-agi") {
     const envBaseUrl = env["OMEGA_MODEL_BASE_URL"]?.trim();

@@ -515,7 +515,7 @@ import { createChatOperatorState, describePermissionMode, operatorSnapshot, appl
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
+import { checkManagedLoginPolicy, checkManagedModePolicy, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -8718,7 +8718,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (!rebound.ok) {
                 throw new Error(rebound.reason);
               }
-              const policyRefusal = managedModelRefusal(turnEnv, rebound.rebind.model, rebound.rebind.vendor, "Model rebind");
+              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind");
               if (policyRefusal !== undefined) {
                 liveProvider = undefined;
                 committedLiveProvider = undefined;
@@ -8762,7 +8762,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
                   throw new Error(rebound.reason);
                 }
-                const policyRefusal = managedModelRefusal(turnEnv, rebound.rebind.model, rebound.rebind.vendor, "Model rebind");
+                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind");
                 if (policyRefusal !== undefined) {
                   liveProvider = undefined;
                   committedLiveProvider = undefined;
@@ -15152,7 +15152,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
         });
         if (rebound.ok) {
-          const policyRefusal = managedModelRefusal(controllerEnv, rebound.rebind.model, rebound.rebind.vendor, "Model rebind");
+          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind");
           if (policyRefusal !== undefined) {
             liveProvider = undefined;
             committedLiveProvider = undefined;
@@ -15921,3 +15921,26 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+
+/** Enforce both managed model policy and managed login policy (allowedProviders + login method + org) on credential rebind. */
+function managedCredentialRebindRefusal(
+  env: NodeJS.ProcessEnv,
+  rebind: TuiResolvedProviderRebind,
+  action: string,
+): string | undefined {
+  const modelRefusal = managedModelRefusal(env, rebind.model, rebind.vendor, action);
+  if (modelRefusal !== undefined) return modelRefusal;
+  const loaded = loadManagedSettings(env);
+  if (loaded.failClosed === true) {
+    return `${action} is blocked because managed settings failed closed.`;
+  }
+  const method =
+    rebind.loginMethod ?? inferActiveManagedLoginMethod({ backend: rebind.vendor, env });
+  const orgId = env["OMEGA_ORG_ID"]?.trim();
+  const loginCheck = checkManagedLoginPolicy(loaded.settings, {
+    provider: rebind.vendor,
+    ...(method !== undefined ? { method } : {}),
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
+  });
+  return loginCheck.allowed ? undefined : loginCheck.reason;
+}
