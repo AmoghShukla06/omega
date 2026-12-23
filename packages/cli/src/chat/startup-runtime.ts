@@ -167,7 +167,7 @@ export interface ChatStartupRuntime {
    * The `--model` name as typed (trimmed) when it names a different id than {@link model} (`fable`), else absent.
    * A person reads both as `claude-fable-5-1 (from fable)` (`session-model-label.ts`).
    */
-  readonly requestedModel?: string;
+  readonly requestedModel?: string; /** With `--json`: the line of `projectModelLine`. */ readonly projectModelLine?: string;
   readonly activeProviderId: string;
   readonly chatVendor: ConnectVendor | undefined;
   readonly liveTerminalUx: ChatStartupLiveTerminalUx;
@@ -545,7 +545,7 @@ export async function resolveChatStartupRuntime(
     model,
     status: "ready",
     reason: "startup-resolved"
-  });
+  }); const projectModel = json ? projectModelLine({ cfgArgs, model, env: profileResolution.env }) : undefined;
   return {
     ok: true,
     runtime: {
@@ -559,7 +559,7 @@ export async function resolveChatStartupRuntime(
       provider,
       model,
       ...(autoModel ? { autoModel: true } : {}),
-      ...(requested !== undefined ? { requestedModel: requested.name } : {}),
+      ...(requested !== undefined ? { requestedModel: requested.name } : {}), ...(projectModel !== undefined ? { projectModelLine: projectModel } : {}),
       activeProviderId,
       chatVendor,
       liveTerminalUx,
@@ -786,3 +786,5 @@ export function withProjectProfile(text: string, profile: ChatProfileSelection |
   if (profile?.source !== "project") return text;
   return text.replaceAll("omega permissions trust-directory", `OMEGA_PROFILE=${profile.name} omega permissions trust-directory`);
 }
+
+import { projectModelLine } from "./project-model-notice.js";
