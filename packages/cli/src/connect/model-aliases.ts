@@ -39,11 +39,10 @@ const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, strin
     qwen: "qwen-max",
     "qwen-max": "qwen-max",
     "qwen-plus": "qwen-plus",
-    "qwen-turbo": "qwen-turbo",
   },
   moonshot: {
-    kimi: "kimi-k2-0711-preview",
-    "kimi-k2": "kimi-k2-0711-preview",
+    kimi: "kimi-k3.1-pro",
+    "kimi-k2": "kimi-k3.1-pro",
   },
   zai: {
     glm: "glm-4.6",
@@ -54,7 +53,7 @@ const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, strin
   perplexity: {
     sonar: "sonar",
     "sonar-pro": "sonar-pro",
-    "sonar-reasoning": "sonar-reasoning",
+    "sonar-reasoning": "sonar-reasoning-pro",
   },
 };
 
