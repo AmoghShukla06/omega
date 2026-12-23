@@ -50,12 +50,14 @@ export function modelCostAttributes(request: TraceEvent, response: TraceEvent | 
   return usd === undefined ? {} : { "omega.usage.cost_usd": usd };
 }
 
-export function runCostAttributes(events: readonly TraceEvent[]): JsonObject {
+/** `modelCallEnd`, when given, must give what `findModelCallEnd(request, events)` gives. */
+export function runCostAttributes(events: readonly TraceEvent[],
+  modelCallEnd: (request: TraceEvent) => TraceEvent | undefined = (request) => findModelCallEnd(request, events)): JsonObject {
   let usd = 0;
   let complete = true;
   for (const request of events) {
     if (request.kind !== "model.requested") continue;
-    const cost = callCost(request, findModelCallEnd(request, events));
+    const cost = callCost(request, modelCallEnd(request));
     usd += cost.usd ?? 0;
     complete &&= cost.complete;
   }
