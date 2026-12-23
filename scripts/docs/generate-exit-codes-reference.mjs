@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1734-1735`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1762-1763`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],

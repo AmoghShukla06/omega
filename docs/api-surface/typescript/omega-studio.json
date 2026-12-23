@@ -105,7 +105,7 @@
   {"id":"typescript:omega-studio/index/StudioWatchOptions","kind":"interface","signature":"8c7ec78bd3cc1164","doc":"5584b201ee406fa4","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/StudioWorkerExited","kind":"class","signature":"3b70050bf830975a","doc":"46036b494b4aca77","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/StudioWorkerHost","kind":"class","signature":"a7a53e10102e9ff0","doc":"8cd9d6be509e1978","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
-  {"id":"typescript:omega-studio/index/StudioWorkerHostOptions","kind":"interface","signature":"730ff0cd6d023409","doc":"2c3721f7196812c8","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
+  {"id":"typescript:omega-studio/index/StudioWorkerHostOptions","kind":"interface","signature":"da0de26d5ec43d56","doc":"d58bf14893c43fcc","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/StudioWorkerTarget","kind":"type","signature":"7a393f5c921fae54","doc":"939c7c339e436ff9","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/StudioWorkflowApp","kind":"interface","signature":"210f07d1ff87e803","doc":"fcd632439b238d64","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/StudioWorkflowFixture","kind":"interface","signature":"bdafb727076bf745","doc":"a917e040326504d1","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},

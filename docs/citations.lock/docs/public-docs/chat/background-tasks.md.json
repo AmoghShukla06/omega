@@ -101,7 +101,7 @@
       "packages/cli/src/chat/tui/components/SocietyWatchOverlay.tsx:1-12": [{ "text": "/**", "sha": "d0a6e4dc37f6" }],
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-6": [{ "text": "/**", "sha": "74b2e0b2c0f7" }],
       "packages/cli/src/chat/tui/keybindings.ts:57": [{ "text": "{ keys: \"⌃A\", action: \"watch the society — per-member activity (while a society runs)\" },", "sha": "2e5c7a73b736" }],
-      "packages/cli/src/chat/tui/live-controller.ts:10051-10085": [{ "text": "const fanOutPlan = societyFanOutPlan({", "sha": "6964b095bc37" }],
+      "packages/cli/src/chat/tui/live-controller.ts:10051-10085": [{ "text": "const fanOutPlan = societyFanOutPlan({", "sha": "cecbb9c9c899" }],
       "packages/cli/src/chat/tui/live-controller.ts:1712-1737": [{ "text": "", "sha": "764f976275de" }],
       "packages/cli/src/chat/tui/live-controller.ts:1715-1740": [{ "text": "* launch routing defaults to the society AUTO triple (gate-decided engagement, elastic-capable", "sha": "5edbd961b5f9" }],
       "packages/cli/src/chat/tui/live-controller.ts:5160-5162": [{ "text": "// The repo's `.omega` stores are read only in a trusted folder (`workspaceOmegaStoresTrusted`, read fresh). In any", "sha": "a64179b4be75" }],

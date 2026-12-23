@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5138,
+    "filesScanned": 5149,
     "variables": 663,
     "documented": 529,
     "undocumented": 134,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 689,
+    "readSites": 691,
     "namedSites": 862
   },
   "describedButNotFound": [
@@ -3302,7 +3302,8 @@
       ],
       "reads": [
         "packages/cli/src/chat/backend-resolution.ts:609",
-        "packages/cli/src/web-command.ts:192"
+        "packages/cli/src/web-command.ts:196",
+        "packages/cli/src/web-command.ts:523"
       ],
       "named": [],
       "literals": []
@@ -3551,7 +3552,7 @@
       ],
       "reads": [
         "packages/cli/src/code-worker-chat-runtime.ts:317",
-        "packages/cli/src/web-command.ts:1879"
+        "packages/cli/src/web-command.ts:1917"
       ],
       "named": [],
       "literals": []
@@ -5319,6 +5320,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:881",
         "packages/cli/src/chat/gateway-billed-cost.ts:517",
+        "packages/cli/src/society/tools-refused.ts:40",
         "packages/core/src/clth-fusion.ts:164"
       ],
       "named": [
@@ -5363,7 +5365,8 @@
         "packages/cli/src/cli-main.ts:7970",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
-        "packages/cli/src/web-command.ts:194",
+        "packages/cli/src/society/tools-refused.ts:39",
+        "packages/cli/src/web-command.ts:198",
         "packages/cli/src/worker-provider-pool.ts:159",
         "packages/core/src/clth-fusion.ts:157",
         "packages/model-chat-provider/src/index.ts:124",
@@ -6563,7 +6566,7 @@
         "packages/cli/src/runs-evaluate.ts:252",
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
-        "packages/cli/src/runs-remote.ts:581",
+        "packages/cli/src/runs-remote.ts:584",
         "packages/cli/src/runs-search-remote.ts:270",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:153",
@@ -6590,7 +6593,7 @@
         "packages/cli/src/runs-evaluate.ts:252",
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
-        "packages/cli/src/runs-remote.ts:581",
+        "packages/cli/src/runs-remote.ts:584",
         "packages/cli/src/runs-search-remote.ts:270",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:153",
@@ -6604,7 +6607,7 @@
         "packages/cli/src/runs-evaluate.ts:271",
         "packages/cli/src/runs-feedback.ts:210",
         "packages/cli/src/runs-memory.ts:163",
-        "packages/cli/src/runs-remote.ts:650",
+        "packages/cli/src/runs-remote.ts:653",
         "packages/cli/src/runs-search-remote.ts:286",
         "packages/cli/src/runs-state.ts:169",
         "packages/cli/src/runs-watch.ts:167",

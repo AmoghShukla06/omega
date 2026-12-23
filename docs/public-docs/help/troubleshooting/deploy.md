@@ -238,7 +238,7 @@ ssh -L 8080:127.0.0.1:8080 you@server
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:348-387` and `packages/cli/src/web-command.ts:502-517`.
+`packages/cli/src/web-command.ts:369-408` and `packages/cli/src/web-command.ts:534-549`.
 
 </details>
 
