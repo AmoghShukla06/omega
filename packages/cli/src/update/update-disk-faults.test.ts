@@ -2,6 +2,7 @@
 // the one call each test names is made to fail.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -168,6 +169,36 @@ describe("an install in a container image's layer, which cannot be renamed", () 
     );
     expect(defaultProbeVersion(at.bin, at.env)).toBe("1.0.0");
     expect(readdirSync(path.dirname(live))).toEqual(["omega"]);
+  });
+});
+
+describe("an install in an image's layer that belongs to another account", () => {
+  it("is not copied, because it could not be removed afterwards", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may write it
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    chmodSync(live, 0o555);
+    disk.onRename = (from) => {
+      if (from === live) fail("EXDEV");
+    };
+    let copied = false;
+    const room = (): number => {
+      // Asked before npm runs, and once more only on the way to the copy.
+      copied = existsSync(path.join(path.dirname(live), "npm-ran"));
+      return 100 * MB;
+    };
+    const result = await install(at, {
+      freeBytes: room,
+      publishedSize: async () => void writeFileSync(path.join(path.dirname(live), "npm-ran"), ""),
+    });
+    chmodSync(live, 0o755);
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "the new copy could not be put in place (EACCES)",
+      oldCopyKept: true,
+    });
+    expect(copied).toBe(false);
+    expect(defaultProbeVersion(at.bin, at.env)).toBe("1.0.0");
   });
 });
 

@@ -613,6 +613,13 @@ describe("leftovers of updates that were stopped", () => {
     const kept = [beside(process.ppid, PACKAGE), beside(DEAD_PID + 1, "another-omega")];
     await attempt(0);
     expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([true, true, true]);
+    // Another account's, even where this one may delete it.
+    const { getuid } = process;
+    if (getuid === undefined) return; // Windows
+    process.getuid = () => getuid() + 1;
+    await attempt(2);
+    process.getuid = getuid;
+    expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([true, true, true]);
     await attempt(2);
     expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([false, true, true]);
   });

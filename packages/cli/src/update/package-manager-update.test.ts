@@ -616,6 +616,10 @@ describe("the launch refresh on a global npm install", () => {
     expect(cachedUpdateNotice(readUpdateCheckState(env))).toBe(notice);
     await update(["--check"], "1.0.1", "1.4.0"); // a check that installs nothing does not forget it
     expect(cachedUpdateNotice(readUpdateCheckState(env))).toBe(notice);
+    await update(["--check"], "1.0.1", "1.4.1"); // nothing is known about a newer version
+    expect(cachedUpdateNotice(readUpdateCheckState(env))).toBe(
+      "↑ omega 1.4.1 is available — run `omega update`",
+    );
     const text = await update([], "1.0.1", "1.4.0");
     expect(text).toContain("✓ updated omega 1.0.1 → 1.4.0.");
     expect(text).toContain(
