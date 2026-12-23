@@ -67,7 +67,7 @@ describe("createSecondSignal", () => {
     const handlers = countHandlers();
     const second = createSecondSignal();
     second.stopping();
-    expect(handlers()).toEqual([0, 0]);
+    await vi.waitFor(() => expect(handlers()).toEqual([0, 0]));
     const late = held();
     const running = second.command(late.run);
     expect(handlers()).toEqual([1, 1]);
@@ -170,6 +170,7 @@ describe("createSecondSignal", () => {
       processes = now;
     });
     second.stopping();
+    await sleep(100); // it first waits for signals that have arrived
     expect(handlers()).toEqual([handled, handled]);
   });
 
@@ -235,8 +236,55 @@ describe("createSecondSignal", () => {
     const service = group();
     await second.command(async (started) => started(service.id));
     second.stopping();
+    await sleep(100); // it first waits for signals that have arrived
     expect(handlers()).toEqual([handled, handled]);
   });
+
+  it.skipIf(process.platform === "win32").each([
+    ["as the last command ends", "stop(); child.kill('SIGKILL');", ["SIGTERM"]],
+    ["together with a SIGINT that came first", "child.kill('SIGKILL');", ["SIGINT", "SIGTERM"]],
+    ["when nothing has run", "", ["SIGTERM", "SIGTERM"]],
+  ] as const)(
+    "does not lose a second signal that arrives while the process is busy, %s",
+    async (_name, before, signals) => {
+      const source = pathToFileURL(resolve(import.meta.dirname, "../dist/second-signal.js")).href;
+      const script = `
+        import { spawn } from "node:child_process";
+        import { writeSync } from "node:fs";
+        const { createSecondSignal } = await import(${JSON.stringify(source)});
+        const second = createSecondSignal();
+        const stop = () => {
+          second.stopping();
+          process.off("SIGINT", stop);
+          process.off("SIGTERM", stop);
+        };
+        process.on("SIGINT", stop);
+        process.on("SIGTERM", stop);
+        setTimeout(() => process.exit(0), 5_000);
+        if (${before !== ""}) void second.command((started) => new Promise((done) => {
+          globalThis.child = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+          const ended = started(child.pid);
+          child.once("exit", () => { ended(); done(); });
+        }));
+        setTimeout(() => {
+          ${before}
+          writeSync(1, "busy");
+          for (const began = performance.now(); performance.now() - began < 1_000; );
+        }, 100);`;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      onTestFinished(() => void child.kill("SIGKILL"));
+      const exited = once(child, "exit");
+      await once(child.stdout, "data");
+      for (const signal of signals) {
+        await sleep(100); // the command's end has to come first
+        child.kill(signal);
+      }
+      expect(await exited).toEqual([null, "SIGTERM"]);
+    },
+    15_000,
+  );
 
   // Windows ends a process at once on any signal, so there is nothing to handle.
   it.skipIf(process.platform === "win32").each([

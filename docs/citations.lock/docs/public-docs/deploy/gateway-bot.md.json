@@ -17,7 +17,7 @@
       "packages/cli/src/gateway/gateway-command.ts:140": [{ "text": "...(operator === undefined ? { slashCommandReply: GATEWAY_SLASH_REFUSAL } : {})", "sha": "17c776cdbf65" }],
       "packages/cli/src/gateway/gateway-command.ts:152-167": [{ "text": "const runner = createGatewayRunner({", "sha": "14e6f16bf6fc" }],
       "packages/cli/src/gateway/gateway-command.ts:172-177": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
-      "packages/cli/src/gateway/gateway-command.ts:180-187": [{ "text": "await new Promise<void>((resolve) => {", "sha": "29b721fccfd5" }],
+      "packages/cli/src/gateway/gateway-command.ts:180-187": [{ "text": "await new Promise<void>((resolve) => {", "sha": "3bb5b222dfcc" }],
       "packages/cli/src/gateway/gateway-command.ts:55-60": [{ "text": "if (config.allowAll) {", "sha": "b4c9a7d949a7" }],
       "packages/cli/src/gateway/gateway-command.ts:61-66": [{ "text": "if (config.allowed.size > 1) {", "sha": "bbd771172ce3" }],
       "packages/cli/src/gateway/gateway-command.ts:78-83": [{ "text": "if (config.allowed.size > 1) {", "sha": "8a2e654adf2e" }],

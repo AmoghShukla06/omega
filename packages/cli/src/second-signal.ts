@@ -6,6 +6,8 @@ import type { SandboxRunCommand } from "@omega/core";
 const SECOND_SIGNAL_END_MS = 2_000;
 /** How often the process groups of the commands are checked for processes. */
 const GROUP_CHECK_MS = 1_000;
+/** A turn of the event loop that takes longer can have had a signal arrive that it did not see. */
+const SHORT_TURN_MS = 5;
 /** The field of a run command whose function the local sandbox tells what it started. */
 const SPAWN_OBSERVER: unique symbol = Symbol.for("omega.sandbox.spawn-observer");
 type ObservedCommand = SandboxRunCommand & {
@@ -120,6 +122,19 @@ const HOST: SecondSignalHost = {
 };
 
 /**
+ * Resolves once every signal that has arrived is handled. One waits for the event loop, and is lost when its handler
+ * goes first. The turn that is under way may have looked for signals before this one came, so it does not count.
+ */
+async function signalsHandled(): Promise<void> {
+  const turn = (): Promise<void> => new Promise((done) => void setImmediate(done));
+  await turn();
+  for (let began = -Infinity; performance.now() - began > SHORT_TURN_MS; ) {
+    began = performance.now();
+    await turn();
+  }
+}
+
+/**
  * A second signal ends the process by the system's own action, which works however busy the process is. It is handled
  * here only while a process that a tool's command started is still there: a command leads its own process group, so it
  * would outlive this process. `now` cancels the commands. Once they have ended, after `limitMs` at the latest, or on a
@@ -140,6 +155,7 @@ export function createSecondSignal(
   let stopping = false;
   let end: (() => void) | undefined;
   let handled = false;
+  let releasing: Promise<void> | undefined;
   let check: NodeJS.Timeout | undefined;
   const handle = (needed: boolean): void => {
     if (needed === handled) return;
@@ -148,6 +164,7 @@ export function createSecondSignal(
       if (needed) process.on(name, onSignal);
       else process.off(name, onSignal);
   };
+  const needed = (): boolean => stopping && (groups.size > 0 || withoutGroup > 0);
   /**
    * Forgets the groups that have ended, also when the system has given the id to another program since: a group is the
    * same one while a process last seen in it, or another one of its sandbox, is there. The first process of `ended` has
@@ -172,15 +189,17 @@ export function createSecondSignal(
   };
   const update = (compare?: boolean, ended?: number): void => {
     look(compare, ended);
-    // Not in the timer itself: a signal that came while this process was paused or busy is handled first, so that it is
-    // not lost with the handler.
-    if (groups.size > 0)
-      check ??= setInterval(() => setImmediate(() => update()), GROUP_CHECK_MS).unref();
+    if (groups.size > 0) check ??= setInterval(() => update(), GROUP_CHECK_MS).unref();
     else {
       clearInterval(check);
       check = undefined;
     }
-    handle(stopping && (groups.size > 0 || withoutGroup > 0));
+    if (needed()) handle(true);
+    else if (handled)
+      releasing ??= signalsHandled().then(() => {
+        releasing = undefined;
+        handle(needed());
+      });
     if (commands === 0 || (groups.size === 0 && withoutGroup === 0)) end?.();
   };
   const onSignal = (signal: NodeJS.Signals): void => {
@@ -217,11 +236,13 @@ export function createSecondSignal(
         commands -= 1;
         if (own === undefined) withoutGroup -= 1;
         else if (host.keepsServices()) groups.delete(own);
-        update(false); // before the command's output is worked through, which can take seconds
+        update(false);
+        await releasing; // before the command's output is worked through, which can take seconds
       }
     },
     stopping() {
       stopping = true;
+      handle(true); // also when nothing runs: the second signal can have arrived together with the first
       update();
     },
     stopped: () => update(),
