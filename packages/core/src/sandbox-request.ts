@@ -88,9 +88,9 @@ export function withSearchText(args: string[]): string[] {
 
 /** `argv` with a blank for every argument of `command` marked by {@link withSearchText}. */
 export function withoutSearchText(command: SandboxRunCommand, argv: readonly string[] | undefined): readonly string[] | undefined {
-  const text = command.args === undefined ? undefined : searchText.get(command.args);
-  if (text === undefined) return argv;
-  return (argv ?? [command.command, ...command.args!]).map((word, index) => (text.has(index - 1) ? "" : word));
+  const args = ownField(command, "args"), text = args === undefined ? undefined : searchText.get(args);
+  if (args === undefined || text === undefined) return argv;
+  return (argv ?? [command.command, ...args]).map((word, index) => (text.has(index - 1) ? "" : word));
 }
 
 /**
