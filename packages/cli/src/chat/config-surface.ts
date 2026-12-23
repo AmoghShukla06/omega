@@ -39,7 +39,7 @@ import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
   projectChatConfigPath,
   readChatConfigScopes,
-  readJsonFileSafely,
+  readJsonFileSafely, resolveChatProfileEnvironment,
   userChatConfigPath
 } from "./config.js";
 import { CURRENT_CONFIG_VERSION, readConfigVersion } from "./config-migrations.js";
@@ -295,7 +295,7 @@ function renderDebugConfigForensics(
     currentVersion: CURRENT_CONFIG_VERSION,
     historyChainOk: historySnapshot.chainOk,
     envLayer: collectConfigEnv(env),
-    warnings: merged.diagnostics.map((diagnostic) => diagnostic.message)
+    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...merged.diagnostics].map((diagnostic) => diagnostic.message)
   }, json);
 }
 

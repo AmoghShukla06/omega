@@ -128,7 +128,7 @@ describe("config and permissions chat surface", () => {
     const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-debug-config-model-"));
     try {
       await mkdir(path.join(workspace, ".omega"));
-      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ model: "m".repeat(3_000) }));
+      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ model: "m".repeat(3_000), profile: "x" }));
       const state = createDefaultChatOperatorState();
       const shown = async (json: boolean): Promise<string> => {
         const out = capture();
@@ -152,6 +152,7 @@ describe("config and permissions chat surface", () => {
       };
       const text = await shown(false);
       expect(text).toContain("config warning     : Project chat config model not used: it has 3000 characters, and a model id has at most 2048.");
+      expect(text).toContain("config warning     : Project chat config profile not used");
       expect(text).not.toContain("mmmmmmmm");
       const json = await shown(true);
       expect(json).not.toContain("mmmmmmmm");

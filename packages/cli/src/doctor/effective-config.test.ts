@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadChatConfig, loadChatConfigWithDiagnostics } from "../chat/config.js";
+import { loadChatConfig, loadChatConfigWithDiagnostics, resolveChatProfileEnvironment } from "../chat/config.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { collectDoctorChecks, formatDoctorCheckRows, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorReport } from "./doctor-command.js";
@@ -122,6 +122,15 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
     expect(project.status).toBe("warn");
     for (const { message } of diagnostics) expect(project.measured).toContain(message);
     expect(rows.find((row) => row.id === "user-config")).toMatchObject({ status: "ok", measured: "parses" });
+  });
+
+  it.each(["chat.config.json", "config.json"])("lists a project profile the chat does not use (.omega/%s)", (name) => {
+    writeConfig(path.join(workspace, ".omega", name), { profile: "x" });
+    const { diagnostics } = resolveChatProfileEnvironment(workspace, env);
+    expect(diagnostics).toHaveLength(1);
+    expect(collectDoctorChecks(env, workspace).results.find((row) => row.id === "chat-config")).toMatchObject({
+      status: "warn", measured: diagnostics[0]!.message
+    });
   });
 
   it("diagnoses an inherited unknown backend and names its user source", () => {

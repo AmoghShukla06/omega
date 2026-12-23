@@ -11,7 +11,7 @@ import { connectStorePath } from "../connect/store.js";
 import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
 import { providerStorePath } from "../providers/provider-store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
-import { projectChatConfigPath, readChatConfigScopes, userChatConfigPath } from "../chat/config.js";
+import { projectChatConfigPath, readChatConfigScopes, resolveChatProfileEnvironment, userChatConfigPath } from "../chat/config.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
@@ -130,7 +130,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     ...(chatConfig !== undefined ? { chatConfig } : {}),
     chatConfigFile,
     userConfigFile,
-    configWarnings: configWarnings.filter((warning) => warning.path !== "mcpServers"), // the MCP config row says it
+    configWarnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...configWarnings].filter((warning) => warning.path !== "mcpServers"), // the MCP config row says it
     updateCacheFile,
     connectStoreFile: connectStore,
     additionalCredentialStores: [

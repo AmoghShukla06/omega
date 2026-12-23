@@ -682,8 +682,8 @@ export function loadChatConfigWithDiagnostics(
 }
 
 /**
- * The user and the project chat config as the chat uses them, their merge, and every warning about them. Writes
- * nothing. The chat, `omega doctor` and `/debug-config` all read the two files here, so they say the same.
+ * The user and the project chat config as the chat uses them, their merge, and the warnings about them. Writes nothing.
+ * The chat, `omega doctor` and `/debug-config` add the one about `profile` (resolveChatProfileEnvironment) to these.
  */
 export function readChatConfigScopes(
   workspaceRoot: string,

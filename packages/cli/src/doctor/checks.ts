@@ -315,13 +315,13 @@ export function checkMcpPlaceholders(entries: readonly DoctorMcpEntry[] | undefi
 /** `.omega/chat.config.json` must parse when present (a corrupt file silently loses every setting in it). */
 export function checkChatConfigFile(file: DoctorJsonFile, warnings: readonly string[] = []): DoctorCheckResult {
   const base = { id: "chat-config", group: "project" as const, label: "project chat config", expected: "valid JSON object at .omega/chat.config.json — fix or delete the file" };
-  if (!file.exists) {
+  if (!file.exists && warnings.length === 0) {
     return { ...base, status: "ok", measured: "none — defaults apply" };
   }
-  if (file.parseError !== undefined || file.parsed === undefined) {
+  if (file.exists && (file.parseError !== undefined || file.parsed === undefined)) {
     return { ...base, status: "fail", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — every setting in it is being ignored` };
   }
-  const issues = findChatConfigSchemaIssues(file.parsed);
+  const issues = findChatConfigSchemaIssues(file.parsed ?? {});
   if (issues.length > 0) {
     return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}${warnings.map((warning) => ` · ${warning}`).join("")}` };
   }

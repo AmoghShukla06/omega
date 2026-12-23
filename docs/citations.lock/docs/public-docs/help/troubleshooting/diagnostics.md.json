@@ -23,7 +23,7 @@
       "packages/cli/src/doctor/checks.ts:37-51": [{ "text": "export interface DoctorCheckResult {", "sha": "7ca81a1b0c36" }],
       "packages/cli/src/doctor/checks.ts:379-401": [{ "text": "/** Run every registered check, in `DOCTOR_CHECK_IDS` order. Pure. */", "sha": "c758a5d31054" }],
       "packages/cli/src/doctor/checks.ts:54-65": [{ "text": "export const DOCTOR_CHECK_IDS = [", "sha": "2320e43c98ab" }],
-      "packages/cli/src/doctor/checks.ts:75-330": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "fbdcea7fd941" }],
+      "packages/cli/src/doctor/checks.ts:75-330": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "d0de76dac913" }],
       "packages/cli/src/doctor/doctor-command.ts:165-173": [{ "text": "return { results: withInitFindings(results, workspaceRoot), chatConfigPath };", "sha": "ca4fb5ec9654" }],
       "packages/cli/src/doctor/doctor-command.ts:202-214": [{ "text": "if (unknown === undefined) return undefined;", "sha": "665052ffddd2" }],
       "packages/cli/src/doctor/doctor-command.ts:221-236": [{ "text": "const workspaceRoot = io.workspace ?? process.cwd();", "sha": "3c6e4a567c45" }],

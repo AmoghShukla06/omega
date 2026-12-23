@@ -9,7 +9,7 @@
       "packages/cli/src/chat/config.ts:238-271": [{ "text": "function readJsonFileWithDiagnostics(", "sha": "3a8744ffd2bc" }],
       "packages/cli/src/chat/config.ts:374-520": [{ "text": "export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {", "sha": "7a925934d1d5" }],
       "packages/cli/src/chat/config.ts:527-529": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "e52b4a5e733f" }],
-      "packages/cli/src/chat/config.ts:527-724": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "168927ff50fe" }],
+      "packages/cli/src/chat/config.ts:527-724": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "e1df690c2a15" }],
       "packages/cli/src/chat/config.ts:735-769": [{ "text": "export function migrateProjectChatConfigFile(", "sha": "1b0638911b80" }],
       "packages/cli/src/chat/config.ts:771-937": [{ "text": "export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatConfigLoadResult {", "sha": "e335500c9a0f" }],
       "packages/cli/src/chat/config.ts:961-1001": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "fcfdf589d875" }],

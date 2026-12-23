@@ -157,7 +157,7 @@ describe.skipIf(process.platform === "win32")("config warnings at startup", () =
     expect(count(text, NOT_PARSED), rows.join("\n")).toBe(1);
     expect(text).not.toContain("words of the file");
     const notice = rows.findIndex((row) => row.includes("config warning"));
-    const composer = rows.findLastIndex((row) => row.includes(TYPED));
+    const composer = rows.map((row) => row.includes(TYPED)).lastIndexOf(true);
     expect(composer, rows.join("\n")).toBeGreaterThan(notice);
   }, 300_000);
 
