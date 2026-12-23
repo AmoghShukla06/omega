@@ -62,7 +62,7 @@
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-215": [{ "text": "/**", "sha": "746db7f507d7" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175": [{ "text": "export function createDurableProcessKernel(", "sha": "2e5d5599fd73" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208": [{ "text": "export function loadProcessKernel(options: {", "sha": "adaeaf14b0ef" }],
-      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-265": [{ "text": "class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {", "sha": "082a03e39037" }],
+      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-265": [{ "text": "class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {", "sha": "b72211d5c0ec" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50": [{ "text": "/** Durable storage backend for full process-kernel snapshots. */", "sha": "ea7b41b47130" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82": [{ "text": "/** The reason-metadata marker every preemption stamps on the durable `paused` event (P-4). */", "sha": "f72f3ab6b7d5" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106": [{ "text": "/** SQLite options for the process-kernel snapshot store. */", "sha": "497e6d38b697" }],

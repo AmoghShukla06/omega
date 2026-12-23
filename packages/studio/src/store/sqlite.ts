@@ -329,7 +329,7 @@ export async function openStudioSqlite(location: string, timeoutMs = 5_000): Pro
   try {
     if (Number(db.prepare("PRAGMA auto_vacuum").get()?.auto_vacuum) !== 2) db.exec("PRAGMA auto_vacuum = INCREMENTAL;");
   } catch { /* e.g. another process is creating the same file */ }
-  if (location !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
+  if (location !== ":memory:") runWithColdInitRetry(() => db.exec("PRAGMA journal_mode = WAL;"), timeoutMs); // refused at once while another process creates the file
   return db;
 }
 
@@ -424,3 +424,6 @@ function beganOwnTransaction(db: SqliteConnection): boolean {
 export function changes(result: { readonly changes: number | bigint }): number {
   return Number(result.changes);
 }
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { runWithColdInitRetry } from "@omega/core";

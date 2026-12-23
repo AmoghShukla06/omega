@@ -101,7 +101,7 @@ class ManagedSandboxSqliteStateStore implements ManagedSandboxStateStore, Manage
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "managed-sandbox", options.timeoutMs ?? 5_000);
     }
     setupManagedSandboxStateSchema(db);
     return new ManagedSandboxSqliteStateStore(db, databasePath, tenantId);
@@ -495,3 +495,6 @@ function errorSummary(error: unknown): string {
 }
 import { declaredManagedSandboxTenantId } from "./declared-tenant.js";
 import { ownField } from "../../own-fields.js"; // tenantId, and a meter delta's eventId (PPOLL-SANDBOX-c)
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../../sqlite-wal.js";

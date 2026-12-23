@@ -96,7 +96,7 @@ class RealtimeRoomSqliteStateStore implements RealtimeRoomStateStore {
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "realtime-room", options.timeoutMs ?? 5_000);
     }
     setupRealtimeStateSchema(db);
     return new RealtimeRoomSqliteStateStore(db, databasePath);
@@ -318,3 +318,6 @@ function errorSummary(error: unknown): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { createJsonlAppendLatch } from "../runtime/jsonl-append-latch.js";
+
+// Imported last (imports are hoisted): docs and pins name lines of this file by number.
+import { switchToWal } from "../../sqlite-wal.js";
