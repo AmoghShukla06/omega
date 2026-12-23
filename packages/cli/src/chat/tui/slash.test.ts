@@ -7,6 +7,9 @@ import {
 import { buildSlashCommandPreview, slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { formatRetiredChatCommandLine } from "../command-retirement.js";
 import { allSlashCommandEntries, allSlashCommandNames, projectSlashCommandEntriesFromSpecs, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
+// Loaded here, because the command list loads them on first use and a test's time limit should not cover that.
+import "../command-palette.js";
+import "../external-platform-surface.js";
 
 describe("resolveTuiSlash", () => {
   it("maps native commands (and aliases) to actions", () => {

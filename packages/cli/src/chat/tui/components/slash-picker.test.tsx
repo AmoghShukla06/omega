@@ -17,6 +17,9 @@ import {
 } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme } from "../theme.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "../slash.js";
+// Loaded here, because the command list loads them on first use and a test's time limit should not cover that.
+import "../../command-palette.js";
+import "../../external-platform-surface.js";
 import { resolveSlashMenuEnter } from "../slash-menu-enter.js";
 import { slashRecency } from "../slash-fuzzy.js";
 import { slashDiscoveryVisibility } from "../slash-discovery.js";
