@@ -104,7 +104,8 @@
             "read-only"
           ],
           "default": "default",
-          "description": "Default ACP permission mode for new sessions."
+          "scope": "resource",
+          "description": "Default ACP permission mode for new sessions. Read from user or remote settings. A project can only set read-only; its other values are ignored."
         },
         "omega.telemetry.enabled": {
           "type": "boolean",

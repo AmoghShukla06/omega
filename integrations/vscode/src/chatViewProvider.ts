@@ -10,11 +10,11 @@ import path from "node:path";
 import type {
   AcpClient,
   AcpDiffPayload,
-  AcpMode,
   AcpPermissionPromptEvent,
   AcpPromptBlock,
   AcpSessionUpdateNotification
 } from "./acpClient.js";
+import { configuredAcpMode } from "./acpMode.js";
 import type { OmegaDiffProvider } from "./diffProvider.js";
 import type {
   VsCodeApi,
@@ -100,9 +100,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
         await this.acp.connect();
       }
       if (!this.acp.currentSessionId) {
-        const cfg = this.vscode.workspace.getConfiguration("omega");
-        const mode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
-        await this.acp.newSession(this.workspaceRoot, mode);
+        await this.acp.newSession(this.workspaceRoot, configuredAcpMode(this.vscode));
       }
 
       const blocks: AcpPromptBlock[] = [{ type: "text", text: trimmed }];
