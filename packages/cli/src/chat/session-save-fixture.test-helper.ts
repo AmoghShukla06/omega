@@ -3,7 +3,7 @@
  * and the real full-screen controller, both on the real per-session file store. One workspace opened twice is two
  * windows: each opens its own store instance, as two processes do.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -128,6 +128,19 @@ export function savedTranscripts(workspace: string): {
       metadata: record.metadata,
     };
   });
+}
+
+/** Give the saved answer `content` the note of a check that did not confirm it. */
+export function addSavedCaveat(workspace: string, content: string, caveat: string): void {
+  const dir = path.join(workspace, ".omega", "chat-sessions.v2", "records");
+  for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".json"))) {
+    const file = path.join(dir, name);
+    const record = JSON.parse(readFileSync(file, "utf8")) as {
+      metadata: { transcript: Record<string, unknown>[] };
+    };
+    for (const row of record.metadata.transcript) if (row.content === content) row.caveat = caveat;
+    writeFileSync(file, JSON.stringify(record));
+  }
 }
 
 export const savedTexts = (workspace: string, sessionId?: string): string[] =>

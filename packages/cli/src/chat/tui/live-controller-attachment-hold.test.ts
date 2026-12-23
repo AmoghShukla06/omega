@@ -117,11 +117,16 @@ describe("live TUI held image turn", () => {
     await vi.waitFor(() => expect(savedTexts(workspace)).toEqual(["first question", "answer 1"]), {
       timeout: 20_000,
     });
-    await vi.waitFor(() => expect(lastBusyFrame(window.seen.status)).toMatchObject({ busy: false }));
+    await vi.waitFor(() =>
+      expect(lastBusyFrame(window.seen.status)).toMatchObject({ busy: false }),
+    );
 
     window.controller.submit("@/nope/missing.png hi");
     await vi.waitFor(
-      () => expect(lastBusyFrame(window.seen.status)).toMatchObject({ statusLabel: "attachment failed" }),
+      () =>
+        expect(lastBusyFrame(window.seen.status)).toMatchObject({
+          statusLabel: "attachment failed",
+        }),
       { timeout: 20_000 },
     );
     await window.controller.shutdown?.();

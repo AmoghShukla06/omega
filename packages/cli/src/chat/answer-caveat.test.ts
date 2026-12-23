@@ -1,7 +1,14 @@
-import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message } from "@omega/core";
+import {
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  type Message,
+  type ModelRequest,
+} from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { answerCaveatOf, withAnswerCaveat, withCaveatsForModel } from "./answer-caveat.js";
+import { COMPACT_TRANSCRIPT_HEADER } from "./compact-surface.js";
 import {
+  addSavedCaveat,
   cleanSessionSaveFixtures,
   openWindow,
   printed,
@@ -69,6 +76,32 @@ describe("an answer an independent check did not confirm", () => {
       ["--session", record!.sessionId],
     );
     expect(line.out).toContain(CAVEAT);
+  }, 60_000);
+
+  it("keeps its caveat in the summary requests of a chat too long to summarize in one", async () => {
+    const workspace = sessionWorkspace();
+    const store = await runLineChat(
+      workspace,
+      new ScriptedModel(() => CLAIM),
+      ["do the tests pass?", "/exit"],
+      ["--session", "s1"],
+    );
+    expect(store.code).toBe(0);
+    addSavedCaveat(workspace, CLAIM, CAVEAT);
+
+    const isSummary = (request: ModelRequest): boolean =>
+      JSON.stringify(request.messages).includes(COMPACT_TRANSCRIPT_HEADER);
+    const long = "word ".repeat(50_000);
+    const model = new ScriptedModel((request) => (isSummary(request) ? "A short summary." : long));
+    const lines = ["one", "two", "three", "four", "five", "/compact", "/exit"];
+    const chat = await runLineChat(workspace, model, lines, ["--session", "s1"]);
+    const summaries = model.requests
+      .filter(isSummary)
+      .map((request) => JSON.stringify(request.messages));
+    expect(summaries.length, chat.out.slice(-600)).toBeGreaterThan(1);
+    const withClaim = summaries.filter((text) => text.includes(CLAIM));
+    expect(withClaim).toHaveLength(1);
+    expect(withClaim[0]).toContain(CAVEAT);
   }, 60_000);
 
   it("a saved row keeps its caveat, synthetic mark and failure card through a second save", async () => {
